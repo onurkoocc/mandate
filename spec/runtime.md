@@ -931,7 +931,10 @@ under that id when its answer was lost after the run was written: the
 hand-off failed, the scheduler failed, its answer did not arrive, or the
 process stopped before the run was `running`. The run is written once, its
 budget and its questions are reserved once, its working copies are prepared
-by the start that writes it and by no repeat, it gets one driver, and each
+by the start that writes it and by no repeat (unless that preparation takes
+longer than ten minutes, after which its claim can be taken over, as said
+below, and the start that takes it prepares them again), it gets one driver,
+and each
 external action is applied once. A start that names no run id gets a new
 one each time, so a repeat of it is another run.
 
