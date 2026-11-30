@@ -30,7 +30,7 @@ import { join, posix, resolve } from "node:path";
 import type { Docker } from "./boundary.js";
 import { realDocker } from "./boundary.js";
 import { disallowed } from "./mxc.js";
-import { NOTHING, type Enforceable, type ExecRequest, ExecResult, MxcPolicy, SandboxHost } from "./sandbox.js";
+import { NO_SANDBOX, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxHost } from "./sandbox.js";
 
 /** Cache directories tools write inside node_modules. */
 const NODE_CACHES = [".vite-temp", ".vite", ".cache"];
@@ -87,7 +87,7 @@ export class ContainerHost implements SandboxHost {
 
   async probe(): Promise<Enforceable> {
     const r = await this.docker.run(["info", "--format", "{{.OSType}}"]);
-    if (r.exitCode !== 0 || !r.stdout.includes("linux")) return NOTHING;
+    if (r.exitCode !== 0 || !r.stdout.includes("linux")) return NO_SANDBOX;
     // A container shares the host's kernel with every other container on the engine: `process`, shared.
     return { backends: ["container"], modes: ["enforcement"], filesystem: true, network: "deny_all", exec: "args_prefix", timeout: true, ui: true, level: "process", co_tenancy: "shared" };
   }

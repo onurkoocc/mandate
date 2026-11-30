@@ -127,3 +127,8 @@ export function show(v: Value): string {
 export function equal(a: Value, b: Value): boolean {
   return canonical(plain(a)) === canonical(plain(b));
 }
+
+/** The last `max` characters of a text, marked with a leading `…` when it was cut. */
+export function tail(text: string, max = 4000): string {
+  return text.length > max ? `…${text.slice(-max)}` : text;
+}

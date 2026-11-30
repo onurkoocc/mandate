@@ -62,7 +62,7 @@ import { realpathSync } from "node:fs";
 import { validHost } from "./egress/config.js";
 import { EgressError, type Destination } from "./egress/proxy.js";
 import type { EgressLink, ForwardSession } from "./gateway.js";
-import { EGRESS_DENIALS_KEPT, hiddenUnder, makeWritable, NOTHING, placeholderVariable, SandboxRefused, SESSION_ENDED, type EgressDenial, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxHost, type SandboxOwner } from "./sandbox.js";
+import { EGRESS_DENIALS_KEPT, hiddenUnder, makeWritable, NO_SANDBOX, placeholderVariable, SandboxRefused, SESSION_ENDED, type EgressDenial, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxHost, type SandboxOwner } from "./sandbox.js";
 import { Violation } from "./signals.js";
 import { inside, WRITE_SCRIPT } from "./tools.js";
 import { own } from "./values.js";
@@ -215,11 +215,11 @@ export class MxcHost implements SandboxHost {
 
   async probe(): Promise<Enforceable> {
     const sdk = await this.load();
-    if (!sdk) return NOTHING;
+    if (!sdk) return NO_SANDBOX;
     const p = sdk.getPlatformSupport();
     if (!p.isSupported || !p.availableMethods.includes("bubblewrap")) {
       this.unavailable = p.unavailableReasons?.["bubblewrap"] ?? p.reason ?? `bubblewrap is not among ${p.availableMethods.join(", ") || "no backends"}`;
-      return NOTHING;
+      return NO_SANDBOX;
     }
     // A Bubblewrap sandbox is a set of namespaces on the host's own kernel, beside whatever else runs on it: `process`, shared.
     const enforcing: Enforceable = { backends: ["process"], modes: ["enforcement"], filesystem: true, network: "deny_all", exec: "args_prefix", timeout: true, ui: true, hidden: [...HOST_RUNTIME_DIRS], level: "process", co_tenancy: "shared" };

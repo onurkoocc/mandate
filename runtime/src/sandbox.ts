@@ -21,7 +21,7 @@ import { own } from "./values.js";
 export type SandboxMode = "enforcement" | "learning" | "permissive";
 
 /** What a host that cannot sandbox anything enforces. */
-export const NOTHING: Enforceable = { backends: [], modes: [], filesystem: false, network: "none", exec: "none", timeout: false, ui: false };
+export const NO_SANDBOX: Enforceable = { backends: [], modes: [], filesystem: false, network: "none", exec: "none", timeout: false, ui: false };
 
 /** What the host can enforce, as `Probe` reports it (§16.1). */
 export interface Enforceable {

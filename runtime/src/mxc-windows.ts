@@ -38,7 +38,7 @@ import { delimiter, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { disallowed, refused } from "./mxc.js";
 import { helperFile } from "./sandbox-helper.js";
-import { makeWritable, NOTHING, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxDenial, type SandboxHost } from "./sandbox.js";
+import { makeWritable, NO_SANDBOX, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxDenial, type SandboxHost } from "./sandbox.js";
 import { WRITE_SCRIPT } from "./tools.js";
 
 /** The part of `@microsoft/mxc-sdk/v1` the Windows host uses; tests pass a fake. */
@@ -161,19 +161,19 @@ export class WindowsMxcHost implements SandboxHost {
 
   async probe(): Promise<Enforceable> {
     const sdk = await this.load();
-    if (!sdk) return NOTHING;
+    if (!sdk) return NO_SANDBOX;
     const backend = this.o.backend ?? "process";
     const method = backend === "process" ? "processcontainer" : "isolation_session";
     const p = sdk.getPlatformSupport();
     if (!p.isSupported || !p.availableMethods.includes(method)) {
       this.unavailable = p.reason || `${method} is not among ${p.availableMethods.join(", ") || "no backends"}`;
-      return NOTHING;
+      return NO_SANDBOX;
     }
     const build = this.o.build ?? windowsBuild();
     const need = MIN_BUILD[backend];
     if (!atLeast(build, need)) {
       this.unavailable = `Windows build ${build.build}.${build.ubr} is older than ${need.build}.${need.ubr}, the first with ${method} isolation`;
-      return NOTHING;
+      return NO_SANDBOX;
     }
     this.unavailable = undefined;
     const learning = (sdk.getAvailableBackends?.() ?? []).some((b) => b.backend === method && b.capabilities.includes("captureDenials"));

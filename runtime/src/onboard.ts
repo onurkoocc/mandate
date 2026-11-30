@@ -19,9 +19,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { check, requirementFor, type CapVal, type Command, type Def, type Program } from "@mandate/bridge";
 import type { CheckBinding, CheckLog, CheckResult, SystemFacts, VerifierAdapter, VerifyRequest } from "./adapters.js";
-import { checkout, git, LINKED, snapshot, tail } from "./boundary.js";
+import { checkout, git, LINKED, snapshot } from "./boundary.js";
 import type { MxcAdapter } from "./sandbox.js";
-import type { Value } from "./values.js";
+import { tail, type Value } from "./values.js";
 
 export interface Evidence {
   file: string;
@@ -151,7 +151,7 @@ export interface DriftFinding {
 }
 
 /**
- * Where an accepted system model and the repositories disagree (step 5). `defs` are the model's definitions; `facts` the scan of each
+ * Where an accepted system model and the repositories disagree. `defs` are the model's definitions; `facts` the scan of each
  * component's working copy, by component.
  */
 export function drift(defs: Record<string, Def>, facts: Record<string, RepoFacts>): DriftFinding[] {

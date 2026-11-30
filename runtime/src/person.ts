@@ -1,7 +1,7 @@
 // What a person is shown, and the pages they read (spec/attention.md "The command line"; language 0.7): the text
 // `mandate waits` and `mandate decide` print, and the script-free pages `mandate watch --member M --out DIR` writes.
 //
-// Everything here reads what B4 built and nothing else: `Runtime.listWaits` (a wait's values masked by the cap of the
+// Everything here reads only through the masked reads: `Runtime.listWaits` (a wait's values masked by the cap of the
 // role it is listed to, each labelled with its class and how it is known), `runView(…, { role })` (the role's view)
 // and `watchRun`. Never `runs.waiting`, a request as the journal holds it, or any other raw read of a run's values:
 // the process could, and a role path does not. There is no server, no listener and no authenticated read: a caller

@@ -39,7 +39,7 @@ import { denialOf } from "./gateway.js";
 import { PathRefused, realEntries, writeWithin } from "./paths.js";
 import { MxcAdapter } from "./sandbox.js";
 import { covers, diffMigrations, diffSpec, type ChangeKind } from "./specdiff.js";
-import { isObj, plain, type Value } from "./values.js";
+import { isObj, plain, tail, type Value } from "./values.js";
 
 export const BOUNDARY_HANDLER = "mandate-boundary-verifier@0.3";
 
@@ -577,10 +577,6 @@ export function git(root: string, args: string[]): Buffer | undefined {
   } catch {
     return undefined;
   }
-}
-
-export function tail(text: string, max = 4000): string {
-  return text.length > max ? `…${text.slice(-max)}` : text;
 }
 
 /**

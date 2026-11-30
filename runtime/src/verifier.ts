@@ -29,10 +29,9 @@ import { join } from "node:path";
 import { globRegExp, requirementFor, type CapVal, type TypeExpr } from "@mandate/bridge";
 import type { CheckLog, CheckResult, CheckSubject, Cost, InferRequest, ModelAdapter, VerifierAdapter, VerifyRequest } from "./adapters.js";
 import { sha256Of } from "./artifacts.js";
-import { tail } from "./boundary.js";
 import { inside, outside, PathRefused, realEntries, removeWithin, writeWithin } from "./paths.js";
 import { MxcAdapter } from "./sandbox.js";
-import { escapeAngles, isObj, type Value } from "./values.js";
+import { escapeAngles, isObj, tail, type Value } from "./values.js";
 
 /** A test suite: the test files' glob relative to the working copy, and whether it is pinned to the base commit (default). */
 export type SuiteConfig = string | { files: string; pinned?: boolean };
