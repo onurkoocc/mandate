@@ -375,6 +375,52 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
   });
   const run = (...args: string[]): Promise<Run> => mandate(dir, args);
   const usage = (r: Run): boolean => r.err.startsWith("usage: mandate <command> [options]\n");
+  /**
+   * The usage through the Node entry: the Rust command line's (USAGE of crates/mandate-cli/src/commands.rs) up to its
+   * last line, which says the commands that control a run are not the executable's, then their lines (CONTROL_USAGE of
+   * src/cli.ts).
+   */
+  const NODE_USAGE = [
+    "usage: mandate <command> [options]",
+    "  check <file> [--json] [--lock <lock.json>] [--denials <report.json>] [--module <file>]… [--libraries <dir>] [--config <file>]",
+    "  ir <file> [--canonical]",
+    "  fmt <file>",
+    "  hash <file>",
+    '  patch <program> <patch.json> [--json]   patch.json: { "base": "sha256:…", "ops": [ … ] }',
+    "  sandbox <file> [--agent <name>] [--lock <lock.json>] [--module <file>]… [--libraries <dir>] [--config <file>]",
+    "  target acs <file> [--out <dir>] [--json] [--lock <lock.json>] [--module <file>]… [--libraries <dir>] [--config <file>]",
+    "  explain <code> [--json]",
+    "  view <file> [--against <old file>] [--against-lock <old lock.json>] [--format md|html|json] [--lock <lock.json>] [--module <file>]… [--libraries <dir>] [--config <file>]",
+    "  view <file> --card [--workflow W] [--format md|html|json] [--lock <lock.json>] [--module <file>]… [--libraries <dir>] [--config <file>]",
+    "  view <file> --attention [--workflow W] [--format md|html|json] [--lock <lock.json>] [--module <file>]… [--libraries <dir>] [--config <file>]",
+    "  add <library>[@<range>] [--lock <lock.json>] [--program <file>] [--libraries <dir>] [--config <file>] [--json]",
+    "  upgrade <library>[@<range>] [--lock <lock.json>] [--program <file>] [--libraries <dir>] [--config <file>] [--accept-governance] [--json]",
+    "  publish <source dir> [--libraries <dir>] [--config <file>] [--json]",
+    "  mcp [--module <file>]…   (an MCP server on stdio)",
+    "  --version",
+    "  run | status | approve | decline | answer | cancel | raise-limits | replay | artifact | show | denials | rotate-key   (see `mandate status`)",
+    "  reconcile <run> <operation> [--key FILE] | shadow-diff <run> <other run>",
+    "  key new [--out FILE] | decision <run> <digest> | verify-decision <record.json> --key <public key.pem> [--lock FILE]",
+    "  approve-envelope <file> --key FILE [--member NAME] [--workflow W] [--lock <lock.json>] [--module <file>]… [--libraries <dir>]",
+    "  amend <run> --revision N --key FILE [--member NAME] (approve | decline)",
+    "  journal export <run> [--out FILE] | journal key [--out FILE] | journal verify <export.json> --key <public key.pem>…",
+    "  halt (--tenant T | --all) [--reason TEXT] [--by WHO] | halt --lift (--tenant T | --all) --by WHO | halt --list",
+    "  otel export --endpoint <url> [--run R | --tenant T] [--follow] [--json]",
+    "  egress serve --config <mandate.egress.json>   (the reference egress proxy)",
+    "  connector pin <program> [--lock FILE] [--module FILE]… [--libraries DIR] [--config FILE]",
+    "  review <run> --revision N --key FILE [--member NAME] [--waive I,J] [--decline K]",
+    "  tick [--follow] [--interval 10s] [--no-notify]",
+    "  promote <run> --to read_only|live --key FILE [--member NAME] [--yes]",
+    "  waits (--role R | --member M) [--tenant T] [--json]",
+    "  watch --member M --out DIR [--follow] [--interval 10s] [--refresh SECONDS]",
+    "  watch <run> --role R --jsonl",
+    "  decide --key FILE [--member NAME]",
+    "  test <file> [--json] [--libraries <dir>]",
+    "  onboard --component NAME=DIR… [--host HOST=NAME]… [--repo NAME=OWNER/REPO]… [--name MODULE]",
+    "  drift --module MODEL --component NAME=DIR… [--host HOST=NAME]… [--json]",
+    "  deploy <program> --target managed-agents [--lock FILE] [--module FILE]… [--libraries DIR] [--agents A,B] [--name PREFIX] [--harness-tokens N]",
+    "",
+  ].join("\n");
 
   it("check says ok with the hash, or the diagnostics on standard error; as JSON all on standard output", async () => {
     const ok = await run("check", FIXBUG);
@@ -539,14 +585,18 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
     expect(usage(await run("explain"))).toBe(true);
   });
 
-  it("what is not a command is refused with the usage, which names the commands that control a run as the Node command line's", async () => {
+  it("what is not a command is refused with the usage of every command the Node entry takes, the control commands' lines after the Rust's", async () => {
     for (const args of [[], ["nothing"], ["check"], ["check", "f", "--lock"], ["resume", "x"], ["--version", "x"]]) {
       const r = await run(...args);
       expect(r.code, args.join(" ")).toBe(2);
       expect(r.out).toBe("");
-      expect(usage(r), args.join(" ")).toBe(true);
+      expect(r.err, args.join(" ")).toBe(NODE_USAGE);
     }
-    expect((await run()).err).toContain("\n  (the commands that control a run are the Node command line's, not this executable's)\n");
+    // Every command the launcher hands to the runtime has its line, and the native line that says they are not here is gone.
+    const control = JSON.parse(/^const CONTROL = new Set\((\[[^\]]*\])\);$/m.exec(readFileSync(join(repoRoot, "bridge", "src", "cli.ts"), "utf8"))![1]!) as string[];
+    expect(control.length).toBeGreaterThan(30);
+    for (const name of control) expect(NODE_USAGE, name).toMatch(new RegExp(`\\n  (?:[^\\n]*\\| )?${name.replace("-", "\\-")}\\b`));
+    expect(NODE_USAGE).not.toContain("not this executable's");
   });
 
   it("--version prints the version of the Cargo package, the product's", async () => {

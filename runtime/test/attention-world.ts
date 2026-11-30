@@ -11,6 +11,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LibrarySource, Lock } from "@mandate/bridge";
+import { onTestFinished } from "vitest";
 import { buildTree, repoRoot, type Tree } from "../../bridge/test/tree.js";
 import { makeBook } from "../../scripts/lib/live-world.mjs";
 import { main } from "../src/cli.js";
@@ -256,10 +257,18 @@ export class McpSession {
   readonly sent: string[] = [];
   readonly received: string[] = [];
   private id = 0;
+  private removed = false;
 
+  /** Made inside a test: when the test ends, closed or not, the server is stopped and its tree removed. */
   constructor(language = "mandate/0.7") {
     if (language !== "mandate/0.7") throw new Error(`mandate mcp serves mandate/0.7, not ${language}`);
     this.tree = buildTree();
+    onTestFinished(async () => {
+      if (this.removed) return;
+      this.child.kill();
+      await this.served.catch(() => undefined);
+      this.remove();
+    });
     this.child = spawn(process.execPath, [this.tree.bridgeCli, "mcp"], { cwd: repoRoot, stdio: ["pipe", "pipe", "pipe"] });
     this.child.stderr.on("data", (c: Buffer) => (this.errors += c.toString("utf8")));
     this.child.stdout.on("data", (chunk: Buffer) => {
@@ -313,7 +322,12 @@ export class McpSession {
       const code = await this.served;
       if (code !== 0 || this.errors !== "") throw new Error(`mandate mcp ended with status ${code}: ${this.errors}`);
     } finally {
-      this.tree.remove();
+      this.remove();
     }
+  }
+
+  private remove(): void {
+    this.removed = true;
+    this.tree.remove();
   }
 }

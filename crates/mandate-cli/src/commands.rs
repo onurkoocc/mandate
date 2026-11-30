@@ -1,7 +1,9 @@
-//! The commands the Node command line has too, each as `bridge/src/cli.ts`
-//! answers it: `check`, `ir`, `fmt`, `hash`, `patch`, `sandbox`,
-//! `target acs`, `view` and `explain`. The library commands are
-//! `crate::libraries`'s.
+//! The compile commands, each answered as the TypeScript command line
+//! (`bridge/src/cli.ts` before release 1.0; `cli.ts` below, and its
+//! functions by their names then) answered it: `check`, `ir`, `fmt`, `hash`,
+//! `patch`, `sandbox`, `target acs`, `view` and `explain`. The Node command
+//! line runs these, inside the WebAssembly module, in its place. The library
+//! commands are `crate::libraries`'s.
 
 use mandate_check::{
     CheckOptions, CheckResult, Locks, ModuleSource, Modules, PatchOp, apply_patch, check,
@@ -53,6 +55,11 @@ const NOT_HERE: [&str; 27] = [
     "halt",
     "otel",
 ];
+
+/// The usage's last line: the commands that control a run are not here. A
+/// command line that has them gives their lines instead ([`Io::usage_tail`]).
+const CONTROL_ELSEWHERE: &str =
+    "  (the commands that control a run are the Node command line's, not this executable's)\n";
 
 /// What the command prints when it is not used as it is meant.
 const USAGE: &str = "usage: mandate <command> [options]
@@ -109,7 +116,7 @@ fn is_0_6(program: &Value) -> bool {
         .is_some_and(|l| l.at_least(Language::V0_6))
 }
 
-/// `viewModules` of `bridge/src/util.ts`: the modules a view or a diff of
+/// `viewModules` of `bridge/src/util.ts` (removed in release 1.0): the modules a view or a diff of
 /// `programs` is given, which is the caller's modules when one of the
 /// programs is of 0.6, and none for programs of 0.1 to 0.5.
 fn view_modules<'a>(modules: &'a Modules, programs: &[&Value]) -> Option<&'a Modules> {
@@ -195,9 +202,16 @@ impl<'a> Cli<'a> {
         Stop(code)
     }
 
-    /// Prints the usage; the stop with 2.
+    /// Prints the usage, its last line replaced by the [`Io::usage_tail`]
+    /// when there is one; the stop with 2.
     pub(crate) fn usage(&mut self) -> Stop {
-        self.err(USAGE);
+        match self.io.usage_tail() {
+            Some(tail) => {
+                let head = USAGE.strip_suffix(CONTROL_ELSEWHERE).unwrap_or(USAGE);
+                self.err(&format!("{head}{tail}"));
+            }
+            None => self.err(USAGE),
+        }
         Stop(2)
     }
 
@@ -841,5 +855,69 @@ impl<'a> Cli<'a> {
             ));
         }
         Ok(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CONTROL_ELSEWHERE, USAGE};
+    use crate::{DirEntry, Io, IoError, MemoryIo, run};
+
+    /// A [`MemoryIo`] with a usage tail, as a command line that has the
+    /// commands that control a run gives one.
+    struct WithTail(MemoryIo);
+
+    impl Io for WithTail {
+        fn read_file(&mut self, path: &str) -> Result<Vec<u8>, IoError> {
+            self.0.read_file(path)
+        }
+        fn write_file(&mut self, path: &str, bytes: &[u8]) -> Result<(), IoError> {
+            self.0.write_file(path, bytes)
+        }
+        fn create_dir_all(&mut self, path: &str) -> Result<(), IoError> {
+            self.0.create_dir_all(path)
+        }
+        fn list_dir(&mut self, path: &str) -> Result<Vec<DirEntry>, IoError> {
+            self.0.list_dir(path)
+        }
+        fn read_input(&mut self) -> Result<Vec<u8>, IoError> {
+            self.0.read_input()
+        }
+        fn read_input_part(&mut self, buf: &mut [u8]) -> Result<usize, IoError> {
+            self.0.read_input_part(buf)
+        }
+        fn write_out(&mut self, text: &str) {
+            self.0.write_out(text);
+        }
+        fn write_out_part(&mut self, text: &str) -> Result<(), IoError> {
+            self.0.write_out_part(text)
+        }
+        fn write_err(&mut self, text: &str) {
+            self.0.write_err(text);
+        }
+        fn now_unix_seconds(&mut self) -> i64 {
+            self.0.now_unix_seconds()
+        }
+        fn parent(&self, path: &str) -> String {
+            self.0.parent(path)
+        }
+        fn join(&self, dir: &str, name: &str) -> String {
+            self.0.join(dir, name)
+        }
+        fn usage_tail(&self) -> Option<String> {
+            Some("  run <program>\n".to_owned())
+        }
+    }
+
+    #[test]
+    fn a_usage_tail_takes_the_place_of_the_line_that_says_the_control_commands_are_elsewhere() {
+        assert!(USAGE.ends_with(CONTROL_ELSEWHERE));
+        let mut io = WithTail(MemoryIo::new());
+        assert_eq!(run(&[], &mut io), 2);
+        let head = &USAGE[..USAGE.len() - CONTROL_ELSEWHERE.len()];
+        assert_eq!(io.0.err, format!("{head}  run <program>\n"));
+        let mut native = MemoryIo::new();
+        assert_eq!(run(&[], &mut native), 2);
+        assert_eq!(native.err, USAGE);
     }
 }

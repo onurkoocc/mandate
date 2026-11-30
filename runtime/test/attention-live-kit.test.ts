@@ -548,9 +548,16 @@ describe("the guide's commands are the commands there are", () => {
   }
 
   const kitSource = readFileSync(KIT, "utf8");
-  // The compile commands of the Node CLI are the Rust command line's (bridge/src/cli.ts runs it in the compiler's
-  // module), so their usage is its text: USAGE of crates/mandate-cli/src/commands.rs.
-  const bridgeUsage = /const USAGE: &str = "([\s\S]*?)";/.exec(readFileSync(join(repo, "crates", "mandate-cli", "src", "commands.rs"), "utf8"))![1]!;
+  // The Node CLI's usage (bridge/src/cli.ts): the compile commands' lines are the Rust command line's, which it runs in
+  // the compiler's module (USAGE of crates/mandate-cli/src/commands.rs); the control commands' lines are its own
+  // (CONTROL_USAGE of bridge/src/cli.ts, one string literal a line).
+  const rustUsage = /const USAGE: &str = "([\s\S]*?)";/.exec(readFileSync(join(repo, "crates", "mandate-cli", "src", "commands.rs"), "utf8"))![1]!;
+  const controlUsage = /const CONTROL_USAGE = \[([\s\S]*?)\]\.join/
+    .exec(readFileSync(join(repo, "bridge", "src", "cli.ts"), "utf8"))![1]!
+    .split("\n")
+    .map((l) => /^\s+"(.*)",$/.exec(l)?.[1])
+    .filter((l): l is string => l !== undefined);
+  const bridgeUsage = [rustUsage, ...controlUsage].join("\n");
   const runtimeUsage = /const USAGE = `([\s\S]*?)`;/.exec(readFileSync(join(repo, "runtime", "src", "cli.ts"), "utf8"))![1]!;
   const scripts = (JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
   const flagsOf = (text: string): string[] => [...text.matchAll(/--[a-z][a-z-]*/g)].map((m) => m[0]);

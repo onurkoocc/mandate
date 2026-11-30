@@ -1,5 +1,6 @@
-//! The arguments of a command, read as `main` of `bridge/src/cli.ts` reads
-//! them: the options that take a value are taken out wherever they stand,
+//! The arguments of a command, read as `main` of the TypeScript command line
+//! (`bridge/src/cli.ts` before release 1.0; `cli.ts` below) read them: the
+//! options that take a value are taken out wherever they stand,
 //! each with the argument after it; of what is left, an argument that
 //! starts with `--` is a flag and any other is positional.
 
