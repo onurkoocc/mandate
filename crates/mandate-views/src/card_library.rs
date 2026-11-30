@@ -736,7 +736,12 @@ fn key_text(key: Option<Expr<'_>>, item: Option<&str>) -> String {
 }
 
 /// A commit step: an effect of a write tool in the body of a map.
-fn commit_of(around: &[Expr<'_>], effect: Expr<'_>, lp: Program<'_>) -> Option<CardCommit> {
+fn commit_of(
+    around: &[Expr<'_>],
+    effect: Expr<'_>,
+    lp: Program<'_>,
+    exact: bool,
+) -> Option<CardCommit> {
     let name = effect.name()?;
     let (connector, tool) = name.split_once('.')?;
     let t = defs_of(lp)
@@ -767,8 +772,12 @@ fn commit_of(around: &[Expr<'_>], effect: Expr<'_>, lp: Program<'_>) -> Option<C
         Some(r) => format!("a critical write tool, retry class {r}"),
         None => "a critical write tool".to_owned(),
     };
+    // 0.7 says that the key holds within one run: a retried or resumed post
+    // is one post, a separate run posts again. Earlier versions keep their
+    // sentence byte for byte.
+    let scope = if exact { " within this run" } else { "" };
     let text = format!(
-        "{what} is posted as its own action by {name} ({class}), authorized by policy, idempotent by {key}. Nobody is asked about one item."
+        "{what} is posted as its own action by {name} ({class}), authorized by policy, idempotent by {key}{scope}. Nobody is asked about one item."
     );
     Some(CardCommit {
         effect: name.to_owned(),
@@ -1127,7 +1136,7 @@ pub(crate) fn gather(g: &Gather<'_>) -> CardLibrary {
     let commits: Vec<CardCommit> = found
         .effects
         .iter()
-        .filter_map(|(around, e)| commit_of(around, *e, g.lp))
+        .filter_map(|(around, e)| commit_of(around, *e, g.lp, exact))
         .collect();
 
     // The tools, by who holds them: the workflow, and the agents it

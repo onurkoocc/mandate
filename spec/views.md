@@ -117,7 +117,7 @@ for every program of 0.1 to 0.5, unchanged.*
   with its deadline and the role it is escalated to; each criterion with
   `waive by` and its roles; the connectors' tools, those that read apart
   from those that write; and each batch commit step as an action per item,
-  authorized by policy and idempotent by its key.
+  authorized by policy and idempotent by its key (within the run, in 0.7).
 - The diff gains `waiver_added`, `waiver_removed` and `application_changed`,
   all governance changes, and shows a changed library pin as `mandate
   upgrade` shows it. A connector's server or class changed, a tool added, a
