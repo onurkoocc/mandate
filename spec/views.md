@@ -1,7 +1,6 @@
 # Human views
 
-People review a Mandate program through views, not through its text (design
-doc 4, §15). A view is a projection: it is computed from the canonical IR,
+People review a Mandate program through views, not through its text. A view is a projection: it is computed from the canonical IR,
 and for a run also from the run's journal, and from nothing else (INV-10).
 It is read-only. Every view names the program hash it shows, so a view and
 the program it claims to show cannot drift apart.
@@ -299,7 +298,7 @@ hashes:
     `no outcome` for an item it did not start or did not let end.
   - While the map runs: `not started`, `in flight`, or `settled` for an
     item whose commands have all ended.
-- **Change sets** (design doc 9 §8.2), one section per set:
+- **Change sets**, one section per set:
   - the approved plan, its digest, and who approved it;
   - each component's change: its files, each interface it provides with
     the declared kind and the measured kind (`understated` when the
@@ -313,8 +312,8 @@ hashes:
     (simulated), and each member's action state;
   - its governance-class files (CI, lockfiles, agent settings, the
     Mandate lock, CODEOWNERS, a component's own patterns), each with its
-    class and the owner who must approve it (K70;
-    [`system.md`](system.md#governance-class-files-k70));
+    class and the owner who must approve it
+    ([`system.md`](system.md#governance-class-files-k70));
   - what it changes in authority. A member that lands a Mandate module
     is diffed against the version the run's package pins (§15.3
     governance changes), or reported as new; a lock file is named.
@@ -447,5 +446,5 @@ view: the consumption graph, components with owners, commands and their
 own governance-class patterns,
 interfaces with provider and consumers, environments with reads and
 authorization tiers, and the hash of each module the model comes from
-(design doc 9 §8.1; [`system.md`](system.md#the-system-view)). Every
+([`system.md`](system.md#the-system-view)). Every
 change to the model is shown under governance in the semantic diff.

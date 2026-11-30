@@ -64,245 +64,26 @@ pull request was opened, for 0.23 USD.
 
 ## Status
 
-0.1 was built in four steps, then Gates 0, 3 and 4 took it to 0.2:
+Language versions 0.1 to 0.7 are implemented. A program names its version in
+its header (`mandate @ 0.7`), and each version is specified in the file
+named below.
 
-1. **Compiler core (done):** canonical IR with a closed JSON Schema,
-   strict JSON reading, JCS + SHA-256 hashing, the `.mdt` text projection
-   (parser and printer), name resolution, JSON diagnostics with repair
-   patches, IR patches with `stale_base`, and the `mandate` CLI.
-2. **Static checks, Gate 1 (done):** epistemic types and data
-   classes, effects, capabilities and disjoint writes, budgets, delegation,
-   contracts and supervision. See [`spec/checks.md`](../spec/checks.md).
-3. **Runtime, Gate 2 (done):** TypeScript + Temporal + PostgreSQL;
-   event journal, prepare → authorize → commit, budget reservations,
-   supervision, cancellation, replay, Temporal scheduling, and simulated
-   adapters with fault injection. See [`spec/runtime.md`](../spec/runtime.md).
-4. **End to end (done):** the FixBug workflow running against simulated
-   adapters, directly and through Temporal; sandbox requirements and an MXC
-   adapter, see [`spec/sandbox.md`](../spec/sandbox.md); and the compact core
-   spec, [`spec/core.md`](../spec/core.md).
-5. **Gate 0 (done):** FixBug in Open Agent Spec, with extensions and a
-   runtime probe. Agent Spec cannot carry Mandate's guarantees, so the IR
-   stays separate.
-6. **0.2, Gate 3 (done):** language version 0.2; the lock file
-   ([`spec/lock.md`](../spec/lock.md)) and W0504; the Anthropic model adapter;
-   agent loops with tools from capabilities, progress checks and
-   `plan_execute`; MXC sandboxes with Bubblewrap; the GitHub `git.open_pr`
-   adapter; the control CLI; and the acceptance run. FixBug's five agents
-   on Claude Opus 5.5, each in its own sandbox, fixed a seeded bug in a
-   test repository. The contract's tests ran in sandboxes of the runtime's
-   own, a person approved from the CLI, and one pull request was opened,
-   for 0.23 USD. `gate3.test.ts` rehearses it on simulated models
-   (`fixtures/fixbug-target/`).
-7. **Gate 4, the rest of 0.2 (done):** evidence and authority against an
-   adversarial environment, with no real money or production effect. A
-   content-addressed artifact store, with evidence bound to the bytes it
-   checked; signed evidence records; acceptance suites pinned to the base
-   commit; the thirteen G cases of §25. Human views of programs and runs,
-   with a semantic diff ([`spec/views.md`](../spec/views.md)); the compiler as
-   an MCP server ([`spec/mcp.md`](../spec/mcp.md)). A delegation's `timeout`,
-   a workflow's `ensures` and a program's `tests`; `escalate` and
-   `degrade`; `Throttled` and shared rate limits; durable timers and
-   continue-as-new under Temporal; and the Windows sandbox backend with
-   learning mode (W0311).
+| Version | What it adds | Specified in |
+|---|---|---|
+| 0.1 | The core language: the canonical IR and its closed schema, the `.mdt` text form, and static checks of types, data classes, effects, capabilities, budgets, delegation and contracts. The runtime with its event journal, prepare → authorize → commit, budget reservations, supervision, cancellation and replay. Sandbox requirements. | [`spec/core.md`](../spec/core.md) |
+| 0.2 | The lock file, which pins models and modules. Agent loops with tools drawn from capabilities. Sandboxes on Bubblewrap and on Windows AppContainer. Evidence bound to the exact bytes it checked. Human views with a semantic diff, and the compiler as an MCP server. | [`spec/lock.md`](../spec/lock.md), [`spec/sandbox.md`](../spec/sandbox.md), [`spec/views.md`](../spec/views.md), [`spec/mcp.md`](../spec/mcp.md) |
+| 0.3 | Existing systems: a system model (`component`, `interface`, `environment`) pinned by the lock, capabilities over components, change sets, boundary evidence, a read broker, the run modes `design`, `read_only` and `live`, the shadow diff, and onboarding with drift detection. | [`spec/system.md`](../spec/system.md) |
+| 0.4 | Roles bound to people's keys, signed decisions, and the envelope a person approves once. `map` with bounds, `plan` sub-programs checked against what is left of the envelope, and amendments. | [`spec/envelope.md`](../spec/envelope.md) |
+| 0.5 | The boundary with the outside world: `net.https` methods, the egress proxy that puts credentials into requests, isolation levels, a hash-chained journal with signed anchors, `halt`, violations, views by role and an audit view, and an OpenTelemetry export. | [`spec/boundary.md`](../spec/boundary.md), [`spec/egress.md`](../spec/egress.md), [`spec/journal.md`](../spec/journal.md) |
+| 0.6 | Libraries and connectors: `pub`, closed imports, `pattern`, `connector` and `tool.call`, `human.review`, `waive by`, libraries pinned in the lock (`mandate add`, `upgrade`, `publish`), and `std.patterns`. | [`spec/library.md`](../spec/library.md) |
+| 0.7 | Attention: `stage`, `report`, `asks` and `owner`, and `role_classes` and `promotion` in the lock. The attention view and the card, masking by data class, `WatchRun` and `ListWaits`, `mandate watch`, `decide`, `promote` and `tick`, and notifications. | [`spec/attention.md`](../spec/attention.md) |
 
-8. **0.3, existing systems (done; design doc 9):**
-   language version 0.3. The system model (`component`, `interface`,
-   `environment`) lives in the IR and is imported as a module pinned by the
-   lock, and capabilities can be written over components. A run starts
-   from one base commit per component, recorded in its manifest (R), and
-   each agent's sandbox sees only its components. Change sets land one
-   change per component as a unit: owners approve their members and an
-   approver the set digest, members commit in order, and a partial set
-   stops for a person (`git.merge` on GitHub). Boundary evidence checks
-   each component's tests, interface specs against the declared change,
-   the system end to end on an internal network, and attested or re-run
-   CI. Production is read only through a broker in the control plane:
-   declared, parameterized queries, data masked by class. A run is
-   `live`, `read_only` (prepared, never committed) or `design`, and
-   `mandate shadow-diff` compares what two runs would do. An onboarding
-   program drafts a system model from the repositories and has it
-   checked (specs, calls in the code, commands) and accepted;
-   `mandate drift` finds where a model and its repositories disagree.
-   A change set's view shows the approved plan, each component's change,
-   the evidence matrix, the order and why, and what was real; a change
-   outside the plan is an `unplanned_change`.
-   See [`spec/system.md`](../spec/system.md).
-9. **Executors (item 39):** a program's agents can run on Claude Managed
-   Agents in Form A. `mandate deploy --target managed-agents` deploys them
-   and writes the binding into the lock. ValidateBinding runs before every
-   run. Each delegation is one session, and every tool is a custom tool
-   that the runtime runs in the agent's own sandbox (the bridge, K79), so
-   the loop's checks, the journal and the budget hold as for a local loop.
-   See [`spec/executors.md`](../spec/executors.md).
-10. **ACS target (item 40):** `mandate target acs` writes each agent's
-   per-call rules as an Agent Control Specification manifest and generated
-   Rego, for Microsoft AGT hosts. The Rego fails closed, is bound to the
-   package hash, and comes with the profile of what one call cannot show.
+Two targets stand outside the sequence of versions: running a program's
+agents on Claude Managed Agents, and writing each agent's per-call rules for
+Agent Control Specification hosts ([`spec/executors.md`](../spec/executors.md)).
 
-11. **0.4, Envelope:** a person approves an
-   envelope once (authority, budget, agents, data class, the effects a
-   person authorizes), and a lead agent writes sub-programs that run only
-   when the compiler shows they fit what is left of it. `map` with bounds
-   and disjoint writes, roles bound to people's keys in the lock, and a
-   signed record for every decision. A decision
-   is a record its member signs with `--key`, and `mandate
-   verify-decision` checks one without the runtime. A workflow with an
-   envelope starts only once a member of its owner role has signed the
-   package hash its card shows (`mandate view --card`, `mandate
-   approve-envelope`), and every delegation attempt is one of the
-   envelope's agents. A `map` runs its body once for each element of a
-   list, at most `par` at a time, each item with the write scope its
-   element chooses, and gives the outcomes in input order. A `plan` runs
-   a lead agent whose sub-programs are checked within limits, admitted
-   only when they fit what is left of the envelope, with their whole
-   budget reserved, and run inside the same run; a finished run replays
-   them from the artifact store. A lead may ask for a wider envelope:
-   the run waits for the owner's signed decision (`mandate amend`), goes
-   on under the new package, and what ran before stands as it was
-   recorded. `mandate show` shows what is left of the envelope, what each
-   lead submitted with every admitted sub-program as text, each map item's
-   outcome, and for every decision its member, its role and whether its
-   signature holds. See [`spec/envelope.md`](../spec/envelope.md).
-
-12. **0.5, Boundary:** the runtime's border with the outside world,
-    specified in [`spec/boundary.md`](../spec/boundary.md). Everything the
-    release includes is implemented in the TypeScript implementation, and
-    the Rust compiler gives every fixture the same hashes and diagnostics.
-
-    - **Language and lock.** In language 0.5 `net.https` may allow only some
-      methods (`methods: [GET]`, E1801), narrowing holds by them, and a
-      program of 0.1 to 0.4 cannot import a limit without it (E1804). Lock
-      format 0.5 adds `host`, `isolation` and `egress` (E1802, E1803), and
-      `view --against` shows their changes. A 0.5 program gets sandbox
-      requirement 0.2.
-    - **The egress proxy.** The reference proxy (`mandate egress serve`) is
-      the only way out. It puts a credential into a request on its way, so a
-      sandbox sees a placeholder. The runtime's own model and GitHub
-      adapters go through it holding placeholders (the gateways). A sandbox
-      on Linux reaches its agent's hosts through it, only those, with only
-      the methods its capability allows, and what the proxy denies a tool
-      call is a violation. A host that does not reach the proxy (Windows, or
-      Linux without MXC's proxy enforcement) refuses by name a requirement
-      with hosts, method limits or credentials.
-    - **Isolation and hosts.** A sandbox host reports the isolation level it
-      gives and whether it may share its machine, and the adapter refuses by
-      name a requirement whose level or no-sharing the host does not give
-      (every host here gives `process`, shared). A run whose lock names
-      least tool versions starts and resumes only on a host that meets them
-      (`unfit_host`); under Temporal that host is the worker's, not the
-      caller's. The attestation a check needs is read from the program
-      and the configuration, not from the record, and the processes the
-      runtime starts get a filtered environment.
-    - **The journal.** It is hash-chained, with an anchor signed at every
-      state change. `mandate journal export` and `verify` check it without
-      the runtime, and `crates/verify-journal`, written in Rust from
-      [`spec/journal.md`](../spec/journal.md), does too.
-    - **Violations and halt.** An agent's tool call refused for its
-      authority, or a request the proxy denied, is a `violation` event, once
-      per step, and a run stops at its limit (3 for a 0.5 package).
-      `mandate halt` ends every open run of a tenant, or of all, in one
-      transaction, cuts the proxy's sessions when the configuration names
-      one, and refuses starts and resumes until `mandate halt --lift`.
-    - **Views and telemetry.** `mandate show --role R` shows a run as one of
-      its program's roles may see it, and `--audit` everything, with its
-      events and the chain's status. `mandate otel export` posts a run's
-      journal to an OpenTelemetry collector as spans without content.
-
-    Left out by decision: a command line, the envelope card, the ACS/Rego
-    target and the MCP server in Rust (see [Rust](#rust)), new isolation
-    backends, sandbox egress on Windows, TLS interception, `git`, database
-    and container-engine traffic through the proxy, and masking by data class
-    in views.
-
-13. **0.6, Library (done):** workflows and definitions that can be shared,
-    and typed access to business systems, specified in
-    [`spec/library.md`](../spec/library.md). Everything the release includes is
-    implemented, in the Rust compiler, the runtime and both commands.
-
-    - **Language.** `pub` on every definition and `///` doc lines; closed
-      imports; `pattern`, a workflow with compile-time slots that a workflow
-      applies and the compiler expands and checks whole (E1301 to E1307);
-      `connector`, an MCP server's tools with the class of each (`read_only`
-      or a write with its retry class) and `tool.call(…)` (E1401 to E1408);
-      `human.review`, one wait for a person about a whole list, and
-      `waive by`, the roles that may waive a criterion (E1504 to E1508);
-      `shapes` in an envelope (E1710, E1711).
-    - **Libraries.** A library is 0.6 modules and a manifest, pinned in the
-      lock (format 0.6) by a digest, kept in a directory the operator
-      controls. `mandate add`, `upgrade` and `publish` resolve, compare and
-      publish them; an upgrade that widens a library's authority is a
-      governance change, and a version waits and can be revoked. The
-      built-in `std.patterns` has `BatchWithExceptions`, `FanOutMerge` and
-      `MakerChecker`.
-    - **Runtime.** A run runs the running program its check gave and stored
-      (a pattern's expansion, linked). A connector's calls go through the
-      egress proxy with the schema the lock pins (`mandate connector pin`);
-      a review is one signed decision (`mandate review`), waivers are
-      evidence of their own, and a batch's commits are actions of their own.
-    - **The Rust compiler is the compiler.** The runtime, the Node `mandate`
-      and the MCP server call it as a WebAssembly module through
-      `bridge/`; the TypeScript compiler stays frozen at 0.5 as the
-      reference (`mandate-ts`). The native `mandate` of `crates/mandate-cli`
-      has the compiler's commands and the library commands.
-
-    Left out by decision: fetching a library from git or a registry, signed
-    publication, an effect in a batch that a person authorizes, the other
-    seven patterns of the catalogue, and amending a package that applies a
-    pattern or pins a library (the list is under "Not in 0.6" in the
-    specification).
-
-14. **0.7, Attention (done, but for the live session):** a program states
-    whom it asks, when and how often, and the runtime holds it, specified in
-    [`spec/attention.md`](../spec/attention.md). Everything the release includes
-    is implemented, in the Rust compiler, the runtime and the commands; the
-    one thing left open is the live acceptance session, which the project's
-    owner holds with the kit in
-    [`fixtures/attention/live/`](../fixtures/attention/live/README.md); in
-    the session of 18 November 2026, held with a simulated agent, four of
-    its eight criteria passed and four are open
-    ([`spec/attention.md`](../spec/attention.md#acceptance)).
-
-    - **Language.** `stage`, a marker that names the statements after it, and
-      `report`, a few typed values shown to a role without stopping the run
-      (E1901 to E1905); `asks`, a bound on the questions a run may put to
-      people, checked against what the program can ask (E1906 to E1908);
-      `owner`, the role that approves a workflow's card and promotes it
-      (E1910); in the lock (format 0.7), `role_classes`, the highest data
-      class each role may be shown, and `promotion`, which requires a
-      workflow to climb from `design` to `read_only` to `live` by signed
-      promotions (E1909, E1911). `std.patterns` 2.0.0 has the three patterns
-      with stages and two reports.
-    - **Views.** The attention view (`mandate view --attention`): for each
-      role, when the workflow can ask it something, about what, at most how
-      many times, by when, and what happens when nobody answers. The card of
-      a 0.7 program says it before a person approves, and is refused, not
-      made incomplete, when its facts cannot be made. An agent authors a
-      program through `mandate mcp` (Node and native), which computes and
-      never signs, approves or promotes.
-    - **Runtime.** A run stores the attention facts at its start. Each role
-      is shown only what concerns it: its events, the open decisions of every
-      run (`waits`), every value above the role's class masked and every
-      value labelled with how it is known. A person watches (`mandate
-      watch`), decides (`mandate decide`) and promotes (`mandate promote`)
-      with a signed record. The `asks` bound is counted as questions open
-      (`attention_above_asks`, `asks_exhausted`). A deadline that passes
-      unanswered escalates when `mandate tick` runs, and a role is told
-      through a webhook or a file, with ids and never content.
-    - **Held by.** `runtime/test/attention-acceptance.test.ts`, which plays
-      the flow of `fixtures/attention/invoices.mdt` with scripted people, and
-      the rows of the status table in `spec/attention.md`.
-
-    Left out by decision: a hosted console, a network listener and
-    authenticated reads, `asks` per role, nested stages, webhook body
-    templates and adapters native to chat tools, the commands that control a
-    run in the native `mandate`, revoking a promotion, and a review under
-    Temporal (the list is under "Not in 0.7" in the specification).
-
-    Known limits, collected in "Known limits of 0.7" of the specification:
-    a promotion binds no store; reading is not authenticated; a replayed
-    `read_only` run is `partial`; idempotency of a write holds within a run,
-    not across runs. What is carried to 0.8 is listed after them.
+What is not done, and what has not been shown, is in
+[`KNOWN-LIMITS.md`](KNOWN-LIMITS.md).
 
 Start with [`spec/core.md`](../spec/core.md): the language on one page, small
 enough for an agent's context.

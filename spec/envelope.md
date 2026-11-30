@@ -414,7 +414,7 @@ member whose approver (its `approved_by`, or else its component's owner)
 is another role. The run then stops as `attention_required` with
 `approval_conflict`, before anyone is asked and before anything is sent.
 Name the same role in both. A governance-class file still asks its owner
-first, as before (K70).
+first, as before.
 
 In IR the envelope is a field of the workflow. The workflow's own `caps`
 stays in the IR, as the empty list, and the text form does not write it:
@@ -571,7 +571,7 @@ In IR: `{ "op": "map", "bind": "x", "over": <expr>, "max": n, "par": k,
   `fs.write("/work/repos/billing")`. The result lies inside C, or it is
   `PolicyDenied(outside_capability)`: an absolute path elsewhere, or a
   relative one that climbs out with `..`. A file scope with `\`, `:` or
-  NUL is inside nothing, since a host may read it another way (K68). A
+  NUL is inside nothing, since a host may read it another way. A
   capability of K outside what the map's context holds, and a
   delegation's own outside what its item was handed, are
   `PolicyDenied(outside_authority)`. Either one in a map's `with caps`
@@ -890,8 +890,8 @@ sub-program on from the journal.
 
 ## Static checks
 
-`mandate check` adds these for 0.4 programs. The family E17xx is assigned
-here (Appendix B has none for envelopes), E15xx for roles and people.
+`mandate check` adds these for 0.4 programs. The family E17xx is for
+envelopes, E15xx for roles and people.
 
 | Code | Title | Rule |
 |---|---|---|
@@ -1007,7 +1007,7 @@ A lead may be bound to Claude Managed Agents like any agent
 ([`executors.md`](executors.md)). `check_program`, `submit_program` and
 `request_amendment` are then custom tools that run in the runtime, like the
 others, and sub-programs run here. The service's own dynamic workflows
-(`multiagent`) stay unsupported (K47): their threads share one sandbox and
+(`multiagent`) stay unsupported: their threads share one sandbox and
 one set of credentials, so `parallel.isolation` and delegation narrowing
 would be None, and a program with an envelope needs both (INV-11).
 

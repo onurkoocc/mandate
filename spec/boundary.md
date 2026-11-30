@@ -24,7 +24,7 @@ the configuration and the CLI.
 | Lock 0.5: `host`, `isolation`, `egress`; E1802, E1803; their changes in `view --against` | PR 2 | implemented; `compiler/test/surface05.test.ts`, the cases E1802 and E1803 |
 | Sandbox requirement 0.2, for a 0.5 program; a 0.5 parent's sub-programs in 0.5 | PR 2 | implemented. The MXC adapter holds its `isolation` to what the host reports (`isolation.test.ts`), and its method limits and credentials to the egress proxy, refusing them by name on a host that does not reach its hosts through one (`fail-closed.test.ts`, `sandbox-egress.test.ts`) |
 | At load, a lock field the runtime does not enforce is refused by its name (`unsupported_lock`) | PR 2 | implemented; no field is refused today, since `host`, `isolation` and `egress` are each enforced (`fail-closed.test.ts`) |
-| The attestation a check needs is read from the program, not the record; child processes get a filtered environment (B20) | PR 1 (#34) | implemented (INV-27; [`runtime.md`](runtime.md); `verifier-process.test.ts`, `child-env.test.ts`) |
+| The attestation a check needs is read from the program, not the record; child processes get a filtered environment | PR 1 | implemented (INV-27; [`runtime.md`](runtime.md); `verifier-process.test.ts`, `child-env.test.ts`) |
 | The chained journal: event hashes, signed anchors, export, verification (J01–J16) | PR 3 | implemented ([`journal.md`](journal.md); `journal-hash.test.ts`, `journal-verify.test.ts`, `journal-cases.test.ts`, `cli-journal.test.ts`) |
 | Isolation levels of hosts; host fitness (`unfit_host`) | PR 4 | implemented (`isolation.test.ts`, `fitness.test.ts`); shown on the CI runner's Bubblewrap (`mxc.test.ts`) |
 | Violations and the violation limit; a hard halt | PR 5 | implemented (`violations.test.ts`, `halt.test.ts`, `cli-halt.test.ts`, `halt-revoke.test.ts`); `egress_denied` is written by sandbox egress, through the same seam (`violation-seam.test.ts`) |
@@ -1505,7 +1505,7 @@ the journal as it is, a journal tests change on purpose included.
 | INV-24 | A sandbox reaches no host and uses no method its grant does not list | The proxy's data path; requirement 0.2; the denial reasons |
 | INV-25 | Every event of a chained run is covered by the chain, and every state change of it by a signed anchor | `events.hash`; `journal_anchors`; the verifier |
 | INV-26 | A halted scope starts and resumes nothing, and no result in flight at the halt is written | `halts`; the halt lock a start and a lease take; the fence; `halted` |
-| INV-27 | Whether a check needs an attestation is read from the program and the configuration, never from the record being checked | B20 |
+| INV-27 | Whether a check needs an attestation is read from the program and the configuration, never from the record being checked | The verifier runs on the program and the configuration (`verifier-process.test.ts`) |
 | INV-28 | A violation is counted once: a replay or a resume never counts it again | One `violation` event per step |
 | INV-29 | A floor, a least version and a credential binding come from the lock alone, inside the package hash: changing one is a new package | Lock 0.5; no built-in floor |
 

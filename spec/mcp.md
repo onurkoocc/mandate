@@ -1,7 +1,7 @@
 # The compiler as an MCP server
 
 `mandate mcp` serves the compiler to agents over the Model Context Protocol
-on stdio (design doc 4, §14; `compiler/src/mcp/server.ts`). An agent checks
+on stdio. An agent checks
 a program, reads what a diagnostic means, and changes the program with
 structural patches, through tools, instead of through a shell.
 
@@ -104,7 +104,7 @@ holds as it was.*
 ## 0.7
 
 *Added 2026-11-17. Specified in [`attention.md`](attention.md#the-mcp-server);
-0.7, implemented in both servers (slice B9). Everything above holds as it is.*
+0.7, implemented in both servers . Everything above holds as it is.*
 
 - **Two servers, one tool list.** A native `mandate mcp`, in
   `crates/mandate-cli`, serves the same tools as the Node server: a JSON-RPC

@@ -9,17 +9,16 @@ This page covers two targets:
 - **Claude Managed Agents**, an executor. It is described first, below.
 - **The Agent Control Specification**, for AGT hosts. See "ACS target".
 
-Managed Agents runs in the form called *Form A* (design doc 10 §3.1,
-decision K45):
+Managed Agents runs in the form called *Form A*:
 
 - The workflow body, the journal, the budget ledger, the evidence and the
   approvals stay in the Mandate runtime.
 - Each delegation to a bound agent is one Managed Agents **session**.
 - Every tool is a **custom tool** that the runtime runs in the agent's own
-  sandbox. This is the **bridge** (K79).
+  sandbox. This is the **bridge**.
 
 The service hosts the agent loop's model side: it keeps the conversation and
-calls the model. It never runs a tool, never holds a credential (K7), and
+calls the model. It never runs a tool, never holds a credential, and
 never sees a file the agent did not read.
 
 ## How the bridge works
@@ -68,10 +67,9 @@ mandate deploy <program> --target managed-agents [--lock FILE] [--agents A,B] [-
 kinds of resource:
 
 - **One Managed Agents agent per bound Mandate agent.**
-  - Its model and effort come from the lock's tier. Effort is always sent
-    (K10).
+  - Its model and effort come from the lock's tier. Effort is always sent.
   - It has no tools, MCP servers, skills or roster of its own, and
-    `multiagent` stays off (K46).
+    `multiagent` stays off.
 - **One cloud environment.**
   - Its networking is `limited` with no hosts, no package managers and no
     MCP servers.
@@ -106,7 +104,7 @@ stay and their versions move on.
 | Field | Holds |
 |---|---|
 | `agents.*.id`, `version` | The deployed agent, and the version every session pins |
-| `agents.*.max_output_tokens` | The model's output ceiling, from the Models API (K80) |
+| `agents.*.max_output_tokens` | The model's output ceiling, from the Models API |
 | `agents.*.config`, `environment.config` | A digest of the configuration the service reported at deploy |
 | `session_fee` | The price of a session's running time |
 | `harness_tokens` | An allowance for the context the service adds to each request. Default 4096. The live trial (10 October 2026, `claude-sonnet-5-5`) measured about 630 |
@@ -142,8 +140,8 @@ run these checks:
 |---|---|---|
 | `MDT-E0140` | — | The binding is read strictly: closed schema, lock format `0.3` |
 | `MDT-E0903` | X01 | The binding still fits. Every bound agent is a local agent with exactly one model tier. The lock still maps that tier to the deployed model and effort. The binding is for the beta this implementation speaks. Its profile claims no more than the bridge gives and lists every guarantee. |
-| `MDT-E0904` | X02 | The service cannot cap one request's output, so for a bound tier the lock's `max_output_tokens` is at least the model's ceiling (K80). The upper bound of a call ([`lock.md`](lock.md)) then stays true. |
-| `MDT-E0905` | X03 | A bound agent may send its model at most `internal` data. The service keeps session history and is not zero-retention (K46). |
+| `MDT-E0904` | X02 | The service cannot cap one request's output, so for a bound tier the lock's `max_output_tokens` is at least the model's ceiling. The upper bound of a call ([`lock.md`](lock.md)) then stays true. |
+| `MDT-E0905` | X03 | A bound agent may send its model at most `internal` data. The service keeps session history and is not zero-retention. |
 
 `deploy` runs the same checks before it creates anything.
 
@@ -208,22 +206,22 @@ The profile is written into the binding and checked against this table.
 | `replay.no_adapter` | Full | Replay reads the journal (INV-09) |
 | `evidence.verifier` | Full | The verifier runs in the runtime (INV-04) |
 | `effects.prepare_authorize_commit` | Full | Critical effects never run in the service (INV-03, INV-05) |
-| `credentials.control_plane` | Full | The service gets no write credential and no repository mount (K7) |
+| `credentials.control_plane` | Full | The service gets no write credential and no repository mount |
 | `cancel` | Partial | The running turn is interrupted (`user.interrupt`), and no step follows (R08). A turn already answering stops at the service's pace. |
 
-Design doc 10's profile for its first design, with the service's own tools
-in a cloud sandbox, was mostly "output" or "none" for paths, progress and the
+A first design, with the service's own tools
+in a cloud sandbox, would have been mostly "output" or "none" for paths, progress and the
 turn journal. The bridge lifts those to full: the service no longer runs the
 tools.
 
 **Not supported.**
 
-- **Dynamic workflows inside a delegation (K47).** They need the service's
+- **Dynamic workflows inside a delegation.** They need the service's
   own tools and sandbox, which a bridge binding does not have.
-- **Compiling the workflow body into the service (design doc 10, Form B).**
+- **Compiling the workflow body into the service (Form B).**
   It is not offered.
 
-## ACS target (item 40)
+## ACS target
 
 ```sh
 mandate target acs <file> [--out <dir>] [--lock <lock.json>] [--module <file>]… [--json]
@@ -238,19 +236,19 @@ of an agent loop and acts on its verdict. The intervention points include
 
 ACS checks **one call at a time**. So the target carries what one call can
 be checked against, and the Mandate runtime keeps the rest. This is the same
-split as the bridge above. Gate 0b (design doc 12) has the comparison.
+split as the bridge above.
 
 For each local agent, `mandate target acs` writes three files:
 
 | File | What it is |
 |---|---|
-| `<Agent>.manifest.json` | The ACS manifest. All eight intervention points are bound to one Rego policy. The tool catalog is the agent's tools (K8). |
+| `<Agent>.manifest.json` | The ACS manifest. All eight intervention points are bound to one Rego policy. The tool catalog is the agent's tools. |
 | `<Agent>/policy.rego` | The generated policy |
 | `<Agent>.sandbox-requirement.json` | The agent's sandbox requirement ([`sandbox.md`](sandbox.md)). ACS does not enforce a sandbox, so the host's sandbox must enforce this one. |
 
 It also writes one `profile.json` for the whole target.
 
-**How the rules are written.** Gate 0b observed that ACS silently ignores
+**How the rules are written.** ACS silently ignores
 unknown members in its open slots: tool entries, policy and binding fields,
 and metadata. So the target relies on none of them:
 
@@ -308,7 +306,7 @@ counter, a wrong binding and data classes.
 targeted. They default to a soft block, and the plan is not hashed. Mandate's
 `plan_execute` checks a whole plan before any of it runs (V16).
 
-## Core check (K72)
+## Core check
 
 *Does this executor exclude the local, serverless Core mode?* No:
 

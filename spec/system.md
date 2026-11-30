@@ -3,7 +3,7 @@
 Most engineering work changes systems that already run: several
 repositories, several languages, a CI that already exists, people who own
 each part. Mandate does not rewrite such a system; it describes it. This page
-is how (design doc 9). The examples use Acme, a fictional system of six
+is how. The examples use Acme, a fictional system of six
 components whose model is a test fixture
 ([`fixtures/system/acme.system.mdt`](../fixtures/system/acme.system.mdt)).
 
@@ -55,7 +55,7 @@ Rules:
 - A read is one SELECT statement (or a log filter) whose values come only
   from its parameters. Every `:name` placeholder is a parameter, every
   parameter is used, and parameters are scalars (E1004). Model output can be
-  a parameter value, never query text (K43).
+  a parameter value, never query text.
 - A read never returns data above its environment's class (E1005).
 - Adding, changing or removing a component, interface or environment is a
   governance change: `mandate patch` reports `system_model_changed`, and
@@ -100,15 +100,15 @@ kind it does not declare is refused (E1002). So is narrowing a capability
 that stands for several commands as one. Two `par` branches may write two
 components; writing the same component from both is E0320 (C5).
 
-Doc 9 §2.2 proposed that `component.write` also carries `git.pr` of the
-repository. It does not: agents never hold `git.*` (E0408), so `git.pr`
+`component.write` does not also carry `git.pr` of the repository: agents
+never hold `git.*` (E0408), so `git.pr`
 would be authority no agent may use (W0310). A workflow that lands changes
 holds `component.repo(c)`.
 
 ## The system view
 
 `mandate view` shows a module that defines or imports a system model as a
-system (doc 9 §8.1):
+system:
 
 - the consumption graph (consumer → provider, labelled with the interface);
 - components with repository, root, language, owner, build and test
@@ -117,7 +117,7 @@ system (doc 9 §8.1):
 - environments with their class, declared reads and authorization tiers;
 - the modules the model comes from, by hash.
 
-## The workspace (B3)
+## The workspace
 
 A run that works on components starts from one base commit per component.
 The runtime checks each component out at its root before the run starts,
@@ -131,7 +131,7 @@ work (C5 across components, enforced by the sandbox too). See
 ## Change sets (B4)
 
 A change across several components is one change set: prepare → authorize
-→ commit over one external action per component (doc 9 §3, K42).
+→ commit over one external action per component.
 
 ```mandate
 let landed = changeset(plan) {
@@ -167,7 +167,7 @@ At run time:
    order, the declared changes, the approver and the business key.
 2. **Authorize.** Each component's owner (or the member's `approved_by`)
    approves its member, bound to the member's digest. Then the set approver
-   approves S (owners first: doc 9 §14 question 2). The approver sees the
+   approves S (owners first). The approver sees the
    order, the declared changes, and each member with its approver, digest and
    files. Another member is another S; an approval of one set never applies
    to another.
@@ -192,21 +192,21 @@ reconcilable from the pull request's state.
 ## Boundary evidence (B5)
 
 In a change across components, the most valuable evidence is that the
-components work together (doc 9 §4). Four verifier methods check it, in the
+components work together. Four verifier methods check it, in the
 control plane, never in an agent's sandbox:
 
 | Method | Checks | Met when |
 |---|---|---|
-| `test.suite_each(components)` | Each component's declared `test` commands, in a read-only sandbox over a copy of its working copy, as the change left them; the evidence names the test files the change touched. Files a configuration pins run as they were at the base commit (K22) | Every component's tests pass |
+| `test.suite_each(components)` | Each component's declared `test` commands, in a read-only sandbox over a copy of its working copy, as the change left them; the evidence names the test files the change touched. Files a configuration pins run as they were at the base commit | Every component's tests pass |
 | `test.contract(changes)` | Every interface whose provider the run works on: its spec at the base commit against the working copy, diffed by protocol (`openapi`, `mcp_tools`, `oauth`, `event`; `db_schema` by a migration heuristic) | No measured change exceeds the declared one. Undeclared counts as `none`; `breaking_change_undeclared` and `change_undeclared` are unmet |
 | `test.integration(env: e, components)` | The system built from the candidate working copies with docker compose, its end-to-end service run on networks that are all `internal` | The end-to-end service exits 0 |
 | `test.ci({ component: commit })` | The component's existing CI on that commit | The result is attested and the attestation verified; or, in `rerun` mode (the default), the verifier's own run of the component's tests at that commit passes |
-| `test.planned(plan)` | What the change touched against the approved plan's `components`, `changes` and, if given, `paths` (component → globs) | No component outside the plan changed, no file outside its paths, and no interface whose spec changed is missing from the plan's changes. Anything else is an `unplanned_change` (B8) |
+| `test.planned(plan)` | What the change touched against the approved plan's `components`, `changes` and, if given, `paths` (component → globs) | No component outside the plan changed, no file outside its paths, and no interface whose spec changed is missing from the plan's changes. Anything else is an `unplanned_change` |
 
 - **Who is on which side.** The diff takes the consumer's side. What a
   consumer receives (responses, tool outputs, metadata) may gain but not
   lose. What it sends (requests, tool inputs) may loosen but not tighten.
-- **Isolation (K43).** Before the first integration check, the host is
+- **Isolation.** Before the first integration check, the host is
   probed: a container on a fresh internal network tries to reach a public
   address and to resolve a name. If either works, or compose's resolved
   configuration publishes a port or has a network that is not internal,
@@ -217,10 +217,9 @@ control plane, never in an agent's sandbox:
   working copy, keyed `<component>/<path>`. A change set member's frozen
   files are checked against it, so a file changed after a check is not
   landed (`stale_evidence`, G01).
-- **CI's word.** A CI result is untrusted by default (K21, §4.3). An
+- **CI's word.** A CI result is untrusted by default. An
   unattested result is shown, and counts only through the verifier's
-  re-run. The default when no attestation exists is `rerun` (doc 9 §14
-  question 4).
+  re-run. The default when no attestation exists is `rerun`.
 
 A component's own tests are part of its change: a requested behavior
 change updates them, so `test.suite_each` runs them as changed and names
@@ -229,14 +228,14 @@ are diffed against the base commit, and the end-to-end scenarios live in
 another repository (acme-system). Tests that state what must not change
 can be pinned per component (`pinned`).
 
-A task of class 3 (doc 9 §10.3) shows why the boundary matters. A change
+A task that spans two components shows why the boundary matters. A change
 moves only mcp's side of the token-audience agreement. Its own tests pass
 and no interface spec changes; only `test.integration` fails
 (`runtime/test/audience.test.ts`).
 
-## The change set view (B8)
+## The change set view
 
-A person accepts a change set from one view (doc 9 §8.2). It is made from
+A person accepts a change set from one view. It is made from
 the IR and the journal, under the program's hash and each module's hash,
 at a revision; a decision on an older revision is refused (INV-10, G10):
 
@@ -293,7 +292,7 @@ the code owner's approval: a change set member, and also `git.merge` or
 changed on a branch of the same repository runs when the pull request
 opens. The owner is the component's `owner`, or the runtime's `owner` role
 for an action outside a change set. This is part of Mandate Core, not only
-of the system model (K69).
+of the system model.
 
 - **Never lowered.** Where the run's policy would authorize the action
   itself, the owner decides instead.
@@ -314,7 +313,7 @@ for `core_owner`, and declined, it lands nothing
 ## Reads and run modes (B6)
 
 Production is read through the read broker in the control plane, never
-from an agent's sandbox: an agent has no credential (K7), and no network but
+from an agent's sandbox: an agent has no credential, and no network but
 the hosts its grant lists, through the egress proxy where there is one
 ([`boundary.md`](boundary.md#sandbox-egress)).
 Writes go through the effect broker.
@@ -328,7 +327,7 @@ capability Reads = data.read(prod_sim, mcp_errors, shipment_overview)
 let rows = data.read(prod_sim.shipment_overview, tracking_no: t, max_class: internal)
 ```
 
-- **Declared only (K43).** A read names one the environment declares, and
+- **Declared only.** A read names one the environment declares, and
   passes each of its parameters once, by name (E1201). Values, including a
   model's, are bound parameters, never query text. The broker runs the SQL
   in a read-only transaction with a statement timeout, through a read-only
@@ -352,16 +351,15 @@ A run's **mode** is part of its manifest (R), and its views show it:
 | `read_only` | Through the broker | Prepared and frozen, then recorded `would_apply`: never authorized or committed. A change set prepares its members and stops | Carries `mode: "read_only"` |
 | `live` | Through the broker | prepare → authorize → commit | As before |
 
-A read_only run is the **shadow run** of Doc 4 §8.3 (old item 22).
+A read_only run is the **shadow run**.
 `mandate shadow-diff <a> <b>` compares what two runs prepared, node by node,
 by what each action would do: effect, parameters, frozen files and business
 key. It reports `same`, `differs`, `only_a` or `only_b`, with how many
 actions each run committed (V19; a read_only run commits none).
 
-## Environment tiers (B9)
+## Environment tiers
 
-An environment sets the least authorization for each effect in it
-(doc 9 §5.3, Doc 4 §8.8 tiers):
+An environment sets the least authorization for each effect in it:
 
 ```mandate
 environment prod_sim {
@@ -390,10 +388,9 @@ accepts policy. A run whose policy would let policy authorize every deploy
 deploys to staging at once, and waits for the release manager on
 prod_sim (`runtime/test/environment.test.ts`). Deploy and migrate
 adapters, promotion between environments, and migrations as expand →
-migrate → contract are L4. They are designed in Doc 4 and built after
-Gate 5.
+migrate → contract are not implemented.
 
-## Onboarding and drift (B7)
+## Onboarding and drift
 
 Taking an existing system into Mandate means describing it, not rewriting
 it, and the description is checked like any other agent output. Onboarding

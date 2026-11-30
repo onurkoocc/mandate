@@ -230,7 +230,7 @@ spend  = ⌈ (max_input_tokens × max(input, cache_write) + max_output_tokens ×
 cache costs more than one that is not. An agent loop of `steps` calls is
 bounded by `steps ×` that. `MDT-W0504` warns when an agent's declared
 `tokens` or `spend` is below it, because the skill may then run out of
-budget before it can finish (design doc 4 §8.6).
+budget before it can finish ([Budgets](checks.md#budgets-86)).
 
 At run time a call reserves less than this static bound:
 
