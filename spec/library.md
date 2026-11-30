@@ -1996,7 +1996,7 @@ decision for the
 accountant, about the invoices whose total is off by more than 2%, and
 after a day the same decision for the finance lead; an invoice whose vendor is not the order's is declined
 without asking; every accepted invoice posted as a draft, as its own
-action, authorized by policy and idempotent by `invoice_no` within the run; nobody asked
+action, authorized by policy and idempotent by `invoice_no` (within the run, in 0.7); nobody asked
 about one invoice.
 
 The text is the fixture's, which checks clean. Four things it assumes

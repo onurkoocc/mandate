@@ -869,3 +869,13 @@ fn the_doors_refuse_the_card_of_a_program_that_does_not_check_and_say_what_is_mi
         );
     }
 }
+
+/// A card of 0.7 says that a batch commit's key holds within one run; the
+/// card of the same flow in 0.6 keeps its sentence (`card_0_6.rs`).
+#[test]
+fn the_commit_sentence_of_a_card_of_0_7_says_the_key_holds_within_this_run() {
+    let doc = invoices_doc(Some(&invoices_lock()));
+    let commits = paragraphs(&section(&doc, "What it commits"));
+    let want = "Each accepted item is posted as its own action by erp.post_draft_invoice (a critical write tool, retry class reconcilable), authorized by policy, idempotent by invoice_no within this run. Nobody is asked about one item.";
+    assert!(commits.iter().any(|p| p == want), "{commits:?}");
+}

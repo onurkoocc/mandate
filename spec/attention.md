@@ -1918,8 +1918,9 @@ is a defect that a test hides: where a test pins one, the entry says so.
 - **Idempotency of a write holds within a run, not across runs.** The
   operation key that is sent as the idempotency key includes the run id, so
   a second `live` run over the same inbox posts the same invoices again, as
-  another operation. The card's "idempotent by `invoice_no`" is to be read as
-  a promise for a run and its retries and resumes. See [the operation
+  another operation. A card of 0.7 says so itself: its sentence reads
+  "idempotent by `invoice_no` within this run", a promise for a run and its
+  retries and resumes. See [the operation
   key](library.md#the-batch-commit-step); the live kit shows it (step 10 of
   its guide).
 - **A new notification channel is told no history.** It starts from the
@@ -2012,7 +2013,7 @@ Candidates for a fix, from the limits above, without a promise:
 - binding an approval and a promotion to a store;
 - replaying a `read_only` run, including a single effect's `would_apply`
   action and a change set's members;
-- idempotency of a write across runs, or a clearer sentence on the card;
+- idempotency of a write across runs;
 - a supported simulated-agent path in the runtime, so that the live kit need
   not patch the runtime as it loads and the journal can mark simulated
   answers (limit: what the live kit fakes);
