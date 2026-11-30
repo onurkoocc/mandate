@@ -14,8 +14,7 @@
 // with the match the model would give, so that their time goes to what they are about.
 // No network beyond the in-process fakes, no live model; the secrets are made-up words.
 
-import { readFileSync } from "node:fs";
-import { card, cardDoc, check, load, toMarkdown, type LibrarySource, type Lock, type Modules } from "@mandate/bridge";
+import { card, cardDoc, check, load, toMarkdown, type Lock, type Modules } from "@mandate/bridge";
 import { afterAll, describe, expect, it } from "vitest";
 import type { TurnRequest } from "../src/adapters.js";
 import { WAIT_KINDS } from "../src/classes.js";
@@ -23,7 +22,7 @@ import { payloadOf, signDecision, type SignedDecision } from "../src/decisions.j
 import { EvidenceSigner, TrustedKeys, type EvidenceRecord } from "../src/evidence.js";
 import { EgressLink, Gateway } from "../src/gateway.js";
 import type { RunRow } from "../src/journal.js";
-import { McpClient, type McpFetch } from "../src/mcp-client.js";
+import type { McpFetch } from "../src/mcp-client.js";
 import { buildPackage, Runtime } from "../src/runtime.js";
 import { MxcAdapter } from "../src/sandbox.js";
 import { Crash, Violation } from "../src/signals.js";
@@ -31,19 +30,10 @@ import { SimAgents, SimChat, SimSandboxHost, toolUse, type SimTurn } from "../sr
 import { isObj, type Obj, type Value } from "../src/values.js";
 import { world as egressWorld, type World as EgressWorld } from "./egress-world.js";
 import { declaredErp, declaredMailbox, INJECTION, type FakeMcp } from "./fake-mcp.js";
-import { closeAll, world, type World } from "./helpers.js";
+import { closeAll, world, type World, read, fixtureLibrary, digests } from "./helpers.js";
 import { lockUnder, relabel, relabelled } from "./relabel.js";
 
 afterAll(closeAll);
-
-const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-
-/** A library read from a directory of fixtures/library/. */
-function fixtureLibrary(dir: string): LibrarySource {
-  const manifest = read(`fixtures/library/${dir}/mandate.library.json`);
-  const files = Object.fromEntries((JSON.parse(manifest).modules as string[]).map((f) => [f, read(`fixtures/library/${dir}/${f}`)]));
-  return { manifest, files };
-}
 
 /** The acceptance program, as the language under test writes it (relabel.ts): of 0.6, or relabelled by test/superset-0.7/. */
 const SOURCE = relabel(read("fixtures/library/invoices.mdt"));
@@ -143,13 +133,6 @@ function servers(): Servers {
 
 /** The tools a server was called with, in order. */
 const calls = (f: FakeMcp): string[] => f.received.flatMap((r) => (isObj(r.body as Value) && (r.body as Obj)["method"] === "tools/call" ? [String(((r.body as Obj)["params"] as Obj)["name"])] : []));
-
-/** The digests of a server's tools as it lists them now. */
-async function digests(f: FakeMcp): Promise<Record<string, string>> {
-  const listed = await new McpClient({ url: `https://${f.host}/mcp`, fetch: f.fetch as McpFetch }).listTools();
-  f.received.length = 0;
-  return Object.fromEntries(listed.map((t) => [t.name, t.digest]));
-}
 
 // ── the matcher ─────────────────────────────────────────────────────────
 

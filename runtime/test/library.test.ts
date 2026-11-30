@@ -5,8 +5,8 @@
 // run stored at its start, on every resume and replay, whatever the compiler would expand now, and a stored
 // expansion that is missing or another is not run (`expansion_mismatch`).
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { canonicalize, check, hashProgram, libraryVerify, linkedProgram, load, type Json, type LibraryPin, type LibrarySource, type Lock, type Program } from "@mandate/bridge";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { canonicalize, check, hashProgram, linkedProgram, load, type Json, type LibraryPin, type LibrarySource, type Lock, type Program } from "@mandate/bridge";
 import { withCompiler } from "@mandate/bridge/mode";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tmpdir } from "node:os";
@@ -20,7 +20,7 @@ import { applications, checkAmended, NOT_RUN_YET_06, notRunYet06, subprogramNotR
 import { buildPackage, componentsOf, EXPANDED_MEDIA_TYPE, Runtime, verifyPackage, type Package } from "../src/runtime.js";
 import { Crash, Violation } from "../src/signals.js";
 import { SimAgents } from "../src/sim.js";
-import { closeAll, commandIds, planChecker, world, type World } from "./helpers.js";
+import { closeAll, commandIds, planChecker, world, type World, read, fixtureLibrary, pinOf } from "./helpers.js";
 import { header, language, lockUnder, relabel, version } from "./relabel.js";
 import { BUDGET, CAPS, finish, MODULE, planned, program as planProgram, refusals, run } from "./planning.js";
 import { baseOf, RUNNING_PROGRAM_MEDIA_TYPE, type ProgramChecker, type WorkerChecker } from "../src/plan.js";
@@ -28,8 +28,6 @@ import { toolUse } from "../src/sim.js";
 
 afterAll(closeAll);
 
-
-const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
 /** A library of one module: a type, and a pattern that names it in its signature. */
 const FLOWS: LibrarySource = {
@@ -177,7 +175,6 @@ workflow Make = MakerChecker<Text, Draft>(
 /** The lock's pin of the built-in std.patterns, as the acceptance lock holds it. */
 const STD_PIN = (): LibraryPin => (JSON.parse(read("fixtures/library/invoices.lock.json")) as { libraries: Record<string, LibraryPin> }).libraries["std.patterns"]!;
 
-const pinOf = (l: LibrarySource): LibraryPin => libraryVerify(l).pin!;
 const lockWith = (...ls: LibrarySource[]): Lock => ({ modules: {}, libraries: Object.fromEntries(ls.map((l) => [JSON.parse(l.manifest).name as string, pinOf(l)])) }) as Lock;
 
 /** The program of a text of 0.6, which must check with the libraries given. */
@@ -196,13 +193,6 @@ function refusal(pkg: Package, o?: Parameters<typeof verifyPackage>[1]): Violati
     if (e instanceof Violation) return e;
     throw e;
   }
-}
-
-/** A library read from a directory of fixtures/library/: its manifest and the files it lists. */
-function fixtureLibrary(dir: string): LibrarySource {
-  const manifest = read(`fixtures/library/${dir}/mandate.library.json`);
-  const files = Object.fromEntries((JSON.parse(manifest).modules as string[]).map((f) => [f, read(`fixtures/library/${dir}/${f}`)]));
-  return { manifest, files };
 }
 
 /** A run's world over a program of 0.6: signed decisions (a 0.6 package takes no other), a greeter that answers. */

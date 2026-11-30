@@ -40,7 +40,7 @@ import { SimChat, toolUse } from "../src/sim.js";
 import { runView, type AuditView, type RoleView } from "../src/views.js";
 import { adapter, EgressSdk } from "./egress-sdk.js";
 import { adminPath, http, portOf, SECRET, seenHeader, send, world as egressWorld } from "./egress-world.js";
-import { closeAll, world as runtimeWorld } from "./helpers.js";
+import { closeAll, world as runtimeWorld, mdt } from "./helpers.js";
 
 const fixture = (name: string): string => readFileSync(new URL(`../../fixtures/boundary/${name}`, import.meta.url), "utf8");
 const SRC = fixture("reach.mdt");
@@ -49,8 +49,6 @@ const LOCK = JSON.parse(fixture("reach.lock.json")) as Lock;
 /** The two fixed scripts the program's `exec` capability lets the agent run through `sh -c`, as the program writes them. */
 const GET = 'curl -sS -i --max-time 20 -H "authorization: Bearer $MANDATE_EGRESS_PLACEHOLDER_GITHUB" http://api.github.com/repos/acme/app/issues/1';
 const OUTSIDE = "curl -sS -i --max-time 20 http://example.org/";
-/** A string as a Mandate string literal, as the program spells it. */
-const mdt = (s: string): string => `"${s.replace(/[\\"{}]/g, (c) => `\\${c}`)}"`;
 
 /** The workflow's one delegation, and the step of the agent's third turn (its tool call 0): where the denial happens. */
 const DELEGATE = "/defs/Reach/body/0/value";

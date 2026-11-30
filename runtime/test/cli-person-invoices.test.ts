@@ -8,27 +8,19 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { LibrarySource, Lock } from "@mandate/bridge";
+import type { Lock } from "@mandate/bridge";
 import { afterAll, describe, expect, it } from "vitest";
 import { ATTENTION_MEDIA_TYPE } from "../src/attention.js";
 import { shownPackage, signDecision } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
-import { McpClient, type McpFetch } from "../src/mcp-client.js";
+import type { McpFetch } from "../src/mcp-client.js";
 import { pass, waitsText } from "../src/person.js";
 import { SimAgents } from "../src/sim.js";
 import type { Obj } from "../src/values.js";
-import { declaredErp, declaredMailbox, type FakeMcp } from "./fake-mcp.js";
-import { closeAll, world, type World } from "./helpers.js";
+import { declaredErp, declaredMailbox } from "./fake-mcp.js";
+import { closeAll, world, type World, read, fixtureLibrary, digests } from "./helpers.js";
 
 afterAll(closeAll);
-
-const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-
-function fixtureLibrary(dir: string): LibrarySource {
-  const manifest = read(`fixtures/library/${dir}/mandate.library.json`);
-  const files = Object.fromEntries((JSON.parse(manifest).modules as string[]).map((f) => [f, read(`fixtures/library/${dir}/${f}`)]));
-  return { manifest, files };
-}
 
 const SOURCE = read("fixtures/attention/invoices.mdt");
 const LOCK = JSON.parse(read("fixtures/attention/invoices.lock.json")) as Obj;
@@ -42,12 +34,6 @@ const invoiceNo = (i: number): string => `INV-0${i}`;
 const orderTotal = (i: number): number => 10_000 + i * 100;
 const invoice = (i: number): Obj => ({ invoice_no: invoiceNo(i), vendor_id: `V${i}`, total_cents: TOTALS.includes(i) ? Math.round(orderTotal(i) * 1.05) : orderTotal(i) });
 const order = (i: number): Obj => ({ order_no: `PO-0${i}`, vendor_id: VENDOR.includes(i) ? "V9" : `V${i}`, total_cents: orderTotal(i) });
-
-async function digests(f: FakeMcp): Promise<Record<string, string>> {
-  const listed = await new McpClient({ url: `https://${f.host}/mcp`, fetch: f.fetch as McpFetch }).listTools();
-  f.received.length = 0;
-  return Object.fromEntries(listed.map((t) => [t.name, t.digest]));
-}
 
 /** The fixture on a runtime whose connectors answer from the fakes, under its lock with `classes` in place of its `role_classes`, if given. */
 async function invoices(classes?: Record<string, string>): Promise<World & { ana: EvidenceSigner }> {

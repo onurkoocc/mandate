@@ -23,8 +23,9 @@ import { MxcAdapter } from "../src/sandbox.js";
 import { SimChat, SimSandboxHost, SimTool, toolUse, type SimTurn } from "../src/sim.js";
 import { isObj, type Obj, type Value } from "../src/values.js";
 import { runDoc, runView } from "../src/views.js";
-import { closeAll, commandIds, planChecker, world, type World } from "./helpers.js";
+import { closeAll, commandIds, planChecker, world } from "./helpers.js";
 import { LOCK } from "./models.js";
+import { events } from "./planning.js";
 
 let checker: WorkerChecker;
 beforeAll(async () => {
@@ -89,8 +90,6 @@ function answered(req: TurnRequest): Obj | undefined {
   const result = last.role === "user" ? last.content.find((b) => b.type === "tool_result") : undefined;
   return result?.content?.startsWith("{") ? (JSON.parse(result.content) as Obj) : undefined;
 }
-
-const events = async (w: World, runId: string, type: string): Promise<Obj[]> => (await w.rt.journal.events(runId)).filter((e) => e.type === type).map((e) => e.data as Obj);
 
 describe("MigrateAll: an envelope approved once, 24 migrators, and a lead that plans what is left", () => {
   it("runs from the approval to the replay", async () => {
