@@ -175,7 +175,6 @@ fn programs_below(dir: &str, out: &mut Vec<String>) {
 fn every_0_5_fixture_under_the_0_6_header_gives_what_it_gives_as_0_5() {
     let mut all = Vec::new();
     programs_below("fixtures", &mut all);
-    programs_below("compiler/test/fixtures", &mut all);
     let items: Vec<(String, (String, String))> = all
         .into_iter()
         .filter(|p| !p.starts_with("fixtures/library/"))

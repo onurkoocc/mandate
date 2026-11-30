@@ -4,11 +4,12 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// The runtime reaches the compiler only through the bridge (@mandate/bridge). The name is built here so that this
+// The runtime reaches the compiler only through the bridge (@mandate/bridge). The name of the TypeScript reference
+// compiler's package, retired with it at the tag `ts-reference-final`, stays refused; it is built here so that this
 // file does not itself name the package.
 const COMPILER = ["@mandate", "compiler"].join("/");
-// The bridge's entry for the reference compiler writes test data only (bridge/src/reference.ts): nothing of the runtime
-// reaches it either.
+// The bridge's entry for the reference compiler (bridge/src/reference.ts, which wrote test data only) went with it;
+// its name stays refused too.
 const REFERENCE = ["@mandate", "bridge", "reference"].join("/");
 const runtimeDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const SKIP_DIRS = new Set(["node_modules", "dist", ".build"]);
@@ -41,7 +42,7 @@ describe("the seam between the runtime and the compiler", () => {
         if (line.includes(REFERENCE)) found.push(`${relative(runtimeDir, file).replaceAll("\\", "/")}:${i + 1}: ${line.trim()}`);
       });
     }
-    expect(found, `the runtime answers with the bridge, which answers with the Rust compiler; ${REFERENCE} is for test data:\n${found.join("\n")}`).toEqual([]);
+    expect(found, `the runtime answers with the bridge, which answers with the Rust compiler; ${REFERENCE} is retired:\n${found.join("\n")}`).toEqual([]);
   });
 
   // The run-time authority decisions are the bridge's (grant, narrow, mapScopes, inFlightOverlap): the runtime makes

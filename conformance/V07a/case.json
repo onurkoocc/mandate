@@ -9,7 +9,7 @@
   ],
   "language": "mandate/0.1",
   "input": {
-    "file": "../../compiler/test/fixtures/syntax/decision.mdt",
+    "file": "../../fixtures/syntax/decision.mdt",
     "kind": "mdt"
   },
   "patch": [

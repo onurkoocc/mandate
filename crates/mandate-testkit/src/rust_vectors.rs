@@ -20,7 +20,7 @@ use mandate_ir::{JsValue, stringify_pretty};
 pub const UPDATE: &str = "MANDATE_UPDATE_0_6";
 
 /// The golden file of the 0.6 programs, relative to the repository root:
-/// the same shape as `compiler/test/golden/outputs.json`.
+/// the same shape as `vectors/golden/outputs.json`.
 pub const GOLDEN_0_6: &str = "vectors/golden/0.6.json";
 
 /// The directory of the diagnostic vectors of 0.6: the same layout and

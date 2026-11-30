@@ -85,16 +85,15 @@ describe("the seam between the command line, the MCP server and the compiler", (
     expect(importsOf("wasm/errors.ts", readFileSync(join(src, "wasm", "errors.ts"), "utf8"))).toEqual([]);
   });
 
-  it("keeps the reference entry to itself: no file of src/ but reference.ts imports it, and none names it as a package", () => {
+  it("names no reference entry: src/reference.ts went with the TypeScript reference compiler (tag ts-reference-final), and no file imports it or names it as a package", () => {
     const entry = ["@mandate", "bridge", "reference"].join("/");
     const found: string[] = [];
     for (const file of walk(src)) {
       const name = relative(src, file).replaceAll("\\", "/");
-      if (name === "reference.ts") continue;
       for (const i of importsOf(name, readFileSync(file, "utf8"))) if (i.specifier === entry || /(^|\/)reference(\.js)?$/.test(i.specifier)) found.push(`${name}:${i.line}: ${i.how} ${i.specifier}`);
     }
-    expect(found, "the reference entry is for writing test data (src/reference.ts)").toEqual([]);
-    expect(existsSync(join(src, "reference.ts"))).toBe(true);
+    expect(found, "the reference entry is retired").toEqual([]);
+    expect(existsSync(join(src, "reference.ts"))).toBe(false);
   });
 
   it("takes the compiler only from ./index.js: cli.ts and mcp.ts do import it", () => {

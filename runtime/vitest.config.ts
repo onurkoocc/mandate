@@ -5,9 +5,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 
 export default defineConfig({
   resolve: {
-    // Test against the sources of the bridge and, behind it, the compiler, so no build is needed first. A pattern,
-    // because the bridge's own import of the compiler goes through this alias too (this package never names the
-    // compiler: seam.test.ts). The bridge's second entry point (`@mandate/bridge/mode`) is its src/mode.ts.
+    // Test against the bridge's sources, so no build is needed first. The bridge's second entry point
+    // (`@mandate/bridge/mode`) is its src/mode.ts.
     alias: [
       { find: /^@mandate\/bridge\/mode$/, replacement: `${root}bridge/src/mode.ts` },
       { find: /^@mandate\/([a-z]+)$/, replacement: `${root}$1/src/index.ts` },
