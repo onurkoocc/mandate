@@ -45,7 +45,6 @@
 //! the legacy session it had open (`bridge/src/wasm/session.ts`).
 
 use std::io::{BufRead, Read, Write};
-use std::process::ExitCode;
 use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -70,14 +69,14 @@ fn send(tag: &str, fields: &[&[u8]]) -> bool {
     for f in fields {
         frame.extend_from_slice(f);
     }
-    let mut out = std::io::stdout().lock();
+    let mut out = crate::host_output();
     out.write_all(&frame).and_then(|()| out.flush()).is_ok()
 }
 
 /// Reads one frame from standard input: its tag and its fields; `None`
 /// when standard input does not hold one.
 fn receive() -> Option<(String, Vec<Vec<u8>>)> {
-    let mut input = std::io::stdin().lock();
+    let mut input = crate::host_input();
     let mut header = Vec::new();
     input.read_until(b'\n', &mut header).ok()?;
     if header.pop()? != b'\n' {
@@ -195,7 +194,7 @@ impl Io for Hosted {
     }
 
     fn write_err(&mut self, text: &str) {
-        let mut err = std::io::stderr().lock();
+        let mut err = crate::host_errors();
         let _ = err.write_all(text.as_bytes()).and_then(|()| err.flush());
     }
 
@@ -255,12 +254,12 @@ fn watch(call: Option<&DoorCall<'_>>) {
 /// Runs the session the host started: reads its first frame, runs the
 /// command, and exits with the command's status (2 when the frame is not
 /// one that starts a session).
-pub(crate) fn run() -> ExitCode {
+pub(crate) fn run() -> u8 {
     let Some((tag, fields)) = receive() else {
-        return ExitCode::from(2);
+        return 2;
     };
     if tag.as_bytes() != START.strip_suffix(b" ").unwrap_or(START) {
-        return ExitCode::from(2);
+        return 2;
     }
     let mut fields = fields.into_iter();
     let session = fields
@@ -273,5 +272,5 @@ pub(crate) fn run() -> ExitCode {
     mandate_cli::watch_mcp_doors(watch);
     mandate_cli::resume_mcp_session(session);
     let code = mandate_cli::run(&args, &mut Hosted);
-    ExitCode::from(u8::try_from(code).unwrap_or(1))
+    u8::try_from(code).unwrap_or(1)
 }

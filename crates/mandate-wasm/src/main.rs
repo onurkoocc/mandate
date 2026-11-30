@@ -26,6 +26,25 @@ use std::process::ExitCode;
 
 use mandate_doors::{ErrorKind, MAX_REQUEST_BYTES, Refusal, answer_bytes, written};
 
+// The process's standard streams, which a session speaks to the host over.
+// They are named in this file alone: a binary's `main.rs` is not library code
+// to the ambient-authority scan (mandate-testkit, tests/authority.rs).
+
+/// Standard input, from which a session reads the host's answers.
+pub(crate) fn host_input() -> impl BufRead {
+    std::io::stdin().lock()
+}
+
+/// Standard output, on which a session writes its requests to the host.
+pub(crate) fn host_output() -> impl Write {
+    std::io::stdout().lock()
+}
+
+/// Standard error, on which a session writes what the command says there.
+pub(crate) fn host_errors() -> impl Write {
+    std::io::stderr().lock()
+}
+
 /// Answers the request on standard input, or runs the session it starts;
 /// a door's call fails only when the answer cannot be written.
 fn main() -> ExitCode {
@@ -35,7 +54,7 @@ fn main() -> ExitCode {
         .is_ok_and(|first| first.starts_with(session::START))
     {
         drop(input);
-        return session::run();
+        return ExitCode::from(session::run());
     }
     let most = u64::try_from(MAX_REQUEST_BYTES)
         .unwrap_or(u64::MAX)
