@@ -1135,13 +1135,14 @@ the files below. Without the mode the suite runs as it always has, and `corpus.t
 checks the stored entries alone. How each door's arguments and return value are stored
 is in `compiler/test/corpus-doors.ts`.
 
-To write the corpus again after a change to the compiler or to a test:
+The corpus was written again after a change to the compiler or to a test with
 `MANDATE_UPDATE_VECTORS=1 npm test` (or `npm test -w compiler`), the same command as
-for every other vector file. Running it twice gives the same files: the entries are
+for every other vector file of the reference; nothing writes it since the tag
+("Frozen at the tag ts-reference-final"). Running it twice gave the same files: the entries are
 sorted by `id`, the shared items by key, the notes by test file, and nothing depends on
 the order in which vitest ran the files.
 
-`corpus.test.ts` asserts:
+`corpus.test.ts` asserted:
 
 - in every run, that every entry, made again from its stored input, gives exactly its
   stored result, compared as text (staleness; the test names each entry that does not;

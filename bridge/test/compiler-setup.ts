@@ -6,7 +6,7 @@
 //   to build one. Nothing is put in the environment: a child process a test starts inherits MANDATE_WASM from the
 //   test's own environment, and finds the module where the bridge it runs finds it (test/tree.ts copies it into a
 //   tree it builds, and the runtime's bundles keep the bridge's own address).
-// - What a test notes for the run's end (`note`, the timing gate's numbers) is printed when the run ends.
+// - What a test notes for the run's end (`note`: the times test/timing.test.ts measures) is printed when the run ends.
 
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
