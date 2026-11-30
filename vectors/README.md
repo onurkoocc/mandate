@@ -279,10 +279,9 @@ program's lock is `<name>.lock.json` beside it when that exists
 
 What the schema validation of the compiler gives for invalid input, for a
 validator that does not use Ajv to give the same raw errors in the same order
-and then the same diagnostics. They are written by
-`compiler/test/schema-vectors.test.ts` (with `schema-vector-*.ts` beside it),
-which fails when a file differs from what the compiler gives now; the same
-command writes them again. The test also fails when a keyword of
+and then the same diagnostics. They were written by
+`compiler/test/schema-vectors.test.ts` (with `schema-vector-*.ts` beside it)
+until the tag `ts-reference-final`, and are frozen since. The test also failed when a keyword of
 `spec/ir.schema.json` or `spec/lock.schema.json` has fewer than two cases with a
 raw error of that keyword, when an entry of `$defs` has none raised in it, when
 a row of the `SINCE` tables of `compiler/src/ir/validate.ts` has no gate case,
@@ -539,10 +538,9 @@ conformance case that runs a compiler, and the checks of every golden program. A
 conformance case today states only codes and paths; these files state the rest
 (`ok`, `hashes`, and for each diagnostic its `severity`, `message`, `at` with
 `span`, `docs`, `facts` and `repair`, every member in the compiler's order, the
-diagnostics in the compiler's order). They are written by
-`compiler/test/diagnostic-vectors.test.ts`, which fails when a file differs from
-what the compiler gives now; the same command (`MANDATE_UPDATE_VECTORS=1 npm
-test`) writes them again. The files are within the limits of the reader (ASCII,
+diagnostics in the compiler's order). They were written by
+`compiler/test/diagnostic-vectors.test.ts` until the tag `ts-reference-final`, and
+are frozen since. The files are within the limits of the reader (ASCII,
 each under 900 KB and split into numbered parts when a file would pass 800 KB,
 nesting up to 64, integers only, no duplicate key, no lone surrogate); the test
 asserts all of it. The inputs are not copied: a vector names them, and the Rust
@@ -657,9 +655,10 @@ diagnostics by code, for the codes that occur; `codes_in_no_result` the codes of
 These pin what the lexer and the parser (`compiler/src/parse/`) give, for
 the Rust compiler to match (`crates/mandate-syntax/tests/syntax.rs` and `spans.rs`): the IR with its member order, the table that maps
 each JSON Pointer of the IR to the span of text it came from, every
-diagnostic in full, and the text `fmt` prints. They are written by
+diagnostic in full, and the text `fmt` prints. They were written by
 `compiler/test/syntax-vectors.test.ts` (the inputs are in
-`compiler/test/syntax-cases/`), which also asserts what they cover: every
+`compiler/test/syntax-cases/`) until the tag `ts-reference-final`, and are frozen
+since; that test also asserted what they cover: every
 message the lexer and the parser can give, every construct of the IR and
 each optional part of it (read from `spec/ir.schema.json`), every literal
 and token form. A message that no input can reach is listed in the test with
@@ -860,13 +859,12 @@ files hold, for 183 pairs of programs (and of locks), the result of every compar
 function the CLI or the runtime reaches, which the Rust compiler matches (`crates/mandate-testkit/tests/diff_vectors.rs`)
 member for member and, for the documents, character for character. They are written
 by `compiler/test/diff-vectors.test.ts` (the written pairs are in
-`compiler/test/diff-pairs.ts`), which fails when a file differs from what the compiler
-gives now; `MANDATE_UPDATE_VECTORS=1 npm test` writes them again, and
-`MANDATE_VECTORS_REPORT=1` also prints the coverage table. The files are ASCII, each
+`compiler/test/diff-pairs.ts`) until the tag `ts-reference-final`, and are frozen since. The files are ASCII, each
 under 900 KB (split into numbered parts of at most about 700 KB), nesting up to 64,
 integers only, no duplicate key, no lone surrogate, and about 1.1 MB in all; the test
 asserts it. The inputs that exist are not copied: a vector names them, and the Rust
-test reads the same files of `conformance/`, `fixtures/` and `compiler/test/fixtures/`.
+test reads the same files of `conformance/` and `fixtures/` (`fixtures/syntax/` was
+`compiler/test/fixtures/syntax/` until the tag `ts-reference-final`).
 Only the written pairs carry program text.
 
 ### The comparing functions
