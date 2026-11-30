@@ -126,9 +126,9 @@ whose hash R the run views show. One live run holds a working copy at a
 time. Each delegation's sandbox sees only the components its grant names, so
 two agents writing two components in parallel cannot touch each other's
 work (C5 across components, enforced by the sandbox too). See
-[`runtime.md`](runtime.md#workspace-and-run-manifest-design-doc-9-12-b3).
+[`runtime.md`](runtime.md#workspace-and-run-manifest).
 
-## Change sets (B4)
+## Change sets
 
 A change across several components is one change set: prepare → authorize
 → commit over one external action per component.
@@ -189,7 +189,7 @@ commit. It opens a pull request from `mandate/<component>-<op>` and merges
 it, pinned to that head commit (a moved head is refused, 409). It is
 reconcilable from the pull request's state.
 
-## Boundary evidence (B5)
+## Boundary evidence
 
 In a change across components, the most valuable evidence is that the
 components work together. Four verifier methods check it, in the
@@ -255,7 +255,9 @@ path or an interface outside it is an `unplanned_change`, and the criterion
 is unmet. Read_only and design runs record their sets too, as
 `would_apply` and `simulated`, so the view says what would have landed.
 
-## Governance-class files (K70)
+<a id="governance-class-files-k70"></a>
+
+## Governance-class files
 
 Some files in a target repository decide what the next run, or the next
 person, may do. An agent that changes one can weaken the gate it is judged
@@ -265,7 +267,7 @@ a CODEOWNERS that names another approver. This is G06 (a pinned acceptance
 suite) carried into the target repository.
 
 **The class.** The language fixes a default set, and every implementation
-uses it (`compiler/src/std/governance.ts`):
+uses it (`crates/mandate-check/src/governance.rs`):
 
 | Class | Files (`**` any number of directories) |
 |---|---|
@@ -310,7 +312,9 @@ step. Under a policy that authorizes `git.merge` by itself, it still waits
 for `core_owner`, and declined, it lands nothing
 (`runtime/test/governance.test.ts`).
 
-## Reads and run modes (B6)
+<a id="reads-and-run-modes-b6"></a>
+
+## Reads and run modes
 
 Production is read through the read broker in the control plane, never
 from an agent's sandbox: an agent has no credential, and no network but

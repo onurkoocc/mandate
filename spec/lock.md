@@ -46,7 +46,7 @@ The format is `mandate/lock/0.5` below 0.6, and `mandate/lock/0.6` for a program
 isolation or egress, a `0.3` lock, which has no members or roles either,
 and a `0.2` lock, which has no bindings either, are still read. Format
 `0.6` is specified in [`library.md`](library.md#lock-06) and implemented: the
-Rust compiler writes and reads it, and the TypeScript compiler does not.
+Rust compiler writes and reads it.
 
 ## Members and roles
 
@@ -147,7 +147,7 @@ them is `MDT-E0140`, reported at the lock's root.
 
 ## Role classes and promotion (0.7)
 
-*Added 2026-11-17. Specified in [`attention.md`](attention.md#lock-07).
+*Specified in [`attention.md`](attention.md#lock-07).
 The Rust compiler reads both fields (their schema, `MDT-E0140`, `MDT-E1909`,
 `MDT-E1910` and `MDT-E1911`), and the runtime runs both (it masks by
 `role_classes` and climbs the ladder). Everything above holds as it is.*

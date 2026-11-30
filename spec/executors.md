@@ -274,7 +274,7 @@ and metadata. So the target relies on none of them:
 | the other points | the binding and the budget only |
 
 The generated Rego is checked against OPA 1.4.2 by
-`compiler/test/acs.test.ts` with `MANDATE_OPA` set. It has 18 cases: allow
+`bridge/test/acs-opa.test.ts` with `MANDATE_OPA` set. It has 18 cases: allow
 inside the grant, deny outside it, path traversal, prefix tricks, a missing
 counter, a wrong binding and data classes.
 
@@ -316,8 +316,7 @@ targeted. They default to a soft block, and the plan is not hashed. Mandate's
   implementation reads it and either serves it or refuses it by name.
 - The runtime side needs nothing that Core lacks: PGlite works, Temporal is
   not needed, and the tools still run in the local MXC sandbox.
-- The guarantee floor (ARCHITECTURE §4, principles 1–5) is the same on both
-  paths.
+- The guarantee floor is the same on both paths.
 
 What the executor adds is the service's hosted loop, not a second set of
 rules.

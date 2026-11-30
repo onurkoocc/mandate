@@ -270,7 +270,7 @@ same commands are in the native `mandate` (`cargo run -p mandate-cli -- check �
 | `patch <program> <patch.json> [--json]` | Apply `{ "base": "sha256:…", "ops": [ … ] }` |
 | `sandbox <file> [--agent <name>]` | Print each local agent's sandbox requirement, or one agent's |
 | `explain <code>` | Explain a diagnostic code |
-| `test <file> [--json]` | Run the program's tests against their effect handlers ([`spec/runtime.md`](../spec/runtime.md#tests)) |
+| `test <file> [--json]` | Run the program's tests against their effect handlers ([`spec/runtime.md`](../spec/runtime.md#tests-64)) |
 | `mcp` | Serve `check`, `explain`, `apply_patch`, authority and views to agents over MCP on stdio ([`spec/mcp.md`](../spec/mcp.md)); from 0.7 in the native command too, and it never signs, approves or promotes |
 | `target acs <file> [--out <dir>]` | Each agent's ACS manifest, Rego policy and sandbox requirement, for an AGT host ([`spec/executors.md`](../spec/executors.md)) |
 | `view <file> [--against <old>] [--format md\|html\|json]` | The program's views: architecture, authority, cost; with `--against`, what changed ([`spec/views.md`](../spec/views.md)); with `--card`, the card a person reads before approving a workflow; with `--attention`, 0.7: whom the workflow asks, when and how often ([`spec/attention.md`](../spec/attention.md#the-attention-view)) |
@@ -503,7 +503,7 @@ secrets.
 still verifies.
 
 `loop.test.ts` also cancels a run while its agent's process hangs: the
-sandbox is stopped at once ([`spec/sandbox.md`](../spec/sandbox.md#stop)), not left to the process's timeout.
+sandbox is stopped at once ([`spec/sandbox.md`](../spec/sandbox.md#stop-161)), not left to the process's timeout.
 
 `mxc-windows.test.ts` checks the Windows sandbox host, MXC with the
 AppContainer process container. Against a fake SDK it checks the

@@ -34,8 +34,7 @@ Critical effects still go through prepare → authorize → commit.
 lock binds it to people and their keys, and every decision is a signed
 record. A decision whose signature does not verify is not a decision.
 
-The page follows the continuation analysis of 26 October 2026 (§4.2, §5):
-its acceptance cases E-01 to E-06 are N01 to N06 here.
+Its acceptance cases are N01 to N06, below.
 
 ## What 0.4 adds
 
@@ -1074,8 +1073,7 @@ would be None, and a program with an envelope needs both (INV-11).
 
 ## In 0.7: `owner` and `asks`
 
-*Added 2026-11-17. Specified in [`attention.md`](attention.md); 0.7,
-implemented. Everything on this page holds as it is for 0.4 to 0.6.*
+*Specified in [`attention.md`](attention.md); 0.7, implemented. Everything on this page holds as it is for 0.4 to 0.6.*
 
 - **`owner` without an envelope.** A 0.7 workflow that has no envelope, one
   that applies a pattern included, may name an `owner` role

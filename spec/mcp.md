@@ -103,8 +103,8 @@ holds as it was.*
 
 ## 0.7
 
-*Added 2026-11-17. Specified in [`attention.md`](attention.md#the-mcp-server);
-0.7, implemented in both servers . Everything above holds as it is.*
+*Specified in [`attention.md`](attention.md#the-mcp-server);
+0.7, implemented in both servers. Everything above holds as it is.*
 
 - **Two servers, one tool list.** A native `mandate mcp`, in
   `crates/mandate-cli`, serves the same tools as the Node server: a JSON-RPC

@@ -9,6 +9,8 @@ structured `facts`, and optional `repair` patches. Agents should read `code`,
 The first digits of a code name its family: E01xx for reading the program,
 E02xx for types, and so on down the tables below.
 
+Two codes of the numbering are not used and have no row: E0110, and E0601, which a `static` criterion the compiler cannot prove does not raise: it is the warning W0601.
+
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
 | MDT-E0101 | Syntax error | — | — |
@@ -105,7 +107,7 @@ so it is reported when a check is given the lock (`--lock`,
 | MDT-E1004 | Read does not match its declaration | — | one SELECT, placeholders = parameters, scalar parameters |
 | MDT-E1005 | Read above its environment's class | — | — |
 | MDT-E1006 | Environment tier does not bind | — | an environment's `authorize` names an effect that is not critical. At run time the stronger of the tier and the runtime's policy applies |
-| MDT-E1007 | Governance pattern not relative | — | a component's `governance` patterns are relative to its repository's root ([system.md](system.md#governance-class-files-k70)) |
+| MDT-E1007 | Governance pattern not relative | — | a component's `governance` patterns are relative to its repository's root ([system.md](system.md#governance-class-files)) |
 | MDT-E1101 | Change set order breaks the interface graph | — | an additive change's provider lands first and is a member; no cycles |
 | MDT-E1102 | Change set order does not list its members | — | — |
 | MDT-E1103 | Breaking change in one change set | — | expand → migrate → contract |

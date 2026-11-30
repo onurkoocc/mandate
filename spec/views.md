@@ -8,7 +8,7 @@ the program it claims to show cannot drift apart.
 ## Views of a program
 
 `mandate view <program> [--format md|html|json] [--lock <lock.json>]`
-(`compiler/src/views/`) prints three views.
+(`crates/mandate-views/`) prints three views.
 
 **Architecture.** Each workflow as a graph, in the order its body runs
 (§15.1):
@@ -81,7 +81,7 @@ The card answers five questions, from the IR and the lock only:
 - **The most it spends:** per dimension (spend, tokens, time, steps,
   agents), the envelope's budget, the static part's upper bound and what is
   left for sub-programs. The upper bound is the one the checker compares for
-  E0501 (`compiler/src/check/cost.ts`), so the card and the check agree.
+  E0501 (`crates/mandate-check/src/cost.rs`), so the card and the check agree.
 - **When it asks whom:** every wait for a person by role that the workflow
   can reach, in its body, in the functions it calls and in the contracts it
   verifies against (`human.approve`, `human.ask`, `escalate human(…)`,
@@ -94,8 +94,8 @@ The card answers five questions, from the IR and the lock only:
   approve it yet.
 
 The card names the package hash: the program hash and the lock as the
-package carries it, without its format field (`packageHash` in
-`compiler/src/hash.ts`). It is the hash the runtime checks when it loads
+package carries it, without its format field (`package_hash` in
+`crates/mandate-ir/src/hash.rs`). It is the hash the runtime checks when it loads
 the package and the one `mandate approve-envelope` signs, so a changed
 program, lock or imported module shows a new hash on the card. In JSON
 every number is given as a number and as the text the document shows.
@@ -133,7 +133,7 @@ for every program of 0.1 to 0.5, unchanged.*
 
 ### The card in 0.7
 
-*Added 2026-11-17. Specified in
+*Specified in
 [`attention.md`](attention.md#the-card-of-a-07-program); 0.7, implemented.
 What is above holds for every program of 0.1 to 0.6,
 unchanged; in particular the 0.6 card keeps its doubled deadline, and the
@@ -149,7 +149,7 @@ the lock, that each `read_only` and `live` run needs a signed promotion.
 
 ## The attention view (0.7)
 
-*Added 2026-11-17. Specified in
+*Specified in
 [`attention.md`](attention.md#the-attention-view); 0.7, implemented.*
 
 A fourth view of a program, made from the compiler's attention facts and the
@@ -313,7 +313,7 @@ hashes:
   - its governance-class files (CI, lockfiles, agent settings, the
     Mandate lock, CODEOWNERS, a component's own patterns), each with its
     class and the owner who must approve it
-    ([`system.md`](system.md#governance-class-files-k70));
+    ([`system.md`](system.md#governance-class-files));
   - what it changes in authority. A member that lands a Mandate module
     is diffed against the version the run's package pins (§15.3
     governance changes), or reported as new; a lock file is named.
@@ -392,8 +392,8 @@ to that role, and values in a 0.7 run are masked by class:
   It never holds the run's result or error whole, its evidence, actions,
   change sets, plans or input, a command's result, the trace or the events.
 
-  *0.7 (added 2026-11-17;
-  [`attention.md`](attention.md#a-roles-view)):* a role's view of a 0.7 run
+  *0.7
+  ([`attention.md`](attention.md#a-roles-view)):* a role's view of a 0.7 run
   gains three sections, `stages`, `reports` (only the reports addressed to
   the role) and `programs`, and its `waiting`, `reviews` and `reports` show
   each value with its class and how it is known, masked when its class is

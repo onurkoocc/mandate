@@ -1,7 +1,7 @@
 # Static checks, 0.1 to 0.3
 
 `mandate check` runs these after the IR is valid and every name resolves.
-This page records how the reference compiler reads the rules where the
+This page records how the compiler reads the rules where the
 language leaves room, so that a second implementation can match it. Codes are listed in
 [`diagnostics.md`](diagnostics.md).
 
