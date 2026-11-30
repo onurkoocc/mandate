@@ -391,7 +391,7 @@ pub fn check_calls(dir: &str, doors: &[JsonDoor<'_>]) -> Result<String, String> 
     let answers = list(&expected, "calls", "expected.json")?;
     if calls.len() != answers.len() {
         return Err(format!(
-            "expected.json has {} calls and inputs.json {}: run scripts/json-doors-vectors.mjs",
+            "expected.json has {} calls and inputs.json {}: the files are stored (tag `ts-reference-final`) and not regenerated",
             answers.len(),
             calls.len()
         ));
@@ -404,7 +404,7 @@ pub fn check_calls(dir: &str, doors: &[JsonDoor<'_>]) -> Result<String, String> 
         let name = call.name;
         if answer.get("name").and_then(Value::as_str) != Some(name) {
             return Err(format!(
-                "expected.json is not in the order of inputs.json at {name}: run scripts/json-doors-vectors.mjs"
+                "expected.json is not in the order of inputs.json at {name}: the files are stored (tag `ts-reference-final`) and not regenerated"
             ));
         }
         let Some(d) = find(doors, call.door) else {

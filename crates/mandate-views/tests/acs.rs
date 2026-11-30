@@ -10,7 +10,7 @@
 //! member order and every character are held; beside it the digests of the
 //! parts of each agent, and the lines of the Rego that vary, so that a
 //! difference can be read. The first case, `x05-fixbug-locked`, is the program
-//! whose Rego the gated part of the TypeScript reference compiler evaluates on a real
+//! whose Rego the gated part of the TypeScript reference compiler evaluated on a real
 //! OPA: its Implementer's Rego is also held as the whole text, which is the
 //! text OPA was given. CI does not run OPA on the Rust's Rego; byte equality
 //! with the TypeScript's is what carries that evidence over.
@@ -416,7 +416,7 @@ fn the_targets_of_the_cases_are_the_typescripts() {
         }
         let Some(want) = expected.get(name) else {
             problems.push(format!(
-                "{name}: no expectation (run scripts/acs-vectors.mjs)"
+                "{name}: no expectation in the stored expected.json (tag `ts-reference-final`; not regenerated)"
             ));
             continue;
         };
@@ -506,7 +506,7 @@ fn the_rego_the_opa_evaluates_is_the_committed_text() {
     assert!(agent.rego.contains("models := [\"claude-opus-5-5\"]"));
 }
 
-/// The assertions of the TypeScript reference compiler, on the Rust's target.
+/// The assertions of its ACS test, on the Rust's target.
 #[test]
 fn the_target_of_fixbug_says_what_the_typescript_test_says() {
     let d = data();

@@ -31,8 +31,9 @@ use mandate_testkit::read_json;
 const RECORDED: &str = "bridge/test/authority-cases.json";
 const GENERATED: &str = "vectors/authority/cases.json";
 const FORMAT: &str = "mandate/vectors/authority/0.1";
-const HOW: &str = "the file is written by `node scripts/authority-vectors.mjs`, \
-                   after `npm ci --ignore-scripts && npm run build`";
+const HOW: &str = "the file is stored, written by the TypeScript reference compiler (tag \
+                   `ts-reference-final`) and not regenerated; a difference means the Rust \
+                   compiler's output changed";
 
 /// The door of each function of `bridge/src/authority.ts`.
 const FUNCTIONS: [(&str, &str); 4] = [

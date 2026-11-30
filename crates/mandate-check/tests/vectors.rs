@@ -36,8 +36,9 @@ use mandate_testkit::{files, read_json, run_gate};
 
 const DATA: &str = "crates/mandate-check/tests/data";
 const FORMAT: &str = "mandate-check/caps-vectors/0.1";
-const HOW: &str = "the test data is written by `node scripts/caps-vectors.mjs`, \
-                   after `npm ci --ignore-scripts && npm run build`";
+const HOW: &str = "the test data is stored, written by the TypeScript reference compiler (tag \
+                   `ts-reference-final`) and not regenerated; a difference means the Rust \
+                   compiler's output changed";
 
 /// Every function the data must have cases of: each exported function of
 /// the capability, governance and path modules, and posix's two.
