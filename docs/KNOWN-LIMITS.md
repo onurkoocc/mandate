@@ -248,8 +248,11 @@ journal chain. They are not repeated here.
   [`spec/runtime.md`](../spec/runtime.md#repeating-a-start).
 - **The Windows search helper stops on the first unreadable entry.** The
   `grep` helper that runs inside the Windows sandbox follows links and ends
-  the whole search with exit code 2 when one entry cannot be read
-  (`runtime/src/sandbox-helper.ts`).
+  the whole search at the first entry it cannot read. An entry whose status
+  cannot be read, a dangling link for one, ends it with exit code 2 and a
+  message. A directory or file that has a status but cannot be listed or
+  read ends it with an uncaught error: exit code 1 and a stack trace
+  (`runtime/src/sandbox-helper.ts`, the `grep` branch).
 - **Under Temporal, a workflow that failed with `unfit_host` is driven again
   only by starting the run again.** A signal does not do it, and the expiry
   activity does not treat a halted scope as the drive activity does
@@ -267,12 +270,17 @@ journal chain. They are not repeated here.
 - **A role name that a parameter or binding also has is not refused in
   0.4 to 0.6.** From 0.7 a `role:`, `escalate_to:` or `distinct_from:`
   whose name something in scope also binds is E1501. In 0.4 to 0.6 the check
-  accepts it when a role of that name exists, and a run reads the name as the
-  variable first (`runtime/src/interp.ts`, the lookup of a name), so the
-  role a person is asked as may not be the one the program names. Languages
-  0.4 to 0.6 are not changed. What you can do: do not give a
-  parameter or a binding the name of a role, or write the program in 0.7.
-  Reference: `crates/mandate-check/src/asks.rs` (`role_not_bound`).
+  accepts it when a role of that name exists. At run time only an approval
+  reads the scope: a `human.approve` in a contract that has a parameter of
+  that name asks the role the parameter's value names, for its `role:` and
+  its `distinct_from:` (`runtime/src/interp.ts`, `approval` and
+  `variable`). A `human.review` whose `role:` or `escalate_to:` is a
+  name in scope stops the run with `bad_review` and asks nobody. The
+  `role:` of `human.ask` and of an escalation is read as written, so a
+  parameter of the same name changes nothing there. Languages 0.4 to 0.6 are
+  not changed. What you can do: do not give a parameter or a binding the name
+  of a role, or write the program in 0.7. Reference:
+  `crates/mandate-check/src/asks.rs` (`role_not_bound`).
 - **`by static a and b` applies `static` to `a` only.** The parser reads `b`
   as a verifier call. Write `by static (a and b)` or
   `by static a and static b`. Reference:
@@ -295,11 +303,25 @@ journal chain. They are not repeated here.
   clash; `modules_for` in `crates/mandate-cli/src/mcp/tools.rs` spreads
   the call's modules over the server's. What you can do: give a call's module
   a name no server module has.
-- **Small texts are wrong in places.** E0105 says "the 0.1 limit" in every
-  version. A negative amount in a program of 0.1 to 0.4 prints as `-2.-5 USD`
-  in cost texts; from 0.5 a negative literal is E0104. The system model that
-  the onboarding program writes declares `mandate/0.3`
-  (`runtime/src/onboard.ts`).
+- **Small texts are wrong in places.** Two E0105 messages, the one for the
+  number of definitions and the one for the statically expanded nodes of a
+  workflow, say "the 0.1 limit" in every language version
+  (`crates/mandate-ir/src/validate.rs`, `crates/mandate-check/src/statics/authority.rs`).
+  A budget whose `spend` has negative `micros`, which the IR schema allows,
+  is written in cost texts with the sign on both parts: -1.5 USD reads
+  `-2.-5 USD`, because the whole units are rounded down and the remainder
+  keeps its sign (`crates/mandate-check/src/cost.rs`, `micros_text`). The text
+  form takes a positive amount in a budget, so this needs a program written
+  as IR.
+- **Some messages cite a design document that is not public.** A few
+  diagnostics and run-time messages end with "(doc 9 §2.2)" or the like
+  (`crates/mandate-check/src/statics/authority.rs`,
+  `crates/mandate-check/src/statics/system.rs`, `runtime/src/boundary.ts`, and the
+  explanations of some codes in `crates/mandate-ir/src/codes.rs`). The messages
+  are part of stored outputs and stay as they are. The citation needs no
+  following: the rule is in the specification page for that diagnostic.
+- **`mandate onboard` drafts the model in `mandate/0.3`.** Raise the header of
+  the draft to use later features (`runtime/src/onboard.ts`).
 - **The card, the views and the diagnostics are in English.** The card's
   fixed sentences have no other language.
 - **The live kit's simulated answers are not marked.** With the simulated
