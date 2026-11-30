@@ -1,0 +1,10 @@
+{
+  "lock": "mandate/lock/0.7",
+  "modules": {},
+  "members": {
+    "ana": { "keys": ["KEY_ID"] }
+  },
+  "roles": {
+    "reviewer": ["ana"]
+  }
+}

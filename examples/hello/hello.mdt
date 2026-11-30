@@ -1,0 +1,24 @@
+mandate @ 0.7
+
+module hello @ 0.1
+
+use std.{human}
+
+role reviewer "Reviewer"
+
+type Greeting = { text: Text }
+
+/// What must hold before a greeting goes out.
+contract Approved(g: Greeting) {
+  accept approved "The reviewer approved the greeting"
+    by human.approve(role: reviewer, deadline: 1h)
+}
+
+/// Sends a greeting once the reviewer has approved it.
+workflow Greet(g: Greeting) -> Text
+  caps   []
+  budget { time: 1h }
+{
+  let approved = verify g against Approved(g)
+  "sent"
+}
