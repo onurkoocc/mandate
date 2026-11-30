@@ -5,9 +5,11 @@ each language version, the repository layout, the Rust compiler, using the
 compiler, conformance, the runtime and live runs. What Mandate is, whom it is
 for, its invariant limits and its roadmap are in [`README.md`](../README.md).
 The repository holds the reference implementation of versions 0.1 to 0.7: the
-TypeScript compiler (frozen at 0.5) and the Rust compiler, which reads every
-version, and the runtime, which calls the Rust one (see [Rust](#rust) and
-[Using the compiler](#using-the-compiler)).
+compiler, written in Rust, which reads every version, and the runtime, which
+calls it (see [Rust](#rust) and [Using the compiler](#using-the-compiler)).
+There is one compiler. A reference compiler written in TypeScript existed until
+the tag `ts-reference-final`; the results it gave are stored in
+[`vectors/`](../vectors/README.md), and the Rust compiler is held to them.
 
 ## What the language enforces
 
@@ -95,29 +97,33 @@ spec/        core spec, IR schema and rules, static checks, diagnostic codes, th
              sandboxes, executors, views, the compiler's MCP server, the system model (0.3),
              the envelope (0.4), the boundary, egress and journal (0.5),
              libraries, patterns and connectors (0.6), and attention (0.7)
-compiler/    reference compiler (TypeScript, frozen at 0.5)
-bridge/      the one place the runtime and the Node `mandate` reach a compiler:
+crates/      the Rust compiler, its native command line, and verify-journal (below)
+bridge/      the one place the runtime and the Node `mandate` reach the compiler:
              the Rust compiler as a WebAssembly module (`@mandate/bridge`)
 runtime/     reference runtime (TypeScript, PostgreSQL or in-process PGlite)
-crates/      the Rust compiler, its native command line, and verify-journal (below)
 lib/         std.patterns, the library built into the compiler (0.6; 2.0.0 is 0.7's)
-fixtures/    the tests' programs: fixbug/ is the design document's §20 workflow,
-             fixbug-target/ the same workflow bound to a seeded test project,
+fixtures/    the tests' programs: fixbug/ is the five-agent bugfix workflow of
+             the example above, syntax/ one program for each part of the text form,
+             fixbug-target/ the FixBug workflow bound to a seeded test project,
              system/ a fictional system's model (Acme) and programs over it,
              envelope/ the 0.4 migration, boundary/ a 0.5 agent that may only GET,
              library/ the 0.6 acceptance program (invoices) and its libraries,
              attention/ the 0.7 programs and its acceptance program (invoices),
              attention/live/ the kit for the live acceptance session
 conformance/ language-independent compile and journal cases
-vectors/     what the TypeScript reader, canonical text and hashes give, for
-             other implementations to match
+vectors/     what the reference compiler written in TypeScript gave (reader,
+             canonical text, hashes, diagnostics, views), for other
+             implementations to match; frozen at the tag ts-reference-final
+scripts/     build and test helpers (the WebAssembly build, the Docker mirror of CI)
+docker/      the Docker environment in which the jobs of CI run on a developer's machine
+docs/        this reference and the known limits
 ```
 
 ## Rust
 
-The repository is also a Cargo workspace (`Cargo.toml`, `crates/`): the Rust
-compiler, which reads every version and is the only one that reads 0.6 and 0.7; its
-native command line; and an independent journal verifier.
+The repository is also a Cargo workspace (`Cargo.toml`, `crates/`): the
+compiler, which reads every version; its native command line; and an
+independent journal verifier.
 
 There are two executables called `mandate`. The one the runtime ships, from
 `bridge/` (`@mandate/bridge`, `bridge/dist/cli.js`), runs on Node and has
@@ -126,8 +132,7 @@ as a WebAssembly module, and no other compiler. The native one, built from
 `crates/mandate-cli` (`cargo build -p mandate-cli`), has the compiler's
 commands (`check`, `view`, `fmt`, `hash`, …), `add`, `upgrade` and `publish`, and from 0.7 `mcp`,
 with the same output byte for byte; the commands that control a run (`run`, `waits`,
-`watch`, `decide`, `promote`, `tick`, …) are the Node one's. The TypeScript compiler keeps its own command,
-`mandate-ts`.
+`watch`, `decide`, `promote`, `tick`, …) are the Node one's.
 
 - [`crates/mandate-ir`](../crates/mandate-ir/README.md): the IR as a value in
   JavaScript's member order, the strict JSON reader, canonical JSON (RFC
@@ -159,13 +164,16 @@ with the same output byte for byte; the commands that control a run (`run`, `wai
   function from JSON to JSON), the compiler as a `wasm32-wasip1` command
   module for the Node runtime to call, and the native command line.
 - `crates/mandate-testkit`: tests only, the gates that hold the crates
-  above to the TypeScript compiler.
+  above to the stored results and the conformance cases.
 
-The Rust compiler is held to the TypeScript one byte for byte, by tests
-that run in CI natively and as WebAssembly (`wasm32-wasip1`, under Node's
-WASI):
+Until the tag `ts-reference-final` the repository also held a reference
+compiler written in TypeScript (`compiler/`), and the Rust compiler was written
+to give what it gave. That compiler is gone; the results it gave are stored in
+[`vectors/`](../vectors/README.md) and in `conformance/`, and the Rust compiler
+is held to them byte for byte, by tests that run in CI natively and as
+WebAssembly (`wasm32-wasip1`, under Node's WASI):
 
-- all 234 pinned outputs of `compiler/test/golden/outputs.json` (21
+- all 234 pinned outputs of `vectors/golden/outputs.json` (21
   programs, ten to fourteen outputs each), by `sha256`;
 - all 125 `compile` cases of `conformance/` for 0.1 to 0.5 (the 267 cases of
   0.6 and the 135 outputs of `vectors/golden/0.6.json` are the Rust
@@ -173,30 +181,29 @@ WASI):
   and `vectors/golden/0.7.json`);
 - the stored results in [`vectors/`](../vectors/README.md): the syntax and
   span vectors, the schema vectors, 193 diagnostic vectors, 183 diff
-  vectors, and the compiled corpus (1,226 calls the TypeScript tests make
-  to the compiler's front doors, all replayed);
-- written inputs for branches no stored result reaches, answered by the
-  built TypeScript compiler in CI on every run (`scripts/*-vectors.mjs`).
+  vectors, and the compiled corpus (1,226 calls the reference compiler's tests
+  made to its front doors, all replayed).
 
-A diagnostic is the same when its code, severity, message, location,
-`docs`, `facts` and `repair` are the same and it is in the same place in
-the order. A few written inputs are known to differ; the tests list them by
-name, and [`vectors/README.md`](../vectors/README.md) lists them too ("Where
-the Rust compiler is not held to the TypeScript").
+These results are frozen: nothing writes them again, so a change to the
+compiler that alters one fails these tests. A diagnostic is the same when its code, severity, message,
+location, `docs`, `facts` and `repair` are the same and it is in the same
+place in the order. A few written inputs are known to differ; the tests list
+them by name, and [`vectors/README.md`](../vectors/README.md) lists them too
+("Where the Rust compiler is not held to the TypeScript").
 
-What stays in TypeScript: the runtime, the Node `mandate` command and the
-MCP server, which call the Rust compiler through `bridge/`; and the
-reference compiler itself, frozen at 0.5.
+What is written in TypeScript: the runtime, the Node `mandate` command and the
+MCP server, which call the Rust compiler through `bridge/`. The types and
+helpers of the language that they use are in `bridge/src/lang/`.
 
 `crates/verify-journal` verifies an exported run journal from the file and
 public keys alone, written from [`spec/journal.md`](../spec/journal.md) rather
-than from the TypeScript: the export's reading rules and limits, the
+than from the runtime's own verifier: the export's reading rules and limits, the
 canonical form of runtime values (numbers as ECMAScript writes them), the
 event hashes, Ed25519 anchors and the package hashes (through `mandate-ir`).
 It prints the same report as `mandate journal verify --json`, byte for byte,
 and exits as it does (0 verified, 1 broken or unchained, 2 nothing checked).
 It runs every journal case (J01–J16), and CI also has it verify a fresh
-export of a real run of the TypeScript runtime, and the same export with one
+export of a real run of the runtime, and the same export with one
 event changed. Its one dependency beyond `sha2` is `ed25519-compact` (pure
 Rust, no dependencies of its own, no build script).
 
@@ -205,19 +212,18 @@ cargo run -p verify-journal -- run.json --key cp.pub.pem
 ```
 
 The stored results in `vectors/` and the cases in `conformance/` hold the
-crates to the TypeScript. `compiler/test/vectors.test.ts` writes the
-vectors and fails when the committed ones differ; the Rust tests read them and need no Node.
-The 0.6 pins (`vectors/golden/0.6.json`, `vectors/diagnostics-0.6/`) are the
-Rust compiler's own, since the TypeScript compiler does not read 0.6: the
-gates that read them write them again under `MANDATE_UPDATE_0_6=1`, never by
-hand ([`vectors/README.md`](../vectors/README.md)); the 0.7 pins
+crates to what the reference compiler gave; the Rust tests read them and need
+no Node. The 0.6 pins (`vectors/golden/0.6.json`, `vectors/diagnostics-0.6/`)
+are the Rust compiler's own, since it alone reads 0.6: the gates that read them
+write them again under `MANDATE_UPDATE_0_6=1`, never by hand
+([`vectors/README.md`](../vectors/README.md)); the 0.7 pins
 (`vectors/golden/0.7.json`, `vectors/diagnostics-0.7/`) under
 `MANDATE_UPDATE_0_7=1`.
 
 ```sh
 cargo test --locked                       # where native executables may run
 node scripts/wasi-test.mjs -p mandate-check -- --nocapture   # anywhere: as WebAssembly under Node
-MANDATE_UPDATE_VECTORS=1 npm test         # write vectors/ again after a change
+MANDATE_UPDATE_0_7=1 cargo test --locked -p mandate-testkit  # write the 0.7 pins again after a change
 ```
 
 The second form needs the `wasm32-wasip1` target of the pinned toolchain
@@ -225,12 +231,16 @@ The second form needs the `wasm32-wasip1` target of the pinned toolchain
 test` arguments before `--` and libtest arguments after it.
 
 CI's `rust` job runs `cargo fmt --check`, `cargo clippy --all-targets
---locked -- -D warnings`, the native tests, the WebAssembly builds and
-tests, steps that fail when committed expectations are not what the
-TypeScript compiler gives now, and the fresh export check
-(`runtime/scripts/journal-fresh.mjs`). A `parity` job writes both
-compilers' golden output texts into two directories and fails on any
-difference.
+--locked -- -D warnings`, the native tests, the fresh export check
+(`runtime/scripts/journal-fresh.mjs`), a step that runs every
+`scripts/*-vectors.mjs` and fails when one changes a committed file (the
+recorded conversations of the MCP server and the digests of connector tools),
+and the WebAssembly builds and tests. The job `test` builds the bridge and the
+runtime, runs `npm test` (the tests of `bridge/` and `runtime/`) and the
+runtime's tests on PostgreSQL, checks the FixBug fixture with the `mandate`
+command, and runs the generated Rego on a real OPA and the OpenTelemetry export
+against a real collector; the jobs `sandbox` and `sandbox-windows` run the
+sandbox tests on real hosts.
 
 ## Using the compiler
 
@@ -250,8 +260,6 @@ npm test
 `bridge/dist/cli.js` is the `mandate` command (`mandate` in a workspace
 install). It checks every version, 0.6 included, with the Rust compiler; the
 same commands are in the native `mandate` (`cargo run -p mandate-cli -- check …`).
-The TypeScript compiler's own command, for 0.1 to 0.5 only, is
-`node compiler/dist/cli.js` (`mandate-ts`).
 
 | Command | Does |
 |---|---|
@@ -262,7 +270,7 @@ The TypeScript compiler's own command, for 0.1 to 0.5 only, is
 | `patch <program> <patch.json> [--json]` | Apply `{ "base": "sha256:…", "ops": [ … ] }` |
 | `sandbox <file> [--agent <name>]` | Print each local agent's sandbox requirement, or one agent's |
 | `explain <code>` | Explain a diagnostic code |
-| `test <file> [--json]` | Run the program's tests against their effect handlers (§6.4) |
+| `test <file> [--json]` | Run the program's tests against their effect handlers ([`spec/runtime.md`](../spec/runtime.md#tests)) |
 | `mcp` | Serve `check`, `explain`, `apply_patch`, authority and views to agents over MCP on stdio ([`spec/mcp.md`](../spec/mcp.md)); from 0.7 in the native command too, and it never signs, approves or promotes |
 | `target acs <file> [--out <dir>]` | Each agent's ACS manifest, Rego policy and sandbox requirement, for an AGT host ([`spec/executors.md`](../spec/executors.md)) |
 | `view <file> [--against <old>] [--format md\|html\|json]` | The program's views: architecture, authority, cost; with `--against`, what changed ([`spec/views.md`](../spec/views.md)); with `--card`, the card a person reads before approving a workflow; with `--attention`, 0.7: whom the workflow asks, when and how often ([`spec/attention.md`](../spec/attention.md#the-attention-view)) |
@@ -276,10 +284,13 @@ warnings: two of its `static` acceptance criteria become run-time checks.
 
 ## Conformance
 
-Tests live in `compiler/test`. These conformance cases from the design
-document's §25 are covered. The last column names the case files in
-[`conformance/`](../conformance/README.md) that say the claim for any
-implementation. The vitest tests stay, and say more where a claim is about a
+The compiler's tests are the Rust tests in `crates/*/tests`: they run the cases
+of [`conformance/`](../conformance/README.md) and compare the compiler's results
+with the stored results in [`vectors/`](../vectors/README.md). The runtime's
+and the bridge's tests are in `runtime/test` and `bridge/test` (see
+[Runtime](#runtime)). These conformance cases are covered. The last column
+names the case files in [`conformance/`](../conformance/README.md) that say the
+claim for any implementation. The Rust tests say more where a claim is about a
 message, a position or an API:
 
 | Case | Rule | Code | Case files |
@@ -303,51 +314,50 @@ message, a position or an API:
 | V06 | `UnknownOutcome` is reconciled, never restarted | E0712 | `V06a`, `V06b` |
 | V07 | A switch on a decision handles `Uncertain` | E0230 | `V07a` |
 | V08 | A decision cannot reach a critical effect directly | E0210 | `V08a` |
-| V20 | A text literal stands for a `Path` only if it is relative and normalized (K68) | E0204 | `V20a`–`V20e` |
+| V20 | A text literal stands for a `Path` only if it is relative and normalized | E0204 | `V20a`–`V20e` |
 
 S09 (load-time verification) is covered by the runtime, below.
-`compiler/test/mcp.test.ts` checks the compiler's MCP server (§14): its
-tools, a patch whose budget raise is flagged for approval, a stale base,
-MCP 2026-07-28 discovery and version errors, a legacy `initialize`
-client, and `mandate mcp` on stdio.
-`compiler/test/views.test.ts` checks the views of FixBug (architecture,
-authority, cost) against §15, and the semantic diff between two versions:
-governance apart from behavior, and a new network target shown as a
-governance change (G11).
-`compiler/test/system.test.ts` checks the system model (design doc 9 §2):
-Acme's model and its view, one mutation per rule (E1001–E1005), programs
-that import it and write capabilities over its components, C5 across
-components, the lock's pin (E0142), and changes to the model reported as
-governance changes.
-`compiler/test/changeset.test.ts` checks change sets (design doc 9 §3):
-the order against the interface graph (E1101), the order and its members
-(E1102), breaking changes (E1103), critical members (E1104), a verified
-plan (E1105), and each member's repository held by the workflow (E0301).
-`compiler/test/reads.test.ts` checks declared reads (design doc 9 §5):
-a read of the environment's, its parameters by name (E1201), masking
-by class (E0220 without it, E0201 for a field needed unmasked), and
-data.read authority (E0301).
-`compiler/test/executors.test.ts` checks executor bindings in the lock
-([`spec/executors.md`](../spec/executors.md)): strict reading (E0140), X01 a
-binding that no longer fits (E0903), X02 the output ceiling (E0904), and
-X03 the data class (E0905).
-`compiler/test/acs.test.ts` checks the ACS target (X05): one manifest and
-bundle per agent bound to the package hash, W0907 and E0906, and, with
-`MANDATE_OPA`, the generated Rego on a real OPA. The CI job `test` sets it
-to OPA 1.4.2, the static Linux binary of the release, checked against its
-published sha256, and fails the step if any test of the file was skipped.
-`compiler/test/static.test.ts` also checks the §20 FixBug table: 49.28 USD of
-child budgets inside 50 USD, delegated capabilities inside the workflow's,
-disjoint writes for the two parallel agents, step limits, review never
-counted alone, and a verified, idempotent PR. It also applies one mutation
-per rule to FixBug and checks that the rule fires.
-`compiler/test/surface05.test.ts` checks the compile-time surface of 0.5
-([`spec/boundary.md`](../spec/boundary.md)): `methods` read from 0.5 only,
-the 0.1 fixture that writes them included, narrowing by them, E1801 to
-E1803, lock format 0.5 and its changes in `view --against`, sandbox
-requirement 0.2 and its byte-identity below 0.5, and a 0.5 parent's
-sub-programs. The cases `E1801` to `E1804` in `conformance/` say the
-compile-time rules for any implementation.
+What else the compiler's tests, with the stored results, hold:
+
+- **The MCP server** ([`spec/mcp.md`](../spec/mcp.md)): its tools, a patch
+  whose budget raise is flagged for approval, a stale base, MCP 2026-07-28
+  discovery and version errors, a legacy `initialize` client, and `mandate mcp`
+  on stdio (`bridge/test/mcp.test.ts`, `bridge/test/mcp-0-7.test.ts` and
+  `crates/mandate-cli/tests/mcp.rs`).
+- **The views** of FixBug (architecture, authority, cost), and the semantic
+  diff between two versions: governance apart from behavior, and a new network
+  target shown as a governance change (G11).
+- **The system model** (0.3): Acme's model and its view, one mutation per rule
+  (E1001–E1005), programs that import it and write capabilities over its
+  components, C5 across components, the lock's pin (E0142), and changes to the
+  model reported as governance changes.
+- **Change sets**: the order against the interface graph (E1101), the order and
+  its members (E1102), breaking changes (E1103), critical members (E1104), a
+  verified plan (E1105), and each member's repository held by the workflow
+  (E0301).
+- **Declared reads**: a read of the environment's, its parameters by name
+  (E1201), masking by class (E0220 without it, E0201 for a field needed
+  unmasked), and data.read authority (E0301).
+- **Executor bindings in the lock** ([`spec/executors.md`](../spec/executors.md)):
+  strict reading (E0140), X01 a binding that no longer fits (E0903), X02 the
+  output ceiling (E0904), and X03 the data class (E0905).
+- **The ACS target** (X05): one manifest and bundle per agent bound to the
+  package hash, W0907 and E0906, and the generated Rego on a real OPA
+  (`bridge/test/acs-opa.test.ts`, which runs when `MANDATE_OPA` names the
+  binary). The CI job `test` sets it to OPA 1.4.2, the static Linux binary of
+  the release, checked against its published sha256, and fails the step if any
+  test of the file was skipped.
+- **The FixBug table**: 49.28 USD of child budgets inside 50 USD, delegated
+  capabilities inside the workflow's, disjoint writes for the two parallel
+  agents, step limits, review never counted alone, and a verified, idempotent
+  PR; and one mutation per rule applied to FixBug, to check that the rule
+  fires.
+- **The compile-time surface of 0.5** ([`spec/boundary.md`](../spec/boundary.md)):
+  `methods` read from 0.5 only, the 0.1 fixture that writes them included,
+  narrowing by them, E1801 to E1803, lock format 0.5 and its changes in
+  `view --against`, sandbox requirement 0.2 and its byte-identity below 0.5,
+  and a 0.5 parent's sub-programs. The cases `E1801` to `E1804` in
+  `conformance/` say the compile-time rules for any implementation.
 
 ## Runtime
 
@@ -364,7 +374,7 @@ or `TEMPORAL_CLI_PATH` points at an existing `temporal` binary.
 Tests live in `runtime/test`. `temporal.test.ts` drives runs through
 Temporal.
 
-`fixbug.test.ts` runs the §20 FixBug workflow end to end on simulated
+`fixbug.test.ts` runs the FixBug workflow end to end on simulated
 adapters:
 
 - **Happy path.** Explorer, Planner, then Implementer and TestWriter in
@@ -440,7 +450,7 @@ artifact is refused like a missing one (G08).
 `enforce.test.ts` checks what 0.1 only checked statically: a delegation's
 `timeout`, in a loop and in a single call, with a restart that gets a
 deadline of its own, and a workflow's `ensures`. `tests.test.ts` runs
-FixBug's own tests (§6.4) against recorded answers, an in-memory working
+FixBug's own tests against recorded answers, an in-memory working
 copy, a fake git and an automatic code owner, and fails a test whose
 handler is unknown.
 
@@ -451,19 +461,19 @@ sent again without counting as an attempt, without holding its
 reservation and without a `BudgetExceeded`; a shared token bucket makes a
 second run wait, and refuses outright when its queue is full.
 
-`gate4.test.ts` lists Gate 4's thirteen cases (§25, G01–G13) and G14, and
+`gate4.test.ts` lists the thirteen cases G01–G13 and G14, and
 where each is tested, and holds those without a home of their own: G02,
-G03, G04, G12, G13 and G14's type layer. G14 (K68) is that a path an agent
+G03, G04, G12, G13 and G14's type layer. G14 is that a path an agent
 names cannot take the control plane out of the working copy, in two lines:
 the `Path` type (a model's answer, a run's input and a text literal keep
 the rule; [`spec/core.md`](../spec/core.md#paths)) and the check where the
 runtime uses a path (`paths.ts`).
 
-`views.test.ts` checks a run's views (§15): status, evidence and cost
+`views.test.ts` checks a run's views: status, evidence and cost
 under the program's hash; a reviewer's markup shown as plain text (G09);
 and a view the run has moved past, whose decision is refused (G10).
 
-`evidence.test.ts` checks the signed evidence records (§10.3): who
+`evidence.test.ts` checks the signed evidence records: who
 produced each, what it ran against, its logs as artifacts, a valid
 signature by the control plane's key, a record changed after signing shown
 as invalid, and a Verified value whose evidence no longer verifies refused
@@ -493,10 +503,10 @@ secrets.
 still verifies.
 
 `loop.test.ts` also cancels a run while its agent's process hangs: the
-sandbox is stopped at once (§16.1 Stop), not left to the process's timeout.
+sandbox is stopped at once ([`spec/sandbox.md`](../spec/sandbox.md#stop)), not left to the process's timeout.
 
 `mxc-windows.test.ts` checks the Windows sandbox host, MXC with the
-AppContainer process container (P2-27). Against a fake SDK it checks the
+AppContainer process container. Against a fake SDK it checks the
 build thresholds, session isolation refused by name, the request MXC gets,
 and learning mode's denials carried from a run to W0311. On Windows with
 `MANDATE_MXC=1` (the CI job `sandbox-windows`) it repeats the Linux
@@ -568,29 +578,29 @@ in-memory GitHub:
 `live.test.ts` repeats the lost response against the real test repository
 when `MANDATE_GITHUB_TOKEN` is set.
 
-The brownfield tests run on the Acme fixture, a fictional system of six
-components (design doc 9 §12):
+The brownfield tests (0.3) run on the Acme fixture, a fictional system of six
+components:
 
-- `system.test.ts` and `workspace.test.ts` (B2, B3): the run manifest, and
+- `system.test.ts` and `workspace.test.ts`: the run manifest, and
   two components written in parallel, each agent seeing only its own. On
   CI, the sandbox jobs repeat this in real Bubblewrap and AppContainer
   sandboxes.
-- `changeset.test.ts` (B4): owners, then the set digest; an ordered commit;
+- `changeset.test.ts`: owners, then the set digest; an ordered commit;
   an unknown middle member stops the set as `changeset_partial`, and
-  reconciliation continues it. The change set view (B8): plan, changes,
+  reconciliation continues it. The change set view: plan, changes,
   evidence matrix, order and why, in live, read_only and design runs.
-- `specdiff.test.ts`, `boundary.test.ts` and `audience.test.ts` (B5):
+- `specdiff.test.ts`, `boundary.test.ts` and `audience.test.ts`:
   task class 3, caught only end to end. An interface change the plan
-  does not name is an `unplanned_change` (B8).
-- `broker.test.ts` (B6): the incident review, read_only and masked, with
+  does not name is an `unplanned_change`.
+- `broker.test.ts`: the incident review, read_only and masked, with
   a replay that never asks the broker; and `shadow-diff`.
-- `onboard.test.ts` (B7): Acme's model drafted from generated
+- `onboard.test.ts`: Acme's model drafted from generated
   repositories, checked and landed; the fixture model's deliberate drift
   found by `mandate drift` and by `test.consumes`.
-- `environment.test.ts` (B9): an environment's tier is never lowered;
+- `environment.test.ts`: an environment's tier is never lowered;
   prod_sim's deploy waits for the release manager although the run's
   policy says policy.
-- `governance.test.ts` (K70, item 46): a change that loosens core's CI does
+- `governance.test.ts`: a change that loosens core's CI does
   not land until core's owner approves it, although the run's policy
   authorizes `git.merge`. The owner decides before a member's own approver,
   for core's own `deploy/**` too. A pull request that changes agent
@@ -602,7 +612,7 @@ agent. Implementer may write only `/work/repo/src`, and TestWriter only
 `/work/repo/test`. A host that cannot enforce a requirement never starts the
 agent (G05).
 
-These cases from §25 are covered:
+These runtime cases are covered:
 
 | Case | Behavior | Test file |
 |---|---|---|
@@ -632,7 +642,7 @@ These cases from §25 are covered:
 | G08 | Another tenant's or run's artifact is refused like a missing one | `artifacts` |
 | G09 | A model's markup is shown as plain text in every view, never as a control: an agent's output, a name somebody typed, a lead's sub-program and its reason for an amendment | `views`, `views-envelope`, `cli-amend` |
 | G10 | A view the run has moved past says so, and a decision taken on it is refused | `views` |
-| G11 | A new network target shows in the semantic diff as a governance change | `views` (compiler) |
+| G11 | A new network target shows in the semantic diff as a governance change | the semantic diff of the compiler (`vectors/diff/`) |
 | G12 | A remote agent without idempotent delivery: refused if required, else sent at most once | `gate4` |
 | G13 | One authorization is consumed by one commit; a second is refused | `gate4`, `effects` |
 | G14 | A path an agent names that leaves the working copy, is absolute or is not portable is refused: as a model's answer, a skill's result or a run's input by its type, and where the runtime uses it, without following a link | `gate4`, `loop` (the type); `paths`, `verifier`, `boundary` (the use site) |
@@ -649,21 +659,21 @@ These cases from §25 are covered:
 | X04 | A bound agent's turns run in its delegation's session and its tools in the runtime's sandbox, journaled; replay calls neither | `managed-agents` |
 | R11 | A map's results are in input order, whatever order its items finish in | `map` |
 | R12 | A failed map item is that item's outcome, and the others go on | `map` |
-| N01 | A sub-program whose capabilities or budget exceed what is left of the envelope is not admitted, and nothing of it runs | `plan`, `demo` (and E1706 in the compiler, `subprogram`, and the cases `N01`, `N01a`, `N01b`) |
+| N01 | A sub-program whose capabilities or budget exceed what is left of the envelope is not admitted, and nothing of it runs | `plan`, `demo` (and E1706 in the compiler, and the cases `N01`, `N01a`, `N01b`) |
 | N02 | A delegation or a sub-program that does not fit what is left is refused at reservation, and two siblings cannot both reserve what only one fits: the envelope's last agent, or what is left of a sub-program's own reservation | `envelope`, `plan`, `ledger` |
-| N03 | Map items with `par > 1` cannot write overlapping scopes: scopes the map does not hand per item are refused by the compiler, and scopes the elements choose are compared before any item is dispatched | `map` (and E0320 in the compiler, `map-rules`) |
-| N04 | An amendment is a new package and only widens the envelope; the owner's signed decision moves the run to it, and an envelope approval, a decision or an authorization given for the old package authorizes nothing under the new one | `amend`, `cli-amend`, `temporal` (and E1709 in the compiler, `amendment`, and the cases `N04`, `E1709`, `E1709a`, `E1709b`, `E1709c`) |
+| N03 | Map items with `par > 1` cannot write overlapping scopes: scopes the map does not hand per item are refused by the compiler, and scopes the elements choose are compared before any item is dispatched | `map` (and E0320 in the compiler) |
+| N04 | An amendment is a new package and only widens the envelope; the owner's signed decision moves the run to it, and an envelope approval, a decision or an authorization given for the old package authorizes nothing under the new one | `amend`, `cli-amend`, `temporal` (and E1709 in the compiler, and the cases `N04`, `E1709`, `E1709a`, `E1709b`, `E1709c`) |
 | N05 | A critical effect in a sub-program needs its own authorization, and one under `approve` needs that role's signed decision; admission authorizes nothing | `plan`, `demo`, `temporal` |
 | N06 | Replay reads an admitted sub-program from the artifact store, holds it to the hash it was admitted with, runs it against the journal, and calls no model, adapter or checker | `plan`, `demo` |
 | N07 | Two sub-programs of one plan with the same effect and business key are one action, and the same key over other parameters is refused | `plan` |
-| N08 | A list longer than a map's bound is refused before any item is dispatched | `map` (and E1702 in the compiler, `map-rules`) |
-| N09 | A sub-program that defines a contract, an effect, an extern, a role, a remote agent or a system model definition is refused, and nothing of it runs | `plan` (and E1705 in the compiler, `subprogram`, and the cases `N09`, `E1705`, `E1705a`) |
+| N08 | A list longer than a map's bound is refused before any item is dispatched | `map` (and E1702 in the compiler) |
+| N09 | A sub-program that defines a contract, an effect, an extern, a role, a remote agent or a system model definition is refused, and nothing of it runs | `plan` (and E1705 in the compiler, and the cases `N09`, `E1705`, `E1705a`) |
 | N10 | A lead's check that runs over a limit in time, memory, size, nesting or operations, or a checker that fails, admits nothing and does not stop the run | `plan` |
 | H01 | A decision with no valid signature, an unknown key, or a member outside the role is refused and recorded as `decision_refused`; the wait stays open | `decisions`, `cli-decisions` |
 | H02 | `distinct_from` refuses a second approval by the same member, whichever key signs it | `decisions`, `cli-decisions` (and E1503 in the compiler) |
 | H03 | A run of an envelope workflow does not start without an approval of its package hash by a member of the envelope's owner role | `envelope`, `cli-envelope` |
 | H04 | Evidence for `human.approve` whose decision record was changed after signing shows as invalid, and a `Verified` value resting on it is refused | `decisions` |
-| H05 | A changed member, key or role binding in the lock is a new package and shows as a governance change | `lock-diff` (compiler) |
+| H05 | A changed member, key or role binding in the lock is a new package and shows as a governance change | the compiler's lock diff (`crates/mandate-check/tests/`) |
 | J01 | A closed run's journal verifies from its export and the public key alone, also over fractions, exponents and keys that sort differently by UTF-16 code units and by code points | `journal-verify`, `cli-journal`, `journal-hash`, `boundary-acceptance` (and the case `J01`) |
 | J02 | An event edited in the database breaks the chain at that event | `journal-verify`, `cli-journal`, `boundary-acceptance` (and the case `J02`) |
 | J03 | An event deleted from the database leaves a gap and breaks the chain after it | `journal-verify` (and the case `J03`) |
