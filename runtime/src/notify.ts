@@ -27,7 +27,7 @@
 // - Two adapters: `webhook`, an HTTPS POST that leaves only through the egress proxy, in a gateway session with a
 //   credential by name, as a connector's requests do; and `file`, one JSON line per notification.
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { BRIDGE_LANGUAGE_VERSIONS, isProgram07OrLater, type WorkflowDef07 } from "@mandate/bridge";
@@ -36,7 +36,7 @@ import type { Db, Row } from "./db.js";
 import { CREDENTIAL_NAME, HEADER_TOKEN, RESERVED_HEADERS, validHost } from "./egress/config.js";
 import { DENIED_HEADER, EgressLink, Gateway, type GatewaySpec } from "./gateway.js";
 import { Violation } from "./signals.js";
-import { digest, isObj, type Obj, type Value } from "./values.js";
+import { digest, isObj, sha256Hex, type Obj, type Value } from "./values.js";
 
 export const NOTIFICATION_FORMAT = "mandate/notification/0.1";
 /** The header a webhook's request carries the notification's id in. */
@@ -137,7 +137,7 @@ export const CARRIED = {
   package: /^sha256:[0-9a-f]{64}$/,
 } as const;
 
-const hex32 = (v: string): string => createHash("sha256").update(v, "utf8").digest("hex").slice(0, 32);
+const hex32 = (v: string): string => sha256Hex(v).slice(0, 32);
 
 /**
  * `value` when it has the form `pattern` allows; otherwise `digest:` and the first 32 hex digits of the SHA-256 of its

@@ -81,9 +81,14 @@ export function canonical(v: Value): string {
   return JSON.stringify(v) ?? "null";
 }
 
+/** The SHA-256 of raw bytes, or of a string's UTF-8 bytes, as lower-case hex (64 digits). */
+export function sha256Hex(data: Uint8Array | string): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
 /** Domain-separated SHA-256 of a value's canonical JSON, as `domainHash` in the runtime's 0.1 hash profile. */
 export function digest(domain: HashDomain, v: Value): string {
-  return `sha256:${createHash("sha256").update(`mandate/${domain}/0.1\n`, "utf8").update(canonical(v), "utf8").digest("hex")}`;
+  return `sha256:${sha256Hex(`mandate/${domain}/0.1\n${canonical(v)}`)}`;
 }
 
 /**

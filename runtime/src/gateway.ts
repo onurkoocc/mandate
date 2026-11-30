@@ -27,11 +27,12 @@
 // "Sandbox egress"), one per sandbox, for the run the sandbox is for; the
 // sandbox host (mxc.ts) holds them, and reads what each denied.
 
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { EgressClient } from "./egress/client.js";
 import { CREDENTIAL_NAME, HEADER_TOKEN, RESERVED_HEADERS, validHost } from "./egress/config.js";
 import { DENIAL_HEADER, EgressError, type Denial, type Destination } from "./egress/proxy.js";
 import { Violation } from "./signals.js";
+import { sha256Hex } from "./values.js";
 
 /**
  * What a gateway session is opened with and its requests are sent with (spec/egress.md "Gateway sessions"): the
@@ -209,7 +210,7 @@ export interface ForwardSession {
  * deep sub-program's can be, is named by its digest.
  */
 function sessionCommand(command: string): string {
-  return command.length <= 256 ? command : `sha256:${createHash("sha256").update(command).digest("hex")}`;
+  return command.length <= 256 ? command : `sha256:${sha256Hex(command)}`;
 }
 
 export interface EgressLinkOptions {
@@ -330,7 +331,7 @@ export class EgressLink {
   async open(label: string, spec: GatewaySpec): Promise<Omit<Session, "inflight" | "retired">> {
     const scope = this.o.scope;
     if (!scope) throw new Violation("egress_unavailable", `the ${label} gateway was set up for no run, so it opens no session`);
-    const named = /^[A-Za-z0-9._:-]{1,100}$/.test(label) ? label : `h${createHash("sha256").update(label).digest("hex").slice(0, 32)}`;
+    const named = /^[A-Za-z0-9._:-]{1,100}$/.test(label) ? label : `h${sha256Hex(label).slice(0, 32)}`;
     const session = `gw.${named}.${randomBytes(8).toString("hex")}`;
     const at = this.now();
     const { host, credential } = spec;
