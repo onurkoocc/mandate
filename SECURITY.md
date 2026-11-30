@@ -24,7 +24,9 @@ A defect that lets one of these happen:
 - a signed decision, or signed evidence, is forged or bypassed;
 - the tamper evidence of the journal is broken, so that a change to a
   chained journal is not found by the verifier;
-- restricted data reaches a model that may not receive it.
+- restricted data reaches a model that may not receive it, other than by
+  the known way in languages 0.3 to 0.5 that
+  [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md#data-classes) lists.
 
 ## What does not
 
