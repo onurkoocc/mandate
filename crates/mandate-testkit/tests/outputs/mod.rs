@@ -430,7 +430,8 @@ fn outputs_of_text_more(
 /// and compares it byte for byte: in the JSON every member but `attention`,
 /// `ladder` and `shapes`, but for a review's `longest`; in the Markdown and the HTML the sections "What it
 /// can touch", "What it commits" and "The most it spends" (but for the
-/// notes on a review's wait), and the tables of waits, authorizations and
+/// notes on a review's wait, and the scope "within this run" that 0.7
+/// gives a batch commit's key), and the tables of waits, authorizations and
 /// criteria under "When it asks whom". `card_0_7.rs` and
 /// `vectors/golden/0.7.json` hold the card of 0.7.
 pub fn card_unchanged(outs: Vec<(String, String)>) -> Vec<(String, String)> {
@@ -441,6 +442,16 @@ pub fn card_unchanged(outs: Vec<(String, String)>) -> Vec<(String, String)> {
                 "view --card --format md" => card_sections_unchanged(&t, "## ", false),
                 "view --card --format html" => card_sections_unchanged(&t, "<h2>", true),
                 _ => t,
+            };
+            // A batch commit's sentence says in 0.7 that its key holds
+            // within one run; 0.6 has it without.
+            let t = if n.starts_with("view --card") {
+                t.replace(
+                    " within this run. Nobody is asked about one item.",
+                    ". Nobody is asked about one item.",
+                )
+            } else {
+                t
             };
             (n, t)
         })
