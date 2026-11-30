@@ -40,7 +40,7 @@ These run after name resolution (`mandate check`). Warnings (`W…`) never make 
 | MDT-E0201 | Type mismatch | — | — |
 | MDT-E0202 | Unknown field | — | — |
 | MDT-E0203 | Missing field | — | — |
-| MDT-E0204 | Not a Path | V20 | a text literal where a Path is expected must keep the Path rule ([core.md](core.md#2-types)) |
+| MDT-E0204 | Not a Path | V20 | a text literal where a Path is expected must keep the Path rule ([core.md](core.md#paths)) |
 | MDT-E0210 | Inferred value where T is expected | V01, V08 | — |
 | MDT-E0211 | Untrusted value where T is expected | — | — |
 | MDT-E0212 | Verified against a different contract | — | — |
@@ -126,7 +126,7 @@ to the lead, and the Notes column says so.
 
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
-| MDT-E1501 | Role not declared | E1501, E1501a; 0.7: E1501c, E1501d, E1501e | a role a 0.4 module names is a `role` definition; in 0.6 also one an expansion names (E1501a, at the application); in 0.7 a role a question names (a `role:` of `human.ask`, `human.approve`, `human(…)` or `supervise escalate`, an approval's `distinct_from:`) is also no name a parameter or a binding in scope has, which a run would read in its place (`shadowed_by`: `parameter` or `binding`, with `where` and `argument`; a review's roles are E1507's), in the program's definitions and in every definition of another module a question of the program reaches, whatever its language, reported then where the program reaches it with `definition`, `module` and `at` (E1501d); in 0.7 a workflow's `owner` is a role site too, refused when no role definition has its name, with the nearest role as `did_you_mean` (E1501e) |
+| MDT-E1501 | Role not declared | E1501, E1501a; 0.7: E1501c, E1501d, E1501e | a role a 0.4 module names is a `role` definition; in 0.6 also one an expansion names (E1501a, at the application); in 0.7 a role a question names (a `role:` of `human.ask`, `human.approve`, `human(…)` or `supervise escalate`, an approval's `distinct_from:`) is also no name a parameter or a binding in scope has: the role a person is asked as is a role definition, and nothing a run computes (`shadowed_by`: `parameter` or `binding`, with `where` and `argument`; a review's roles are E1507's), in the program's definitions and in every definition of another module a question of the program reaches, whatever its language, reported then where the program reaches it with `definition`, `module` and `at` (E1501d); in 0.7 a workflow's `owner` is a role site too, refused when no role definition has its name, with the nearest role as `did_you_mean` (E1501e) |
 | MDT-E1502 | Role not bound | E1502 | needs the lock; `unbound_role` at load time |
 | MDT-E1503 | `distinct_from` without an earlier approval | E1503, H02 | — |
 | MDT-E1701 | Malformed envelope | E1701, E1701a | `owner`, `caps` and a `budget` with `agents`, and no `caps` or `budget` of the workflow's own |
@@ -156,8 +156,8 @@ given the lock.
 
 Specified in [`library.md`](library.md). E16xx is its family. Language
 0.6 is read by the Rust compiler alone, so these codes are in its table of
-codes (`crates/mandate-ir/src/codes.rs`) and not in the TypeScript's, and
-each has hand-written conformance cases of `mandate/0.6`. `mandate check`
+codes (`crates/mandate-ir/src/codes.rs`) and were never in the retired
+TypeScript compiler's, and each has hand-written conformance cases of `mandate/0.6`. `mandate check`
 reports them (E1605 to E1608 also `mandate add`, `upgrade` and `publish`, whose functions the compiler gives as doors); the runtime's check at load is to refuse a package with E1603
 or E1604 (`load_verification_failed`).
 

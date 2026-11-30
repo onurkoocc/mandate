@@ -90,6 +90,12 @@ What is not done, and what has not been shown, is in
 Start with [`spec/core.md`](../spec/core.md): the language on one page, small
 enough for an agent's context.
 
+Labels such as `K70`, `B12` or `G8` and the names of delivery slices, inside
+`spec/core.md`, `spec/library.md` and `spec/attention.md`, are identifiers of the
+design notes the language was written from. They stay because the compiler
+serves those three pages verbatim and stored recordings pin them. A reader
+needs none of them.
+
 ## Layout
 
 ```text
@@ -590,7 +596,7 @@ components:
   reconciliation continues it. The change set view: plan, changes,
   evidence matrix, order and why, in live, read_only and design runs.
 - `specdiff.test.ts`, `boundary.test.ts` and `audience.test.ts`:
-  task class 3, caught only end to end. An interface change the plan
+  the faults caught only end to end. An interface change the plan
   does not name is an `unplanned_change`.
 - `broker.test.ts`: the incident review, read_only and masked, with
   a replay that never asks the broker; and `shadow-diff`.
