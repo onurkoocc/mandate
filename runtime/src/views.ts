@@ -41,7 +41,7 @@ import { Violation } from "./signals.js";
 import { covers, type ChangeKind } from "./specdiff.js";
 import { canonical, digest, isObj, show, type Obj, type Value } from "./values.js";
 import { capOf, maskValue, type Cap, type ShownValue } from "./mask.js";
-import { attentionContext, maskDigest, maskedWait, programsView, reportsView, stagesView, type AttentionContext, type ProgramsView, type ReportView, type StageView } from "./projection.js";
+import { attentionContext, maskDigest, maskedWait, programsView, reportsView, stagesView, text, type AttentionContext, type ProgramsView, type ReportView, type StageView } from "./projection.js";
 
 export interface AsOf {
   revision: number;
@@ -624,8 +624,6 @@ function reviewViews(events: Event[], records: Array<{ decision_id: string; vali
 
 type Event = { seq: number; type: string; data: Value };
 type CommandState = { command_id: string; state: string; result: Value; error: Value };
-
-const text = (v: Value | undefined): string | null => (typeof v === "string" ? v : null);
 
 /** The one event a decision leaves that the runtime took by name, and the kind of decision it is. */
 const UNSIGNED: Record<string, string> = { decision_received: "decision", input_received: "answer", limits_raised: "raise_limits", cancel_requested: "cancel" };

@@ -62,9 +62,10 @@ import { realpathSync } from "node:fs";
 import { validHost } from "./egress/config.js";
 import { EgressError, type Destination } from "./egress/proxy.js";
 import type { EgressLink, ForwardSession } from "./gateway.js";
-import { EGRESS_DENIALS_KEPT, hiddenUnder, makeWritable, placeholderVariable, SandboxRefused, SESSION_ENDED, type EgressDenial, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxHost, type SandboxOwner } from "./sandbox.js";
+import { EGRESS_DENIALS_KEPT, hiddenUnder, makeWritable, NOTHING, placeholderVariable, SandboxRefused, SESSION_ENDED, type EgressDenial, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxHost, type SandboxOwner } from "./sandbox.js";
 import { Violation } from "./signals.js";
 import { inside, WRITE_SCRIPT } from "./tools.js";
+import { own } from "./values.js";
 
 /** The part of `@microsoft/mxc-sdk/v1` the host uses; tests pass a fake. */
 export interface MxcSdk {
@@ -152,8 +153,6 @@ interface Egress extends ForwardSession {
 
 /** MXC's default PATH for a Bubblewrap process (schema 0.9). */
 const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-
-const NOTHING: Enforceable = { backends: [], modes: [], filesystem: false, network: "none", exec: "none", timeout: false, ui: false };
 
 /**
  * The host's runtime directories, where its services keep their unix
@@ -490,11 +489,6 @@ function cannotHold(net: { proxyEnforcement: string; warnings: string[] } | unde
   return `MXC cannot hold a Bubblewrap sandbox to its proxy on this host: ${net ? `proxyEnforcement is ${net.proxyEnforcement}${net.warnings.length ? ` (${net.warnings.join("; ")})` : ""}` : "it does not report bubblewrapNetwork"}`;
 }
 
-/** `o[k]` when `k` is a key of `o` itself. */
-function own<T>(o: Record<string, T> | undefined, k: string): T | undefined {
-  return o !== undefined && Object.hasOwn(o, k) ? o[k] : undefined;
-}
-
 /**
  * Why a host will not start `argv` under `policy`, or undefined when it may.
  * A sandbox backend that cannot limit which programs run (Bubblewrap, an
@@ -548,7 +542,8 @@ export function shellQuote(s: string): string {
   return /^[A-Za-z0-9_./:=@%+,-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 }
 
-function refused(stderr: string): ExecResult {
+/** The result of a command that was not run: 126 and the reason. */
+export function refused(stderr: string): ExecResult {
   return { stdout: "", stderr: `${stderr}\n`, exitCode: 126, timedOut: false };
 }
 

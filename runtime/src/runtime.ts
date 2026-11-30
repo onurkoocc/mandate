@@ -30,7 +30,7 @@ import { escalationRefused, tickOpenWaits } from "./tick.js";
 import { CHECK_MS, WorkerChecker, type ProgramChecker } from "./plan.js";
 import { Attention, Cancelled, Crash, Fault, StaleFence, Suspend, Violation } from "./signals.js";
 import { givenValueProblem, listsRefusal, questionDigest, questionIn, REVIEW, subjectValue, VERIFY, WAIVER, waiverFacts, waiverProblem, waiverRecord, waiveRoleRefusal, WHOLE } from "./review.js";
-import { canonical, digest, isObj, type Obj, type Value } from "./values.js";
+import { canonical, digest, isObj, storable, type Obj, type Value } from "./values.js";
 import { listWaits, watchRun, type WaitItem, type Watched } from "./watch.js";
 import type { Audience } from "./classes.js";
 import { shadowDiff } from "./views.js";
@@ -2354,11 +2354,6 @@ function refusedEvent(e: Refused, msg: Message | undefined): Value {
     key: r?.key ?? null,
     ...(msg ? { sender: msg.sender, message: msg.messageId } : {}),
   };
-}
-
-/** Whether a text column keeps `s` as it is: well-formed UTF-16 (no lone surrogate) and no U+0000. */
-function storable(s: string): boolean {
-  return (s as unknown as { isWellFormed(): boolean }).isWellFormed() && !s.includes(String.fromCharCode(0));
 }
 
 function minLimits(a: Record<string, number>, b: Record<string, number>): Record<string, number> {

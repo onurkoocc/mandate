@@ -25,7 +25,7 @@ export interface Ev {
   at: number;
 }
 
-const text = (v: Value | undefined): string | null => (typeof v === "string" ? v : null);
+export const text = (v: Value | undefined): string | null => (typeof v === "string" ? v : null);
 const objOf = (v: Value | undefined): Obj => (isObj(v ?? null) ? (v as Obj) : {});
 
 // ── the facts each wait was opened under ────────────────────────────────

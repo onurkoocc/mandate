@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { globRegExp, requirementFor, type CapVal, type TypeExpr } from "@mandate/bridge";
 import type { CheckLog, CheckResult, CheckSubject, Cost, InferRequest, ModelAdapter, VerifierAdapter, VerifyRequest } from "./adapters.js";
 import { sha256Of } from "./artifacts.js";
+import { tail } from "./boundary.js";
 import { inside, outside, PathRefused, realEntries, removeWithin, writeWithin } from "./paths.js";
 import { MxcAdapter } from "./sandbox.js";
 import { escapeAngles, isObj, type Value } from "./values.js";
@@ -302,6 +303,3 @@ function filesOf(v: Value): string[] {
   return Array.isArray(files) ? files.filter((f): f is string => typeof f === "string") : [];
 }
 
-function tail(text: string, max = 4000): string {
-  return text.length > max ? `…${text.slice(-max)}` : text;
-}

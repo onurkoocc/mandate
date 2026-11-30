@@ -16,8 +16,12 @@ import type { AgentAdapter, DelegateRequest, Outcome } from "./adapters.js";
 import { CREDENTIAL_NAME, validHost } from "./egress/config.js";
 import { Violation } from "./signals.js";
 import { inside } from "./tools.js";
+import { own } from "./values.js";
 
 export type SandboxMode = "enforcement" | "learning" | "permissive";
+
+/** What a host that cannot sandbox anything enforces. */
+export const NOTHING: Enforceable = { backends: [], modes: [], filesystem: false, network: "none", exec: "none", timeout: false, ui: false };
 
 /** What the host can enforce, as `Probe` reports it (§16.1). */
 export interface Enforceable {
@@ -328,11 +332,6 @@ function sharedVariables(names: string[]): string[] {
   const by = new Map<string, Set<string>>();
   for (const n of names) by.set(placeholderVariable(n), (by.get(placeholderVariable(n)) ?? new Set()).add(n));
   return [...by].filter(([, ns]) => ns.size > 1).map(([v, ns]) => `credentials ${[...ns].sort().join(" and ")} for one sandbox, whose placeholders would both be ${v}`);
-}
-
-/** `o[k]` when `k` is a key of `o` itself: a host may be named `constructor`. */
-function own<T>(o: Record<string, T> | undefined, k: string): T | undefined {
-  return o !== undefined && Object.hasOwn(o, k) ? o[k] : undefined;
 }
 
 /** A sandbox a host would not create, and why: what it cannot enforce, as `unsupported_sandbox_profile` lists it (E0902). */

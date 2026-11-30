@@ -35,7 +35,7 @@ import { payloadOf, storedProblem, type Refusal, type StoredDecision } from "./d
 import { EVIDENCE_FORMAT, type EvidenceRecord, type TrustedKeys } from "./evidence.js";
 import type { EvidenceRow, Journal } from "./journal.js";
 import type { Tx } from "./db.js";
-import { canonical, digest, isObj, plain, verified, type Obj, type Value } from "./values.js";
+import { canonical, digest, isObj, plain, storable, verified, type Obj, type Value } from "./values.js";
 
 /** The kind of a review's wait, and of the signed decision that answers it. */
 export const REVIEW = "review";
@@ -173,7 +173,6 @@ export const RESERVED_MEMBERS: ReadonlySet<string> = new Set(["__proto__", "$ver
  * well-formed Unicode or holds U+0000. A reserved member is named first.
  */
 export function givenValueProblem(v: Value): { reason: "reserved_value" | "unkeepable_value"; message: string } | undefined {
-  const storable = (s: string): boolean => (s as unknown as { isWellFormed(): boolean }).isWellFormed() && !s.includes("\u0000");
   let unkeepable: string | undefined;
   const stack: Value[] = [v];
   while (stack.length) {

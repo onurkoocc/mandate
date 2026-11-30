@@ -36,9 +36,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { release, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { disallowed } from "./mxc.js";
+import { disallowed, refused } from "./mxc.js";
 import { helperFile } from "./sandbox-helper.js";
-import { makeWritable, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxDenial, type SandboxHost } from "./sandbox.js";
+import { makeWritable, NOTHING, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxDenial, type SandboxHost } from "./sandbox.js";
 import { WRITE_SCRIPT } from "./tools.js";
 
 /** The part of `@microsoft/mxc-sdk/v1` the Windows host uses; tests pass a fake. */
@@ -86,8 +86,6 @@ const MXC_SDK = "@microsoft/mxc-sdk/v1";
 
 /** Build thresholds (§7.3; Doc 1 §9.2): 24H2's first builds with each backend. */
 export const MIN_BUILD = { process: { build: 26100, ubr: 9278 }, session: { build: 26100, ubr: 9550 } } as const;
-
-const NOTHING: Enforceable = { backends: [], modes: [], filesystem: false, network: "none", exec: "none", timeout: false, ui: false };
 
 const DEFAULT_NODE_OPTIONS = "--preserve-symlinks --preserve-symlinks-main --test-isolation=none";
 
@@ -348,10 +346,6 @@ export function denialsIn(report: string, toolchain: string[] = []): SandboxDeni
       return !r.startsWith(root) && !own.some((t) => r.startsWith(t));
     })
     .map((d) => ({ resource: d.resource!, access: d.accessType ?? "unknown", kind: d.resourceType! }));
-}
-
-function refused(stderr: string): ExecResult {
-  return { stdout: "", stderr: `${stderr}\n`, exitCode: 126, timedOut: false };
 }
 
 function cut(text: string, max: number): string {
