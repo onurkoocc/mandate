@@ -922,6 +922,49 @@ the revision. An answer given on an older revision is refused with
 has to look again. The check comes after deduplication, so a resent copy of
 an accepted message is still a no-op.
 
+### Repeating a start
+
+`StartRun` writes the run, `accepted`, in one transaction and then hands it
+to a worker: inline, or by starting its workflow on the scheduler. A start
+that names its run id (`runId`; `mandate run --run-id`) is safe to repeat
+under that id when its answer was lost: the process died, the scheduler
+failed, or its answer did not arrive. The run is written once, its budget
+and its questions are reserved once, its working copies are claimed and
+prepared once, it gets one driver, and each external action is applied
+once. A start that names no run id gets a new one each time, so a repeat of
+it is another run.
+
+A start under the id of a run that exists is the same request when it asks
+for the same package, workflow, tenant, input, mode, envelope approval,
+promotion, running program and attention facts as the run's manifest (made
+again with the run's own components, which come from its working copies and
+not from the request), the same policy (`authorize`,
+`authorizationTtlMs`, `priority`) as the run's, and the same limits as the
+run was accepted with (its `run_accepted`; a raise or an amendment since
+does not count). Defaults are applied before the comparison.
+
+- The same request writes nothing. A run past `accepted` is returned as it
+  is. An `accepted` run is handed over again as a first start hands it
+  over: with a scheduler, its workflow is started, which is a no-op when the
+  scheduler already has it; inline, the start claims the run's first drive,
+  which only a run still `accepted` and never leased gives, and only one
+  start wins. A start that does not win it returns the run as it is.
+- Another request is refused with `run_id_taken`, which names what differs,
+  and nothing of the run changes.
+
+Starts of one run id are admitted one at a time before anything is
+prepared. For a program that works on components, the claim of its working
+copies admits the start: another start of the same run id that comes while
+the first prepares them is refused with `workspace_busy` and prepares
+nothing, and repeated once the run is written, it gets the run. A claim
+whose run was never written is given up after ten minutes, as any other.
+
+A run is handed over again only by a repeated start. `tick` takes over no
+run that is still `accepted`: such a run may belong to a scheduler whose
+first activity is only late. A start is repeated through a runtime of the
+same kind as the first one: with the scheduler, if the run was started with
+one.
+
 `tick` expires decision waits whose deadline passed. `settleCharge` records
 a late charge, and `purgePayloads` applies retention, after which a replay
 reports `incomplete_replay` (R14). Inbound messages are deduplicated by

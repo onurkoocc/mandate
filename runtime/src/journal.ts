@@ -514,14 +514,22 @@ export class Journal {
    * has not ended takes no lease in a halted scope (`halted`, spec/boundary.md "Violations and halt"): that is read
    * in this transaction, before the lease is taken, under the lock a halt of the run's tenant takes, so a halt either
    * committed before and is seen here, or waits for this transaction and then ends the run it leased.
+   *
+   * With `first`, it is the claim of a run's first drive (spec/runtime.md "Repeating a start"): the lease is taken only
+   * when the run, read under its row lock, is still `accepted` and was never leased (fence 0). Otherwise nothing is
+   * written and there is no lease: the run is another worker's, or ended. Of the starts of one run, the first and every
+   * repeat, only one wins the claim, so no run gets a second driver from them.
    */
-  async acquire(runId: string): Promise<{ run: RunRow; fence: number }> {
+  async acquire(runId: string): Promise<{ run: RunRow; fence: number }>;
+  async acquire(runId: string, first: boolean): Promise<{ run: RunRow; fence: number } | undefined>;
+  async acquire(runId: string, first = false): Promise<{ run: RunRow; fence: number } | undefined> {
     return this.db.tx(async (tx) => {
       // The tenant first, without the row lock: the halt's lock is taken before the row's, as a halt takes them.
       const [seen] = await tx.query<Row>("select tenant, state from runs where run_id = $1", [runId]);
       if (!seen) throw new Violation("unknown_run", `No run '${runId}'.`);
       const halt = TERMINAL.has(seen["state"] as RunState) ? undefined : await this.holdOffHalts(tx, String(seen["tenant"]));
       const run = await this.lock(tx, runId);
+      if (first && (run.state !== "accepted" || run.fence !== 0)) return undefined;
       if (halt && !TERMINAL.has(run.state)) throw haltedRefusal(halt, `Run ${runId} is not resumed`);
       const fence = run.fence + 1;
       await tx.query("update runs set fence = $2, updated_at = $3 where run_id = $1", [runId, fence, this.now()]);
