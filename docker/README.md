@@ -1,13 +1,14 @@
 # Running the CI jobs in Docker
 
-The jobs of `.github/workflows/ci.yml` (`rust`, `test`, `sandbox`) run here in Docker, on a commit, so that a
-slice is verified before its pull request. Native `cargo test` and `cargo clippy` cannot run on the Windows
+The jobs of `.github/workflows/ci.yml` (`rust`, `test`, `sandbox`, `quickstart`) run here in Docker, on a commit, so
+that a slice is verified before its pull request. Native `cargo test` and `cargo clippy` cannot run on the Windows
 development machine (Smart App Control blocks freshly built executables, and stays on); in the container they run
 natively, as in CI.
 
     scripts/docker-ci.sh rust [<commit>]
     scripts/docker-ci.sh test [<commit>]
     scripts/docker-ci.sh sandbox [<commit>]
+    scripts/docker-ci.sh quickstart [<commit>]
     scripts/docker-ci.sh quick [<commit>] -- <command...>   # one command in the clone, e.g.
                                                            #   quick HEAD -- cargo test -p mandate-ir --test tags
     scripts/docker-ci.sh build | selfcheck | clean
@@ -89,7 +90,7 @@ function names or the `PATH`.
 - the Dockerfile has more than the one `COPY` (which must be the last instruction before `USER ci`, after the strip of
   setuid bits), an `ADD`, a `--mount`, `--secret` or `--ssh`, or an `ARG` without a default; `.dockerignore` is not
   exactly `*` and the four files of the `COPY`;
-- a step (`run:`) of the `rust`, `test` or `sandbox` job of `ci.yml` is not in `docker/run-job.sh`: **each of its
+- a step (`run:`) of the `rust`, `test`, `sandbox` or `quickstart` job of `ci.yml` is not in `docker/run-job.sh`: **each of its
   command lines must be a whole line of the matching `job_*` function** (in order; `(cd X && ...)` counts as `cd X` and the
   rest), a leading `NAME=value` only when the step's `env:` has it (the known differences are listed with their reasons:
   the PostgreSQL URL, `MANDATE_OPA` and the collector's address and output), every `env:` variable of the step must be set

@@ -2,14 +2,13 @@ name: ci
 
 on:
   push:
-    branches: [main, "feature/07-attention"]
+    branches: [main]
   pull_request:
 
-# What runs when. Every job runs on a pull request, on a push to main and on a push to feature/07-attention, the branch
-# of release 0.7: its slices are verified before their pull requests are opened, by running these jobs on the commit in
-# Docker (scripts/docker-ci.sh, docker/README.md), and the pull request of a slice into the branch runs them again here.
-# A branch with an open pull request is pushed to twice over, as a push (if it is main or feature/07-attention) and as a
-# pull request, so every job runs twice then.
+# What runs when. Every job runs on a pull request and on a push to main. A change is verified before its pull request
+# is opened by running these jobs on its commit in Docker (scripts/docker-ci.sh, docker/README.md); the pull request
+# runs them again here. A pull request from a branch of this repository into main runs every job once, as a pull
+# request; the merge runs them again, as a push to main.
 #
 # Every job reads the repository and nothing else. Actions are pinned to full
 # commit SHAs (the tag is in the comment) so a moved tag cannot change what
@@ -279,6 +278,9 @@ jobs:
       # file pins and no path for a secret into a container: it cannot drift from this file without failing here.
       - name: The Docker environment is what this workflow pins
         run: node docker/check.mjs
+      # The product's version (Cargo.toml) is the one every package.json and both lock files state.
+      - name: One version in every file that states it
+        run: node scripts/version.mjs
       - run: npm ci --ignore-scripts
       - run: npm run build
       # The runtime that makes the run below loads the bridge, which answers with the Rust compiler's module (built here,
@@ -386,4 +388,70 @@ jobs:
           cargo rustc --locked -p mandate-wasm --release --target wasm32-wasip1 --bin mandate-wasm -- \
             -C link-arg=--max-memory=268435456 -C link-arg=-zstack-size=4194304 -C link-arg=--stack-first
           ls -l target/wasm32-wasip1/release/mandate-wasm.wasm
+
+  # The release as a stranger installs it: the tarball of scripts/pack.mjs, installed outside the checkout into a new
+  # project that depends on it alone, without optional dependencies and from no registry for @mandate (the scope is not
+  # ours on npm: the two workspace packages must come from the tarball, bundled). The installed command is then run with
+  # an environment of HOME and PATH alone (so no MANDATE_WASM), the PATH being the project's bin directory, Node's and
+  # the system's: `mandate --version`, and examples/hello/run.sh from the installed copy, which checks, runs, approves,
+  # exports and verifies with the Node command. The native verifier then checks the same export and refuses the copy
+  # with one byte changed that run.sh made. The project is a clean directory on the runner, not a clean container.
+  quickstart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Build the Rust compiler's WebAssembly module
+        run: npm run build:wasm
+      - name: Pack the installable tarball
+        run: node scripts/pack.mjs "$RUNNER_TEMP/pack"
+      - name: A project outside the checkout that depends on the tarball alone
+        run: |
+          tarball="$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz"
+          mkdir -p "$RUNNER_TEMP/project"
+          printf '{ "private": true, "dependencies": { "mandate": "file:%s" } }\n' "$tarball" > "$RUNNER_TEMP/project/package.json"
+      - name: Install it without optional dependencies, from no registry for @mandate
+        working-directory: ${{ runner.temp }}/project
+        run: npm install --omit=optional --no-audit --no-fund --@mandate:registry=http://127.0.0.1:9/
+      - name: Only the bundled copies of @mandate/*, fetched from nowhere, and no optional package
+        run: node scripts/pack.mjs --installed "$RUNNER_TEMP/project"
+      - name: mandate --version from the install, with a clean environment
+        run: |
+          version="$(node scripts/version.mjs)"
+          node_bin="$(dirname "$(command -v node)")"
+          out="$(env -i HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/project/node_modules/.bin:$node_bin:/usr/bin:/bin" mandate --version)"
+          echo "$out"
+          if [ "$out" != "mandate $version" ]; then echo "::error::mandate --version printed $out, not mandate $version"; exit 1; fi
+      - name: examples/hello/run.sh from the installed copy, with a clean environment
+        run: |
+          node_bin="$(dirname "$(command -v node)")"
+          env -i HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/project/node_modules/.bin:$node_bin:/usr/bin:/bin" sh "$RUNNER_TEMP/project/node_modules/mandate/examples/hello/run.sh" "$RUNNER_TEMP/hello-project"
+      - name: Build verify-journal
+        run: cargo build --locked -p verify-journal
+      - name: verify-journal verifies the quickstart's export, and refuses the copy with one byte changed
+        run: |
+          hello="$RUNNER_TEMP/hello-project"
+          verify() { cargo run --locked --quiet -p verify-journal -- "$@"; }
+
+          code=0
+          verify "$hello/export.json" --key "$hello/anchor.pem" > "$hello/rust-report.json" || code=$?
+          cat "$hello/rust-report.json"
+          if [ "$code" -ne 0 ]; then echo "::error::the export: exit $code, not 0"; exit 1; fi
+          grep -q '^  "status": "verified",$' "$hello/rust-report.json"
+
+          if [ "$(cmp -l "$hello/export.json" "$hello/tampered.json" | wc -l)" -ne 1 ]; then echo "::error::tampered.json is not the export with one byte changed"; exit 1; fi
+          code=0
+          verify "$hello/tampered.json" --key "$hello/anchor.pem" > "$hello/rust-tampered.json" || code=$?
+          cat "$hello/rust-tampered.json"
+          if [ "$code" -ne 1 ]; then echo "::error::the copy with one byte changed: exit $code, not 1"; exit 1; fi
+          grep -q '"code": "chain_broken",' "$hello/rust-tampered.json"
 

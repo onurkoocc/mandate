@@ -54,6 +54,8 @@ job_rust() {
   else
     echo "skipped: this commit has no docker/check.mjs"
   fi
+  step "One version in every file that states it"
+  node scripts/version.mjs
   step "npm ci --ignore-scripts"
   npm ci --ignore-scripts
   step "npm run build"
@@ -269,6 +271,55 @@ PY
   grep -A1 '"code": "chain_broken",' "$ACCEPTANCE/rust-tampered.json" | grep -q "\"seq\": $seq\$"
 }
 
+job_quickstart() {
+  use_node 24
+  step "npm ci --ignore-scripts"
+  npm ci --ignore-scripts
+  step "npm run build"
+  npm run build
+  step "Install the pinned Rust toolchain"
+  rustup toolchain install
+  step "Build the Rust compiler's WebAssembly module"
+  npm run build:wasm
+  step "Pack the installable tarball"
+  node scripts/pack.mjs "$RUNNER_TEMP/pack"
+  step "A project outside the checkout that depends on the tarball alone"
+  tarball="$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz"
+  mkdir -p "$RUNNER_TEMP/project"
+  printf '{ "private": true, "dependencies": { "mandate": "file:%s" } }\n' "$tarball" > "$RUNNER_TEMP/project/package.json"
+  step "Install it without optional dependencies, from no registry for @mandate"
+  (cd $RUNNER_TEMP/project && npm install --omit=optional --no-audit --no-fund --@mandate:registry=http://127.0.0.1:9/)
+  step "Only the bundled copies of @mandate/*, fetched from nowhere, and no optional package"
+  node scripts/pack.mjs --installed "$RUNNER_TEMP/project"
+  step "mandate --version from the install, with a clean environment"
+  version="$(node scripts/version.mjs)"
+  node_bin="$(dirname "$(command -v node)")"
+  out="$(env -i HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/project/node_modules/.bin:$node_bin:/usr/bin:/bin" mandate --version)"
+  echo "$out"
+  if [ "$out" != "mandate $version" ]; then echo "::error::mandate --version printed $out, not mandate $version"; exit 1; fi
+  step "examples/hello/run.sh from the installed copy, with a clean environment"
+  node_bin="$(dirname "$(command -v node)")"
+  env -i HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/project/node_modules/.bin:$node_bin:/usr/bin:/bin" sh "$RUNNER_TEMP/project/node_modules/mandate/examples/hello/run.sh" "$RUNNER_TEMP/hello-project"
+  step "Build verify-journal"
+  cargo build --locked -p verify-journal
+  step "verify-journal verifies the quickstart's export, and refuses the copy with one byte changed"
+  hello="$RUNNER_TEMP/hello-project"
+  verify() { cargo run --locked --quiet -p verify-journal -- "$@"; }
+
+  code=0
+  verify "$hello/export.json" --key "$hello/anchor.pem" > "$hello/rust-report.json" || code=$?
+  cat "$hello/rust-report.json"
+  if [ "$code" -ne 0 ]; then echo "::error::the export: exit $code, not 0"; exit 1; fi
+  grep -q '^  "status": "verified",$' "$hello/rust-report.json"
+
+  if [ "$(cmp -l "$hello/export.json" "$hello/tampered.json" | wc -l)" -ne 1 ]; then echo "::error::tampered.json is not the export with one byte changed"; exit 1; fi
+  code=0
+  verify "$hello/tampered.json" --key "$hello/anchor.pem" > "$hello/rust-tampered.json" || code=$?
+  cat "$hello/rust-tampered.json"
+  if [ "$code" -ne 1 ]; then echo "::error::the copy with one byte changed: exit $code, not 1"; exit 1; fi
+  grep -q '"code": "chain_broken",' "$hello/rust-tampered.json"
+}
+
 # The assertions of `scripts/docker-ci.sh selfcheck` that can be made from inside the container. Names only: no value
 # of any variable is read or printed.
 job_selfcheck() {
@@ -301,6 +352,7 @@ case "$job" in
   rust) job_rust ;;
   test) job_test ;;
   sandbox) job_sandbox ;;
+  quickstart) job_quickstart ;;
   selfcheck) job_selfcheck ;;
   quick)
     case "${MANDATE_CI_NODE:-24}" in 22 | 24) use_node "${MANDATE_CI_NODE:-24}" ;; *) echo "MANDATE_CI_NODE must be 22 or 24"; exit 2 ;; esac
