@@ -31,9 +31,9 @@
     "view --attention --format html": "sha256:6e3530b2f95642b07cb51ae0987b5c1a4d4eb9c0897f1ff684335d5a3e58f51a",
     "view --against itself": "sha256:f25e3be8d26d7bf2fa0ba0686422a2369ccc8ad6a69230ffd2c89547ebf8c9f0",
     "sandbox": "sha256:cf50616a5577be68aeb01eb5b40122d776d08a4fae80b21a50f669337c82aff4",
-    "view --card --format json": "sha256:81cc5b3686242e642e6eddf0633f824f9836a3e83c33ae0aa8fac83af4893637",
-    "view --card --format md": "sha256:1808cf191c05bb2c66e9e024102e94294b61bcc1b979cf30ca7ecf16a794062f",
-    "view --card --format html": "sha256:bd0f2492fd4998beb40f05e9a47aedcb105216ab3fb7ce5d4041a7c46b9e2875"
+    "view --card --format json": "sha256:543e2b61bd285cc58ef853f82a6f21ff899b83ba4abeb1e17c2769e30f0f54ad",
+    "view --card --format md": "sha256:583443e05551a4917ceb7d07a2109822cf2d62985898a3ebcfed6e797345ce57",
+    "view --card --format html": "sha256:00734891d13d15b34fb2b9f33f4ad55c0f46b3648fe19c4025e7a9183e474ee4"
   },
   "fixtures/attention/fan-out.mdt": {
     "check": "sha256:a37580fef87aecef6f985c5669a2e591437856ad06fb8f83a9076011733ed155",
@@ -70,9 +70,9 @@
     "view --attention --format html": "sha256:473d9c17bd701c12f543a8869f818f0f84528798ce9dd7f34b291490e76d94b2",
     "view --against itself": "sha256:1866967bdc99cdcb256759b9e9fe5cd3aef253ed00ebf4ebaa6c85bdd1cce94a",
     "sandbox": "sha256:65fb72087e8a6e83d42f1f3a6fada732e8c9ec35135bea0c1f9d228787298b60",
-    "view --card --format json": "sha256:88823610817ffb13bd4579e4a726041c37a2785330230902ff9be0848ed4c5fc",
-    "view --card --format md": "sha256:c933fc197da49d61828323266e4fa8b7dbe73b3776c50cb1b47e3922cbcb10f0",
-    "view --card --format html": "sha256:9f592e55413960a5b376d3968832787cf7fa816e01c9e7b37d271e3125241268"
+    "view --card --format json": "sha256:3bc01e0fb823ca99d1fdbc757a41fb3b845d3bf1ec80628e084432d451670051",
+    "view --card --format md": "sha256:9afd99679265a4a900c1408ca33a1d638f7d685815c0dda1b0066beb96c39404",
+    "view --card --format html": "sha256:00be708881dc4f8becd9e5900f6686a8702a79ee63ff45a784e560eba97d0f16"
   },
   "fixtures/attention/maker-checker.mdt": {
     "check": "sha256:5b9a8e84b7108c096eb08c9226a412c048d5ab559fa149c7e5b269a1459336e0",

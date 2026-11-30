@@ -660,7 +660,8 @@ describe("the acceptance program's card", () => {
         : [
             "At most one batch decision to accountant (ana) about at most 60 items (those that failed only a criterion it may waive); if the deadline (1d) passes, to finance\\_lead (ben); if that passes too, every open item is declined. Nobody is asked about a single item, and nothing passes on its own.",
           ]),
-      "Each accepted item is posted as its own action by erp.post\\_draft\\_invoice (a critical write tool, retry class reconcilable), authorized by policy, idempotent by invoice\\_no. Nobody is asked about one item.",
+      // A card of 0.7 says that the key holds within one run; a card of 0.6 keeps its sentence.
+      `Each accepted item is posted as its own action by erp.post\\_draft\\_invoice (a critical write tool, retry class reconcilable), authorized by policy, idempotent by invoice\\_no${relabelled() ? " within this run" : ""}. Nobody is asked about one item.`,
       "| Matched | totals | The total is within 2% of the order's | accountant (ana), finance\\_lead (ben) |",
     ])
       expect(md, line).toContain(line);
