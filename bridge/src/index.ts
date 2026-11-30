@@ -4,28 +4,31 @@
  *
  * Behind each door-backed function (doors.ts) stands the Rust compiler's WebAssembly module (rust.ts): a process
  * without it fails by name (CompilerFailure, `module_missing`, mode.ts) and never answers with another compiler.
- * Every other name is the reference compiler's: its types, its helpers and the functions nothing calls (doors.ts,
- * `KEPT`), and its constants, which are the Rust's too (the `tables` door gives the same values, but for the
- * versions only the Rust reads; test/facade.test.ts holds that) - except CODES, which is the Rust's table of codes,
- * so that `mandate explain` and the MCP server explain every code the Rust gives.
+ * Every other name is the bridge's own (lang/): the shapes of the IR and of what the functions give (lang/ir.ts,
+ * lang/types.ts), the constants, which are the Rust's too (lang/constants.ts; the `tables` door gives the same
+ * values, and test/facade.test.ts holds that), and the pure helpers (lang/helpers.ts, doors.ts `KEPT`) - except
+ * CODES, which is the Rust's table of codes, so that `mandate explain` and the MCP server explain every code the
+ * Rust gives. The signature of each door-backed function is written in lang/api.ts.
  *
  * Beside it, the `mandate` command line (cli.ts) and the MCP server (mcp.ts), written over this entry point and
- * nothing else of the compiler, so that they follow it to whichever compiler it calls; they are programs, not names
- * exported from here (their one helper is util.ts).
+ * nothing else of the compiler; they are programs, not names exported from here (their one helper is util.ts).
  *
- * And the run-time authority decisions (authority.ts): the runtime asks them what is granted, narrowed, handed to a
- * map's items and in the way of a sub-program, and decides none of it itself.
+ * The run-time authority decisions (`grant`, `narrow`, `mapScopes`, `inFlightOverlap`) are door-backed too: the
+ * runtime asks them what is granted, narrowed, handed to a map's items and in the way of a sub-program, and decides
+ * none of it itself.
  */
 import * as rust from "./rust.js";
-import type * as ts from "./ts.js";
-import type { Modules } from "@mandate/compiler";
+import type * as api from "./lang/api.js";
+import type { Modules } from "./lang/types.js";
 import type { Check06, CheckSubprogram06, Lock, LibrarySource } from "./library.js";
 
-// The names below are exported here and so are not taken from the reference compiler's `export *`.
-export * from "@mandate/compiler";
-export type { AuthorityContext, GrantDelegation, GrantInput, GrantOutput, InFlightOverlapInput, InFlightOverlapOutput, ItemScopes, MapScopesInput, MapScopesOutput, NarrowInput, NarrowOutput, Refusal } from "./authority.js";
+// The names below are exported here and so are not taken from the `export *` of lang/.
+export * from "./lang/ir.js";
+export * from "./lang/types.js";
+export * from "./lang/constants.js";
+export * from "./lang/helpers.js";
 // Languages 0.6 and 0.7 (library.ts): their versions, `atLeast` over them, their shapes, their locks, and the
-// Rust-only doors. The reference compiler's LanguageVersion and Lock, which know nothing of 0.6, are these in the bridge.
+// Rust-only doors. The LanguageVersion and Lock of lang/, which know nothing of 0.6, are these in the bridge.
 export { atLeast, attentionFacts, attentionView, authoritySignature, BRIDGE_LANGUAGE_VERSIONS, callableConnectors, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, librariesConfigProblems, LIBRARY_FORMAT, libraryAdd, libraryPublish, libraryUpgrade, libraryVerify, LOCK_FORMAT_06, LOCK_FORMAT_07, mcpTools, toolSchemaDigest } from "./library.js";
 // The file-system side of the libraries (libraries.ts) gives the entry point one name: the libraries a lock pins.
 export { pinnedLibraries } from "./libraries.js";
@@ -35,8 +38,8 @@ export type { Budget07, Envelope07, Lock07, Promotion, ReportField, ReportStmt, 
 export type { AttentionCount, AttentionEffect, AttentionFacts, AttentionFactsInput, AttentionField, AttentionPlan, AttentionQuestion, AttentionReport, AttentionSiteKind, AttentionStage, AttentionTotals, AttentionViewInput, Known, McpToolList } from "./library.js";
 
 /**
- * A view or a diff of a program that takes the modules besides, last (doors.ts): the Rust's alone, for a program of
- * language 0.6 whose workflow applies a pattern of one of them. The TypeScript function, frozen at 0.5, is not given
+ * A view or a diff of a program that takes the modules besides, last (doors.ts): for a program of language 0.6 whose
+ * workflow applies a pattern of one of them. The signature in lang/api.ts, written for 0.1 to 0.5, does not have
  * them; for a program of 0.1 to 0.5 a caller passes none (util.ts, viewModules).
  */
 export type WithModules<F> = F extends (...args: infer A) => infer R ? (...args: [...A, modules?: Modules]) => R : never;
@@ -90,23 +93,23 @@ export const checkPatch = rust.checkPatch;
 /** `checkSubprogram`: with the running program of a sub-program of 0.6 that applies a pattern, the Rust's alone. */
 export const checkSubprogram: CheckSubprogram06 = rust.checkSubprogram;
 export const checkAmendment = rust.checkAmendment;
-export const semanticDiff: WithModules<typeof ts.semanticDiff> = rust.semanticDiff;
+export const semanticDiff: WithModules<typeof api.semanticDiff> = rust.semanticDiff;
 export const governanceChanges = rust.governanceChanges;
 export const envelopeChanges = rust.envelopeChanges;
 export const grant = rust.grant;
 export const narrow = rust.narrow;
 export const mapScopes = rust.mapScopes;
 export const inFlightOverlap = rust.inFlightOverlap;
-export const architecture: WithModulesAndLock<typeof ts.architecture> = rust.architecture;
+export const architecture: WithModulesAndLock<typeof api.architecture> = rust.architecture;
 export const architectureBlocks = rust.architectureBlocks;
-export const authority: WithModules<typeof ts.authority> = rust.authority;
+export const authority: WithModules<typeof api.authority> = rust.authority;
 export const authorityBlocks = rust.authorityBlocks;
-export const cost: WithModules<typeof ts.cost> = rust.cost;
-export const programDoc: WithModules<typeof ts.programDoc> = rust.programDoc;
-export const diffDoc: WithModules<typeof ts.diffDoc> = rust.diffDoc;
+export const cost: WithModules<typeof api.cost> = rust.cost;
+export const programDoc: WithModules<typeof api.programDoc> = rust.programDoc;
+export const diffDoc: WithModules<typeof api.diffDoc> = rust.diffDoc;
 export const envelopeWorkflows = rust.envelopeWorkflows;
-export const card: WithLibraries<typeof ts.card> = rust.card;
-export const cardDoc: WithLibraries<typeof ts.cardDoc> = rust.cardDoc;
+export const card: WithLibraries<typeof api.card> = rust.card;
+export const cardDoc: WithLibraries<typeof api.cardDoc> = rust.cardDoc;
 export const acsTarget = rust.acsTarget;
 export const toMarkdown = rust.toMarkdown;
 export const toHtml = rust.toHtml;

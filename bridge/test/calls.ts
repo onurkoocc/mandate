@@ -1,6 +1,7 @@
-// The recorded calls of the two crates' doors (crates/*/tests/json_doors/inputs.json, with the TypeScript's output
-// in expected.json beside them), read as scripts/json-doors-vectors.mjs reads them: a reference to a repository
-// file (`$text`, `$json`, `$ir`, `$lock`, `$hash`, perhaps with `#<pointer>` and `$set`) resolved to what it names.
+// The recorded calls of the two crates' doors (crates/*/tests/json_doors/inputs.json, with the output the TypeScript
+// reference compiler gave in expected.json beside them, written by scripts/json-doors-vectors.mjs until the reference
+// was retired at the tag `ts-reference-final`): a reference to a repository file (`$text`, `$json`, `$ir`, `$lock`,
+// `$hash`, perhaps with `#<pointer>` and `$set`) resolved to what it names.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -50,7 +51,7 @@ export function callsOf(crate: string): Call[] {
   return inputs.calls.map((c) => ({ crate, name: c.name, door: c.door, written: c.input, input: resolve(c.input) as Record<string, unknown> }));
 }
 
-/** The parameters whose TypeScript type is a Set or a Map, by door (scripts/json-doors-vectors.mjs, COLLECTIONS). */
+/** The parameters whose TypeScript type is a Set or a Map, by door (as scripts/json-doors-vectors.mjs had them, COLLECTIONS). */
 const COLLECTIONS: Record<string, Record<string, "Set" | "Map">> = {
   caps_of: { within: "Set" },
   role_lock_checks: { spans: "Map" },

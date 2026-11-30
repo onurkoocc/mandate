@@ -1,7 +1,7 @@
 //! The golden gate of language 0.6: the digest of every output text of
 //! every 0.6 program of the repository (`fixtures/library/`), pinned in
 //! `vectors/golden/0.6.json`, which the Rust writes (no TypeScript reads
-//! 0.6). The file has the shape of `compiler/test/golden/outputs.json` and
+//! 0.6). The file has the shape of `vectors/golden/outputs.json` and
 //! its outputs are made by the same code: `outputs::outputs_of`, which the
 //! first test holds to every digest of the TypeScript's golden file.
 //!

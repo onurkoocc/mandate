@@ -20,7 +20,7 @@ RUN apt-get update -qq \
       procps diffutils findutils python3 \
  && rm -rf /var/lib/apt/lists/*
 
-# Node, two releases side by side: the test job runs on NODE22_VERSION, the rust, parity and sandbox jobs on
+# Node, two releases side by side: the test job runs on NODE22_VERSION, the rust and sandbox jobs on
 # NODE24_VERSION (ci.yml's setup-node steps). The job runner puts one of /opt/node-<version>/bin on the PATH. The
 # sha256 is the one nodejs.org publishes in SHASUMS256.txt next to each tarball.
 ARG NODE22_VERSION=22.23.4

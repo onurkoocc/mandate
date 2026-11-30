@@ -55,17 +55,9 @@ jobs:
         run: rustup toolchain install
       - name: Build the Rust compiler's WebAssembly module
         run: npm run build:wasm
-      # The compiler's own tests (workspace compiler) call the reference compiler directly and do not load the bridge;
-      # the bridge's and the runtime's tests answer with the Rust compiler's module (the reference compiler is held to it
-      # by the parity job, the vectors of the rust job, and the bridge's roundtrip test).
+      # The bridge's and the runtime's tests answer with the Rust compiler's module, which the rust job holds to the
+      # stored outputs the TypeScript reference compiler wrote until it was retired (tag ts-reference-final).
       - run: npm test
-      # The compiled corpus (vectors/corpus/) is complete: the suite runs again with every call it makes to a front door
-      # of the compiler recorded, and corpus.test.ts fails if that is not exactly what the corpus holds, so a new test
-      # that calls a door cannot leave the corpus incomplete (vectors/README.md, "corpus/", "How it is made").
-      - name: The compiled corpus holds every call the compiler's tests make to a front door
-        run: npm test -w compiler
-        env:
-          MANDATE_CORPUS: "1"
       - name: Runtime tests on PostgreSQL
         run: npm test -w runtime
         env:
@@ -78,7 +70,7 @@ jobs:
           node bridge/dist/cli.js check fixtures/fixbug/fixbug.ir.json
           node bridge/dist/cli.js sandbox fixtures/fixbug/fixbug.ir.json > /dev/null
           node bridge/dist/cli.js test fixtures/fixbug/fixbug.mdt
-      # A real OPA for the generated Rego (compiler/test/acs.test.ts, X05). The binary is the static Linux build of one
+      # A real OPA for the generated Rego (bridge/test/acs-opa.test.ts, X05). The binary is the static Linux build of one
       # release, from the project's GitHub releases; its sha256 is the one the release publishes next to it
       # (opa_linux_amd64_static.sha256), fixed here and checked before the binary is run. 1.4.2 is the version the test
       # names for the Docker image, so the two ways of running it are the same OPA.
@@ -91,16 +83,16 @@ jobs:
           echo "$OPA_SHA256  $RUNNER_TEMP/opa" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/opa"
           "$RUNNER_TEMP/opa" version
-      # npm test above skipped the gated part of this file. Here MANDATE_OPA names the binary, the reporter lists each
+      # npm test above skipped this file. Here MANDATE_OPA names the binary, the reporter lists each
       # test, and assert-ran.mjs fails the step if any test of the file was skipped, so a green step means the generated
       # Rego was evaluated by the real OPA.
       - name: The generated Rego on a real OPA (X05), run and not skipped
-        working-directory: compiler
+        working-directory: bridge
         env:
           MANDATE_OPA: ${{ runner.temp }}/opa
           VITEST_REPORT: ${{ runner.temp }}/acs-report.json
         run: |
-          npx vitest run test/acs.test.ts --reporter=verbose --reporter=json --outputFile.json="$VITEST_REPORT"
+          npx vitest run test/acs-opa.test.ts --reporter=verbose --reporter=json --outputFile.json="$VITEST_REPORT"
           node ../scripts/assert-ran.mjs "$VITEST_REPORT" "the generated Rego on a real OPA"
       # A real OpenTelemetry Collector for `mandate otel export` (runtime/test/otel-collector.test.ts). The image is the
       # collector's core distribution, whose manifest lists the `file` exporter, pinned by the digest of its manifest
@@ -275,10 +267,10 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       # --nocapture so that the log shows how many conformance cases the crates ran and skipped.
-      - name: Rust tests, against the vectors the TypeScript compiler writes and the conformance cases
+      - name: Rust tests, against the stored vectors and the conformance cases
         run: cargo test --locked -- --nocapture
-      # Node and its build come first: the freshness step below runs the vector scripts, which read the built
-      # TypeScript compiler, and verify-journal is tried against a run the built runtime makes.
+      # Node and its build come first: the freshness step below runs the vector scripts, which read the built bridge
+      # and runtime, and verify-journal is tried against a run the built runtime makes.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
@@ -319,17 +311,13 @@ jobs:
           seq="$(cat "$fresh/tampered-seq")"
           grep -A1 '"code": "chain_broken",' "$fresh/rust-tampered.json" | grep -q "\"seq\": $seq\$"
           cmp "$fresh/tampered-report.json" "$fresh/rust-tampered.json"
-      # The test data of the Rust crates is written by the scripts/*-vectors.mjs scripts from the TypeScript compiler
-      # built above, and what each writes must be what is committed. Every script is run, and after each one the
-      # working tree must be as committed: a modified or an untracked file is an error that names the script. The
-      # scripts that read only the committed inputs.json write the expected.json beside it, as the TypeScript gives
-      # it: caps-vectors (capabilities, the std tables, governance-class files, paths), front-vectors (link,
-      # resolveNames, the role checks and check), lock-vectors (the lock, the executor binding checks and the sandbox
-      # requirements), views-vectors (the comparison of two programs, patches, Number(text) and the documents, as
-      # digests of their texts), static-vectors (the static checks, the types and the cost model) and doors-vectors
-      # (the system model's checks, checkPatch, checkSubprogram, checkAmendment and subprogramLinked). A new
-      # scripts/NAME-vectors.mjs is picked up without a change here.
-      - name: The test data of the Rust crates is what the TypeScript compiler gives now
+      # The vectors the scripts/*-vectors.mjs scripts write from the bridge and the runtime built above (mcp-vectors:
+      # vectors/mcp/, the conversations of the MCP server; tool-digest-vectors: the digests of connector tools) must be
+      # what is committed. Every script is run, and after each one the working tree must be as committed: a modified or
+      # an untracked file is an error that names the script. A new scripts/NAME-vectors.mjs is picked up without a
+      # change here. The scripts that wrote the other test data of the Rust crates from the TypeScript reference
+      # compiler went with it (tag ts-reference-final); what they wrote is frozen (vectors/README.md).
+      - name: The vectors the built bridge and runtime write are what is committed
         run: |
           for script in scripts/*-vectors.mjs; do
             echo "--- $script"
@@ -397,46 +385,3 @@ jobs:
             -C link-arg=--max-memory=268435456 -C link-arg=-zstack-size=4194304 -C link-arg=--stack-first
           ls -l target/wasm32-wasip1/release/mandate-wasm.wasm
 
-  # The golden gate of the rust job compares digests, and a digest that differs says nothing about what differs. This
-  # job writes the output texts of both compilers into two directories, in the layout vectors/README.md names ("The
-  # golden output texts": <program path>/<output name, spaces as _>), and compares them with diff -ru: any difference
-  # fails it and is shown. Both directories must hold exactly as many files as the golden file pins outputs, so that
-  # a side which wrote less cannot pass by leaving out what would differ.
-  parity:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run build
-      - name: The TypeScript compiler writes its output texts
-        working-directory: compiler
-        env:
-          MANDATE_GOLDEN_OUT: ${{ runner.temp }}/parity/ts
-        run: npx vitest run test/golden.test.ts
-      - name: The Rust compiler writes its output texts
-        env:
-          MANDATE_GOLDEN_OUT: ${{ runner.temp }}/parity/rust
-        run: cargo test --locked -p mandate-testkit --test golden -- --nocapture
-      - name: The two directories hold the same files and the same bytes
-        env:
-          PARITY: ${{ runner.temp }}/parity
-        run: |
-          want="$(node -e 'const g = JSON.parse(require("fs").readFileSync("compiler/test/golden/outputs.json", "utf8")); console.log(Object.values(g).reduce((n, row) => n + Object.keys(row).length, 0))')"
-          echo "the golden file pins $want outputs"
-          # The outputs of 0.1 to 0.5 are 231: the golden file may grow, and may not shrink.
-          if [ "$want" -lt 231 ]; then echo "::error::the golden file pins $want outputs, fewer than the 231 of releases 0.1 to 0.5: an output was removed"; exit 1; fi
-          for side in ts rust; do
-            have="$(find "$PARITY/$side" -type f | wc -l)"
-            echo "$side: $have files"
-            if [ "$have" -ne "$want" ]; then echo "::error::$side wrote $have files, not $want"; exit 1; fi
-          done
-          diff -ru "$PARITY/ts" "$PARITY/rust"
-          echo "the $want output texts are the same"

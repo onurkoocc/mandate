@@ -1,5 +1,5 @@
 //! The golden gate: what the Rust compiler prints for each program pinned
-//! in `compiler/test/golden/outputs.json` must have the digest the
+//! in `vectors/golden/outputs.json` must have the digest the
 //! TypeScript compiler's output has there (see `compiler/test/golden.test.ts`
 //! for what each output is). With `MANDATE_GOLDEN_OUT` set it also writes
 //! every text, for the `parity` job of CI (`vectors/README.md`, "The golden
@@ -39,6 +39,11 @@ use mandate_views::{
 /// `mandate_testkit::codes`), and pending by family of codes; each pending
 /// check is held to failing only by omission against its stored result.
 const PENDING: &[&str] = &[];
+
+/// How many outputs `vectors/golden/outputs.json` pins: the 234 the reference
+/// wrote until the tag `ts-reference-final`. The file may grow and may not
+/// shrink (it was 231 at the end of release 0.5).
+const PINNED_AT_LEAST: usize = 234;
 
 /// What the Rust crates print for one pinned output.
 fn output(o: &GoldenOutput<'_>) -> Result<String, String> {
@@ -345,6 +350,11 @@ fn run(o: &GoldenOutput<'_>, stored: &BTreeMap<(String, String), Value>) -> Resu
 fn golden_outputs() {
     mandate_testkit::check_pending(PENDING).expect("the pending list");
     let golden = Golden::load().expect("the golden file");
+    let pinned = golden.outputs().count();
+    assert!(
+        pinned >= PINNED_AT_LEAST,
+        "the golden file pins {pinned} outputs, fewer than the {PINNED_AT_LEAST} of the tag ts-reference-final"
+    );
     let mut codes: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     let mut stored: BTreeMap<(String, String), Value> = BTreeMap::new();
     for p in stored_programs().expect("the golden vectors") {

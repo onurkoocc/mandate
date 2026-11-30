@@ -4,7 +4,7 @@
 //! `scripts/wasi-test.mjs` too.
 //!
 //! What the commands of the Node command line print is held to the two
-//! golden files (`compiler/test/golden/outputs.json`, written by the
+//! golden files (`vectors/golden/outputs.json`, written by the
 //! TypeScript compiler, and `vectors/golden/0.6.json`): the digest of what
 //! `mandate <command>` writes to standard output is the digest pinned for
 //! that output of that program.

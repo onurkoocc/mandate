@@ -315,11 +315,11 @@
       "source": "conformance_patch",
       "note": "conformance/V03c/case.json patches the program of its input (front door check_patched); the patched program is the after.",
       "before": {
-        "file": "compiler/test/fixtures/syntax/supervision.mdt",
+        "file": "fixtures/syntax/supervision.mdt",
         "kind": "mdt"
       },
       "after": {
-        "file": "compiler/test/fixtures/syntax/supervision.mdt",
+        "file": "fixtures/syntax/supervision.mdt",
         "kind": "mdt",
         "patch_of": "V03c"
       },
