@@ -540,13 +540,18 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
   });
 
   it("what is not a command is refused with the usage, which names the commands that control a run as the Node command line's", async () => {
-    for (const args of [[], ["nothing"], ["check"], ["check", "f", "--lock"], ["resume", "x"], ["--version"]]) {
+    for (const args of [[], ["nothing"], ["check"], ["check", "f", "--lock"], ["resume", "x"], ["--version", "x"]]) {
       const r = await run(...args);
       expect(r.code, args.join(" ")).toBe(2);
       expect(r.out).toBe("");
       expect(usage(r), args.join(" ")).toBe(true);
     }
     expect((await run()).err).toContain("\n  (the commands that control a run are the Node command line's, not this executable's)\n");
+  });
+
+  it("--version prints the version of the Cargo package, the product's", async () => {
+    const version = /^\[workspace\.package\]\nversion = "([^"]+)"$/m.exec(repo("Cargo.toml"))![1]!;
+    expect(await run("--version")).toEqual({ code: 0, out: `mandate ${version}\n`, err: "" });
   });
 
   it("a file that is missing is a usage error, named as the command line was given it", async () => {

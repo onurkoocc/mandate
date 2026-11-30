@@ -118,8 +118,13 @@ describe("the command line in a session", () => {
     expect(viaStdin.out).toMatch(/^ok sha256:[0-9a-f]{64}\n$/);
   });
 
-  it("gives its own usage, with exit status 2, for --version and for nothing at all", () => {
-    for (const args of [["--version"], []]) {
+  it("prints the version of the Cargo package for --version", () => {
+    const version = /^\[workspace\.package\]\nversion = "([^"]+)"$/m.exec(readFileSync(join(repoRoot, "Cargo.toml"), "utf8"))![1]!;
+    expect(session(["--version"])).toEqual({ status: 0, out: `mandate ${version}\n`, err: "" });
+  });
+
+  it("gives its own usage, with exit status 2, for nothing at all and for --version with more after it", () => {
+    for (const args of [["--version", "x"], []]) {
       const r = session(args);
       expect(r.status, args.join(" ")).toBe(2);
       expect(r.out).toBe("");

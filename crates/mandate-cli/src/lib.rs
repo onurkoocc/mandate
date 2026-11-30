@@ -29,9 +29,11 @@
 //! mandate view <file> --attention [--workflow W] [--format md|html|json] [--lock <lock.json>] [--module <file>]…
 //! mandate view <file> --card [--workflow W] [--format md|html|json] [--lock <lock.json>] [--module <file>]…
 //! mandate mcp [--module <file>]…
+//! mandate --version
 //! ```
 //!
-//! `mcp` is the compiler as an MCP server on the standard streams, which
+//! `--version` prints `mandate <version>`, the version of the Cargo package
+//! (the product's, not a language version). `mcp` is the compiler as an MCP server on the standard streams, which
 //! answers the bytes the TypeScript server answered to the same conversation
 //! (vectors/mcp/) and serves the tools of language 0.7 (`mcp`).
 //!

@@ -71,8 +71,15 @@ const USAGE: &str = "usage: mandate <command> [options]
   upgrade <library>[@<range>] [--lock <lock.json>] [--program <file>] [--libraries <dir>] [--config <file>] [--accept-governance] [--json]
   publish <source dir> [--libraries <dir>] [--config <file>] [--json]
   mcp [--module <file>]…   (an MCP server on stdio)
+  --version
   (the commands that control a run are the Node command line's, not this executable's)
 ";
+
+/// The product's version, the Cargo package's (`[workspace.package]` of the
+/// root `Cargo.toml`): what `mandate --version` prints, natively and in the
+/// WebAssembly module. It is not a language version and enters no output
+/// but that line.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A command that ended before its end, with its exit status; what it had
 /// to say is already written.
@@ -139,6 +146,10 @@ impl<'a> Cli<'a> {
         let Some((cmd, after)) = args.split_first() else {
             return Err(self.usage());
         };
+        if cmd == "--version" && after.is_empty() {
+            self.out(&format!("mandate {VERSION}\n"));
+            return Ok(0);
+        }
         if NOT_HERE.contains(&cmd.as_str()) {
             return Err(self.fail(
                 2,
