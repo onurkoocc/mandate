@@ -567,6 +567,14 @@ hidden:
 - **DNS can change between requests.** Each request is pinned to the
   address it checked, but a later request resolves again, and a host can
   resolve to different public addresses over time.
+- **Two IPv6 forms that carry an IPv4 address are judged as ordinary IPv6.**
+  An address with an ISATAP interface identifier under a public prefix, and
+  an address under a network-specific NAT64 prefix (RFC 6052), are judged by
+  their IPv6 prefix alone, not by the IPv4 address they carry. A host whose
+  name resolves to one of them can reach a private IPv4 address through a
+  network that translates it. The proxy judges the IPv4-mapped, the
+  IPv4-translated, the well-known NAT64 (`64:ff9b::/96`) and the 6to4 forms
+  by the IPv4 address they carry.
 - **Request bodies are not scanned**, and a placeholder that is encoded in
   a URL (percent-encoded) is not recognised as one. Neither is ever swapped
   for the secret.

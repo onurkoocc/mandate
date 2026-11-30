@@ -2,7 +2,8 @@
 
 This is the reference runtime in `runtime/`. It runs a checked package
 against adapters and keeps every decision that must survive a crash in
-PostgreSQL. Section numbers refer to the design document (Doc 4).
+PostgreSQL. A section mark such as §8.3 names a section of the language's
+original design, and the diagnostics cite the same numbers.
 
 The page describes the runtime of releases 0.1 to 0.7. The parts that came
 with 0.4 and 0.5 are specified in [`envelope.md`](envelope.md) and
@@ -39,7 +40,7 @@ Two database drivers share one interface (`runtime/src/db.ts`):
 |---|---|
 | `packages` | Content-addressed packages: program, lock, and the imported modules it was checked with |
 | `runs` | State, revision, lease fence, cancel flag, waiting / attention / result / error / summary; the manifest and its hash R |
-| `workspace_claims` | Which run holds each component's working copy (B3) |
+| `workspace_claims` | Which run holds each component's working copy |
 | `events` | The run's append-only event log; in a chained run each event's `hash` ([`journal.md`](journal.md)) |
 | `journal_anchors` | The anchor signed at each state change of a chained run: the state event's seq, hash and time, the key id and the signature ([`journal.md`](journal.md#anchors)) |
 | `commands` | One row per nondeterministic step: request digest, state, result or error, cost |
@@ -53,7 +54,7 @@ Two database drivers share one interface (`runtime/src/db.ts`):
 | `outbox` | Committed actions waiting for, or past, delivery |
 | `artifacts` | Which run (and tenant) recorded which artifact digest; the bytes live in the artifact store |
 | `rate_buckets` | The shared token buckets of the rate limits: each bucket's key, its tokens and when it was last refilled ([Rate limits](#rate-limits-and-throttled-86-v14)) |
-| `changesets` | Each change set of a run: its digest, members, state and summary ([Change sets](#change-sets-design-doc-9-3-b4)) |
+| `changesets` | Each change set of a run: its digest, members, state and summary ([Change sets](#change-sets)) |
 | `otel_cursors` | For each OpenTelemetry endpoint and run, the last event sequence number exported to it and when ([`boundary.md`](boundary.md#the-opentelemetry-projection)); the export's one write |
 | `halts` | Each halt of a tenant, or of every tenant (`tenant` null): its id, reason, who halted and when, who lifted it and when ([`boundary.md`](boundary.md#halt)). `runs` is indexed by `(tenant, state)` for a halt's sweep |
 
@@ -308,7 +309,7 @@ adapter:
 
 `GitHubPullRequests` (`runtime/src/github.ts`) opens a pull request in one
 repository, through GitHub's REST API. Its token is a fine-grained one for
-that repository only (BACKLOG K18). It is held in the runtime process and
+that repository only. It is held in the runtime process and
 never reaches a sandbox.
 
 `git.open_pr(checked)` opens one pull request with the files the checked
@@ -540,9 +541,9 @@ refuses it (INV-13).
 With `Adapters.loop` set (`{ chat, sandbox }`), a skill without a body of a
 local agent runs as an agent loop in the runtime process
 (`runtime/src/loop.ts`). Without it, `Adapters.agents` answers a delegation
-in a single call (the Gate 2 simulation).
+in a single call (the simulation).
 
-The loop runs in the control plane (BACKLOG K7):
+The loop runs in the control plane:
 
 - The model is called from the runtime, so the API key never enters the
   sandbox.
@@ -555,7 +556,7 @@ The loop runs in the control plane (BACKLOG K7):
   ([`boundary.md`](boundary.md#sandbox-egress)); model calls need none from
   inside (`modelsInControlPlane`).
 
-**Tools.** They come from the grant (K8, `runtime/src/tools.ts`):
+**Tools.** They come from the grant (`runtime/src/tools.ts`):
 
 | Capability | Tools | Process in the sandbox |
 |---|---|---|
@@ -1016,7 +1017,7 @@ points:
 
 ## Control CLI
 
-A person runs a program, and answers it, from a terminal (BACKLOG K19). The
+A person runs a program, and answers it, from a terminal. The
 commands are in the runtime (`@mandate/runtime/cli`) and are reached
 through the compiler's `mandate` command:
 
@@ -1436,7 +1437,7 @@ is what they change here. A package of 0.1 to 0.6 runs as above.*
 - **Decision and evidence records in a journal export**
   ([`journal.md`](journal.md#the-export)).
 
-## Workspace and run manifest (design doc 9 §12, B3)
+## Workspace and run manifest
 
 A program that works on components of a system model starts from one base
 commit per component.
@@ -1467,10 +1468,10 @@ commit per component.
   or write `core` (`runtime/test/workspace.test.ts`, also on a real
   Bubblewrap and AppContainer host).
 
-## Governance-class files (K70)
+## Governance-class files
 
 Before an action carrying files is authorized, its files are matched
-against the governance class ([`system.md`](system.md#governance-class-files-k70)).
+against the governance class ([`system.md`](system.md#governance-class-files)).
 If any match, their owner (the component's `owner`, or `owner` outside a
 change set) must approve:
 
@@ -1484,10 +1485,10 @@ change set) must approve:
 Every decision request for such an action carries `governance`: the files
 and their class.
 
-## Change sets (design doc 9 §3, B4)
+## Change sets
 
 `changeset` extends prepare → authorize → commit to one action per
-component; [`system.md`](system.md#change-sets-b4) has the semantics.
+component; [`system.md`](system.md#change-sets) has the semantics.
 
 - **Storage.** The `changesets` table holds the set digest S, the members
   in commit order (component, effect, operation, action digest, approver,
@@ -1515,10 +1516,10 @@ component; [`system.md`](system.md#change-sets-b4) has the semantics.
 - **`git.merge`** (`GitHubMerges`): configured with `"github": { "repos": […] }`
   and MANDATE_GITHUB_TOKEN. Its retry class is `reconcilable`.
 
-## Boundary verifier (design doc 9 §4, B5)
+## Boundary verifier
 
 `BoundaryVerifier` answers `test.suite_each`, `test.contract`,
-`test.integration`, `test.ci` and `test.planned` (B8), and passes every other method to the
+`test.integration`, `test.ci` and `test.planned`, and passes every other method to the
 verifier it wraps. Verify requests carry the system
 (`VerifyRequest.system`): every component with its repository, root, base
 commit, language, commands and interfaces, and every interface with its
@@ -1577,7 +1578,7 @@ Configuration (`mandate.runtime.json`):
   result is unattested.
 - Evidence records name the producer `mandate-boundary-verifier@0.3`.
 
-## Read broker and run modes (design doc 9 §5, B6)
+## Read broker and run modes
 
 - **`ReadBroker`** (`adapters.broker`): `query(ReadRequest)` →
   `{ rows, masked, as_of, truncated, row_count }`. The request carries the
@@ -1601,9 +1602,9 @@ Configuration (`mandate.runtime.json`):
   `{ would_apply, effect, action_digest, operation }`. A design effect is
   a `simulate` command. Evidence records of non-live runs carry `mode`.
 - **`shadowDiff(rt, a, b)`** / `mandate shadow-diff`: see
-  [`system.md`](system.md#reads-and-run-modes-b6).
+  [`system.md`](system.md#reads-and-run-modes).
 
-## Onboarding verifier and drift (design doc 9 §7, B7)
+## Onboarding verifier and drift
 
 - **`OnboardVerifier`** (`runtime/src/onboard.ts`; configured by
   `"onboard": { "hosts": {…}, "extraRead": {…}, "timeoutMs": n }`) answers
@@ -1616,7 +1617,7 @@ Configuration (`mandate.runtime.json`):
   as the working copy left them. `test.commands` runs each component's
   build and test commands in the sandbox, writable only in that tree.
   Linked dependency directories are readable and never writable. With no
-  network (K7), a build that fetches dependencies needs a cache that
+  network, a build that fetches dependencies needs a cache that
   `extraRead` makes readable. A command that cannot run fails the
   criterion; it is not skipped (INV-11).
 - `hosts` maps a network name to a component (by default, each
