@@ -180,6 +180,13 @@ const CASES: Record<string, string[][]> = {
 /**
  * The same text wherever it ran: the tree's directory (the runtime's address, in the hand-off's failure), the
  * temporary directory of the invocations and the repository's, each by a name.
+ *
+ * And the path that Node's own message of a file system error quotes at its end (`ENOENT: no such file or directory,
+ * open '<work>\missing.mdt'`), with the separators of Windows. The reference's command line was recorded on Windows,
+ * where Node writes that path with `\` whatever the command line was given; elsewhere it writes `/`. That quoted path
+ * is the only text of the command line that depends on the system it runs on (the eight invocations that read a file
+ * that is not there), so the recorded text is kept as it was and the path is turned to its form: on Windows this
+ * changes nothing. No invocation is left out of the comparison for its system.
  */
 const comparable = (s: string, dir: string): string => {
   let out = s;
@@ -189,7 +196,7 @@ const comparable = (s: string, dir: string): string => {
     [repoRoot.replace(/[\\/]$/, ""), "<repo>"],
   ] as const)
     out = out.replaceAll(path.replaceAll("\\", "/"), name).replaceAll(path, name);
-  return out;
+  return out.replace(/(: [A-Z]+: [^,\n]+, [a-z]+ ')(<tree>|<work>|<repo>)([^'\n]*)'/g, (_, head: string, name: string, rest: string) => `${head}${name}${rest.replaceAll("/", "\\")}'`);
 };
 
 const sha = (text: string): string => `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`;
