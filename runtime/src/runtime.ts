@@ -225,6 +225,9 @@ function isUniqueViolation(e: unknown): boolean {
   return typeof x === "object" && x !== null && x.code === "23505" && (x.constraint === undefined || x.constraint === "runs_pkey");
 }
 
+/** How old a workspace claim whose run was never written must be before another start may take its root (a start that died between claim and run). */
+const CLAIM_STALE_MS = 600_000;
+
 /** The violation limit of a 0.5 package's run when the configuration names none. */
 export const VIOLATION_LIMIT = 3;
 
@@ -451,15 +454,31 @@ export class Runtime {
       await reaches.verifySchemas();
     }
     // The components the program works on start from one base commit each, recorded in the run's manifest (B3).
-    let components: RunComponents;
+    let prepared: { components: RunComponents; release: (keep: ReadonlySet<string>) => Promise<void> };
     try {
-      components = await this.prepareWorkspace(runId, o.pkg, seen);
+      prepared = await this.prepareWorkspace(runId, o.pkg, seen);
     } catch (e) {
-      // Another start of this run id wrote the run since this one looked: this one repeats it.
+      // Another start of this run id wrote the run since this one looked: this one repeats it. (A refused claim took
+      // nothing: the transaction it was refused in is rolled back.)
       const known = o.runId !== undefined && e instanceof Violation && e.code === "workspace_busy" ? await this.startAgain(o.pkg, again) : undefined;
       if (known) return known;
       throw e;
     }
+    const { components } = prepared;
+    // A start that ends without having written its run gives back the claims it took, and only those. A run of this id
+    // that exists (another start's, or this one's whose commit was not reported) keeps the roots its manifest names.
+    const giveBack = async (): Promise<void> => {
+      if (!Object.keys(components).length) return;
+      const keep = new Set<string>();
+      try {
+        const run = await this.journal.run(runId);
+        const named = isObj(run.manifest) && isObj(run.manifest["components"] ?? null) ? (run.manifest["components"] as Obj) : {};
+        for (const c of Object.values(named)) if (isObj(c) && typeof c["root"] === "string") keep.add(c["root"]);
+      } catch (e) {
+        if (!(e instanceof Violation && e.code === "unknown_run")) throw e;
+      }
+      await prepared.release(keep);
+    };
     const manifest = manifestOf(components);
     const manifestHash = digest("run", manifest);
     // Made here, after the card and the ladder, and nowhere else: what createRun takes.
@@ -481,14 +500,14 @@ export class Runtime {
         for (const agent of lowered) await this.journal.event(tx, runId, "guarantee_lowered", { agent, delivery: "at_most_once", reason: "the remote agent's server does not deduplicate messages" });
       });
     } catch (e) {
-      // Another start of this run id created the run first: this start repeats it, and the working copies it claimed
-      // are that run's, under the same run id.
+      // This start did not write its run (refused, failed, or another start of the id wrote it first): it gives back the
+      // claims it took. When that fails too, the start's own error is the one reported; the claims go stale in ten minutes.
+      await giveBack().catch(() => undefined);
+      // Another start of this run id created the run first: this start repeats it.
       if (o.runId !== undefined && isUniqueViolation(e)) {
         const known = await this.startAgain(o.pkg, again);
         if (known) return known;
       }
-      // A run that was refused gives back the working copies it claimed: it never existed.
-      if (e instanceof Violation && e.code === "halted" && Object.keys(components).length) await this.db.query("delete from workspace_claims where run_id = $1", [runId]);
       throw e;
     }
     this.packages.set(o.pkg.hash, o.pkg);
@@ -532,7 +551,8 @@ export class Runtime {
    * accepted with (its `run_accepted`; a raise later does not count) are the ones it asks for. Another request is
    * refused (`run_id_taken`), naming what differs, and nothing is written. The same request writes nothing either: a
    * run past `accepted` is returned as it is, and an `accepted` one is handed over again as a first start hands it over
-   * (`drive`): inline only by the one start that wins the claim of its first drive, so it never gets a second driver.
+   * (`drive`): inline, by the start whose claim of its first drive is still the run's when it writes `running`, so a
+   * repeat through the same kind of runtime never gives it a second driver.
    */
   private async startAgain(pkg: Package, a: { runId: string; manifestOf: (components: RunComponents) => Value; policy: Value; limits: Record<string, number> }): Promise<RunRow | undefined> {
     let run: RunRow;
@@ -761,41 +781,69 @@ export class Runtime {
    * touched (`workspace_busy`); then the workspace adapter checks each one out
    * at its base commit. A program that works on components and a runtime
    * without a workspace adapter do not start (INV-11).
+   *
+   * A claim is taken only where the root is free: no claim, or one whose run
+   * has ended, or one whose run was never written and that is ten minutes old
+   * (a start that died between claim and run). That is decided by the insert
+   * itself, so of two starts that claim a root at once only one gets it, in
+   * PostgreSQL as in PGlite. A claim held under the same run id is another
+   * start of this run, which this one does not prepare again (spec/runtime.md
+   * "Repeating a start"). `release` gives back the claims this call took, and
+   * only those, for a start that ends without having written its run.
    */
-  private async prepareWorkspace(runId: string, pkg: Package, running?: Program): Promise<RunComponents> {
+  private async prepareWorkspace(runId: string, pkg: Package, running?: Program): Promise<{ components: RunComponents; release: (keep: ReadonlySet<string>) => Promise<void> }> {
     const wanted = componentsOf(pkg, running);
-    if (!wanted.length) return {};
+    if (!wanted.length) return { components: {}, release: async () => undefined };
     const ws = this.adapters.workspace;
     if (!ws) throw new Violation("no_workspace", `The program works on components (${wanted.map((c) => c.name).join(", ")}), and this runtime has no workspace adapter.`);
+    const at = this.adapters.clock.now();
+    const ended = [...TERMINAL].map((s) => `'${s}'`).join(", ");
     await this.db.tx(async (tx) => {
       for (const c of wanted) {
-        const [held] = await tx.query<Row>("select w.run_id, w.claimed_at, r.state from workspace_claims w left join runs r on r.run_id = w.run_id where w.root = $1 for update of w", [c.root]);
-        if (held) {
-          // A claim whose run never got created is stale after ten minutes (a start that died between claim and run).
-          // The claim admits one start of a run id: one of the same id whose run exists, or that is young, is another
-          // start of this run, which this one does not prepare again (spec/runtime.md "Repeating a start").
-          const same = held["run_id"] === runId;
-          const live = held["state"] ? same || !TERMINAL.has(held["state"] as RunRow["state"]) : this.adapters.clock.now() - Number(held["claimed_at"]) < 600_000;
-          if (live && same) throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root} is being prepared by another start of run ${runId}; repeat the start once that one has written the run.`);
-          if (live) throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root} is in use by run ${String(held["run_id"])}.`);
+        const [took] = await tx.query<Row>(
+          `insert into workspace_claims (root, run_id, claimed_at) values ($1, $2, $3)
+             on conflict (root) do update set run_id = excluded.run_id, claimed_at = excluded.claimed_at
+             where (workspace_claims.run_id <> excluded.run_id and (select r.state from runs r where r.run_id = workspace_claims.run_id) in (${ended}))
+                or (not exists (select 1 from runs r where r.run_id = workspace_claims.run_id) and workspace_claims.claimed_at <= $4)
+             returning root`,
+          [c.root, runId, at, at - CLAIM_STALE_MS],
+        );
+        if (took) continue;
+        const [held] = await tx.query<Row>("select run_id from workspace_claims where root = $1", [c.root]);
+        if (held?.["run_id"] === runId) {
+          throw new Violation(
+            "workspace_busy",
+            `${c.name}'s working copy ${c.root} is claimed by another start of run ${runId}: one that is preparing it now, or one that ended less than ten minutes ago without writing the run. Repeat the start later; once the run is written, a repeat returns it.`,
+          );
         }
-        await tx.query("insert into workspace_claims (root, run_id, claimed_at) values ($1, $2, $3) on conflict (root) do update set run_id = $2, claimed_at = $3", [c.root, runId, this.adapters.clock.now()]);
+        throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root} is in use by run ${String(held?.["run_id"])}.`);
       }
     });
+    // Only the rows this call wrote, less the roots in `keep`: a claim of the same root a later start took (after this
+    // one went stale) is not this call's.
+    const release = async (keep: ReadonlySet<string>): Promise<void> => {
+      for (const c of wanted) {
+        if (!keep.has(c.root)) await this.db.query("delete from workspace_claims where root = $1 and run_id = $2 and claimed_at = $3", [c.root, runId, at]);
+      }
+    };
+    const none: ReadonlySet<string> = new Set();
     let bases: Record<string, { base: string }>;
     try {
       bases = await ws.prepare(wanted);
     } catch (e) {
-      await this.db.query("delete from workspace_claims where run_id = $1", [runId]);
+      await release(none);
       throw new Violation("workspace_failed", `The components' working copies could not be prepared: ${(e as Error).message}`);
     }
     const out: RunComponents = {};
     for (const c of wanted) {
       const base = bases[c.name]?.base;
-      if (!base) throw new Violation("workspace_failed", `The workspace adapter gave no base commit for ${c.name}.`);
+      if (!base) {
+        await release(none);
+        throw new Violation("workspace_failed", `The workspace adapter gave no base commit for ${c.name}.`);
+      }
       out[c.name] = { repo: c.repo, root: c.root, base };
     }
-    return out;
+    return { components: out, release };
   }
 
   /**
@@ -864,9 +912,9 @@ export class Runtime {
 
   /**
    * Moves the run on: inline, or by waking its scheduler. A start (`start`) hands the run over. Inline, it claims the
-   * run's first drive (`Journal.acquire` with `first`): a run a repeated start claimed meanwhile, or one a worker
-   * already took, is not driven again, and is returned as it is. A scheduler's start of a run whose workflow it already
-   * has is a no-op (TemporalDriver: the workflow id is the run's).
+   * run's first drive (`Journal.acquire` with `first`): a run a worker has moved past `accepted` is not driven again,
+   * and is returned as it is. A scheduler's start of a run whose workflow it already has is a no-op (TemporalDriver:
+   * the workflow id is the run's).
    */
   private async drive(runId: string, start = false): Promise<RunRow> {
     if (!this.driver) return this.resume(runId, start);
@@ -876,8 +924,9 @@ export class Runtime {
 
   /**
    * Starts a new worker on the run: takes the lease (fence + 1) and drives the body against the journal. With `first`,
-   * only the claim of the run's first drive is taken (`Journal.acquire`): a run that is no longer `accepted`, or was
-   * leased before, is left as it is and returned.
+   * only the claim of the run's first drive is taken (`Journal.acquire`): a run that is no longer `accepted` is left as
+   * it is and returned. Nothing external happens before the worker writes `running` under its fence; a worker whose
+   * lease another took before that write writes nothing more and returns the run as it is.
    */
   async resume(runId: string, first = false): Promise<RunRow> {
     // Every resume checks the host against the package's lock before it takes the lease. An unfit host takes nothing
@@ -902,9 +951,15 @@ export class Runtime {
       const connectors = await this.connectorsAtResume(run, loaded, fence);
       // 0.7: the attention facts the run stored at its start (`facts_mismatch` when they are missing or another).
       const facts = await this.storedFacts(run);
-      await this.write(runId, fence, async (tx) => this.journal.setState(tx, runId, "running"));
+      // Only the worker whose fence is still the run's gets past `running`: one whose lease was taken since (a repeated
+      // start's claim, a cancel, a halt) leaves the run to that and goes no further.
+      await this.db.tx(async (tx) => {
+        await this.journal.lock(tx, runId, fence);
+        await this.journal.setState(tx, runId, "running");
+      });
       interp = this.interpreter(run, loaded, fence, false, this.adapters, await this.journal.startedAt(runId), await this.earlier(run), connectors, facts);
     } catch (e) {
+      if (e instanceof StaleFence) return this.journal.run(runId);
       if (!(e instanceof CompilerFailure) && !(e instanceof Violation && STOPS_AT_RESUME.has(e.code))) throw e;
       await this.settle(runId, fence, e);
       return this.journal.run(runId);

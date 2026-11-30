@@ -927,12 +927,28 @@ an accepted message is still a no-op.
 `StartRun` writes the run, `accepted`, in one transaction and then hands it
 to a worker: inline, or by starting its workflow on the scheduler. A start
 that names its run id (`runId`; `mandate run --run-id`) is safe to repeat
-under that id when its answer was lost: the process died, the scheduler
-failed, or its answer did not arrive. The run is written once, its budget
-and its questions are reserved once, its working copies are claimed and
-prepared once, it gets one driver, and each external action is applied
-once. A start that names no run id gets a new one each time, so a repeat of
-it is another run.
+under that id when its answer was lost after the run was written: the
+hand-off failed, the scheduler failed, its answer did not arrive, or the
+process stopped before the run was `running`. The run is written once, its
+budget and its questions are reserved once, its working copies are prepared
+by the start that writes it and by no repeat, it gets one driver, and each
+external action is applied once. A start that names no run id gets a new
+one each time, so a repeat of it is another run.
+
+The guarantee holds when the start is repeated through a runtime of the same
+kind as the first one: with the scheduler if the run was started with one,
+inline if it was started inline. The caller sees to this. A repeat through
+the other kind can give the run two drivers: an inline repeat claims a run
+that is still `accepted` while the scheduler's worker drives it too.
+
+A repeat is checked as a first start is before the run is looked up. Among
+these checks are the package's verification, the host's fitness (inline),
+the workflow and its
+input, the attention facts and the `asks` limit, the egress proxy's
+readiness, the connectors' and the agents' bindings, the executor, the
+envelope approval and the promotion. A repeat can therefore be refused by
+one of them although the run exists (for example once the approval it
+started under was revoked); it then changes nothing of the run.
 
 A start under the id of a run that exists is the same request when it asks
 for the same package, workflow, tenant, input, mode, envelope approval,
@@ -946,24 +962,37 @@ does not count). Defaults are applied before the comparison.
 - The same request writes nothing. A run past `accepted` is returned as it
   is. An `accepted` run is handed over again as a first start hands it
   over: with a scheduler, its workflow is started, which is a no-op when the
-  scheduler already has it; inline, the start claims the run's first drive,
-  which only a run still `accepted` and never leased gives, and only one
-  start wins. A start that does not win it returns the run as it is.
+  scheduler already has it; inline, the start claims the run's first drive
+  (a lease), which a run gives while it is still `accepted`, whether or not
+  an earlier start claimed it and stopped. Nothing external happens before
+  the claimant writes the run `running` under its lease, so of the starts
+  that claim it only the one whose lease is still the run's gets past that
+  write. The others write nothing more and return the run as it is.
 - Another request is refused with `run_id_taken`, which names what differs,
   and nothing of the run changes.
 
-Starts of one run id are admitted one at a time before anything is
-prepared. For a program that works on components, the claim of its working
-copies admits the start: another start of the same run id that comes while
-the first prepares them is refused with `workspace_busy` and prepares
-nothing, and repeated once the run is written, it gets the run. A claim
-whose run was never written is given up after ten minutes, as any other.
+For a program that works on components, the claim of its working copies
+admits one start of a run id at a time, before anything is prepared. A start
+takes a root's claim only where the root is free: no claim, a claim whose
+run has ended, or a claim whose run was never written and that is ten
+minutes old. The claim is taken in one statement, so of two starts that
+claim a free root at once only one gets it. A start of the same run id that
+comes while another prepares the working copies is refused with
+`workspace_busy` and prepares nothing; repeated once the run is written, it
+gets the run. A start of another run id is refused with `workspace_busy`,
+naming the run that holds the root.
+
+A start that ends without writing its run (refused, failed, or met a run of
+its id that another start wrote first) gives back the claims it took, and
+only those. A root that the manifest of a run of its id names stays claimed
+for that run. A start that stops between its claim and writing its run
+cannot give its claims back: until they are ten minutes old, a repeat of the
+run id, and any other start that needs those working copies, is refused with
+`workspace_busy`; after that, the next start takes them over.
 
 A run is handed over again only by a repeated start. `tick` takes over no
 run that is still `accepted`: such a run may belong to a scheduler whose
-first activity is only late. A start is repeated through a runtime of the
-same kind as the first one: with the scheduler, if the run was started with
-one.
+first activity is only late.
 
 `tick` expires decision waits whose deadline passed. `settleCharge` records
 a late charge, and `purgePayloads` applies retention, after which a replay
