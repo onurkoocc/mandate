@@ -1,7 +1,8 @@
 // The host of the Rust compiler's module (src/wasm/): what the module is (its imports, exports, memory and stack,
 // pinned), that every recorded call of the two crates' doors and of the authority decisions gives through it the
-// output the TypeScript gave, byte for byte the same whatever the seed of Rust's HashMap (random bytes, the host's
-// default, and three fixed seeds), and every way a call can fail, each produced for real and classified.
+// output recorded from the TypeScript reference compiler (last at the tag `ts-reference-final`), byte for byte the
+// same whatever the seed of Rust's HashMap (random bytes, the host's default, and three fixed seeds), and every way a
+// call can fail, each produced for real and classified.
 //
 // It needs the module (`npm run build:wasm`): the run does not start without it (test/compiler-setup.ts).
 
@@ -10,8 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CODES as TS_CODES } from "../../compiler/src/index.js";
-import { EXEMPTIONS, RUST_ONLY_LANGUAGES } from "./compare.js";
+import { e0103AsReference, REFERENCE_CODES, RUST_ONLY_LANGUAGES } from "./rust-only.js";
 import { answerOf, MAX_ANSWER_BYTES, requestText, unrepresentable, WasmHost, WASI_IMPORTS } from "../src/wasm/host.js";
 import { CompilerFailure, DoorRefusal } from "../src/wasm/errors.js";
 import { compileModuleBytes, compileModuleFile, modulePath } from "../src/wasm/module.js";
@@ -136,7 +136,6 @@ needs("the module", () => {
           pattern: new WasmHost(module, { random: fixed((i) => (i * 37 + 11) & 0xff) }),
         }
       : undefined;
-    const tables = EXEMPTIONS.find((e) => e.name === "versions-only-rust-reads")!;
     /** The answer texts of one request: twice under the random default, once under each fixed seed. */
     const answers = (request: Uint8Array): Array<[string, string]> =>
       (["random", "random", "zeros", "ones", "pattern"] as const).map((k) => [k, Buffer.from(hosts![k].run(request).stdout).toString("utf8")]);
@@ -144,7 +143,7 @@ needs("the module", () => {
       for (const [k, t] of texts.slice(1)) if (t !== texts[0]![1]) wrong.push(`${label}: the answer under the seed ${k} is not the one under random bytes`);
     };
 
-    it(`gives the TypeScript's output, the same under random bytes for the seed (twice) and under three fixed seeds, byte for byte: ${calls.length} calls`, () => {
+    it(`gives the recorded output, the same under random bytes for the seed (twice) and under three fixed seeds, byte for byte: ${calls.length} calls`, () => {
       const wrong: string[] = [];
       let changedByRule = 0;
       for (const c of calls) {
@@ -162,8 +161,8 @@ needs("the module", () => {
           // The rules of the Rust's own (vectors/README.md, "The versions only the Rust compiler reads" and "The
           // codes only the Rust compiler has"; crates/mandate-testkit/src/rust_only.rs).
           const parsed = JSON.parse(out) as unknown;
-          const as = c.door === "tables" ? tablesAsTypescript(parsed) : c.door === "codes" ? codesAsTypescript(parsed) : parsed;
-          out = JSON.stringify(tables.normalize!(undefined, as, [], "check").rust);
+          const as = c.door === "tables" ? tablesAsReference(parsed) : c.door === "codes" ? codesAsReference(parsed) : parsed;
+          out = JSON.stringify(e0103AsReference(as));
           if (c.expected.output !== undefined ? out !== c.expected.output : sha(out) !== c.expected.sha256) wrong.push(`${c.name}: ${outputText(runs[0]!).slice(0, 300)}`);
           else changedByRule++;
         }
@@ -370,8 +369,8 @@ describe("modules the host refuses, by name, from their bytes", () => {
   });
 });
 
-/** The `tables` output with the Rust's newest version as the TypeScript's (rust_only.rs, NEWEST_VERSION). */
-function tablesAsTypescript(v: unknown): unknown {
+/** The `tables` output with the Rust's newest version as the reference compiler's (rust_only.rs, NEWEST_VERSION). */
+function tablesAsReference(v: unknown): unknown {
   const o = { ...(v as Record<string, unknown>) };
   if (Array.isArray(o["LANGUAGE_VERSIONS"])) o["LANGUAGE_VERSIONS"] = (o["LANGUAGE_VERSIONS"] as string[]).filter((x) => !RUST_ONLY_LANGUAGES.includes(x));
   if (o["LANGUAGE_VERSION"] === RUST_ONLY_LANGUAGES.at(-1)) o["LANGUAGE_VERSION"] = "mandate/0.5";
@@ -380,10 +379,10 @@ function tablesAsTypescript(v: unknown): unknown {
 
 /**
  * The `codes` output without the rows only the Rust compiler has (rust_only.rs, RUST_CODES: the codes of 0.6, whose
- * reference is the Rust), read here as the rows the TypeScript's table lacks.
+ * reference is the Rust), read here as the rows the reference compiler's table lacks (vectors/codes.json).
  */
-function codesAsTypescript(v: unknown): unknown {
-  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => Object.hasOwn(TS_CODES, k)));
+function codesAsReference(v: unknown): unknown {
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => REFERENCE_CODES.has(k)));
 }
 
 function sha(text: string): string {

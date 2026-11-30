@@ -1,17 +1,15 @@
 # Vectors
 
-What the TypeScript compiler's strict reader, canonical text and hashes
-give, for another implementation to match byte for byte. They are written
-by `compiler/test/vectors.test.ts`, which fails when a committed file
-differs from what the compiler gives now, and read by the Rust tests in
-`crates/mandate-ir/tests/vectors.rs`. To write them again:
-`MANDATE_UPDATE_VECTORS=1 npm test`.
+What the TypeScript reference compiler's strict reader, canonical text and
+hashes gave, for another implementation to match byte for byte. They were
+written by its `test/vectors.test.ts` and are read by the Rust tests in
+`crates/mandate-ir/tests/vectors.rs`.
 
 The other directories here (`schema/`, `diagnostics/`, `diff/`, `corpus/`,
 `syntax.json`, `spans/`, `programs/`, `codes.json`, which
 `scripts/codes-vectors.mjs` writes, and `authority/`, which
 `scripts/authority-vectors.mjs` writes) and the golden file
-(`compiler/test/golden/outputs.json`) are read in the same way, each by the
+(`vectors/golden/outputs.json`) are read in the same way, each by the
 Rust test that its section names. Together they define what "the same
 diagnostics" means for the Rust compiler, and the last section, "Where the
 Rust compiler is not held to the TypeScript", lists what they do not reach.
@@ -24,6 +22,37 @@ only it reads ("The gates of 0.6" below), and `golden/0.7.json`,
 They are not conformance cases (`conformance/`): a case states a rule and
 is checked against the spec; a vector records what the reference
 implementation does, down to the message text and the column.
+
+## Frozen at the tag ts-reference-final
+
+The TypeScript reference compiler (`compiler/`, the package
+`@mandate/compiler`) was retired at the tag `ts-reference-final`, the last
+commit that holds it. Everything here that it wrote is frozen since: the files
+are what it gave at that tag, and nothing writes them again. The Rust compiler
+is held to them as before. That is `reader.json`, `jcs.json`, `hash.json`,
+`codes.json`, `authority/`, `programs/`, `schema/`, `diagnostics/`,
+`syntax.json`, `spans/`, `diff/`, `corpus/` and `golden/outputs.json`, and,
+outside this directory, the `expected.json` of the Rust crates' test data
+(`crates/*/tests/*/`). The scripts that wrote some of them from the built reference
+(`scripts/{acs,authority,caps,codes,doors,front,json-doors,lock,static,views}-vectors.mjs`)
+went with it, and so did the checks that compared a committed file with what the
+reference gave now: the reference's own tests, the step of CI that ran those
+scripts again, and the `parity` job, which compared the golden output texts of
+the two compilers. The check that `corpus/` holds exactly the calls of the
+reference's test suite ends with the tag too; what stays checked of the corpus
+is in "corpus/" below. Where a section below names a file under `compiler/`,
+`MANDATE_UPDATE_VECTORS=1 npm test` or a generator script of that list, it
+names it as it was at the tag.
+
+Still written now, each by the command its section names, and checked fresh:
+
+- by the Rust compiler: `golden/0.6.json`, `diagnostics-0.6/` and the other
+  files of language 0.6 (`MANDATE_UPDATE_0_6=1`, "The gates of 0.6"), and
+  `golden/0.7.json`, `diagnostics-0.7/`, `attention-0.7/` and the other files
+  of 0.7 (`MANDATE_UPDATE_0_7=1`, "The gates of 0.7");
+- from the built bridge and runtime: `mcp/` (`node scripts/mcp-vectors.mjs`)
+  and the digests of connector tools (`node scripts/tool-digest-vectors.mjs`);
+  CI runs every `scripts/*-vectors.mjs` and fails when the tree changes.
 
 Every file is ASCII strict JSON within the reader's limits, so any
 implementation's reader can read it: characters from U+007F up are written
@@ -79,10 +108,9 @@ canonical text.
 `{ "format": "mandate/vectors/codes/0.1", "codes": [ { "code", "title",
 "explain" } ] }`: the table of diagnostic codes of the TypeScript compiler
 (`CODES` in `compiler/src/codes.ts`, what `mandate explain` prints), in the
-table's order, with the code as diagnostics carry it (`MDT-E0103`). It is
-written by `node scripts/codes-vectors.mjs` from the built compiler (CI runs
-every `scripts/*-vectors.mjs` and fails when the tree changes; `vectors.test.ts`
-leaves the file alone), and read by the test `codes` in
+table's order, with the code as diagnostics carry it (`MDT-E0103`). It was
+written by `node scripts/codes-vectors.mjs` from the built reference compiler and
+is frozen ("Frozen at the tag ts-reference-final"), and read by the test `codes` in
 `crates/mandate-ir/tests/vectors.rs`.
 
 The table of the Rust compiler is `crates/mandate-ir/src/codes.rs`, a constant
@@ -198,9 +226,10 @@ the output the built TypeScript gives for it (read back from its JSON text).
 `counts` is how many cases of each function end in each kind of result: the
 member names of the result object (`available`, `granted`, `refused`; `caps`,
 `partial`, `notText`, `refused`; `items,writes`, `partial`, `refused`), and for
-`inFlightOverlap` `clear` or `refused`. It is written by `node
-scripts/authority-vectors.mjs` from the built bridge (CI runs every
-`scripts/*-vectors.mjs` and fails when the tree changes), and read by
+`inFlightOverlap` `clear` or `refused`. It was written by `node
+scripts/authority-vectors.mjs` from the built bridge while its authority decisions
+were TypeScript (`bridge/src/authority.ts`, retired with the reference compiler)
+and is frozen ("Frozen at the tag ts-reference-final"), and read by
 `crates/mandate-check/tests/authority.rs`, which gives each input to the JSON
 door of its function (`grant`, `narrow`, `map_scopes`, `in_flight_overlap`, as
 `{ input }`), twice, and holds its output to the recorded one, as a JSON value
@@ -227,8 +256,8 @@ under 5% of its function's cases, when no granted list has 64 members, or when
 the file passes 1,000,000 bytes; it prints the counts, and finer ones (which
 refusal, how long a granted list).
 
-Every input is inside the contract that `bridge/src/authority.ts` states and its
-code reads: a `write` that is not a boolean is read by truthiness there, so the
+Every input is inside the contract that `bridge/src/authority.ts` stated and its
+code read (at the tag `ts-reference-final`): a `write` that is not a boolean is read by truthiness there, so the
 cases have some (never `null`, which the doors refuse). What the doors answer
 outside the contract (`bad_input`: a member left out, `null` where a member is
 absent or has a type, a member of another JSON type) is held by
@@ -236,7 +265,7 @@ absent or has a type, a member of another JSON type) is held by
 
 ## programs/
 
-One file per program the golden file (`compiler/test/golden/outputs.json`)
+One file per program the golden file (`vectors/golden/outputs.json`)
 pins, named after its path with `/` as `.`:
 `{ format: "mandate/vectors/program/0.1", source, kind, language,
 canonical, hashes: { program, defs }, lock?, package?, ir }`. `ir` is the
@@ -473,11 +502,12 @@ no tariff, in that order.
 
 ## The golden output texts (`MANDATE_GOLDEN_OUT`)
 
-The golden file (`compiler/test/golden/outputs.json`) pins the output texts of
+The golden file (`vectors/golden/outputs.json`) pins the output texts of
 21 programs by digest. When the environment variable `MANDATE_GOLDEN_OUT`
-names a directory, `compiler/test/golden.test.ts` also writes every text to
-`<dir>/<program path>/<output file name>`, for a job to compare with another
-compiler's texts by `diff -ru`: `<program path>` is the repository path of the
+names a directory, the Rust's golden gate (and, until the tag
+`ts-reference-final`, the reference compiler's `test/golden.test.ts`) also
+writes every text to `<dir>/<program path>/<output file name>`, to compare with
+another compiler's texts by `diff -ru`: `<program path>` is the repository path of the
 program (`fixtures/fixbug/fixbug.mdt`, a directory for each program), and the
 output file name is the output's name with each space replaced by `_`:
 `check`, `check_--module`, `check_--lock`, `load`, `ir_--canonical`, `fmt`,
@@ -491,12 +521,12 @@ place that says the layout; the Rust side (`write_text` in
 and writes the same one. The texts come from
 `compiler/test/golden-outputs.ts`.
 
-The `parity` job of `.github/workflows/ci.yml` writes both directories (the
-TypeScript with `npx vitest run test/golden.test.ts` in `compiler`, the Rust
-with `cargo test -p mandate-testkit --test golden`, each with
-`MANDATE_GOLDEN_OUT` set), checks that each holds as many files as the golden
-file pins outputs (234), and runs `diff -ru` on them: any difference fails the
-job and is shown. Under `scripts/wasi-test.mjs` the variable must name a
+Until the tag `ts-reference-final`, the `parity` job of `.github/workflows/ci.yml`
+wrote both directories (the TypeScript with `npx vitest run test/golden.test.ts`
+in `compiler`, the Rust with `cargo test -p mandate-testkit --test golden`, each
+with `MANDATE_GOLDEN_OUT` set), checked that each held as many files as the
+golden file pins outputs (234), and ran `diff -ru` on them; the job went with the
+reference compiler, and the golden gate holds the Rust's texts to the digests. Under `scripts/wasi-test.mjs` the variable must name a
 directory inside the repository (for example `target/parity/rust`, which git
 ignores), since that is the only directory the WebAssembly test can write to;
 the script passes it on as the path inside the guest. A relative directory is
@@ -589,7 +619,7 @@ vector names exist.
 ### golden-N.json
 
 `{ "format": "mandate/vectors/diagnostics/golden/0.1", "part": N, "parts": M,
-"programs": [ … ] }`, one vector for each program of `compiler/test/golden/outputs.json`
+"programs": [ … ] }`, one vector for each program of `vectors/golden/outputs.json`
 (21), by `program` in UTF-16 order. A program:
 
 - `program`: its repository path;
@@ -1081,13 +1111,18 @@ The port carries these over as they are. All are cases of the written pairs.
 
 ## corpus/
 
-The compiled corpus: every call that the compiler's own tests (`compiler/test/*.test.ts`)
-make to a front door of the compiler, with its input and its whole result, for
+The compiled corpus: every call that the reference compiler's own tests (`compiler/test/*.test.ts`)
+made to a front door of the compiler at the tag `ts-reference-final`, with its input and its whole result, for
 another compiler to make again and match. The tests build their inputs in code, so,
 unlike `diagnostics/`, an entry carries its inputs: an entry and the shared items it
 names are enough to make the call again.
 
-### How it is made
+### How it was made
+
+This is how the reference compiler wrote and checked the corpus until the tag
+`ts-reference-final`; the corpus is frozen since ("Frozen at the tag ts-reference-final"),
+and the check that it holds exactly the calls of the reference's test suite (completeness,
+below) ended with the tag. What stays checked is said after the list.
 
 `compiler/vitest.config.ts` has a collecting mode, on when `MANDATE_CORPUS=1` or
 `MANDATE_UPDATE_VECTORS=1`. In it, every test file but `corpus.test.ts` runs first,
@@ -1124,11 +1159,17 @@ the order in which vitest ran the files.
   exactly what the suite calls now (completeness): a test that makes a new call fails it
   until the corpus is written again.
 
+Since the tag, the Rust compiler makes every entry again (`crates/mandate-testkit/tests/corpus.rs`),
+and `bridge/test/corpus.test.ts` checks, as the reference's test did, the limits below
+(with no credential-shaped string in any file) and that every code of the reference's
+table (`codes.json`) but `MDT-E0902` occurs in a stored result of the corpus or of
+`diagnostics/`.
+
 Every file is ASCII strict JSON within the Rust reader's limits: under 900 KB (a list is
 split into numbered parts when a part would pass 800 KB), nesting up to 64, integers
 only, no duplicate key, no lone surrogate (a character outside the BMP is its
-surrogate pair of `\u` escapes). The corpus is at most 3 MiB in all; the test asserts
-all of it.
+surrogate pair of `\u` escapes). The corpus is at most 3 MiB in all; `bridge/test/corpus.test.ts`
+asserts all of it.
 
 ### The front doors
 
@@ -1270,18 +1311,16 @@ stored, it gives another result.
 ## The gates of 0.6
 
 Language 0.6 (spec/library.md) is implemented in the Rust compiler alone; the
-TypeScript one stays at 0.5. Nothing the TypeScript writes can hold 0.6, so it is
+TypeScript reference compiler stayed at 0.5 until it was retired at the tag
+`ts-reference-final`. Nothing the TypeScript wrote can hold 0.6, so it is
 held by what a person writes and by what the Rust writes:
 
 - **Conformance cases of 0.6**, `"language": "mandate/0.6"` in their `case.json`,
   with the expectation written by hand (codes, paths, facts), never generated. The
   Rust conformance gate runs them with the others and compares them whole, with no
-  rule of `rust_only`. The TypeScript runners (`compiler/test/cases.test.ts`,
-  `diagnostic-vectors.test.ts`, `diff-vectors.test.ts`) skip them, and each checks
-  that what it skipped is exactly the directories whose `case.json` names 0.6, read
-  as plain JSON, and that there are `RUST_ONLY_CASES` of them
-  (`compiler/test/cases-runner.ts`, 418 today, of 0.6 and 0.7): a case of 0.6 added or taken away
-  changes that number in the same commit. The cases today: `S02f` (a 0.6 program
+  rule of `rust_only`. The TypeScript reference compiler's runners
+  (`compiler/test/cases.test.ts`, `diagnostic-vectors.test.ts`, `diff-vectors.test.ts`,
+  until the tag `ts-reference-final`) skipped them. The cases today: `S02f` (a 0.6 program
   checks), `S02g` (an unknown field of a 0.6 program, E0104), `S02h` (an unknown
   version, `mandate/0.8`, E0103, whose list has 0.6 and 0.7), `E0140` (a 0.5 lock that carries `libraries`),
   `E0140a` and `E0140b` (a 0.6 lock with a malformed library and connector), and the
@@ -1304,7 +1343,7 @@ held by what a person writes and by what the Rust writes:
   `conformance/README.md`.
 - **`golden/0.6.json`**: for every 0.6 program of the repository (each `.mdt` and
   `.ir.json` file of `fixtures/library/`, 10 today, 114 outputs), the digest of each
-  output text, in the shape of `compiler/test/golden/outputs.json`
+  output text, in the shape of `vectors/golden/outputs.json`
   (`crates/mandate-testkit/tests/golden_0_6.rs`). The texts are made by the code of
   `crates/mandate-testkit/tests/outputs/`, which the same test holds to every digest
   of the TypeScript's golden file. A program is given the modules its imports name
@@ -1339,9 +1378,9 @@ Language 0.7 (spec/attention.md) is the Rust compiler's alone too, and is held t
 same way, by gates of its own beside those of 0.6:
 
 - **Conformance cases of 0.7**, `"language": "mandate/0.7"`, written by hand and
-  skipped and counted by the TypeScript runners as those of 0.6 are
-  (`RUST_ONLY_LANGUAGES` is `mandate/0.6` and `mandate/0.7`, and `RUST_ONLY_CASES`
-  counts both, 418 today). The cases today: `S02i` (a 0.7 program checks), `S02j` (an
+  skipped by the TypeScript reference compiler as those of 0.6 were, until it was
+  retired at the tag `ts-reference-final` (`RUST_ONLY_LANGUAGES` is `mandate/0.6` and
+  `mandate/0.7`). The cases today: `S02i` (a 0.7 program checks), `S02j` (an
   unknown field of a 0.7 program, E0104), `S02k` and `S02l` (a 0.7 program with a lock
   of format 0.6, and of 0.7), `E0140d` (an unknown field of a 0.7 lock, E0140), `E1509` to `E1509b`
   (slice RL7), the stages (slice RL2): `A01` to `A01b`, `E0101h`, `E0104h` to `E0104j`, `E1901` to
@@ -1629,17 +1668,18 @@ the compiler's order. The gates that do this:
 | corpus | every call the TypeScript's own tests make to a front door, input and whole result | 1226 | `crates/mandate-testkit/tests/corpus.rs` |
 | conformance cases | `ok`, the diagnostics one to one by `code` and `path`, `facts` as a subset, `hashes` (the rule of `conformance/README.md`; messages and spans are held by the diagnostic vectors) | 543: the TypeScript's 125, and 267 of language 0.6 and 151 of 0.7 written by hand | `crates/mandate-testkit/tests/conformance.rs` |
 | syntax and spans | the IR, its span table, every diagnostic and the text `fmt` prints, for every input of `syntax.json` and `spans/` | 1056, 541, 480 and 21 | `crates/mandate-syntax/tests/` |
-| written inputs | what the TypeScript gives for inputs written to reach what no stored result does (`crates/mandate-check/tests/*/inputs.json`, `crates/mandate-views/tests/data/inputs.json`), written by `scripts/caps-vectors.mjs`, `front-vectors.mjs`, `lock-vectors.mjs`, `static-vectors.mjs`, `doors-vectors.mjs` and `views-vectors.mjs` | | `crates/mandate-check/tests/`, `crates/mandate-views/tests/vectors.rs` |
+| written inputs | what the TypeScript gives for inputs written to reach what no stored result does (`crates/mandate-check/tests/*/inputs.json`, `crates/mandate-views/tests/data/inputs.json`), written by `scripts/caps-vectors.mjs`, `front-vectors.mjs`, `lock-vectors.mjs`, `static-vectors.mjs`, `doors-vectors.mjs` and `views-vectors.mjs` until the tag `ts-reference-final`, frozen since | | `crates/mandate-check/tests/`, `crates/mandate-views/tests/vectors.rs` |
 | tool schema digests | the digest `schemaDigest` of `runtime/src/mcp-client.ts` (built to `runtime/dist`) gives for 34 MCP tools written as JSON text (no `outputSchema`, `outputSchema` empty or null, member order, nested and deep schemas, non-ASCII and astral names and strings, members sorted by UTF-16, lone surrogates, numbers JSON writes differently from their text, empty objects, a member given twice), with the canonical text it hashes, and 29 texts the door must refuse; written by `scripts/tool-digest-vectors.mjs` (found by the `scripts/*-vectors.mjs` loop of CI and `docker/run-job.sh`) | 34 tools, 29 refused | `crates/mandate-check/tests/connector_doors.rs` (door `tool_schema_digest`) |
 | MCP tool list of 0.7 | the output text of the door `mcp_tools` for `mandate/0.7` (`vectors/mcp-tools/mcp-tools-0.7.json`: the tools with their input schemas, and what the modern protocol era adds), written by the Rust with `MANDATE_UPDATE_0_7=1` and compared on every other run; beside it the test holds the set of differences between the frozen list and the list of 0.7 (each a change `spec/attention.md` names), that the door answers the same twice, and that no tool signs, approves, decides or promotes | | `crates/mandate-check/tests/mcp_tools.rs` (door `mcp_tools`) |
-| JSON doors | the output text of every call of `crates/*/tests/json_doors/inputs.json`, each through a door of `doors.json` beside it and through the TypeScript function it stands for, serialised by the door contract (`scripts/json-doors-vectors.mjs`, its function `doorJson`); every door has a call | 159 calls over 46 doors (`mandate-check`) and 68 over 13 (`mandate-views`), each also through the dispatcher of `mandate-doors` | `crates/mandate-check/tests/json_doors.rs`, `crates/mandate-views/tests/json_doors.rs`, `crates/mandate-doors/tests/doors.rs` |
+| JSON doors | the output text of every call of `crates/*/tests/json_doors/inputs.json`, each through a door of `doors.json` beside it and through the TypeScript function it stands for, serialised by the door contract (`scripts/json-doors-vectors.mjs`, its function `doorJson`, until the tag `ts-reference-final`; frozen since); every door has a call | 159 calls over 46 doors (`mandate-check`) and 68 over 13 (`mandate-views`), each also through the dispatcher of `mandate-doors` | `crates/mandate-check/tests/json_doors.rs`, `crates/mandate-views/tests/json_doors.rs`, `crates/mandate-doors/tests/doors.rs` |
 | run-time authority decisions | the output of every recorded case of `bridge/test/authority-cases.json` and every generated case of `authority/cases.json` (see its section), through the JSON door of its function, twice, as a value and as text | 169 and 1227 | `crates/mandate-check/tests/authority.rs` |
 
 Each gate prints `ran N, passed M, pending K`. A pending item is held to failing by
 omission only (the Rust gives the stored diagnostics with some left out, in order, and
 nothing else); every pending list is empty, and a gate fails when a pending item
-passes or a list names no item. The `parity` job of CI (see "The golden output
-texts") shows the difference when a golden output does not match.
+passes or a list names no item. When a golden output does not match, the texts the
+golden gate writes with `MANDATE_GOLDEN_OUT` (see "The golden output texts") show
+the difference against those of another build.
 
 Two of these compare less than a whole result, for a reason: the conformance gate
 leaves messages and spans to the diagnostic vectors, which run the same cases; and
@@ -1769,15 +1809,15 @@ fails when an entry of a list passes or names nothing.
   the Rust's doors answers `bad_input` (`to_markdown`, `to_html`, `architecture_blocks`,
   `authority_blocks`). The test holds each to that refusal and names what the TypeScript
   gives. No document or view the compiler makes has such a member, and the bridge's
-  comparison of the two compilers in its tests (`bridge/test/compare.ts`) excuses none: a
-  call with one is a divergence.
+  comparison of the two compilers in its tests (`bridge/test/compare.ts`, until the tag
+  `ts-reference-final`) excused none: a call with one was a divergence.
 - **A lone UTF-16 surrogate in a document given to `toMarkdown` or `toHtml`, through
   the bridge.** A request to the module cannot carry one (its reader refuses it, as the
   IR's does), and a document can hold text a model wrote. So the bridge sends each lone
   surrogate of the document as U+FFFD (`bridge/src/rust.ts`, `wellFormed`), and the Rust
-  writes U+FFFD where the TypeScript writes the surrogate through. The bridge's tests
-  compare the two with the TypeScript's lone surrogates as U+FFFD (the rule
-  `rendering-lone-surrogate` of `bridge/test/compare.ts`). Every other value a request
+  writes U+FFFD where the TypeScript wrote the surrogate through. Until the tag
+  `ts-reference-final` the bridge's tests compared the two with the TypeScript's lone
+  surrogates as U+FFFD (the rule `rendering-lone-surrogate` of `bridge/test/compare.ts`). Every other value a request
   cannot carry is the next entry's.
 - **A value a request cannot carry, through the bridge: answered by the
   TypeScript, refused by the bridge.** The module's strict reader takes integers within

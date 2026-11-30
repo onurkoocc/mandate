@@ -12,7 +12,7 @@
 // Which tools there are, and what each takes, depends on the language the server serves (`language`, McpServer). The
 // list is not kept here: for a language given it is the Rust compiler's door `mcp_tools`, which the native `mandate mcp`
 // takes its list from too, so that the two servers cannot drift. Up to language 0.6 it is the frozen list (TOOLS, which
-// the reference compiler's server has) and nothing changes. For 0.7 (spec/attention.md "The MCP server") `check`,
+// the reference compiler's server had) and nothing changes. For 0.7 (spec/attention.md "The MCP server") `check`,
 // `apply_patch`, `caps_of` and `project` take the libraries a lock pins (`apply_patch` and `caps_of` the lock too),
 // `project` shows the card and the attention view, and `spec` serves the sections `patterns` and `attention`. No tool
 // of any language signs, approves, decides or promotes.
@@ -156,7 +156,7 @@ function specText(section: unknown, v07 = false): string {
   if (v07 && Object.hasOwn(SPEC_FILES, want)) return readFileSync(new URL(`../../spec/${SPEC_FILES[want]}`, import.meta.url), "utf8");
   const lines = text.split("\n");
   // The section is matched as the text it is, with no regular expression made of it (the reference compiler's server
-  // makes one, escaping only `.`, so that there `(` is an error, `4+` or `\d` another section, and a section of more
+  // made one, escaping only `.`, so that there `(` was an error, `4+` or `\d` another section, and a section of more
   // than 32 765 characters too large an expression): a heading of two or three `#`, a space, the section, and then a
   // space, or a `.` and a space.
   const heads = (l: string): boolean => {

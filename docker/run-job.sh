@@ -45,7 +45,7 @@ job_rust() {
   step "cargo clippy --all-targets --locked -- -D warnings"
   cargo clippy --all-targets --locked -- -D warnings
   # --nocapture so that the log shows how many conformance cases the crates ran and skipped.
-  step "Rust tests, against the vectors the TypeScript compiler writes and the conformance cases"
+  step "Rust tests, against the stored vectors and the conformance cases"
   cargo test --locked -- --nocapture
   # ci.yml runs docker/check.mjs here, after setup-node. A commit from before docker/ existed has none.
   step "The Docker environment is what the workflows pin (docker/check.mjs)"
@@ -83,7 +83,7 @@ job_rust() {
   grep -A1 '"code": "chain_broken",' "$fresh/rust-tampered.json" | grep -q "\"seq\": $seq\$"
   cmp "$fresh/tampered-report.json" "$fresh/rust-tampered.json"
 
-  step "The test data of the Rust crates is what the TypeScript compiler gives now"
+  step "The vectors the built bridge and runtime write are what is committed"
   for script in scripts/*-vectors.mjs; do
     echo "--- $script"
     node "$script"
@@ -137,33 +137,6 @@ job_rust() {
   ls -l target/wasm32-wasip1/release/mandate-wasm.wasm
 }
 
-job_parity() {
-  use_node 24
-  step "Install the pinned Rust toolchain"
-  rustup toolchain install
-  step "npm ci --ignore-scripts"
-  npm ci --ignore-scripts
-  step "npm run build"
-  npm run build
-  step "The TypeScript compiler writes its output texts"
-  (cd compiler && MANDATE_GOLDEN_OUT="$RUNNER_TEMP/parity/ts" npx vitest run test/golden.test.ts)
-  step "The Rust compiler writes its output texts"
-  MANDATE_GOLDEN_OUT="$RUNNER_TEMP/parity/rust" cargo test --locked -p mandate-testkit --test golden -- --nocapture
-  step "The two directories hold the same files and the same bytes"
-  PARITY="$RUNNER_TEMP/parity"
-  want="$(node -e 'const g = JSON.parse(require("fs").readFileSync("compiler/test/golden/outputs.json", "utf8")); console.log(Object.values(g).reduce((n, row) => n + Object.keys(row).length, 0))')"
-  echo "the golden file pins $want outputs"
-  # The outputs of 0.1 to 0.5 are 231: the golden file may grow, and may not shrink.
-  if [ "$want" -lt 231 ]; then echo "::error::the golden file pins $want outputs, fewer than the 231 of releases 0.1 to 0.5: an output was removed"; exit 1; fi
-  for side in ts rust; do
-    have="$(find "$PARITY/$side" -type f | wc -l)"
-    echo "$side: $have files"
-    if [ "$have" -ne "$want" ]; then echo "::error::$side wrote $have files, not $want"; exit 1; fi
-  done
-  diff -ru "$PARITY/ts" "$PARITY/rust"
-  echo "the $want output texts are the same"
-}
-
 job_test() {
   use_node 22
   step "npm ci --ignore-scripts"
@@ -178,8 +151,6 @@ job_test() {
   npm run build:wasm
   step "npm test"
   npm test
-  step "The compiled corpus holds every call the compiler's tests make to a front door"
-  MANDATE_CORPUS=1 npm test -w compiler
   # In ci.yml the server is on localhost with a password; here it is the compose service, on the private network of the
   # project, with trust authentication (no password).
   step "Runtime tests on PostgreSQL"
@@ -195,9 +166,9 @@ job_test() {
   "$MANDATE_OPA" version
   step "The generated Rego on a real OPA (X05), run and not skipped"
   (
-    cd compiler
+    cd bridge
     export MANDATE_OPA VITEST_REPORT="$RUNNER_TEMP/acs-report.json"
-    npx vitest run test/acs.test.ts --reporter=verbose --reporter=json --outputFile.json="$VITEST_REPORT"
+    npx vitest run test/acs-opa.test.ts --reporter=verbose --reporter=json --outputFile.json="$VITEST_REPORT"
     node ../scripts/assert-ran.mjs "$VITEST_REPORT" "the generated Rego on a real OPA"
   )
   # ci.yml starts the collector with `docker run`; here the script has started the compose service, with this commit's
@@ -328,7 +299,6 @@ job_selfcheck() {
 
 case "$job" in
   rust) job_rust ;;
-  parity) job_parity ;;
   test) job_test ;;
   sandbox) job_sandbox ;;
   selfcheck) job_selfcheck ;;

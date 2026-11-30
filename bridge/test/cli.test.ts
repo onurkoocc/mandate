@@ -1,8 +1,11 @@
-// The `mandate` command line (bridge/src/cli.ts) and the compiler's own (`mandate-ts`, compiler/src/cli.ts) give the
-// same thing: stdout, stderr and the exit status, byte for byte, over the repository's fixtures. Both run as child
-// processes from JavaScript built into a temporary directory (tree.ts), so no dist/ is needed.
+// The `mandate` command line (bridge/src/cli.ts) gives what the TypeScript reference compiler's own command line
+// (`mandate-ts`, retired at the tag `ts-reference-final`) gave: stdout, stderr, the exit status and the files it
+// writes, byte for byte, over the repository's fixtures. What the reference's gave is recorded in cli-recorded.json,
+// by invocation: the exit status and the SHA-256 of each of the three. The command line runs as a child process from
+// JavaScript built into a temporary directory (tree.ts), so no dist/ is needed.
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,7 +75,7 @@ const INCIDENT = R("fixtures/system/incident.mdt");
 const REACH = R("fixtures/boundary/reach.mdt");
 const REACH_LOCK = R("fixtures/boundary/reach.lock.json");
 const FETCH = R("fixtures/boundary/fetch.mdt");
-const SYNTAX = ["capabilities", "decision", "effects", "function", "remote", "supervision", "types"].map((n) => R(`compiler/test/fixtures/syntax/${n}.mdt`));
+const SYNTAX = ["capabilities", "decision", "effects", "function", "remote", "supervision", "types"].map((n) => R(`fixtures/syntax/${n}.mdt`));
 const w = (name: string): string => join(work, name).replaceAll("\\", "/");
 
 /** The arguments of a case, by the command they exercise. */
@@ -174,11 +177,43 @@ const CASES: Record<string, string[][]> = {
   other: [[], ["frobnicate"], ["--json"], ["--module"], ["check", "--module"], ["help"], ["--help"]],
 };
 
-/** The same message with the one place a path differs between the two trees (the runtime's address, in the hand-off's failure). */
-const comparable = (s: string, dir: string): string => s.replaceAll(dir.replaceAll("\\", "/"), "<tree>").replaceAll(dir, "<tree>");
+/**
+ * The same text wherever it ran: the tree's directory (the runtime's address, in the hand-off's failure), the
+ * temporary directory of the invocations and the repository's, each by a name.
+ */
+const comparable = (s: string, dir: string): string => {
+  let out = s;
+  for (const [path, name] of [
+    [dir, "<tree>"],
+    [work, "<work>"],
+    [repoRoot.replace(/[\\/]$/, ""), "<repo>"],
+  ] as const)
+    out = out.replaceAll(path.replaceAll("\\", "/"), name).replaceAll(path, name);
+  return out;
+};
+
+const sha = (text: string): string => `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`;
+
+/** What the reference's command line gave, by invocation (its label). */
+interface Recorded {
+  code: number | null;
+  out: string;
+  err: string;
+  written: string;
+}
+const RECORDED = (JSON.parse(readFileSync(new URL("./cli-recorded.json", import.meta.url), "utf8")) as { invocations: Record<string, Recorded> }).invocations;
 
 /**
- * The bridge's usage text as it was before the libraries of 0.6: the compiler's own command line is frozen at 0.5,
+ * One invocation as recorded: the exit status, and the SHA-256 of stdout, stderr (each made comparable, and without the
+ * usage lines of 0.6 and later, `before06`) and the files written.
+ */
+function recordOf(r: Run, written: Record<string, string>): Recorded {
+  const files = Object.fromEntries(Object.entries(written).map(([k, v]) => [k, comparable(v, tree.dir)]));
+  return { code: r.code, out: sha(before06(comparable(r.out, tree.dir))), err: sha(before06(comparable(r.err, tree.dir))), written: sha(JSON.stringify(files)) };
+}
+
+/**
+ * The bridge's usage text as it was before the libraries of 0.6: the reference's command line was frozen at 0.5,
  * and has neither `add`, `upgrade` and `publish` nor `--libraries` and `--config`. Nothing else is taken out: every
  * other line of the two usage texts is compared as it is (cli-library.test.ts holds the lines of 0.6).
  */
@@ -186,12 +221,12 @@ const LINES_06 = [
   "  add <library>[@<range>] [--lock <lock.json>] [--program <file>] [--libraries <dir>] [--config <file>] [--json]\n",
   "  upgrade <library>[@<range>] [--lock <lock.json>] [--program <file>] [--libraries <dir>] [--config <file>] [--accept-governance] [--json]\n",
   "  publish <source dir> [--libraries <dir>] [--config <file>] [--json]\n",
-  // The control commands of 0.6, which the runtime answers: the compiler's own command line hands on none.
+  // The control commands of 0.6, which the runtime answers: the reference's command line handed on none.
   "  connector pin <program> [--lock FILE] [--module FILE]… [--libraries DIR] [--config FILE]\n",
   "  review <run> --revision N --key FILE [--member NAME] [--waive I,J] [--decline K]\n",
   // The driver loop of 0.7, which the runtime answers too.
   "  tick [--follow] [--interval 10s] [--no-notify]\n",
-  // The attention view of 0.7, which the compiler's own command line (frozen at 0.5) does not make.
+  // The attention view of 0.7, which the reference's command line (frozen at 0.5) did not make.
   "  view <file> --attention [--workflow W] [--format md|html|json] [--lock <lock.json>] [--module <file>]… [--libraries <dir>] [--config <file>]\n",
   // The promotion of 0.7, which the runtime answers too.
   "  promote <run> --to read_only|live --key FILE [--member NAME] [--yes]\n",
@@ -211,36 +246,40 @@ function before06(s: string): string {
     .join("\n");
 }
 
+/** The control commands the reference's command line handed to the runtime (its `CONTROL`, frozen at 0.5). */
+const CONTROL_0_5 =
+  '["run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel"]';
+
 /** The exit status of every invocation compared, by command. */
 const seen: Record<string, Array<number | null>> = {};
 
-describe("the mandate command line equals the compiler's own", () => {
+describe("the mandate command line gives what the reference's own gave", () => {
   for (const [command, cases] of Object.entries(CASES)) {
-    it(`${command}: ${cases.length} invocations give the same stdout, stderr and exit status`, async () => {
+    it(`${command}: ${cases.length} invocations give the recorded stdout, stderr, exit status and files`, async () => {
       const runs: Array<number | null> = (seen[command] = []);
       // Four at a time keeps the number of live processes small.
       for (let i = 0; i < cases.length; i += 4) {
         await Promise.all(
           cases.slice(i, i + 4).map(async (rest, j) => {
             const args = command === "other" || command === "control" ? rest : [command, ...rest];
-            const id = `${i + j}`;
-            const a = join(work, `ts-${command}-${id}`);
-            const b = join(work, `br-${command}-${id}`);
-            mkdirSync(a, { recursive: true });
+            const b = join(work, `br-${command}-${i + j}`);
             mkdirSync(b, { recursive: true });
-            const [ts, br] = await Promise.all([run(tree.compilerCli, args, a), run(tree.bridgeCli, args, b)]);
-            const label = `mandate ${args.join(" ").replaceAll(repoRoot.replaceAll("\\", "/"), "")}`;
-            expect({ label, code: br.code }).toEqual({ label, code: ts.code });
-            expect({ label, out: before06(comparable(br.out, tree.dir)) }).toEqual({ label, out: comparable(ts.out, tree.dir) });
-            expect({ label, err: before06(comparable(br.err, tree.dir)) }).toEqual({ label, err: comparable(ts.err, tree.dir) });
-            expect({ label, written: files(b) }).toEqual({ label, written: files(a) });
-            runs.push(ts.code);
+            const br = await run(tree.bridgeCli, args, b);
+            const label = comparable(`mandate ${args.join(" ")}`, tree.dir);
+            expect({ label, ...recordOf(br, files(b)) }).toEqual({ label, ...RECORDED[label] });
+            runs.push(br.code);
           }),
         );
       }
       expect(runs).toHaveLength(cases.length);
     }, 120_000);
   }
+
+  it("has a record for every invocation, and none besides", () => {
+    const labels = Object.entries(CASES).flatMap(([command, cases]) => cases.map((rest) => comparable(`mandate ${(command === "other" || command === "control" ? rest : [command, ...rest]).join(" ")}`, tree.dir)));
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(Object.keys(RECORDED).sort()).toEqual([...labels].sort());
+  });
 
   it("covers programs that check and programs that do not, and every exit status the command line has", () => {
     const all = Object.values(seen).flat();
@@ -251,14 +290,14 @@ describe("the mandate command line equals the compiler's own", () => {
   it("keeps the control list on one line, as runtime/test/cli.test.ts reads it", () => {
     const text = readFileSync(new URL("../src/cli.ts", import.meta.url), "utf8");
     expect(text).toMatch(/^const CONTROL = new Set\(\[[^\]]*\]\);$/m);
-    // The compiler's own, frozen at 0.5, and after it the control commands of 0.6, `connector` (pin) and `review`, and
-    // of 0.7, `tick`, `promote`, `waits`, `watch` and `decide`.
+    // The reference's own, frozen at 0.5 (recorded here), and after it the control commands of 0.6, `connector` (pin)
+    // and `review`, and of 0.7, `tick`, `promote`, `waits`, `watch` and `decide`.
     expect(text.match(/^const CONTROL = new Set\((\[[^\]]*\])\);$/m)![1]).toBe(
-      readFileSync(new URL("../../compiler/src/cli.ts", import.meta.url), "utf8").match(/^const CONTROL = new Set\((\[[^\]]*\])\);$/m)![1]!.replace(/\]$/, ', "connector", "review", "tick", "promote", "waits", "watch", "decide"]'),
+      CONTROL_0_5.replace(/\]$/, ', "connector", "review", "tick", "promote", "waits", "watch", "decide"]'),
     );
   });
 
-  // Language 0.6, which the compiler's own command line does not read: `mandate view` gives the views the modules it
+  // Language 0.6, which the reference's command line did not read: `mandate view` gives the views the modules it
   // has, so that a workflow that applies a pattern of one of them is shown as its expansion (its commit, its review,
   // and its cost, 60 delegations of the map's bound at 0.30 USD).
   it("gives the views of a program of 0.6 its modules", async () => {

@@ -6,7 +6,7 @@
 //! It gives what `golden.rs`, the gate of the TypeScript's golden file,
 //! gives: the same calls in the same order. `golden.rs` keeps a copy of its
 //! own (another change owns it); `golden_0_6.rs` holds this module to every
-//! digest of `compiler/test/golden/outputs.json`, so that the two cannot
+//! digest of `vectors/golden/outputs.json`, so that the two cannot
 //! drift apart without a test failing.
 
 #![allow(dead_code)]

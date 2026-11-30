@@ -1,5 +1,5 @@
 //! The golden programs through the doors: each output text that
-//! `compiler/test/golden/outputs.json` pins (the command line over the
+//! `vectors/golden/outputs.json` pins (the command line over the
 //! repository's programs) made from requests to [`mandate_doors::answer`]
 //! alone, formatted as the command line formats the door's output, against
 //! the pinned digest. The test reads the program, its modules and its lock

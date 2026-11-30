@@ -1,4 +1,4 @@
-//! The golden file of the TypeScript compiler, `compiler/test/golden/outputs.json`
+//! The golden file of the TypeScript compiler, `vectors/golden/outputs.json`
 //! (written by `compiler/test/golden.test.ts`): for each program, the
 //! `sha256:` digest of what each command prints for it, by the command's
 //! name (`check`, `load`, `ir --canonical`, `fmt`, `hash`, the views,
@@ -7,7 +7,7 @@
 use mandate_ir::Value;
 
 /// The golden file, relative to the repository root.
-pub const GOLDEN: &str = "compiler/test/golden/outputs.json";
+pub const GOLDEN: &str = "vectors/golden/outputs.json";
 
 /// One pinned output: a program, an output name and its digest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

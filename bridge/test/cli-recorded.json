@@ -1,0 +1,857 @@
+{
+  "about": "What the TypeScript reference compiler's command line (mandate-ts, retired at the tag ts-reference-final) gave for each invocation of bridge/test/cli.test.ts, recorded at release/1.0 (3e61a5a): the exit status, and the SHA-256 of stdout, stderr and the files written, each made comparable as that test makes them.",
+  "invocations": {
+    "mandate ": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate --help": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate --json": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate --module": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check --module": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/boundary/fetch.mdt": {
+      "code": 0,
+      "out": "sha256:b60939c41c0bbae0b130de1a91ac9c2fb4129e1d9e863238cf9a62eb3accafd5",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/boundary/reach.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:801f3342f0c451c4b9e40f915a605ea3c183661db957a0f6328cfe7460710050",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/boundary/reach.mdt --lock <repo>/fixtures/boundary/reach.lock.json": {
+      "code": 0,
+      "out": "sha256:1cc828aa081efc2e3066e013d41d27b98100736834f01a21754c08b522984f2a",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/envelope/migrate-all.mdt": {
+      "code": 0,
+      "out": "sha256:c28553c5f0752120fdf82a17370212ac3742def6094c636767bd83ee9cfe3bcd",
+      "err": "sha256:8a6bd1a3a2aa20fa966aef22fc35d174ab0cbf7d80a71faa0e687afcacda5bb5",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/envelope/migrate-all.mdt --json": {
+      "code": 0,
+      "out": "sha256:f61c2975629a3abbbf9a9692aeb120fa188e7bf9551af9a78f9a83bf1ef234b0",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt": {
+      "code": 0,
+      "out": "sha256:c28553c5f0752120fdf82a17370212ac3742def6094c636767bd83ee9cfe3bcd",
+      "err": "sha256:8a6bd1a3a2aa20fa966aef22fc35d174ab0cbf7d80a71faa0e687afcacda5bb5",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --json": {
+      "code": 0,
+      "out": "sha256:f61c2975629a3abbbf9a9692aeb120fa188e7bf9551af9a78f9a83bf1ef234b0",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.ir.json": {
+      "code": 0,
+      "out": "sha256:1bdc70f69e9378357010c1cacbb31d5ad7c296a6261ea7023bd8cbc1356295b8",
+      "err": "sha256:bddafabe0996d007c612d3ceb05c6b6f68e9dcfdf83a5959b7b18e51402aef17",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:1bdc70f69e9378357010c1cacbb31d5ad7c296a6261ea7023bd8cbc1356295b8",
+      "err": "sha256:ad9cfc0689ae077f6a1328f3192db1d9fea064c49b031a2f24d0c94f9bd1cb82",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --denials <work>/denials.json": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:75952983d0e8cc0e8d6fc9a76b440573d6391de83eb3dc4db7b1efd66f7afcf1",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --denials <work>/not-json.json": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:b2911db100cddf264cceba0842f306b71be2b96e2acb121f2ce2404326fd739d",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --json": {
+      "code": 0,
+      "out": "sha256:025de0fe7a905fbedb2a30ed12119fbd45db778072d332f2753fa8994881d31b",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --lock": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --lock <repo>/fixtures/fixbug-target/mandate.lock.json": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:c9d5b2b7971c07ec72e760e9c5a04bfe913d849687afb110e52002dd4fa157d8",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --lock <repo>/fixtures/fixbug/mandate.lock.json": {
+      "code": 0,
+      "out": "sha256:1bdc70f69e9378357010c1cacbb31d5ad7c296a6261ea7023bd8cbc1356295b8",
+      "err": "sha256:ad9cfc0689ae077f6a1328f3192db1d9fea064c49b031a2f24d0c94f9bd1cb82",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --lock <work>/missing.json": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:9d72ab9f1f1986b84a3ad2d788e943c571ebabde82028d3599a3dceca328916b",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --lock <work>/not-json.json": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:b2911db100cddf264cceba0842f306b71be2b96e2acb121f2ce2404326fd739d",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --module <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/fixbug/fixbug.mdt --module <work>/missing.mdt --json": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:1c157e986564cca48837aa4ac94487345369f847b57369ea112929f0189f5090",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/capabilities.mdt": {
+      "code": 0,
+      "out": "sha256:c1c7b9c4f7befb62078cf30c9acefae2956f05cbaa48246ae8dce1ce252c80f1",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/capabilities.mdt --json": {
+      "code": 0,
+      "out": "sha256:7eee5cf84691fe97cbebfad9a5f37374810d40b009f2f38a99a86d7427310f6a",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/decision.mdt": {
+      "code": 0,
+      "out": "sha256:f4320d3d210d5b277b7e1d5d755d2c178b4b62b28a2195ef7c4171ef8565be20",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/decision.mdt --json": {
+      "code": 0,
+      "out": "sha256:c6402ba70e39c99ee87320d20c31a3502629b98c835beee9e7405d026cc39289",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/effects.mdt": {
+      "code": 0,
+      "out": "sha256:74ac37cdc8e9d466672d1c46931c984ee5dea577b8ad53bbab4748185f9af811",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/effects.mdt --json": {
+      "code": 0,
+      "out": "sha256:e71b7da0136114557c9f0898fd490d3fb1e1b5bfeeba894f2d2632173f5957e0",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/function.mdt": {
+      "code": 0,
+      "out": "sha256:60e7557fda0fa3113413573742edfaec9ac868d08fa7a3108df3b6af8c3f09e5",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/remote.mdt": {
+      "code": 0,
+      "out": "sha256:1befff23c26aea56eca605c2a0648305181a31a3218f1fd32c0218277b87ad52",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/supervision.mdt": {
+      "code": 0,
+      "out": "sha256:e5296b69dc5661d8d8b8b27f192db4d4ebae4841c7325fde54a81516e5ecd903",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/syntax/types.mdt": {
+      "code": 0,
+      "out": "sha256:ead4a9a35f3dda839b85d9d598ac53f34b82f989bf849af2345534013bf4c8f6",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/system/audience.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:d1bbb7f51afb8d08096f63ba594d08b65115d7447ebeaf372012f08becee89d6",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/system/audience.mdt --module <repo>/fixtures/system/acme.system.mdt": {
+      "code": 0,
+      "out": "sha256:e58139f72de47958f477b7fd1e33c8c8fbb34432aa1e6eba181fadc4a67eea22",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/system/audience.mdt --module <repo>/fixtures/system/acme.system.mdt --json": {
+      "code": 0,
+      "out": "sha256:81f1c4c20ed556e5f400d220d3c3b2b1974a33d0ca505247e02799c83467e109",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <repo>/fixtures/system/incident.mdt --module <repo>/fixtures/system/acme.system.mdt": {
+      "code": 0,
+      "out": "sha256:f805c162eda1a5478350354b7e439ab33fe28a8c5ae055d72e585a67d35d7d46",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <work>/broken.mdt --json": {
+      "code": 1,
+      "out": "sha256:10ef57a33d87309f82afd286a57b0e893aa0037cd0a8ef0899142fdd97291bd6",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate check <work>/missing.mdt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:1c157e986564cca48837aa4ac94487345369f847b57369ea112929f0189f5090",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate explain": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate explain E0130": {
+      "code": 0,
+      "out": "sha256:011c18acd5c6bc2a9a407adcb797bffde0386934b50276eeb5edc88ded396018",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate explain E0320 --json": {
+      "code": 0,
+      "out": "sha256:40de581cbb99be8816296e79a0472478a3f4fb3fb42cd2a038cbba096ab1e15d",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate explain E9999": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:3db532c31c6bd64a21284b70b6dc85b32e6e97977c11d766809b5daa38b9a06d",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate explain MDT-E0130": {
+      "code": 0,
+      "out": "sha256:011c18acd5c6bc2a9a407adcb797bffde0386934b50276eeb5edc88ded396018",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate explain MDT-E9999 --json": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:db5499ad152b565d9bd5bc995bc66095e2ec3886d13570017461854d95c13511",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate explain W0311": {
+      "code": 0,
+      "out": "sha256:b388c27e927f84a5143e0c89cd742bc5f40c1b2ed2d690f1abf7f2d71eee3831",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <repo>/fixtures/envelope/migrate-all.mdt": {
+      "code": 0,
+      "out": "sha256:13c5579a93b2fc728d5ffcec717815473bef80f1622870a6404f7b9c934c07a7",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <repo>/fixtures/fixbug-target/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:3f9fe14d234ad61ce34928ce5cc2b80b05e05ff00b7c94bd7e21720fb251210e",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <repo>/fixtures/fixbug/fixbug.ir.json": {
+      "code": 0,
+      "out": "sha256:4d4140ae25e2a8283024f4510a1a6849eaf7e30002db88e2eb58f0557293cb3a",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:1bed140816e49a29233df1c54fd3bbaf7e07d63a040c43a72cbfe6b88791de27",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <repo>/fixtures/syntax/capabilities.mdt": {
+      "code": 0,
+      "out": "sha256:02b71978baebf1f3471d1156b761ee337acf5bbc55112989f58e41639e5dca92",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <repo>/fixtures/syntax/decision.mdt": {
+      "code": 0,
+      "out": "sha256:d862dda294255bb2d94957bfe111a65c303640b64d22a0373e88f91bf34c1f94",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <repo>/fixtures/syntax/effects.mdt": {
+      "code": 0,
+      "out": "sha256:067e2ff4431bfd58115d6cce93637bbbebb751fcafab0f364b8cb2d7ffd3f1ea",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <repo>/fixtures/system/audience.mdt": {
+      "code": 0,
+      "out": "sha256:53d25a535e3bfea954cfb33e17fe0ed53d1528639842b7d08c20109448b38409",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate fmt <work>/missing.mdt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:1c157e986564cca48837aa4ac94487345369f847b57369ea112929f0189f5090",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate frobnicate": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash <repo>/fixtures/envelope/migrate-all.mdt": {
+      "code": 0,
+      "out": "sha256:dbecacd1dda2d2e7e84ac0d5449a9173c9ae06a3c3792c5bd3a49b512b00d9ca",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash <repo>/fixtures/fixbug-target/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:1d75fb6671d4a51ac8f85117a3c5356b2359c1e2e9ebdbd863387638d3428199",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash <repo>/fixtures/fixbug/fixbug.ir.json": {
+      "code": 0,
+      "out": "sha256:92e952441cbeabe1d8994b101e5b55df03e6b294e20758341996b165a66e8fc6",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:92e952441cbeabe1d8994b101e5b55df03e6b294e20758341996b165a66e8fc6",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash <repo>/fixtures/system/audience.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:d1bbb7f51afb8d08096f63ba594d08b65115d7447ebeaf372012f08becee89d6",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash <work>/broken.mdt --json": {
+      "code": 1,
+      "out": "sha256:10ef57a33d87309f82afd286a57b0e893aa0037cd0a8ef0899142fdd97291bd6",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate hash <work>/missing.mdt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:1c157e986564cca48837aa4ac94487345369f847b57369ea112929f0189f5090",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate help": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <repo>/fixtures/envelope/migrate-all.mdt": {
+      "code": 0,
+      "out": "sha256:26dc9de7b0575e49b95109e91723d45033a92fcbcbcef22a84052ae5ae45bb64",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <repo>/fixtures/fixbug/fixbug.ir.json": {
+      "code": 0,
+      "out": "sha256:c8308313918cbf2a2ca703db040143fcc3b31451d82a4e8a656215d3259acedd",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <repo>/fixtures/fixbug/fixbug.ir.json --canonical": {
+      "code": 0,
+      "out": "sha256:2d36a5f8645dada70cb10788fbd2cd577a9aec51ce891d8d661580b55ddcc374",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:c8308313918cbf2a2ca703db040143fcc3b31451d82a4e8a656215d3259acedd",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <repo>/fixtures/fixbug/fixbug.mdt --canonical": {
+      "code": 0,
+      "out": "sha256:2d36a5f8645dada70cb10788fbd2cd577a9aec51ce891d8d661580b55ddcc374",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <repo>/fixtures/syntax/capabilities.mdt": {
+      "code": 0,
+      "out": "sha256:b1d15dc4cea16543e4a396f774fe3f54430ce2e20ef32e99a68fd7047d3da0ef",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <repo>/fixtures/syntax/decision.mdt": {
+      "code": 0,
+      "out": "sha256:b96e7748b97280043c137307381b3d733c75f4cf99fd5741d3a105882ae9cd6c",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <repo>/fixtures/syntax/effects.mdt": {
+      "code": 0,
+      "out": "sha256:53f49896c55ee6b0eec8a146f1c33ae8b5f41fccf2c2f17c3ef1736f9afb52ec",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <work>/broken.mdt --json": {
+      "code": 1,
+      "out": "sha256:10ef57a33d87309f82afd286a57b0e893aa0037cd0a8ef0899142fdd97291bd6",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate ir <work>/missing.mdt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:1c157e986564cca48837aa4ac94487345369f847b57369ea112929f0189f5090",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch <repo>/fixtures/fixbug/fixbug.mdt <work>/empty-patch.json": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:760ab5c0698f05cfa1cf91129377c18e9510c82bfba4358332a72f7eafa7b5c1",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch <repo>/fixtures/fixbug/fixbug.mdt <work>/empty-patch.json --json": {
+      "code": 1,
+      "out": "sha256:477a63de6558d098253e2705ee8e99a5cae97ec313d52a9a7c210034d197ebd1",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch <repo>/fixtures/fixbug/fixbug.mdt <work>/missing.json": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:9d72ab9f1f1986b84a3ad2d788e943c571ebabde82028d3599a3dceca328916b",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch <repo>/fixtures/fixbug/fixbug.mdt <work>/not-json.json": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:b2911db100cddf264cceba0842f306b71be2b96e2acb121f2ce2404326fd739d",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch <repo>/fixtures/fixbug/fixbug.mdt <work>/wrong-patch.json": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:bb3a126da204cc2f5ed9b3dea41570f91d048a6e1380229fa6e0735b9ca6abe9",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch <repo>/fixtures/system/audience.mdt <work>/empty-patch.json --module <repo>/fixtures/system/acme.system.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:e946a96951ebbc98e14687d829285e8263fda1a9f428fcb97cc29472a848caaa",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate patch <work>/broken.mdt <work>/empty-patch.json": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <repo>/fixtures/boundary/reach.mdt --lock <repo>/fixtures/boundary/reach.lock.json": {
+      "code": 0,
+      "out": "sha256:a7ac95c6f55b2838a95bab4d914b8ff753332ab7fe3d4b8e494e8cb61a9c2630",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <repo>/fixtures/boundary/reach.mdt --lock <repo>/fixtures/boundary/reach.lock.json --json": {
+      "code": 0,
+      "out": "sha256:a7ac95c6f55b2838a95bab4d914b8ff753332ab7fe3d4b8e494e8cb61a9c2630",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt": {
+      "code": 0,
+      "out": "sha256:c0a39cff72ced635df22d5b430a043e08e0af275099421d86871bc7d1bf212b0",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:d805c36724049a6cee33e50f4e288a3b098cdcd0453c350b1aff0a92de1b9e55",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <repo>/fixtures/fixbug/fixbug.mdt --agent Implementer": {
+      "code": 0,
+      "out": "sha256:ffd14cc3d787600df370528b04b7b6429d9f91cd5f733a35a3d09cdb03eff02a",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <repo>/fixtures/fixbug/fixbug.mdt --agent NoSuchAgent": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:007a66807608a8aaef0fa9302a7772c79d65853769e7a836a86355da53bcfa03",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <repo>/fixtures/fixbug/fixbug.mdt --lock <repo>/fixtures/fixbug/mandate.lock.json": {
+      "code": 0,
+      "out": "sha256:d805c36724049a6cee33e50f4e288a3b098cdcd0453c350b1aff0a92de1b9e55",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <repo>/fixtures/system/audience.mdt --module <repo>/fixtures/system/acme.system.mdt": {
+      "code": 0,
+      "out": "sha256:54e859a27d68571e42bebf40f3c4bb6599874ce2d65b4b03ed076792382190ec",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate sandbox <work>/broken.mdt --json": {
+      "code": 1,
+      "out": "sha256:10ef57a33d87309f82afd286a57b0e893aa0037cd0a8ef0899142fdd97291bd6",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate target": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate target acs": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate target acs <repo>/fixtures/boundary/reach.mdt --lock <repo>/fixtures/boundary/reach.lock.json --out acs-e": {
+      "code": 0,
+      "out": "sha256:63abadb0aef43dd754429d4a42a194113edea3b7d6faba2c8c49ae319f1e9a5d",
+      "err": "sha256:e6ec9da9baf42a13daa10f2a77d295b2b4b93ff3e74f679b100c7d3b5af93185",
+      "written": "sha256:ede7fe9a48991a393522f7ed37834caa0d35f944d60e19367d79439486ae7cf6"
+    },
+    "mandate target acs <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --out acs-d": {
+      "code": 0,
+      "out": "sha256:8ea5c128299576a0dceb7b907a4cbef601a0ed8d000d580f821e50ceab20c5c7",
+      "err": "sha256:4434623575639fd0ac8524c287e9c1a5b9f7fb0ae4f18a4f28c52baf0c9cf8e2",
+      "written": "sha256:0e5518cd9dadc71a5aa39608aef95399afcef88b7b891141c60b41a2e5df7feb"
+    },
+    "mandate target acs <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:3fd917c1333612b47126392e38693fe25674734a61772e1f2d46e2543e8583a4",
+      "err": "sha256:75489ae8a6b54d776195528991d0af4830bdcf12f7ea5c7c567518f1c2f787cb",
+      "written": "sha256:d1784c40a6ae78cb1a007ad7cde868c1ec648af267cc710486a2dbb376135853"
+    },
+    "mandate target acs <repo>/fixtures/fixbug/fixbug.mdt --out acs-a": {
+      "code": 0,
+      "out": "sha256:419ea6fbe0c1efecef020b0207abebb80f2ef6c82e7ed4b625966278089adf75",
+      "err": "sha256:75489ae8a6b54d776195528991d0af4830bdcf12f7ea5c7c567518f1c2f787cb",
+      "written": "sha256:7cf7fe8584420e448ee09819cffca59bf26576c297dcaad2a9110899118e7437"
+    },
+    "mandate target acs <repo>/fixtures/fixbug/fixbug.mdt --out acs-b --json": {
+      "code": 0,
+      "out": "sha256:b1ed56c1f00221a5ff80b0aad9645cd18a8e33d241b7da773f3bf146a479031d",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:f6d5d7fb206b207dee43621d5b03914f00b6b7cdeffa979e902d248ec6363018"
+    },
+    "mandate target acs <repo>/fixtures/fixbug/fixbug.mdt --out acs-c --lock <repo>/fixtures/fixbug/mandate.lock.json": {
+      "code": 0,
+      "out": "sha256:374fc7a32f039161e9d404d5b96b1c92be8e3b9d14c4371e5de42bc6860a54c3",
+      "err": "sha256:75489ae8a6b54d776195528991d0af4830bdcf12f7ea5c7c567518f1c2f787cb",
+      "written": "sha256:f3b51563ec50a01bed02a9c6b3aee22c1cd9df19824203def59d2d6e938712bd"
+    },
+    "mandate target acs <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate target other <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/boundary/reach.mdt --lock <repo>/fixtures/boundary/reach.lock.json": {
+      "code": 0,
+      "out": "sha256:16ecdde9a7225e6f8f71ff6e4a3fe01f1104b34014148230389b722a72b4eb41",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/boundary/reach.mdt --lock <repo>/fixtures/boundary/reach.lock.json --card": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:c5b339ecf5ebd06d08617898846120278a823e770f2dd1e736d4a852a0dbb90b",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --card --format html": {
+      "code": 0,
+      "out": "sha256:f4bf3eda48fd7dd9230dce8a3416009ef700f9c432462c65b019fd94e20dccdd",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --card --format json": {
+      "code": 0,
+      "out": "sha256:12779b17b091b596c185a61750730846a75ce27acd600f4c84837b995c7a2a4c",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --card --format md": {
+      "code": 0,
+      "out": "sha256:f8fd0180c6e5d28bd76a4d58c854d00c83389a2b09e70609a966b7387e797a3e",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --card --workflow MigrateAll": {
+      "code": 0,
+      "out": "sha256:f8fd0180c6e5d28bd76a4d58c854d00c83389a2b09e70609a966b7387e797a3e",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --card --workflow NoSuchWorkflow": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:20159d46af74f5286a712574948dd401cfff8bfef215e09de6729f3da6fb87b1",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --format html": {
+      "code": 0,
+      "out": "sha256:0e7cbc6640903259152cb37d13aea963e60739643b7eed396020a706f8c0c766",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --format json": {
+      "code": 0,
+      "out": "sha256:db02495fd4e1e71da5a6358072c03cfc9a61a94ba1d3fa8c33bc9a2004c3977d",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/envelope/migrate-all.mdt --module <repo>/fixtures/envelope/domain.mdt --format md": {
+      "code": 0,
+      "out": "sha256:5e8ab6dd04e479cb11acef32a72f631e09753cf5c7ade528217d8a52bfe5f1a5",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug-target/fixbug.mdt --against <repo>/fixtures/fixbug/fixbug.mdt --against-lock <repo>/fixtures/fixbug/mandate.lock.json": {
+      "code": 0,
+      "out": "sha256:42e72b31dd3ba03e6379561ff2c4f22501883b475556f6380e5720470562029a",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --against <repo>/fixtures/fixbug-target/fixbug.mdt --format html": {
+      "code": 0,
+      "out": "sha256:da175d1037afddc89d306e937b400a082001808bd10f8fab440a19609d3aa4c5",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --against <repo>/fixtures/fixbug-target/fixbug.mdt --format json": {
+      "code": 0,
+      "out": "sha256:0a3d5274b810b8d30caf90282b9f504f0a8918bccffada01ca7add0c87e54725",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --against <repo>/fixtures/fixbug-target/fixbug.mdt --format md": {
+      "code": 0,
+      "out": "sha256:3d4be9423e4cf611d53a52c875fd4022e39785d13a22592347966abcb4a73cd8",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --against <repo>/fixtures/fixbug/fixbug.mdt": {
+      "code": 0,
+      "out": "sha256:151e26de3c665388536bb8e981ad940c812d7a9c89ba30f74901f00f27bc6eab",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --against <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --against <work>/missing.mdt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:1c157e986564cca48837aa4ac94487345369f847b57369ea112929f0189f5090",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --card": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:77b883ca0df3543dad3e8991e4a336b5841d1e7185c39713f8aadeb52124effe",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --card --against <repo>/fixtures/fixbug-target/fixbug.mdt": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --format": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --format html": {
+      "code": 0,
+      "out": "sha256:636857b6c7b1269b754ebc3e57498fb30c97ccfd8deeef5be8c1043288ae2fbb",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --format json": {
+      "code": 0,
+      "out": "sha256:02dad4b7c765c71aa50e4b63a14083e136844f5437afc262f5f460340ad7c723",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --format md": {
+      "code": 0,
+      "out": "sha256:f9a30f9328c5943cda45966e03b3f7b5e1d36064fdbb37f556b9b7fbd7366e2c",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --format yaml": {
+      "code": 2,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:7eacf2d04ce4cad661eb1d55810e9bcfb262859764652a65678e90ddb602eb9a",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/fixbug/fixbug.mdt --lock <repo>/fixtures/fixbug/mandate.lock.json": {
+      "code": 0,
+      "out": "sha256:f9a30f9328c5943cda45966e03b3f7b5e1d36064fdbb37f556b9b7fbd7366e2c",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/system/audience.mdt --module <repo>/fixtures/system/acme.system.mdt": {
+      "code": 0,
+      "out": "sha256:11453a0897556bc5ad4bd2de8af9dcedbf14a7d6865211a64ce87b2b240717e2",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <repo>/fixtures/system/audience.mdt --module <repo>/fixtures/system/acme.system.mdt --format json": {
+      "code": 0,
+      "out": "sha256:ef80687614e79ee269ef1fa11ce1eec8a911ba7e4e668117d222913920ef6ab4",
+      "err": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    "mandate view <work>/broken.mdt": {
+      "code": 1,
+      "out": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "err": "sha256:4721521ea54ccd636fd132bbdea5bb62c8713a6bf515f0a9246891d85cf1c342",
+      "written": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    }
+  }
+}

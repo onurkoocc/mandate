@@ -1,10 +1,10 @@
 // Languages 0.6 (spec/library.md) and 0.7 (spec/attention.md) in the bridge: the names, the types and the doors of
-// what only the Rust compiler reads. The reference compiler is frozen at 0.5, so its types and constants know nothing
-// of 0.6 or 0.7; the bridge keeps them as they are (index.ts takes them as they are, `export *`) and adds here what
-// 0.6 and 0.7 have besides:
+// what only the Rust compiler reads. The types and constants of lang/ are those of the reference compiler, frozen at
+// 0.5 (and retired at the tag `ts-reference-final`), so they know nothing of 0.6 or 0.7; the bridge keeps them as
+// they are (index.ts takes them as they are, `export *`) and adds here what 0.6 and 0.7 have besides:
 //
 // - the language and lock versions of 0.6 and 0.7, and `atLeast` over every version the bridge reads, both included
-//   (the reference compiler's `atLeast` knows nothing after 0.5, and so would read a 0.6 program as older than any);
+//   (the reference compiler's `atLeast` knew nothing after 0.5, and so would have read a 0.6 program as older than any);
 //   and `isProgram06OrLater`, what a gate of 0.6 asks, which every later language passes too;
 // - the shapes 0.6 adds to the IR (spec/ir-0.6.schema.json) and to the lock (spec/lock-0.6.schema.json): `pub`
 //   and `doc` on a definition, a pattern and its application, a connector and its tools, a criterion's `waive`,
@@ -24,10 +24,10 @@
 //   alone: the `stage` and `report` statements, `asks` in a budget, `owner` on a workflow; the lock's `role_classes`
 //   and `promotion`. The compiler gives none of them yet (its slices add them one by one), and the runtime refuses a
 //   package that holds one by name (runtime/src/package.ts, NOT_RUN_YET_07) until it runs it.
-//
-// A program of 0.6 or 0.7 given to the reference compiler is refused by it on its own (E0103); the bridge never gives it one.
 
-import { LANGUAGE_VERSIONS, type Budget, type CheckOptions, type DataClass, type CheckResult, type Criterion, type Def, type Diagnostic, type Envelope, type Expr, type LanguageVersion as ReferenceLanguage, type Lock as ReferenceLock, type Param, type SourceKind, type Stmt, type SubprogramCheck, type SubprogramInput, type TestDef, type TypeExpr, type Use, type WorkflowDef } from "@mandate/compiler";
+import { LANGUAGE_VERSIONS } from "./lang/constants.js";
+import type { Budget, Criterion, Def, Envelope, Expr, LanguageVersion as ReferenceLanguage, Param, Stmt, TestDef, TypeExpr, Use, WorkflowDef } from "./lang/ir.js";
+import type { CheckOptions, CheckResult, DataClass, Diagnostic, Lock as ReferenceLock, SourceKind, SubprogramCheck, SubprogramInput } from "./lang/types.js";
 import { rustCall } from "./wasm/call.js";
 import { DoorRefusal } from "./wasm/errors.js";
 
@@ -293,7 +293,7 @@ export interface CheckResult06 extends CheckResult {
   linked?: Program06;
 }
 
-/** `check` as the bridge exports it: the reference's, which a call of 0.6 reaches only in the Rust (compare.ts). */
+/** `check` as the bridge exports it: the reference's, which a call of 0.6 reaches only in the Rust. */
 export type Check06 = (text: string, kind: SourceKind, opts?: CheckOptions06) => CheckResult06;
 
 /**

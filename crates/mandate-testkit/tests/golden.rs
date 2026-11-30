@@ -1,5 +1,5 @@
 //! The golden gate: what the Rust compiler prints for each program pinned
-//! in `compiler/test/golden/outputs.json` must have the digest the
+//! in `vectors/golden/outputs.json` must have the digest the
 //! TypeScript compiler's output has there (see `compiler/test/golden.test.ts`
 //! for what each output is). With `MANDATE_GOLDEN_OUT` set it also writes
 //! every text, for the `parity` job of CI (`vectors/README.md`, "The golden

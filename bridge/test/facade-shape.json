@@ -1,0 +1,280 @@
+{
+  "about": "What every door-backed function of the facade gave on the inputs of bridge/test/facade-calls.ts, per function: how many calls answered, how many threw, and the SHA-256 of their shapes in order. Recorded at release/1.0 (3e61a5a), where bridge/test/roundtrip.test.ts held the facade to the TypeScript reference compiler call for call; see bridge/test/facade-shape.test.ts.",
+  "functions": {
+    "acsTarget": {
+      "answered": 430,
+      "threw": 1,
+      "sha256": "sha256:59079786d9c40a05f09ba646d351bd5e8a1026ad470038a906d413e367baf643"
+    },
+    "agentModels": {
+      "answered": 553,
+      "threw": 0,
+      "sha256": "sha256:27ac16e239e0ec131637a2adbc8d74008360bfe1beda25c1e5aa28af56244b1c"
+    },
+    "applyPatch": {
+      "answered": 429,
+      "threw": 0,
+      "sha256": "sha256:06bc1891567bcf403cffbcc542cd208f350a49feea7f2152e9b88b12a95e99bb"
+    },
+    "architecture": {
+      "answered": 427,
+      "threw": 1,
+      "sha256": "sha256:30cb841b0c6a52432d5a9e5d56fae8560596ff81229c810eb0f46e76cc8cedf5"
+    },
+    "architectureBlocks": {
+      "answered": 425,
+      "threw": 2,
+      "sha256": "sha256:085de21d440c63a06ce0d8449461c5c7d7d7874ded8a96065f2ec4b9dda00015"
+    },
+    "authority": {
+      "answered": 426,
+      "threw": 1,
+      "sha256": "sha256:a4e411ccf870b41ae7fb6f818d106bc2a6193be7bb4338ce4c70dc0182bbd78d"
+    },
+    "authorityBlocks": {
+      "answered": 425,
+      "threw": 1,
+      "sha256": "sha256:b21d324300c5264cd4e418dc5a277e21eeb9d6a5b9962e81a99c78627e98a124"
+    },
+    "bindingChecks": {
+      "answered": 34,
+      "threw": 0,
+      "sha256": "sha256:714fb83eb26da650db849c7a15f51423bcf43728e82a50d68d43024c17aa570f"
+    },
+    "canonicalize": {
+      "answered": 425,
+      "threw": 0,
+      "sha256": "sha256:1c551a8446cb09434b2acce95b7cbd3e50ddbf3f08cdb54b4caf5c36815b54b5"
+    },
+    "capsOf": {
+      "answered": 987,
+      "threw": 0,
+      "sha256": "sha256:ef9baac17e2c0877e51015c8796e9d331a22f090e2cafe9e5df3578bc15a7bb5"
+    },
+    "card": {
+      "answered": 175,
+      "threw": 1,
+      "sha256": "sha256:531baad6f0469b41a786c76ddc6ba32fc08ad70507aeb49dc1754eb1806d7033"
+    },
+    "cardDoc": {
+      "answered": 173,
+      "threw": 1,
+      "sha256": "sha256:c5b41493dede67f72ebf7c014ed71487fc59e56cbf2afdca67c44ec44794589c"
+    },
+    "check": {
+      "answered": 1152,
+      "threw": 0,
+      "sha256": "sha256:ecb5825661e8396d6a8bb50a2db069b4fde4ef381aad82782629ed28fe631e08"
+    },
+    "checkAmendment": {
+      "answered": 4,
+      "threw": 1,
+      "sha256": "sha256:dbfde68c5e6110d5c19dd171800ce36a6e1bc53155e618c114e2d13fb0033a3d"
+    },
+    "checkPatch": {
+      "answered": 849,
+      "threw": 0,
+      "sha256": "sha256:03f1562911153eb3458db457a98b27d7f282e53f9876226800cc5dc5e0af9a01"
+    },
+    "checkSubprogram": {
+      "answered": 4,
+      "threw": 1,
+      "sha256": "sha256:77bf45383a62cc7459d60b04a902891f7a1b4e639fc2432a88656cbbfb2aadfc"
+    },
+    "cost": {
+      "answered": 427,
+      "threw": 1,
+      "sha256": "sha256:923416553922ea1689aed69406d4294cb174ced349128b7756d3d92fcb570db9"
+    },
+    "denialDiagnostics": {
+      "answered": 426,
+      "threw": 1,
+      "sha256": "sha256:bc20a59da3e62594c06d2e252c4a6a45130b909996d8205c0de0fd2ab01cf9c1"
+    },
+    "diffDoc": {
+      "answered": 427,
+      "threw": 1,
+      "sha256": "sha256:c405b832e1307720655c9424893e095e7c457e7ed14ac06661d39423826586e5"
+    },
+    "domainHash": {
+      "answered": 426,
+      "threw": 0,
+      "sha256": "sha256:67fe7dfd027354d2d472ea2b4db546637ac47f88323ec73de65f096a349e8574"
+    },
+    "envelopeChanges": {
+      "answered": 725,
+      "threw": 0,
+      "sha256": "sha256:b783377d1a90f8a627125d95ae8568d9c78efad48bed95142e40a721d20e2234"
+    },
+    "envelopeWorkflows": {
+      "answered": 425,
+      "threw": 1,
+      "sha256": "sha256:b6a96dd8085124eafe56ba5a77e7410606ebb4922bcec09a5a98d9df2e16e5cc"
+    },
+    "governanceChanges": {
+      "answered": 427,
+      "threw": 0,
+      "sha256": "sha256:6fa0df9dfa4502272b43d773c861103e423c82f87aa8f9dcf8df7ae578f8806b"
+    },
+    "governanceFiles": {
+      "answered": 3,
+      "threw": 0,
+      "sha256": "sha256:19d2d9d37befe20eba64a916e2e9b24aa29704b7088ac3020f94756b839a34a5"
+    },
+    "grant": {
+      "answered": 384,
+      "threw": 0,
+      "sha256": "sha256:8ee73a212ea86b7f82770e988e81bc00e1164023dc9c700634b526b63ae6f877"
+    },
+    "hashProgram": {
+      "answered": 426,
+      "threw": 0,
+      "sha256": "sha256:90b8052e319766b313fef75ab282dde19bbf56f7f69e6f7b074d57557a3c1c65"
+    },
+    "inFlightOverlap": {
+      "answered": 232,
+      "threw": 0,
+      "sha256": "sha256:f258fa49c283585e6f1b875333008876c3acb6a423134bcfbfce69645d4bbca1"
+    },
+    "leadClasses": {
+      "answered": 426,
+      "threw": 0,
+      "sha256": "sha256:0168c0368f06ad7e90cff25a85783db98e057e1f23d5f4632740a731cc6c51b4"
+    },
+    "link": {
+      "answered": 426,
+      "threw": 0,
+      "sha256": "sha256:a94db4fb09c3d526a00eead0e67e9531a4c45d1e2d7315d0658a84e9a7923a78"
+    },
+    "linkedProgram": {
+      "answered": 425,
+      "threw": 0,
+      "sha256": "sha256:b894529dc50f9e8928bd13732a848868ef06412df7438bc92cdfda415b6eacb3"
+    },
+    "load": {
+      "answered": 578,
+      "threw": 0,
+      "sha256": "sha256:85499c85279447393196fe23975f418c8263ea1c56e4713f108496dab8b3c0f0"
+    },
+    "loadModules": {
+      "answered": 426,
+      "threw": 0,
+      "sha256": "sha256:bc80d5fbbe491d4aa557e50e22f3ec4e45484e1350102f3837d4cd29918a67d9"
+    },
+    "mapScopes": {
+      "answered": 264,
+      "threw": 0,
+      "sha256": "sha256:28693221b3c6c1a449b6660f2df70588adac686c6bf01bfefc7e3ccde70844df"
+    },
+    "modelTiers": {
+      "answered": 425,
+      "threw": 0,
+      "sha256": "sha256:22ea6193a9284916af2dc24677a47f737337120487071746645f6db6ed14146c"
+    },
+    "narrow": {
+      "answered": 364,
+      "threw": 0,
+      "sha256": "sha256:a55c5a1c598266858e8d142fa0411563aa97567b4e5056037374153d673052ad"
+    },
+    "packageHash": {
+      "answered": 32,
+      "threw": 0,
+      "sha256": "sha256:6df5c137a784df513f85691d0109d169cee656ff5bd3430832324a64d3400b69"
+    },
+    "packagedLock": {
+      "answered": 35,
+      "threw": 0,
+      "sha256": "sha256:64de9b4f1814af44cdefa7fedce61288c39d7af53b12c5329d4b490ebcebe937"
+    },
+    "parseStrictJson": {
+      "answered": 427,
+      "threw": 0,
+      "sha256": "sha256:83342a9e5b3901dd7b5fe84ec134f186444e6528a1af4c4ddd85e7f8674faac8"
+    },
+    "printProgram": {
+      "answered": 426,
+      "threw": 1,
+      "sha256": "sha256:83122403275d294eab6155048d0d06753d0033802f6efe5dd450cb7dcd8a9539"
+    },
+    "programDoc": {
+      "answered": 427,
+      "threw": 1,
+      "sha256": "sha256:51fc5ee67a5b42ac2dc8e24e73e91c3d48e68e60ef5045fd03cf530ee5242dc8"
+    },
+    "programRef": {
+      "answered": 424,
+      "threw": 0,
+      "sha256": "sha256:4546010f184c6577a530b787ad2642e530e46068eed6dc453da18604685a49f8"
+    },
+    "references": {
+      "answered": 5865,
+      "threw": 0,
+      "sha256": "sha256:8281b7de4dd90c6b470b58de142a56d61de840a046f695815fc61828d80e61cc"
+    },
+    "requirementFor": {
+      "answered": 984,
+      "threw": 0,
+      "sha256": "sha256:4ed4255c7e5fc7526c36ee239ca7d7a32fff9e535311791b9e5ce93c557cda6c"
+    },
+    "roleLockChecks": {
+      "answered": 35,
+      "threw": 0,
+      "sha256": "sha256:0fbdf6109c770ecdc4c247e53eef6504123fcbc03bc0bcbfe3fa28c9115d5a30"
+    },
+    "rolesNamed": {
+      "answered": 425,
+      "threw": 0,
+      "sha256": "sha256:c68d63eb6c55e857ba2adc362f90061b745679056e23aa5f65535c4491a3b9f5"
+    },
+    "sandboxLockChecks": {
+      "answered": 35,
+      "threw": 0,
+      "sha256": "sha256:c934ec7d5239f87e34edcc0cd13cf754f36d0b64305c6b0565d60cbe23f69ec4"
+    },
+    "sandboxRequirements": {
+      "answered": 427,
+      "threw": 0,
+      "sha256": "sha256:047cf7c0a82df84812cf28f7813191f2a5812dd306541e650720724b47f63daa"
+    },
+    "semanticDiff": {
+      "answered": 428,
+      "threw": 0,
+      "sha256": "sha256:a995b3d29ce66cba698fbdf6672039fa0fada22d4b253e1a00a626d1084f7f42"
+    },
+    "showCap": {
+      "answered": 986,
+      "threw": 0,
+      "sha256": "sha256:5bc68ab52644e513816d7520386f087e8355158187d1ea7c73c13dd9d7ab8e28"
+    },
+    "skeleton": {
+      "answered": 426,
+      "threw": 0,
+      "sha256": "sha256:30e366e68917d879a8bfe261b480c59a4a60e229f4e99f7c6a12a7022d2bd57c"
+    },
+    "subprogramLinked": {
+      "answered": 1,
+      "threw": 0,
+      "sha256": "sha256:8361b9ec6fc83cea0a7f7e420e7de7735db222677aa05e98010d0405b9ca9d91"
+    },
+    "toHtml": {
+      "answered": 597,
+      "threw": 3,
+      "sha256": "sha256:21b1d52f97bf40819c46c624a7bf38898e4dc66bfb5c6386564f0c8ce7bc2db4"
+    },
+    "toMarkdown": {
+      "answered": 852,
+      "threw": 4,
+      "sha256": "sha256:e23c1201b5e4baed033c4a392b463ee55f822f8cdd4c38e879b8b09a13a43d19"
+    },
+    "validateLock": {
+      "answered": 35,
+      "threw": 0,
+      "sha256": "sha256:c0de1edd4dee376007eaa72460c731301eea37be95a976d38821d4393df2a847"
+    },
+    "workflowBounds": {
+      "answered": 725,
+      "threw": 0,
+      "sha256": "sha256:fb10f9786d06358006511ff426ee052b23d07bed93afe1ebe606698888a2c363"
+    }
+  }
+}

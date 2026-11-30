@@ -1,8 +1,10 @@
 # mandate-ir
 
 Reads, canonicalises and hashes Mandate IR exactly as the TypeScript
-compiler does, and holds what the ported phases of that compiler share. It
-ports these modules, which remain the specification:
+reference compiler did, and holds what the ported phases of that compiler
+share. It ports these modules, which remain the specification as they are at
+the tag `ts-reference-final`, where the reference compiler was retired (the
+paths below are of that tag):
 
 - `parse`, `parse_bytes`: the strict JSON reader, `compiler/src/json/strict-json.ts`
   (E0102, E0105, E0106, E0107, E0108, with the same messages, JSON Pointers

@@ -1,9 +1,8 @@
 {
-  "extends": "../compiler/tsconfig.json",
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "..",
-    "outDir": "dist",
-    "paths": { "@mandate/compiler": ["../compiler/src/index.ts"] }
+    "outDir": "dist"
   },
   "include": ["src", "test"]
 }

@@ -4553,7 +4553,7 @@
       "kind": "compile",
       "door": "check_patched",
       "input": {
-        "file": "../../compiler/test/fixtures/syntax/supervision.mdt",
+        "file": "../../fixtures/syntax/supervision.mdt",
         "kind": "mdt"
       },
       "modules": [],
@@ -4590,7 +4590,7 @@
       "kind": "compile",
       "door": "check",
       "input": {
-        "file": "../../compiler/test/fixtures/syntax/supervision.mdt",
+        "file": "../../fixtures/syntax/supervision.mdt",
         "kind": "mdt"
       },
       "modules": [],
@@ -4618,7 +4618,7 @@
       "kind": "compile",
       "door": "check_patched",
       "input": {
-        "file": "../../compiler/test/fixtures/syntax/supervision.mdt",
+        "file": "../../fixtures/syntax/supervision.mdt",
         "kind": "mdt"
       },
       "modules": [],
@@ -4648,7 +4648,7 @@
       "kind": "compile",
       "door": "check_patched",
       "input": {
-        "file": "../../compiler/test/fixtures/syntax/supervision.mdt",
+        "file": "../../fixtures/syntax/supervision.mdt",
         "kind": "mdt"
       },
       "modules": [],
@@ -4877,7 +4877,7 @@
       "kind": "compile",
       "door": "check_patched",
       "input": {
-        "file": "../../compiler/test/fixtures/syntax/decision.mdt",
+        "file": "../../fixtures/syntax/decision.mdt",
         "kind": "mdt"
       },
       "modules": [],

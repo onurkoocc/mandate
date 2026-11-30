@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a job of .github/workflows/ci.yml in Docker, on a commit of this repository (docker/README.md):
 #
-#   scripts/docker-ci.sh <rust|test|parity|sandbox> [<commit>]
+#   scripts/docker-ci.sh <rust|test|sandbox> [<commit>]
 #   scripts/docker-ci.sh quick [<commit>] -- <command...>     one command in the clone, e.g. cargo test -p mandate-ir
 #   scripts/docker-ci.sh build | selfcheck | clean
 #
@@ -369,7 +369,7 @@ case "$job" in
     finish "clean" $?
     ;;
   selfcheck) selfcheck ;;
-  rust | parity | test | sandbox | quick)
+  rust | test | sandbox | quick)
     resolve
     if [ "$job" = quick ] && [ "${#cmd[@]}" -eq 0 ]; then die "quick needs a command: quick [<commit>] -- <command...>"; fi
     if [ "$job" != quick ] && [ "${#cmd[@]}" -gt 0 ]; then die "only quick takes a command"; fi

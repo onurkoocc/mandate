@@ -6,7 +6,7 @@
   "title": "Two par branches that keep overlapping write scopes are rejected.",
   "spec": ["spec/checks.md"],
   "language": "mandate/0.1",
-  "input": { "file": "../../compiler/test/fixtures/syntax/supervision.mdt", "kind": "mdt" },
+  "input": { "file": "../../fixtures/syntax/supervision.mdt", "kind": "mdt" },
   "patch": [
     { "op": "replace", "path": "/defs/Split/body/0/branches/patch/caps/0", "value": { "op": "var", "name": "RepoWrite" } }
   ],

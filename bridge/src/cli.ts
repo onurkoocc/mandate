@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // mandate — the command line (language 0.1 to 0.7), written over the bridge's entry point (./index.js), so that it
-// follows the bridge to whichever compiler stands behind it. The TypeScript compiler keeps its own copy as `mandate-ts`.
+// follows the bridge to whichever compiler stands behind it. The TypeScript reference compiler's own copy (`mandate-ts`)
+// went with it at the tag `ts-reference-final`.
 //
 //   mandate check <file> [--json] [--lock <lock.json>] [--denials <report.json>] [--module <file>]… [--libraries <dir>] [--config <file>]
 //                                          validate, resolve names, print hashes
