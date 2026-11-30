@@ -7,10 +7,10 @@ call it (`bridge/`), in the runtime (`runtime/`) and in the native
 the implementation was written against, and it says what the
 implementation does: where the first draft of a rule and the rule as built
 differed, the page was brought to the built one. Each part landed with the
-slice named in the table. Language 0.6 is read by the Rust compiler alone:
-the TypeScript compiler stays frozen at 0.5 and does not read `mandate @
-0.6` (E0103); the runtime's compiler is the Rust compiler's module and no
-other ([The bridge](#the-bridge)).
+slice named in the table. Language 0.6 is read by the Rust compiler alone
+(the TypeScript reference compiler, since retired, stopped at 0.5 and did not
+read `mandate @ 0.6`: E0103); the runtime's compiler is the Rust compiler's
+module and no other ([The bridge](#the-bridge)).
 
 | Part | Slice | State |
 |---|---|---|
@@ -85,8 +85,8 @@ E0104d), and the 0.6 reader refuses an IR in which a `oneOf` passes both
 branches, again as E0104. In a lock older than 0.6, `libraries` and
 `connectors` are E0140 for the same reason, reported at the lock's root.
 The Rust compiler's list of known versions in E0103's message and facts is
-one longer than the TypeScript's; the stored results of earlier programs
-are compared without that entry (`vectors/README.md`).
+one longer than the TypeScript compiler's was; the stored results of earlier
+programs are compared without that entry (`vectors/README.md`).
 
 ## The 0.6 surface
 
@@ -1381,7 +1381,7 @@ Declined<T>   = { index: Int, value: Inferred<T>, unmet: List<Text>, by: Option<
 - **Not counted against `time`.** A review's wait is counted against no
   budget's `time`, as a `human.approve`'s `deadline` is not today: the
   static bound adds up the time of what delegations and functions reserve,
-  and a wait for a person reserves nothing (`compiler/src/check/cost.ts`;
+  and a wait for a person reserves nothing (`crates/mandate-check/src/cost.rs`;
   the checker only requires a deadline to be a `Duration`). What bounds the
   wait is its own deadline, fixed when the wait opens, and with
   `escalate_to` one more, which counts from the moment the runtime
@@ -1669,12 +1669,11 @@ A 0.6 version of the MigrateAll fixture names `FanOutMerge` and
 ## The bridge
 
 In 0.6 the runtime and the `mandate` CLI call the Rust compiler for every
-language version. The TypeScript compiler is frozen at 0.5 and stays in
-the repository as the reference for 0.1 to 0.5; its executable is called
-`mandate-ts`. The MCP server stays the TypeScript one, and calls the
-compiler through the bridge too ([`mcp.md`](mcp.md#06)). Only `bridge/`
-(`@mandate/bridge`) touches a compiler; the runtime imports nothing of
-`@mandate/compiler`.
+language version. The TypeScript reference compiler stopped at 0.5 and was
+retired at the tag `ts-reference-final`. The MCP server of the Node command is
+written in TypeScript (`bridge/src/mcp.ts`) and calls the compiler through the
+bridge too ([`mcp.md`](mcp.md#06)). Only `bridge/` (`@mandate/bridge`)
+touches a compiler.
 
 The compiler runs in the runtime's process as a WebAssembly module
 (`wasm32-wasip1`), behind **doors**:
@@ -1738,10 +1737,10 @@ The compiler runs in the runtime's process as a WebAssembly module
 
 There is one compiler behind the bridge, the Rust compiler's module; a
 process without it fails by name (`module_missing`) and never falls back to
-another compiler. The TypeScript compiler is held to the Rust's by the
-vectors the Rust crates are tested against, by the parity job and by the
-bridge's own tests, which compare the two outside the product; it is not
-asked at run time.
+another compiler. The Rust compiler is held to what the TypeScript reference
+compiler gave by the vectors the Rust crates are tested against; that
+compiler was retired at the tag `ts-reference-final` and was never asked at
+run time.
 
 Whether a module instance serves one call or many is not part of this
 contract: every rule above holds either way.
@@ -1890,8 +1889,9 @@ of patch, and the one code expected.
 | MDT-E1711 | Shape is not a pattern | `mandate check` |
 
 Compile cases, `"language": "mandate/0.6"` in their `case.json`, with the
-expected output written by hand. The TypeScript runner skips them and
-checks how many it skipped:
+expected output written by hand. The Rust crates run them; the TypeScript
+runner, retired with its compiler, skipped them and checked how many it
+skipped:
 
 | Case | Rule | Code |
 |---|---|---|
@@ -2108,7 +2108,7 @@ Everything above holds as it is for 0.6.*
   compiler's commands and `add`, `upgrade` and `publish`; the commands
   that control a run (`run`, `status`, `review`, `connector pin`, `mcp`, …)
   are the Node command's alone, and it says so and exits with 2.
-- 0.6 in the TypeScript compiler: it stays frozen at 0.5.
+- 0.6 in the TypeScript compiler: it stopped at 0.5 and has been retired.
 - What 0.6 does not change from 0.5: the model and GitHub gateways follow
   redirects; a model's output that holds U+0000 is journaled as it is; a
   sandboxed agent's tool output reaches the model without the escaping of

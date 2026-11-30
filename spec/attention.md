@@ -12,9 +12,9 @@ One row stays open on purpose: the live session, which the project's owner
 conducts with the kit. The session of 18 November 2026, held with the
 simulated Matcher, is recorded under [Acceptance](#acceptance): four of its
 eight criteria passed and four are open. Language 0.7 is read by
-the Rust compiler alone: the TypeScript compiler stays frozen at 0.5 and does
-not read it (E0103); the runtime's compiler is the Rust compiler's module and
-no other ([`library.md`](library.md#the-bridge)). What the
+the Rust compiler alone (the TypeScript reference compiler, since retired,
+stopped at 0.5 and did not read it: E0103); the runtime's compiler is the Rust
+compiler's module and no other ([`library.md`](library.md#the-bridge)). What the
 release does not do, and what it leaves for the next, is under [Known limits
 of 0.7](#known-limits-of-07) and [Carried to 0.8](#carried-to-08).
 
@@ -144,7 +144,7 @@ program is given the module of 1.0.0, which stands for a pin of it.
 - **Unknown versions.** The cases and tests that hold `mandate/0.7` to be an
   unknown version move to `mandate/0.8`. E0103's list of known versions in the
   Rust compiler gains 0.7, and the stored results of earlier programs are
-  compared without the entries the TypeScript compiler does not have, as for
+  compared without the entries the TypeScript compiler did not have, as for
   0.6.
 
 ### `stage`
@@ -359,8 +359,8 @@ how a value is known (the attention facts, "What is shown") is 0.7's alone.
 A program of 0.1 to 0.5 is checked as before: a call is of its arguments'
 class alone, so such a function's result is of a lower class than the data
 (a function may read data since 0.3,
-[`system.md`](system.md#reads-and-run-modes-b6)); changing that would change
-the TypeScript reference compiler, which reads those versions.
+[`system.md`](system.md#reads-and-run-modes-b6)); changing that would have meant changing
+the TypeScript reference compiler, which read those versions.
 
 *Security note, 2026-11-18.* As 0.6 was released, its call was of its
 arguments' class alone. A 0.6 program could so pass confidential data out of
@@ -632,8 +632,8 @@ change.
 
 ### The facts
 
-`attention_facts` is a door of the Rust compiler (no TypeScript door has
-it). For a workflow it gives, by IR node path:
+`attention_facts` is a door of the Rust compiler (the TypeScript reference
+compiler had no such door). For a workflow it gives, by IR node path:
 
 - each stage: its name, title and position;
 - each question site: the facts [above](#what-each-question-records);
@@ -1773,8 +1773,8 @@ tools:
 - `spec` takes two more values of its existing `section` parameter,
   `patterns` and `attention`;
 - the tool list of 0.7 is data from one door of the Rust compiler,
-  `mcp_tools`. The frozen TypeScript tool list in the `tables` door does not
-  change.
+  `mcp_tools`. The frozen tool list of 0.6 and earlier in the `tables` door does
+  not change.
 
 **The server only computes.** No tool signs, approves or promotes: an agent
 never holds a person's key, and a card approval, a decision and a promotion
@@ -1883,7 +1883,7 @@ A criterion is `passed` only on the participant's word. Criteria 1, 4, 5 and
   chat tools.
 - Reclassifying an existing event; masking in runs of 0.1 to 0.6.
 - The commands that control a run in the native `mandate`; 0.7 in the
-  TypeScript compiler; a language server; a SQLite store.
+  TypeScript compiler (retired); a language server; a SQLite store.
 - Amending a package whose lock pins a library; telling an accepted lock from
   a hand-copied pin.
 - Revoking a promotion.
@@ -1972,9 +1972,9 @@ is a defect that a test hides: where a test pins one, the entry says so.
   call is of the class of what the function returns; a function that reads
   confidential data and returns it as `Text` used to yield a value of its
   arguments' class, which let it pass to a model that may receive public data
-  only. Programs of 0.3 to 0.5 are still checked as before, by both
-  compilers: the Rust compiler keeps the old rule on purpose and matches the
-  TypeScript reference for those versions. The hole starts at 0.3 because
+  only. Programs of 0.3 to 0.5 are still checked as before, by the
+  Rust compiler, which keeps the old rule on purpose and matches what the
+  TypeScript reference compiler gave for those versions. The hole starts at 0.3 because
   `data.read` arrives then. See [Static rules](#static-rules), "The class of a
   function's result".
 - **What the live kit fakes.** With the simulated agent the runtime is patched
