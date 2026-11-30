@@ -1821,7 +1821,7 @@ the wait left open.
   `waive by` and its roles; the tools by connector, split into those that
   read and those that write, with the connector's class; and each batch
   commit step, as an action per item, authorized by policy, idempotent by
-  its key, with no person asked about one item.
+  its key (within the run, in 0.7), with no person asked about one item.
 - **Architecture and authority.** The architecture view names an applied
   pattern and its library's version, and draws the expansion. The
   authority view shows each `tool.call` as its connector's tools, read and
@@ -1996,7 +1996,7 @@ decision for the
 accountant, about the invoices whose total is off by more than 2%, and
 after a day the same decision for the finance lead; an invoice whose vendor is not the order's is declined
 without asking; every accepted invoice posted as a draft, as its own
-action, authorized by policy and idempotent by `invoice_no`; nobody asked
+action, authorized by policy and idempotent by `invoice_no` within the run; nobody asked
 about one invoice.
 
 The text is the fixture's, which checks clean. Four things it assumes
