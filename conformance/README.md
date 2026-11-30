@@ -734,14 +734,10 @@ case's.
 
 ## Running
 
-```
-npm test --workspace compiler
-```
-
-or only the cases: `cd compiler && npx vitest run test/cases`. The journal
-cases: `cd runtime && npx vitest run test/journal-cases`.
-
-The Rust compiler's cases: `cargo test -p mandate-testkit --test conformance --
+The compile cases run in the Rust compiler: `cargo test -p mandate-testkit --test conformance --
 --nocapture`, or, where a native test cannot run, `node scripts/wasi-test.mjs -p
 mandate-testkit --test conformance -- --nocapture`. The journal cases need a
-native run: `cargo test -p verify-journal --test conformance`.
+native run: `cargo test -p verify-journal --test conformance`; the TypeScript runtime's
+verifier runs them with `cd runtime && npx vitest run test/journal-cases`. Until the tag
+`ts-reference-final` the TypeScript reference compiler also ran the compile cases (its
+`test/cases.test.ts`).
