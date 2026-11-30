@@ -311,12 +311,14 @@ jobs:
           seq="$(cat "$fresh/tampered-seq")"
           grep -A1 '"code": "chain_broken",' "$fresh/rust-tampered.json" | grep -q "\"seq\": $seq\$"
           cmp "$fresh/tampered-report.json" "$fresh/rust-tampered.json"
-      # The vectors the scripts/*-vectors.mjs scripts write from the bridge and the runtime built above (mcp-vectors:
-      # vectors/mcp/, the conversations of the MCP server; tool-digest-vectors: the digests of connector tools) must be
-      # what is committed. Every script is run, and after each one the working tree must be as committed: a modified or
-      # an untracked file is an error that names the script. A new scripts/NAME-vectors.mjs is picked up without a
-      # change here. The scripts that wrote the other test data of the Rust crates from the TypeScript reference
-      # compiler went with it (tag ts-reference-final); what they wrote is frozen (vectors/README.md).
+      # The vectors the scripts/*-vectors.mjs scripts write from the bridge and the runtime built above
+      # (tool-digest-vectors: the digests of connector tools) must be what is committed. Every script is run, and after
+      # each one the working tree must be as committed: a modified or an untracked file is an error that names the
+      # script. A new scripts/NAME-vectors.mjs is picked up without a change here. The scripts that wrote the other test
+      # data of the Rust crates from the TypeScript reference compiler went with it (tag ts-reference-final); what they
+      # wrote is frozen (vectors/README.md). So are the conversations of vectors/mcp/, which scripts/mcp-vectors.mjs
+      # wrote from the TypeScript MCP server until release 1.0: `mandate mcp` is the Rust server now, in Node as
+      # natively, and both are replayed against them (bridge/test/mcp-replay.test.ts, crates/mandate-cli/tests).
       - name: The vectors the built bridge and runtime write are what is committed
         run: |
           for script in scripts/*-vectors.mjs; do

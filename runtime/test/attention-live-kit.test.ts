@@ -548,7 +548,9 @@ describe("the guide's commands are the commands there are", () => {
   }
 
   const kitSource = readFileSync(KIT, "utf8");
-  const bridgeUsage = readFileSync(join(repo, "bridge", "src", "cli.ts"), "utf8");
+  // The compile commands of the Node CLI are the Rust command line's (bridge/src/cli.ts runs it in the compiler's
+  // module), so their usage is its text: USAGE of crates/mandate-cli/src/commands.rs.
+  const bridgeUsage = /const USAGE: &str = "([\s\S]*?)";/.exec(readFileSync(join(repo, "crates", "mandate-cli", "src", "commands.rs"), "utf8"))![1]!;
   const runtimeUsage = /const USAGE = `([\s\S]*?)`;/.exec(readFileSync(join(repo, "runtime", "src", "cli.ts"), "utf8"))![1]!;
   const scripts = (JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
   const flagsOf = (text: string): string[] => [...text.matchAll(/--[a-z][a-z-]*/g)].map((m) => m[0]);
@@ -562,7 +564,7 @@ describe("the guide's commands are the commands there are", () => {
 
   /** The flags the usage texts of the runtime and the bridge give for `command`. */
   function cliFlags(command: string): string[] | undefined {
-    const rows = [...runtimeUsage.split("\n").filter((l) => new RegExp(`^  mandate ${command}\\b`).test(l)), ...bridgeUsage.split("\n").filter((l) => new RegExp(`^\\s+"  ${command}\\b`).test(l))];
+    const rows = [...runtimeUsage.split("\n").filter((l) => new RegExp(`^  mandate ${command}\\b`).test(l)), ...bridgeUsage.split("\n").filter((l) => new RegExp(`^  ${command}\\b`).test(l))];
     return rows.length === 0 ? undefined : [...rows.flatMap(flagsOf), "--config", "--json"];
   }
 

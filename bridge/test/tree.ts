@@ -16,8 +16,8 @@ export interface Tree {
 /**
  * The command line as JavaScript without any `dist/` directory: the bridge's sources are compiled with the
  * TypeScript compiler (a devDependency of the bridge) into a temporary directory that keeps their layout, so that the
- * files it reads from beside itself (the schemas and the specification, which the bridge's MCP server finds by a path
- * from its own address) are found at the same relative places.
+ * files it reads from beside itself (the compiler's module and its digest, which wasm/module.ts finds by a path from
+ * its own address) are found at the same relative places.
  */
 export function buildTree(): Tree {
   const dir = mkdtempSync(join(tmpdir(), "mdt-bridge-"));
@@ -36,8 +36,6 @@ export function buildTree(): Tree {
     mkdirSync(join(dir, "bridge", "wasm"), { recursive: true });
     copyFileSync(join(repoRoot, "bridge", "wasm", f), join(dir, "bridge", "wasm", f));
   }
-  mkdirSync(join(dir, "spec"));
-  for (const f of ["ir.schema.json", "lock.schema.json", "core.md"]) copyFileSync(join(repoRoot, "spec", f), join(dir, "spec", f));
   symlinkSync(join(repoRoot, "node_modules"), join(dir, "node_modules"), "junction");
   return {
     bridgeCli: join(dir, "bridge", "src", "cli.js"),

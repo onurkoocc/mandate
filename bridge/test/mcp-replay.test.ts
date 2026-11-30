@@ -1,31 +1,36 @@
-// The recorded conversations of vectors/mcp/ (written by scripts/mcp-vectors.mjs from this server, and replayed by the
-// native server's tests) are replayed here through the Node server itself, every answer byte for byte. Without this, only
-// the native server is held to them: a change of the Node server that the recording does not follow (the modules a view
-// is given, the lock a tool reads, the pin of std.patterns) would pass every test of the bridge.
+// The recorded conversations of vectors/mcp/ replayed through `mandate mcp` as Node runs it (src/cli.ts, the Rust
+// server in the compiler's module), every answer byte for byte, compared as crates/mandate-cli/tests/transcripts/mod.rs
+// compares what the native executable writes (`compare`; tests/mcp_process.rs runs the executable so):
 //
-//   - a file with `language: "mandate/0.7"` is replayed through the server of that language;
-//   - a file without one (0.1 to 0.6) is replayed through the server with no language (the frozen list), and through the
-//     server of `mandate/0.6`: the library API's default and the door's list for that language are the same bytes.
+//   - a conversation of 0.7 (its file says `language: "mandate/0.7"`) is compared line for line as it is;
+//   - a conversation of 0.1 to 0.6 (no `language`) was recorded from a server that served the frozen tool list, which
+//     the server, serving 0.7 alone, does not: on the lines that answer `tools/list` (the file's `tools_list`) the
+//     answer is the recorded line with the list of 0.7 in the place of the frozen list, both as the door `mcp_tools`
+//     writes them. Every other answer is the same in both languages.
+//
+// Each conversation runs in a child process started in the repository root, as the native test starts the executable;
+// it ends with status 0 and nothing on standard error.
 
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
-import { Readable, Writable } from "node:stream";
-import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { kindOf, loadModules } from "../src/index.js";
-import { serveStdio } from "../src/mcp.js";
+import { readdirSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rustCall } from "../src/wasm/call.js";
+import { buildTree, repoRoot, type Tree } from "./tree.js";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const dir = `${root}vectors/mcp/`;
+const dir = `${repoRoot}vectors/mcp/`;
 
 type Part = { line?: string; text?: string; hex?: string; repeat?: string; count?: number };
 type Answer = string | { sha256: string; bytes: number };
 interface Conversation {
+  format: string;
   name: string;
   language?: string;
   args: string[];
   input: Part[];
   output: Answer[];
+  tools_list: number[];
 }
 
 const conversations: Conversation[] = readdirSync(dir)
@@ -44,83 +49,128 @@ function bytesOf(parts: Part[]): Buffer {
   );
 }
 
-/** What the server writes for the conversation's input, started as `mandate mcp <args>` starts it, serving `language`. */
-async function serve(c: Conversation, language: string | undefined): Promise<string[]> {
-  const files: string[] = [];
-  for (let i = 1; i < c.args.length; i += 2) if (c.args[i] === "--module") files.push(c.args[i + 1]!);
-  const { modules, problems } = loadModules(files.map((file) => ({ file, text: readFileSync(root + file, "utf8"), kind: kindOf(file) })));
-  expect(problems, c.name).toEqual([]);
-  const out: Buffer[] = [];
-  const output = new Writable({
-    write(chunk, _encoding, done) {
-      out.push(Buffer.from(chunk as Buffer));
-      done();
-    },
-  });
-  await serveStdio(Readable.from([bytesOf(c.input)]), output, modules, language);
-  const written = Buffer.concat(out).toString("utf8");
-  if (written === "") return [];
-  expect(written.endsWith("\n"), c.name).toBe(true);
-  return written.slice(0, -1).split("\n");
+/** `tools_text` of transcripts/mod.rs: the `tools` member of the door mcp_tools's answer for `language`, as JSON text. */
+const toolsText = (language: string): string => JSON.stringify((rustCall("mcp_tools", { language }) as { tools: unknown }).tools);
+
+let tree: Tree;
+beforeAll(() => {
+  tree = buildTree();
+}, 120_000);
+afterAll(() => tree?.remove());
+
+interface Served {
+  code: number | null;
+  out: string;
+  err: string;
 }
 
-/** One answer as the file holds it: the line, or the digest and the length of a long one. */
-function matches(got: string, want: Answer): boolean {
-  if (typeof want === "string") return got === want;
-  return Buffer.byteLength(got, "utf8") === want.bytes && `sha256:${createHash("sha256").update(got, "utf8").digest("hex")}` === want.sha256;
+const LANES = Math.max(2, Math.min(8, availableParallelism()));
+let running = 0;
+const waiting: Array<() => void> = [];
+
+/** `mandate <args>` in the repository root, given `input`, written while its answers are read. */
+async function serve(args: string[], input: Buffer): Promise<Served> {
+  if (running >= LANES) await new Promise<void>((r) => waiting.push(r));
+  running++;
+  try {
+    return await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [tree.bridgeCli, ...args], { cwd: repoRoot, stdio: ["pipe", "pipe", "pipe"] });
+      const out: Buffer[] = [];
+      const err: Buffer[] = [];
+      child.stdout.on("data", (c: Buffer) => out.push(c));
+      child.stderr.on("data", (c: Buffer) => err.push(c));
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ code, out: Buffer.concat(out).toString("utf8"), err: Buffer.concat(err).toString("utf8") }));
+      // A server that stops before the end (a module that does not load) takes no more; what it wrote says so.
+      child.stdin.on("error", () => {});
+      child.stdin.end(input);
+    });
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
 }
 
-async function replay(c: Conversation, language: string | undefined): Promise<{ answers: number; problems: string[] }> {
-  const got = await serve(c, language);
-  const problems: string[] = [];
-  if (got.length !== c.output.length) problems.push(`${c.name}: ${got.length} answers, ${c.output.length} recorded`);
-  c.output.forEach((want, i) => {
-    if (got[i] !== undefined && !matches(got[i]!, want)) problems.push(`${c.name}: answer ${i} differs: ${got[i]!.slice(0, 200)}`);
-  });
-  return { answers: c.output.length, problems };
-}
-
-describe("the recorded conversations of vectors/mcp/ through the Node server", () => {
-  const of07 = conversations.filter((c) => c.language === "mandate/0.7");
-  const before07 = conversations.filter((c) => c.language === undefined);
-
-  it("hold the nine conversations of 0.7, and the rest are of 0.1 to 0.6", () => {
-    expect(of07.map((c) => c.name)).toContain("authoring-0.7");
-    expect(of07.length).toBeGreaterThanOrEqual(9);
-    expect(before07.length).toBeGreaterThanOrEqual(15);
-    for (const c of conversations) expect(c.language === undefined || c.language === "mandate/0.7", c.name).toBe(true);
-  });
-
-  it("answer the conversations of 0.7 byte for byte, served as mandate/0.7", async () => {
-    const problems: string[] = [];
-    let answers = 0;
-    for (const c of of07) {
-      const r = await replay(c, "mandate/0.7");
-      answers += r.answers;
-      problems.push(...r.problems);
-    }
-    expect(problems).toEqual([]);
-    expect(answers).toBeGreaterThanOrEqual(70);
-  }, 60_000);
-
-  it("answer the conversations of 0.1 to 0.6 byte for byte, with no language and as mandate/0.6", async () => {
-    const problems: string[] = [];
-    let answers = 0;
-    for (const c of before07) {
-      for (const language of [undefined, "mandate/0.6"]) {
-        const r = await replay(c, language);
-        answers += r.answers;
-        problems.push(...r.problems.map((p) => `${language ?? "no language"}: ${p}`));
+/** `compare` of transcripts/mod.rs: where `written` is not what the conversation recorded, or nothing. */
+function compare(c: Conversation, written: string, frozen: string, of07: string): string | undefined {
+  if (written !== "" && !written.endsWith("\n")) return `${c.name}: the output does not end with a line feed`;
+  const lines = written === "" ? [] : written.slice(0, -1).split("\n");
+  for (let i = 0; i < c.output.length; i++) {
+    const got = lines[i];
+    if (got === undefined) return `${c.name}: ${lines.length} lines, not ${c.output.length}`;
+    let want = c.output[i]!;
+    if (typeof want === "string") {
+      if (c.tools_list.includes(i) && c.language === undefined) {
+        if (!want.includes(frozen)) return `${c.name}: line ${i} does not hold the frozen list`;
+        // Recorded from the server of 0.1 to 0.6: the list of 0.7 in its place.
+        want = want.replace(frozen, () => of07);
+      } else if (c.tools_list.includes(i)) {
+        if (c.language !== "mandate/0.7") return `${c.name}: the language the server serves is not ${c.language}`;
+        if (!want.includes(of07)) return `${c.name}: line ${i} does not hold the list of 0.7`;
       }
+      if (got !== want) {
+        let at = 0;
+        while (at < want.length && want[at] === got[at]) at++;
+        return `${c.name}: answer ${i} differs at ${at}: ${JSON.stringify(got.slice(Math.max(0, at - 40), at + 120))}, not ${JSON.stringify(want.slice(Math.max(0, at - 40), at + 120))}`;
+      }
+    } else {
+      const digest = `sha256:${createHash("sha256").update(got, "utf8").digest("hex")}`;
+      if (digest !== want.sha256 || Buffer.byteLength(got, "utf8") !== want.bytes) return `${c.name}: answer ${i}: ${Buffer.byteLength(got, "utf8")} bytes, ${digest}; not the ${want.bytes} bytes ${want.sha256}; it begins ${got.slice(0, 300)}`;
     }
-    expect(problems).toEqual([]);
-    expect(answers).toBeGreaterThanOrEqual(400);
-  }, 60_000);
+  }
+  if (lines.length !== c.output.length) return `${c.name}: ${lines.length} lines, not ${c.output.length}`;
+  return undefined;
+}
 
-  it("is a test that can fail: the server of 0.7 does not answer a conversation of 0.6 as the frozen one does", async () => {
-    const c = before07.find((x) => x.name === "tools") ?? before07.find((x) => x.output.length > 0)!;
-    const r = await replay(c, "mandate/0.7");
-    const listed = c.input.some((p) => (p.line ?? "").includes("tools/list"));
-    expect(r.problems.length > 0, c.name).toBe(listed);
-  }, 60_000);
+describe("the recorded conversations of vectors/mcp/ through mandate mcp", () => {
+  it("are the conversations of 0.7 and of 0.1 to 0.6, in their format", () => {
+    expect(conversations.length).toBeGreaterThanOrEqual(15);
+    expect(conversations.filter((c) => c.language === "mandate/0.7").length).toBeGreaterThanOrEqual(9);
+    for (const c of conversations) {
+      expect(c.format, c.name).toBe("mandate/vectors/mcp/0.1");
+      expect(c.language === undefined || c.language === "mandate/0.7", c.name).toBe(true);
+    }
+  });
+
+  it("each gets the recorded bytes, status 0 and nothing on standard error", async () => {
+    const frozen = toolsText("mandate/0.6");
+    const of07 = toolsText("mandate/0.7");
+    expect(frozen).not.toBe(of07);
+    const problems = (
+      await Promise.all(
+        conversations.map(async (c) => {
+          const r = await serve(c.args, bytesOf(c.input));
+          if (r.code !== 0 || r.err !== "") return `${c.name}: status ${r.code}, standard error ${JSON.stringify(r.err.slice(0, 500))}`;
+          return compare(c, r.out, frozen, of07);
+        }),
+      )
+    ).filter((p) => p !== undefined);
+    expect(problems.join("\n\n")).toBe("");
+    expect(conversations.reduce((n, c) => n + c.output.length, 0)).toBeGreaterThanOrEqual(200);
+  }, 600_000);
+
+  it("is a test that can fail: a conversation of 0.6 that lists the tools is not answered with the frozen list", async () => {
+    const c = conversations.find((x) => x.language === undefined && x.tools_list.length > 0)!;
+    const r = await serve(c.args, bytesOf(c.input));
+    const frozen = toolsText("mandate/0.6");
+    // Compared as it was recorded, with the frozen list for itself.
+    expect(compare(c, r.out, frozen, frozen)).toMatch(/answer \d+ differs/);
+  }, 120_000);
+
+  it("serves the tool list of 0.7 the door gives, in both eras", async () => {
+    const V = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
+    const messages = [
+      { jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: V } },
+      { jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "2025-06-18" } },
+      { jsonrpc: "2.0", id: 3, method: "tools/list" },
+    ];
+    const r = await serve(["mcp"], Buffer.from(messages.map((m) => JSON.stringify(m) + "\n").join("")));
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    const answers = r.out.trimEnd().split("\n").map((l) => JSON.parse(l) as { result: { tools?: unknown[]; ttlMs?: number } });
+    const door = rustCall("mcp_tools", { language: "mandate/0.7" }) as { tools: unknown[]; modern: { ttlMs: number } };
+    expect(JSON.stringify(answers[0]!.result.tools)).toBe(JSON.stringify(door.tools));
+    expect(answers[0]!.result.ttlMs).toBe(door.modern.ttlMs);
+    expect(JSON.stringify(answers[2]!.result.tools)).toBe(JSON.stringify(door.tools));
+  }, 120_000);
 });

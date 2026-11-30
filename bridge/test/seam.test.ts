@@ -1,6 +1,8 @@
-// The command line and the MCP server are programs beside the bridge's entry point, not part of it: they reach the
-// compiler only through ./index.js, so that when the entry point calls another compiler they follow. Every import is
-// read from the parsed source (a comment or a string that mentions a package is not an import).
+// The command line is a launcher beside the bridge's entry point, not part of it: it knows no compile command and
+// calls no function of the compiler. It hands a control command to the runtime's command line, and runs every other
+// command as the Rust command line inside the compiler's module (wasm/module.ts, wasm/session.ts), so that what it
+// prints is the native command line's and nothing of the TypeScript decides it. Every import is read from the parsed
+// source (a comment or a string that mentions a package is not an import).
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
@@ -10,16 +12,20 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const src = join(dirname(dirname(fileURLToPath(import.meta.url))), "src");
-// cli-library.ts and libraries.ts are the command line's library commands and their reading of files: part of it, and held as it is.
-const FILES = ["cli.ts", "cli-library.ts", "libraries.ts", "mcp.ts", "util.ts"];
 const BUILTINS = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
 /**
- * What a file may name: Node's built-ins, each other, the bridge's entry point, and the class of the compiler's
- * failures (wasm/errors.ts, which imports nothing: held below), by which the command line exits 2 when the compiler
- * fails.
+ * What each file may name besides Node's built-ins: the launcher, the module, the host of a session and the class of
+ * the compiler's failures (wasm/errors.ts, which imports nothing: held below), by which it exits 2 when the compiler
+ * fails; the host of a session, the door host's checks and the failure class; the reading of a directory of
+ * libraries, the entry point's types.
  */
-const SIBLINGS = new Set(["./index.js", "./cli.js", "./cli-library.js", "./libraries.js", "./mcp.js", "./util.js", "./wasm/errors.js"]);
-/** The one hand-off that is not an import of the compiler: the runtime's command line, loaded when a control command is run. */
+const ALLOWED: Record<string, Set<string>> = {
+  "cli.ts": new Set(["./wasm/errors.js", "./wasm/module.js", "./wasm/session.js"]),
+  "wasm/session.ts": new Set(["./errors.js", "./host.js"]),
+  "libraries.ts": new Set(["./index.js"]),
+};
+const FILES = Object.keys(ALLOWED);
+/** The one hand-off that is not the compiler: the runtime's command line, loaded when a control command is run. */
 const RUNTIME = "@mandate/runtime/cli";
 
 interface Found {
@@ -64,25 +70,37 @@ export function importsOf(file: string, text: string): Found[] {
   return found;
 }
 
-/** What a file's imports break: the ones that are not a built-in, a sibling, or (cli.ts only) the runtime hand-off. */
+/** What a file's imports break: the ones that are not a built-in, allowed for it, or (cli.ts only) the runtime hand-off. */
 export function breaches(file: string, found: Found[]): string[] {
+  const allowed = ALLOWED[file] ?? new Set<string>();
   return found
-    .filter((f) => !BUILTINS.has(f.specifier) && !SIBLINGS.has(f.specifier) && !(file === "cli.ts" && f.how.startsWith("import()") && f.specifier === RUNTIME))
+    .filter((f) => !BUILTINS.has(f.specifier) && !allowed.has(f.specifier) && !(file === "cli.ts" && f.how.startsWith("import()") && f.specifier === RUNTIME))
     .map((f) => `${file}:${f.line}: ${f.how} ${f.specifier}`);
 }
 
-describe("the seam between the command line, the MCP server and the compiler", () => {
-  it("has the files it is about", () => {
+const read = (f: string): string => readFileSync(join(src, f), "utf8");
+
+describe("the seam between the command line, the runtime and the compiler", () => {
+  it("has the files it is about, and not the TypeScript command line and MCP server it replaced", () => {
     for (const f of FILES) expect(existsSync(join(src, f)), f).toBe(true);
+    for (const f of ["cli-library.ts", "mcp.ts", "util.ts"]) expect(existsSync(join(src, f)), f).toBe(false);
   });
 
-  it("is the bridge's entry point: cli.ts, its library commands, mcp.ts and util.ts import only Node built-ins, each other and ./index.js", () => {
-    const breached = FILES.flatMap((f) => breaches(f, importsOf(f, readFileSync(join(src, f), "utf8"))));
-    expect(breached, `reach the compiler through ./index.js:\n${breached.join("\n")}`).toEqual([]);
+  it("is no part of the entry point: the launcher names only the module, the host of a session and the failure class", () => {
+    const breached = FILES.flatMap((f) => breaches(f, importsOf(f, read(f))));
+    expect(breached, breached.join("\n")).toEqual([]);
+  });
+
+  it("knows no compile command: the launcher imports neither the entry point nor a door", () => {
+    const named = importsOf("cli.ts", read("cli.ts")).map((i) => i.specifier);
+    expect(named).not.toContain("./index.js");
+    expect(named).not.toContain("./rust.js");
+    expect(named).not.toContain("./wasm/call.js");
+    expect(named).toContain("./wasm/session.js");
   });
 
   it("lets them name the class of the compiler's failures, from a file that imports nothing", () => {
-    expect(importsOf("wasm/errors.ts", readFileSync(join(src, "wasm", "errors.ts"), "utf8"))).toEqual([]);
+    expect(importsOf("wasm/errors.ts", read("wasm/errors.ts"))).toEqual([]);
   });
 
   it("names no reference entry: src/reference.ts went with the TypeScript reference compiler (tag ts-reference-final), and no file imports it or names it as a package", () => {
@@ -96,20 +114,15 @@ describe("the seam between the command line, the MCP server and the compiler", (
     expect(existsSync(join(src, "reference.ts"))).toBe(false);
   });
 
-  it("takes the compiler only from ./index.js: cli.ts and mcp.ts do import it", () => {
-    for (const f of ["cli.ts", "mcp.ts"]) expect(importsOf(f, readFileSync(join(src, f), "utf8")).map((i) => i.specifier), f).toContain("./index.js");
-    expect(importsOf("cli.ts", readFileSync(join(src, "cli.ts"), "utf8")).map((i) => i.specifier)).toContain("./mcp.js");
-  });
-
   it("hands the control commands to the runtime by a dynamic import, and imports it no other way", () => {
-    const found = importsOf("cli.ts", readFileSync(join(src, "cli.ts"), "utf8"));
+    const found = importsOf("cli.ts", read("cli.ts"));
     expect(found.filter((f) => f.specifier === RUNTIME).map((f) => f.how)).toEqual(["import() of specifier"]);
   });
 
   describe("the check itself", () => {
     const run = (text: string, file = "cli.ts"): string[] => breaches(file, importsOf(file, text));
 
-    it("refuses the compiler's package and a path into compiler/, by any kind of import", () => {
+    it("refuses the compiler's package, a path into compiler/ and the entry point, by any kind of import", () => {
       expect(run('import { check } from "@mandate/compiler";')).toHaveLength(1);
       expect(run('export * from "@mandate/compiler";')).toHaveLength(1);
       expect(run('export { check } from "../../compiler/src/check.js";')).toHaveLength(1);
@@ -118,6 +131,7 @@ describe("the seam between the command line, the MCP server and the compiler", (
       expect(run('const m = await import("@mandate/compiler");')).toHaveLength(1);
       expect(run('const m = require("@mandate/compiler");')).toHaveLength(1);
       expect(run('import m = require("@mandate/compiler");')).toHaveLength(1);
+      expect(run('import { check } from "./index.js";')).toHaveLength(1);
       expect(run('import x from "./authority.js";')).toHaveLength(1);
       expect(run('const s = "x"; await import(s + "y");')).toHaveLength(1);
       expect(run('const s = "@mandate/compiler"; await import(s);')).toHaveLength(1);
@@ -125,12 +139,12 @@ describe("the seam between the command line, the MCP server and the compiler", (
 
     it("refuses the runtime's hand-off anywhere but cli.ts, and any other way than a dynamic import", () => {
       expect(run('const s = "@mandate/runtime/cli"; await import(s);')).toEqual([]);
-      expect(run('const s = "@mandate/runtime/cli"; await import(s);', "mcp.ts")).toHaveLength(1);
+      expect(run('const s = "@mandate/runtime/cli"; await import(s);', "libraries.ts")).toHaveLength(1);
       expect(run('import { main } from "@mandate/runtime/cli";')).toHaveLength(1);
     });
 
-    it("allows built-ins, siblings and the entry point, and ignores a comment or a string that names the package", () => {
-      expect(run('import { readFileSync } from "node:fs";\nimport { join } from "path";\nimport { check } from "./index.js";\nimport { serveStdio } from "./mcp.js";')).toEqual([]);
+    it("allows built-ins and what a file may name, and ignores a comment or a string that names the package", () => {
+      expect(run('import { readFileSync } from "node:fs";\nimport { join } from "path";\nconst { runSession } = await import("./wasm/session.js");')).toEqual([]);
       expect(run('// import { check } from "@mandate/compiler";\nconst s = "from \\"@mandate/compiler\\"";\n/* require("../../compiler/src/check.js") */')).toEqual([]);
     });
   });
