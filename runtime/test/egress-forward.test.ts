@@ -287,7 +287,7 @@ describe("CONNECT", () => {
 });
 
 describe("resolution and pinning", () => {
-  for (const address of ["127.0.0.1", "10.0.0.1", "169.254.169.254", "::1", "fd00::1", "::ffff:10.0.0.1"]) {
+  for (const address of ["127.0.0.1", "10.0.0.1", "169.254.169.254", "::1", "fd00::1", "::ffff:10.0.0.1", "::ffff:0:10.0.0.1", "::ffff:0:7f00:1"]) {
     it(`refuses a name that resolves to ${address}`, async () => {
       w.dns.set("api.github.com", [address]);
       const s = await session();
@@ -333,10 +333,10 @@ describe("resolution and pinning", () => {
   });
 
   it("knows the private, loopback, link-local, unique-local, multicast and metadata ranges", () => {
-    for (const a of ["0.0.0.0", "10.255.0.1", "100.100.100.200", "127.8.8.8", "169.254.169.254", "172.31.255.255", "192.168.1.1", "224.0.0.1", "255.255.255.255", "::", "::1", "fe80::1", "fc00::1", "fd00:ec2::254", "ff02::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "64:ff9b::a00:1", "2002:a00:1::", "fe80::1%eth0", "not an address"]) {
+    for (const a of ["0.0.0.0", "10.255.0.1", "100.100.100.200", "127.8.8.8", "169.254.169.254", "172.31.255.255", "192.168.1.1", "224.0.0.1", "255.255.255.255", "::", "::1", "fe80::1", "fc00::1", "fd00:ec2::254", "ff02::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "::ffff:0:127.0.0.1", "::ffff:0:7f00:1", "::ffff:0:10.0.0.1", "::ffff:0:a00:1", "::ffff:0:169.254.169.254", "::ffff:0:a9fe:a9fe", "64:ff9b::a00:1", "2002:a00:1::", "fe80::1%eth0", "not an address"]) {
       expect(isPublicAddress(a), a).toBe(false);
     }
-    for (const a of ["93.184.215.14", "140.82.112.6", "172.32.0.1", "2606:4700::1111", "::ffff:140.82.112.6", "2002:8c52:7006::"]) expect(isPublicAddress(a), a).toBe(true);
+    for (const a of ["93.184.215.14", "140.82.112.6", "172.32.0.1", "2606:4700::1111", "::ffff:140.82.112.6", "::ffff:0:140.82.112.6", "::ffff:0:8c52:7006", "2002:8c52:7006::"]) expect(isPublicAddress(a), a).toBe(true);
   });
 });
 

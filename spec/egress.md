@@ -421,7 +421,7 @@ them is in one of these ranges:
 | `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10` (shared, holds `100.100.100.200`), `127.0.0.0/8`, `169.254.0.0/16` (link-local, holds `169.254.169.254`), `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4` | `::/96` (unspecified, loopback, IPv4-compatible), `64:ff9b:1::/48`, `100::/64`, `2001::/23`, `2001:db8::/32`, `3fff::/20`, `5f00::/16`, `fc00::/7` (unique-local, holds `fd00:ec2::254`), `fe80::/10`, `fec0::/10`, `ff00::/8`, and any address with a zone |
 
 An IPv6 address that carries an IPv4 address is judged by the IPv4 address:
-IPv4-mapped `::ffff:0:0/96`, NAT64 `64:ff9b::/96`, and 6to4 `2002::/16`. An
+IPv4-mapped `::ffff:0:0/96`, IPv4-translated `::ffff:0:0:0/96`, NAT64 `64:ff9b::/96`, and 6to4 `2002::/16`. An
 IP literal as host is not resolved, and is checked the same way. A name
 that does not resolve is answered 502, and is not a denial.
 
