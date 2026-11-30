@@ -104,8 +104,8 @@ export function boundUnder(facts: AttentionFacts, authorize: Record<string, Auth
 }
 
 /**
- * What a lead's sub-program's admission reserves of the run's `asks` (spec/attention.md "Sub-programs and amendments";
- * D4 of slice B3): its declared `asks`, else its static total, plus the effect sites the run's configuration hands to
+ * What a lead's sub-program's admission reserves of the run's `asks` (spec/attention.md "Sub-programs and amendments"):
+ * its declared `asks`, else its static total, plus the effect sites the run's configuration hands to
  * a person and its static total does not count. Undefined for facts that give no total.
  */
 export function reservationOf(facts: AttentionFacts, authorize: Record<string, AuthorizePolicy> | undefined): AttentionCount | undefined {
@@ -119,7 +119,7 @@ export function reservationOf(facts: AttentionFacts, authorize: Record<string, A
 export type Row = { table: "questions"; row: AttentionQuestion } | { table: "effects"; row: AttentionEffect } | { table: "plans"; row: AttentionPlan } | { table: "budget_exceeded"; row: AttentionQuestion };
 
 /**
- * The row of `facts` that a wait tagged `tag` stands for (D1 of slice B3, and the rule for effects under the
+ * The row of `facts` that a wait tagged `tag` stands for (and the rule for effects under the
  * runtime's configuration):
  *
  * - an approval (`verify`): the row of its static wait, one per `human.approve` a criterion holds;

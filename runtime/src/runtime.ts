@@ -1,4 +1,4 @@
-// The control API (Doc 4 §16.1): StartRun, GetRun, SubmitInput, DecideAction,
+// The control API: StartRun, GetRun, SubmitInput, DecideAction,
 // CancelRun, ReconcileAction, ReplayRun. A run is driven by a worker that
 // holds its lease; a crash leaves the journal as it was, and `resume` starts a
 // new worker with a higher fence that re-runs the body against the journal.
@@ -118,7 +118,7 @@ export interface StartOptions {
   authorizationTtlMs?: number;
   /** Priority class in shared rate limits (§8.6). */
   priority?: Policy["priority"];
-  /** How the run touches the outside world (design doc 9 §5.2): `live` (default), `read_only` or `design`. */
+  /** How the run touches the outside world: `live` (default), `read_only` or `design`. */
   mode?: RunMode;
 }
 
@@ -154,7 +154,7 @@ export interface RuntimeOptions {
   /** Other public keys whose evidence this runtime accepts, e.g. an earlier key. Its own always counts. */
   trustedKeys?: string[];
   /**
-   * Public keys of verifiers that run as processes of their own (P2-11).
+   * Public keys of verifiers that run as processes of their own.
    * A check that carries a verifier attestation counts only when one of
    * these signed it.
    */
@@ -776,7 +776,7 @@ export class Runtime {
 
   /**
    * The working copies of the components a package's program works on
-   * (design doc 9 §12, B3). Their roots are claimed for this run first, so a
+   * (B3). Their roots are claimed for this run first, so a
    * root another unfinished run holds is refused before anything in it is
    * touched (`workspace_busy`); then the workspace adapter checks each one out
    * at its base commit. A program that works on components and a runtime
@@ -1343,7 +1343,7 @@ export class Runtime {
    * are missing, or whose bytes do not hash to that digest, are not read: `facts_mismatch`. They are never asked of the
    * compiler again: one upgraded while the run goes on does not change what the run shows.
    *
-   * After an amendment the owner approved (D6 of slice B3), the facts in force are those of the amended workflow,
+   * After an amendment the owner approved, the facts in force are those of the amended workflow,
    * stored with the lead's request and named by the run's latest `package_amended` (`attention`): the run reads them
    * from there on, at every resume and replay. The facts of each earlier package stay stored, named where they were.
    */
@@ -1403,7 +1403,7 @@ export class Runtime {
    * Checks every evidence record of a run against its signature: whether a
    * trusted key signed exactly this record (§10.3), and, for a check made by
    * a verifier of its own, whether a trusted verifier key attested the same
-   * result (P2-11). With a verifier of its own configured, which checks need
+   * result. With a verifier of its own configured, which checks need
    * that attestation is read from the program and the configuration, never
    * from the record (attestation.ts `recordProblem`). Views show the result.
    */
@@ -1695,7 +1695,7 @@ export class Runtime {
     const to = typeof asked["package"] === "string" ? asked["package"] : undefined;
     const next = approve && to !== undefined ? await this.packaged(to) : undefined;
     const prev = next && typeof asked["from"] === "string" ? await this.packaged(asked["from"]) : undefined;
-    // 0.7 (D6 of slice B3): the facts of the amended workflow, stored with the request, and those in force now, read
+    // 0.7: the facts of the amended workflow, stored with the request, and those in force now, read
     // before the transaction too; the run's own reservation of `asks` moves by what the bound under the configuration
     // moves by.
     const seen = await this.journal.run(runId);
@@ -2404,7 +2404,7 @@ export function refusingAdapters(real: Adapters): Adapters {
   };
 }
 
-/** The format of a run's manifest: what it started from (design doc 9 §12). */
+/** The format of a run's manifest: what it started from. */
 export const RUN_MANIFEST_FORMAT = "mandate/run-manifest/0.1";
 
 /**

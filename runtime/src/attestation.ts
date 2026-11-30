@@ -1,4 +1,4 @@
-// A verifier of its own (Doc 4 §10.3; BACKLOG P2-11). The verifier can run
+// A verifier of its own. The verifier can run
 // as a separate process with its own ed25519 key, apart from the runtime
 // that signs evidence. It signs what it found, its *check attestation*:
 //

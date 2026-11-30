@@ -1,4 +1,4 @@
-// Sandboxes for agents (Doc 4 §7.3, §11.3, §16.1). The compiler states what
+// Sandboxes for agents. The compiler states what
 // an agent's sandbox must enforce (a SandboxRequirement); a pinned, versioned
 // adapter turns it into one platform's policy. Before it does, it probes the
 // host for what the host can really enforce. A requirement the host cannot
@@ -186,7 +186,7 @@ export interface MxcOptions {
   modelEndpoints: Record<string, string[]>;
   /**
    * The agent's model calls are made by the runtime, outside the sandbox
-   * (BACKLOG K7), so a model capability needs no network from the sandbox.
+   * so a model capability needs no network from the sandbox.
    */
   modelsInControlPlane?: boolean;
   /** Default `process`. A host without it is refused; another backend is never chosen silently. */

@@ -1,4 +1,4 @@
-// Evidence records (Doc 4 §10.3). When a criterion is checked, the runtime
+// Evidence records. When a criterion is checked, the runtime
 // writes a record that says what was checked, against what, by whom, with
 // which outputs and when, and signs it with the control plane's ed25519 key.
 // The agent never produces evidence: a model's "the tests passed" is not a
@@ -44,7 +44,7 @@ export interface EvidenceRecord {
   artifacts: Value[];
   detail: Value;
   at: number;
-  /** The run's mode when it was not `live` (design doc 9 §5.2): such evidence never stands for a live run. */
+  /** The run's mode when it was not `live`: such evidence never stands for a live run. */
   mode?: "design" | "read_only";
 }
 

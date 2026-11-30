@@ -1,4 +1,4 @@
-// The artifact store (Doc 4 §16.1: "a content-addressed directory, locally").
+// The artifact store: a content-addressed directory, locally.
 // Large data stays out of events and commands: a test log, a file a pull
 // request will carry, the snapshot a verifier ran against. Each is stored
 // once by the SHA-256 of its bytes and named by it, `blob:sha256:<hex>`.

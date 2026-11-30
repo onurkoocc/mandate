@@ -1,4 +1,4 @@
-// Rate limits (Doc 4 §8.6): how much per unit of time, kept apart from the
+// Rate limits: how much per unit of time, kept apart from the
 // budget, which is how much in total. Every run and every agent draws from
 // the same buckets, which live in PostgreSQL, so workers on many machines
 // share them; a bucket per agent would add up to more than a provider allows.

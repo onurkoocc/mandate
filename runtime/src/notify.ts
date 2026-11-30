@@ -53,7 +53,7 @@ const MAX_URL = 2048;
 /**
  * The events a person is told of, with the kind of notification each makes: what is asked of a role (S0, a
  * `decision`), and how a run ended or what stopped it (S1, an `outcome`). Nothing of S2 to S4 is sent. An event is sent
- * only when the class table (`EVENT_CLASSES`) gives it the class its kind says: `asks_exhausted`, which slice B3 adds to
+ * only when the class table (`EVENT_CLASSES`) gives it the class its kind says: `asks_exhausted`, which 0.7 adds to
  * the table, is sent from then on.
  */
 export const NOTIFIED: Readonly<Record<string, "decision" | "outcome">> = {
@@ -566,7 +566,7 @@ const text = (v: Value | undefined): string | null => (typeof v === "string" && 
 const number = (v: Value | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /**
- * The owner role of a run (spec/attention.md "Notifications"): its workflow's `owner` (0.7, which slice B6 runs), else
+ * The owner role of a run (spec/attention.md "Notifications"): its workflow's `owner` (0.7), else
  * its envelope's `owner` (0.4); with neither, none. Read from the workflow's definition in the program as packaged.
  */
 export function ownerRole(def: unknown): string | null {

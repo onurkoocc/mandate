@@ -1,4 +1,4 @@
-// The runtime's verifier (Doc 4 §10; BACKLOG P1-10, K20, P2-11). The runtime
+// The runtime's verifier (K20). The runtime
 // checks a contract's test criteria itself, in the control plane: the agents
 // never run the checks that judge their work. Every test runs in a sandbox
 // of its own, a new read-only MXC sandbox over a copy of the working copy,
@@ -179,7 +179,7 @@ export class SandboxVerifier implements VerifierAdapter {
     const testFiles = filesOf(tests);
     if (!testFiles.length) return { passed: false, detail: { reason: "the tests name no files" } };
     if (!named.length) return { passed: false, detail: { reason: "the patch names no files" } };
-    // The files are what the agents said (Inferred): one outside the working copy is refused, not followed (Doc 11 §7).
+    // The files are what the agents said (Inferred): one outside the working copy is refused, not followed.
     const escaping = [...outside(this.o.workdir, named), ...outside(this.o.workdir, testFiles)];
     if (escaping.length) return { passed: false, detail: { reason: "files outside the working copy", files: escaping } };
     const patched = named.map((f) => inside(this.o.workdir, f)!);

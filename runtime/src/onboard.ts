@@ -1,4 +1,4 @@
-// Onboarding and drift (design doc 9 §7; BACKLOG item 35, B7). Taking an
+// Onboarding and drift (B7). Taking an
 // existing system into Mandate means describing it, not rewriting it. The
 // scanner reads each repository and drafts what it can see:
 //
@@ -143,7 +143,7 @@ export function draft(facts: RepoFacts[], o: { module: string; version?: string;
 
 export interface DriftFinding {
   kind: "missing_repository" | "lang_differs" | "spec_missing" | "spec_unreadable" | "unmodelled_interface" | "undeclared_dependency" | "unsupported_consumes" | "commands_differ";
-  /** `drift`: the model and the repositories disagree; `warning`: the model claims what the code does not show (best effort, doc 9 §7). */
+  /** `drift`: the model and the repositories disagree; `warning`: the model claims what the code does not show (best effort). */
   severity: "drift" | "warning";
   component: string;
   detail: string;
@@ -151,8 +151,7 @@ export interface DriftFinding {
 }
 
 /**
- * Where an accepted system model and the repositories disagree (doc 9 §7
- * step 5). `defs` are the model's definitions; `facts` the scan of each
+ * Where an accepted system model and the repositories disagree (step 5). `defs` are the model's definitions; `facts` the scan of each
  * component's working copy, by component.
  */
 export function drift(defs: Record<string, Def>, facts: Record<string, RepoFacts>): DriftFinding[] {
@@ -220,7 +219,7 @@ function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// ── The onboarding verifier (doc 9 §7 step 3) ─────────────────────────────
+// ── The onboarding verifier ─────────────────────────────
 
 export const ONBOARD_HANDLER = "mandate-onboard-verifier@0.3";
 

@@ -1,4 +1,4 @@
-// Human projections of a run (Doc 4 §15, INV-10): what a person needs to see
+// Human projections of a run (INV-10): what a person needs to see
 // to decide, made from the program and the run's journal and nothing else.
 //
 //   status     the run's state, and if it waits for a person, what for and
@@ -7,7 +7,7 @@
 //              whether its signature holds, its outputs (§15.4)
 //   cost       the budget table: limits, settled, reserved, per command
 //   actions    external actions: state, operation, receipt
-//   change sets  per set (design doc 9 §8.2): the approved plan, the change per
+//   change sets  per set: the approved plan, the change per
 //              component with declared and measured interface changes, the
 //              criterion × component evidence matrix, the order and why, what
 //              was real and what simulated, and what it changes in authority
@@ -194,7 +194,7 @@ export interface MapView {
 
 type Cellval = "passed" | "failed" | "unknown";
 
-/** One change set as a person decides on it (design doc 9 §8.2). */
+/** One change set as a person decides on it. */
 export interface ChangesetView {
   node: string;
   set_digest: string;
@@ -821,7 +821,7 @@ function mapViews(events: Event[], commands: CommandState[]): MapView[] {
   return out;
 }
 
-/** Each change set of a run, from its journal (doc 9 §8.2). */
+/** Each change set of a run, from its journal. */
 async function changesetViews(rt: Runtime, runId: string, program: Program, modules: Modules): Promise<ChangesetView[]> {
   const sets = await rt.journal.changesets(runId);
   if (!sets.length) return [];
@@ -907,7 +907,7 @@ async function changesetView(
     });
   }
 
-  // The order and why: who provides what a later member consumes (doc 9 §3.3).
+  // The order and why: who provides what a later member consumes.
   const order = names.map((c, i) => {
     const d = defs[c];
     const because: string[] = [];
@@ -1536,7 +1536,7 @@ export interface ShadowRow {
 }
 
 /**
- * The shadow comparison (Doc 4 §8.3, V19; design doc 9 §5.2): what two runs
+ * The shadow comparison (V19): what two runs
  * of the same workflow prepared, node by node, compared by what the action
  * would do (effect, parameters, frozen files, business key), not by run.
  * A `read_only` run commits nothing; the comparison says what it would have

@@ -1,5 +1,4 @@
-// The real `git.open_pr` adapter (Doc 4 §8.8, §8.9, §16.1; BACKLOG P1-9, K17,
-// K18). It runs in the runtime process: the token is a fine-grained PAT for
+// The real `git.open_pr` adapter (K17, K18). It runs in the runtime process: the token is a fine-grained PAT for
 // one repository, held here and never handed to a sandbox (§8.9).
 //
 // An effect `git.open_pr(checked)` opens one pull request with the files the

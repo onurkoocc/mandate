@@ -1,4 +1,4 @@
-// A container sandbox host (design doc 9 §4; BACKLOG item 33). The same
+// A container sandbox host. The same
 // SandboxHost contract as MXC (§16.1), for a component's own toolchain: a
 // Java component's tests need a JDK and Maven, a Python one's an
 // interpreter, which an MXC sandbox on a developer's machine may not have.

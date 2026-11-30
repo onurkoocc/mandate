@@ -1,4 +1,4 @@
-// What the control CLI runs against (BACKLOG K19): one configuration file,
+// What the control CLI runs against: one configuration file,
 // `mandate.runtime.json`, that names the database and the adapters, and the
 // secrets, which come only from the environment. Without an adapter in the
 // configuration, the runtime refuses to call it: a run that needs it stops
@@ -112,22 +112,22 @@ export interface RuntimeConfig {
   github?: { repo?: string; base?: string; workdir?: string; repos?: string[] };
   verifier?: VerifierConfig & {
     /**
-     * Run the verifier as a process of its own, with its own ed25519 key
-     * (P2-11): `key` is where it keeps it (default `.mandate/verifier.key`,
+     * Run the verifier as a process of its own, with its own ed25519 key;
+     * `key` is where it keeps it (default `.mandate/verifier.key`,
      * created on first use); `trusted` names the public keys (PEM) whose
      * attestations count, by default the key's own `.pub` file.
      */
     process?: { key: string; trusted?: string[] };
   };
-  /** The read broker's sources, by `<environment>/<component>` (design doc 9 §5.1, B6). */
+  /** The read broker's sources, by `<environment>/<component>` (B6). */
   broker?: Record<string, { url_env?: string; logs?: string }>;
   /** A JSON file of sample rows for design runs, by `<environment>.<read>`. */
   samples?: string;
-  /** Boundary evidence across components (design doc 9 §4, B5). */
+  /** Boundary evidence across components (B5). */
   boundary?: { integration?: IntegrationConfig; ci?: { mode?: "attested" | "rerun"; workflow?: string }; pinned?: Record<string, string[]>; extraRead?: Record<string, string[]>; timeoutMs?: number };
-  /** Checks of a drafted system model against the repositories (design doc 9 §7, B7). */
+  /** Checks of a drafted system model against the repositories (B7). */
   onboard?: OnboardConfig;
-  /** Where each component of a system model is cloned from, and the ref a run starts from (design doc 9 §12, B3). */
+  /** Where each component of a system model is cloned from, and the ref a run starts from (B3). */
   workspace?: { components: Record<string, ComponentSource> };
   /**
    * The egress proxy (spec/boundary.md "The egress proxy"): `admin` is its admin channel, a Unix socket (relative to

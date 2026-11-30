@@ -1,5 +1,4 @@
-// Evidence at the boundary between components (design doc 9 §4; BACKLOG item
-// 33, B5). In a change that spans several repositories, the most valuable
+// Evidence at the boundary between components (B5). In a change that spans several repositories, the most valuable
 // evidence is that the components work together; each repository's own
 // tests are needed but not enough. The runtime checks, never the agents:
 //
@@ -262,7 +261,7 @@ export class BoundaryVerifier implements VerifierAdapter {
    * (interface → kind) and, when it narrows them, `paths` (component →
    * globs relative to its root). A component touched outside the list, a
    * file outside its globs or an interface whose spec changed without being
-   * named is an `unplanned_change`; the criterion is unmet (doc 9 §3.4).
+   * named is an `unplanned_change`; the criterion is unmet.
    * Components the plan names and the change left alone are reported, not
    * refused.
    */
@@ -349,7 +348,7 @@ export class BoundaryVerifier implements VerifierAdapter {
 
   /**
    * The system built from the candidate working copies and run end to end
-   * (doc 9 §4.5; K43). Every network of the environment is internal: the
+   * (K43). Every network of the environment is internal: the
    * services reach each other and nothing else. The host is probed first: if
    * an internal network can still reach out, or compose's configuration
    * publishes a port or names a network that is not internal, the check is

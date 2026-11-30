@@ -1,4 +1,4 @@
-// The `git.merge` adapter (design doc 9 §3.2, §6; BACKLOG item 32, B4): it
+// The `git.merge` adapter (B4): it
 // lands one component's change in that component's repository, as a member
 // of a change set. It runs in the runtime process; the token stays here and
 // never enters a sandbox (K7, K18).

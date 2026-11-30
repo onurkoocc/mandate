@@ -1,5 +1,5 @@
 // The Windows sandbox host: MXC's SDK (`@microsoft/mxc-sdk/v1`) with the
-// AppContainer process container (Doc 4 §11.3, §16.1; BACKLOG P2-27, K16).
+// AppContainer process container (K16).
 //
 // - Probe: the SDK's platform check, and the Windows build. Process isolation
 //   needs build 26100.9278 or later, session isolation 26100.9550 (§7.3); an
@@ -84,7 +84,7 @@ export interface WindowsMxcHostOptions {
 
 const MXC_SDK = "@microsoft/mxc-sdk/v1";
 
-/** Build thresholds (§7.3; Doc 1 §9.2): 24H2's first builds with each backend. */
+/** Build thresholds (§7.3): 24H2's first builds with each backend. */
 export const MIN_BUILD = { process: { build: 26100, ubr: 9278 }, session: { build: 26100, ubr: 9550 } } as const;
 
 const DEFAULT_NODE_OPTIONS = "--preserve-symlinks --preserve-symlinks-main --test-isolation=none";

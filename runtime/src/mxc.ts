@@ -1,5 +1,5 @@
 // The real sandbox host: MXC's SDK (`@microsoft/mxc-sdk/v1`) on Linux with
-// the Bubblewrap backend (Doc 4 §11.3, §16.1; BACKLOG P1-8, K7, K16).
+// the Bubblewrap backend (K7, K16).
 //
 // - Probe: the SDK's platform check. A host where Bubblewrap cannot run (no
 //   bwrap, user namespaces off) enforces nothing, so MxcAdapter refuses every
