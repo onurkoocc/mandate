@@ -4,7 +4,7 @@
 //! which the Node command line runs inside the WebAssembly module. Where
 //! this module names that server's functions, it names what they were.
 //!
-//! It answers what the Node server answers, with the same bytes: the same
+//! It answers what that server answered, with the same bytes: the same
 //! two protocol eras (modern, `2026-07-28`, with the version in `_meta`; and
 //! legacy, a session opened by `initialize`), the same JSON-RPC errors and
 //! their `data`, the same limits on a message, each held before the message
@@ -63,7 +63,7 @@ const DISCOVER_CACHE_SCOPE: &str = "public";
 /// The language whose tools the server serves.
 const LANGUAGE: &str = "mandate/0.7";
 
-/// `MESSAGE_LIMITS` of `bridge/src/mcp.ts`: the bytes of one line, its
+/// `MESSAGE_LIMITS` of the TypeScript server: the bytes of one line, its
 /// break not counted (as large as a program may be).
 pub(crate) const LIMIT_BYTES: usize = mandate_ir::limits::SOURCE_BYTES;
 
@@ -151,8 +151,8 @@ struct Breach {
     path: JStr,
 }
 
-/// `overLimit`: the first limit `v` breaks, in the order the Node server
-/// walks it (each value's depth, then an array's length, then its
+/// `overLimit`: the first limit `v` breaks, in the order the TypeScript
+/// server walked it (each value's depth, then an array's length, then its
 /// elements; an object's members in their order). The walk keeps its
 /// steps in `path` and makes the JSON Pointer only of the value that breaks
 /// a limit, so that it costs as much as the message is long.
@@ -555,11 +555,11 @@ fn quiet_hook(before: Hook) -> Hook {
 
 /// Sets, once for the process, [`quiet_hook`] over the hook that was there
 /// before. A door that panics is caught (`tools.rs`, `door`) and answered
-/// with the Node server's words for it, a trap; Rust's own hook would write
-/// the panic's message, which may quote what a request held, on standard
-/// error, and read the executable for a backtrace under `RUST_BACKTRACE`.
-/// The Node server never shows what the module writes on its standard
-/// error. A panic of the server's own code is not caught and says where it
+/// with the TypeScript server's words for it, a trap; Rust's own hook would
+/// write the panic's message, which may quote what a request held, on
+/// standard error, and read the executable for a backtrace under
+/// `RUST_BACKTRACE`. That server never showed what the module wrote on its
+/// standard error. A panic of the server's own code is not caught and says where it
 /// is, as before.
 fn quiet_panics() {
     QUIET_HOOK.call_once(|| std::panic::set_hook(quiet_hook(std::panic::take_hook())));
@@ -680,14 +680,17 @@ impl Handled {
     fn begin(msg: &J, session: Option<&str>) -> Option<Handled> {
         WATCHER.get()?;
         // The answer to a failed door with a mark where the failure goes:
-        // U+0001, which a JSON string writes as `\u0001` and nothing else does.
+        // U+0001, which a JSON string writes as `\u0001`. The request's id
+        // may write the same six characters (a U+0001 of its own, or a
+        // backslash before `u0001`), but it comes before the message, which
+        // is the answer's last string: the mark is their last occurrence.
         let marked = line_of(&failure(
             internal_id(msg),
             -32603,
             JStr::from("Internal error: \u{1}"),
             None,
         ));
-        let (before, after) = marked.split_once("\\u0001")?;
+        let (before, after) = marked.rsplit_once("\\u0001")?;
         let handling = Handling {
             before: before.to_owned(),
             after: after.to_owned(),

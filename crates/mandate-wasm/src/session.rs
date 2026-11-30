@@ -30,6 +30,7 @@
 //! now                    ok <seconds>           since 1970-01-01T00:00:00Z, in decimal
 //! parent <path>          ok <path>
 //! join <dir> <name>      ok <path>
+//! usage                  ok <lines>             what ends the usage instead of its last line; empty for none
 //! ```
 //!
 //! A request that fails is answered `err <kind> <message>`, the kind
@@ -208,6 +209,10 @@ impl Io for Hosted {
 
     fn join(&self, dir: &str, name: &str) -> String {
         self.ask_text("join", &[dir.as_bytes(), name.as_bytes()])
+    }
+
+    fn usage_tail(&self) -> Option<String> {
+        Some(self.ask_text("usage", &[])).filter(|tail| !tail.is_empty())
     }
 }
 

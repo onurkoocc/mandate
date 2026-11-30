@@ -13,8 +13,9 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rustCall } from "../src/wasm/call.js";
 import { buildTree, repoRoot, type Tree } from "./tree.js";
@@ -172,5 +173,40 @@ describe("the recorded conversations of vectors/mcp/ through mandate mcp", () =>
     expect(JSON.stringify(answers[0]!.result.tools)).toBe(JSON.stringify(door.tools));
     expect(answers[0]!.result.ttlMs).toBe(door.modern.ttlMs);
     expect(JSON.stringify(answers[2]!.result.tools)).toBe(JSON.stringify(door.tools));
+  }, 120_000);
+});
+
+// What crates/mandate-cli/tests/mcp_process.rs holds the native server to outside the recordings, through the Node entry.
+describe("mandate mcp as a process, through the Node entry", () => {
+  const ping = (id: number): string => `${JSON.stringify({ jsonrpc: "2.0", id, method: "ping" })}\n`;
+
+  it("stops with status 1 when no one reads its answers, and says why on standard error", async () => {
+    const r = await new Promise<Served>((resolve, reject) => {
+      const child = spawn(process.execPath, [tree.bridgeCli, "mcp"], { cwd: repoRoot, stdio: ["pipe", "pipe", "pipe"] });
+      // No one reads the answers.
+      child.stdout.destroy();
+      const err: Buffer[] = [];
+      child.stderr.on("data", (c: Buffer) => err.push(c));
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ code, out: "", err: Buffer.concat(err).toString("utf8") }));
+      // The server may be gone before all is written.
+      child.stdin.on("error", () => {});
+      child.stdin.end(Array.from({ length: 1000 }, (_, id) => ping(id)).join(""));
+    });
+    expect(r.code, r.err).toBe(1);
+    expect(r.err).toMatch(/^mandate: cannot write standard output: .+\n$/);
+  }, 120_000);
+
+  it("refuses a module it cannot read with status 2, and one that is not a module with status 1, serving nothing", async () => {
+    const missing = await serve(["mcp", "--module", "no-such-module.mdt"], Buffer.from(ping(1)));
+    expect(missing.code).toBe(2);
+    expect(missing.out).toBe("");
+    expect(missing.err.startsWith("mandate: cannot read no-such-module.mdt: "), missing.err).toBe(true);
+    const bad = join(tree.dir, "mcp-bad-module.mdt");
+    writeFileSync(bad, "not a module\n");
+    const refused = await serve(["mcp", "--module", bad], Buffer.from(ping(1)));
+    expect(refused.code, refused.err).toBe(1);
+    expect(refused.out).toBe("");
+    expect(refused.err).toContain(": error MDT-E");
   }, 120_000);
 });

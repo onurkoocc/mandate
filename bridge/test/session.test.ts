@@ -35,7 +35,7 @@ function session(args: string[], input = "", onDoor?: (door: string) => void, mo
     writeOut: (b) => void out.push(Buffer.from(b)),
     writeErr: (b) => void err.push(Buffer.from(b)),
   };
-  const status = runSession(module, args, streams, onDoor);
+  const status = runSession(module, args, streams, { onDoor });
   return { status, out: Buffer.concat(out).toString("utf8"), err: Buffer.concat(err).toString("utf8") };
 }
 
@@ -95,6 +95,24 @@ describe("a door that fails while mandate mcp handles a request", () => {
     for (const i of [1, 3]) expect(JSON.parse(got[i]!)).toHaveProperty("error.code", -32603);
     expect([got[0], got[2], got[4]]).toEqual([answers[0], answers[2], answers[4]]);
   });
+
+  it("is answered with the request's id whole, when the id writes what marks the failure's place (\\u0001)", () => {
+    // A U+0001 of the id's own, and the six characters `\u0001` as text (a backslash in the id): both are written
+    // before the message in the answer, as JSON writes the mark.
+    for (const id of ["a\u0001b", "a\\u0001b"]) {
+      const input = CONVERSATION.split("\n")[0] + "\n" + line({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "mandate.check", arguments: { source: FIXBUG } } });
+      let door = "";
+      const failing = session(["mcp"], input, (d) => {
+        door = d;
+        throw new WebAssembly.RuntimeError("unreachable");
+      });
+      expect(failing.status).toBe(0);
+      const got = failing.out.trimEnd().split("\n");
+      expect(got).toHaveLength(2);
+      const message = `Internal error: the Rust compiler failed on ${door} (trap): the module trapped (unreachable)`;
+      expect(got[1]).toBe(`{"jsonrpc":"2.0","id":${JSON.stringify(id)},"error":{"code":-32603,"message":${JSON.stringify(message)}}}`);
+    }
+  });
 });
 
 describe("an instance that ends without exiting outside a request", () => {
@@ -103,7 +121,7 @@ describe("an instance that ends without exiting outside a request", () => {
     expect(FAILED_STATUS).toBe(2);
     expect(r.status).toBe(2);
     expect(r.out).toBe("");
-    expect(r.err).toMatch(/^mandate: the Rust compiler failed .*\(trap\): the module trapped \(unreachable\)\n$/);
+    expect(r.err).toBe("mandate: the Rust compiler failed running `mandate check` (trap): the module trapped (unreachable)\n");
   });
 
   it("is not a failure when the module exits: its status is the command's", () => {

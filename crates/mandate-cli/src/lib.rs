@@ -36,7 +36,9 @@
 //! (vectors/mcp/) and serves the tools of language 0.7 (`mcp`).
 //!
 //! The commands that control a run (`run`, `status`, `approve`, …) are the
-//! Node command line's alone: this executable says so and exits with 2.
+//! Node command line's alone: this executable says so and exits with 2. Run
+//! by the Node command line, its usage lists them where it says so
+//! ([`Io::usage_tail`]).
 //!
 //! # Libraries (language 0.6)
 //!
@@ -190,6 +192,15 @@ pub trait Io {
     /// The path of `name` in the directory `dir`; `name` itself when it is
     /// an absolute path.
     fn join(&self, dir: &str, name: &str) -> String;
+
+    /// What the usage ends with in place of its last line, which says that
+    /// the commands that control a run are not this executable's: the lines
+    /// of those commands, given by a command line that has them and runs
+    /// this one for the others (the Node command line, `bridge/src/cli.ts`).
+    /// `None`, the default, natively.
+    fn usage_tail(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Runs the command `args` (the arguments after the program's name) and

@@ -1,8 +1,8 @@
-//! JSON as the Node server (`bridge/src/mcp.ts`) holds it: what
-//! `JSON.parse` makes of a line, what `JSON.stringify` writes of an answer,
-//! and the few things of JavaScript the server does to those values
-//! (`String(v)`, truthiness, `trim`), so that the native server answers
-//! with the same bytes.
+//! JSON as the TypeScript server (`bridge/src/mcp.ts`, removed in release
+//! 1.0) held it: what `JSON.parse` makes of a line, what `JSON.stringify`
+//! writes of an answer, and the few things of JavaScript that server did to
+//! those values (`String(v)`, truthiness, `trim`), so that this server
+//! answers with the bytes it answered.
 //!
 //! A JavaScript string is UTF-16, and `JSON.parse` takes a lone surrogate
 //! escape (`"\ud800"`) into it; `JSON.stringify` writes it back as that
@@ -181,7 +181,7 @@ pub(crate) fn js_space(c: char) -> bool {
     )
 }
 
-/// A value as the Node server holds it.
+/// A value as the TypeScript server held it.
 #[derive(Clone, Debug)]
 pub(crate) enum J {
     /// `null`.

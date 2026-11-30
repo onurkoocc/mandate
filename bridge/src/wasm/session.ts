@@ -186,19 +186,30 @@ function errOf(e: unknown): Uint8Array {
   return frame("err", [code === "ENOENT" ? "not_found" : "other", e instanceof Error ? e.message : String(e)]);
 }
 
+/** What a launcher gives a session besides the command and the streams. */
+export interface SessionOptions {
+  /**
+   * What the command line's usage ends with in place of its last line (the request `usage`): the lines of the
+   * commands the launcher handles itself.
+   */
+  usageTail?: string;
+  /**
+   * Told the name of each door the module calls while the server handles a request, as the call starts; what it
+   * throws ends the instance as a failure inside that door would (a test's way to make a door fail).
+   */
+  onDoor?: (door: string) => void;
+}
+
 /**
  * Runs `mandate <args>` in sessions of `module` until the command ends, and gives its exit status. A door that fails
  * while `mandate mcp` handles a request is answered and a session started in the failed one's place.
- *
- * `onDoor` is told the name of each door the module calls while the server handles a request, as the call starts; what
- * it throws ends the instance as a failure inside that door would (a test's way to make a door fail).
  */
-export function runSession(module: WebAssembly.Module, args: readonly string[], streams: SessionStreams = processStreams, onDoor?: (door: string) => void): number {
+export function runSession(module: WebAssembly.Module, args: readonly string[], streams: SessionStreams = processStreams, options: SessionOptions = {}): number {
   validateModule(module);
   const input = new StdinReader(streams);
   let resume = "";
   for (;;) {
-    const ended = runInstance(module, [resume, ...args], input, streams, onDoor);
+    const ended = runInstance(module, [resume, ...args], input, streams, options);
     if ("exit" in ended) return ended.exit;
     if (ended.door) {
       const line = ended.door.before + JSON.stringify(ended.failure.message).slice(1, -1) + ended.door.after;
@@ -211,7 +222,10 @@ export function runSession(module: WebAssembly.Module, args: readonly string[], 
       resume = ended.door.session;
       continue;
     }
-    streams.writeErr(utf8.encode(`mandate: ${ended.failure.message}\n`));
+    // Outside a door the failure names the command that was running instead.
+    const command = `running \`mandate${args.length > 0 ? ` ${args[0]}` : ""}\``;
+    const said = ended.failure.door ? ended.failure.message : ended.failure.message.replace(/^the Rust compiler failed /, `the Rust compiler failed ${command} `);
+    streams.writeErr(utf8.encode(`mandate: ${said}\n`));
     return FAILED_STATUS;
   }
 }
@@ -257,7 +271,7 @@ class StdinReader {
 }
 
 /** One instance of the module, run with the start frame of `fields` (the session to resume, then the arguments). */
-function runInstance(module: WebAssembly.Module, fields: string[], input: StdinReader, streams: SessionStreams, onDoor?: (door: string) => void): Ended {
+function runInstance(module: WebAssembly.Module, fields: string[], input: StdinReader, streams: SessionStreams, { onDoor, usageTail }: SessionOptions): Ended {
   // What the module is given on descriptor 0: the start frame, then each answer.
   let toModule: Uint8Array = frame(SESSION_TAG, fields);
   // What the module wrote on descriptor 1 and is not yet a whole frame.
@@ -362,6 +376,8 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
         return ok(rustParent(p(0)));
       case "join":
         return ok(rustJoin(p(0), p(1)));
+      case "usage":
+        return ok(usageTail ?? "");
       case "door":
         door = { door: p(0), before: p(1), after: p(2), session: p(3) };
         saidBytes = 0;
@@ -473,7 +489,7 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
       stopped ??
       (panicked && door
         ? new CompilerFailure("trap", door.door, "the module panicked")
-        : stoppedFailure(door?.door ?? "", { stdout: new Uint8Array(0), stderr: said.slice(0, Math.min(saidBytes, MAX_STDERR_BYTES)), stderrBytes: saidBytes, stopped: e, memoryBytes: memory ? memory.buffer.byteLength : 0 }));
+        : stoppedFailure(door?.door || "", { stdout: new Uint8Array(0), stderr: said.slice(0, Math.min(saidBytes, MAX_STDERR_BYTES)), stderrBytes: saidBytes, stopped: e, memoryBytes: memory ? memory.buffer.byteLength : 0 }));
     return { failure, ...(door && !stopped ? { door } : {}), panicked };
   }
 }

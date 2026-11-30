@@ -1,5 +1,5 @@
 //! The lines of the server's input, as `readLines` of `bridge/src/mcp.ts`
-//! gives them: split at `\n`, `\r\n` or a lone `\r` (where Node's
+//! (removed in release 1.0) gave them: split at `\n`, `\r\n` or a lone `\r` (where Node's
 //! `readline` splits), a `\r\n` that falls across two reads being one
 //! break, and a last line without a break given at the end. A line longer
 //! than the limit (its break not counted) is read through to its end
