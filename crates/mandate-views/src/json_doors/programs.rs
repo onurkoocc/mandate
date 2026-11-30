@@ -64,7 +64,7 @@ fn pin_named(a: Members<'_>, lock: Option<&Value>) -> Result<Option<Version>, Do
 /// The parameters of [`architecture`].
 pub(super) const ARCHITECTURE: &[&str] = &["program", "modules", "lock", "std_patterns"];
 
-/// `architecture(program)`, `compiler/src/views/views.ts`: each workflow as a
+/// `architecture(program)`: each workflow as a
 /// graph of its steps.
 ///
 /// Input: `{ program, modules?: { <name>: program }, lock?: the lock as read
@@ -87,7 +87,7 @@ pub(super) fn architecture(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`authority`].
 pub(super) const AUTHORITY: &[&str] = &["program", "modules", "std_patterns"];
 
-/// `authority(program)`, `compiler/src/views/views.ts`: what each agent,
+/// `authority(program)`: what each agent,
 /// workflow and delegation may touch.
 ///
 /// Input: `{ program, modules?: { <name>: program } }`, `modules` as
@@ -105,7 +105,7 @@ pub(super) fn authority(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`cost`].
 pub(super) const COST: &[&str] = &["program", "lock", "modules", "std_patterns"];
 
-/// `cost(program, lock)`, `compiler/src/views/views.ts`: the static upper
+/// `cost(program, lock)`: the static upper
 /// bound of what each workflow hands out.
 ///
 /// Input: `{ program, lock?: the lock as read, modules?: { <name>: program }
@@ -122,7 +122,7 @@ pub(super) fn cost(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`program_doc`].
 pub(super) const PROGRAM_DOC: &[&str] = &["program", "lock", "modules", "std_patterns"];
 
-/// `programDoc(program, lock, modules)`, `compiler/src/views/views.ts`: the
+/// `programDoc(program, lock, modules)`: the
 /// views of a program as one document.
 ///
 /// Input: `{ program, lock?: the lock as read, modules?: { <name>: program } }`.
@@ -144,7 +144,7 @@ pub(super) fn program_doc(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`diff_doc`].
 pub(super) const DIFF_DOC: &[&str] = &["before", "after", "locks", "modules", "std_patterns"];
 
-/// `diffDoc(before, after, locks)`, `compiler/src/views/views.ts`: the
+/// `diffDoc(before, after, locks)`: the
 /// semantic diff of two programs as a document.
 ///
 /// Input: `{ before: program, after: program, locks?: { before?, after? },
@@ -175,7 +175,7 @@ pub(super) fn diff_doc(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`envelope_workflows`].
 pub(super) const ENVELOPE_WORKFLOWS: &[&str] = &["program"];
 
-/// `envelopeWorkflows(program)`, `compiler/src/views/views.ts`: the
+/// `envelopeWorkflows(program)`: the
 /// workflows that have an envelope, so a card.
 ///
 /// Input: `{ program }`.
@@ -191,7 +191,7 @@ pub(super) fn envelope_workflows(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`card`].
 pub(super) const CARD: &[&str] = &["program", "workflow", "opts"];
 
-/// `card(program, workflow, opts)`, `compiler/src/views/views.ts`: the
+/// `card(program, workflow, opts)`: the
 /// envelope card of a workflow.
 ///
 /// Input: `{ program, workflow: string, opts?: { lock?: the lock as read,
@@ -216,7 +216,7 @@ pub(super) fn card(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`card_doc`].
 pub(super) const CARD_DOC: &[&str] = &["program", "workflow", "opts"];
 
-/// `cardDoc(program, workflow, opts)`, `compiler/src/views/views.ts`: the
+/// `cardDoc(program, workflow, opts)`: the
 /// card as a document, headed by the package hash an approval binds to.
 ///
 /// Input: as [`card`].
@@ -235,7 +235,7 @@ pub(super) fn card_doc(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`acs_target`].
 pub(super) const ACS_TARGET: &[&str] = &["program", "modules", "lock"];
 
-/// `acsTarget(program, modules, lock)`, `compiler/src/target/acs.ts`: each
+/// `acsTarget(program, modules, lock)`: each
 /// local agent as an ACS manifest and a Rego policy.
 ///
 /// Input: `{ program, modules?: { <name>: program }, lock?: the lock as read }`.

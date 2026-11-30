@@ -9,8 +9,8 @@
 //! `inputs.json`, calls written by hand over the fixtures, their locks and
 //! modules, the documents of `tests/data/inputs.json` and views and
 //! documents written here; and `expected.json`, what the TypeScript function
-//! each door stands for gives for each call, which
-//! `scripts/json-doors-vectors.mjs` writes. Each call goes through the Rust
+//! each door stands for gave for each call (the
+//! TypeScript compiler, retired at the tag `ts-reference-final`, wrote it). Each call goes through the Rust
 //! door, twice, and its output text must be the TypeScript's, or
 //! `bad_input` where the TypeScript throws. Then each door is given inputs
 //! that are not what it takes and must answer `bad_input`, never panic; and

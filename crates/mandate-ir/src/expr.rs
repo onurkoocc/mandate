@@ -1,5 +1,5 @@
 //! Typed views of expressions and call arguments (`Expr` and `Arg` in
-//! `compiler/src/ir/types.ts`), in the pattern of [`crate::Program`]: a
+//! the TypeScript reference compiler, retired at the tag `ts-reference-final`), in the pattern of [`crate::Program`]: a
 //! `Copy` struct that borrows the value, one method per member, and a member
 //! that is missing or of another type reads as `None` or as nothing.
 //!

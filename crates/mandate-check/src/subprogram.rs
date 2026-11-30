@@ -1,5 +1,5 @@
 //! A lead's sub-program (0.4; spec/envelope.md "The sub-program"): a port of
-//! `compiler/src/check/subprogram.ts`.
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! A lead agent writes a sub-program while a run is going, as a patch to a
 //! skeleton the runtime starts for it ([`skeleton`]). Before any of it runs

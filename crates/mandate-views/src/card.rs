@@ -1,9 +1,8 @@
 //! The Envelope Card: what a person reads before approving a workflow that
-//! plans at run time (`compiler/src/views/views.ts`: `CardView` and its
-//! parts, lines 1245-1314; `envelopeWorkflows`, 1317-1322; `exprText`,
-//! 1324-1340; `grouped` and `hoursText`, 1343-1358; `reachable`, 1360-1377;
-//! `WAIT_KIND`, 1379-1387; `card`, 1389-1507; `cardBlocks`, 1598-1650 and
-//! `cardDoc`, 1652-1666; `spec/views.md`, `spec/envelope.md` "Views").
+//! plans at run time (ported from the TypeScript reference compiler (retired at the tag `ts-reference-final`): `CardView`
+//! and its parts, `envelopeWorkflows`, `exprText`, `grouped`, `hoursText`,
+//! `reachable`, `WAIT_KIND`, `card`, `cardBlocks` and `cardDoc`;
+//! `spec/views.md`, `spec/envelope.md` "Views").
 //!
 //! The card of a workflow is computed from the program, the lock and the
 //! modules the program imports; its package hash is the one an approval is

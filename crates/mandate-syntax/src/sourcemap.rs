@@ -1,6 +1,6 @@
 //! The table from JSON Pointers into the IR to the spans of text they came
-//! from: the `Map<string, Span>` that `sourceMap` in
-//! `compiler/src/ir/sourcemap.ts` makes and `load` returns.
+//! from: the `Map<string, Span>` that `sourceMap` of
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`) made and `load` returned.
 
 use std::collections::{BTreeMap, HashMap};
 

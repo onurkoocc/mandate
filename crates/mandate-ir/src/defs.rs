@@ -1,6 +1,6 @@
 //! Typed views of the definitions the capability checks read
 //! (`CapabilityDef`, `ComponentDef`, `Command` and `EnvironmentDef` in
-//! `compiler/src/ir/types.ts`), in the pattern of [`crate::Program`].
+//! the TypeScript reference compiler, retired at the tag `ts-reference-final`), in the pattern of [`crate::Program`].
 //!
 //! Each view is made from a definition's value and only when its `kind` is
 //! the view's, as `d?.kind === "component"` reads it in TypeScript; a member

@@ -1,7 +1,8 @@
 //! The compiled corpus, `vectors/corpus/`: every call the TypeScript
 //! compiler's own tests make to a front door of the compiler, with its input
 //! and its whole result (`vectors/README.md`, section "corpus/", is the
-//! authority; `compiler/test/corpus-doors.ts` is how it was written).
+//! authority; it was written by the TypeScript reference compiler, retired at the
+//! tag `ts-reference-final`).
 //!
 //! This module is everything a test of a door needs apart from the door:
 //!

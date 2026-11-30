@@ -24,12 +24,11 @@
 //!   holds the TypeScript to and `crates/mandate-check/tests/authority.rs`
 //!   this crate, from the one file;
 //! - `vectors/authority/cases.json`: generated cases aimed at where a port
-//!   goes wrong, which `scripts/authority-vectors.mjs` writes from the built
-//!   TypeScript (a seeded generator, so the file is the same each time) and
+//!   goes wrong, which were written from the built
+//!   TypeScript (a seeded generator) and
 //!   the same test holds this crate to;
 //! - the doors' calls in `crates/mandate-check/tests/json_doors/`
-//!   (`inputs.json`, with what the TypeScript gives in `expected.json`,
-//!   which `scripts/json-doors-vectors.mjs` writes), held by
+//!   (`inputs.json`, with what the TypeScript gave in `expected.json`), held by
 //!   `crates/mandate-check/tests/json_doors.rs`, with the inputs outside the
 //!   contract, which the doors refuse.
 //!

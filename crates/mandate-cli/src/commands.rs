@@ -240,7 +240,7 @@ impl<'a> Cli<'a> {
         }
     }
 
-    /// `report` of cli.ts: the diagnostics as `{ ok, ...extra, diagnostics }`
+    /// `report` of the TypeScript CLI: the diagnostics as `{ ok, ...extra, diagnostics }`
     /// on standard output, or one a line on standard error.
     pub(crate) fn report(
         &mut self,
@@ -279,7 +279,7 @@ impl<'a> Cli<'a> {
         }
     }
 
-    /// `readLock` of cli.ts: the lock named by `--lock`, or
+    /// `readLock` of the TypeScript CLI: the lock named by `--lock`, or
     /// `mandate.lock.json` beside the program when there is one; strict JSON
     /// either way. A lock that JavaScript reads as false (`null`, `false`,
     /// `0`, `""`) is no lock.
@@ -303,7 +303,7 @@ impl<'a> Cli<'a> {
         Ok(Some(lock).filter(Value::is_truthy))
     }
 
-    /// `readModules` of cli.ts: the modules named by `--module`, each
+    /// `readModules` of the TypeScript CLI: the modules named by `--module`, each
     /// checked against the others; any problem stops the command.
     fn read_modules(&mut self, a: &Args) -> Result<Modules, Stop> {
         let mut texts = Vec::with_capacity(a.modules.len());
@@ -495,7 +495,7 @@ impl<'a> Cli<'a> {
         let ops: Vec<PatchOp> = ops.iter().map(PatchOp::from_value).collect();
         let r = apply_patch(&program, base, &ops, Some(modules));
         let governance: Vec<JsValue> = r.governance.iter().map(|g| g.to_js()).collect();
-        // Without `ok`, what cli.ts reads of the result has no program or hash.
+        // Without `ok`, what the TypeScript CLI reads of the result has no program or hash.
         let (hash, patched) = if r.ok {
             (r.hash.as_deref(), r.program.as_ref())
         } else {
@@ -585,7 +585,7 @@ impl<'a> Cli<'a> {
                 &pretty(&JsValue::Object(agent.requirement.to_js())),
             )?;
         }
-        // The target as cli.ts reads it, for the members of the summary.
+        // The target as the TypeScript CLI reads it, for the members of the summary.
         let whole = t.to_js();
         let member = |name: &str| whole.get(name).cloned().unwrap_or(JsValue::Null);
         let summary = JsObject::new()
@@ -736,7 +736,7 @@ impl<'a> Cli<'a> {
                 }
             }
         } else if let Some(against) = a.against.as_deref() {
-            // The old version is checked without its lock, as cli.ts checks
+            // The old version is checked without its lock, as the TypeScript CLI checks
             // it, but with the libraries that lock pins (0.6).
             let pinned = self.peek_lock(against, a.against_lock.as_deref());
             let old_given = self.given(a, pinned.as_ref())?;

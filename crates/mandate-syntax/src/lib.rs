@@ -1,23 +1,23 @@
 //! Reads Mandate text (`.mdt`) into IR exactly as the TypeScript reference
 //! compiler does: the same IR, members in the same order, the same table of
-//! spans, the same diagnostics. It is written from, and held to:
+//! spans, the same diagnostics. It is made of:
 //!
-//! - `compiler/src/parse/lexer.ts`, the lexer;
-//! - `compiler/src/parse/parser.ts`, the parser, which lowers straight into
-//!   IR and records a span for every object it builds;
-//! - `compiler/src/ir/sourcemap.ts`, which turns those spans into a table of
-//!   JSON Pointers ([`SourceMap`]).
+//! - the lexer;
+//! - the parser, which lowers straight into IR and records a span for every
+//!   object it builds;
+//! - the source map, which turns those spans into a table of JSON Pointers
+//!   ([`SourceMap`]).
 //!
 //! [`parse_mdt`] is `parseMdt` followed by `sourceMap` and the plain-JSON
-//! copy that `load` in `compiler/src/check.ts` makes: what `load(text, "mdt")`
+//! copy that `load` of the TypeScript reference compiler made: what `load(text, "mdt")`
 //! gives before the schema validation. [`load`] is the front door for both
 //! forms of a program: for text, [`parse_mdt`], then the validation of
 //! [`ParseResult::program`] against the schema
 //! ([`mandate_ir::validate_ir`]), whose diagnostics come after
 //! [`ParseResult::diagnostics`]; for JSON, [`mandate_ir::load_json`].
 //!
-//! [`print_program`] is the other direction, `printProgram` in
-//! `compiler/src/print/printer.ts`, which is what `mandate fmt` prints: IR
+//! [`print_program`] is the other direction, `printProgram` of
+//! the TypeScript reference compiler, which is what `mandate fmt` prints: IR
 //! as text, definitions grouped by kind and sorted by name, two-space
 //! indents, no comments (they are not part of the IR). It gives the TypeScript
 //! printer's text byte for byte, odd results included: the text of a
@@ -99,7 +99,7 @@ pub use parser::{INTERFACE_PROTOCOLS, RESERVED};
 pub use printer::print_program;
 pub use sourcemap::SourceMap;
 
-/// What [`parse_mdt`] gives: `ParseResult` in `parser.ts`, with its span
+/// What [`parse_mdt`] gives: `ParseResult`, with its span
 /// table already turned into a [`SourceMap`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParseResult {

@@ -1,4 +1,4 @@
-//! The parser of Mandate text: a port of `compiler/src/parse/parser.ts`.
+//! The parser of Mandate text: a port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! It lowers straight into IR ([`crate::node`]) and gives each object it
 //! builds the span of the tokens it read for it, as the TypeScript one does.
@@ -124,7 +124,7 @@ fn unknown_class(cls: &str, t: &Token) -> Fail {
     )
 }
 
-/// `RESERVED` in `parser.ts`: the words that cannot be a name.
+/// `RESERVED`: the words that cannot be a name.
 pub const RESERVED: [&str; 34] = [
     "module",
     "use",
@@ -162,12 +162,12 @@ pub const RESERVED: [&str; 34] = [
     "false",
 ];
 
-/// `DATA_CLASSES` in `compiler/src/std/std.ts`. A copy until the checks
+/// `DATA_CLASSES` of the TypeScript reference compiler. A copy until the checks
 /// (`mandate-check`) give them; a unit test holds it to the schema's three
 /// enums of data classes.
 pub(crate) const DATA_CLASSES: [&str; 4] = ["public", "internal", "confidential", "restricted"];
 
-/// `INTERFACE_PROTOCOLS` in `compiler/src/ir/types.ts`. A copy; a unit test
+/// `INTERFACE_PROTOCOLS` of the TypeScript reference compiler. A copy; a unit test
 /// holds it to the schema's enum of an interface's `protocol`.
 pub const INTERFACE_PROTOCOLS: [&str; 5] = ["openapi", "mcp_tools", "oauth", "event", "db_schema"];
 

@@ -1,6 +1,6 @@
 //! What two locks differ in: the people they bind (`lockDiff`) and what they
 //! ask of the runtime's host and of a sandbox (`lockLimitsDiff`), from
-//! `compiler/src/views/views.ts` lines 794-893.
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! A lock is read as the TypeScript reads an unvalidated object (the diff
 //! vectors parse their locks and do not validate them): a [`Value`], each
@@ -9,7 +9,7 @@
 //! not a list where it calls `includes`), nothing is compared here instead.
 //!
 //! The isolation floors and the co-tenancy of a data class are the sandbox
-//! module's (`floorFor` and `coTenancyFor` of `compiler/src/target/sandbox.ts`).
+//! module's (`floor_for` and `co_tenancy_for`).
 
 use mandate_ir::{Map, Value, ptr_token, sort_utf16, unique_in_order};
 

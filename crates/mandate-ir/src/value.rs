@@ -1,4 +1,4 @@
-//! The IR value domain: the `Json` type of `compiler/src/json/strict-json.ts`.
+//! The IR value domain: the `Json` type of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! It is narrower than JSON. Numbers are integers within ±(2^53−1), with no
 //! negative zero ([`Int`]); strings are Unicode scalar values, so they cannot

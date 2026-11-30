@@ -211,7 +211,8 @@ pub fn value_text(v: &Value) -> String {
 }
 
 /// The reference tokens of a JSON Pointer, unescaped: `tokens` in
-/// `compiler/test/cases-runner.ts`.
+/// the case runner of the TypeScript reference compiler (retired at the tag
+/// `ts-reference-final`).
 fn pointer_tokens(pointer: &str) -> Result<Vec<String>, String> {
     if pointer.is_empty() {
         return Ok(Vec::new());
@@ -307,7 +308,8 @@ fn apply_op(root: &mut Value, kind: &str, path: &str, value: Option<&Value>) -> 
     Ok(())
 }
 
-/// `applyJsonPatch(doc, ops)` of `compiler/test/cases-runner.ts`: RFC 6902
+/// `applyJsonPatch(doc, ops)` of the case runner of the TypeScript reference
+/// compiler: RFC 6902
 /// `add`, `replace` and `remove`, applied in order to a copy of `doc`; any
 /// other op is refused, and so is an operation whose path does not exist.
 /// An object member set by `add` or `replace` is assigned, so a member that
@@ -400,7 +402,7 @@ pub fn applied_source(
 }
 
 /// The envelope `amendmentInput(a, parent, modules).envelope` of
-/// `compiler/test/cases-runner.ts` gives: the envelope of the workflow
+/// the case runner of the TypeScript reference compiler gave: the envelope of the workflow
 /// `workflow` of `parent`, with the RFC 6902 `patch` applied by
 /// [`apply_json_patch`]. The workflow must be a workflow with an envelope.
 pub fn amendment_envelope(
@@ -447,7 +449,7 @@ pub fn amended_program(parent: &Value, workflow: &str, envelope: Value) -> Resul
 }
 
 /// What a case observes of a door: `ok`, the diagnostics, and the `hashes`
-/// it compares (`Observed` in `compiler/test/cases-runner.ts`).
+/// it compares.
 pub struct Observed {
     pub ok: bool,
     pub diagnostics: Vec<Diagnostic>,
@@ -475,8 +477,7 @@ pub struct DoorResult {
     pub text: String,
 }
 
-/// What `checkSubprogram` receives for a case's `subprogram`
-/// (`subprogramInput` of `compiler/test/cases-runner.ts`), owned.
+/// What a sub-program check receives for a case's `subprogram`, owned.
 pub struct SubprogramCase {
     pub workflow: String,
     pub number: f64,

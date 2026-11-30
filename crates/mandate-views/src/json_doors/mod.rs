@@ -9,10 +9,10 @@
 //! [`DOORS`] and [`door`] finds one by name. The dispatcher of `mandate-doors` merges it with the
 //! checker's; no name is in both. The table is committed as data in
 //! `crates/mandate-views/tests/json_doors/doors.json`, beside the calls
-//! (`inputs.json`) and what the TypeScript gives for each
-//! (`expected.json`, which `scripts/json-doors-vectors.mjs` writes).
+//! (`inputs.json`) and what the TypeScript gave for each
+//! (`expected.json`, written by the TypeScript compiler, retired at the tag `ts-reference-final`).
 //!
-//! The doors are those of the functions of `compiler/src/index.ts` whose
+//! The doors are those of the functions of the TypeScript reference compiler (retired at the tag `ts-reference-final`) whose
 //! Rust is in this crate and that the runtime, the command line or the MCP
 //! server call: the views of a program (`architecture`, `authority`, `cost`),
 //! the blocks the runtime puts in its own documents (`architecture_blocks`,

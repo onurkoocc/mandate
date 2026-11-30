@@ -1,5 +1,5 @@
 //! The views of one program as one document: `programDoc` of
-//! `compiler/src/views/views.ts` (lines 1563-1583).
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`) (lines 1563-1583).
 
 use mandate_check::{CheckOptions, Modules, VIEW_FORMAT, linked_program, program_ref};
 use mandate_ir::{Program, Value};

@@ -77,8 +77,8 @@ fn member(v: &JsValue, key: &str) -> Result<JsValue, String> {
         .ok_or_else(|| format!("the output has no `{key}`"))
 }
 
-/// The module files a program is given: `moduleFilesOf` in
-/// `compiler/test/golden-outputs.ts`.
+/// The module files a program is given: `moduleFilesOf` of the
+/// golden test of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 fn module_files_of(program: &str) -> Vec<&'static str> {
     if program == "fixtures/envelope/migrate-all.mdt" {
         vec!["fixtures/envelope/domain.mdt"]
@@ -90,8 +90,8 @@ fn module_files_of(program: &str) -> Vec<&'static str> {
     }
 }
 
-/// The lock a program is checked with: `lockFileOf` in
-/// `compiler/test/helpers.ts`.
+/// The lock a program is checked with: `lockFileOf` of the
+/// same test.
 fn lock_file_of(program: &str) -> Option<String> {
     let (dir, file) = match program.rsplit_once('/') {
         Some((dir, file)) => (format!("{dir}/"), file),

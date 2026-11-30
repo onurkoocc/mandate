@@ -17,8 +17,8 @@
 //! be added as a row that is not given yet.
 //!
 //! The rows come from the table of codes (`mandate_ir::codes`, which equals
-//! `compiler/src/codes.ts` up to language 0.5; a test below holds every code
-//! of it to a row) and from where each code is raised in `compiler/src`
+//! the table of the TypeScript reference compiler (retired at the tag `ts-reference-final`) up to language 0.5; a test below holds every code
+//! of it to a row) and from where each code was raised in that compiler
 //! (`diag("E…"`). A row is one code or
 //! a few that one stage raises, so a family that two stages share is cut
 //! into rows (E02, E04, E05, E07, E10, E17). Some codes are raised in

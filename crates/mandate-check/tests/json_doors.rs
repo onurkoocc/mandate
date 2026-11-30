@@ -7,8 +7,8 @@
 //! [`mandate_check::json_doors::DOORS`]; `inputs.json`, calls written by hand
 //! over the golden programs, the fixtures and their locks (a call may name a
 //! file instead of holding its text); and `expected.json`, what the
-//! TypeScript function each door stands for gives for each call, as the door
-//! contract writes it, which `scripts/json-doors-vectors.mjs` writes. Each
+//! TypeScript function each door stands for gave for each call, as the door
+//! contract writes it (the TypeScript compiler, retired at the tag `ts-reference-final`, wrote it). Each
 //! call goes through the Rust door, twice, and its output text must be the
 //! TypeScript's, or `bad_input` where the TypeScript throws, with one rule:
 //! the Rust reads language 0.6, so the `tables` door's `LANGUAGE_VERSIONS`

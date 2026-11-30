@@ -1,5 +1,5 @@
 //! Roles (0.4; spec/envelope.md "Roles"): a port of
-//! `compiler/src/check/roles.ts`.
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! A role is a definition people hold; the lock says who holds it. This
 //! finds every place a program names a role ([`role_sites`]), and for a 0.4
@@ -666,8 +666,8 @@ mod tests {
     use super::{article, subject};
 
     /// The expectations are what `subject` and `article` of
-    /// `compiler/dist/check/roles.js` (module-private, taken out of its
-    /// text with `new Function`) give on the same inputs.
+    /// the TypeScript reference compiler (module-private, taken out of its
+    /// text with `new Function`) gave on the same inputs.
     #[test]
     fn subjects_and_articles() {
         assert_eq!(subject("a component's owner"), "A component's owner");

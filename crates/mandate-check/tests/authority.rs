@@ -6,7 +6,7 @@
 //!   they are (the bridge's own test, `bridge/test/authority.test.ts`, holds
 //!   the TypeScript to the same file): `[{ name, fn, input, output }]`;
 //! - `vectors/authority/cases.json`, generated cases, which
-//!   `scripts/authority-vectors.mjs` writes from the built TypeScript (see
+//!   were written from the built TypeScript (see
 //!   `vectors/README.md`): `{ format, generator, seed, counts, cases: [{ fn,
 //!   input, output }] }`.
 //!

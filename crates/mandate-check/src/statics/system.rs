@@ -6,7 +6,7 @@
 //!
 //! Each function has the TypeScript's name in snake case, does what its
 //! TypeScript function does in the same order, and gives its diagnostics at
-//! the place the TypeScript does; the line of `static.ts` is beside each.
+//! the place the TypeScript does; the line is beside each.
 //! JavaScript imitated: `.sort()` without a comparator and `<` on text by
 //! UTF-16 code units, `Set` in insertion order, `||` against `""`, a regular
 //! expression matched by hand (no regular expression engine is used), and
@@ -155,7 +155,7 @@ fn find_cycle<'n>(nodes: &[&'n str], edges: &[Edge<'n>]) -> Option<Vec<&'n str>>
 }
 
 impl<'a> Checker<'a> {
-    /// `checkSystem()` (static.ts 775-813): an interface has one provider
+    /// `checkSystem()`: an interface has one provider
     /// (E1001), two components never share a working copy (E1003), a
     /// component's governance patterns match files (E1007), an
     /// environment's declared reads (`checkRead`: E1004, E1005) and its
@@ -282,7 +282,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `checkRead(env, d, rn, r, base)` (static.ts 816-851): a declared
+    /// `checkRead(env, d, rn, r, base)`: a declared
     /// read is one read-only query whose values come only through its
     /// typed, scalar parameters (E1004), returning rows no more sensitive
     /// than its environment (E1005).
@@ -403,7 +403,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `dataRead(e, frame, path)` (static.ts 1505-1554): `data.read(env.read,
+    /// `dataRead(e, frame, path)`: `data.read(env.read,
     /// p: v, …, max_class: c)`, a read the environment declares (E1201).
     /// The rows are `Untrusted<List<…>>`, a field above `max_class`
     /// `Masked`.
@@ -546,7 +546,7 @@ impl<'a> Checker<'a> {
         Val::new(named("Untrusted", vec![named("List", vec![shown])]), cls)
     }
 
-    /// `changeset(e, frame, path)` (static.ts 1815-1888): a change set
+    /// `changeset(e, frame, path)`: a change set
     /// (design doc 9 §3): a verified plan (E1105), only in a workflow
     /// (E0408) with `idempotent_by` (E0403), members that are critical
     /// effects on their component's repository (E0201, E1104), an order

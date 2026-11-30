@@ -1,5 +1,5 @@
 //! The document of a semantic diff: `diffBlocks` and `diffDoc` of
-//! `compiler/src/views/views.ts` (lines 1549-1561 and 1585-1596). The
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`). The
 //! analysis is [`mandate_check::semantic_diff`]; this is how it is shown.
 
 use mandate_check::{Change, DiffView, Locks, Modules, VIEW_FORMAT, semantic_diff_pinned};
