@@ -134,7 +134,7 @@ fn door_with(name: &'static str, input: JObj, refusal_is_the_tools: bool) -> Res
     };
     // A panic of the door says nothing (`mod.rs`, `InDoor`), and is caught.
     let caught = {
-        let _quiet = InDoor::begin();
+        let _quiet = InDoor::begin(name);
         catch_unwind(AssertUnwindSafe(|| (d.call)(&value)))
     };
     let result = caught.map_err(|_| {

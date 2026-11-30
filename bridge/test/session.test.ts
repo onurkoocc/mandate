@@ -1,0 +1,175 @@
+// The host of a session (src/wasm/session.ts): the Rust command line run inside the compiler's module, its streams
+// given here in memory. What the command prints is the native command line's (test/cli-replay.test.ts and
+// test/mcp-replay.test.ts hold it to the recorded bytes); here, what only the host decides: that a door which fails
+// while `mandate mcp` handles a request is that request's failure, and the server, restarted with the session it had
+// open, serves the next request; that a module which traps outside a request is the command's failure; and that
+// paths are joined and cut as Rust's std::path does it on each platform.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { processModule } from "../src/wasm/module.js";
+import { FAILED_STATUS, frame, runSession, rustJoin, rustParent, type SessionStreams } from "../src/wasm/session.js";
+import { repoRoot } from "./tree.js";
+import { MODULES } from "./wasm-bytes.js";
+
+interface Ran {
+  status: number;
+  out: string;
+  err: string;
+}
+
+/** `mandate <args>` in a session of `module`, given `input` on standard input. */
+function session(args: string[], input = "", onDoor?: (door: string) => void, module = processModule()): Ran {
+  const bytes = Buffer.from(input, "utf8");
+  let at = 0;
+  const out: Buffer[] = [];
+  const err: Buffer[] = [];
+  const streams: SessionStreams = {
+    readIn(into) {
+      const n = Math.min(into.length, bytes.length - at);
+      into.set(bytes.subarray(at, at + n));
+      at += n;
+      return n;
+    },
+    writeOut: (b) => void out.push(Buffer.from(b)),
+    writeErr: (b) => void err.push(Buffer.from(b)),
+  };
+  const status = runSession(module, args, streams, onDoor);
+  return { status, out: Buffer.concat(out).toString("utf8"), err: Buffer.concat(err).toString("utf8") };
+}
+
+const line = (m: unknown): string => `${JSON.stringify(m)}\n`;
+const FIXBUG = readFileSync(join(repoRoot, "fixtures/fixbug/fixbug.mdt"), "utf8");
+
+/** A legacy session (initialize), a check, a tools/list that only an open legacy session answers, a ping. */
+const CONVERSATION = [
+  line({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } }),
+  line({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "mandate.check", arguments: { source: FIXBUG } } }),
+  line({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
+  line({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "mandate.check", arguments: { source: FIXBUG } } }),
+  line({ jsonrpc: "2.0", id: 5, method: "ping" }),
+].join("");
+
+describe("a door that fails while mandate mcp handles a request", () => {
+  const unbroken = session(["mcp"], CONVERSATION);
+  const answers = unbroken.out.trimEnd().split("\n");
+
+  it("is answered, without it, by the server as it is", () => {
+    expect(unbroken.status).toBe(0);
+    expect(unbroken.err).toBe("");
+    expect(answers).toHaveLength(5);
+    // Without the session initialize opened, tools/list without _meta is refused (vectors/mcp/legacy-sessions.json).
+    expect(JSON.parse(answers[2]!)).toHaveProperty("result.tools");
+    expect(JSON.parse(answers[1]!)).toHaveProperty("result.structuredContent.ok", true);
+  });
+
+  it("is that request's failure: an internal error naming the door, and every other request is answered as before", () => {
+    let calls = 0;
+    const failing = session(["mcp"], CONVERSATION, (door) => {
+      // The second request's first door: a trap, as a module that runs out of memory or panics ends.
+      if (++calls === 1) throw new WebAssembly.RuntimeError("unreachable");
+      expect(door).not.toBe("");
+    });
+    expect(failing.status).toBe(0);
+    expect(failing.err).toBe("");
+    const got = failing.out.trimEnd().split("\n");
+    expect(got).toHaveLength(5);
+    const failed = JSON.parse(got[1]!) as { id: number; error: { code: number; message: string } };
+    expect(failed.id).toBe(2);
+    expect(failed.error.code).toBe(-32603);
+    expect(failed.error.message).toMatch(/^Internal error: the Rust compiler failed on \S+ \(trap\): the module trapped \(unreachable\)$/);
+    // In the server's own words for a failure (crates/mandate-cli/src/mcp/mod.rs, `failure`), the bridge's for the door.
+    expect(got[1]).toBe(`{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":${JSON.stringify(failed.error.message)}}}`);
+    // The legacy session initialize opened was given to the server that took the failed one's place.
+    expect([got[0], got[2], got[3], got[4]]).toEqual([answers[0], answers[2], answers[3], answers[4]]);
+  });
+
+  it("is each request's own: two failures in a conversation are two answers, and the input is read on from the next line", () => {
+    const failing = session(["mcp"], CONVERSATION, () => {
+      throw new WebAssembly.RuntimeError("unreachable");
+    });
+    const got = failing.out.trimEnd().split("\n");
+    expect(failing.status).toBe(0);
+    expect(got).toHaveLength(5);
+    for (const i of [1, 3]) expect(JSON.parse(got[i]!)).toHaveProperty("error.code", -32603);
+    expect([got[0], got[2], got[4]]).toEqual([answers[0], answers[2], answers[4]]);
+  });
+});
+
+describe("an instance that ends without exiting outside a request", () => {
+  it("is the command's failure: exit status 2, what failed on standard error, nothing on standard output", () => {
+    const r = session(["check", "-"], FIXBUG, undefined, new WebAssembly.Module(MODULES.trap() as BufferSource));
+    expect(FAILED_STATUS).toBe(2);
+    expect(r.status).toBe(2);
+    expect(r.out).toBe("");
+    expect(r.err).toMatch(/^mandate: the Rust compiler failed .*\(trap\): the module trapped \(unreachable\)\n$/);
+  });
+
+  it("is not a failure when the module exits: its status is the command's", () => {
+    expect(session([], "", undefined, new WebAssembly.Module(MODULES.exit3() as BufferSource)).status).toBe(3);
+  });
+});
+
+describe("the command line in a session", () => {
+  it("reads standard input for the file -", () => {
+    const viaStdin = session(["check", "-"], FIXBUG);
+    expect(viaStdin.status, viaStdin.err).toBe(0);
+    expect(viaStdin.out).toMatch(/^ok sha256:[0-9a-f]{64}\n$/);
+  });
+
+  it("gives its own usage, with exit status 2, for --version and for nothing at all", () => {
+    for (const args of [["--version"], []]) {
+      const r = session(args);
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.out).toBe("");
+      expect(r.err.startsWith("usage: mandate <command> [options]\n"), args.join(" ")).toBe(true);
+    }
+  });
+});
+
+describe("a frame", () => {
+  it("is a header of ASCII, the tag and each field's length in bytes, then the fields", () => {
+    expect(Buffer.from(frame("ok", ["a", "", "é"])).toString("utf8")).toBe("ok 1 0 2\naé");
+    expect(Buffer.from(frame("done", [])).toString("utf8")).toBe("done\n");
+  });
+});
+
+describe("paths, as Rust's std::path takes them", () => {
+  it("cuts the last component off, on POSIX", () => {
+    const cases: Array<[string, string]> = [
+      ["a/b/c.mdt", "a/b"],
+      ["c.mdt", ""],
+      ["/c.mdt", "/"],
+      ["/", ""],
+      ["", ""],
+      ["a//b/", "a"],
+      ["a/./b", "a"],
+      ["../x", ".."],
+    ];
+    for (const [p, parent] of cases) expect(rustParent(p, false), p).toBe(parent);
+  });
+
+  it("cuts the last component off, on Windows, a prefix and a root kept", () => {
+    const cases: Array<[string, string]> = [
+      ["a\\b\\c.mdt", "a\\b"],
+      ["a/b/c.mdt", "a/b"],
+      ["C:\\x\\y.mdt", "C:\\x"],
+      ["C:\\y.mdt", "C:\\"],
+      ["C:\\", ""],
+      ["c.mdt", ""],
+    ];
+    for (const [p, parent] of cases) expect(rustParent(p, true), p).toBe(parent);
+  });
+
+  it("joins a name to a directory with the platform's separator, and an absolute name replaces the directory", () => {
+    expect(rustJoin("a/b", "c.mdt", false)).toBe("a/b/c.mdt");
+    expect(rustJoin("a/b/", "c.mdt", false)).toBe("a/b/c.mdt");
+    expect(rustJoin("", "c.mdt", false)).toBe("c.mdt");
+    expect(rustJoin("a", "/c.mdt", false)).toBe("/c.mdt");
+    expect(rustJoin("a\\b", "c.mdt", true)).toBe("a\\b\\c.mdt");
+    expect(rustJoin("a/b", "c.mdt", true)).toBe("a/b\\c.mdt");
+    expect(rustJoin("a\\", "c.mdt", true)).toBe("a\\c.mdt");
+    expect(rustJoin("a", "C:\\c.mdt", true)).toBe("C:\\c.mdt");
+  });
+});

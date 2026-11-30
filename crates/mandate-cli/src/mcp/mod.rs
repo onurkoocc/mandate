@@ -1,6 +1,8 @@
 //! `mandate mcp`: the compiler as an MCP server on stdio (spec/mcp.md,
-//! spec/attention.md "The MCP server"), the native one beside the Node
-//! server of `bridge/src/mcp.ts`.
+//! spec/attention.md "The MCP server"), which took the place of the
+//! TypeScript server (`bridge/src/mcp.ts`, removed in release 1.0) and
+//! which the Node command line runs inside the WebAssembly module. Where
+//! this module names that server's functions, it names what they were.
 //!
 //! It answers what the Node server answers, with the same bytes: the same
 //! two protocol eras (modern, `2026-07-28`, with the version in `_meta`; and
@@ -25,8 +27,8 @@ mod json;
 mod lines;
 mod tools;
 
-use std::cell::Cell;
-use std::sync::Once;
+use std::cell::{Cell, RefCell};
+use std::sync::{Once, OnceLock};
 
 use mandate_ir::{JsObject, JsValue, Map, Value};
 
@@ -209,6 +211,19 @@ fn id_of(msg: &J) -> J {
     }
 }
 
+/// The id an Internal error answers `msg` with: its id when it has one
+/// that is not null, whatever it is.
+fn internal_id(msg: &J) -> J {
+    match msg {
+        J::Obj(o) => o
+            .get("id")
+            .filter(|v| !matches!(v, J::Null))
+            .cloned()
+            .unwrap_or(J::Null),
+        _ => J::Null,
+    }
+}
+
 /// `{ jsonrpc: "2.0", id, error: { code, message, data? } }`.
 fn failure(id: J, code: i32, message: JStr, data: Option<J>) -> J {
     let error = JObj::new()
@@ -283,7 +298,7 @@ impl Server {
     /// A server whose calls may import `modules`.
     pub(crate) fn new(modules: JsObject) -> Server {
         Server {
-            legacy: None,
+            legacy: RESUMED.with(|r| r.borrow_mut().take()),
             modules,
             list: ToolList::of_door(),
             codes: None,
@@ -335,25 +350,16 @@ impl Server {
                         Some(J::Obj(data)),
                     )
                 } else {
+                    let _handled = Handled::begin(&msg, self.legacy.as_deref());
                     match self.handle(&msg) {
                         Ok(Some(res)) => res,
                         Ok(None) => return None,
-                        Err(message) => {
-                            let id = match &msg {
-                                J::Obj(o) => o
-                                    .get("id")
-                                    .filter(|v| !matches!(v, J::Null))
-                                    .cloned()
-                                    .unwrap_or(J::Null),
-                                _ => J::Null,
-                            };
-                            failure(
-                                id,
-                                -32603,
-                                JStr::concat(&[&JStr::from("Internal error: "), &message]),
-                                None,
-                            )
-                        }
+                        Err(message) => failure(
+                            internal_id(&msg),
+                            -32603,
+                            JStr::concat(&[&JStr::from("Internal error: "), &message]),
+                            None,
+                        ),
                     }
                 }
             }
@@ -560,25 +566,141 @@ fn quiet_panics() {
 }
 
 /// This thread in a door's call, until it is dropped.
-pub(crate) struct InDoor;
+pub(crate) struct InDoor {
+    /// Whether the call was told to the watcher ([`watch_mcp_doors`]).
+    told: bool,
+}
 
 impl InDoor {
-    /// The call begins.
-    pub(crate) fn begin() -> InDoor {
+    /// The call of the door `door` begins: told to the watcher, when one is
+    /// set and the server is handling a request.
+    pub(crate) fn begin(door: &str) -> InDoor {
         quiet_panics();
-        InDoor::mark()
+        let mut call = InDoor::mark();
+        if let Some(watch) = WATCHER.get() {
+            HANDLING.with(|h| {
+                if let Some(h) = h.borrow().as_ref() {
+                    watch(Some(&DoorCall {
+                        door,
+                        before: &h.before,
+                        after: &h.after,
+                        session: h.session.as_deref(),
+                    }));
+                    call.told = true;
+                }
+            });
+        }
+        call
     }
 
     /// The call begins, whatever hook is set.
     fn mark() -> InDoor {
         IN_DOOR.with(|s| s.set(true));
-        InDoor
+        InDoor { told: false }
     }
 }
 
 impl Drop for InDoor {
     fn drop(&mut self) {
         IN_DOOR.with(|s| s.set(false));
+        if self.told
+            && let Some(watch) = WATCHER.get()
+        {
+            watch(None);
+        }
+    }
+}
+
+// ── for a host that cannot catch a door's failure ───────────────────────
+
+/// A door `mandate mcp` is in the call of while it handles a request: what
+/// a host on which a door's failure cannot be caught (the WebAssembly
+/// module, where a panic ends the instance) needs to answer that request
+/// as the server answers a door that fails, and to start a server in the
+/// failed one's place ([`resume_mcp_session`]). The native server catches a
+/// door's panic itself and is never told of a call.
+#[derive(Clone, Copy, Debug)]
+pub struct DoorCall<'a> {
+    /// The door.
+    pub door: &'a str,
+    /// The line the request is answered with when the call fails, up to the
+    /// failure: then come the failure in the bridge's words (`the Rust
+    /// compiler failed on <door> (<kind>): <detail>`), written as the
+    /// contents of a JSON string, and [`DoorCall::after`].
+    pub before: &'a str,
+    /// The rest of that line, its line feed included.
+    pub after: &'a str,
+    /// The version of the legacy session the server has open, if any.
+    pub session: Option<&'a str>,
+}
+
+/// What is told each door call as it begins (`Some`) and as it ends
+/// (`None`).
+pub type DoorWatcher = fn(Option<&DoorCall<'_>>);
+
+/// The watcher of the doors' calls, set once for the process.
+static WATCHER: OnceLock<DoorWatcher> = OnceLock::new();
+
+/// Sets, once for the process, what `mandate mcp` tells of each door it
+/// calls while it handles a request; a second watcher is not taken. Nothing
+/// the server answers changes.
+pub fn watch_mcp_doors(watcher: DoorWatcher) {
+    // A watcher set before stays: there is one for the process.
+    let _ = WATCHER.set(watcher);
+}
+
+/// Makes the next server `mandate mcp` starts on this thread one with the
+/// legacy session `session` open, as [`DoorCall::session`] told it of the
+/// server whose place it takes.
+pub fn resume_mcp_session(session: Option<String>) {
+    RESUMED.with(|r| *r.borrow_mut() = session);
+}
+
+/// The request being handled: its answer when a door fails, cut where the
+/// failure goes, and the legacy session open while it is handled.
+struct Handling {
+    before: String,
+    after: String,
+    session: Option<String>,
+}
+
+thread_local! {
+    /// The request this thread's server is handling, while a watcher is set.
+    static HANDLING: RefCell<Option<Handling>> = const { RefCell::new(None) };
+    /// The legacy session the next server opens with ([`resume_mcp_session`]).
+    static RESUMED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// The handling of one request, until it is dropped: kept only while a
+/// watcher is set.
+struct Handled;
+
+impl Handled {
+    /// The handling of `msg` begins, with the legacy session `session` open.
+    fn begin(msg: &J, session: Option<&str>) -> Option<Handled> {
+        WATCHER.get()?;
+        // The answer to a failed door with a mark where the failure goes:
+        // U+0001, which a JSON string writes as `\u0001` and nothing else does.
+        let marked = line_of(&failure(
+            internal_id(msg),
+            -32603,
+            JStr::from("Internal error: \u{1}"),
+            None,
+        ));
+        let (before, after) = marked.split_once("\\u0001")?;
+        let handling = Handling {
+            before: before.to_owned(),
+            after: after.to_owned(),
+            session: session.map(str::to_owned),
+        };
+        HANDLING.with(|h| *h.borrow_mut() = Some(handling));
+        Some(Handled)
+    }
+}
+
+impl Drop for Handled {
+    fn drop(&mut self) {
+        HANDLING.with(|h| *h.borrow_mut() = None);
     }
 }
 

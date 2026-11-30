@@ -476,7 +476,7 @@ export function answerOf(door: string, run: Run): unknown {
 }
 
 /** The failure a run that was stopped is: what stopped it, read without showing what the module wrote. */
-function stoppedFailure(door: string, run: Run): CompilerFailure {
+export function stoppedFailure(door: string, run: Run): CompilerFailure {
   const e = run.stopped;
   if (e instanceof AnswerTooLarge) return new CompilerFailure("output_too_large", door, `the answer passed ${MAX_ANSWER_BYTES} bytes and the call was stopped`);
   if (e instanceof HostRefusal) return new CompilerFailure("host_error", door, `the host stopped the call: ${e.reason}`);
