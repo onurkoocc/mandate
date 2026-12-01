@@ -2,16 +2,18 @@
 // given here in memory. What the command prints is the native command line's (test/cli-replay.test.ts and
 // test/mcp-replay.test.ts hold it to the recorded bytes); here, what only the host decides: that a door which fails
 // while `mandate mcp` handles a request is that request's failure, and the server, restarted with the session it had
-// open, serves the next request; that a module which traps outside a request is the command's failure; and that
-// paths are joined and cut as Rust's std::path does it on each platform.
+// open, serves the next request; that a module which traps outside a request is the command's failure; that a frame
+// which is not a whole, well-formed request is the command's failure with nothing done for it; and that paths are
+// joined and cut as Rust's std::path does it on each platform.
 
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { processModule } from "../src/wasm/module.js";
-import { FAILED_STATUS, frame, runSession, rustJoin, rustParent, type SessionStreams } from "../src/wasm/session.js";
+import { FAILED_STATUS, frame, MAX_FRAME_BYTES, runSession, rustJoin, rustParent, type SessionStreams } from "../src/wasm/session.js";
 import { repoRoot } from "./tree.js";
-import { MODULES } from "./wasm-bytes.js";
+import { FN, MODULES, op, writing } from "./wasm-bytes.js";
 
 interface Ran {
   status: number;
@@ -126,6 +128,55 @@ describe("an instance that ends without exiting outside a request", () => {
 
   it("is not a failure when the module exits: its status is the command's", () => {
     expect(session([], "", undefined, new WebAssembly.Module(MODULES.exit3() as BufferSource)).status).toBe(3);
+  });
+});
+
+describe("a frame from the module that is not a whole, well-formed request", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mandate-session-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const run = (text: string, after: number[] = []): Ran => session(["check"], "", undefined, new WebAssembly.Module(writing([[1, text]], after) as BufferSource));
+  const stopped = (reason: string): string => `mandate: the Rust compiler failed running \`mandate check\` (host_error): the host stopped the session: ${reason}\n`;
+
+  it("is served when it is one: a write with its path and its bytes writes the file", () => {
+    const path = join(dir, "written.txt");
+    expect(run(`write ${Buffer.byteLength(path)} 2\n${path}ok`)).toEqual({ status: 0, out: "", err: "" });
+    expect(readFileSync(path, "utf8")).toBe("ok");
+  });
+
+  it("is served with a path that begins with U+FEFF as that exact name, not the name without it", () => {
+    // A relative path, so that the field itself begins with the character; the test's process works in `own`.
+    const own = mkdtempSync(join(dir, "bom-"));
+    const path = "﻿a.txt";
+    const was = process.cwd();
+    process.chdir(own);
+    try {
+      expect(run(`write ${Buffer.byteLength(path)} 2\n${path}ok`)).toEqual({ status: 0, out: "", err: "" });
+    } finally {
+      process.chdir(was);
+    }
+    expect(readdirSync(own, { encoding: "buffer" })).toEqual([Buffer.from(path, "utf8")]);
+  });
+
+  it("is the command's failure, with nothing written, when a write has no bytes", () => {
+    const path = join(dir, "lost.txt");
+    const r = run(`write ${Buffer.byteLength(path)}\n${path}`);
+    expect(r).toEqual({ status: 2, out: "", err: stopped("the module sent the request write, which has 2 fields, with 1") });
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("is the command's failure when the module ends, by returning or by exiting, with part of a frame written", () => {
+    const path = join(dir, "cut.txt");
+    for (const after of [[], [...op.i32(0), ...op.call(FN.proc_exit)]]) {
+      const r = run(`write ${Buffer.byteLength(path)} 5\n${path}ab`, after);
+      expect(r).toEqual({ status: 2, out: "", err: stopped("the module ended with part of a frame written") });
+    }
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it(`is the command's failure when its header declares more than ${MAX_FRAME_BYTES} bytes`, () => {
+    expect(MAX_FRAME_BYTES).toBe(256 * 1024 * 1024);
+    const r = run(`out ${MAX_FRAME_BYTES}\n`);
+    expect(r).toEqual({ status: 2, out: "", err: stopped(`the module wrote a frame of ${MAX_FRAME_BYTES + 14} bytes; the host takes at most ${MAX_FRAME_BYTES}`) });
   });
 });
 
