@@ -415,7 +415,7 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
     "  watch --member M --out DIR [--follow] [--interval 10s] [--refresh SECONDS]",
     "  watch <run> --role R --jsonl",
     "  decide --key FILE [--member NAME]",
-    "  test <file> [--json] [--libraries <dir>]",
+    "  test <file> [--json] [--lock <lock.json>] [--libraries <dir>]",
     "  onboard --component NAME=DIR… [--host HOST=NAME]… [--repo NAME=OWNER/REPO]… [--name MODULE]",
     "  drift --module MODEL --component NAME=DIR… [--host HOST=NAME]… [--json]",
     "  deploy <program> --target managed-agents [--lock FILE] [--module FILE]… [--libraries DIR] [--agents A,B] [--name PREFIX] [--harness-tokens N]",
