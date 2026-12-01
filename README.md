@@ -114,9 +114,12 @@ the same way. The macOS executables are not signed or notarized; the
 ## Quickstart
 
 [`examples/hello`](examples/hello/) needs no model, no API key and no network.
-In a new directory that holds `hello.mdt`, `lock.template.json` and
-`mandate.runtime.json` from it, these are the commands of its `run.sh`, which
-runs them all and checks each result (`sh examples/hello/run.sh`):
+To run all of it at once, with a check of each result, use its `run.sh`: from
+a checkout, `sh examples/hello/run.sh`; from the installed package,
+`sh "$(npm root -g)/mandate/examples/hello/run.sh"`. Either works in a new
+directory (or one you name as its argument). By hand, in a new directory that
+holds `hello.mdt`, `lock.template.json` and `mandate.runtime.json` from the
+example, these are its `mandate` commands:
 
 - `mandate check hello.mdt`: compiles the program; prints `ok` and its hash, or the diagnostics.
 - `mandate key new --out people/ana.key`: makes the reviewer's key; the lock names its id and the runtime trusts its public half.
@@ -128,9 +131,16 @@ runs them all and checks each result (`sh examples/hello/run.sh`):
 - `mandate journal export hello-1 --out export.json`: the run's journal as one file.
 - `mandate journal verify export.json --key anchor.pem`: checks the chain and the signatures from the two files alone.
 
-Change one byte of `export.json` and the check fails with `chain_broken`. The
-[tutorial](docs/TUTORIAL.md) walks through these steps with their real
-output.
+`run.sh` also does two steps that are not `mandate` commands: it copies the
+public key file `<key id>.pem` into `.mandate/decision-keys/`, and writes
+`hello.lock.json` from `lock.template.json` with the key id. The
+[tutorial](docs/TUTORIAL.md) shows both, and walks through these steps with
+their real output.
+
+Change the run's result in `export.json` (`run.sh` changes `sent` to `Sent`)
+and the check fails with `chain_broken`. The check covers what the journal
+says, not how the file is laid out: added white space does not change its
+result.
 
 ## Status
 

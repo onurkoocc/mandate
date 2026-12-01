@@ -10,7 +10,7 @@ the four steps teaches one thing:
    may do and whom it asks.
 3. A run stops and waits for the person, and her decision is signed.
 4. The record of the run can be verified by anyone from two files, and a
-   changed byte is found.
+   changed result is found.
 
 It needs no model, no API key and no network. The program and its two small
 configuration files are in [`examples/hello/`](../examples/hello/); the
@@ -28,7 +28,9 @@ mandate 1.0.0
 ```
 
 In a checkout of the repository, run `npm ci --ignore-scripts`, `npm run build`
-and `npm run build:wasm`, and read `mandate` below as `node bridge/dist/cli.js`.
+and `npm run build:wasm` (which needs the pinned Rust toolchain; see the
+prerequisites in [`CONTRIBUTING.md`](../CONTRIBUTING.md#prerequisites)), and
+read `mandate` below as `node bridge/dist/cli.js`.
 The outputs on this page were made that way, in a new directory outside the
 checkout, from the three files of `examples/hello/` (`hello.mdt`,
 `lock.template.json`, `mandate.runtime.json`) copied into it. Keys, hashes and
@@ -198,8 +200,9 @@ At most 1 question in all; no bound is declared (asks is not set).
 …
 ```
 
-Every row of "What it can touch" is empty: the program can read, write and
-spend nothing outside itself. The row that matters here is the question:
+Every row of "What it can touch" that grants something is empty (the two
+others say that a delegation could receive data up to `internal`, and that none
+is in flight): the program can read, write and spend nothing outside itself. The row that matters here is the question:
 Ana, as `reviewer`, is asked once, and if she does not answer in an hour the
 criterion is unmet. The card is the thing to read before you let a program
 run; [`docs/REFERENCE.md`](REFERENCE.md) lists the other views.
@@ -282,8 +285,8 @@ verified: run hello-1, 10 events
   signed through seq 10 by sha256:cb91d60a3e4b74fb47d7e76d5396882c84ef0937256b604144243ecefce673fb; 0 events after it covered by no signature
 ```
 
-Now change one byte of the copy, the run's result, from `sent` to `Sent`, and
-verify it again:
+Now change the run's result in a copy, from `sent` to `Sent`, and verify it
+again:
 
 ```
 $ sed 's/"result": "sent"/"result": "Sent"/' export.json > tampered.json
@@ -294,8 +297,10 @@ broken: run hello-1, 10 events
 
 The command exits with status 1 and says where. The release files also hold
 `verify-journal`, a separate verifier written from the specification alone:
-`verify-journal export.json --key anchor.pem` gives the same answer without
-Node.
+`verify-journal export.json --key anchor.pem` gives the same verdict without
+Node, with the report printed as JSON on standard output and the sentence for
+a person on standard error. The check covers what the journal says, not how the
+file is laid out: added white space does not change its result.
 
 This proves less than it may sound, and the specification says exactly what:
 a person who holds both the database and the runtime's signing key can
@@ -307,8 +312,9 @@ before you rely on it.
 
 ## Where to go next
 
-- Run all of it at once, with a check of each result:
-  `sh examples/hello/run.sh`.
+- Run all of it at once, with a check of each result: from a checkout
+  `sh examples/hello/run.sh`, from the installed package
+  `sh "$(npm root -g)/mandate/examples/hello/run.sh"`.
 - [`README.md`](../README.md) says what the project holds to, in its
   invariants.
 - [`docs/REFERENCE.md`](REFERENCE.md) lists every command and the files the

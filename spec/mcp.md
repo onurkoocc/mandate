@@ -39,10 +39,13 @@ so a patch that only narrows authority needs no approval.
 
 A call a tool cannot serve, such as an unknown code or a program that does
 not check, is a tool result with `isError: true`, which the model reads and
-acts on. Only a malformed request is a protocol error. The one other
-protocol error is a failure of the compiler itself during a request (through
-the Node command, for example its WebAssembly module failing): it is an
-Internal error (`-32603`) for that request alone, and the server reads the
+acts on. The protocol errors are these: Parse error (`-32700`), Invalid Request
+(`-32600`: a request that is not one, a message over the limits), Method not
+found (`-32601`), Unknown tool (`-32602`), an
+unsupported protocol version (`-32022`, with the supported versions), and
+Internal error (`-32603`), which is a failure of the compiler itself during a
+request (through the Node command, for example its WebAssembly module
+failing). An Internal error is for that request alone, and the server reads the
 next line.
 
 ## Protocol
@@ -131,7 +134,8 @@ holds as it was.*
 - **One source for the list, not for the parameters.** Only the list of tools
   and their schemas has one source, the door. Which parameter each tool reads
   is written by hand (`crates/mandate-cli/src/mcp/tools.rs`), so a parameter
-  the door gains is listed and passed by nobody until it is coded. The guard
+  the door gains is listed in the tool's schema but read by no tool until it is
+  coded. The guard
   is `crates/mandate-check/tests/mcp_tools.rs`: one test lists every
   difference between the frozen list and the list of 0.7, one named change
   each, and fails on a difference the specification does not name; another

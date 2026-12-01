@@ -264,7 +264,7 @@ against a real collector; the jobs `sandbox` and `sandbox-windows` run the
 sandbox tests on real hosts. The job `quickstart` packs the release tarball,
 installs it in a project outside the checkout, runs `examples/hello/run.sh`
 from the installed copy in a clean environment, and has `verify-journal`
-verify the run's export and refuse a copy with one byte changed.
+verify the run's export and refuse a copy whose result was changed.
 
 ## Using the compiler
 

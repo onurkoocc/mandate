@@ -54,8 +54,8 @@ Still written now, each by the command its section names, and checked fresh:
   `golden/0.7.json`, `diagnostics-0.7/`, `attention-0.7/` and the other files
   of 0.7 (`MANDATE_UPDATE_0_7=1`, "The gates of 0.7");
 - from the built runtime: the digests of connector tools
-  (`node scripts/tool-digest-vectors.mjs`); CI runs every
-  `scripts/*-vectors.mjs` and fails when the tree changes. `mcp/` is not
+  (`node scripts/tool-digest-vectors.mjs`), the one `scripts/*-vectors.mjs`
+  there is; CI runs it and fails when the tree changes. `mcp/` is not
   among them: the TypeScript MCP server that wrote it was removed in release
   1.0, and its conversations are frozen.
 

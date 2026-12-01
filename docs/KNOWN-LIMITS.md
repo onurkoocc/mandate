@@ -18,8 +18,8 @@ journal chain. They are not repeated here.
   automated tests, and once by hand by the project's owner, who took both
   parts of it, with a simulated agent. No one outside the project has used
   it, and no participant who does not write software has taken part.
-- **The live session is recorded in part.** In the session of 18 November
-  2026 four of the eight acceptance criteria passed and four have no
+- **The live session is recorded in part.** In the live session of 0.7, held on 18 November
+  2026, four of the eight acceptance criteria passed and four have no
   recorded result. It used a simulated agent in place of a model, a
   simulated ERP and mailbox, and a clock moved by hand. A real model, a real
   sandbox, real elapsed time and a real ERP were not shown. Reference:
