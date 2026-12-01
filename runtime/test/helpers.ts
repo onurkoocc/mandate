@@ -2,21 +2,46 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { check, type LibrarySource, type Modules } from "@mandate/bridge";
+import { check, libraryVerify, type LibraryPin, type LibrarySource, type Modules } from "@mandate/bridge";
 import { build, type Plugin } from "esbuild";
 import { expect } from "vitest";
+import type { FakeMcp } from "./fake-mcp.js";
 import { ISSUE } from "./programs.js";
 import { heldUnder, lockUnder, modulesUnder } from "./relabel.js";
 import type { Clock, ModelAdapter } from "../src/adapters.js";
 import { openDb, type Db, type Tx } from "../src/db.js";
 import { Faults } from "../src/faults.js";
 import type { Journal } from "../src/journal.js";
+import { McpClient, type McpFetch } from "../src/mcp-client.js";
 import type { Value } from "../src/values.js";
 import { buildPackage, Runtime, type Lock, type Package, type RuntimeOptions, type StartOptions } from "../src/runtime.js";
 import { deferred, simulate, type Sim, type SimAgents, type SimModel, type SimReads, type SimTool, type SimVerifier } from "../src/sim.js";
 import { WorkerChecker } from "../src/plan.js";
 
-const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
+export const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
+
+/** A file of the repository as text, by its path from the repository's root. */
+export const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+
+/** A library fixture under `fixtures/library/<dir>`: its manifest and the files it lists. */
+export function fixtureLibrary(dir: string): LibrarySource {
+  const manifest = read(`fixtures/library/${dir}/mandate.library.json`);
+  const files = Object.fromEntries((JSON.parse(manifest).modules as string[]).map((f) => [f, read(`fixtures/library/${dir}/${f}`)]));
+  return { manifest, files };
+}
+
+/** The digests of a server's tools as it lists them now. */
+export async function digests(f: FakeMcp): Promise<Record<string, string>> {
+  const listed = await new McpClient({ url: `https://${f.host}/mcp`, fetch: f.fetch as McpFetch }).listTools();
+  f.received.length = 0;
+  return Object.fromEntries(listed.map((t) => [t.name, t.digest]));
+}
+
+/** The lock's pin of a library: the Rust compiler's, whatever compiler the test runs with. */
+export const pinOf = (l: LibrarySource): LibraryPin => libraryVerify(l).pin!;
+
+/** A string as a Mandate string literal: escaped, with no interpolation. */
+export const mdt = (s: string): string => `"${s.replace(/[\\"{}]/g, (c) => `\\${c}`)}"`;
 
 /**
  * The checker of a lead's sub-programs, as the runtime uses it: the compiler in a worker thread. A worker thread

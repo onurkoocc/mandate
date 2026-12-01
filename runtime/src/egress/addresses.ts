@@ -5,7 +5,7 @@
 // link-local, unique-local, multicast, reserved and documentation ranges of
 // IPv4 and IPv6, which hold the cloud metadata addresses (169.254.169.254,
 // 100.100.100.200, fd00:ec2::254); an IPv6 address that carries an IPv4
-// address (IPv4-mapped, IPv4-compatible, NAT64, 6to4) is judged by the IPv4
+// address (IPv4-mapped, IPv4-translated, IPv4-compatible, NAT64, 6to4) is judged by the IPv4
 // address it carries.
 
 import { isIP } from "node:net";
@@ -51,8 +51,14 @@ export function isPublicAddress(address: string): boolean {
   if (kind !== 6 || address.includes("%")) return false;
   const b = v6Bytes(address);
   if (!b) return false;
-  // The IPv4 address an IPv6 address carries: IPv4-mapped ::ffff:0:0/96, NAT64 64:ff9b::/96, 6to4 2002::/16.
-  if (prefixIs(b, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff], 96) || prefixIs(b, [0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0], 96)) return isPublicAddress(b.slice(12).join("."));
+  // The IPv4 address an IPv6 address carries: IPv4-mapped ::ffff:0:0/96, IPv4-translated ::ffff:0:0:0/96, NAT64 64:ff9b::/96, 6to4 2002::/16.
+  if (
+    prefixIs(b, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff], 96) ||
+    prefixIs(b, [0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0, 0], 96) ||
+    prefixIs(b, [0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0], 96)
+  ) {
+    return isPublicAddress(b.slice(12).join("."));
+  }
   if (prefixIs(b, [0x20, 0x02], 16)) return isPublicAddress(b.slice(2, 6).join("."));
   return !V6.some((r) => inRange(b, r));
 }

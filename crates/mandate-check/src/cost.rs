@@ -1,5 +1,5 @@
 //! The static upper bound of what a body hands out (§8.6; spec/envelope.md
-//! "Static checks"): a port of `compiler/src/check/cost.ts`. One model for
+//! "Static checks"): a port of the TypeScript reference compiler (retired at the tag `ts-reference-final`). One model for
 //! the checker's E0501 and for the views, so that the number a person reads
 //! on an envelope's card is the number the check compared.
 //!

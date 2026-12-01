@@ -477,8 +477,8 @@ you want to see that. The operation key the runtime sends the ERP as the idempot
 run, the workflow's node, the effect and the value of `idempotent_by` (the invoice number): it belongs to the run. The
 same invoice in another run is another key, and a server that honours the key (the fake ERP does) applies it as another
 post. The idempotency the specification promises is for a run and its retries and resumes: the same key sent again is
-one post (`sent` above 1 in `drafts`). It does not promise that an invoice is posted once across runs; the card's "idempotent
-by invoice_no" is to be read that way. An ERP that must refuse a second draft of an invoice has to do so itself. If you
+one post (`sent` above 1 in `drafts`). It does not promise that an invoice is posted once across runs; the card of 0.7 says so itself:
+"idempotent by invoice_no within this run". An ERP that must refuse a second draft of an invoice has to do so itself. If you
 want to see it, do it only after you have recorded the six posts above and inspected ana's waiting page (so that
 nothing you inspect changes), and run these three commands: the second live run, ana's decision on it (the same
 answers as for `l1`: choice 1 names `l2` now, then `waive 2 decline 5` and `y`; the scripted forms of step 7 work with

@@ -8,22 +8,20 @@
 //! specification:
 //!
 //! - [`parse`] and [`parse_bytes`]: the strict JSON reader,
-//!   `compiler/src/json/strict-json.ts`, with its limits ([`limits`]).
-//! - [`canonicalize`]: RFC 8785 canonical text, `compiler/src/json/jcs.ts`.
-//! - [`domain_hash`], [`hash_program`] and [`package_hash`]:
-//!   `compiler/src/hash.ts`.
+//!   with its limits ([`limits`]).
+//! - [`canonicalize`]: RFC 8785 canonical text.
+//! - [`domain_hash`], [`hash_program`] and [`package_hash`].
 //! - [`Diagnostic`], [`Location`], [`Repair`], [`ptr`], [`has_errors`] and
-//!   [`format_diagnostic`]: `compiler/src/diag.ts`.
+//!   [`format_diagnostic`].
 //! - [`load_json`] and [`validate_ir`]: reading a program given as JSON IR,
-//!   `load(text, "json")` in `compiler/src/check.ts` and `validateIr` in
-//!   `compiler/src/ir/validate.ts` (the language, the closed schema, the
+//!   `load(text, "json")` and `validateIr` of the TypeScript reference compiler (the language, the closed schema, the
 //!   version gates, the number of definitions), with [`nearest_span`].
 //! - [`Schema`]: a JSON Schema validator that gives Ajv's raw errors
 //!   ([`SchemaError`]) in Ajv's order, for the subset of draft 2020-12 the
 //!   two schemas use; [`ir_schema`] and [`lock_schema`] are
 //!   `spec/ir.schema.json` and `spec/lock.schema.json`, embedded when the
 //!   crate is built, and [`lock_schema_diagnostics`] is the E0140 that
-//!   `validateLock` in `compiler/src/lock.ts` makes of a refused lock. Its
+//!   `validateLock` of the TypeScript reference compiler makes of a refused lock. Its
 //!   `pattern`s are matched by hand, with no regular expression engine.
 //! - [`validate_lock`]: `validateLock` whole, the schema and the rules after
 //!   it (the lock format a field needs, a key under two members, a role's
@@ -52,12 +50,12 @@
 //!   when a phase needs them.
 //!
 //! - [`BUDGET_DIMENSIONS`], [`budget_amount`], [`WorkflowBounds`] and
-//!   [`workflow_bounds`]: the functions of `compiler/src/ir/types.ts` that
+//!   [`workflow_bounds`]: the functions of the TypeScript reference compiler that
 //!   read a budget and a workflow's bounds (its envelope's, when it has one).
 //!
 //! - [`codes`]: the table of diagnostic codes with their titles and
 //!   explanations (`mandate explain`), as constant data. Up to language 0.5 it
-//!   is `compiler/src/codes.ts`, held to `vectors/codes.json`; the codes added
+//!   is the TypeScript reference compiler's, held to `vectors/codes.json`; the codes added
 //!   from 0.6 on are in this table alone.
 //!
 //! Language 0.6 (spec/library.md) is read by this compiler alone; the

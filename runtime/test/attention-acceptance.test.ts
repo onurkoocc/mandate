@@ -33,7 +33,7 @@ import { Runtime } from "../src/runtime.js";
 import { digest, isObj, type Obj, type Value } from "../src/values.js";
 import { runView, shadowDiff } from "../src/views.js";
 import { ACME, ALL, book, DAY, deploymentLock, FIXTURE_LOCK, invoice, invoiceNo, libraryDir, mandate, McpSession, matcher, OBSERVER_SOURCE, order, PASSED, personKey, samples, simulators, SOURCE, TOTALS, VENDOR, type PersonKey, type Said, type Simulators } from "./attention-world.js";
-import { closeAll, world, type World } from "./helpers.js";
+import { closeAll, world, type World, read } from "./helpers.js";
 
 // Every command's database and adapters are the world's (see the header); the rest of src/control.js is its own.
 const held = vi.hoisted(() => ({ db: undefined as unknown, adapters: undefined as unknown }));
@@ -52,7 +52,6 @@ vi.mock("../src/control.js", async (importOriginal) => {
 
 afterAll(closeAll);
 
-const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const AUTHORING = JSON.parse(read("vectors/mcp/authoring-0.7.json")) as { input: Part[]; output: Array<string | { sha256: string; bytes: number }>; language: string };
 const hashOf = (text: string): string => hashProgram(load(text, "mdt").program as unknown as Json).program;
 const WORKFLOW = "MatchInvoices";

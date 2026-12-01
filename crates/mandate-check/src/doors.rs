@@ -1,5 +1,4 @@
-//! The three front doors of `compiler/src/check.ts` (lines 133-279) that
-//! stand on `check`: [`check_patch`], [`check_subprogram`] and
+//! The three front doors that stand on `check` (as in the TypeScript reference compiler, retired at the tag `ts-reference-final`): [`check_patch`], [`check_subprogram`] and
 //! [`check_amendment`], and [`subprogram_linked`].
 //!
 //! Each does what its TypeScript function does in the same order, which is

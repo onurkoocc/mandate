@@ -1,12 +1,12 @@
 //! The output texts of a program, as the golden files pin them: what each
-//! command prints, by its name (`compiler/test/golden-outputs.ts`,
-//! `outputs`, is the authority). The golden gate of 0.6 (`golden_0_6.rs`)
+//! command prints, by its name (the `outputs` of the TypeScript reference compiler's
+//! golden test, retired at the tag `ts-reference-final`, is the authority). The golden gate of 0.6 (`golden_0_6.rs`)
 //! and the 0.6 diagnostic vectors (`diagnostics_0_6.rs`) use it.
 //!
 //! It gives what `golden.rs`, the gate of the TypeScript's golden file,
 //! gives: the same calls in the same order. `golden.rs` keeps a copy of its
 //! own (another change owns it); `golden_0_6.rs` holds this module to every
-//! digest of `compiler/test/golden/outputs.json`, so that the two cannot
+//! digest of `vectors/golden/outputs.json`, so that the two cannot
 //! drift apart without a test failing.
 
 #![allow(dead_code)]
@@ -27,7 +27,7 @@ use crate::common::{
     check_text, check_with_lock_value, modules_of, read_source, run_subprogram, subprogram_case,
 };
 
-/// `MODULE_FILES` in `compiler/test/golden-outputs.ts`, and `MODULE_FILES_OF`
+/// `MODULE_FILES` in the golden test of the TypeScript reference compiler, and `MODULE_FILES_OF`
 /// where it names others: the module files a program is given. A program of
 /// 0.6 that imports a module of `fixtures/library/` is given it (no
 /// TypeScript reads either, so the golden file of 0.6 alone has them).
@@ -108,7 +108,7 @@ pub fn library_sources_js_of(program: &str) -> Result<Option<JsValue>, String> {
     Ok((!out.is_empty()).then_some(JsValue::Array(out)))
 }
 
-/// `lockFileOf` in `compiler/test/helpers.ts`: `<name>.lock.json` beside the
+/// `lockFileOf` in the test helpers of the TypeScript reference compiler: `<name>.lock.json` beside the
 /// program, else `mandate.lock.json` beside it, the first that exists.
 pub fn lock_file_of(program: &str) -> Option<String> {
     let (dir, file) = match program.rsplit_once('/') {
@@ -430,7 +430,8 @@ fn outputs_of_text_more(
 /// and compares it byte for byte: in the JSON every member but `attention`,
 /// `ladder` and `shapes`, but for a review's `longest`; in the Markdown and the HTML the sections "What it
 /// can touch", "What it commits" and "The most it spends" (but for the
-/// notes on a review's wait), and the tables of waits, authorizations and
+/// notes on a review's wait, and the scope "within this run" that 0.7
+/// gives a batch commit's key), and the tables of waits, authorizations and
 /// criteria under "When it asks whom". `card_0_7.rs` and
 /// `vectors/golden/0.7.json` hold the card of 0.7.
 pub fn card_unchanged(outs: Vec<(String, String)>) -> Vec<(String, String)> {
@@ -441,6 +442,16 @@ pub fn card_unchanged(outs: Vec<(String, String)>) -> Vec<(String, String)> {
                 "view --card --format md" => card_sections_unchanged(&t, "## ", false),
                 "view --card --format html" => card_sections_unchanged(&t, "<h2>", true),
                 _ => t,
+            };
+            // A batch commit's sentence says in 0.7 that its key holds
+            // within one run; 0.6 has it without.
+            let t = if n.starts_with("view --card") {
+                t.replace(
+                    " within this run. Nobody is asked about one item.",
+                    ". Nobody is asked about one item.",
+                )
+            } else {
+                t
             };
             (n, t)
         })

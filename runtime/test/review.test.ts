@@ -5,8 +5,7 @@
 // waiver, for that very value. Each rule of the decision is shown by one decision that breaks it, refused by name,
 // with nothing changed; each rule of what a Verified value is accepted on, by one record forged against it.
 
-import { readFileSync } from "node:fs";
-import { toMarkdown, type Def, type LibrarySource, type Lock } from "@mandate/bridge";
+import { toMarkdown, type Def, type Lock } from "@mandate/bridge";
 import { afterAll, describe, expect, it } from "vitest";
 import { commandClass, EVENT_CLASSES, stepClass, WAIT_KINDS } from "../src/classes.js";
 import { InvalidDecision, payloadOf, signDecision, type DecisionKind, type Shown, type SignedDecision } from "../src/decisions.js";
@@ -21,7 +20,7 @@ import { SimAgents, SimTool } from "../src/sim.js";
 import { STALE_DRIVE_MS } from "../src/tick.js";
 import { digest, isObj, plain, type Obj, type Value } from "../src/values.js";
 import { roleDoc, runDoc, runView } from "../src/views.js";
-import { closeAll, world, type World } from "./helpers.js";
+import { closeAll, world, type World, read, fixtureLibrary } from "./helpers.js";
 import { lockUnder, relabel, relabelled } from "./relabel.js";
 
 afterAll(closeAll);
@@ -1252,14 +1251,6 @@ describe("a review across crashes, resumes and a replay", () => {
 });
 
 // ── the acceptance program ──────────────────────────────────────────────
-
-const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-
-function fixtureLibrary(dir: string): LibrarySource {
-  const manifest = read(`fixtures/library/${dir}/mandate.library.json`);
-  const files = Object.fromEntries((JSON.parse(manifest).modules as string[]).map((f) => [f, read(`fixtures/library/${dir}/${f}`)]));
-  return { manifest, files };
-}
 
 describe("the acceptance program (invoices.mdt)", () => {
   it("loads, starts in design mode, reaches its review wait, and once decided posts each accepted match as a simulated draft", async () => {

@@ -1,5 +1,6 @@
-//! The arguments of a command, read as `main` of `bridge/src/cli.ts` reads
-//! them: the options that take a value are taken out wherever they stand,
+//! The arguments of a command, read as `main` of the TypeScript command line
+//! (`bridge/src/cli.ts` before release 1.0; `cli.ts` below) read them: the
+//! options that take a value are taken out wherever they stand,
 //! each with the argument after it; of what is left, an argument that
 //! starts with `--` is a flag and any other is positional.
 
@@ -70,7 +71,7 @@ impl Args {
         while let Some(m) = option(&mut rest, "--module")? {
             modules.push(m);
         }
-        // In the order of cli.ts, then the two options of 0.6.
+        // In the order of the TypeScript CLI, then the two options of 0.6.
         let agent = option(&mut rest, "--agent")?;
         let lock = option(&mut rest, "--lock")?;
         let out = option(&mut rest, "--out")?;
@@ -146,7 +147,7 @@ mod tests {
 
     #[test]
     fn an_option_takes_the_argument_after_it_whatever_it_is() {
-        // As cli.ts: `--format --json` is the format `--json`.
+        // As the TypeScript CLI: `--format --json` is the format `--json`.
         let a = read(&["f", "--format", "--json"]).unwrap_or_default();
         assert_eq!(a.format, "--json");
         assert!(!a.json());

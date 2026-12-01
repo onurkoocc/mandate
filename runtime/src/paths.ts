@@ -1,4 +1,4 @@
-// Paths the agents name, used in the control plane (Doc 11 §7). A patch's
+// Paths the agents name, used in the control plane. A patch's
 // files, a draft's files and a change set member's files are model output
 // (Inferred): the runtime reads, writes and deletes files at them, outside
 // every sandbox, so a path must never take it out of the directory it

@@ -1,4 +1,4 @@
-// A program's tests (Doc 4 §6.4): each `test` block swaps the effect handlers
+// A program's tests: each `test` block swaps the effect handlers
 // for deterministic ones and runs workflows against them.
 //
 //   test "FixBug happy path" {
@@ -199,7 +199,7 @@ function testPeople(program: Program, lock: Lock): { lock: Lock; keys: TrustedKe
   // spec/attention.md "Promotion"), whose runs would have to be promoted one by one in the test.
   const { promotion: _ladder, role_classes: classes, ...given } = lock;
   // Its roles are the test's own, those the program names: a class the lock gives a role it binds no more is left out
-  // (`validateLock` refuses a class of a role `roles` does not hold); each other keeps its class (0.7, B4).
+  // (`validateLock` refuses a class of a role `roles` does not hold); each other keeps its class (0.7).
   const kept = classes ? Object.fromEntries(Object.entries(classes).filter(([r]) => Object.hasOwn(roles, r))) : undefined;
   return {
     lock: { ...given, members, roles, ...(kept && Object.keys(kept).length ? { role_classes: kept } : {}) },

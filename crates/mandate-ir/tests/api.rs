@@ -174,7 +174,7 @@ fn locations_keep_the_member_order_of_their_call_site() {
 
 #[test]
 fn a_diagnostic_is_written_as_diag_builds_it() {
-    // As resolve.ts reports E0120: a did_you_mean fact and a repair.
+    // As name resolution reports E0120: a did_you_mean fact and a repair.
     let at = Location::path_span("/defs/a/body/0", Some(span(2, 5)));
     let facts = JsObject::new()
         .with("name", "fixr")

@@ -2,7 +2,7 @@
 //! provider and consumers, and the environments with their reads and the
 //! weakest authorization each effect accepts there; with modules, the
 //! imported system model with its module hash (design doc 9 §8.1;
-//! `compiler/src/views/views.ts`, lines 1142-1243).
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`), lines 1142-1243).
 
 use mandate_check::{Modules, ProgramRef, VIEW_FORMAT, is_system, js_text, link, program_ref};
 use mandate_ir::{

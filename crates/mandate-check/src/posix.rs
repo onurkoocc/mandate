@@ -1,4 +1,4 @@
-//! The two functions of Node's `node:path` `posix` that `caps.ts` uses,
+//! The two functions of Node's `node:path` `posix` that the capability checks use,
 //! `normalize` and `isAbsolute`, ported from Node's `lib/path.js` with their
 //! edge cases: the empty string is `.`, `..` above the root of an absolute
 //! path is dropped and kept in a relative one, repeated slashes are one,

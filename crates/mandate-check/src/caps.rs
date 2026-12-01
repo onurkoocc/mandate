@@ -1,6 +1,6 @@
 //! Static capability values (Doc 4 §7): what a capability authorizes and
 //! over which scope, how narrowing works (C3), and whether write scopes
-//! overlap (C5). A port of `compiler/src/check/caps.ts`.
+//! overlap (C5). A port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! A capability over a component (design doc 9 §2.2) is written with the
 //! component's name and opens into the same values as the paths, commands
@@ -685,8 +685,7 @@ fn holds(v: &Value) -> bool {
 /// module below 0.5 writes, are read as they always were and not looked at.
 /// `importedMethods(program, linked, modules)`.
 ///
-/// `defs` and `origin` are the linked program's (`link` in
-/// `compiler/src/modules.ts`): every definition visible to the checks, and
+/// `defs` and `origin` are the linked program's (`link`): every definition visible to the checks, and
 /// for each imported one the module it comes from, in any order (they are
 /// sorted here). `modules` are the loaded modules by name. The diagnostics
 /// have a `path` and no span; `check` adds the span of that path.

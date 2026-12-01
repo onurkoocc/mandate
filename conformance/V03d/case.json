@@ -9,7 +9,7 @@
   ],
   "language": "mandate/0.1",
   "input": {
-    "file": "../../compiler/test/fixtures/syntax/supervision.mdt",
+    "file": "../../fixtures/syntax/supervision.mdt",
     "kind": "mdt"
   },
   "patch": [

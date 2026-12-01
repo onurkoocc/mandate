@@ -2,7 +2,8 @@
 
 This is the reference runtime in `runtime/`. It runs a checked package
 against adapters and keeps every decision that must survive a crash in
-PostgreSQL. Section numbers refer to the design document (Doc 4).
+PostgreSQL. A section mark such as §8.3 names a section of the language's
+original design, and the diagnostics cite the same numbers.
 
 The page describes the runtime of releases 0.1 to 0.7. The parts that came
 with 0.4 and 0.5 are specified in [`envelope.md`](envelope.md) and
@@ -39,7 +40,7 @@ Two database drivers share one interface (`runtime/src/db.ts`):
 |---|---|
 | `packages` | Content-addressed packages: program, lock, and the imported modules it was checked with |
 | `runs` | State, revision, lease fence, cancel flag, waiting / attention / result / error / summary; the manifest and its hash R |
-| `workspace_claims` | Which run holds each component's working copy (B3) |
+| `workspace_claims` | Which run holds each component's working copy |
 | `events` | The run's append-only event log; in a chained run each event's `hash` ([`journal.md`](journal.md)) |
 | `journal_anchors` | The anchor signed at each state change of a chained run: the state event's seq, hash and time, the key id and the signature ([`journal.md`](journal.md#anchors)) |
 | `commands` | One row per nondeterministic step: request digest, state, result or error, cost |
@@ -53,7 +54,7 @@ Two database drivers share one interface (`runtime/src/db.ts`):
 | `outbox` | Committed actions waiting for, or past, delivery |
 | `artifacts` | Which run (and tenant) recorded which artifact digest; the bytes live in the artifact store |
 | `rate_buckets` | The shared token buckets of the rate limits: each bucket's key, its tokens and when it was last refilled ([Rate limits](#rate-limits-and-throttled-86-v14)) |
-| `changesets` | Each change set of a run: its digest, members, state and summary ([Change sets](#change-sets-design-doc-9-3-b4)) |
+| `changesets` | Each change set of a run: its digest, members, state and summary ([Change sets](#change-sets)) |
 | `otel_cursors` | For each OpenTelemetry endpoint and run, the last event sequence number exported to it and when ([`boundary.md`](boundary.md#the-opentelemetry-projection)); the export's one write |
 | `halts` | Each halt of a tenant, or of every tenant (`tenant` null): its id, reason, who halted and when, who lifted it and when ([`boundary.md`](boundary.md#halt)). `runs` is indexed by `(tenant, state)` for a halt's sweep |
 
@@ -308,7 +309,7 @@ adapter:
 
 `GitHubPullRequests` (`runtime/src/github.ts`) opens a pull request in one
 repository, through GitHub's REST API. Its token is a fine-grained one for
-that repository only (BACKLOG K18). It is held in the runtime process and
+that repository only. It is held in the runtime process and
 never reaches a sandbox.
 
 `git.open_pr(checked)` opens one pull request with the files the checked
@@ -540,9 +541,9 @@ refuses it (INV-13).
 With `Adapters.loop` set (`{ chat, sandbox }`), a skill without a body of a
 local agent runs as an agent loop in the runtime process
 (`runtime/src/loop.ts`). Without it, `Adapters.agents` answers a delegation
-in a single call (the Gate 2 simulation).
+in a single call (the simulation).
 
-The loop runs in the control plane (BACKLOG K7):
+The loop runs in the control plane:
 
 - The model is called from the runtime, so the API key never enters the
   sandbox.
@@ -555,7 +556,7 @@ The loop runs in the control plane (BACKLOG K7):
   ([`boundary.md`](boundary.md#sandbox-egress)); model calls need none from
   inside (`modelsInControlPlane`).
 
-**Tools.** They come from the grant (K8, `runtime/src/tools.ts`):
+**Tools.** They come from the grant (`runtime/src/tools.ts`):
 
 | Capability | Tools | Process in the sandbox |
 |---|---|---|
@@ -922,6 +923,114 @@ the revision. An answer given on an older revision is refused with
 has to look again. The check comes after deduplication, so a resent copy of
 an accepted message is still a no-op.
 
+### Repeating a start
+
+`StartRun` writes the run, `accepted`, in one transaction and then hands it
+to a worker: inline, or by starting its workflow on the scheduler. A start
+that names its run id (`runId`; `mandate run --run-id`) is safe to repeat
+under that id when its answer was lost after the run was written: the
+hand-off failed, the scheduler failed, its answer did not arrive, or the
+process stopped before the run was `running`. The run is written once, its
+budget and its questions are reserved once, its working copies are prepared
+by the start that writes it and by no repeat (unless that preparation takes
+longer than ten minutes, after which its claim can be taken over, as said
+below, and the start that takes it prepares them again), it gets one driver,
+and each
+external action is applied once. A start that names no run id gets a new
+one each time, so a repeat of it is another run.
+
+The guarantee holds when the start is repeated through a runtime of the same
+kind as the first one: with the scheduler if the run was started with one,
+inline if it was started inline. The caller sees to this. A repeat through
+the other kind can give the run two drivers: an inline repeat claims a run
+that is still `accepted` while the scheduler's worker drives it too.
+
+A repeat is checked as a first start is before the run is looked up. Among
+these checks are the package's verification, the host's fitness (inline),
+the workflow and its
+input, the attention facts and the `asks` limit, the egress proxy's
+readiness, the connectors' and the agents' bindings, the executor, the
+envelope approval and the promotion. So are the halt of the run's scope and
+the connectors' tool schemas, held to the digests the lock pins. A repeat can therefore be refused by
+one of them although the run exists (for example once the approval it
+started under was revoked); it then changes nothing of the run.
+
+A start under the id of a run that exists is the same request when it asks
+for the same package, workflow, tenant, input, mode, envelope approval,
+promotion, running program and attention facts as the run's manifest (made
+again with the run's own components, which come from its working copies and
+not from the request), the same policy (`authorize`,
+`authorizationTtlMs`, `priority`) as the run's, and the same limits as the
+run was accepted with (its `run_accepted`; a raise or an amendment since
+does not count). Defaults are applied before the comparison.
+
+- The same request writes nothing. A run past `accepted` is returned as it
+  is. An `accepted` run is handed over again as a first start hands it
+  over: with a scheduler, its workflow is started, which is a no-op when the
+  scheduler already has it running (one that completed because the run
+  ended after the repeat read it is started again: its worker takes a lease
+  on the ended run, recording `lease_acquired` each time it takes one, and
+  does nothing more);
+  inline, the start claims the run's first drive
+  (a lease), which a run gives while it is still `accepted`, whether or not
+  an earlier start claimed it and stopped. Before the claimant writes the
+  run `running` under its lease, no tool is called, no model or agent is
+  asked, no working copy is changed and no change is committed to a
+  repository. Before then each start makes the requests of a first start's
+  checks, among them asking the egress proxy whether it is ready, each tool
+  adapter and the executor to validate their bindings, and the connectors'
+  servers for their tool lists (`tools/list`), and the claimant reads its
+  host's tools for its fitness. What is written before then is the
+  claimant's lease (`lease_acquired`) and, when a check of its resume stops
+  the run, that stop, with a violation for a connector request the proxy
+  denied. So of the starts
+  that claim it only the one whose lease is still the run's gets past that
+  write and acts. The others write nothing more and return the run as it is.
+- Another request is refused with `run_id_taken`, which names what differs,
+  and nothing of the run changes.
+
+For a program that works on components, each working copy is claimed by its
+root before anything is prepared, and admits one start at a time. A start
+takes a root's claim only where the root is free: no claim, a claim whose
+run has ended, or a claim whose run was never written and that is ten
+minutes old. The claim is taken in one statement, so of two starts that
+claim a free root at once only one gets it. A start of the same run id that
+needs a root another start of it is preparing is refused with
+`workspace_busy` and prepares nothing; repeated once the run is written, it
+gets the run. Two starts of one run id whose requests name no root in
+common both prepare at once; the first to write is the run, and the other
+is a repeat of it (it gets the run, or is refused with `run_id_taken`). A
+start of another run id is refused with `workspace_busy`, naming the run
+that holds the root. The transaction that writes the run checks that each
+root's claim is still the start's run id's, and holds it to the end of that
+transaction.
+
+A claim older than ten minutes is taken over while its start may still be
+preparing, so both preparations run, and neither is undone. Between two
+starts of the same run id the first to write is the run. A start whose
+claim a start of another run id took over writes no run. Either way, the
+preparation of the start that does not write the run can still change the
+working copies after the other start prepared them, and after it wrote its
+run, so they may not be at the bases the run's manifest names. A start
+whose claim is no longer its run id's when it would write its run (taken
+over, or gone) looks the run id up: when a run of its id exists (one that
+may already have ended and given its claims back), it is a repeat of that
+run; otherwise it is refused with `workspace_busy` and gives back nothing
+of the other start's.
+
+A start that ends without writing its run (refused, failed, or met a run of
+its id that another start wrote first) gives back the claims it took, and
+only those. A root that the manifest of a run of its id names stays claimed
+for that run, whatever the time of its claim, until the run ends. A start
+that stops between its claim and writing its run cannot give its claims
+back: until they are ten minutes old, a repeat of the
+run id, and any other start that needs those working copies, is refused with
+`workspace_busy`; after that, the next start takes them over.
+
+A run is handed over again only by a repeated start. `tick` takes over no
+run that is still `accepted`: such a run may belong to a scheduler whose
+first activity is only late.
+
 `tick` expires decision waits whose deadline passed. `settleCharge` records
 a late charge, and `purgePayloads` applies retention, after which a replay
 reports `incomplete_replay` (R14). Inbound messages are deduplicated by
@@ -941,9 +1050,13 @@ points:
 
 ## Control CLI
 
-A person runs a program, and answers it, from a terminal (BACKLOG K19). The
+A person runs a program, and answers it, from a terminal. The
 commands are in the runtime (`@mandate/runtime/cli`) and are reached
-through the compiler's `mandate` command:
+through the `mandate` command that Node runs (`bridge/src/cli.ts`), which
+hands each of them to the runtime and runs every other command, `check`
+and `mcp` among them, as the Rust command line inside the compiler's
+WebAssembly module. The native `mandate` (`crates/mandate-cli`) has none of
+these commands:
 
 ```sh
 mandate run <program> --workflow W --input <json|file> [--run-id ID] [--limit spend=20USD] [--module FILE]… [--libraries DIR]
@@ -1361,7 +1474,7 @@ is what they change here. A package of 0.1 to 0.6 runs as above.*
 - **Decision and evidence records in a journal export**
   ([`journal.md`](journal.md#the-export)).
 
-## Workspace and run manifest (design doc 9 §12, B3)
+## Workspace and run manifest
 
 A program that works on components of a system model starts from one base
 commit per component.
@@ -1392,10 +1505,10 @@ commit per component.
   or write `core` (`runtime/test/workspace.test.ts`, also on a real
   Bubblewrap and AppContainer host).
 
-## Governance-class files (K70)
+## Governance-class files
 
 Before an action carrying files is authorized, its files are matched
-against the governance class ([`system.md`](system.md#governance-class-files-k70)).
+against the governance class ([`system.md`](system.md#governance-class-files)).
 If any match, their owner (the component's `owner`, or `owner` outside a
 change set) must approve:
 
@@ -1409,10 +1522,10 @@ change set) must approve:
 Every decision request for such an action carries `governance`: the files
 and their class.
 
-## Change sets (design doc 9 §3, B4)
+## Change sets
 
 `changeset` extends prepare → authorize → commit to one action per
-component; [`system.md`](system.md#change-sets-b4) has the semantics.
+component; [`system.md`](system.md#change-sets) has the semantics.
 
 - **Storage.** The `changesets` table holds the set digest S, the members
   in commit order (component, effect, operation, action digest, approver,
@@ -1440,10 +1553,10 @@ component; [`system.md`](system.md#change-sets-b4) has the semantics.
 - **`git.merge`** (`GitHubMerges`): configured with `"github": { "repos": […] }`
   and MANDATE_GITHUB_TOKEN. Its retry class is `reconcilable`.
 
-## Boundary verifier (design doc 9 §4, B5)
+## Boundary verifier
 
 `BoundaryVerifier` answers `test.suite_each`, `test.contract`,
-`test.integration`, `test.ci` and `test.planned` (B8), and passes every other method to the
+`test.integration`, `test.ci` and `test.planned`, and passes every other method to the
 verifier it wraps. Verify requests carry the system
 (`VerifyRequest.system`): every component with its repository, root, base
 commit, language, commands and interfaces, and every interface with its
@@ -1502,7 +1615,7 @@ Configuration (`mandate.runtime.json`):
   result is unattested.
 - Evidence records name the producer `mandate-boundary-verifier@0.3`.
 
-## Read broker and run modes (design doc 9 §5, B6)
+## Read broker and run modes
 
 - **`ReadBroker`** (`adapters.broker`): `query(ReadRequest)` →
   `{ rows, masked, as_of, truncated, row_count }`. The request carries the
@@ -1526,9 +1639,9 @@ Configuration (`mandate.runtime.json`):
   `{ would_apply, effect, action_digest, operation }`. A design effect is
   a `simulate` command. Evidence records of non-live runs carry `mode`.
 - **`shadowDiff(rt, a, b)`** / `mandate shadow-diff`: see
-  [`system.md`](system.md#reads-and-run-modes-b6).
+  [`system.md`](system.md#reads-and-run-modes).
 
-## Onboarding verifier and drift (design doc 9 §7, B7)
+## Onboarding verifier and drift
 
 - **`OnboardVerifier`** (`runtime/src/onboard.ts`; configured by
   `"onboard": { "hosts": {…}, "extraRead": {…}, "timeoutMs": n }`) answers
@@ -1541,7 +1654,7 @@ Configuration (`mandate.runtime.json`):
   as the working copy left them. `test.commands` runs each component's
   build and test commands in the sandbox, writable only in that tree.
   Linked dependency directories are readable and never writable. With no
-  network (K7), a build that fetches dependencies needs a cache that
+  network, a build that fetches dependencies needs a cache that
   `extraRead` makes readable. A command that cannot run fails the
   criterion; it is not skipped (INV-11).
 - `hosts` maps a network name to a component (by default, each

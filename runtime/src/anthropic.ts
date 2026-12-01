@@ -1,4 +1,4 @@
-// The Anthropic model adapter (Doc 4 §16, §8.6; BACKLOG K10–K12). It runs in
+// The Anthropic model adapter. It runs in
 // the runtime process, in the control plane: the API key never enters a
 // sandbox (K7). Everything it sends is pinned by the package's lock file:
 // the model and effort of each tier, the per-call token limits, and the
@@ -6,11 +6,11 @@
 //
 // - Reservation: before a call, its input is counted (`count_tokens`) and
 //   reserved together with the output limit, priced as if nothing hits the
-//   cache (§8.6 upper bound, K12). A call whose input is over the locked
+//   cache (§8.6 upper bound). A call whose input is over the locked
 //   limit is not sent.
 // - Settlement: the usage the API reports. `tokens` is every token the model
 //   processed (input, cache reads and writes, output); `spend` prices each
-//   kind at its own rate, cache discount included (K12).
+//   kind at its own rate, cache discount included.
 // - The model snapshot that answered is journaled with the result (§5.2).
 //
 // No refusal fallback is configured: a fallback would answer with a model
@@ -48,7 +48,7 @@ export interface AnthropicOptions {
 
 type Usage = Pick<Anthropic.Usage, "input_tokens" | "output_tokens" | "cache_creation_input_tokens" | "cache_read_input_tokens">;
 
-/** What a call cost, from the usage the API reported (K12). */
+/** What a call cost, from the usage the API reported. */
 export function priceUsage(tariff: Tariff, usage: Usage): Cost {
   const p = tariff.micros_per_mtok;
   const write = usage.cache_creation_input_tokens ?? 0;

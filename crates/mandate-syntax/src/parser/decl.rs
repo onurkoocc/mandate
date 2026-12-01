@@ -1,6 +1,6 @@
 //! The declarations, the system model, contracts, tests and the pieces they
 //! share (`params`, `effects`, `progress`, `budget`): the second part of
-//! `parser.ts`.
+//! the parser.
 //!
 //! Member order is the order of first assignment in the TypeScript. Where
 //! the TypeScript makes a member early and fills it later (`body: []`, then

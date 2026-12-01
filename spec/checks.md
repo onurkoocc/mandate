@@ -1,9 +1,8 @@
 # Static checks, 0.1 to 0.3
 
 `mandate check` runs these after the IR is valid and every name resolves.
-They follow design doc 4 §5–§10. This page records how the reference
-compiler reads the rules where the design leaves room, so that a second
-implementation can match it. Codes are listed in
+This page records how the compiler reads the rules where the
+language leaves room, so that a second implementation can match it. Codes are listed in
 [`diagnostics.md`](diagnostics.md).
 
 The checker sees the canonical IR, so a `.mdt` file and its `.ir.json`
@@ -15,7 +14,7 @@ Types imported from other modules (`use company.domain.{Issue}`) and
 standard-library calls the compiler does not describe have an unknown type.
 An unknown type is compatible with everything and carries no effects, so
 missing knowledge never produces an error. The described part of the
-standard library is in `compiler/src/std/std.ts`. Reads from the outside
+standard library is in the compiler's table of standard calls. Reads from the outside
 world (`fs.read_text`, `net.https.get`, `human.ask`) return `Untrusted<T>`.
 
 ## Epistemic types (§5.2)
@@ -145,8 +144,7 @@ unrolled to `max_iter` and called functions inlined (E0105).
 
 A criterion satisfied only by `review(…)` is E0603. A `static` criterion
 the compiler cannot prove becomes a run-time check and is reported as
-W0601. Doc 4 Appendix B names this E0601 and says it falls back to a
-warning.
+W0601.
 
 ## Supervision (§8.7)
 
@@ -171,7 +169,7 @@ reserves again: `restart(max: n)` counts the delegate's budget `n + 1`
 times, and `degrade(to: F)` adds `F`'s budget. `escalate` counts once: a
 retry is a person's decision, and the run's ledger still bounds it.
 
-## System model (design doc 9 §2, §5)
+## System model
 
 A 0.3 module may describe a system: components, interfaces, environments.
 The checker requires one provider per interface (E1001), separate working

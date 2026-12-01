@@ -23,7 +23,7 @@ fn governance_js(changes: &[GovernanceChange]) -> JsValue {
 /// The parameters of [`apply_patch`].
 pub(super) const APPLY_PATCH: &[&str] = &["program", "base", "ops", "modules"];
 
-/// `applyPatch(program, base, ops, modules)`, `compiler/src/patch/patch.ts`:
+/// `applyPatch(program, base, ops, modules)`:
 /// RFC 6902 operations applied to a program against the hash they were
 /// written for, and the governance changes they make.
 ///
@@ -54,7 +54,7 @@ pub(super) fn apply_patch(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`check_patch`].
 pub(super) const CHECK_PATCH: &[&str] = &["program", "base", "ops", "modules", "opts"];
 
-/// `checkPatch(program, base, ops, modules)`, `compiler/src/check.ts`: a
+/// `checkPatch(program, base, ops, modules)`: a
 /// patch applied to a program, with the patched program's own checks.
 ///
 /// Input: `{ program, base: string, ops: [{ op, path, value? }], modules?:
@@ -95,7 +95,7 @@ pub(super) fn check_patch(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`check_subprogram`].
 pub(super) const CHECK_SUBPROGRAM: &[&str] = &["i"];
 
-/// `checkSubprogram(i)`, `compiler/src/check.ts`: a lead's sub-program,
+/// `checkSubprogram(i)`: a lead's sub-program,
 /// checked and held to what is left of its envelope.
 ///
 /// Input: `{ i: { parent: program, modules?: { <name>: program }, workflow:
@@ -150,7 +150,7 @@ pub(super) fn check_subprogram(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`check_amendment`].
 pub(super) const CHECK_AMENDMENT: &[&str] = &["i"];
 
-/// `checkAmendment(i)`, `compiler/src/check.ts`: an amendment of an
+/// `checkAmendment(i)`: an amendment of an
 /// envelope, checked, and held to widening the old one only.
 ///
 /// Input: `{ i: { parent: program, modules?: { <name>: program }, workflow:
@@ -182,7 +182,7 @@ pub(super) fn check_amendment(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`semantic_diff`].
 pub(super) const SEMANTIC_DIFF: &[&str] = &["before", "after", "locks", "modules", "std_patterns"];
 
-/// `semanticDiff(before, after, locks)`, `compiler/src/views/views.ts`: the
+/// `semanticDiff(before, after, locks)`: the
 /// semantic diff of two programs.
 ///
 /// Input: `{ before: program, after: program, locks?: { before?, after? },
@@ -215,7 +215,7 @@ pub(super) fn semantic_diff(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`governance_changes`].
 pub(super) const GOVERNANCE_CHANGES: &[&str] = &["before", "after", "modules"];
 
-/// `governanceChanges(before, after, modules)`, `compiler/src/views/views.ts`:
+/// `governanceChanges(before, after, modules)`:
 /// the governance changes from one program to another, each with its kind.
 ///
 /// Input: `{ before: program, after: program, modules?: { <name>: program } }`.
@@ -234,8 +234,8 @@ pub(super) fn governance_changes(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`envelope_changes`].
 pub(super) const ENVELOPE_CHANGES: &[&str] = &["before", "after", "workflow", "modules"];
 
-/// `envelopeChanges(before, after, workflow, modules)`,
-/// `compiler/src/views/views.ts`: how a workflow's envelope changed.
+/// `envelopeChanges(before, after, workflow, modules)`: how a workflow's
+/// envelope changed.
 ///
 /// Input: `{ before: program, after: program, workflow: string, modules?:
 /// { <name>: program } }`.

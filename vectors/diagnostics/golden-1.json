@@ -4,7 +4,7 @@
   "parts": 1,
   "programs": [
     {
-      "program": "compiler/test/fixtures/syntax/capabilities.mdt",
+      "program": "fixtures/syntax/capabilities.mdt",
       "modules": [
         "fixtures/system/acme.system.mdt",
         "fixtures/system/repos.mdt"
@@ -44,7 +44,7 @@
       "texts": {}
     },
     {
-      "program": "compiler/test/fixtures/syntax/decision.mdt",
+      "program": "fixtures/syntax/decision.mdt",
       "modules": [
         "fixtures/system/acme.system.mdt",
         "fixtures/system/repos.mdt"
@@ -86,7 +86,7 @@
       "texts": {}
     },
     {
-      "program": "compiler/test/fixtures/syntax/effects.mdt",
+      "program": "fixtures/syntax/effects.mdt",
       "modules": [
         "fixtures/system/acme.system.mdt",
         "fixtures/system/repos.mdt"
@@ -124,7 +124,7 @@
       "texts": {}
     },
     {
-      "program": "compiler/test/fixtures/syntax/function.mdt",
+      "program": "fixtures/syntax/function.mdt",
       "modules": [
         "fixtures/system/acme.system.mdt",
         "fixtures/system/repos.mdt"
@@ -156,7 +156,7 @@
       "texts": {}
     },
     {
-      "program": "compiler/test/fixtures/syntax/remote.mdt",
+      "program": "fixtures/syntax/remote.mdt",
       "modules": [
         "fixtures/system/acme.system.mdt",
         "fixtures/system/repos.mdt"
@@ -188,7 +188,7 @@
       "texts": {}
     },
     {
-      "program": "compiler/test/fixtures/syntax/supervision.mdt",
+      "program": "fixtures/syntax/supervision.mdt",
       "modules": [
         "fixtures/system/acme.system.mdt",
         "fixtures/system/repos.mdt"
@@ -232,7 +232,7 @@
       "texts": {}
     },
     {
-      "program": "compiler/test/fixtures/syntax/types.mdt",
+      "program": "fixtures/syntax/types.mdt",
       "modules": [
         "fixtures/system/acme.system.mdt",
         "fixtures/system/repos.mdt"

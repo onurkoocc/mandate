@@ -1,6 +1,6 @@
 //! A small document model for human projections (Doc 4 §15), rendered as
 //! Markdown or as one self-contained HTML page: a port of
-//! `compiler/src/views/doc.ts`.
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! Every string a view shows is escaped where it is rendered. Text that came
 //! from outside the program (a model's output, an answer, a review) is marked
@@ -301,7 +301,7 @@ fn html_cell(c: &Cell) -> String {
     }
 }
 
-/// The page's style, as `STYLE` in `doc.ts` is: it begins and ends with a line
+/// The page's style, as `STYLE` is: it begins and ends with a line
 /// feed.
 const STYLE: &str = r#"
 body { font: 14px/1.45 system-ui, sans-serif; margin: 2rem auto; max-width: 72rem; padding: 0 1rem; color: #1b1b1b; background: #fff; }

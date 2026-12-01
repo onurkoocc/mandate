@@ -1,4 +1,4 @@
-// The control API (Doc 4 §16.1): StartRun, GetRun, SubmitInput, DecideAction,
+// The control API: StartRun, GetRun, SubmitInput, DecideAction,
 // CancelRun, ReconcileAction, ReplayRun. A run is driven by a worker that
 // holds its lease; a crash leaves the journal as it was, and `resume` starts a
 // new worker with a higher fence that re-runs the body against the journal.
@@ -15,12 +15,12 @@ import { recordProblem, type AttestationRule } from "./attestation.js";
 import { criterionMethods } from "./criteria.js";
 import { approvalProblem, authorizationId, InvalidDecision, isSignedDecision, payloadOf, PROMOTED_FROM, promotionSubject, roleRefusal, shownRefusal, signerRefusal, storedProblem, type DecisionKind, type PromotedMode, type Refusal, type Shown, type SignedDecision, type StoredDecision } from "./decisions.js";
 import { EvidenceSigner, TrustedKeys, type EvidenceRecord } from "./evidence.js";
-import { RateLimiter, type BucketConfig } from "./ratelimit.js";
+import { DEFAULT_PRIORITY, RateLimiter, type BucketConfig } from "./ratelimit.js";
 import type { Db, Row, Tx } from "./db.js";
 import { Faults } from "./faults.js";
 import { checkFitness, systemProbe, type HostProbe } from "./fitness.js";
 import { schemaErrors, typeSchema } from "./schema.js";
-import { Interpreter, ReplayEnd, type Epoch, type Policy } from "./interp.js";
+import { DEFAULT_AUTHORIZATION_TTL_MS, Interpreter, ReplayEnd, type Epoch, type Policy } from "./interp.js";
 import { claimRunStarts, costDims, haltedRefusal, Journal, limitDims, TERMINAL, type ActionRow, type BudgetReport, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
 import { ASKS, asksLimit, boundUnder } from "./asks.js";
 import { authorizerBelowClass, authorizerBelowText } from "./mask.js";
@@ -30,7 +30,7 @@ import { escalationRefused, tickOpenWaits } from "./tick.js";
 import { CHECK_MS, WorkerChecker, type ProgramChecker } from "./plan.js";
 import { Attention, Cancelled, Crash, Fault, StaleFence, Suspend, Violation } from "./signals.js";
 import { givenValueProblem, listsRefusal, questionDigest, questionIn, REVIEW, subjectValue, VERIFY, WAIVER, waiverFacts, waiverProblem, waiverRecord, waiveRoleRefusal, WHOLE } from "./review.js";
-import { canonical, digest, isObj, type Obj, type Value } from "./values.js";
+import { canonical, digest, isObj, storable, type Obj, type Value } from "./values.js";
 import { listWaits, watchRun, type WaitItem, type Watched } from "./watch.js";
 import type { Audience } from "./classes.js";
 import { shadowDiff } from "./views.js";
@@ -118,7 +118,7 @@ export interface StartOptions {
   authorizationTtlMs?: number;
   /** Priority class in shared rate limits (§8.6). */
   priority?: Policy["priority"];
-  /** How the run touches the outside world (design doc 9 §5.2): `live` (default), `read_only` or `design`. */
+  /** How the run touches the outside world: `live` (default), `read_only` or `design`. */
   mode?: RunMode;
 }
 
@@ -154,7 +154,7 @@ export interface RuntimeOptions {
   /** Other public keys whose evidence this runtime accepts, e.g. an earlier key. Its own always counts. */
   trustedKeys?: string[];
   /**
-   * Public keys of verifiers that run as processes of their own (P2-11).
+   * Public keys of verifiers that run as processes of their own.
    * A check that carries a verifier attestation counts only when one of
    * these signed it.
    */
@@ -218,6 +218,34 @@ const CONNECTOR_STOPS = ["tool_schema_mismatch", "connector_protocol", "egress_d
 
 /** What stops a run at its resume for a person, as `attention_required`, rather than being thrown at the caller. */
 const STOPS_AT_RESUME = new Set(["library_revoked", "expansion_mismatch", "facts_mismatch", ...CONNECTOR_STOPS]);
+
+/** A start's insert of its run met a run of the same id (PostgreSQL's unique violation, 23505, on the runs' key), as PGlite and node-postgres report it. */
+function isUniqueViolation(e: unknown): boolean {
+  const x = e as { code?: unknown; constraint?: unknown } | null;
+  return typeof x === "object" && x !== null && x.code === "23505" && (x.constraint === undefined || x.constraint === "runs_pkey");
+}
+
+/** How old a workspace claim whose run was never written must be before another start may take its root (a start that died between claim and run). */
+const CLAIM_STALE_MS = 600_000;
+
+/**
+ * The working copies a start prepared: their components, `release` to give back the claims it took, and `hold` to
+ * check and hold them in the transaction that writes the run.
+ */
+interface Prepared {
+  components: RunComponents;
+  release: (keep: ReadonlySet<string>) => Promise<void>;
+  hold: (tx: Tx) => Promise<void>;
+}
+
+/**
+ * A run's policy as a repeated start compares it (spec/runtime.md "Repeating a start"): with the defaults a run takes
+ * when none is given (`priority` normal, an authorization lifetime of 15 minutes, as interp.ts reads them), so that a
+ * default stated and a default left out are the same request. What a run stores is not changed by it.
+ */
+function comparedPolicy(p: Value): Value {
+  return isObj(p) ? { ...p, priority: p["priority"] ?? DEFAULT_PRIORITY, authorizationTtlMs: p["authorizationTtlMs"] ?? DEFAULT_AUTHORIZATION_TTL_MS } : p;
+}
 
 /** The violation limit of a 0.5 package's run when the configuration names none. */
 export const VIOLATION_LIMIT = 3;
@@ -409,6 +437,24 @@ export class Runtime {
     const runId = o.runId ?? randomUUID();
     const limits = { ...minLimits(costDims(workflowBounds(wf).budget), costDims(o.limits)), ...(asks ? { [ASKS]: asks.limit } : {}) };
     const policy: Policy = { tenant: o.tenant ?? "default", ...(o.authorize ? { authorize: o.authorize } : {}), ...(o.authorizationTtlMs ? { authorizationTtlMs: o.authorizationTtlMs } : {}), ...(o.priority ? { priority: o.priority } : {}) };
+    // A run that stores its running program (0.6: its program applies a pattern, or its lock pins a library) names it
+    // by its hash, as `expanded`; it stores it with the run.
+    const expanded = verified.stored ? { program: verified.stored, hash: hashProgram(verified.stored as unknown as Json).program } : undefined;
+    // The manifest of a run under an envelope lists the approval it starts under; another run's manifest is as it was.
+    const manifestOf = (components: RunComponents): Value =>
+      ({
+        format: RUN_MANIFEST_FORMAT,
+        package: o.pkg.hash,
+        workflow: o.workflow,
+        tenant: policy.tenant,
+        input: digest("request", o.input),
+        mode: o.mode ?? "live",
+        components,
+        ...(approved ? { envelope_approval: { decision: approved.decision, member: approved.member, role: approved.role, key: approved.key } } : {}),
+        ...(promoted ? { promotion: { decision: promoted.decision, from: promoted.from, to: promoted.to } } : {}),
+        ...(expanded ? { expanded: expanded.hash } : {}),
+        ...(facts ? { attention: facts.digest } : {}),
+      }) as unknown as Value;
     // A halted scope starts nothing (spec/boundary.md "Violations and halt"). Asked here so that nothing is prepared
     // for a run that will not start; what decides is asked again where the run is created.
     const early = await this.journal.openHalt(policy.tenant);
@@ -418,25 +464,43 @@ export class Runtime {
     if (reaches) {
       await reaches.verifySchemas();
     }
+    // A run id names one request (spec/runtime.md "Repeating a start"): a start repeated under the id of a run that
+    // exists writes, reserves and claims nothing again. Every check above writes, reserves and claims nothing too, and
+    // a repeat is held to each of them before the run is looked up, so a repeat one refuses changes nothing of the run.
+    // The same request hands the run over while it is `accepted`, and otherwise returns it as it is; another request is
+    // refused (`run_id_taken`) and the run is left as it is.
+    const again = { runId, manifestOf, policy: policy as unknown as Value, limits };
+    if (o.runId !== undefined) {
+      const known = await this.startAgain(o.pkg, again);
+      if (known) return known;
+    }
     // The components the program works on start from one base commit each, recorded in the run's manifest (B3).
-    const components = await this.prepareWorkspace(runId, o.pkg, seen);
-    // The manifest of a run under an envelope lists the approval it starts under; another run's manifest is as it was.
-    // A run that stores its running program (0.6: its program applies a pattern, or its lock pins a library) names it
-    // by its hash, as `expanded`; it stores it with the run.
-    const expanded = verified.stored ? { program: verified.stored, hash: hashProgram(verified.stored as unknown as Json).program } : undefined;
-    const manifest = {
-      format: RUN_MANIFEST_FORMAT,
-      package: o.pkg.hash,
-      workflow: o.workflow,
-      tenant: policy.tenant,
-      input: digest("request", o.input),
-      mode: o.mode ?? "live",
-      components,
-      ...(approved ? { envelope_approval: { decision: approved.decision, member: approved.member, role: approved.role, key: approved.key } } : {}),
-      ...(promoted ? { promotion: { decision: promoted.decision, from: promoted.from, to: promoted.to } } : {}),
-      ...(expanded ? { expanded: expanded.hash } : {}),
-      ...(facts ? { attention: facts.digest } : {}),
-    } as unknown as Value;
+    let prepared: Prepared;
+    try {
+      prepared = await this.prepareWorkspace(runId, o.pkg, seen);
+    } catch (e) {
+      // Another start of this run id wrote the run since this one looked: this one repeats it. (A refused claim took
+      // nothing: the transaction it was refused in is rolled back.)
+      const known = o.runId !== undefined && e instanceof Violation && e.code === "workspace_busy" ? await this.startAgain(o.pkg, again) : undefined;
+      if (known) return known;
+      throw e;
+    }
+    const { components } = prepared;
+    // A start that ends without having written its run gives back the claims it took, and only those. A run of this id
+    // that exists (another start's, or this one's whose commit was not reported) keeps the roots its manifest names.
+    const giveBack = async (): Promise<void> => {
+      if (!Object.keys(components).length) return;
+      const keep = new Set<string>();
+      try {
+        const run = await this.journal.run(runId);
+        const named = isObj(run.manifest) && isObj(run.manifest["components"] ?? null) ? (run.manifest["components"] as Obj) : {};
+        for (const c of Object.values(named)) if (isObj(c) && typeof c["root"] === "string") keep.add(c["root"]);
+      } catch (e) {
+        if (!(e instanceof Violation && e.code === "unknown_run")) throw e;
+      }
+      await prepared.release(keep);
+    };
+    const manifest = manifestOf(components);
     const manifestHash = digest("run", manifest);
     // Made here, after the card and the ladder, and nowhere else: what createRun takes.
     const start = runStart(runId, manifestHash);
@@ -446,6 +510,8 @@ export class Runtime {
         // this transaction and then finds the run among the open ones it ends.
         const halt = await this.journal.holdOffHalts(tx, policy.tenant);
         if (halt) throw haltedRefusal(halt, `Run ${runId} does not start`);
+        // The working copies' claims are still this run id's, and stay so while the run is written.
+        await prepared.hold(tx);
         await this.keep(tx, o.pkg);
         await this.journal.createRun(tx, start, { runId, tenant: policy.tenant, packageHash: o.pkg.hash, workflow: o.workflow, input: o.input, policy: policy as unknown as Value, limits, manifest, manifestHash, ...(asks ? { asksReserved: asks.reserved } : {}) });
         // The running program the run runs from here on, its resumes and its replays: never one made again (spec/library.md).
@@ -457,8 +523,15 @@ export class Runtime {
         for (const agent of lowered) await this.journal.event(tx, runId, "guarantee_lowered", { agent, delivery: "at_most_once", reason: "the remote agent's server does not deduplicate messages" });
       });
     } catch (e) {
-      // A run that was refused gives back the working copies it claimed: it never existed.
-      if (e instanceof Violation && e.code === "halted" && Object.keys(components).length) await this.db.query("delete from workspace_claims where run_id = $1", [runId]);
+      // This start did not write its run (refused, failed, or another start of the id wrote it first): it gives back the
+      // claims it took. When that fails too, the start's own error is the one reported; the claims go stale in ten minutes.
+      await giveBack().catch(() => undefined);
+      // Another start of this run id created the run first: this start repeats it. So it does when its claims were taken
+      // over or are gone (`hold`) and a run of its id now exists, one that may have ended and given its claims back.
+      if (o.runId !== undefined && (isUniqueViolation(e) || (e instanceof Violation && e.code === "workspace_busy"))) {
+        const known = await this.startAgain(o.pkg, again);
+        if (known) return known;
+      }
       throw e;
     }
     this.packages.set(o.pkg.hash, o.pkg);
@@ -493,6 +566,42 @@ export class Runtime {
       throw new Violation("attention_above_asks", `The run can ask ${bound} questions under the runtime's configuration (${String(facts.totals!.questions)} in the program, and ${added} the configuration hands to a person), above its asks limit of ${limit}: it does not start (spec/attention.md "\`asks\` at run time").`);
     }
     return { limit, reserved: bound };
+  }
+
+  /**
+   * A start under the id of a run that exists (spec/runtime.md "Repeating a start"); none when no run has the id. It is
+   * the same request when the manifest it makes, with the run's own components (they come from the run's working
+   * copies, not from the request), hashes to the run's manifest hash, and the run's policy and the limits it was
+   * accepted with (its `run_accepted`; a raise later does not count) are the ones it asks for. Another request is
+   * refused (`run_id_taken`), naming what differs, and nothing is written. The same request writes nothing either: a
+   * run past `accepted` is returned as it is, and an `accepted` one is handed over again as a first start hands it over
+   * (`drive`): inline, by the start whose claim of its first drive is still the run's when it writes `running`, so a
+   * repeat through the same kind of runtime never gives it a second driver.
+   */
+  private async startAgain(pkg: Package, a: { runId: string; manifestOf: (components: RunComponents) => Value; policy: Value; limits: Record<string, number> }): Promise<RunRow | undefined> {
+    let run: RunRow;
+    try {
+      run = await this.journal.run(a.runId);
+    } catch (e) {
+      if (e instanceof Violation && e.code === "unknown_run") return undefined;
+      throw e;
+    }
+    const stored: Obj = isObj(run.manifest) ? run.manifest : {};
+    const wanted = a.manifestOf((isObj(stored["components"] ?? null) ? stored["components"] : {}) as unknown as RunComponents) as Obj;
+    const [accepted] = await this.db.query<Row>("select data from events where run_id = $1 and type = 'run_accepted' order by seq limit 1", [a.runId]);
+    const data = (accepted?.["data"] ?? null) as Value;
+    const limits = isObj(data) ? (data["limits"] ?? null) : null;
+    const differ = Object.keys({ ...stored, ...wanted })
+      .filter((k) => k !== "components" && canonical(wanted[k] ?? null) !== canonical(stored[k] ?? null))
+      .sort();
+    if (canonical(comparedPolicy(a.policy)) !== canonical(comparedPolicy(run.policy))) differ.push("policy");
+    if (canonical(a.limits as unknown as Value) !== canonical(limits)) differ.push("limits");
+    if (!differ.length && digest("run", wanted as Value) !== run.manifest_hash) differ.push("manifest");
+    if (differ.length) {
+      throw new Violation("run_id_taken", `Run ${a.runId} exists and was started with another request, which differs in its ${differ.join(", ")}. A run id names one request: start this one under a new run id.`);
+    }
+    this.packages.set(pkg.hash, pkg);
+    return run.state === "accepted" ? this.drive(a.runId, true) : run;
   }
 
   /** Stores a package under its hash, with whether it holds anything of 0.7 (notify.ts reads it); one that is already there is left as it is. */
@@ -691,42 +800,104 @@ export class Runtime {
 
   /**
    * The working copies of the components a package's program works on
-   * (design doc 9 §12, B3). Their roots are claimed for this run first, so a
+   * (B3). Their roots are claimed for this run first, so a
    * root another unfinished run holds is refused before anything in it is
    * touched (`workspace_busy`); then the workspace adapter checks each one out
    * at its base commit. A program that works on components and a runtime
    * without a workspace adapter do not start (INV-11).
+   *
+   * A claim is taken only where the root is free: no claim, or one whose run
+   * has ended, or one whose run was never written and that is ten minutes old
+   * (a start that died between claim and run). That is decided by the insert
+   * itself, so of two starts that claim a root at once only one gets it, in
+   * PostgreSQL as in PGlite. A claim held under the same run id is another
+   * start of this run, which this one does not prepare again (spec/runtime.md
+   * "Repeating a start"). `release` gives back the claims this call took, and
+   * only those, for a start that ends without having written its run.
    */
-  private async prepareWorkspace(runId: string, pkg: Package, running?: Program): Promise<RunComponents> {
+  private async prepareWorkspace(runId: string, pkg: Package, running?: Program): Promise<Prepared> {
     const wanted = componentsOf(pkg, running);
-    if (!wanted.length) return {};
+    if (!wanted.length) return { components: {}, release: async () => undefined, hold: async () => undefined };
     const ws = this.adapters.workspace;
     if (!ws) throw new Violation("no_workspace", `The program works on components (${wanted.map((c) => c.name).join(", ")}), and this runtime has no workspace adapter.`);
+    const at = this.adapters.clock.now();
+    const ended = [...TERMINAL].map((s) => `'${s}'`).join(", ");
     await this.db.tx(async (tx) => {
       for (const c of wanted) {
-        const [held] = await tx.query<Row>("select w.run_id, w.claimed_at, r.state from workspace_claims w left join runs r on r.run_id = w.run_id where w.root = $1 for update of w", [c.root]);
-        if (held && held["run_id"] !== runId) {
-          // A claim whose run never got created is stale after ten minutes (a start that died between claim and run).
-          const live = held["state"] ? !TERMINAL.has(held["state"] as RunRow["state"]) : this.adapters.clock.now() - Number(held["claimed_at"]) < 600_000;
-          if (live) throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root} is in use by run ${String(held["run_id"])}.`);
+        const [took] = await tx.query<Row>(
+          `insert into workspace_claims (root, run_id, claimed_at) values ($1, $2, $3)
+             on conflict (root) do update set run_id = excluded.run_id, claimed_at = excluded.claimed_at
+             where (workspace_claims.run_id <> excluded.run_id and (select r.state from runs r where r.run_id = workspace_claims.run_id) in (${ended}))
+                or (not exists (select 1 from runs r where r.run_id = workspace_claims.run_id) and workspace_claims.claimed_at <= $4)
+             returning root`,
+          [c.root, runId, at, at - CLAIM_STALE_MS],
+        );
+        if (took) continue;
+        const [held] = await tx.query<Row>("select run_id from workspace_claims where root = $1", [c.root]);
+        if (held?.["run_id"] === runId) {
+          throw new Violation(
+            "workspace_busy",
+            `${c.name}'s working copy ${c.root} is claimed by another start of run ${runId}: one that is preparing it now, or one that ended less than ten minutes ago without writing the run. Repeat the start later; once the run is written, a repeat returns it.`,
+          );
         }
-        await tx.query("insert into workspace_claims (root, run_id, claimed_at) values ($1, $2, $3) on conflict (root) do update set run_id = $2, claimed_at = $3", [c.root, runId, this.adapters.clock.now()]);
+        throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root} is in use by run ${String(held?.["run_id"])}.`);
       }
     });
+    // Only the rows this call wrote, less the roots in `keep`: a claim of the same root a later start took (after this
+    // one went stale) is not this call's. Nor is a root that the manifest of a run of this id names, whatever its time:
+    // the start that wrote that run renewed the claim, possibly at this call's own clock reading, and it is the run's
+    // until the run ends. The row is locked first, so a transaction writing that run is waited for, and the delete's
+    // look at the runs is taken after it (PostgreSQL's read committed takes it per statement).
+    const release = async (keep: ReadonlySet<string>): Promise<void> => {
+      for (const c of wanted) {
+        if (keep.has(c.root)) continue;
+        await this.db.tx(async (tx) => {
+          await tx.query("select root from workspace_claims where root = $1 for update", [c.root]);
+          await tx.query(
+            `delete from workspace_claims where root = $1 and run_id = $2 and claimed_at = $3
+               and not exists (
+                 select 1 from runs r,
+                   jsonb_each(case when jsonb_typeof(r.manifest -> 'components') = 'object' then r.manifest -> 'components' else '{}'::jsonb end) as named(name, component)
+                 where r.run_id = $2 and named.component ->> 'root' = $1)`,
+            [c.root, runId, at],
+          );
+        });
+      }
+    };
+    // In the transaction that writes the run: each root is still claimed for this run id (a start whose claim another
+    // run id took over, once it was ten minutes old, does not become a run), and the claim is held to the end of that
+    // transaction. Its time is renewed, so that a take-over waiting on the row meets a claim that is not stale.
+    const hold = async (tx: Tx): Promise<void> => {
+      for (const c of wanted) {
+        const [kept] = await tx.query<Row>("update workspace_claims set claimed_at = $3 where root = $1 and run_id = $2 returning root", [c.root, runId, this.adapters.clock.now()]);
+        if (kept) continue;
+        const [held] = await tx.query<Row>("select run_id from workspace_claims where root = $1", [c.root]);
+        throw new Violation(
+          "workspace_busy",
+          held
+            ? `${c.name}'s working copy ${c.root} was taken over by run ${String(held["run_id"])} while this start of run ${runId} prepared it, its claim being ten minutes old: the run does not start.`
+            : `${c.name}'s working copy ${c.root} lost its claim while this start of run ${runId} prepared it: the claim is gone (a start that took it over gave it back, or the run that held it ended), and the run does not start.`,
+        );
+      }
+    };
+    const none: ReadonlySet<string> = new Set();
     let bases: Record<string, { base: string }>;
     try {
       bases = await ws.prepare(wanted);
     } catch (e) {
-      await this.db.query("delete from workspace_claims where run_id = $1", [runId]);
+      await release(none);
       throw new Violation("workspace_failed", `The components' working copies could not be prepared: ${(e as Error).message}`);
     }
     const out: RunComponents = {};
     for (const c of wanted) {
       const base = bases[c.name]?.base;
-      if (!base) throw new Violation("workspace_failed", `The workspace adapter gave no base commit for ${c.name}.`);
+      if (!base) {
+        await release(none);
+        throw new Violation("workspace_failed", `The workspace adapter gave no base commit for ${c.name}.`);
+      }
       out[c.name] = { repo: c.repo, root: c.root, base };
     }
-    return out;
+    return { components: out, release, hold };
   }
 
   /**
@@ -793,19 +964,32 @@ export class Runtime {
     return lowered;
   }
 
+  /**
+   * Moves the run on: inline, or by waking its scheduler. A start (`start`) hands the run over. Inline, it claims the
+   * run's first drive (`Journal.acquire` with `first`): a run a worker has moved past `accepted` is not driven again,
+   * and is returned as it is. A scheduler's start of a run whose workflow it already has is a no-op (TemporalDriver:
+   * the workflow id is the run's).
+   */
   private async drive(runId: string, start = false): Promise<RunRow> {
-    if (!this.driver) return this.resume(runId);
+    if (!this.driver) return this.resume(runId, start);
     await (start ? this.driver.start(runId) : this.driver.wake(runId));
     return this.journal.run(runId);
   }
 
-  /** Starts a new worker on the run: takes the lease (fence + 1) and drives the body against the journal. */
-  async resume(runId: string): Promise<RunRow> {
+  /**
+   * Starts a new worker on the run: takes the lease (fence + 1) and drives the body against the journal. With `first`,
+   * only the claim of the run's first drive is taken (`Journal.acquire`): a run that is no longer `accepted` is left as
+   * it is and returned. Nothing external happens before the worker writes `running` under its fence; a worker whose
+   * lease another took before that write writes nothing more and returns the run as it is.
+   */
+  async resume(runId: string, first = false): Promise<RunRow> {
     // Every resume checks the host against the package's lock before it takes the lease. An unfit host takes nothing
     // and writes nothing: the run stays as it was, for a fit host to resume (unfit_host). A finished run runs nothing.
     const current = await this.journal.run(runId);
     if (!TERMINAL.has(current.state)) await checkFitness((await this.packaged(current.package_hash)).lock, this.hostProbe);
-    const { run, fence } = await this.journal.acquire(runId);
+    const leased = await this.journal.acquire(runId, first);
+    if (!leased) return this.journal.run(runId);
+    const { run, fence } = leased;
     if (TERMINAL.has(run.state)) return run;
     // From here every call of the compiler is the drive's: one that fails (a CompilerFailure) stops the run for a
     // person, `compiler_failed`, and is not thrown on, so that a scheduler does not drive it again and again.
@@ -817,13 +1001,20 @@ export class Runtime {
       const loaded = await this.loaded(run.package_hash, run);
       // 0.6: every resume asks each connector's server for its tools again before the run goes on, and a schema that
       // is not the one the lock pins stops the run for a person (`tool_schema_mismatch`); nothing is called. A design
-      // run reaches no server. (A start asks too, before the run exists: a difference there starts nothing.)
+      // run reaches no server. (A start asks too, a repeated one included, before it looks for the run: a difference
+      // there starts nothing.)
       const connectors = await this.connectorsAtResume(run, loaded, fence);
       // 0.7: the attention facts the run stored at its start (`facts_mismatch` when they are missing or another).
       const facts = await this.storedFacts(run);
-      await this.write(runId, fence, async (tx) => this.journal.setState(tx, runId, "running"));
+      // Only the worker whose fence is still the run's gets past `running`: one whose lease was taken since (a repeated
+      // start's claim, a cancel, a halt) leaves the run to that and goes no further.
+      await this.db.tx(async (tx) => {
+        await this.journal.lock(tx, runId, fence);
+        await this.journal.setState(tx, runId, "running");
+      });
       interp = this.interpreter(run, loaded, fence, false, this.adapters, await this.journal.startedAt(runId), await this.earlier(run), connectors, facts);
     } catch (e) {
+      if (e instanceof StaleFence) return this.journal.run(runId);
       if (!(e instanceof CompilerFailure) && !(e instanceof Violation && STOPS_AT_RESUME.has(e.code))) throw e;
       await this.settle(runId, fence, e);
       return this.journal.run(runId);
@@ -1207,7 +1398,7 @@ export class Runtime {
    * are missing, or whose bytes do not hash to that digest, are not read: `facts_mismatch`. They are never asked of the
    * compiler again: one upgraded while the run goes on does not change what the run shows.
    *
-   * After an amendment the owner approved (D6 of slice B3), the facts in force are those of the amended workflow,
+   * After an amendment the owner approved, the facts in force are those of the amended workflow,
    * stored with the lead's request and named by the run's latest `package_amended` (`attention`): the run reads them
    * from there on, at every resume and replay. The facts of each earlier package stay stored, named where they were.
    */
@@ -1267,7 +1458,7 @@ export class Runtime {
    * Checks every evidence record of a run against its signature: whether a
    * trusted key signed exactly this record (§10.3), and, for a check made by
    * a verifier of its own, whether a trusted verifier key attested the same
-   * result (P2-11). With a verifier of its own configured, which checks need
+   * result. With a verifier of its own configured, which checks need
    * that attestation is read from the program and the configuration, never
    * from the record (attestation.ts `recordProblem`). Views show the result.
    */
@@ -1457,7 +1648,7 @@ export class Runtime {
         return { state: "succeeded", result: { approved: d.approve, by, ...who.signed } };
       }
       const id = authorizationId(d.digest, by, msg.messageId);
-      const ttl = (run.policy as unknown as Policy).authorizationTtlMs ?? 15 * 60_000;
+      const ttl = (run.policy as unknown as Policy).authorizationTtlMs ?? DEFAULT_AUTHORIZATION_TTL_MS;
       await tx.query("insert into authorizations (authorization_id, run_id, action_digest, decided_by, expires_at) values ($1, $2, $3, $4, $5) on conflict do nothing", [
         id,
         runId,
@@ -1559,7 +1750,7 @@ export class Runtime {
     const to = typeof asked["package"] === "string" ? asked["package"] : undefined;
     const next = approve && to !== undefined ? await this.packaged(to) : undefined;
     const prev = next && typeof asked["from"] === "string" ? await this.packaged(asked["from"]) : undefined;
-    // 0.7 (D6 of slice B3): the facts of the amended workflow, stored with the request, and those in force now, read
+    // 0.7: the facts of the amended workflow, stored with the request, and those in force now, read
     // before the transaction too; the run's own reservation of `asks` moves by what the bound under the configuration
     // moves by.
     const seen = await this.journal.run(runId);
@@ -2220,11 +2411,6 @@ function refusedEvent(e: Refused, msg: Message | undefined): Value {
   };
 }
 
-/** Whether a text column keeps `s` as it is: well-formed UTF-16 (no lone surrogate) and no U+0000. */
-function storable(s: string): boolean {
-  return (s as unknown as { isWellFormed(): boolean }).isWellFormed() && !s.includes(String.fromCharCode(0));
-}
-
 function minLimits(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
   const out: Record<string, number> = { ...a };
   for (const [k, v] of Object.entries(b)) out[k] = k in out ? Math.min(out[k]!, v) : v;
@@ -2273,7 +2459,7 @@ export function refusingAdapters(real: Adapters): Adapters {
   };
 }
 
-/** The format of a run's manifest: what it started from (design doc 9 §12). */
+/** The format of a run's manifest: what it started from. */
 export const RUN_MANIFEST_FORMAT = "mandate/run-manifest/0.1";
 
 /**

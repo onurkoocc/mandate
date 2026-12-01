@@ -1,5 +1,5 @@
 //! The lock file, `mandate.lock.json` (BACKLOG K11; Doc 4 §19, §8.6): a port
-//! of `compiler/src/lock.ts`. It pins what the program itself does not name:
+//! of the TypeScript reference compiler (retired at the tag `ts-reference-final`). It pins what the program itself does not name:
 //! the version of every imported module, each model tier's model, effort and
 //! per-call token limits, each model's price, what the agents were deployed
 //! as on an executor, the members who sign decisions and the roles they
@@ -284,7 +284,7 @@ impl<'a> Tariff<'a> {
     }
 }
 
-/// `o[k]` when `k` is a key of `o` itself: `own(o, k)` in `lock.ts`. A lock
+/// `o[k]` when `k` is a key of `o` itself: `own(o, k)`. A lock
 /// read with `JSON.parse` has a prototype, and a model may be named
 /// `constructor`: a name `o` does not hold itself is `None`, whatever
 /// `Object.prototype` holds. A value that is not an object has no members

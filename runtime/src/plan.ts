@@ -423,7 +423,7 @@ export interface PlanHost {
   leadClass: DataClass;
   /** 0.7: the `plan` node's static path, the site a lead's amendment request is tagged with (asks.ts). */
   site?: string;
-  /** 0.7: the attention facts of the run's program in force, which an amendment's bound is compared with (D6 of slice B3). */
+  /** 0.7: the attention facts of the run's program in force, which an amendment's bound is compared with. */
   facts?: AttentionFacts;
   /** 0.7: `StartRun`'s `authorize`, the configuration a bound and a reservation are computed under. */
   authorize?: Record<string, AuthorizePolicy>;
@@ -491,7 +491,7 @@ export class Planner {
       if (checked.package === h.package) {
         return refuse([{ code: "unchanged", severity: "error", message: "This is the envelope as it is: the amendment changes nothing, and nobody was asked.", facts: { package: h.package } }]);
       }
-      // 0.7 (D6 of slice B3): an amendment changes what the run can ask (`approve`, and `agents`, which bounds a map
+      // 0.7: an amendment changes what the run can ask (`approve`, and `agents`, which bounds a map
       // without `max`). The checker gives the attention facts of the amended workflow, which are stored with the
       // request and read once the owner approves it; under an `asks` limit, an amendment whose bound under the
       // configuration is above the limit it would have, or whose growth does not fit what is left, is refused to the
@@ -554,7 +554,7 @@ export class Planner {
 
   /**
    * 0.7: why an amendment whose workflow has the attention facts `amended` is refused under the run's `asks` limit, or
-   * undefined when the run has none or it fits (D6 of slice B3). The limit it would have is the run's, raised to the
+   * undefined when the run has none or it fits. The limit it would have is the run's, raised to the
    * new envelope's `asks` when the amendment raises that (as `Runtime.decideAmendment` raises it). Its bound under the
    * configuration is held to that limit, as a start's is; and what it adds to the run's own reservation, with the one
    * question the request is, to what is left of the run's `asks` under that limit. The first check decides only the
@@ -684,7 +684,7 @@ export class Planner {
       const labels = facts ? stored(facts) : undefined;
       const a: Admission = { ...record, command: `${h.plan}/program/${number}`, hash: r!.hash!, base: String(input["base"]), artifact: refOf(sha256Of(bytes)), workflow: r!.workflow!, ...(runs ? { running: { hash: runs.hash, artifact: refOf(sha256Of(runs.bytes)) } } : {}), ...(r!.shape ? { shape: { pattern: r!.shape.pattern, module: r!.shape.module } } : {}), ...(labels ? { attention: labels.digest } : {}) };
       // 0.7: under a run with an `asks` limit, what the admission reserves of it (spec/attention.md "Sub-programs and
-      // amendments"; D4 of slice B3): the sub-program's declared `asks`, else its static total, plus the effect sites
+      // amendments"): the sub-program's declared `asks`, else its static total, plus the effect sites
       // the run's configuration hands to a person and its total does not count. One whose count is unbounded fits in
       // no room (E1706, dimension `asks`); one that does not fit what is left is refused by the admission below.
       // 0.7: a sub-program may hold an effect that asks a person for its authorization: the envelope's `approve E by r`

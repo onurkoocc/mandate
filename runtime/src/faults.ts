@@ -1,4 +1,4 @@
-// Fault injection for Gate 2 (Doc 4 §25: "failure moments are reproducible").
+// Fault injection: failure moments are reproducible.
 // A test arms a named point; when execution reaches it, the worker "dies"
 // with a Crash, exactly as if the process had stopped there.
 //

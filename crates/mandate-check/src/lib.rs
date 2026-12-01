@@ -1,5 +1,5 @@
 //! The checks of the Rust Mandate compiler, ported from the TypeScript
-//! reference compiler, which remains the specification: the same
+//! reference compiler (retired at the tag `ts-reference-final`): the same
 //! diagnostics, codes, messages and `facts`, byte for byte.
 //!
 //! It also checks programs of language 0.6, which only the Rust compiler
@@ -32,17 +32,17 @@
 //! checks, and the lock and the sandbox requirements that stand on them:
 //!
 //! - [`check`](mod@check): [`check()`], [`load_modules`], [`CheckOptions`],
-//!   [`CheckResult`], `compiler/src/check.ts` lines 60–131.
-//! - [`doors`]: the front doors that stand on `check`, `compiler/src/check.ts`
-//!   lines 133–279: [`check_patch`], [`check_subprogram`], [`check_amendment`]
+//!   [`CheckResult`].
+//! - [`doors`]: the front doors that stand on `check`:
+//!   [`check_patch`], [`check_subprogram`], [`check_amendment`]
 //!   and [`subprogram_linked`], with [`subprogram`] (a lead's sub-program:
 //!   [`skeleton`], [`opened`], [`subprogram_shape`], [`containment`], [`Room`])
 //!   and [`amendment`] ([`narrowings`]).
-//! - [`modules`]: [`link`], [`linked_program`] and [`references`],
-//!   `compiler/src/modules.ts`: the definitions a program sees with its
+//! - [`modules`]: [`link`], [`linked_program`] and [`references`]:
+//!   the definitions a program sees with its
 //!   imported modules ([`Linked`], [`Modules`]).
 //! - [`resolve`]: [`resolve_names`] and [`closest`] (the "did you mean" of
-//!   every diagnostic that has one), `compiler/src/resolve/resolve.ts`;
+//!   every diagnostic that has one);
 //!   in a program of 0.6 a module that is not the standard library's is
 //!   named through a `use` list alone: its path is no name.
 //! - [`imports`]: what a `use` may name from 0.6 on ([`import_checks`],
@@ -79,52 +79,49 @@
 //! - [`role_shown`]: with a lock, what each role of a program of 0.7 is
 //!   shown, held to its class in the lock's `role_classes`
 //!   ([`role_shown::role_class_checks`]): E1909. Rust only.
-//! - [`roles`]: [`role_checks`], [`role_sites`] and [`roles_named`],
-//!   `compiler/src/check/roles.ts`.
-//! - [`lock`]: the lock, `compiler/src/lock.ts`: [`Lock`], [`validate_lock`],
+//! - [`roles`]: [`role_checks`], [`role_sites`] and [`roles_named`].
+//! - [`lock`]: the lock: [`Lock`], [`validate_lock`],
 //!   [`own`], [`packaged_lock`], [`per_call_bound`], [`model_tiers`] and the
 //!   checks that need it ([`lock_checks`], [`sandbox_lock_checks`],
 //!   [`role_lock_checks`], [`module_lock_checks`], and in 0.7
 //!   [`attention_lock_checks`], E1911), run by [`check()`] given a lock;
 //!   [`Lock::role_class`] is the class a lock of any format gives a role.
-//! - [`managed_agents`]: the Managed Agents binding,
-//!   `compiler/src/target/managed-agents.ts` ([`agent_models`],
+//! - [`managed_agents`]: the Managed Agents binding ([`agent_models`],
 //!   [`binding_checks`]).
-//! - [`sandbox`]: sandbox requirements, `compiler/src/target/sandbox.ts`
+//! - [`sandbox`]: sandbox requirements
 //!   ([`sandbox_requirements`], [`requirement_for`], [`floor_for`],
 //!   [`co_tenancy_for`], [`denial_diagnostics`], [`ISOLATION_LEVELS`]).
-//! - [`statics`]: [`static_check`] and [`lead_classes`],
-//!   `compiler/src/check/static.ts`: the core of the static checks (types,
+//! - [`statics`]: [`static_check`] and [`lead_classes`]:
+//!   the core of the static checks (types,
 //!   expressions, constants, functions, contracts, recursion, budgets and
 //!   the node count), the authority in `statics/authority.rs` and the system
 //!   model in `statics/system.rs` (providers, working copies, declared reads,
 //!   `data.read`, change sets).
-//! - [`ty`]: the checker's types and the epistemic assignability rules,
-//!   `compiler/src/check/ty.ts`; [`cost`]: the static cost model,
-//!   `compiler/src/check/cost.ts` ([`static_cost`], [`micros_text`]); and
+//! - [`ty`]: the checker's types and the epistemic assignability rules;
+//!   [`cost`]: the static cost model ([`static_cost`], [`micros_text`]); and
 //!   [`walk`]: the tree walkers both share ([`reads_var`]).
 //!
 //! And what every check stands on:
 //!
 //! - [`caps`]: what a capability expression means and the relations between
-//!   capabilities, `compiler/src/check/caps.ts` ([`caps_of`],
+//!   capabilities ([`caps_of`],
 //!   [`caps_from_call`], [`cap_from_call`], [`read_methods`],
 //!   [`imported_methods`], [`callee_path`]; [`within`], [`cap_covers`],
 //!   [`cap_authorizes`], [`writes_overlap`], [`show_cap`] and the rest).
-//! - [`stdlib`]: the standard library's tables, `compiler/src/std/std.ts`
+//! - [`stdlib`]: the standard library's tables
 //!   (the data classes, the built-in effects, the capability constructors,
 //!   the std effects and functions, the constants), in the TypeScript's
 //!   order.
-//! - [`governance`]: governance-class files, `compiler/src/std/governance.ts`
+//! - [`governance`]: governance-class files
 //!   ([`pattern_problem`], [`glob_reg_exp`], [`governance_kind`],
 //!   [`governance_files`]).
-//! - [`path`]: the `Path` type, `compiler/src/path.ts` ([`PATH_PATTERN`],
+//! - [`path`]: the `Path` type ([`PATH_PATTERN`],
 //!   [`path_problem`], [`is_path`]).
 //! - [`posix`]: the two functions of Node's `node:path` `posix` that
-//!   `caps.ts` uses, `normalize` and `isAbsolute`.
+//!   the capability checks use, `normalize` and `isAbsolute`.
 //!
 //! And what the views of a program and the comparison of two programs are made
-//! of (`compiler/src/views/views.ts`, `compiler/src/patch/patch.ts`):
+//! of:
 //!
 //! - [`view_shared`]: what every view stands on: [`program_ref`], the grant of
 //!   a delegation ([`grant_of`]), the authority of a list of capabilities
@@ -143,7 +140,7 @@
 //! And what the runtime asks while a run is going:
 //!
 //! - [`grant`](mod@grant): the run-time authority decisions,
-//!   `bridge/src/authority.ts`: what a delegation is granted ([`grant()`]),
+//!   `authority.ts` of the retired TypeScript reference: what a delegation is granted ([`grant()`]),
 //!   what a narrowing with run-time values stands for ([`narrow`]), what each
 //!   item of a `map` is handed and whether two items write the same place
 //!   ([`map_scopes`]), and whether a map writes where a sub-program in
@@ -155,9 +152,9 @@
 //! - [`json_doors`]: the JSON doors of this crate, `mandate-ir` and
 //!   `mandate-syntax`, through which the Node runtime calls the compiler (by
 //!   the WebAssembly module of `mandate-wasm`): one pure function from a JSON
-//!   object to a JSON value per function of `compiler/src/index.ts` that the
-//!   runtime, the command line and the MCP server call, and per run-time
-//!   authority decision of `bridge/src/authority.ts`, named in snake_case,
+//!   object to a JSON value per function of the TypeScript reference compiler
+//!   that the runtime, the command line and the MCP server call, and per run-time
+//!   authority decision of `authority.ts` of the retired TypeScript reference, named in snake_case,
 //!   whose output is what `JSON.stringify` gives for the TypeScript
 //!   function's result, and `tables` for the constants. The module states the
 //!   contract; the table is [`json_doors::DOORS`], and the same list as data
@@ -172,11 +169,8 @@
 //! Like `mandate-ir`, the crate reads no file, environment variable or clock
 //! and starts no process (a test in `mandate-testkit` holds it to that), and
 //! it builds for `wasm32-wasip1`. Its tests compare it with what the
-//! TypeScript gives on the inputs `scripts/caps-vectors.mjs`,
-//! `scripts/front-vectors.mjs`, `scripts/lock-vectors.mjs`,
-//! `scripts/static-vectors.mjs`, `scripts/doors-vectors.mjs`,
-//! `scripts/json-doors-vectors.mjs` and `scripts/authority-vectors.mjs`
-//! write, and with the recorded cases of `bridge/test/authority-cases.json`;
+//! TypeScript gave on the inputs stored in `tests/` (the capability,
+//! front-door, lock, static-check, door and authority cases), and with the recorded cases of `bridge/test/authority-cases.json`;
 //! the gates of `mandate-testkit` hold [`check()`] to the stored results of
 //! the TypeScript's.
 

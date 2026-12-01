@@ -59,7 +59,7 @@ tags! {
     /// A language version: the root `language` of a program. Versions are
     /// ordered: a later one reads what an earlier one added.
     ///
-    /// 0.1 to 0.5 are `LANGUAGE_VERSIONS` in `compiler/src/ir/types.ts`, the
+    /// 0.1 to 0.5 are `LANGUAGE_VERSIONS` in the TypeScript reference compiler (retired at the tag `ts-reference-final`), the
     /// `language` enum of `spec/ir.schema.json`. 0.6 (spec/library.md) is
     /// read by the Rust compiler alone, under its own schema,
     /// `spec/ir-0.6.schema.json`; the TypeScript compiler stays at 0.5. 0.7
@@ -112,8 +112,8 @@ tags! {
 }
 
 impl DefKind {
-    /// The language version that added the kind: `SINCE.kinds` in
-    /// `validate.ts`, 0.1 for a kind it does not list. `connector` and
+    /// The language version that added the kind: `SINCE.kinds`,
+    /// 0.1 for a kind it does not list. `connector` and
     /// `pattern` are of 0.6 (spec/library.md "Connectors", "Patterns"), which
     /// only the Rust compiler reads: the schema of 0.1 to 0.5 has no such
     /// kind.
@@ -166,8 +166,8 @@ tags! {
 }
 
 impl ExprOp {
-    /// The language version that added the expression: `SINCE.ops` in
-    /// `validate.ts`, 0.1 for one it does not list.
+    /// The language version that added the expression: `SINCE.ops`,
+    /// 0.1 for one it does not list.
     #[must_use]
     pub const fn since(self) -> Language {
         match self {
@@ -196,7 +196,7 @@ tags! {
 
 impl StmtOp {
     /// The language version that added the statement. Every statement of
-    /// the schema of 0.1 to 0.5 is of 0.1 (`SINCE.ops` in `validate.ts`
+    /// the schema of 0.1 to 0.5 is of 0.1 (`SINCE.ops`
     /// lists none), and 0.6 adds none; a statement 0.7 adds
     /// (spec/attention.md: `stage`, `report`) is of 0.7, and the schemas of
     /// 0.1 to 0.6 do not have it.

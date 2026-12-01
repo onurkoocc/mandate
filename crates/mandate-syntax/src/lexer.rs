@@ -1,4 +1,4 @@
-//! The lexer of Mandate text: a port of `compiler/src/parse/lexer.ts`.
+//! The lexer of Mandate text: a port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! It walks the text as UTF-16 code units, as the TypeScript lexer walks an
 //! ECMAScript string: a column is a code unit, so a character outside the

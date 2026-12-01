@@ -1,82 +1,81 @@
 # Diagnostic codes
 
-Diagnostics use the JSON shape of design doc 4 §13.1: a stable `code`, a
+Diagnostics use one JSON shape: a stable `code`, a
 `message` for people, a location (`at.path` is a JSON Pointer into the
 canonical IR, `at.span` is `[line, col, endLine, endCol]` in the input),
 structured `facts`, and optional `repair` patches. Agents should read `code`,
 `facts` and `repair`; `message` may change between versions.
 
-Families follow doc 4 Appendix B. Inside E01xx the design names only E0101
-and E0110, so the codes below marked *assigned* were chosen for this
-implementation.
+The first digits of a code name its family: E01xx for reading the program,
+E02xx for types, and so on down the tables below.
+
+Two codes of the numbering are not used and have no row: E0110, and E0601, which a `static` criterion the compiler cannot prove does not raise: it is the warning W0601.
 
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
-| MDT-E0101 | Syntax error | — | Appendix B |
-| MDT-E0102 | Duplicate JSON key | S01 | assigned |
-| MDT-E0103 | Unsupported language version | S02 | assigned |
-| MDT-E0104 | IR schema violation | S02 | assigned; unknown fields are errors; in 0.6 a value that matches more than one form the schema allows is too (`keyword: "oneOf"`: a delegation with both a slot and an `Agent.skill`, E0104e; a slot argument with both a value and a type, E0104f) |
-| MDT-E0105 | Resource limit exceeded | P04 | assigned; limits from §3.4, including 1000 expanded nodes per workflow; in 0.6 the expansion of a pattern counts, and nests and copies no more than the reader allows (P04, "Patterns (0.6)" below) |
-| MDT-E0106 | Number not representable | S11 | assigned |
-| MDT-E0107 | Invalid Unicode | S11 | assigned |
-| MDT-E0108 | Malformed JSON | E0108 | assigned |
-| MDT-E0120 | Unresolved name | S03 | assigned; carries a repair when one close name exists |
-| MDT-E0121 | Duplicate name | — | assigned |
-| MDT-E0130 | Stale base | S12 | assigned |
-| MDT-E0131 | Patch cannot be applied | — | assigned |
-| MDT-E0140 | Malformed lock file | — | assigned; see [`lock.md`](lock.md) |
-| MDT-E0141 | Model tier not locked | — | assigned; also refused at load time |
-| MDT-E0142 | Imported module not locked | S09 | assigned; a loaded module whose hash differs from the lock's pin, or an import the lock does not pin; also refused at load time |
+| MDT-E0101 | Syntax error | — | — |
+| MDT-E0102 | Duplicate JSON key | S01 | — |
+| MDT-E0103 | Unsupported language version | S02 | — |
+| MDT-E0104 | IR schema violation | S02 | unknown fields are errors; in 0.6 a value that matches more than one form the schema allows is too (`keyword: "oneOf"`: a delegation with both a slot and an `Agent.skill`, E0104e; a slot argument with both a value and a type, E0104f) |
+| MDT-E0105 | Resource limit exceeded | P04 | limits from §3.4, including 1000 expanded nodes per workflow; in 0.6 the expansion of a pattern counts, and nests and copies no more than the reader allows (P04, "Patterns (0.6)" below) |
+| MDT-E0106 | Number not representable | S11 | — |
+| MDT-E0107 | Invalid Unicode | S11 | — |
+| MDT-E0108 | Malformed JSON | E0108 | — |
+| MDT-E0120 | Unresolved name | S03 | carries a repair when one close name exists |
+| MDT-E0121 | Duplicate name | — | — |
+| MDT-E0130 | Stale base | S12 | — |
+| MDT-E0131 | Patch cannot be applied | — | — |
+| MDT-E0140 | Malformed lock file | — | see [`lock.md`](lock.md) |
+| MDT-E0141 | Model tier not locked | — | also refused at load time |
+| MDT-E0142 | Imported module not locked | S09 | a loaded module whose hash differs from the lock's pin, or an import the lock does not pin; also refused at load time |
 
 `mandate explain <code>` prints the explanation for each code.
 
-## Static checks (Gate 1)
+## Static checks
 
-These run after name resolution (`mandate check`). Codes named in doc 4 keep
-their meaning; the ones marked *assigned* fill gaps the design leaves open.
-Warnings (`W…`) never make a check fail.
+These run after name resolution (`mandate check`). Warnings (`W…`) never make a check fail.
 
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
-| MDT-E0201 | Type mismatch | — | Appendix B |
-| MDT-E0202 | Unknown field | — | assigned |
-| MDT-E0203 | Missing field | — | assigned |
-| MDT-E0204 | Not a Path | V20 | assigned; a text literal where a Path is expected must keep the Path rule (K68, [core.md](core.md#paths)) |
-| MDT-E0210 | Inferred value where T is expected | V01, V08 | Appendix B |
-| MDT-E0211 | Untrusted value where T is expected | — | assigned |
-| MDT-E0212 | Verified against a different contract | — | Appendix B |
-| MDT-E0213 | Protected type produced by a program | S08 | assigned |
-| MDT-E0215 | Untrusted text in an instruction position | V02 | Appendix B |
-| MDT-E0220 | Data class above what the model may receive | V04, E0220, E0220a, E0220b; 0.6: E0220i; 0.7: E0220h | Appendix B; under an envelope, also above its `spawn.max_class`, in the body, in a function it calls and in a skill it reaches; in 0.6 and 0.7 a call of a function is of the class of what the function returns as well as of its arguments' (a function that reads classified data and returns it as `Text`, E0220i, E0220h; in 0.1 to 0.5 of its arguments' alone; in 0.6 since 2026-11-18, spec/attention.md "Static rules", the security note) |
-| MDT-E0230 | Non-exhaustive switch | S05, V07 | Appendix B |
-| MDT-E0231 | Switch on a raw decision | — | assigned |
-| MDT-W0232 | Choice without an out-of-scope option | — | assigned |
-| MDT-E0233 | Too many Choice options | E0233 | assigned |
-| MDT-W0207 | peek on model output | — | assigned |
-| MDT-E0301 | Capability not in scope | — | Appendix B |
-| MDT-E0305 | Capability widened | — | Appendix B |
-| MDT-W0310 | Unused capability | — | Appendix B; an envelope's capability is used by a delegation inside a function the body calls |
-| MDT-W0311 | Policy and real use disagree (learning mode) | — | Appendix B |
-| MDT-E0320 | Overlapping writes in par | V03, E0320a | Appendix B; also at a map with `par > 1` whose body can write under a capability the map does not hand per item (N03) |
-| MDT-E0401 | Undeclared effect | — | Appendix B |
-| MDT-E0402 | Unknown effect | — | assigned |
-| MDT-E0403 | Missing idempotency | — | Appendix B |
-| MDT-E0405 | Irreversible effect without human approval | — | Appendix B |
-| MDT-E0408 | External write outside a workflow | S07 | Appendix B |
-| MDT-E0501 | Child budgets exceed the parent | E0501a, E0501b | Appendix B; an envelope's budget is compared in `steps` and `agents` too, and so is a map's `budget` with its body |
-| MDT-E0502 | Unbounded loop or recursion | S04, S06; 0.7: S04b | Appendix B; in 0.7 also a cycle that goes through a contract: a `verify` runs its contract's `require`, criteria and verifiers' arguments, which may call a function that verifies against it again (S04b, E1907b); in 0.7 a cycle in another module's definitions is reported where the program reaches it, the call or the `verify` of its own text, with `definition`, `module` and `at`, the path in that definition (S04c) |
-| MDT-E0503 | Agent loop without a step limit | — | Appendix B |
-| MDT-E0504 | Budget currency mismatch | — | assigned; also an agent budget in another currency than its tier's tariff |
-| MDT-W0504 | Budget below the computed upper bound | — | Appendix B; needs the lock file |
-| MDT-W0601 | Static criterion checked at run time | — | Appendix B names E0601 and says it falls back to a warning |
-| MDT-E0603 | Criterion satisfied only by review | — | Appendix B |
-| MDT-E0701 | Delegated authority not a subset | — | Appendix B |
-| MDT-E0710 | restart_all over external effects | — | Appendix B |
-| MDT-E0711 | Dynamic spawn | V05 | Appendix B |
-| MDT-E0712 | UnknownOutcome restarted | V06 | Appendix B |
-| MDT-E0713 | Too many restarts | — | assigned |
-| MDT-E0714 | Unknown supervision strategy | — | assigned |
-| MDT-E0715 | Fallback is not equivalent | — | assigned |
+| MDT-E0201 | Type mismatch | — | — |
+| MDT-E0202 | Unknown field | — | — |
+| MDT-E0203 | Missing field | — | — |
+| MDT-E0204 | Not a Path | V20 | a text literal where a Path is expected must keep the Path rule ([core.md](core.md#paths)) |
+| MDT-E0210 | Inferred value where T is expected | V01, V08 | — |
+| MDT-E0211 | Untrusted value where T is expected | — | — |
+| MDT-E0212 | Verified against a different contract | — | — |
+| MDT-E0213 | Protected type produced by a program | S08 | — |
+| MDT-E0215 | Untrusted text in an instruction position | V02 | — |
+| MDT-E0220 | Data class above what the model may receive | V04, E0220, E0220a, E0220b; 0.6: E0220i; 0.7: E0220h | under an envelope, also above its `spawn.max_class`, in the body, in a function it calls and in a skill it reaches; in 0.6 and 0.7 a call of a function is of the class of what the function returns as well as of its arguments' (a function that reads classified data and returns it as `Text`, E0220i, E0220h; in 0.1 to 0.5 of its arguments' alone; in 0.6, spec/attention.md "Static rules", the security note) |
+| MDT-E0230 | Non-exhaustive switch | S05, V07 | — |
+| MDT-E0231 | Switch on a raw decision | — | — |
+| MDT-W0232 | Choice without an out-of-scope option | — | — |
+| MDT-E0233 | Too many Choice options | E0233 | — |
+| MDT-W0207 | peek on model output | — | — |
+| MDT-E0301 | Capability not in scope | — | — |
+| MDT-E0305 | Capability widened | — | — |
+| MDT-W0310 | Unused capability | — | an envelope's capability is used by a delegation inside a function the body calls |
+| MDT-W0311 | Policy and real use disagree (learning mode) | — | — |
+| MDT-E0320 | Overlapping writes in par | V03, E0320a | also at a map with `par > 1` whose body can write under a capability the map does not hand per item (N03) |
+| MDT-E0401 | Undeclared effect | — | — |
+| MDT-E0402 | Unknown effect | — | — |
+| MDT-E0403 | Missing idempotency | — | — |
+| MDT-E0405 | Irreversible effect without human approval | — | — |
+| MDT-E0408 | External write outside a workflow | S07 | — |
+| MDT-E0501 | Child budgets exceed the parent | E0501a, E0501b | an envelope's budget is compared in `steps` and `agents` too, and so is a map's `budget` with its body |
+| MDT-E0502 | Unbounded loop or recursion | S04, S06; 0.7: S04b | in 0.7 also a cycle that goes through a contract: a `verify` runs its contract's `require`, criteria and verifiers' arguments, which may call a function that verifies against it again (S04b, E1907b); in 0.7 a cycle in another module's definitions is reported where the program reaches it, the call or the `verify` of its own text, with `definition`, `module` and `at`, the path in that definition (S04c) |
+| MDT-E0503 | Agent loop without a step limit | — | — |
+| MDT-E0504 | Budget currency mismatch | — | also an agent budget in another currency than its tier's tariff |
+| MDT-W0504 | Budget below the computed upper bound | — | needs the lock file |
+| MDT-W0601 | Static criterion checked at run time | — | A `static` criterion the compiler cannot prove is a warning, not an error |
+| MDT-E0603 | Criterion satisfied only by review | — | — |
+| MDT-E0701 | Delegated authority not a subset | — | — |
+| MDT-E0710 | restart_all over external effects | — | — |
+| MDT-E0711 | Dynamic spawn | V05 | — |
+| MDT-E0712 | UnknownOutcome restarted | V06 | — |
+| MDT-E0713 | Too many restarts | — | — |
+| MDT-E0714 | Unknown supervision strategy | — | — |
+| MDT-E0715 | Fallback is not equivalent | — | — |
 
 The runtime checks E0406 (commit without a matching authorization) and
 E0407 (an authorization consumed twice) at commit, and S09 (an unlocked
@@ -88,39 +87,38 @@ so it is reported when a check is given the lock (`--lock`,
 
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
-| MDT-E0902 | Sandbox requirement cannot be enforced | G05 | Appendix B; raised by the sandbox adapter as `unsupported_sandbox_profile`, with one line per guarantee the host does not give; among them `credential <name> for <host>`, a binding the egress proxy does not hold or does not bind to that host ([`boundary.md`](boundary.md#sandbox-egress)) |
-| MDT-E0903 | Executor binding does not fit | X01 | assigned; a lock binding that names a missing or remote agent, an agent without one tier, a model or effort the lock no longer maps, another API beta, or a profile that claims too much or leaves a guarantee out ([`executors.md`](executors.md)); also refused at load time |
-| MDT-E0904 | Executor cannot hold the locked output limit | X02 | assigned; K80 |
-| MDT-E0905 | Data class too high for the executor | X03 | assigned; K46 |
-| MDT-E0906 | Agent cannot be written as an ACS policy | X05 | assigned; an unscoped capability or a non-USD spend budget (`mandate target acs`, K82) |
-| MDT-W0907 | Guarantee not carried by the target | X05 | assigned; names what an ACS host alone does not give |
+| MDT-E0902 | Sandbox requirement cannot be enforced | G05 | raised by the sandbox adapter as `unsupported_sandbox_profile`, with one line per guarantee the host does not give; among them `credential <name> for <host>`, a binding the egress proxy does not hold or does not bind to that host ([`boundary.md`](boundary.md#sandbox-egress)) |
+| MDT-E0903 | Executor binding does not fit | X01 | a lock binding that names a missing or remote agent, an agent without one tier, a model or effort the lock no longer maps, another API beta, or a profile that claims too much or leaves a guarantee out ([`executors.md`](executors.md)); also refused at load time |
+| MDT-E0904 | Executor cannot hold the locked output limit | X02 | — |
+| MDT-E0905 | Data class too high for the executor | X03 | — |
+| MDT-E0906 | Agent cannot be written as an ACS policy | X05 | an unscoped capability or a non-USD spend budget (`mandate target acs`) |
+| MDT-W0907 | Guarantee not carried by the target | X05 | names what an ACS host alone does not give |
 
 ## System model and existing systems (0.3)
 
-Design doc 9 adds definitions and checks for working, multi-repo systems
-([`system.md`](system.md)). Appendix B has no family for them; E10xx is
-assigned here.
+0.3 adds definitions and checks for working, multi-repo systems
+([`system.md`](system.md)). Their codes are E10xx.
 
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
-| MDT-E1001 | Interface without exactly one provider | — | assigned |
-| MDT-E1002 | Capability over a component or an environment cannot be opened | — | assigned; not a component, a path outside it, an undeclared command kind, narrowing a capability that stands for several commands, or env.deploy / env.migrate over something not an environment |
-| MDT-E1003 | Component working copies overlap | — | assigned; C5 across components |
-| MDT-E1004 | Read does not match its declaration | — | assigned; one SELECT, placeholders = parameters, scalar parameters (K43) |
-| MDT-E1005 | Read above its environment's class | — | assigned |
-| MDT-E1006 | Environment tier does not bind | — | assigned; an environment's `authorize` names an effect that is not critical. At run time the stronger of the tier and the runtime's policy applies |
-| MDT-E1007 | Governance pattern not relative | — | assigned; a component's `governance` patterns are relative to its repository's root ([system.md](system.md#governance-class-files-k70)) |
-| MDT-E1101 | Change set order breaks the interface graph | — | assigned; an additive change's provider lands first and is a member; no cycles |
-| MDT-E1102 | Change set order does not list its members | — | assigned |
-| MDT-E1103 | Breaking change in one change set | — | assigned; expand → migrate → contract |
-| MDT-E1104 | Change set member is not a critical effect | — | assigned |
-| MDT-E1105 | Change set without a verified plan | — | assigned |
-| MDT-E1201 | Read not as declared | — | assigned; data.read of a declared read, its parameters by name, max_class |
+| MDT-E1001 | Interface without exactly one provider | — | — |
+| MDT-E1002 | Capability over a component or an environment cannot be opened | — | not a component, a path outside it, an undeclared command kind, narrowing a capability that stands for several commands, or env.deploy / env.migrate over something not an environment |
+| MDT-E1003 | Component working copies overlap | — | C5 across components |
+| MDT-E1004 | Read does not match its declaration | — | one SELECT, placeholders = parameters, scalar parameters |
+| MDT-E1005 | Read above its environment's class | — | — |
+| MDT-E1006 | Environment tier does not bind | — | an environment's `authorize` names an effect that is not critical. At run time the stronger of the tier and the runtime's policy applies |
+| MDT-E1007 | Governance pattern not relative | — | a component's `governance` patterns are relative to its repository's root ([system.md](system.md#governance-class-files)) |
+| MDT-E1101 | Change set order breaks the interface graph | — | an additive change's provider lands first and is a member; no cycles |
+| MDT-E1102 | Change set order does not list its members | — | — |
+| MDT-E1103 | Breaking change in one change set | — | expand → migrate → contract |
+| MDT-E1104 | Change set member is not a critical effect | — | — |
+| MDT-E1105 | Change set without a verified plan | — | — |
+| MDT-E1201 | Read not as declared | — | data.read of a declared read, its parameters by name, max_class |
 
 ## Envelopes and signed decisions (0.4)
 
 Specified in [`envelope.md`](envelope.md). E15xx (roles and people) and
-E17xx (envelopes) are assigned here, and `mandate explain` knows all of
+E17xx (envelopes) are the families, and `mandate explain` knows all of
 them. `mandate check` reports E1501 to E1503, E1701 to E1704, E1707 and
 E1708. E1705, E1706 and E1709 are about what a lead sends while a run is
 going, a sub-program or an amendment: the runtime's checker reports them
@@ -128,38 +126,38 @@ to the lead, and the Notes column says so.
 
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
-| MDT-E1501 | Role not declared | E1501, E1501a; 0.7: E1501c, E1501d, E1501e | assigned; a role a 0.4 module names is a `role` definition; in 0.6 also one an expansion names (E1501a, at the application); in 0.7 a role a question names (a `role:` of `human.ask`, `human.approve`, `human(…)` or `supervise escalate`, an approval's `distinct_from:`) is also no name a parameter or a binding in scope has, which a run would read in its place (`shadowed_by`: `parameter` or `binding`, with `where` and `argument`; a review's roles are E1507's), in the program's definitions and in every definition of another module a question of the program reaches, whatever its language, reported then where the program reaches it with `definition`, `module` and `at` (E1501d); in 0.7 a workflow's `owner` is a role site too, refused when no role definition has its name, with the nearest role as `did_you_mean` (E1501e) |
-| MDT-E1502 | Role not bound | E1502 | assigned; needs the lock; `unbound_role` at load time |
-| MDT-E1503 | `distinct_from` without an earlier approval | E1503, H02 | assigned |
-| MDT-E1701 | Malformed envelope | E1701, E1701a | assigned; `owner`, `caps` and a `budget` with `agents`, and no `caps` or `budget` of the workflow's own |
-| MDT-E1702 | Unbounded map | E1702, E1702a | assigned; no `max` outside an envelope, or inside one around a body that starts no delegation; at run time a longer list is `Rejected(over_limit)` (N08) |
-| MDT-E1703 | Map concurrency above the envelope | E1703 | assigned; `par k` above `spawn.max_concurrent`, at the map's `par` |
-| MDT-E1704 | Envelope approval names a non-critical or uncovered effect | E1704, E1704a | assigned; an effect under `approve` is critical, and a capability of the envelope covers it |
-| MDT-E1705 | Not allowed in a sub-program | N09, E1705, E1705a; E1705b to E1705d (0.7) | assigned; a definition a sub-program may not make, an envelope or a `plan` of its own, a workflow with parameters, or not exactly one workflow; in 0.7, a `stage`, a `report` or a workflow's `owner` the lead wrote (fact `construct`); returned to the lead, never to the run |
-| MDT-E1706 | Sub-program does not fit the envelope | N01, N01a, N01b, E1706, E1706a, E1706b; 0.6: E1706f; 0.7: E1706c to E1706e | assigned; facts name the dimension (`capability`, `write_scope`, a budget dimension, `time`, `data_class`) with what was asked and what is left; returned to the lead, never to the run. In 0.7, under a run limited in `asks` (the room's `left.asks`), the sub-program's declared `asks`, or without one its static attention total, is what its admission reserves (`dimension: "asks"`, at its `budget/asks` or at the workflow), and one whose total is unbounded and that declares none does not fit (`asked: null`, `total: "unbounded"`); its budget need not name `asks` |
-| MDT-E1707 | `plan` outside an envelope | E1707 | assigned; a `plan` anywhere but the body of a workflow with an envelope |
-| MDT-E1708 | Person or critical effect in a map body | E1708, E1708a; 0.6: E1708b (allowed), E1708c to E1708l | assigned; a wait for a person in a map body or in a function it calls, a critical effect, a change set. In a program of 0.6 a critical effect there is a batch commit step, and allowed, when it is not irreversible, the workflow's envelope does not name it under `approve`, no environment asks a person to authorize it, its `idempotent_by` key reads the map's item, the map has no `par` above 1 and is in no other map's body, and it stands in a workflow's body; a change set there never is. Otherwise E1708 at the effect, its facts `condition` (`irreversible`, `envelope_approve` with `role`, `environment_authorize` with `environment` and `role`, `key`, `par`, `nested_map`, `change_set`, `workflow`) besides `map`, `kind` and `what`. A wait for a person, `human.review` included, is E1708 in a program of 0.6 as before (E1708l). A program of 0.1 to 0.5 keeps the rule and its message exactly |
-| MDT-E1709 | Amendment narrows the envelope | N04, E1709, E1709a, E1709b, E1709c; 0.6: N11b, E1709d; 0.7: E1709e to E1709g | assigned; a capability left out, a budget dimension lowered, dropped or added, fewer delegations at once or a lower data class; facts name the dimension (`capability`, a budget dimension, `max_concurrent`, `max_class`) with what the envelope gave and what was asked; returned to the lead, never to the run. In 0.6 also a shape the envelope lists left out (one diagnostic a shape, with `shape`, at `/defs/<W>/envelope/shapes`), or `shapes` added to an envelope that had none (`was: null`): `dimension: "shapes"`, `was` and `asked` the lists. Adding a shape, or taking the list away, widens and is allowed (N11d, N11e). In 0.7 `asks` is a dimension of its own, lowered, dropped or added as a budget dimension is (`dimension: "asks"`) |
+| MDT-E1501 | Role not declared | E1501, E1501a; 0.7: E1501c, E1501d, E1501e | a role a 0.4 module names is a `role` definition; in 0.6 also one an expansion names (E1501a, at the application); in 0.7 a role a question names (a `role:` of `human.ask`, `human.approve`, `human(…)` or `supervise escalate`, an approval's `distinct_from:`) is also no name a parameter or a binding in scope has: the role a person is asked as is a role definition, and nothing a run computes (`shadowed_by`: `parameter` or `binding`, with `where` and `argument`; a review's roles are E1507's), in the program's definitions and in every definition of another module a question of the program reaches, whatever its language, reported then where the program reaches it with `definition`, `module` and `at` (E1501d); in 0.7 a workflow's `owner` is a role site too, refused when no role definition has its name, with the nearest role as `did_you_mean` (E1501e) |
+| MDT-E1502 | Role not bound | E1502 | needs the lock; `unbound_role` at load time |
+| MDT-E1503 | `distinct_from` without an earlier approval | E1503, H02 | — |
+| MDT-E1701 | Malformed envelope | E1701, E1701a | `owner`, `caps` and a `budget` with `agents`, and no `caps` or `budget` of the workflow's own |
+| MDT-E1702 | Unbounded map | E1702, E1702a | no `max` outside an envelope, or inside one around a body that starts no delegation; at run time a longer list is `Rejected(over_limit)` (N08) |
+| MDT-E1703 | Map concurrency above the envelope | E1703 | `par k` above `spawn.max_concurrent`, at the map's `par` |
+| MDT-E1704 | Envelope approval names a non-critical or uncovered effect | E1704, E1704a | an effect under `approve` is critical, and a capability of the envelope covers it |
+| MDT-E1705 | Not allowed in a sub-program | N09, E1705, E1705a; E1705b to E1705d (0.7) | a definition a sub-program may not make, an envelope or a `plan` of its own, a workflow with parameters, or not exactly one workflow; in 0.7, a `stage`, a `report` or a workflow's `owner` the lead wrote (fact `construct`); returned to the lead, never to the run |
+| MDT-E1706 | Sub-program does not fit the envelope | N01, N01a, N01b, E1706, E1706a, E1706b; 0.6: E1706f; 0.7: E1706c to E1706e | facts name the dimension (`capability`, `write_scope`, a budget dimension, `time`, `data_class`) with what was asked and what is left; returned to the lead, never to the run. In 0.7, under a run limited in `asks` (the room's `left.asks`), the sub-program's declared `asks`, or without one its static attention total, is what its admission reserves (`dimension: "asks"`, at its `budget/asks` or at the workflow), and one whose total is unbounded and that declares none does not fit (`asked: null`, `total: "unbounded"`); its budget need not name `asks` |
+| MDT-E1707 | `plan` outside an envelope | E1707 | a `plan` anywhere but the body of a workflow with an envelope |
+| MDT-E1708 | Person or critical effect in a map body | E1708, E1708a; 0.6: E1708b (allowed), E1708c to E1708l | a wait for a person in a map body or in a function it calls, a critical effect, a change set. In a program of 0.6 a critical effect there is a batch commit step, and allowed, when it is not irreversible, the workflow's envelope does not name it under `approve`, no environment asks a person to authorize it, its `idempotent_by` key reads the map's item, the map has no `par` above 1 and is in no other map's body, and it stands in a workflow's body; a change set there never is. Otherwise E1708 at the effect, its facts `condition` (`irreversible`, `envelope_approve` with `role`, `environment_authorize` with `environment` and `role`, `key`, `par`, `nested_map`, `change_set`, `workflow`) besides `map`, `kind` and `what`. A wait for a person, `human.review` included, is E1708 in a program of 0.6 as before (E1708l). A program of 0.1 to 0.5 keeps the rule and its message exactly |
+| MDT-E1709 | Amendment narrows the envelope | N04, E1709, E1709a, E1709b, E1709c; 0.6: N11b, E1709d; 0.7: E1709e to E1709g | a capability left out, a budget dimension lowered, dropped or added, fewer delegations at once or a lower data class; facts name the dimension (`capability`, a budget dimension, `max_concurrent`, `max_class`) with what the envelope gave and what was asked; returned to the lead, never to the run. In 0.6 also a shape the envelope lists left out (one diagnostic a shape, with `shape`, at `/defs/<W>/envelope/shapes`), or `shapes` added to an envelope that had none (`was: null`): `dimension: "shapes"`, `was` and `asked` the lists. Adding a shape, or taking the list away, widens and is allowed (N11d, N11e). In 0.7 `asks` is a dimension of its own, lowered, dropped or added as a budget dimension is (`dimension: "asks"`) |
 
 ## The boundary (0.5)
 
-Specified in [`boundary.md`](boundary.md). E18xx is assigned here.
+Specified in [`boundary.md`](boundary.md). E18xx is its family.
 `mandate check` reports E1801 and E1804, and E1802 and E1803 when it is
 given the lock.
 
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
-| MDT-E1801 | Unknown method | E1801, E1801a, E1801b | assigned; 0.5 only; `methods` of `net.https` is a non-empty list of bare names from GET, HEAD, POST, PUT, PATCH, DELETE. Facts: `found` (the name written, or null) and `expected` |
-| MDT-E1802 | Credential bound outside the sandbox | E1802, E1802a, E1802b, E1802c | assigned; needs the lock; an `egress` binding names something other than a local agent, a remote agent, an agent bound to an executor, or a host none of the agent's `net.https` capabilities holds. Facts: `agent`, `reason` (`not_an_agent`, `remote`, `executor`, `host_not_held`), and for a host `host`, `credential` and `held`. The path is into the lock |
-| MDT-E1803 | Lock field does not apply to the program's language | E1803 | assigned; needs the lock; `isolation` or `egress` in a lock packaged with a program of 0.1 to 0.4. Facts: `field`, `language`. The path is into the lock. Also refused at load (`load_verification_failed`) |
-| MDT-E1804 | Imported method limit read without it | E1804, E1804a | assigned; a program of 0.1 to 0.4 that reaches, through an import, a `net.https` capability written with `methods` in a module of 0.5 or later; reported at the import. Facts: `definition`, `module`, `module_language`, `language`. Also refused at load (`load_verification_failed`) |
+| MDT-E1801 | Unknown method | E1801, E1801a, E1801b | 0.5 only; `methods` of `net.https` is a non-empty list of bare names from GET, HEAD, POST, PUT, PATCH, DELETE. Facts: `found` (the name written, or null) and `expected` |
+| MDT-E1802 | Credential bound outside the sandbox | E1802, E1802a, E1802b, E1802c | needs the lock; an `egress` binding names something other than a local agent, a remote agent, an agent bound to an executor, or a host none of the agent's `net.https` capabilities holds. Facts: `agent`, `reason` (`not_an_agent`, `remote`, `executor`, `host_not_held`), and for a host `host`, `credential` and `held`. The path is into the lock |
+| MDT-E1803 | Lock field does not apply to the program's language | E1803 | needs the lock; `isolation` or `egress` in a lock packaged with a program of 0.1 to 0.4. Facts: `field`, `language`. The path is into the lock. Also refused at load (`load_verification_failed`) |
+| MDT-E1804 | Imported method limit read without it | E1804, E1804a | a program of 0.1 to 0.4 that reaches, through an import, a `net.https` capability written with `methods` in a module of 0.5 or later; reported at the import. Facts: `definition`, `module`, `module_language`, `language`. Also refused at load (`load_verification_failed`) |
 
 ## Libraries (0.6)
 
-Specified in [`library.md`](library.md). E16xx is assigned there. Language
+Specified in [`library.md`](library.md). E16xx is its family. Language
 0.6 is read by the Rust compiler alone, so these codes are in its table of
-codes (`crates/mandate-ir/src/codes.rs`) and not in the TypeScript's, and
-each has hand-written conformance cases of `mandate/0.6`. `mandate check`
+codes (`crates/mandate-ir/src/codes.rs`) and were never in the retired
+TypeScript compiler's, and each has hand-written conformance cases of `mandate/0.6`. `mandate check`
 reports them (E1605 to E1608 also `mandate add`, `upgrade` and `publish`, whose functions the compiler gives as doors); the runtime's check at load is to refuse a package with E1603
 or E1604 (`load_verification_failed`).
 
@@ -187,7 +185,7 @@ as a module path), it is the E0120 the program's own definition gets there
 
 ## Connectors (0.6)
 
-Specified in [`library.md`](library.md#connectors). E14xx is assigned there.
+Specified in [`library.md`](library.md#connectors). E14xx is its family.
 As E16xx, these codes are the Rust compiler's alone, in its table of codes,
 each with hand-written conformance cases of `mandate/0.6`. E1401 to E1406 are
 reported by `mandate check`; E1407 and E1408 by `mandate check` with the lock.
@@ -226,8 +224,7 @@ grant does so where the agent's own caps do not (at the delegation, E0220d);
 the facts `data_class`, `allowed` and `connector`; in a sub-program, as for a
 model, E1706 with `dimension: "data_class"` when the class comes from what
 the lead received. E0301: in a program of 0.6 every capability of every
-`requires caps` of an effect is compared by coverage, scope included (B12,
-E0301a; E0301b holds a program of 0.5 to the first constructor alone), and a
+`requires caps` of an effect is compared by coverage, scope included (E0301a; E0301b holds a program of 0.5 to the first constructor alone), and a
 write tool's effect, and a read-only tool's call, are covered only by a
 `tool.call` that names that tool of that connector (T01, T01b). E0320: a
 `tool.call` that lists a write tool is a write capability, so two branches of
@@ -308,7 +305,7 @@ of 0.1 to 0.5 is typed as before.
 
 ## Patterns (0.6)
 
-Specified in [`library.md`](library.md#patterns). E13xx is assigned there.
+Specified in [`library.md`](library.md#patterns). E13xx is its family.
 As E14xx and E16xx, these codes are the Rust compiler's alone, in its table
 of codes, each with hand-written conformance cases of `mandate/0.6`, and
 `mandate check` reports them. A pattern the program defines is checked on its
@@ -380,8 +377,8 @@ table of codes, with hand-written conformance cases of `mandate/0.7`.
 
 ## Attention (0.7)
 
-Specified in [`attention.md`](attention.md#static-rules). E19xx is assigned
-there. As E13xx, these codes are the Rust compiler's alone, in its table of
+Specified in [`attention.md`](attention.md#static-rules). E19xx is its
+family. As E13xx, these codes are the Rust compiler's alone, in its table of
 codes (`CODES_0_7`), each with hand-written conformance cases of
 `mandate/0.7`, and `mandate check` reports them. The stages are checked after
 the shapes of an envelope, on the program as written (its workflows written

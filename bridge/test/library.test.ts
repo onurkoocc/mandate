@@ -4,8 +4,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import * as compiler from "../../compiler/src/index.js";
-import { atLeast, BRIDGE_LANGUAGE_VERSIONS, check, checkSubprogram, hashProgram, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, libraryVerify, load, LOCK_FORMAT_06, LOCK_FORMAT_07, skeleton, type Budget07, type Lock, type Lock07, type Promotion, type ReportStmt, type StageStmt, type Stmt07, type WorkflowDef07, type LibrarySource, type Program06, type Shape06, type SubprogramCheck06 } from "../src/index.js";
+import { atLeast, BRIDGE_LANGUAGE_VERSIONS, check, LANGUAGE_VERSIONS, checkSubprogram, hashProgram, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, libraryVerify, load, LOCK_FORMAT_06, LOCK_FORMAT_07, skeleton, type Budget07, type Lock, type Lock07, type Promotion, type ReportStmt, type StageStmt, type Stmt07, type WorkflowDef07, type LibrarySource, type Program06, type Shape06, type SubprogramCheck06 } from "../src/index.js";
 import { modulePath } from "../src/wasm/module.js";
 
 const needs = existsSync(modulePath()) ? describe : describe.skip;
@@ -54,22 +53,21 @@ workflow Greet = Once(work: Greeter.greet)
 `;
 
 describe("atLeast", () => {
-  it("is the reference compiler's for 0.1 to 0.5, and reads 0.6 as the newest", () => {
-    for (const v of compiler.LANGUAGE_VERSIONS) for (const since of compiler.LANGUAGE_VERSIONS) expect(atLeast(v, since), `${v} ${since}`).toBe(compiler.atLeast(v, since));
-    for (const since of compiler.LANGUAGE_VERSIONS) {
+  it("is the reference compiler's for 0.1 to 0.5 (the order of its list), and reads 0.6 as the newest", () => {
+    LANGUAGE_VERSIONS.forEach((v, i) => LANGUAGE_VERSIONS.forEach((since, j) => expect(atLeast(v, since), `${v} ${since}`).toBe(i >= j)));
+    for (const since of LANGUAGE_VERSIONS) {
       expect(atLeast(LANGUAGE_06, since)).toBe(true);
       expect(atLeast(since, LANGUAGE_06)).toBe(false);
-      // What the reference compiler says of 0.6, which it does not know: older than any.
-      expect(compiler.atLeast(LANGUAGE_06 as never, since)).toBe(false);
     }
     expect(atLeast(LANGUAGE_06, LANGUAGE_06)).toBe(true);
     // 0.7 is newer still; a version the bridge does not read is at least none.
-    for (const since of [...compiler.LANGUAGE_VERSIONS, LANGUAGE_06] as const) {
+    for (const since of [...LANGUAGE_VERSIONS, LANGUAGE_06] as const) {
       expect(atLeast(LANGUAGE_07, since)).toBe(true);
       expect(atLeast(since, LANGUAGE_07)).toBe(false);
     }
     expect(atLeast(LANGUAGE_07, LANGUAGE_07)).toBe(true);
-    expect(BRIDGE_LANGUAGE_VERSIONS).toEqual([...compiler.LANGUAGE_VERSIONS, LANGUAGE_06, LANGUAGE_07]);
+    expect(LANGUAGE_VERSIONS).toEqual(["mandate/0.1", "mandate/0.2", "mandate/0.3", "mandate/0.4", "mandate/0.5"]);
+    expect(BRIDGE_LANGUAGE_VERSIONS).toEqual([...LANGUAGE_VERSIONS, LANGUAGE_06, LANGUAGE_07]);
     expect(atLeast("mandate/0.8" as never, "mandate/0.1")).toBe(false);
   });
 });
@@ -162,11 +160,11 @@ needs("library_verify and the check of 0.6 on the Rust compiler", () => {
     expect(o).not.toHaveProperty("linked");
   });
 
-  it("answers a program of 0.5 as the reference compiler does whatever `linked` holds", () => {
+  it("answers a program of 0.5 the same whatever `linked` holds", () => {
     const older = `${APPLIES.replace("mandate @ 0.6", "mandate @ 0.5").replace("use acme.flows.{Once, Note}\n", "").replace("workflow Greet = Once(work: Greeter.greet)", "workflow Greet(name: Text) -> Inferred<Text>")}{\n  delegate Greeter.greet(name)\n}\n`;
-    const plain = compiler.check(older, "mdt", {});
+    const plain = check(older, "mdt", {});
     expect(plain.ok).toBe(true);
-    // A member the reference does not read changes nothing of the answer.
+    // A member that languages 0.1 to 0.5 do not read changes nothing of the answer.
     for (const linked of [true, false, "yes", 1, [], {}]) {
       const r = check(older, "mdt", { linked } as never);
       expect(r, JSON.stringify(linked)).toEqual(plain);

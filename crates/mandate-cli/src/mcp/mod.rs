@@ -1,8 +1,10 @@
 //! `mandate mcp`: the compiler as an MCP server on stdio (spec/mcp.md,
-//! spec/attention.md "The MCP server"), the native one beside the Node
-//! server of `bridge/src/mcp.ts`.
+//! spec/attention.md "The MCP server"), which took the place of the
+//! TypeScript server (`bridge/src/mcp.ts`, removed in release 1.0) and
+//! which the Node command line runs inside the WebAssembly module. Where
+//! this module names that server's functions, it names what they were.
 //!
-//! It answers what the Node server answers, with the same bytes: the same
+//! It answers what that server answered, with the same bytes: the same
 //! two protocol eras (modern, `2026-07-28`, with the version in `_meta`; and
 //! legacy, a session opened by `initialize`), the same JSON-RPC errors and
 //! their `data`, the same limits on a message, each held before the message
@@ -25,8 +27,8 @@ mod json;
 mod lines;
 mod tools;
 
-use std::cell::Cell;
-use std::sync::Once;
+use std::cell::{Cell, RefCell};
+use std::sync::{Once, OnceLock};
 
 use mandate_ir::{JsObject, JsValue, Map, Value};
 
@@ -47,7 +49,9 @@ const LEGACY_VERSIONS: [&str; 4] = [NEWEST_LEGACY, "2025-06-18", "2025-03-26", "
 /// The prefix of the protocol's names in `_meta`.
 const META: &str = "io.modelcontextprotocol/";
 
-/// The server's name and version.
+/// The server's name and version. The version is not the product's (`mandate
+/// --version`): it is the one every recorded conversation of `vectors/mcp/`
+/// holds in `serverInfo`, and those recordings pin it.
 const SERVER_NAME: &str = "mandate-compiler";
 const SERVER_VERSION: &str = "0.2.0";
 
@@ -61,7 +65,7 @@ const DISCOVER_CACHE_SCOPE: &str = "public";
 /// The language whose tools the server serves.
 const LANGUAGE: &str = "mandate/0.7";
 
-/// `MESSAGE_LIMITS` of `bridge/src/mcp.ts`: the bytes of one line, its
+/// `MESSAGE_LIMITS` of the TypeScript server: the bytes of one line, its
 /// break not counted (as large as a program may be).
 pub(crate) const LIMIT_BYTES: usize = mandate_ir::limits::SOURCE_BYTES;
 
@@ -149,8 +153,8 @@ struct Breach {
     path: JStr,
 }
 
-/// `overLimit`: the first limit `v` breaks, in the order the Node server
-/// walks it (each value's depth, then an array's length, then its
+/// `overLimit`: the first limit `v` breaks, in the order the TypeScript
+/// server walked it (each value's depth, then an array's length, then its
 /// elements; an object's members in their order). The walk keeps its
 /// steps in `path` and makes the JSON Pointer only of the value that breaks
 /// a limit, so that it costs as much as the message is long.
@@ -205,6 +209,19 @@ fn over_limit<'a>(v: &'a J, path: &mut Vec<Step<'a>>, depth: usize) -> Option<Br
 fn id_of(msg: &J) -> J {
     match msg.get("id") {
         Some(id @ (J::Str(_) | J::Num(_))) => id.clone(),
+        _ => J::Null,
+    }
+}
+
+/// The id an Internal error answers `msg` with: its id when it has one
+/// that is not null, whatever it is.
+fn internal_id(msg: &J) -> J {
+    match msg {
+        J::Obj(o) => o
+            .get("id")
+            .filter(|v| !matches!(v, J::Null))
+            .cloned()
+            .unwrap_or(J::Null),
         _ => J::Null,
     }
 }
@@ -283,7 +300,7 @@ impl Server {
     /// A server whose calls may import `modules`.
     pub(crate) fn new(modules: JsObject) -> Server {
         Server {
-            legacy: None,
+            legacy: RESUMED.with(|r| r.borrow_mut().take()),
             modules,
             list: ToolList::of_door(),
             codes: None,
@@ -335,25 +352,16 @@ impl Server {
                         Some(J::Obj(data)),
                     )
                 } else {
+                    let _handled = Handled::begin(&msg, self.legacy.as_deref());
                     match self.handle(&msg) {
                         Ok(Some(res)) => res,
                         Ok(None) => return None,
-                        Err(message) => {
-                            let id = match &msg {
-                                J::Obj(o) => o
-                                    .get("id")
-                                    .filter(|v| !matches!(v, J::Null))
-                                    .cloned()
-                                    .unwrap_or(J::Null),
-                                _ => J::Null,
-                            };
-                            failure(
-                                id,
-                                -32603,
-                                JStr::concat(&[&JStr::from("Internal error: "), &message]),
-                                None,
-                            )
-                        }
+                        Err(message) => failure(
+                            internal_id(&msg),
+                            -32603,
+                            JStr::concat(&[&JStr::from("Internal error: "), &message]),
+                            None,
+                        ),
                     }
                 }
             }
@@ -549,36 +557,155 @@ fn quiet_hook(before: Hook) -> Hook {
 
 /// Sets, once for the process, [`quiet_hook`] over the hook that was there
 /// before. A door that panics is caught (`tools.rs`, `door`) and answered
-/// with the Node server's words for it, a trap; Rust's own hook would write
-/// the panic's message, which may quote what a request held, on standard
-/// error, and read the executable for a backtrace under `RUST_BACKTRACE`.
-/// The Node server never shows what the module writes on its standard
-/// error. A panic of the server's own code is not caught and says where it
+/// with the TypeScript server's words for it, a trap; Rust's own hook would
+/// write the panic's message, which may quote what a request held, on
+/// standard error, and read the executable for a backtrace under
+/// `RUST_BACKTRACE`. That server never showed what the module wrote on its
+/// standard error. A panic of the server's own code is not caught and says where it
 /// is, as before.
 fn quiet_panics() {
     QUIET_HOOK.call_once(|| std::panic::set_hook(quiet_hook(std::panic::take_hook())));
 }
 
 /// This thread in a door's call, until it is dropped.
-pub(crate) struct InDoor;
+pub(crate) struct InDoor {
+    /// Whether the call was told to the watcher ([`watch_mcp_doors`]).
+    told: bool,
+}
 
 impl InDoor {
-    /// The call begins.
-    pub(crate) fn begin() -> InDoor {
+    /// The call of the door `door` begins: told to the watcher, when one is
+    /// set and the server is handling a request.
+    pub(crate) fn begin(door: &str) -> InDoor {
         quiet_panics();
-        InDoor::mark()
+        let mut call = InDoor::mark();
+        if let Some(watch) = WATCHER.get() {
+            HANDLING.with(|h| {
+                if let Some(h) = h.borrow().as_ref() {
+                    watch(Some(&DoorCall {
+                        door,
+                        before: &h.before,
+                        after: &h.after,
+                        session: h.session.as_deref(),
+                    }));
+                    call.told = true;
+                }
+            });
+        }
+        call
     }
 
     /// The call begins, whatever hook is set.
     fn mark() -> InDoor {
         IN_DOOR.with(|s| s.set(true));
-        InDoor
+        InDoor { told: false }
     }
 }
 
 impl Drop for InDoor {
     fn drop(&mut self) {
         IN_DOOR.with(|s| s.set(false));
+        if self.told
+            && let Some(watch) = WATCHER.get()
+        {
+            watch(None);
+        }
+    }
+}
+
+// ── for a host that cannot catch a door's failure ───────────────────────
+
+/// A door `mandate mcp` is in the call of while it handles a request: what
+/// a host on which a door's failure cannot be caught (the WebAssembly
+/// module, where a panic ends the instance) needs to answer that request
+/// as the server answers a door that fails, and to start a server in the
+/// failed one's place ([`resume_mcp_session`]). The native server catches a
+/// door's panic itself and is never told of a call.
+#[derive(Clone, Copy, Debug)]
+pub struct DoorCall<'a> {
+    /// The door.
+    pub door: &'a str,
+    /// The line the request is answered with when the call fails, up to the
+    /// failure: then come the failure in the bridge's words (`the Rust
+    /// compiler failed on <door> (<kind>): <detail>`), written as the
+    /// contents of a JSON string, and [`DoorCall::after`].
+    pub before: &'a str,
+    /// The rest of that line, its line feed included.
+    pub after: &'a str,
+    /// The version of the legacy session the server has open, if any.
+    pub session: Option<&'a str>,
+}
+
+/// What is told each door call as it begins (`Some`) and as it ends
+/// (`None`).
+pub type DoorWatcher = fn(Option<&DoorCall<'_>>);
+
+/// The watcher of the doors' calls, set once for the process.
+static WATCHER: OnceLock<DoorWatcher> = OnceLock::new();
+
+/// Sets, once for the process, what `mandate mcp` tells of each door it
+/// calls while it handles a request; a second watcher is not taken. Nothing
+/// the server answers changes.
+pub fn watch_mcp_doors(watcher: DoorWatcher) {
+    // A watcher set before stays: there is one for the process.
+    let _ = WATCHER.set(watcher);
+}
+
+/// Makes the next server `mandate mcp` starts on this thread one with the
+/// legacy session `session` open, as [`DoorCall::session`] told it of the
+/// server whose place it takes.
+pub fn resume_mcp_session(session: Option<String>) {
+    RESUMED.with(|r| *r.borrow_mut() = session);
+}
+
+/// The request being handled: its answer when a door fails, cut where the
+/// failure goes, and the legacy session open while it is handled.
+struct Handling {
+    before: String,
+    after: String,
+    session: Option<String>,
+}
+
+thread_local! {
+    /// The request this thread's server is handling, while a watcher is set.
+    static HANDLING: RefCell<Option<Handling>> = const { RefCell::new(None) };
+    /// The legacy session the next server opens with ([`resume_mcp_session`]).
+    static RESUMED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// The handling of one request, until it is dropped: kept only while a
+/// watcher is set.
+struct Handled;
+
+impl Handled {
+    /// The handling of `msg` begins, with the legacy session `session` open.
+    fn begin(msg: &J, session: Option<&str>) -> Option<Handled> {
+        WATCHER.get()?;
+        // The answer to a failed door with a mark where the failure goes:
+        // U+0001, which a JSON string writes as `\u0001`. The request's id
+        // may write the same six characters (a U+0001 of its own, or a
+        // backslash before `u0001`), but it comes before the message, which
+        // is the answer's last string: the mark is their last occurrence.
+        let marked = line_of(&failure(
+            internal_id(msg),
+            -32603,
+            JStr::from("Internal error: \u{1}"),
+            None,
+        ));
+        let (before, after) = marked.rsplit_once("\\u0001")?;
+        let handling = Handling {
+            before: before.to_owned(),
+            after: after.to_owned(),
+            session: session.map(str::to_owned),
+        };
+        HANDLING.with(|h| *h.borrow_mut() = Some(handling));
+        Some(Handled)
+    }
+}
+
+impl Drop for Handled {
+    fn drop(&mut self) {
+        HANDLING.with(|h| *h.borrow_mut() = None);
     }
 }
 

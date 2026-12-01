@@ -1,7 +1,6 @@
 # Canonical IR, 0.1 to 0.5
 
-The canonical IR is the source of truth for a Mandate program (design doc
-4 §3.3). It is JSON, described by the closed schema in
+The canonical IR is the source of truth for a Mandate program. It is JSON, described by the closed schema in
 [`ir.schema.json`](ir.schema.json) (JSON Schema draft 2020-12). The `.mdt`
 text form is a projection: the compiler lowers text into IR and prints IR
 back as text, and both directions keep the program hash.
@@ -78,18 +77,14 @@ program has changed since, it is refused with `stale_base` (E0130) instead of
 being merged by position. Patches that add a capability, raise a budget,
 remove an acceptance criterion, add an `irreversible` effect, or add, change
 or remove a `component`, `interface` or `environment` are reported as
-governance changes (§13.2; design doc 9 §1).
+governance changes (§13.2).
 
 ## Text projection
 
-The `.mdt` grammar follows doc 4 Appendix A, widened to cover every example
-in doc 4. Comments are not part of the IR, so `mandate fmt` drops them.
+Comments are not part of the IR, so `mandate fmt` drops them.
 
-The design (§3.3) defers the text form to 0.2 and keeps JSON as the only
-authoring surface in 0.1. This implementation ships the text form anyway,
-because writing test programs as JSON IR is slow and error-prone; the IR stays
-authoritative, and `fixtures/fixbug/fixbug.ir.json` is the committed source
-for the FixBug example, with `fixbug.mdt` as its projection.
+The IR stays authoritative: `fixtures/fixbug/fixbug.ir.json` is the committed
+source for the FixBug example, with `fixbug.mdt` as its projection.
 
 A file whose first line is `mandate @ 0.2` (or `0.3`, `0.4`, `0.5`) is a program
 of that version; a file without that line is 0.1. `mandate fmt` writes the
@@ -97,8 +92,7 @@ line for every version but 0.1.
 
 ## What 0.2 adds
 
-0.2 adds two optional fields to a local agent (design doc 4 §8.2; BACKLOG
-K9):
+0.2 adds two optional fields to a local agent (§8.2):
 
 | Field | Text | Meaning |
 |---|---|---|
@@ -112,7 +106,7 @@ use of them is described in [`runtime.md`](runtime.md#agent-loops-82).
 ## What 0.3 adds
 
 0.3 adds the system model: three definition kinds that describe a working
-system rather than run anything (design doc 9 §2; [`system.md`](system.md)).
+system rather than run anything ([`system.md`](system.md)).
 
 ```json
 "mcp": { "kind": "component", "repo": "acme/mcp", "root": "/work/acme-mcp",

@@ -9,7 +9,7 @@
  * The door-backed functions: the door each calls, and the members of its input, the function's parameters in order.
  * The views and the diffs of a program (architecture, authority, cost, semanticDiff, diffDoc) take the modules
  * besides, last: the Rust's alone (language 0.6, whose workflow may apply a pattern of a module), which the
- * TypeScript function is not given; a caller passes them only for a program of 0.6 (util.ts, viewModules).
+ * signature in lang/api.ts does not have; a caller passes them only for a program of 0.6.
  */
 export const DOOR_BACKED = {
   // Reading, checking, hashing and printing.
@@ -54,7 +54,7 @@ export const DOOR_BACKED = {
   semanticDiff: { door: "semantic_diff", params: ["before", "after", "locks", "modules", "std_patterns"] },
   governanceChanges: { door: "governance_changes", params: ["before", "after", "modules"] },
   envelopeChanges: { door: "envelope_changes", params: ["before", "after", "workflow", "modules"] },
-  // The run-time authority decisions (authority.ts).
+  // The run-time authority decisions (their TypeScript, authority.ts, went with the reference compiler).
   grant: { door: "grant", params: ["input"] },
   narrow: { door: "narrow", params: ["input"] },
   mapScopes: { door: "map_scopes", params: ["input"] },
@@ -79,31 +79,18 @@ export type DoorBacked = keyof typeof DOOR_BACKED;
 
 /**
  * The functions of language 0.6 that only the Rust compiler answers (library.ts): the door each calls, and the
- * members of its input, the function's parameters in order. No TypeScript function stands for one: the reference
- * compiler is frozen at 0.5 and has no answer for them. Their doors stand for no TypeScript function in the module's
- * table either.
+ * members of its input, the function's parameters in order. No signature of the reference compiler (lang/api.ts)
+ * stands for one: it was frozen at 0.5 and had no answer for them. Their doors stand for no TypeScript function in
+ * the module's table either.
  */
 export const RUST_ONLY = {
   libraryVerify: { door: "library_verify", params: ["library", "libraries"] },
-  // `mandate add`, `upgrade` and `publish`: each takes its door's input as one request, whose members are these.
-  libraryAdd: { door: "library_add", params: ["library", "range", "lock", "versions", "libraries", "config", "now", "language"] },
-  libraryUpgrade: { door: "library_upgrade", params: ["library", "range", "lock", "versions", "pinned", "libraries", "config", "now", "accept_governance", "language"] },
-  libraryPublish: { door: "library_publish", params: ["source", "published", "libraries", "now"] },
-  authoritySignature: { door: "authority_signature", params: ["library", "libraries"] },
   // Language 0.7's two doors for the runtime's use of connectors (library.ts): which connectors a program can call,
   // and a tool's schema digest (the runtime's own `schemaDigest`, byte for byte).
   callableConnectors: { door: "callable_connectors", params: ["program", "modules"] },
   toolSchemaDigest: { door: "tool_schema_digest", params: ["tool"] },
   // Language 0.7's attention facts of a workflow (spec/attention.md "The facts"): what a run of 0.7 stores at its start.
   attentionFacts: { door: "attention_facts", params: ["text", "kind", "opts", "workflow"] },
-  // Language 0.7's attention view of a workflow, or of every workflow of a program (spec/attention.md "The attention view"):
-  // `mandate view --attention` and the MCP server's `project` ask it.
-  attentionView: { door: "attention", params: ["text", "kind", "opts", "workflow", "format"] },
-  // The tools of the MCP servers of a language (spec/attention.md "The MCP server"): both servers take their list from it.
-  mcpTools: { door: "mcp_tools", params: ["language"] },
-  // Whether a value is the `libraries` member of a configuration: asked of the door that reads one before it resolves
-  // anything, in a request that resolves nothing.
-  librariesConfigProblems: { door: "library_add", params: ["library", "range", "lock", "versions", "libraries", "config", "now", "language"] },
 } as const satisfies Record<string, { door: string; params: readonly string[] }>;
 
 /**
@@ -112,12 +99,11 @@ export const RUST_ONLY = {
  */
 export const OWN_DOORS = { codes: [] } as const satisfies Record<string, readonly string[]>;
 
-/** Why a function stays in TypeScript, by kind of reason. */
-export type Kept =
-  /** Pure: a function of its arguments' syntax or of how a thing is shown, the same for every language version. */
-  | { helper: string }
-  /** Nothing in runtime/src, bridge/src/cli.ts or bridge/src/mcp.ts calls it (test/facade.test.ts holds that), so no door stands for it. */
-  | { uncalled: string };
+/**
+ * Why a function stays in TypeScript: it is pure, a function of its arguments' syntax or of how a thing is shown, the
+ * same for every language version.
+ */
+export type Kept = { helper: string };
 
 /** The functions that stay in TypeScript, with the reason for each. */
 export const KEPT: Record<string, Kept> = {
@@ -135,7 +121,7 @@ export const KEPT: Record<string, Kept> = {
   mdEscape: { helper: "a text escaped for Markdown" },
   isProgram06OrLater: { helper: "whether a value is a program whose language is mandate/0.6 or a later one the bridge reads (library.ts), read off its `language` member alone, by atLeast" },
   isProgram07OrLater: { helper: "whether a value is a program whose language is mandate/0.7 or a later one the bridge reads (library.ts), read off its `language` member alone, by atLeast" },
-  isLanguageVersion: { helper: "whether a value is one of LANGUAGE_VERSIONS, the TypeScript's list (the constants stay the TypeScript's, see index.ts)" },
+  isLanguageVersion: { helper: "whether a value is one of LANGUAGE_VERSIONS, the reference's list (lang/constants.ts, see index.ts)" },
   isPath: { helper: "whether a text is a relative, normalized, portable path (PATH_PATTERN)" },
   pathProblem: { helper: "what makes a text not a path, for a message" },
   pinnedLibraries: {
@@ -146,50 +132,4 @@ export const KEPT: Record<string, Kept> = {
     helper:
       "a governance glob as a RegExp, which JSON cannot carry; the runtime tests it against each path of a workspace, and a door per path would cost a call each. The door glob_match, which answers globRegExp(glob).test(text), is held to it by crates/mandate-check/tests/json_doors",
   },
-  // Called by nothing the bridge serves: no door, and the TypeScript reference's own. A caller that
-  // starts to use one fails test/facade.test.ts until it has a door.
-  system: { uncalled: "the system view; no door (crates/mandate-views has none)" },
-  hasSystem: { uncalled: "whether a program has a system view" },
-  systemBlocks: { uncalled: "the blocks of the system view" },
-  costBlocks: { uncalled: "the blocks of the cost view: inside programDoc, which has a door" },
-  diffBlocks: { uncalled: "the blocks of a diff: inside diffDoc, which has a door" },
-  cardBlocks: { uncalled: "the blocks of the card: inside cardDoc, which has a door" },
-  authorityOf: { uncalled: "inside the authority view, which has a door" },
-  capsIn: { uncalled: "inside the views, which have doors" },
-  delegateBudget: { uncalled: "inside the cost view, which has a door" },
-  methodOf: { uncalled: "inside the views, which have doors" },
-  isSystem: { uncalled: "inside the system view" },
-  lockDiff: { uncalled: "inside semanticDiff, which has a door" },
-  lockLimitsDiff: { uncalled: "inside semanticDiff, which has a door" },
-  narrowings: { uncalled: "a phase of checkAmendment, which has a door" },
-  staticCost: { uncalled: "a phase of check, which has a door" },
-  roleSites: { uncalled: "a phase of check, which has a door" },
-  roleChecks: { uncalled: "a phase of check, which has a door" },
-  resolveNames: { uncalled: "a phase of check, which has a door" },
-  parseMdt: { uncalled: "a phase of load, which has a door" },
-  validateIr: { uncalled: "a phase of load, which has a door" },
-  irSchema: { uncalled: "the IR schema as data, read from spec/" },
-  lockSchema: { uncalled: "the lock schema as data, read from spec/" },
-  lockChecks: { uncalled: "a phase of check with a lock, which has a door" },
-  moduleLockChecks: { uncalled: "a phase of check with a lock, which has a door" },
-  importedMethods: { uncalled: "a phase of check, which has a door" },
-  readMethods: { uncalled: "a phase of check, which has a door" },
-  readsMethods: { uncalled: "a phase of check, which has a door" },
-  capFromCall: { uncalled: "inside capsOf, which has a door" },
-  capsFromCall: { uncalled: "inside capsOf, which has a door" },
-  containment: { uncalled: "a phase of checkSubprogram, which has a door" },
-  subprogramShape: { uncalled: "a phase of checkSubprogram, which has a door" },
-  governanceKind: { uncalled: "inside governanceFiles, which has a door" },
-  floorFor: { uncalled: "inside the sandbox requirements, which have doors" },
-  coTenancyFor: { uncalled: "inside the sandbox requirements, which have doors" },
-  perCallBound: { uncalled: "inside the cost view, which has a door" },
-  capCovers: { uncalled: "an authority predicate: the runtime asks the four authority decisions, which have doors, and runtime/test/seam.test.ts forbids it this one" },
-  scopeWithin: { uncalled: "an authority predicate, as capCovers" },
-  within: { uncalled: "an authority predicate, as capCovers" },
-  pathsOverlap: { uncalled: "an authority predicate, as capCovers" },
-  writesOverlap: { uncalled: "an authority predicate, as capCovers" },
-  grantOf: { uncalled: "an authority predicate, as capCovers" },
-  callTool: { uncalled: "the TypeScript compiler's own MCP server; the bridge's is bridge/src/mcp.ts, over the facade" },
-  serveStdio: { uncalled: "the TypeScript compiler's own MCP server, as callTool" },
-  McpServer: { uncalled: "the TypeScript compiler's own MCP server, as callTool" },
 };

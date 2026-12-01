@@ -65,7 +65,7 @@ use mandate_testkit::{
 const PENDING: &[&str] = &[];
 
 /// The front door a compile case goes through, as `doorOf` in
-/// `compiler/test/diagnostic-vectors.test.ts` names it.
+/// the diagnostic-vector test of the TypeScript reference compiler named it.
 fn door_of(case: &Value) -> &'static str {
     if case.get("library").is_some() {
         "library"
@@ -84,7 +84,8 @@ fn door_of(case: &Value) -> &'static str {
     }
 }
 
-/// `deepEqual(a, b)` of `compiler/test/cases-runner.ts` for JSON values: the
+/// `deepEqual(a, b)` of the case runner of the TypeScript reference compiler for
+/// JSON values: the
 /// same canonical text (members in any order, arrays in order).
 fn deep_equal(a: &JsValue, b: &Value) -> bool {
     stringify(a)
@@ -510,7 +511,7 @@ fn conformance_gate() {
 }
 
 /// `apply_json_patch` does what `applyJsonPatch` of
-/// `compiler/test/cases-runner.ts` does on the edges the cases do not all
+/// the case runner of the TypeScript reference compiler did on the edges the cases do not all
 /// reach: `-` is the end only for `add`, an index has no leading zero and
 /// stays within the array, `replace` and `remove` need a member that is
 /// there, the root can be replaced but not removed, a member that is there

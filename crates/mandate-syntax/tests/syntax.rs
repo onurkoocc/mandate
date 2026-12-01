@@ -1,5 +1,5 @@
 //! The syntax gates: every input of `vectors/syntax.json` (written by
-//! `compiler/test/syntax-vectors.ts`; `vectors/README.md` says what each
+//! the TypeScript reference compiler, retired at the tag `ts-reference-final`; `vectors/README.md` says what each
 //! field is) read by `mandate-syntax`, and compared exactly with what
 //! `load(text, "mdt")` gave in TypeScript.
 //!
@@ -47,7 +47,7 @@ const SYNTAX: &str = "vectors/syntax.json";
 const PENDING_LOAD: &[&str] = &[];
 
 /// Nothing: every input that reads without an error prints as the
-/// TypeScript prints it (`compiler/src/print/printer.ts`).
+/// TypeScript prints it.
 const PENDING_FMT: &[&str] = &[];
 
 /// One vector: what TypeScript gave, and what the Rust parser and `load`
@@ -59,7 +59,7 @@ struct Case {
 }
 
 /// The text a vector stands for: `input`, or `input_parts` expanded as
-/// `textOf` in `syntax-vectors.ts` does (each text repeated, all joined).
+/// `textOf` of the vector writer does (each text repeated, all joined).
 fn input_of(vector: &Value) -> Result<String, String> {
     if let Some(input) = vector.get("input").and_then(Value::as_str) {
         return Ok(input.to_owned());
@@ -219,7 +219,7 @@ fn check_load(case: &Case) -> Result<(), String> {
     Ok(())
 }
 
-/// `fmt_roundtrip` as `syntax-vectors.ts` computes it: `true`, or
+/// `fmt_roundtrip` as the vector writer computed it: `true`, or
 /// `{ reads, same_ir, stable }` with the diagnostics of the second reading
 /// when it did not read.
 fn roundtrip(printed: &str, canonical: &str) -> JsValue {

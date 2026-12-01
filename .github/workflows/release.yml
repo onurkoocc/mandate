@@ -1,0 +1,220 @@
+name: release
+
+# Builds the files of a release and, on a pushed tag v<version>, publishes them as a GitHub release. Nothing is
+# published to npm or crates.io: a release is installed from these files.
+#
+#   mandate-<version>.tgz                      the `mandate` command for Node (scripts/pack.mjs): npm install -g <file>
+#   mandate-<version>-<target>.tar.gz | .zip   the native `mandate` and `verify-journal`, with the licence
+#   SHA256SUMS                                 the SHA-256 of each file above
+#
+# A push to a branch named release-test/** runs every job but the last: the files are kept as a workflow artifact
+# instead, so the whole build can be tried before the tag is pushed. The tag must be v plus the version every file of
+# the repository states (scripts/version.mjs), and its commit must be on main, with the latest run of ci.yml and of
+# supply-chain.yml for that commit completed and successful: push the tag once both are green on main. Actions are
+# pinned to full commit SHAs (the tag is in the comment). Every job reads the repository and nothing else, except the
+# first, which also reads the runs of those two workflows, and the last, the one that holds a token that can write: it
+# creates the release with `gh`, from the files the jobs before it built and checked. No job uses a cache.
+on:
+  push:
+    tags: ["v*"]
+    branches: ["release-test/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  # The version, checked against the tag, and the tarball, installed as its README says with the hello example run from
+  # the installed copy (scripts/quickstart.sh, as the quickstart job of ci.yml runs it).
+  tarball:
+    runs-on: ubuntu-latest
+    # actions: read, to list the runs of ci.yml and supply-chain.yml for the commit.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # The whole history, main's with it (origin/main): a tag's commit must be on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The runs that count are those of the push to main (--event push), not of a pull request or a schedule. On a
+      # release-test/** branch the first check is skipped and what the query finds is printed without stopping the
+      # build, so that the query a tag depends on is tried too; an error of the query itself stops it.
+      - name: On a tag, the commit is on main and the latest runs of ci.yml and supply-chain.yml for it passed
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$REF_TYPE" != tag ]; then echo "not a tag: whether $GITHUB_SHA is on main is not checked"
+          elif ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then echo "::error::the tagged commit $GITHUB_SHA is not on main"; exit 1; fi
+          for workflow in ci.yml supply-chain.yml; do
+            latest="$(gh run list --commit "$GITHUB_SHA" --workflow "$workflow" --event push --json status,conclusion --jq 'map("\(.status) \(.conclusion)") | .[0] // "none"')"
+            echo "$workflow, latest run for $GITHUB_SHA: $latest"
+            if [ "$REF_TYPE" = tag ] && [ "$latest" != "completed success" ]; then echo "::error::the latest run of $workflow for $GITHUB_SHA is $latest, not completed success"; exit 1; fi
+          done
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      - name: The tag is v plus the version every file states
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version="$(node scripts/version.mjs)"
+          if [ "$REF_TYPE" = tag ] && [ "$REF_NAME" != "v$version" ]; then echo "::error::the tag is $REF_NAME and the version is $version: the tag must be v$version"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      # rustup is on the runner; with no argument it installs the toolchain rust-toolchain.toml pins, with the
+      # wasm32-wasip1 target the module is built for.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Build the Rust compiler's WebAssembly module
+        run: npm run build:wasm
+      - name: Pack the installable tarball
+        run: node scripts/pack.mjs "$RUNNER_TEMP/assets"
+      - name: Install the tarball as its README says, and run the hello example from the installed copy
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: sh scripts/quickstart.sh "$RUNNER_TEMP/assets/mandate-$VERSION.tgz" "$RUNNER_TEMP/quickstart"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+
+  native:
+    needs: tarball
+    strategy:
+      matrix:
+        include:
+          # Ubuntu 22.04, so that the executables need glibc 2.35, not the 2.39 of 24.04.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      NAME: mandate-${{ needs.tarball.outputs.version }}-${{ matrix.target }}
+      VERSION: ${{ needs.tarball.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      # The runner's own target: the asset's name says what it is built for.
+      - name: Build mandate and verify-journal for the runner's target
+        run: |
+          host="$(rustc -vV | sed -n 's/^host: //p')"
+          if [ "$host" != "$TARGET" ]; then echo "::error::the runner builds for $host, not $TARGET"; exit 1; fi
+          cargo build --release --locked -p mandate-cli -p verify-journal
+      - name: Gather the executables and the licence
+        run: |
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
+          out="$("target/release/mandate$ext" --version)"
+          echo "$out"
+          if [ "$out" != "mandate $VERSION" ]; then echo "::error::mandate --version printed $out, not mandate $VERSION"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/$NAME" "$RUNNER_TEMP/assets"
+          cp "target/release/mandate$ext" "target/release/verify-journal$ext" LICENSE "$RUNNER_TEMP/$NAME/"
+      - name: Pack them as a .tar.gz
+        if: runner.os != 'Windows'
+        run: tar -czf "$RUNNER_TEMP/assets/$NAME.tar.gz" -C "$RUNNER_TEMP" "$NAME"
+      - name: Pack them as a .zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "$env:RUNNER_TEMP/$env:NAME" -DestinationPath "$env:RUNNER_TEMP/assets/$env:NAME.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.target }}
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+
+  # Every file in one place with its SHA-256, kept as the workflow artifact release-<version>: on a release-test/**
+  # branch this is the end.
+  assets:
+    needs: [tarball, native]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.tarball.outputs.version }}
+    outputs:
+      files: ${{ steps.sums.outputs.files }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+      # The files are exactly the tarball and one archive for each target of the native matrix, no more and no fewer.
+      - name: SHA256SUMS over the release's files
+        id: sums
+        working-directory: ${{ runner.temp }}/assets
+        run: |
+          files="mandate-$VERSION.tgz mandate-$VERSION-x86_64-unknown-linux-gnu.tar.gz mandate-$VERSION-aarch64-apple-darwin.tar.gz mandate-$VERSION-x86_64-apple-darwin.tar.gz mandate-$VERSION-x86_64-pc-windows-msvc.zip"
+          for f in $files; do
+            if [ ! -f "$f" ] || [ ! -s "$f" ]; then echo "::error::there is no $f"; exit 1; fi
+          done
+          if [ "$(ls -A | wc -l)" -ne 5 ]; then echo "::error::there are other files than the release's five:"; ls -A; exit 1; fi
+          sha256sum -- $files > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.tarball.outputs.version }}
+          path: ${{ runner.temp }}/assets/
+          if-no-files-found: error
+
+  # On a tag only: the GitHub release, with those files and the version's section of CHANGELOG.md as its notes.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [tarball, assets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.tarball.outputs.version }}
+          path: ${{ runner.temp }}/release
+      # The section's links are relative to the repository's root; on the release page they would resolve under
+      # /releases/tag/, so each becomes a link to the file at the tag. The files uploaded are the ones assets named,
+      # each checked against SHA256SUMS first, and SHA256SUMS. The release is made as a draft with every file, then
+      # published: an upload that fails leaves a draft, which is not public and can be deleted. A release or a draft
+      # of the tag that is already there stops the step, so that a second run never makes a second draft; so does a
+      # look-up that fails with anything but `release not found`.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.tarball.outputs.version }}
+          FILES: ${{ needs.assets.outputs.files }}
+        run: |
+          awk -v v="$VERSION" 'index($0, "## " v " ") == 1 { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md \
+            | sed -E "s|\]\(([^):#][^):]*)\)|](https://github.com/$GH_REPO/blob/$TAG/\1)|g" > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then echo "::error::CHANGELOG.md has no section ## $VERSION"; exit 1; fi
+          cat "$RUNNER_TEMP/notes.md"
+          cd "$RUNNER_TEMP/release"
+          if [ "$(sha256sum -- $FILES)" != "$(cat SHA256SUMS)" ]; then echo "::error::SHA256SUMS is not that of exactly $FILES"; exit 1; fi
+          sha256sum -c SHA256SUMS
+          if seen="$(gh release view "$TAG" --json tagName 2>&1)"; then echo "::error::a release or a draft of $TAG exists: delete it before this job runs again"; exit 1; fi
+          if [ "$seen" != "release not found" ]; then echo "::error::could not tell whether a release of $TAG exists: $seen"; exit 1; fi
+          gh release create "$TAG" --draft --verify-tag --title "Mandate $VERSION" --notes-file "$RUNNER_TEMP/notes.md" $FILES SHA256SUMS
+          gh release edit "$TAG" --draft=false

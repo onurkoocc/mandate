@@ -1,5 +1,5 @@
 //! Typed views of statements, patterns and named calls (`Stmt`, `Pattern`
-//! and `CallSpec` in `compiler/src/ir/types.ts`), in the pattern of
+//! and `CallSpec` in the TypeScript reference compiler, retired at the tag `ts-reference-final`), in the pattern of
 //! [`crate::Program`].
 //!
 //! As with [`crate::Expr`], the methods are by member name, not by `op`.

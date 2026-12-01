@@ -1,4 +1,4 @@
-// The artifact store (Doc 4 §16.1: "a content-addressed directory, locally").
+// The artifact store: a content-addressed directory, locally.
 // Large data stays out of events and commands: a test log, a file a pull
 // request will carry, the snapshot a verifier ran against. Each is stored
 // once by the SHA-256 of its bytes and named by it, `blob:sha256:<hex>`.
@@ -10,16 +10,15 @@
 // (G08). Reading checks the bytes against their digest again, so a corrupted
 // or swapped file is never handed out as the artifact it claims to be.
 
-import { createHash } from "node:crypto";
 import { mkdirSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Db, Row, Tx } from "./db.js";
 import { Violation } from "./signals.js";
-import { canonical, type Value } from "./values.js";
+import { canonical, sha256Hex, type Value } from "./values.js";
 
 /** `sha256:<hex>` of raw bytes: an artifact's content address. */
 export function sha256Of(bytes: Uint8Array | string): string {
-  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+  return `sha256:${sha256Hex(bytes)}`;
 }
 
 /** Where artifact bytes live, by digest. Integrity and access are the store's job, not the backend's. */

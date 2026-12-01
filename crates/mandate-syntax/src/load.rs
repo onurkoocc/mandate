@@ -1,11 +1,11 @@
 //! The front door for a program in either of its forms: `load` and `kindOf`
-//! in `compiler/src/check.ts`, ported line by line.
+//! of the TypeScript reference compiler (retired at the tag `ts-reference-final`), ported line by line.
 
 use mandate_ir::{Loaded, Spans, load_json, validate_ir};
 
 use crate::parse_mdt;
 
-/// The form a program is given in: `SourceKind` in `check.ts`.
+/// The form a program is given in: `SourceKind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SourceKind {
     /// `"mdt"`: Mandate text.

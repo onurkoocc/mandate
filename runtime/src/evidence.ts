@@ -1,4 +1,4 @@
-// Evidence records (Doc 4 §10.3). When a criterion is checked, the runtime
+// Evidence records. When a criterion is checked, the runtime
 // writes a record that says what was checked, against what, by whom, with
 // which outputs and when, and signs it with the control plane's ed25519 key.
 // The agent never produces evidence: a model's "the tests passed" is not a
@@ -22,10 +22,10 @@
 // bytes, and is stored as `ed25519:<base64>` with the key's id, the SHA-256
 // of its public key (SPKI DER).
 
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { canonical, type Value } from "./values.js";
+import { canonical, sha256Hex, type Value } from "./values.js";
 
 export const EVIDENCE_FORMAT = "mandate/evidence/0.1";
 
@@ -44,7 +44,7 @@ export interface EvidenceRecord {
   artifacts: Value[];
   detail: Value;
   at: number;
-  /** The run's mode when it was not `live` (design doc 9 §5.2): such evidence never stands for a live run. */
+  /** The run's mode when it was not `live`: such evidence never stands for a live run. */
   mode?: "design" | "read_only";
 }
 
@@ -60,7 +60,7 @@ function message(format: string, statement: Value): Buffer {
 
 /** The id of a public key: the SHA-256 of its SPKI DER encoding. */
 export function keyIdOf(key: KeyObject): string {
-  return `sha256:${createHash("sha256").update(key.export({ type: "spki", format: "der" })).digest("hex")}`;
+  return `sha256:${sha256Hex(key.export({ type: "spki", format: "der" }))}`;
 }
 
 /** The control plane's evidence key. It never leaves the runtime process; agents' sandboxes never see it. */

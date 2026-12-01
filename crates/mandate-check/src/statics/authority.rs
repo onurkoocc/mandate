@@ -1,6 +1,6 @@
 //! The static authority: capabilities, agents and their skills,
 //! workflows, `par`, delegation, `map`, effects, and the envelope's rules
-//! of `compiler/src/check/envelope.ts`.
+//! of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! Each function here has the TypeScript's name. Its diagnostics are
 //! reported where the TypeScript reports them, in its order, never sorted
@@ -113,7 +113,7 @@ fn overlap_text(a: &CapVal, b: &CapVal) -> String {
     if sa == sb { sa } else { format!("{sa} / {sb}") }
 }
 
-/// `list(xs)` of `envelope.ts`: `a`, `a and b`, `a, b and c`.
+/// `list(xs)`: `a`, `a and b`, `a, b and c`.
 fn and_list(xs: &[&str]) -> String {
     match xs.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
@@ -144,7 +144,7 @@ fn value_text(v: &Value) -> String {
     }
 }
 
-/// `plans(v, path, found)` of `envelope.ts`: every `plan` under `v`, by
+/// `plans(v, path, found)`: every `plan` under `v`, by
 /// JSON Pointer, in the order of the members.
 fn plans(v: &Value, path: &str, found: &mut Vec<String>) {
     match v {
@@ -2413,9 +2413,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    // ── envelope.ts ─────────────────────────────────────────────────────
+    // ── envelope checks ─────────────────────────────────────────────────────
 
-    /// `checkEnvelope(name, d, base, caps, env)` of `envelope.ts`: an
+    /// `checkEnvelope(name, d, base, caps, env)`: an
     /// envelope gives `owner`, `caps` and a `budget` with `agents`, and its
     /// workflow none of its own (E1701); what it asks to approve is a
     /// critical effect its caps cover (E1704).
@@ -2524,7 +2524,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `plansOutside(program.defs, report)` of `envelope.ts`: a `plan`
+    /// `plansOutside(program.defs, report)`: a `plan`
     /// stands only in the body of a workflow with an envelope (E1707). Run
     /// only without a claim. Within a definition the plans are reported in
     /// the order of their paths, sorted as texts by UTF-16 code units

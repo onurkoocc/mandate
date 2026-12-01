@@ -1,41 +1,40 @@
 # The boundary with the outside world (0.5)
 
-**Status: implemented.** The page specifies release 0.5 so that the
-TypeScript and the Rust implementations are held to the same rules and
-cases. Everything the release includes is implemented in the TypeScript
-implementation, and the table says where each part is shown; what it
-leaves out by decision is under [Not in 0.5](#not-in-05). The Rust compiler
-gives every fixture the same hashes and diagnostics as the TypeScript one.
-That was 0.5's state; from 0.6 the runtime and the CLI call the Rust
-compiler through the bridge ([`library.md`](library.md#the-bridge)), and
-the TypeScript compiler stays as the reference for 0.1 to 0.5.
+**Status: implemented.** The page specifies release 0.5 so that every
+implementation is held to the same rules and cases. Everything the release
+includes is implemented in the runtime, and the table says where each part
+is shown; what it leaves out by decision is under [Not in 0.5](#not-in-05).
+The Rust compiler gives every fixture the hashes and diagnostics of the
+golden outputs that the TypeScript reference compiler wrote before it was
+retired. The runtime and the CLI call the Rust compiler through the bridge
+([`library.md`](library.md#the-bridge)).
 
 **A note on the name.** Release 0.5 is called Boundary. In the code and in
 the earlier specs, "boundary" already means *boundary evidence*: the
-verifier of [`system.md`](system.md#boundary-evidence-b5)
+verifier of [`system.md`](system.md#boundary-evidence)
 (`runtime/src/boundary.ts`, `BoundaryVerifier`, the `boundary` key of the
 runtime's configuration). That meaning stays. What 0.5 adds is named
 `egress`, `host`, `journal`, `halt`, `violations` and `otel` in the code,
 the configuration and the CLI.
 
-| Part | Change | State |
-|---|---|---|
-| Language 0.5: `net.https(…, methods: […])`, E1801, E1804, its views and diff | PR 2 | implemented; `compiler/test/surface05.test.ts`, the cases E1801 to E1804 |
-| Lock 0.5: `host`, `isolation`, `egress`; E1802, E1803; their changes in `view --against` | PR 2 | implemented; `compiler/test/surface05.test.ts`, the cases E1802 and E1803 |
-| Sandbox requirement 0.2, for a 0.5 program; a 0.5 parent's sub-programs in 0.5 | PR 2 | implemented. The MXC adapter holds its `isolation` to what the host reports (`isolation.test.ts`), and its method limits and credentials to the egress proxy, refusing them by name on a host that does not reach its hosts through one (`fail-closed.test.ts`, `sandbox-egress.test.ts`) |
-| At load, a lock field the runtime does not enforce is refused by its name (`unsupported_lock`) | PR 2 | implemented; no field is refused today, since `host`, `isolation` and `egress` are each enforced (`fail-closed.test.ts`) |
-| The attestation a check needs is read from the program, not the record; child processes get a filtered environment (B20) | PR 1 (#34) | implemented (INV-27; [`runtime.md`](runtime.md); `verifier-process.test.ts`, `child-env.test.ts`) |
-| The chained journal: event hashes, signed anchors, export, verification (J01–J16) | PR 3 | implemented ([`journal.md`](journal.md); `journal-hash.test.ts`, `journal-verify.test.ts`, `journal-cases.test.ts`, `cli-journal.test.ts`) |
-| Isolation levels of hosts; host fitness (`unfit_host`) | PR 4 | implemented (`isolation.test.ts`, `fitness.test.ts`); shown on the CI runner's Bubblewrap (`mxc.test.ts`) |
-| Violations and the violation limit; a hard halt | PR 5 | implemented (`violations.test.ts`, `halt.test.ts`, `cli-halt.test.ts`, `halt-revoke.test.ts`); `egress_denied` is written by sandbox egress, through the same seam (`violation-seam.test.ts`) |
-| The reference egress proxy and its admin channel ([`egress.md`](egress.md)) | PR 6 | implemented; `egress-admin.test.ts`, `egress-forward.test.ts`, `egress-gateway.test.ts`, `egress-tls.test.ts`, `egress-cli.test.ts` |
-| The control plane's adapters through gateways; `credential_in_environment` | PR 7 | implemented (`egress-gateways.test.ts`) |
-| Sandbox egress on Linux through the proxy; `no_egress_proxy` and `egress_unavailable` for a package | PR 8 | implemented (`sandbox-egress.test.ts`); enforced where the sandbox SDK reports it and the proxy answers; shown on the CI runner's Bubblewrap |
-| Sandbox egress on Windows | — | not implemented, by decision: refused by name |
-| Views by role and the audit view | PR 9 | implemented (`views-role.test.ts`, `views-default.test.ts`, `classes.test.ts`, `cli-views.test.ts`) |
-| The OpenTelemetry projection | PR 9 | implemented (`otel.test.ts`) |
-| An independent journal verifier, `verify-journal`, in Rust | R3 | implemented (`crates/verify-journal`: every journal case, and a fresh export of a real run on CI) |
-| The Rust compiler: the same hashes and diagnostics on every fixture | R4–R17 | implemented (`crates/`: the golden outputs, the conformance cases and the stored vectors, natively and as WebAssembly on CI; a `parity` job compares both compilers' golden texts) |
+| Part | State |
+|---|---|
+| Language 0.5: `net.https(…, methods: […])`, E1801, E1804, its views and diff | implemented; the cases E1801 to E1804 |
+| Lock 0.5: `host`, `isolation`, `egress`; E1802, E1803; their changes in `view --against` | implemented; the cases E1802 and E1803 |
+| Sandbox requirement 0.2, for a 0.5 program; a 0.5 parent's sub-programs in 0.5 | implemented. The MXC adapter holds its `isolation` to what the host reports (`isolation.test.ts`), and its method limits and credentials to the egress proxy, refusing them by name on a host that does not reach its hosts through one (`fail-closed.test.ts`, `sandbox-egress.test.ts`) |
+| At load, a lock field the runtime does not enforce is refused by its name (`unsupported_lock`) | implemented; no field is refused today, since `host`, `isolation` and `egress` are each enforced (`fail-closed.test.ts`) |
+| The attestation a check needs is read from the program, not the record; child processes get a filtered environment | implemented (INV-27; [`runtime.md`](runtime.md); `verifier-process.test.ts`, `child-env.test.ts`) |
+| The chained journal: event hashes, signed anchors, export, verification (J01–J16) | implemented ([`journal.md`](journal.md); `journal-hash.test.ts`, `journal-verify.test.ts`, `journal-cases.test.ts`, `cli-journal.test.ts`) |
+| Isolation levels of hosts; host fitness (`unfit_host`) | implemented (`isolation.test.ts`, `fitness.test.ts`); shown on the CI runner's Bubblewrap (`mxc.test.ts`) |
+| Violations and the violation limit; a hard halt | implemented (`violations.test.ts`, `halt.test.ts`, `cli-halt.test.ts`, `halt-revoke.test.ts`); `egress_denied` is written by sandbox egress, through the same seam (`violation-seam.test.ts`) |
+| The reference egress proxy and its admin channel ([`egress.md`](egress.md)) | implemented; `egress-admin.test.ts`, `egress-forward.test.ts`, `egress-gateway.test.ts`, `egress-tls.test.ts`, `egress-cli.test.ts` |
+| The control plane's adapters through gateways; `credential_in_environment` | implemented (`egress-gateways.test.ts`) |
+| Sandbox egress on Linux through the proxy; `no_egress_proxy` and `egress_unavailable` for a package | implemented (`sandbox-egress.test.ts`); enforced where the sandbox SDK reports it and the proxy answers; shown on the CI runner's Bubblewrap |
+| Sandbox egress on Windows | not implemented, by decision: refused by name |
+| Views by role and the audit view | implemented (`views-role.test.ts`, `views-default.test.ts`, `classes.test.ts`, `cli-views.test.ts`) |
+| The OpenTelemetry projection | implemented (`otel.test.ts`) |
+| An independent journal verifier, `verify-journal`, in Rust | implemented (`crates/verify-journal`: every journal case, and a fresh export of a real run on CI) |
+| The Rust compiler: the same hashes and diagnostics on every fixture | implemented (`crates/`: the golden outputs, the conformance cases and the stored vectors, natively and as WebAssembly on CI) |
 
 A sandbox that needs outbound network runs only on a host that reaches its
 hosts through the egress proxy; every other host refuses it by name, as
@@ -91,7 +90,7 @@ capability GitHubRead = net.https(hosts: ["api.github.com"], methods: [GET])
 - **Before 0.5** `methods` is parsed, kept in the IR and hashed, and means
   nothing, as it always did: the capability allows any method, and an
   unknown method is not an error. The 0.1 fixture
-  `compiler/test/fixtures/syntax/capabilities.mdt` writes one.
+  `fixtures/syntax/capabilities.mdt` writes one.
 - **Which language reads it.** A capability is read in the language of the
   program that is checked or run, a definition it imports from a module
   included. A lead's sub-program is written in its parent's language (its
@@ -267,8 +266,6 @@ What the MXC adapter does with it:
 
 ## Isolation level and host fitness
 
-*Implemented by PR 4.*
-
 ### Levels
 
 - **What a host reports.** A sandbox host's probe reports the level its
@@ -379,8 +376,8 @@ What the MXC adapter does with it:
 
 ## The egress proxy
 
-*The proxy (PR 6), the control plane's gateways (PR 7) and sandbox egress
-(PR 8) are implemented.*
+*The proxy, the control plane's gateways and sandbox egress are
+implemented.*
 
 This section states the rules. The byte-exact contract of the proxy, its
 configuration and its admin channel is [`egress.md`](egress.md).
@@ -622,7 +619,7 @@ credential of its own from the environment.
 
 ### Sandbox egress
 
-*Implemented by PR 8, on Linux with MXC's Bubblewrap backend. It was first
+*Implemented on Linux with MXC's Bubblewrap backend. It was first
 shown by an experiment on GitHub's `ubuntu-latest` runner; CI's `sandbox`
 job shows it there on every run (`runtime/test/sandbox-egress.test.ts`).*
 
@@ -821,7 +818,7 @@ job shows it there on every run (`runtime/test/sandbox-egress.test.ts`).*
 
 ## The chained journal
 
-*Implemented by PR 3; checked independently by R3.*
+*Implemented; checked independently by `crates/verify-journal`.*
 
 This section states the rules. The byte-exact contract an independent
 verifier is written from (the canonical form, the event hash, the anchor
@@ -891,8 +888,6 @@ verification steps, the report and the exit codes) is
   OpenTelemetry projection, once they have left, are the outside witnesses.
 
 ## Violations and halt
-
-*Implemented by PR 5.*
 
 ### Violations
 
@@ -1064,7 +1059,7 @@ member's decision: the run's view lists no decision for it.
 
 ## Views by role and the audit view
 
-*Implemented by PR 9 (`runtime/src/classes.ts`, `runtime/src/views.ts`).*
+*Implemented (`runtime/src/classes.ts`, `runtime/src/views.ts`).*
 
 ```sh
 mandate show <run> [--format md|html|json] --role <R>
@@ -1505,7 +1500,7 @@ the journal as it is, a journal tests change on purpose included.
 | INV-24 | A sandbox reaches no host and uses no method its grant does not list | The proxy's data path; requirement 0.2; the denial reasons |
 | INV-25 | Every event of a chained run is covered by the chain, and every state change of it by a signed anchor | `events.hash`; `journal_anchors`; the verifier |
 | INV-26 | A halted scope starts and resumes nothing, and no result in flight at the halt is written | `halts`; the halt lock a start and a lease take; the fence; `halted` |
-| INV-27 | Whether a check needs an attestation is read from the program and the configuration, never from the record being checked | B20 |
+| INV-27 | Whether a check needs an attestation is read from the program and the configuration, never from the record being checked | The verifier runs on the program and the configuration (`verifier-process.test.ts`) |
 | INV-28 | A violation is counted once: a replay or a resume never counts it again | One `violation` event per step |
 | INV-29 | A floor, a least version and a credential binding come from the lock alone, inside the package hash: changing one is a new package | Lock 0.5; no built-in floor |
 
@@ -1602,13 +1597,14 @@ of release 0.6, which is implemented.
 
 ## Not in 0.5
 
-- **Parts of the Rust compiler (until 0.6).** In 0.5 the Rust compiler is
-  a library with no command line; the runtime and the `mandate` CLI use the
-  TypeScript compiler, and the envelope card (`mandate view --card`), the
-  ACS/Rego target and the MCP server are not ported. Release 0.6 ported
+- **Parts of the Rust compiler (until 0.6).** In 0.5 the Rust compiler was
+  a library with no command line; the runtime and the `mandate` CLI used the
+  TypeScript compiler (since retired), and the envelope card
+  (`mandate view --card`), the ACS/Rego target and the MCP server were not
+  ported. Release 0.6 ported
   them: the card and the ACS/Rego target are in the Rust compiler, the
-  native `mandate` command exists, and the runtime, the Node command and
-  the MCP server call the Rust compiler through the bridge
+  native `mandate` command exists, and the runtime and the Node command
+  call the Rust compiler through the bridge
   ([`library.md`](library.md#the-bridge)). A few written
   inputs are known to differ; they are listed in `vectors/README.md`
   ("Where the Rust compiler is not held to the TypeScript").

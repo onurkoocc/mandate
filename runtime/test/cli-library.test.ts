@@ -9,7 +9,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { libraryVerify, pinnedLibraries, type LibraryPin, type LibrarySource, type Lock } from "@mandate/bridge";
+import { pinnedLibraries, type LibrarySource, type Lock } from "@mandate/bridge";
 import { withCompiler } from "@mandate/bridge/mode";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { modulePath } from "../../bridge/src/wasm/module.js";
@@ -18,7 +18,7 @@ import { applications } from "../src/package.js";
 import { Runtime } from "../src/runtime.js";
 import { Crash } from "../src/signals.js";
 import { SimAgents } from "../src/sim.js";
-import { closeAll, world } from "./helpers.js";
+import { closeAll, world, pinOf } from "./helpers.js";
 import { relabel } from "./relabel.js";
 
 const dir = mkdtempSync(join(tmpdir(), "mandate-cli-library-"));
@@ -152,9 +152,6 @@ function publish(l: LibrarySource, libs = LIBS): string {
   for (const [f, text] of Object.entries(l.files)) writeFileSync(join(at, f), text);
   return at;
 }
-
-/** The lock's pin of a library: the Rust compiler's, whatever compiler the test runs with. */
-const pinOf = (l: LibrarySource): LibraryPin => libraryVerify(l).pin!;
 
 /** A configuration over the one database, with this `libraries` member (none when undefined). */
 function config(name: string, libraries?: Record<string, unknown>): string {

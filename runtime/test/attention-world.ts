@@ -2,16 +2,17 @@
 // can take: the acceptance fixture fixtures/attention/invoices.mdt with its library and its lock as a deployment writes
 // it, a simulated mailbox and ERP (fake-mcp.ts) holding a small book of invoices and orders, the matcher as an agent of
 // its own, what every simulator answered (so that a test can hold a notification or a page to holding none of it), a
-// scripted authoring agent that drives the Node MCP server (bridge/src/mcp.ts) over its stdio transport, and the
+// scripted authoring agent that drives `mandate mcp` (bridge/src/cli.ts) over its stdio transport, and the
 // command line in-process (`main` of src/cli.ts) as a person types it, with keys made by `mandate key new`.
 //
 // Nothing here is a secret: keys are made at run time (GitGuardian scans each commit), and the values are plain words.
 
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PassThrough, Writable } from "node:stream";
 import type { LibrarySource, Lock } from "@mandate/bridge";
-import { serveStdio } from "../../bridge/src/mcp.js";
+import { onTestFinished } from "vitest";
+import { buildTree, repoRoot, type Tree } from "../../bridge/test/tree.js";
 import { makeBook } from "../../scripts/lib/live-world.mjs";
 import { main } from "../src/cli.js";
 import { McpClient, type McpFetch } from "../src/mcp-client.js";
@@ -239,38 +240,57 @@ export async function personKey(config: string, home: string, name: string, trus
 export const MODERN_META = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
 
 /**
- * A live session with the Node MCP server (`serveStdio` of bridge/src/mcp.ts, serving `language`): each request is
- * written as a line on its standard input, and its answer is the next line it writes. What the agent sends next is
- * its own to choose from what it was answered.
+ * A live session with `mandate mcp` as Node runs it (bridge/src/cli.ts, the Rust server inside the compiler's module),
+ * a child process started in the repository root from the bridge's sources compiled into a temporary directory
+ * (bridge/test/tree.ts): each request is written as a line on its standard input, and its answer is the next line it
+ * writes. What the agent sends next is its own to choose from what it was answered. The server serves language 0.7.
  */
 export class McpSession {
-  private readonly input = new PassThrough();
+  private readonly tree: Tree;
+  private readonly child: ChildProcessWithoutNullStreams;
   private buffered = "";
+  private errors = "";
   private readonly answers: string[] = [];
   private waiting: ((line: string) => void) | undefined;
-  private readonly served: Promise<void>;
+  private readonly served: Promise<number | null>;
   /** Every line the session wrote, and every line it was answered, in order. */
   readonly sent: string[] = [];
   readonly received: string[] = [];
   private id = 0;
+  private removed = false;
 
+  /** Made inside a test: when the test ends, closed or not, the server is stopped and its tree removed. */
   constructor(language = "mandate/0.7") {
-    const output = new Writable({
-      write: (chunk, _encoding, done) => {
-        this.buffered += Buffer.from(chunk as Buffer).toString("utf8");
-        for (let at = this.buffered.indexOf("\n"); at >= 0; at = this.buffered.indexOf("\n")) {
-          const line = this.buffered.slice(0, at);
-          this.buffered = this.buffered.slice(at + 1);
-          if (this.waiting) {
-            const w = this.waiting;
-            this.waiting = undefined;
-            w(line);
-          } else this.answers.push(line);
-        }
-        done();
-      },
+    if (language !== "mandate/0.7") throw new Error(`mandate mcp serves mandate/0.7, not ${language}`);
+    this.tree = buildTree();
+    onTestFinished(async () => {
+      if (this.removed) return;
+      this.child.kill();
+      await this.served.catch(() => undefined);
+      this.remove();
     });
-    this.served = serveStdio(this.input, output, {}, language);
+    this.child = spawn(process.execPath, [this.tree.bridgeCli, "mcp"], { cwd: repoRoot, stdio: ["pipe", "pipe", "pipe"] });
+    this.child.stderr.on("data", (c: Buffer) => (this.errors += c.toString("utf8")));
+    this.child.stdout.on("data", (chunk: Buffer) => {
+      this.buffered += chunk.toString("utf8");
+      for (let at = this.buffered.indexOf("\n"); at >= 0; at = this.buffered.indexOf("\n")) {
+        const line = this.buffered.slice(0, at);
+        this.buffered = this.buffered.slice(at + 1);
+        if (this.waiting) {
+          const w = this.waiting;
+          this.waiting = undefined;
+          w(line);
+        } else this.answers.push(line);
+      }
+    });
+    this.served = new Promise((resolve, reject) => {
+      this.child.on("error", reject);
+      this.child.on("close", (code) => {
+        // A server that stops before it answers leaves no request waiting: what it said on standard error is the answer.
+        this.waiting?.(JSON.stringify({ stopped: code, stderr: this.errors }));
+        resolve(code);
+      });
+    });
   }
 
   /** Sends one request, and gives its answer: the line as the server wrote it, and the message it holds. */
@@ -282,7 +302,7 @@ export class McpSession {
       if (ready !== undefined) resolve(ready);
       else this.waiting = resolve;
     });
-    this.input.write(`${line}\n`);
+    this.child.stdin.write(`${line}\n`);
     const got = await answered;
     this.received.push(got);
     return { line: got, message: JSON.parse(got) as Obj };
@@ -295,9 +315,19 @@ export class McpSession {
     return { line, result: (r["structuredContent"] ?? { text: ((r["content"] as Obj[] | undefined)?.[0] as Obj | undefined)?.["text"] ?? null }) as Obj, isError: r["isError"] === true };
   }
 
-  /** Ends the session: the server's input ends, and it stops. */
+  /** Ends the session: the server's input ends, and it stops with status 0 and nothing on standard error. */
   async close(): Promise<void> {
-    this.input.end();
-    await this.served;
+    this.child.stdin.end();
+    try {
+      const code = await this.served;
+      if (code !== 0 || this.errors !== "") throw new Error(`mandate mcp ended with status ${code}: ${this.errors}`);
+    } finally {
+      this.remove();
+    }
+  }
+
+  private remove(): void {
+    this.removed = true;
+    this.tree.remove();
   }
 }

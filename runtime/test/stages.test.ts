@@ -10,7 +10,7 @@
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { attentionFacts, libraryVerify, load, type AttentionFacts, type AttentionFactsInput, type LibraryPin, type LibrarySource, type Lock } from "@mandate/bridge";
+import { attentionFacts, load, type AttentionFacts, type AttentionFactsInput, type LibrarySource, type Lock } from "@mandate/bridge";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { MemoryBlobs } from "../src/artifacts.js";
 import { ATTENTION_MEDIA_TYPE, MAX_REPORT_VALUE, reportValue } from "../src/attention.js";
@@ -25,7 +25,7 @@ import { Crash } from "../src/signals.js";
 import { SimAgents, toolUse, type SimTurn } from "../src/sim.js";
 import { digest, type Obj, type Value } from "../src/values.js";
 import { runView } from "../src/views.js";
-import { closeAll, planChecker, world, type World } from "./helpers.js";
+import { closeAll, planChecker, world, type World, pinOf } from "./helpers.js";
 import { BUDGET, CAPS, finish, MODULE, planned, program as planProgram, run as runPlan, state, type Planned, type Turn } from "./planning.js";
 
 afterAll(closeAll);
@@ -571,8 +571,6 @@ workflow Greet = Once(work: Greeter.greet, reviewer: auditor)
   caps   ModelStd
   budget { time: 5m, steps: 4 }
 `;
-
-const pinOf = (l: LibrarySource): LibraryPin => libraryVerify(l).pin!;
 
 describe("a workflow that applies a pattern with stages and a report to a role slot", () => {
   it("runs the expansion's stages and report: the paths of the running program, and the role the application binds", async () => {

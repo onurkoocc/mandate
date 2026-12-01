@@ -1,7 +1,7 @@
 //! The architecture view: each workflow as a graph of delegations with their
 //! grants, parallel branches, verification, external effects and people
-//! (`compiler/src/views/views.ts`, lines 277-290 and 418-457, and
-//! `architectureBlocks`, lines 1513-1526). The graph is
+//! (ported from the TypeScript reference compiler, retired at the tag
+//! `ts-reference-final`). The graph is
 //! [`mandate_check::Graph`], which the semantic diff also stands on.
 
 use mandate_check::library::{Version, std_patterns_pin};

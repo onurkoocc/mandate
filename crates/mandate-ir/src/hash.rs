@@ -1,5 +1,5 @@
 //! Domain-separated SHA-256 hashes over canonical text (Doc 4 §3.4): a port
-//! of `compiler/src/hash.ts`.
+//! of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! ```text
 //! H = "sha256:" || hex(SHA256("mandate/<domain>/<version>\n" || JCS(value)))
@@ -28,7 +28,7 @@ pub const RUNTIME_HASH_VERSION: &str = "0.1";
 /// digest").
 pub const LIBRARY_HASH_VERSION: &str = "0.6";
 
-/// What a hash identifies: `HashDomain` in `hash.ts`.
+/// What a hash identifies: `HashDomain`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HashDomain {
     /// A whole program.
@@ -53,13 +53,13 @@ pub enum HashDomain {
     Event,
     /// A library of language 0.6: its digest, over its manifest and the
     /// program hashes of its modules, under version `0.6`
-    /// (spec/library.md "The digest"). Not a domain of `hash.ts`: only the
+    /// (spec/library.md "The digest"). Not a domain: only the
     /// Rust compiler hashes in it. Nothing does yet.
     Library,
 }
 
 impl HashDomain {
-    /// Every domain: those of `hash.ts`, in its order, then [`Self::Library`].
+    /// Every domain: those, in its order, then [`Self::Library`].
     pub const ALL: [HashDomain; 11] = [
         HashDomain::Program,
         HashDomain::Def,
@@ -100,7 +100,7 @@ impl HashDomain {
 }
 
 /// `sha256:<hex>` of the domain prefix and the canonical text of `value`:
-/// `domainHash(domain, value, version)` in `hash.ts`.
+/// `domainHash(domain, value, version)`.
 #[must_use]
 pub fn domain_hash(domain: HashDomain, value: &Value, version: &str) -> String {
     let mut h = Sha256::new();
@@ -155,7 +155,7 @@ impl ProgramHashes {
     }
 }
 
-/// The hashes of a program: `hashProgram` in `hash.ts`.
+/// The hashes of a program: `hashProgram`.
 ///
 /// The version is what follows `mandate/` in the program's `language` field,
 /// or [`RUNTIME_HASH_VERSION`] when there is no such field. Definitions are the
@@ -183,9 +183,8 @@ pub fn hash_program(program: &Value) -> ProgramHashes {
 
 /// A package's hash: the program's hash and the lock it is packaged with,
 /// `{ "program": <hash>, "lock": <lock> }` in the package domain under
-/// [`RUNTIME_HASH_VERSION`] (`packageHash` in `hash.ts`). `lock` is the lock
-/// as a package carries it: without its `lock` format field (`packagedLock` in
-/// `lock.ts`).
+/// [`RUNTIME_HASH_VERSION`] (`packageHash`). `lock` is the lock
+/// as a package carries it: without its `lock` format field (`packagedLock`).
 #[must_use]
 pub fn package_hash(program_hash: &str, lock: &Value) -> String {
     let mut package = Map::new();

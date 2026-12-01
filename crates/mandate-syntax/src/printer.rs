@@ -1,6 +1,6 @@
 //! Prints IR as Mandate text, as `mandate fmt` does: a port of
-//! `compiler/src/print/printer.ts`, which is the specification. Every
-//! function here is the function of that file with the same name (in snake
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`). Every
+//! function here is the function of that printer with the same name (in snake
 //! case; `type` is [`type_`]), and the text it prints is the same byte for
 //! byte, for every program the vectors know.
 //!

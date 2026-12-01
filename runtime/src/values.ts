@@ -81,9 +81,24 @@ export function canonical(v: Value): string {
   return JSON.stringify(v) ?? "null";
 }
 
+/** Whether a text is kept as it is by the journal and by a text column: well-formed UTF-16 (no lone surrogate) and no U+0000, as a jsonb column takes it. */
+export function storable(s: string): boolean {
+  return (s as unknown as { isWellFormed(): boolean }).isWellFormed() && !s.includes(String.fromCharCode(0));
+}
+
+/** `o[k]` when `k` is a key of `o` itself: a host may be named `constructor`. */
+export function own<T>(o: Record<string, T> | undefined, k: string): T | undefined {
+  return o !== undefined && Object.hasOwn(o, k) ? o[k] : undefined;
+}
+
+/** The SHA-256 of raw bytes, or of a string's UTF-8 bytes, as lower-case hex (64 digits). */
+export function sha256Hex(data: Uint8Array | string): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
 /** Domain-separated SHA-256 of a value's canonical JSON, as `domainHash` in the runtime's 0.1 hash profile. */
 export function digest(domain: HashDomain, v: Value): string {
-  return `sha256:${createHash("sha256").update(`mandate/${domain}/0.1\n`, "utf8").update(canonical(v), "utf8").digest("hex")}`;
+  return `sha256:${sha256Hex(`mandate/${domain}/0.1\n${canonical(v)}`)}`;
 }
 
 /**
@@ -111,4 +126,9 @@ export function show(v: Value): string {
 
 export function equal(a: Value, b: Value): boolean {
   return canonical(plain(a)) === canonical(plain(b));
+}
+
+/** The last `max` characters of a text, marked with a leading `…` when it was cut. */
+export function tail(text: string, max = 4000): string {
+  return text.length > max ? `…${text.slice(-max)}` : text;
 }

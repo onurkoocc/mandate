@@ -1,26 +1,25 @@
 // An upgrade of a library end to end (spec/library.md "`mandate add`, `upgrade` and `publish`", "The authority
 // signature"; the roadmap's criterion: the upgrade diff catches an authority widening). The library is acme.ops of
 // fixtures/library/upgrade/, whose 1.1.0 raises the budget of its workflow Inventory, whose 1.2.0 raises the class of
-// its connector store, and whose 2.0.0 is the change of 1.1.0 as a major version. The library commands are the Node
-// command line's own (bridge/src/cli-library.ts, run in this process over a temporary directory, as
-// bridge/test/cli-library.test.ts runs them); the program that uses the library runs on the runtime, in design mode,
-// its connector answering from a sample.
+// its connector store, and whose 2.0.0 is the change of 1.1.0 as a major version. The library commands are the
+// `mandate` command line's (the Rust command line, which Node runs inside the compiler's module: bridge/src/cli.ts,
+// compiled into a temporary directory by bridge/test/tree.ts), each a child process over a temporary working
+// directory; the program that uses the library runs on the runtime, in design mode, its connector answering from a
+// sample.
 //
-// What the commands print and write is held by bridge/test/cli-library.test.ts: "mandate upgrade" > "shows a change
-// that widens the authority signature as a governance change, and writes the lock only with --accept-governance"
-// (the workflow's budget and the connector's class, the lock's bytes unchanged, exit 1), and "mandate publish" >
-// "refuses with E1607 a version that widens and is not a major one, and writes nothing" (and the major version
-// published). Here those commands are steps, and what is held is what a run of the program does across them: it
-// keeps running under the old lock after the widening release is published, and it does not start under a lock that
-// names the new release without the upgrade having been accepted.
+// What the commands print and write is held by the native command line's tests (crates/mandate-cli/tests/cli.rs)
+// and, through Node, by bridge/test/cli-replay.test.ts ("the commands with libraries"). Here those commands are steps,
+// and what is held is what a run of the program does across them: it keeps running under the old lock after the
+// widening release is published, and it does not start under a lock that names the new release without the upgrade
+// having been accepted.
 
+import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check, libraryVerify, pinnedLibraries, type LibrarySource, type Lock } from "@mandate/bridge";
-import { afterAll, describe, expect, it } from "vitest";
-import { libraryCommand, Stop, type LibraryArgs } from "../../bridge/src/cli-library.js";
-import { Files } from "../../bridge/src/libraries.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildTree, type Tree } from "../../bridge/test/tree.js";
 import type { RunRow } from "../src/journal.js";
 import { buildPackage, type Package } from "../src/runtime.js";
 import { Crash, Violation } from "../src/signals.js";
@@ -31,7 +30,12 @@ afterAll(closeAll);
 
 const OPS = new URL("../../fixtures/library/upgrade/acme.ops/", import.meta.url);
 const dirs: string[] = [];
+let tree: Tree | undefined;
+beforeAll(() => {
+  tree = buildTree();
+}, 120_000);
 afterAll(() => {
+  tree?.remove();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
@@ -56,7 +60,10 @@ const ITEMS = [{ id: "a", size: 1 }];
 /** The binding of the library's connector: a design run asks no server, so its digests are never compared. */
 const STORE = { "acme.ops.store": { credential: "store", url: "https://store.acme.example/mcp", tools: { list_items: `sha256:${"0".repeat(64)}`, find_item: `sha256:${"0".repeat(64)}`, put_item: `sha256:${"0".repeat(64)}` } } };
 
-/** A working directory whose directory of libraries `libs` holds acme.ops 1.0.0, published; the clock is past every date. */
+/**
+ * A working directory whose directory of libraries `libs` holds acme.ops 1.0.0, published. The command line takes
+ * the process's own clock, which is past the date of every version of the fixture.
+ */
 class Desk {
   readonly dir = mkdtempSync(join(tmpdir(), "mdt-upgrade-"));
   out = "";
@@ -66,21 +73,13 @@ class Desk {
     cpSync(new URL("1.0.0", OPS), join(this.dir, "libs", "acme.ops", "1.0.0"), { recursive: true });
   }
 
-  /** `mandate <args>` of the Node command line, over the working directory. */
+  /** `mandate <args>` of the command line, in the working directory: its exit status; what it printed is `out` and `err`. */
   mandate(...argv: string[]): number {
-    this.out = "";
-    this.err = "";
-    const [cmd, ...rest] = argv;
-    const a: LibraryArgs = { positional: [], json: false };
-    for (let i = 0; i < rest.length; i++) {
-      const x = rest[i]!;
-      if (x === "--libraries") a.libraries = rest[++i]!;
-      else if (x === "--json") a.json = true;
-      else if (x === "--accept-governance") a.acceptGovernance = true;
-      else a.positional.push(x);
-    }
-    const io = { fs: new Files(this.dir), now: () => Date.parse("2026-11-16T00:00:00Z") / 1000, out: (s: string) => void (this.out += s), err: (s: string) => void (this.err += s) };
-    return libraryCommand(cmd as "add", a, io, () => new Stop(2));
+    const r = spawnSync(process.execPath, [tree!.bridgeCli, ...argv], { cwd: this.dir, input: "", encoding: "utf8" });
+    if (r.error) throw r.error;
+    this.out = r.stdout;
+    this.err = r.stderr;
+    return r.status ?? -1;
   }
 
   /** The source directory of version `v` as the fixture holds it, without its index: what is published from. */

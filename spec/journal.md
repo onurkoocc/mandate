@@ -252,7 +252,7 @@ members:
 | `run` | The run id, a non-empty string |
 | `tenant` | The run's tenant, a string |
 | `manifest_hash` | The run's manifest hash, a string, or `null` |
-| `manifest` | The run's manifest, an object, or `null` ([`runtime.md`](runtime.md#workspace-and-run-manifest-design-doc-9-12-b3)) |
+| `manifest` | The run's manifest, an object, or `null` ([`runtime.md`](runtime.md#workspace-and-run-manifest)) |
 | `package` | `{ "hash", "program", "lock", "modules" }`: the package the first event names, its program's IR, its lock as packaged (without the `lock` format member) and the modules it was checked with, by name (`{}` when none) |
 | `events` | Every event in seq order: `{ "seq", "type", "data", "at", "hash" }`, `hash` a string or `null` |
 | `anchors` | Every anchor in seq order: `{ "seq", "hash", "at", "key_id", "signature" }` |

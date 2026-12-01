@@ -1,4 +1,4 @@
-//! The `Path` type (K68, G14): a port of `compiler/src/path.ts`.
+//! The `Path` type (K68, G14): a port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! A Path names a file relative to the root of a working copy, the same way
 //! on every host and executor:

@@ -8,7 +8,7 @@
 //!
 //! # The reference
 //!
-//! The reference is `bridge/src/authority.ts`: its header states the
+//! The reference was `bridge/src/authority.ts`, which exists only at the tag `ts-reference-final`: its header stated the
 //! predicates and each function's doc comment its contract, step by step,
 //! and where the text and the code differ the code is the reference. Each
 //! function here is a port of one there, step for step, over the predicates
@@ -24,12 +24,11 @@
 //!   holds the TypeScript to and `crates/mandate-check/tests/authority.rs`
 //!   this crate, from the one file;
 //! - `vectors/authority/cases.json`: generated cases aimed at where a port
-//!   goes wrong, which `scripts/authority-vectors.mjs` writes from the built
-//!   TypeScript (a seeded generator, so the file is the same each time) and
+//!   goes wrong, which were written from the built
+//!   TypeScript (a seeded generator) and
 //!   the same test holds this crate to;
 //! - the doors' calls in `crates/mandate-check/tests/json_doors/`
-//!   (`inputs.json`, with what the TypeScript gives in `expected.json`,
-//!   which `scripts/json-doors-vectors.mjs` writes), held by
+//!   (`inputs.json`, with what the TypeScript gave in `expected.json`), held by
 //!   `crates/mandate-check/tests/json_doors.rs`, with the inputs outside the
 //!   contract, which the doors refuse.
 //!
@@ -384,7 +383,7 @@ fn write_tool(c: &Capability) -> bool {
 
 /// What the capabilities in force grant (C2, §9.1; spec/envelope.md
 /// "map"): what is available in a context, or what a delegation is granted
-/// in it. `grant(input)` of `bridge/src/authority.ts`.
+/// in it. `grant(input)` of `authority.ts` of the retired TypeScript reference.
 ///
 /// Without a delegation: [`GrantOutput::Available`], avail(ctx) (`handed`
 /// is not read). With one, a capability is inside when some member of
@@ -490,7 +489,7 @@ impl NarrowOutput {
 
 /// `c.narrow(v…)` with a value known only at run time (C3, K68): c with
 /// the scope the values name, held to c. `narrow(input)` of
-/// `bridge/src/authority.ts`.
+/// `authority.ts` of the retired TypeScript reference.
 ///
 /// Each argument i in order, and each item s of it (its members when it is
 /// a list, one level only, else the argument itself), in order, the first
@@ -730,7 +729,7 @@ impl MapScopesOutput<'_> {
 /// dispatched (spec/envelope.md "map", N03, C5): what each item is handed,
 /// whether it lies inside the context, and, with `par > 1`, whether two
 /// items write the same place. `mapScopes(input)` of
-/// `bridge/src/authority.ts`.
+/// `authority.ts` of the retired TypeScript reference.
 ///
 /// Each item i in order, with g its `with caps`:
 ///
@@ -857,7 +856,7 @@ fn runs_inside(map: &str, command: &str) -> bool {
 
 /// C5 across the run, for a map: whether an item writes where a
 /// sub-program in flight may write. `inFlightOverlap(input)` of
-/// `bridge/src/authority.ts`.
+/// `authority.ts` of the retired TypeScript reference.
 ///
 /// The sub-program the map runs inside ([`runs_inside`]) is left out. Over
 /// the others: the first, for item i in order, then a over its writes in

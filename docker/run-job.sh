@@ -45,7 +45,7 @@ job_rust() {
   step "cargo clippy --all-targets --locked -- -D warnings"
   cargo clippy --all-targets --locked -- -D warnings
   # --nocapture so that the log shows how many conformance cases the crates ran and skipped.
-  step "Rust tests, against the vectors the TypeScript compiler writes and the conformance cases"
+  step "Rust tests, against the stored vectors and the conformance cases"
   cargo test --locked -- --nocapture
   # ci.yml runs docker/check.mjs here, after setup-node. A commit from before docker/ existed has none.
   step "The Docker environment is what the workflows pin (docker/check.mjs)"
@@ -54,6 +54,8 @@ job_rust() {
   else
     echo "skipped: this commit has no docker/check.mjs"
   fi
+  step "One version in every file that states it"
+  node scripts/version.mjs
   step "npm ci --ignore-scripts"
   npm ci --ignore-scripts
   step "npm run build"
@@ -83,7 +85,7 @@ job_rust() {
   grep -A1 '"code": "chain_broken",' "$fresh/rust-tampered.json" | grep -q "\"seq\": $seq\$"
   cmp "$fresh/tampered-report.json" "$fresh/rust-tampered.json"
 
-  step "The test data of the Rust crates is what the TypeScript compiler gives now"
+  step "The vectors the built bridge and runtime write are what is committed"
   for script in scripts/*-vectors.mjs; do
     echo "--- $script"
     node "$script"
@@ -137,33 +139,6 @@ job_rust() {
   ls -l target/wasm32-wasip1/release/mandate-wasm.wasm
 }
 
-job_parity() {
-  use_node 24
-  step "Install the pinned Rust toolchain"
-  rustup toolchain install
-  step "npm ci --ignore-scripts"
-  npm ci --ignore-scripts
-  step "npm run build"
-  npm run build
-  step "The TypeScript compiler writes its output texts"
-  (cd compiler && MANDATE_GOLDEN_OUT="$RUNNER_TEMP/parity/ts" npx vitest run test/golden.test.ts)
-  step "The Rust compiler writes its output texts"
-  MANDATE_GOLDEN_OUT="$RUNNER_TEMP/parity/rust" cargo test --locked -p mandate-testkit --test golden -- --nocapture
-  step "The two directories hold the same files and the same bytes"
-  PARITY="$RUNNER_TEMP/parity"
-  want="$(node -e 'const g = JSON.parse(require("fs").readFileSync("compiler/test/golden/outputs.json", "utf8")); console.log(Object.values(g).reduce((n, row) => n + Object.keys(row).length, 0))')"
-  echo "the golden file pins $want outputs"
-  # The outputs of 0.1 to 0.5 are 231: the golden file may grow, and may not shrink.
-  if [ "$want" -lt 231 ]; then echo "::error::the golden file pins $want outputs, fewer than the 231 of releases 0.1 to 0.5: an output was removed"; exit 1; fi
-  for side in ts rust; do
-    have="$(find "$PARITY/$side" -type f | wc -l)"
-    echo "$side: $have files"
-    if [ "$have" -ne "$want" ]; then echo "::error::$side wrote $have files, not $want"; exit 1; fi
-  done
-  diff -ru "$PARITY/ts" "$PARITY/rust"
-  echo "the $want output texts are the same"
-}
-
 job_test() {
   use_node 22
   step "npm ci --ignore-scripts"
@@ -178,8 +153,6 @@ job_test() {
   npm run build:wasm
   step "npm test"
   npm test
-  step "The compiled corpus holds every call the compiler's tests make to a front door"
-  MANDATE_CORPUS=1 npm test -w compiler
   # In ci.yml the server is on localhost with a password; here it is the compose service, on the private network of the
   # project, with trust authentication (no password).
   step "Runtime tests on PostgreSQL"
@@ -195,9 +168,9 @@ job_test() {
   "$MANDATE_OPA" version
   step "The generated Rego on a real OPA (X05), run and not skipped"
   (
-    cd compiler
+    cd bridge
     export MANDATE_OPA VITEST_REPORT="$RUNNER_TEMP/acs-report.json"
-    npx vitest run test/acs.test.ts --reporter=verbose --reporter=json --outputFile.json="$VITEST_REPORT"
+    npx vitest run test/acs-opa.test.ts --reporter=verbose --reporter=json --outputFile.json="$VITEST_REPORT"
     node ../scripts/assert-ran.mjs "$VITEST_REPORT" "the generated Rego on a real OPA"
   )
   # ci.yml starts the collector with `docker run`; here the script has started the compose service, with this commit's
@@ -298,6 +271,40 @@ PY
   grep -A1 '"code": "chain_broken",' "$ACCEPTANCE/rust-tampered.json" | grep -q "\"seq\": $seq\$"
 }
 
+job_quickstart() {
+  use_node 24
+  step "npm ci --ignore-scripts"
+  npm ci --ignore-scripts
+  step "npm run build"
+  npm run build
+  step "Install the pinned Rust toolchain"
+  rustup toolchain install
+  step "Build the Rust compiler's WebAssembly module"
+  npm run build:wasm
+  step "Pack the installable tarball"
+  node scripts/pack.mjs "$RUNNER_TEMP/pack"
+  step "Install the tarball as its README says, and run the hello example from the installed copy"
+  sh scripts/quickstart.sh "$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz" "$RUNNER_TEMP/quickstart"
+  step "Build verify-journal"
+  cargo build --locked -p verify-journal
+  step "verify-journal verifies the quickstart's export, and refuses the copy with one byte changed"
+  hello="$RUNNER_TEMP/quickstart/hello"
+  verify() { cargo run --locked --quiet -p verify-journal -- "$@"; }
+
+  code=0
+  verify "$hello/export.json" --key "$hello/anchor.pem" > "$hello/rust-report.json" || code=$?
+  cat "$hello/rust-report.json"
+  if [ "$code" -ne 0 ]; then echo "::error::the export: exit $code, not 0"; exit 1; fi
+  grep -q '^  "status": "verified",$' "$hello/rust-report.json"
+
+  if [ "$(cmp -l "$hello/export.json" "$hello/tampered.json" | wc -l)" -ne 1 ]; then echo "::error::tampered.json is not the export with one byte changed"; exit 1; fi
+  code=0
+  verify "$hello/tampered.json" --key "$hello/anchor.pem" > "$hello/rust-tampered.json" || code=$?
+  cat "$hello/rust-tampered.json"
+  if [ "$code" -ne 1 ]; then echo "::error::the copy with one byte changed: exit $code, not 1"; exit 1; fi
+  grep -q '"code": "chain_broken",' "$hello/rust-tampered.json"
+}
+
 # The assertions of `scripts/docker-ci.sh selfcheck` that can be made from inside the container. Names only: no value
 # of any variable is read or printed.
 job_selfcheck() {
@@ -328,9 +335,9 @@ job_selfcheck() {
 
 case "$job" in
   rust) job_rust ;;
-  parity) job_parity ;;
   test) job_test ;;
   sandbox) job_sandbox ;;
+  quickstart) job_quickstart ;;
   selfcheck) job_selfcheck ;;
   quick)
     case "${MANDATE_CI_NODE:-24}" in 22 | 24) use_node "${MANDATE_CI_NODE:-24}" ;; *) echo "MANDATE_CI_NODE must be 22 or 24"; exit 2 ;; esac

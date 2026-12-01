@@ -1,7 +1,7 @@
 # Sandboxes
 
 Agents run inside sandboxes that the runtime builds from their authority.
-This follows design doc 4 §7.3, §11.3 and §16.1. There are two halves:
+There are two halves:
 
 - **The compiler** states, for each local agent, what its sandbox must
   enforce. This is the *sandbox requirement*, and it names no platform.
@@ -153,7 +153,7 @@ timeoutMs })`. This is §16.1's `Execute` with its output collected. `argv`
 is an argument vector, never a shell line.
 
 With `modelsInControlPlane` set, the model calls are made by the runtime,
-so a model capability asks the sandbox for no network (BACKLOG K7). An
+so a model capability asks the sandbox for no network. An
 agent with no `net.https` capability then has none at all, and one with
 hosts reaches them only on a host that holds its sandbox to the egress proxy
 ([`boundary.md`](boundary.md#sandbox-egress)).
@@ -161,7 +161,7 @@ hosts reaches them only on a host that holds its sandbox to the egress proxy
 ## The MXC host on Linux
 
 `MxcHost` (`runtime/src/mxc.ts`) is the real host: `@microsoft/mxc-sdk/v1`
-with its Bubblewrap backend (BACKLOG K16). Each process runs in its own
+with its Bubblewrap backend. Each process runs in its own
 `bwrap` sandbox:
 
 | Guarantee | How |
@@ -274,7 +274,7 @@ TLS.
 ## The MXC host on Windows
 
 `WindowsMxcHost` (`runtime/src/mxc-windows.ts`) uses the same SDK with the
-AppContainer process container (BACKLOG P2-27). Each process runs in a
+AppContainer process container. Each process runs in a
 container of its own:
 
 | Guarantee | How |
@@ -297,8 +297,7 @@ container of its own:
   of the program, and the policy grants none. And `node --test` runs test
   files in-process, because a container cannot start a child process.
 - **Builds.** The probe checks the Windows build. Process isolation needs
-  26100.9278 or later, and session isolation 26100.9550 (design doc 4,
-  §7.3). On an older build the host enforces nothing, and every agent is
+  26100.9278 or later, and session isolation 26100.9550. On an older build the host enforces nothing, and every agent is
   refused by name (G05).
 - **Level, sharing and the proxy.** Whichever backend, the host reports
   isolation level `process` and `shared`, and it is given no egress proxy:

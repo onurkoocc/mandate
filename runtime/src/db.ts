@@ -1,4 +1,4 @@
-// PostgreSQL access (Doc 4 §16.1). The journal, budget ledger, actions and
+// PostgreSQL access. The journal, budget ledger, actions and
 // authorizations live in PostgreSQL, which is the authority for them: every
 // decision that must be atomic (reserve + dispatch record, consume an
 // authorization, cancel vs dispatch) is one transaction that first locks the

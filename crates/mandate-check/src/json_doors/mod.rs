@@ -8,14 +8,14 @@
 //! (`mandate/doors/0.1`), which a test holds equal to [`DOORS`], so that the
 //! Node side can read it. `crates/mandate-check/tests/json_doors/` also holds
 //! the vectors that hold every door to the TypeScript compiler
-//! (`scripts/json-doors-vectors.mjs` writes the expectations).
+//! (the expectations were written by it, retired at the tag `ts-reference-final`).
 //!
 //! # The contract
 //!
 //! - A door is a [`DoorFn`]: `fn(&Value) -> Result<JsValue, DoorError>`.
 //! - Its name is the snake_case of the TypeScript function's
 //!   (`checkSubprogram` is `check_subprogram`); [`Door::ts`] is the
-//!   TypeScript's name, exported by `compiler/src/index.ts`, or, for the
+//!   TypeScript's name, exported by the TypeScript reference compiler (retired at the tag `ts-reference-final`), or, for the
 //!   four run-time authority decisions (`grant`, `narrow`, `mapScopes`,
 //!   `inFlightOverlap`), by `bridge/src/index.ts` (the bridge exports the
 //!   compiler's names too, and these four besides). A door with no
@@ -60,7 +60,7 @@
 //! sandbox), `patch` (patches, sub-programs, amendments and diffs),
 //! `authority` (the run-time authority decisions of
 //! [`crate::grant`](mod@crate::grant), whose
-//! TypeScript is `bridge/src/authority.ts`) and `tables` (constants and the
+//! TypeScript was `authority.ts` of the retired reference) and `tables` (constants and the
 //! codes). [`input`], public, reads the input by
 //! the rules above. Each door's doc comment names the TypeScript function and
 //! file it stands for, its input members and its output.
@@ -78,8 +78,7 @@
 //!   [`Door::new`] and [`Door::own`], with a lookup by name like [`door`].
 //! - It keeps three files in `crates/<crate>/tests/json_doors/`: `doors.json`
 //!   (its table as data), `inputs.json` (its calls) and `expected.json`,
-//!   which `scripts/json-doors-vectors.mjs` writes, since it reads every
-//!   such directory (a door with no TypeScript function of its own needs an
+//!   which the TypeScript compiler wrote (a door with no TypeScript function of its own needs an
 //!   entry in its table `OWN`, and a `Set` or `Map` parameter one in
 //!   `COLLECTIONS`).
 //! - Its test is a copy of `crates/mandate-check/tests/json_doors.rs` with its
@@ -158,7 +157,7 @@ impl DoorError {
 pub struct Door {
     /// Its name, such as `check_subprogram`.
     pub name: &'static str,
-    /// The TypeScript function it stands for, as `compiler/src/index.ts`
+    /// The TypeScript function it stands for, as the TypeScript reference compiler
     /// exports it, such as `checkSubprogram` (or `bridge/src/index.ts`, for
     /// the run-time authority decisions); `None` for a door that has no
     /// TypeScript function of its own.

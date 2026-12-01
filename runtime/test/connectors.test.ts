@@ -16,7 +16,7 @@ import { payloadOf, shownPackage, signDecision } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import { EgressLink, Gateway } from "../src/gateway.js";
 import type { RunRow } from "../src/journal.js";
-import { McpClient, McpError, type McpFetch } from "../src/mcp-client.js";
+import { McpError, type McpFetch } from "../src/mcp-client.js";
 import { notRunYet06 } from "../src/package.js";
 import { buildPackage, verifyPackage } from "../src/runtime.js";
 import { heldSchema, heldTo } from "../src/schema.js";
@@ -26,19 +26,10 @@ import { SimAgents, SimChat, SimSandboxHost, toolUse, type SimTurn } from "../sr
 import { canonical, escapeAngles, type Obj, type Value } from "../src/values.js";
 import { world as egressWorld } from "./egress-world.js";
 import { declaredErp, declaredMailbox, INJECTION, type FakeMcp } from "./fake-mcp.js";
-import { closeAll, world, type World } from "./helpers.js";
+import { closeAll, world, type World, read, fixtureLibrary, digests } from "./helpers.js";
 import { lockUnder, relabel, relabelled } from "./relabel.js";
 
 afterAll(closeAll);
-
-const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-
-/** A library read from a directory of fixtures/library/. */
-function fixtureLibrary(dir: string): LibrarySource {
-  const manifest = read(`fixtures/library/${dir}/mandate.library.json`);
-  const files = Object.fromEntries((JSON.parse(manifest).modules as string[]).map((f) => [f, read(`fixtures/library/${dir}/${f}`)]));
-  return { manifest, files };
-}
 
 const ERP = "acme.connectors.erp";
 const MAIL = "acme.connectors.mailbox";
@@ -175,13 +166,6 @@ function servers(): Servers {
 /** The tools a server was called with, in order. */
 const calls = (f: FakeMcp): string[] => f.received.flatMap((r) => (isObjLike(r.body) && r.body["method"] === "tools/call" ? [String((r.body["params"] as Obj)["name"])] : []));
 const isObjLike = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** The digests of a server's tools as it lists them now. */
-async function digests(f: FakeMcp): Promise<Record<string, string>> {
-  const listed = await new McpClient({ url: `https://${f.host}/mcp`, fetch: f.fetch as McpFetch }).listTools();
-  f.received.length = 0;
-  return Object.fromEntries(listed.map((t) => [t.name, t.digest]));
-}
 
 const LIB = (): LibrarySource => fixtureLibrary("acme.connectors");
 

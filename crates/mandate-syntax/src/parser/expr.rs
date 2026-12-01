@@ -1,5 +1,5 @@
 //! Types, statements, patterns and expressions: the third part of
-//! `parser.ts`.
+//! the parser.
 //!
 //! These are the functions the parser recurses through. A function that is
 //! on the way down while a nested part is read keeps only what it needs for

@@ -1,5 +1,5 @@
 //! Governance-class files (K70, item 46): a port of
-//! `compiler/src/std/governance.ts`.
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! In a target repository, some files change what the next run, or the next
 //! person, is allowed to do: CI workflows decide which checks gate a change,

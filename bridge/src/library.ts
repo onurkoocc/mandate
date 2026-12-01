@@ -1,10 +1,10 @@
 // Languages 0.6 (spec/library.md) and 0.7 (spec/attention.md) in the bridge: the names, the types and the doors of
-// what only the Rust compiler reads. The reference compiler is frozen at 0.5, so its types and constants know nothing
-// of 0.6 or 0.7; the bridge keeps them as they are (index.ts takes them as they are, `export *`) and adds here what
-// 0.6 and 0.7 have besides:
+// what only the Rust compiler reads. The types and constants of lang/ are those of the reference compiler, frozen at
+// 0.5 (and retired at the tag `ts-reference-final`), so they know nothing of 0.6 or 0.7; the bridge keeps them as
+// they are (index.ts takes them as they are, `export *`) and adds here what 0.6 and 0.7 have besides:
 //
 // - the language and lock versions of 0.6 and 0.7, and `atLeast` over every version the bridge reads, both included
-//   (the reference compiler's `atLeast` knows nothing after 0.5, and so would read a 0.6 program as older than any);
+//   (the reference compiler's `atLeast` knew nothing after 0.5, and so would have read a 0.6 program as older than any);
 //   and `isProgram06OrLater`, what a gate of 0.6 asks, which every later language passes too;
 // - the shapes 0.6 adds to the IR (spec/ir-0.6.schema.json) and to the lock (spec/lock-0.6.schema.json): `pub`
 //   and `doc` on a definition, a pattern and its application, a connector and its tools, a criterion's `waive`,
@@ -13,21 +13,19 @@
 //   the configuration's `libraries` member, and the expanded program; and, when it is asked (`linked`), the running
 //   program, expanded and linked through what each library reaches, which a run runs and stores;
 // - what the `check_subprogram` door gives besides: the running program of a sub-program that applies a pattern;
-// - the Rust-only doors the runtime and the command line call (doors.ts, RUST_ONLY): `library_verify`, the doors of
-//   `mandate add`, `upgrade` and `publish` (`library_add`, `library_upgrade`, `library_publish`), the authority
-//   signature, and the reading of the configuration's `libraries` member; and, of 0.7, `callable_connectors` (which
-//   connectors a program can call), `tool_schema_digest` (a tool's schema digest) and `attention_facts` (the
-//   attention facts of a workflow, which a run of 0.7 stores at its start), which the runtime asks; `attention` (the
-//   attention view of a workflow) and `mcp_tools` (the tools of the MCP servers of a language), which the command line
-//   and the MCP server ask;
+// - the Rust-only doors the runtime calls (doors.ts, RUST_ONLY): `library_verify`; and, of 0.7,
+//   `callable_connectors` (which connectors a program can call), `tool_schema_digest` (a tool's schema digest) and
+//   `attention_facts` (the attention facts of a workflow, which a run of 0.7 stores at its start). The doors of the
+//   compile commands and of `mandate mcp` are the Rust command line's own, which Node runs whole in the module
+//   (cli.ts, wasm/session.ts), not functions of this package;
 // - the shapes 0.7 adds to the IR (spec/ir-0.7.schema.json) and to the lock (spec/lock-0.7.schema.json), as types
 //   alone: the `stage` and `report` statements, `asks` in a budget, `owner` on a workflow; the lock's `role_classes`
 //   and `promotion`. The compiler gives none of them yet (its slices add them one by one), and the runtime refuses a
 //   package that holds one by name (runtime/src/package.ts, NOT_RUN_YET_07) until it runs it.
-//
-// A program of 0.6 or 0.7 given to the reference compiler is refused by it on its own (E0103); the bridge never gives it one.
 
-import { LANGUAGE_VERSIONS, type Budget, type CheckOptions, type DataClass, type CheckResult, type Criterion, type Def, type Diagnostic, type Envelope, type Expr, type LanguageVersion as ReferenceLanguage, type Lock as ReferenceLock, type Param, type SourceKind, type Stmt, type SubprogramCheck, type SubprogramInput, type TestDef, type TypeExpr, type Use, type WorkflowDef } from "@mandate/compiler";
+import { LANGUAGE_VERSIONS } from "./lang/constants.js";
+import type { Budget, Criterion, Def, Envelope, Expr, LanguageVersion as ReferenceLanguage, Param, Stmt, TestDef, TypeExpr, Use, WorkflowDef } from "./lang/ir.js";
+import type { CheckOptions, CheckResult, DataClass, Diagnostic, Lock as ReferenceLock, SourceKind, SubprogramCheck, SubprogramInput } from "./lang/types.js";
 import { rustCall } from "./wasm/call.js";
 import { DoorRefusal } from "./wasm/errors.js";
 
@@ -39,8 +37,6 @@ export const LOCK_FORMAT_06 = "mandate/lock/0.6";
 export const LANGUAGE_07 = "mandate/0.7";
 /** The lock format of 0.7 (spec/attention.md "Lock 0.7"), with `role_classes` and `promotion`. */
 export const LOCK_FORMAT_07 = "mandate/lock/0.7";
-/** The format of a library's manifest, `mandate.library.json`. */
-export const LIBRARY_FORMAT = "mandate/library/0.6";
 /**
  * Every language version the bridge reads, oldest first: the reference compiler's, then those only the Rust reads.
  * test/facade.test.ts holds it to the Rust's own list (the `tables` door's LANGUAGE_VERSIONS).
@@ -293,7 +289,7 @@ export interface CheckResult06 extends CheckResult {
   linked?: Program06;
 }
 
-/** `check` as the bridge exports it: the reference's, which a call of 0.6 reaches only in the Rust (compare.ts). */
+/** `check` as the bridge exports it: the reference's, which a call of 0.6 reaches only in the Rust. */
 export type Check06 = (text: string, kind: SourceKind, opts?: CheckOptions06) => CheckResult06;
 
 /**
@@ -353,114 +349,6 @@ function rustOnly(door: string, input: Record<string, unknown>): unknown {
  */
 export function libraryVerify(library: LibrarySource, libraries?: LibrarySource[]): LibraryVerified {
   return rustOnly("library_verify", { library, ...(libraries ? { libraries } : {}) }) as LibraryVerified;
-}
-
-// ── the doors of `mandate add`, `upgrade` and `publish` ─────────────────
-
-/** One version directory of a library, as a caller read it: the directory's name, its library, and the text of its `index.json` (null when it has none). */
-export interface PublishedVersion {
-  version: string;
-  library: LibrarySource;
-  index: string | null;
-}
-
-/** A change an upgrade or a publication finds: its kind (`widened`, `requires_changed`, a governance kind, or `behavior`), where, and the change for a person. */
-export interface LibraryChange {
-  kind: string;
-  at: string;
-  text: string;
-}
-
-/** What `library_add` and `library_upgrade` take: what the caller read of the lock, the directory, the configuration and the clock. */
-export interface LibraryRequest {
-  library: string;
-  /** `^1.0`, an exact version, or none for any version. */
-  range?: string;
-  /** The lock as read; one that is not there yet is `{ lock: "mandate/lock/0.6", modules: {} }`. */
-  lock: Lock;
-  /** Every version directory of the library that the operator's directory holds. */
-  versions: PublishedVersion[];
-  /** The other libraries the lock pins, each at its pinned version. */
-  libraries?: LibrarySource[];
-  /** The `libraries` member of the configuration: its waiting period and its revoked digests are held here. */
-  config?: LibrariesConfig;
-  /** The time, `YYYY-MM-DDTHH:MM:SSZ`. */
-  now: string;
-  /**
-   * 0.7: the language of the program the lock is for (`mandate add --program`), as `mandate/0.7`: which embedded
-   * versions of `std.patterns` may be pinned, and for 0.7 a lock of format 0.7. None is a program of 0.6.
-   */
-  language?: string;
-}
-
-/**
- * What `library_add` and `library_upgrade` give. `lock` is the lock with the new pin, or null when it is not to be
- * written: a diagnostic is an error, or (an upgrade) the comparison holds a governance change that was not accepted.
- */
-export interface LibraryResolved {
-  ok: boolean;
-  diagnostics: Diagnostic[];
-  resolution: Record<string, unknown>;
-  version?: string;
-  digest?: string;
-  signature?: Record<string, unknown>;
-  governance?: LibraryChange[];
-  behavior?: LibraryChange[];
-  widenings?: unknown[];
-  before?: Record<string, unknown>;
-  lock: Lock | null;
-}
-
-/** One version a publication was compared with. */
-export interface PublishedAgainst {
-  version: string;
-  requires_major: boolean;
-  widenings: unknown[];
-  governance: LibraryChange[];
-}
-
-/** What `library_publish` gives: when `ok`, the files to copy into `<dir>/<name>/<version>/` by path, and the text of its `index.json`. */
-export interface LibraryPublished {
-  ok: boolean;
-  diagnostics: Diagnostic[];
-  name?: string;
-  version?: string;
-  digest?: string;
-  against: PublishedAgainst[];
-  files?: Record<string, string>;
-  index?: string | null;
-}
-
-/**
- * `library_add`, `mandate add <library>[@<range>]`: the highest version within the range that is published, is not
- * within its waiting period and is not revoked (E1606, E1608), read and checked, with its authority signature and the
- * lock that pins it.
- */
-export function libraryAdd(request: LibraryRequest): LibraryResolved {
-  return rustOnly("library_add", { ...request }) as LibraryResolved;
-}
-
-/**
- * `library_upgrade`, `mandate upgrade <library>[@<range>] [--accept-governance]`: as `libraryAdd`, compared with
- * `pinned`, the library of the version the lock pins. A comparison that holds a governance change gives no lock
- * unless `accept_governance` is true.
- */
-export function libraryUpgrade(request: LibraryRequest & { pinned: LibrarySource; accept_governance?: boolean }): LibraryResolved {
-  return rustOnly("library_upgrade", { ...request }) as LibraryResolved;
-}
-
-/**
- * `library_publish`, `mandate publish <source dir>`: the library to publish, held to every version of it the
- * directory holds (`published`) and to the libraries it requires. A version that widens the authority signature of
- * the one below it, removes one of its criteria or adds a waiver, and is not a major version, is refused (E1607).
- */
-export function libraryPublish(request: { source: LibrarySource; published: PublishedVersion[]; libraries?: LibrarySource[]; now: string }): LibraryPublished {
-  return rustOnly("library_publish", { ...request }) as LibraryPublished;
-}
-
-/** `authority_signature`: the authority signature of a library's `pub` definitions, or null when the library does not read. */
-export function authoritySignature(library: LibrarySource, libraries?: LibrarySource[]): Record<string, unknown> | null {
-  return rustOnly("authority_signature", { library, ...(libraries ? { libraries } : {}) }) as Record<string, unknown> | null;
 }
 
 /** A connector a program can call: `id` is `<module>.<connector>`, the key of its entry in the lock's `connectors`; `name` is its name in the program. */
@@ -619,68 +507,4 @@ export interface AttentionFactsInput {
  */
 export function attentionFacts(input: AttentionFactsInput): AttentionFacts | null {
   return rustOnly("attention_facts", { ...input }) as AttentionFacts | null;
-}
-
-/** What `attention` takes: the input of `attention_facts`, with the view's format; the workflow is left out for every workflow of the program. */
-export interface AttentionViewInput {
-  text: string;
-  kind: SourceKind;
-  opts?: AttentionFactsInput["opts"];
-  /** The workflow's name; left out, the answer is of every workflow of the program, as `mandate view --attention` prints it with no `--workflow`. */
-  workflow?: string;
-  /** `json` (the default): the view as an object; `md` or `html`: its document as text. */
-  format?: "json" | "md" | "html";
-}
-
-/**
- * `attention` (language 0.7, spec/attention.md "The attention view"): the attention view of a workflow of a program of
- * 0.7, made from its attention facts and the lock. Null when the program does not check, is older than 0.7, or
- * defines no such workflow (or, with no workflow named, none at all). The view is the object the spec gives, or, for
- * `md` and `html`, a string. A refusal of the door is thrown as an `Error`.
- */
-export function attentionView(input: AttentionViewInput): Record<string, unknown> | string | null {
-  return rustOnly("attention", { ...input }) as Record<string, unknown> | string | null;
-}
-
-/** What `mcp_tools` gives: the tools of the MCP servers of a language, and what the modern protocol era adds to `tools/list`. */
-export interface McpToolList {
-  language: string;
-  /** The `tools` member of the result of `tools/list`, unchanged: each tool is `{ name, title, description, inputSchema }`. */
-  tools: Array<{ name: string; title: string; description: string; inputSchema: Record<string, unknown> }>;
-  /** What the modern era adds beside `tools`: `{ ttlMs, cacheScope }`. */
-  modern: { ttlMs: number; cacheScope: string };
-}
-
-/**
- * `mcp_tools` (language 0.7, spec/attention.md "The MCP server"): the tools an MCP server of `language` serves, from the
- * one door both servers (this package's and `mandate mcp`) take their list from. `mandate/0.1` to `mandate/0.6` give the
- * frozen list; a language the door does not know is thrown as an `Error`.
- */
-export function mcpTools(language: string): McpToolList {
-  return rustOnly("mcp_tools", { language }) as McpToolList;
-}
-
-/** What a door says of a `config` it does not read, before the identifiers of its problems. */
-const CONFIG_REFUSED = "`config` is not the libraries member of a configuration: ";
-
-/**
- * Whether the compiler reads `member` as the `libraries` member of a configuration, `{ dir, wait_days?, revoked? }`
- * (a member it does not know is refused, not read as nothing): the identifiers of its problems, none when it reads.
- * The compiler's own reader decides: the member is given to the door `library_add`, which reads it before it
- * resolves anything, in a request that resolves nothing.
- */
-export function librariesConfigProblems(member: unknown): string[] {
-  // The door reads a `config` of null as none given, where the member null is not an object; and a request holds
-  // whole numbers only, where a number that is not one is of the wrong type wherever the member has it.
-  if (member === null) return ["wrong_type"];
-  const whole = (v: unknown): unknown =>
-    typeof v === "number" ? (Number.isSafeInteger(v) ? v : false) : Array.isArray(v) ? v.map(whole) : typeof v === "object" && v !== null ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, whole(x)])) : v;
-  try {
-    rustCall("library_add", { library: "none", lock: {}, versions: [], config: whole(member), now: "2000-01-01T00:00:00Z" });
-    return [];
-  } catch (e) {
-    if (e instanceof DoorRefusal && e.detail.startsWith(CONFIG_REFUSED)) return e.detail.slice(CONFIG_REFUSED.length).split(", ");
-    if (e instanceof DoorRefusal) throw new Error(e.detail);
-    throw e;
-  }
 }

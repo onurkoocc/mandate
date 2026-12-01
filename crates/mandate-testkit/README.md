@@ -10,7 +10,7 @@ environment.
   directory; `read_bytes`, `read_text`, `read_json` (with `mandate-ir`'s
   strict reader), `parse_json`, `subdirectories`, `files`.
 - `sha256(text)`: `sha256:<hex>`, as the golden file writes a digest.
-- `Golden`: `compiler/test/golden/outputs.json`, by program and output name
+- `Golden`: `vectors/golden/outputs.json`, by program and output name
   (`programs`, `output_names`, `outputs`, `digest`).
 - `compare_text` (the first differing line of each text) and `compare_digest`
   (both digests and the start of the actual text).

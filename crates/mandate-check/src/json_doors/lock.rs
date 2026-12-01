@@ -16,7 +16,7 @@ use crate::sandbox::{RequirementOptions, Subject};
 /// The parameters of [`validate_lock`].
 pub(super) const VALIDATE_LOCK: &[&str] = &["value"];
 
-/// `validateLock(value)`, `compiler/src/lock.ts`: the lock's schema and
+/// `validateLock(value)`: the lock's schema and
 /// the rules after it.
 ///
 /// Input: `{ value: the lock as read (any JSON value) }`.
@@ -31,7 +31,7 @@ pub(super) fn validate_lock(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`role_lock_checks`].
 pub(super) const ROLE_LOCK_CHECKS: &[&str] = &["program", "linked", "lock", "spans"];
 
-/// `roleLockChecks(program, linked, lock, spans)`, `compiler/src/lock.ts`:
+/// `roleLockChecks(program, linked, lock, spans)`:
 /// every role a package names is held by someone in the lock.
 ///
 /// Input: `{ program, linked: { defs, origin: { <definition>: <module> } },
@@ -73,7 +73,7 @@ pub(super) fn role_lock_checks(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`sandbox_lock_checks`].
 pub(super) const SANDBOX_LOCK_CHECKS: &[&str] = &["program", "lock"];
 
-/// `sandboxLockChecks(program, lock)`, `compiler/src/lock.ts`: the lock's
+/// `sandboxLockChecks(program, lock)`: the lock's
 /// isolation floors and credential bindings against the program.
 ///
 /// Input: `{ program (its imported definitions linked), lock: object }`.
@@ -90,7 +90,7 @@ pub(super) fn sandbox_lock_checks(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`binding_checks`].
 pub(super) const BINDING_CHECKS: &[&str] = &["program", "lock", "spans"];
 
-/// `bindingChecks(program, lock, spans)`, `compiler/src/target/managed-agents.ts`:
+/// `bindingChecks(program, lock, spans)`:
 /// the checks a Managed Agents binding needs.
 ///
 /// Input: `{ program, lock: object, spans?: { <pointer>: span } }`.
@@ -110,7 +110,7 @@ pub(super) fn binding_checks(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`model_tiers`].
 pub(super) const MODEL_TIERS: &[&str] = &["program"];
 
-/// `modelTiers(program)`, `compiler/src/lock.ts`: the model tiers a
+/// `modelTiers(program)`: the model tiers a
 /// program's capabilities name.
 ///
 /// Input: `{ program }`.
@@ -124,7 +124,7 @@ pub(super) fn model_tiers(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`packaged_lock`].
 pub(super) const PACKAGED_LOCK: &[&str] = &["lock"];
 
-/// `packagedLock(lock)`, `compiler/src/lock.ts`: the lock as a package
+/// `packagedLock(lock)`: the lock as a package
 /// carries it, without its `lock` format field.
 ///
 /// Input: `{ lock?: the lock as read (any JSON value) }`; without one, the
@@ -140,7 +140,7 @@ pub(super) fn packaged_lock(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`agent_models`].
 pub(super) const AGENT_MODELS: &[&str] = &["program", "agent"];
 
-/// `agentModels(program, agent)`, `compiler/src/target/managed-agents.ts`:
+/// `agentModels(program, agent)`:
 /// the model tiers an agent may call and the highest data class it may send
 /// them.
 ///
@@ -160,7 +160,7 @@ pub(super) fn agent_models(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`sandbox_requirements`].
 pub(super) const SANDBOX_REQUIREMENTS: &[&str] = &["program", "modules", "lock"];
 
-/// `sandboxRequirements(program, modules, lock)`, `compiler/src/target/sandbox.ts`:
+/// `sandboxRequirements(program, modules, lock)`:
 /// one sandbox requirement per local agent.
 ///
 /// Input: `{ program, modules?: { <name>: program }, lock?: the lock as read }`.
@@ -177,7 +177,7 @@ pub(super) fn sandbox_requirements(input: &Value) -> Result<JsValue, DoorError> 
 /// The parameters of [`requirement_for`].
 pub(super) const REQUIREMENT_FOR: &[&str] = &["subject", "caps", "timeoutMs", "opts"];
 
-/// `requirementFor(subject, caps, timeoutMs, opts)`, `compiler/src/target/sandbox.ts`:
+/// `requirementFor(subject, caps, timeoutMs, opts)`:
 /// the sandbox requirement for a set of capabilities.
 ///
 /// Input: `{ subject: { agent: string, def: string }, caps: [CapVal],
@@ -206,7 +206,7 @@ pub(super) fn requirement_for(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`denial_diagnostics`].
 pub(super) const DENIAL_DIAGNOSTICS: &[&str] = &["program", "report"];
 
-/// `denialDiagnostics(program, report)`, `compiler/src/target/sandbox.ts`:
+/// `denialDiagnostics(program, report)`:
 /// W0311 for what an agent's sandbox denied in learning mode.
 ///
 /// Input: `{ program, report: the denial report as read (any JSON value) }`.

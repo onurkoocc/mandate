@@ -2,9 +2,16 @@
 
 A case is one small, checkable claim about a Mandate compiler: this input, with
 these modules and this lock, gives these diagnostics. The files here are meant to
-be read by any implementation. The TypeScript reference compiler reads them in
-`compiler/test/cases.test.ts`, and the Rust compiler reads the same files (see
-"What the Rust crates run" below).
+be read by any implementation. The Rust compiler reads them (see "What the Rust
+crates run" below). The TypeScript reference compiler read them too, every case
+but those of 0.6 and 0.7, until it was retired at the tag `ts-reference-final`;
+the stored results in `vectors/diagnostics/` are what it gave, and they are
+frozen. Today the files here are stored test data: the compile cases are written by
+hand, the journal cases come from real runs, and the Rust tests named in this
+file read them (the compile cases by
+`crates/mandate-testkit/tests/conformance.rs`, the journal cases by
+`crates/verify-journal/tests/conformance.rs`), and the journal cases are also
+read by the TypeScript runtime's tests.
 
 A journal case (J01–J16) is a claim about a journal verifier instead: this export
 of a run's journal, under these public keys, gives this report (spec/journal.md).
@@ -210,10 +217,11 @@ repository. A path may go up into the repository to share a fixture, as V03 does
 
 ## The S and V cases
 
-The conformance claims of the design document's §25 are cases here. An id is
-the claim's number and a letter for each distinct thing the claim says; the
-vitest tests (`compiler/test/conformance.test.ts` and `static.test.ts`) stay as
-they are and say more where a claim is about a message, a position or an API.
+The conformance claims of the language's first definition, numbered in its
+section 25, are cases here. An id is the claim's number and a letter for each
+distinct thing the claim says. The reference compiler's vitest tests (`test/conformance.test.ts` and
+`static.test.ts`, at the tag `ts-reference-final`) said more where a claim is
+about a message, a position or an API; what they called is in `vectors/corpus/`.
 
 | Claim | Cases |
 |---|---|
@@ -247,8 +255,8 @@ and `S11b` are the same text in two Unicode forms, and expect different ones.
 `S11l` is a decimal in text and `S11m` the IR it must become; they expect the
 same hashes.
 
-Some of what the vitest tests assert is not an input and diagnostics, and stays
-there: a diagnostic's message (V01, V20), its source position (S01, S02, S03),
+Some of what the reference compiler's vitest tests asserted is not an input and
+diagnostics, and stayed there: a diagnostic's message (V01, V20), its source position (S01, S02, S03),
 the `repair` patch it offers (S03), and that applying a patch leaves the program
 it was given as it was (S12).
 
@@ -257,12 +265,9 @@ it was given as it was (S12).
 Language 0.6 (spec/library.md) is implemented in the Rust compiler alone. A case
 of it says `"language": "mandate/0.6"`, and its expectation is written by a person:
 codes, paths and facts, never generated from a compiler's output. The Rust
-conformance gate runs it and compares it whole. The TypeScript runner
-(`compiler/test/cases.test.ts`) skips it, and so do the TypeScript's vectors, and
-each checks that it skipped exactly the directories whose `case.json` names 0.6 and
-that there are `RUST_ONLY_CASES` of them (`compiler/test/cases-runner.ts`); a case
-of 0.6 added or taken away changes that number in the same commit. The Rust writes
-their whole results in `vectors/diagnostics-0.6/`.
+conformance gate runs it and compares it whole. The TypeScript reference
+compiler, retired at the tag `ts-reference-final`, skipped it, and so did its
+vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 
 | Case | Claim | Code |
 |---|---|---|
@@ -337,7 +342,7 @@ their whole results in `vectors/diagnostics-0.6/`.
 | `E1408` | A lock entry of a connector no module of the package defines | E1408 |
 | `E1408a` | A lock entry with the digest of a tool the connector does not declare | E1408 |
 | `E0140c` | A connector's `template` in the lock with `{secret}` twice | E0140 |
-| `E0301a` | An effect with two `requires caps`, the second covered by no capability of the workflow (B12) | E0301, W0310 |
+| `E0301a` | An effect with two `requires caps`, the second covered by no capability of the workflow | E0301, W0310 |
 | `E0301b` | The program of `E0301a` as 0.5: only the first `requires caps` is compared, as before | — |
 | `E0121` | An effect named `Tool` in a program of 0.6, which would decide what covers every read-only tool (a mutation: the effect added, the workflow without `ErpRead`) | E0121 |
 | `E0121a` | The same effect, with the agent that declares `Tool` holding only its model capability | E0121 |
@@ -356,7 +361,7 @@ their whole results in `vectors/diagnostics-0.6/`.
 | `E1405d` | A tool called in a workflow's handler | E1405 |
 | `E1708m` | A write tool's effect in a map's body, its key not read from the item | E1708 |
 | `E0403a` | A write tool's effect without `idempotent_by` | E0403 |
-| `E0301c` | An effect whose second `requires caps` stands for no capability: nothing covers it (B12) | E0301, W0310 |
+| `E0301c` | An effect whose second `requires caps` stands for no capability: nothing covers it | E0301, W0310 |
 | `E0408a` | A skill that declares a write tool's effect: a write tool is a critical effect | E0408 |
 | `E0210a` | A write tool whose parameter is `Untrusted`, in its declaration | E0210 |
 | `E1404a` | A `tool.call` of a connector the program reaches through an imported capability and does not list | E1404 |
@@ -425,7 +430,7 @@ their whole results in `vectors/diagnostics-0.6/`.
 | `E0210d` | A declined item that an `on unmet` handler gives, posted | E0210 |
 | `E0210e` | A declined item that an `if`'s `else` gives, posted | E0210 |
 | `E0220f` | Restricted data given by a later arm of a `switch`, sent to a model that may receive internal data | E0220 |
-| `E0220i` | Since 2026-11-18 a call of a function in 0.6 is of the class of what it returns: a confidential row the function reads and returns as `Text`, handed to a model allowed public data (a mutation; spec/attention.md, the security note) | E0220 |
+| `E0220i` | A call of a function in 0.6 is of the class of what it returns: a confidential row the function reads and returns as `Text`, handed to a model allowed public data (a mutation; spec/attention.md, the security note) | E0220 |
 | `E1706f` | The same in a lead's sub-program: its function's result handed to a delegation under an envelope whose `spawn.max_class` is public | E1706 |
 | `E0120e` | A call of `human.ask` after a variable of the body took the name `human` | E0120 |
 | `E0120f` | A call of a member of a value, `x.m()` | E0120 |
@@ -551,8 +556,7 @@ them), and the code numbers of E13xx, E14xx, E1504 to E1508, E16xx, E1710 and E1
 
 Language 0.7 (spec/attention.md) is the Rust compiler's alone, as 0.6 is. A case of
 it says `"language": "mandate/0.7"`, is written by a person and compared whole, and
-is skipped and counted by the TypeScript runners with the cases of 0.6
-(`RUST_ONLY_CASES`). The Rust writes their whole results in
+was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust compiler writes their whole results in
 `vectors/diagnostics-0.7/`. A code 0.7 adds is listed in
 `mandate_ir::codes::CODES_0_7` and has a case of 0.7 that expects it
 (`crates/mandate-testkit/tests/language_0_7.rs`).
@@ -661,7 +665,6 @@ of the rule, as `E1603` names 0.6 for a program of 0.5.
 
 | Implementation | Runs | Where |
 |---|---|---|
-| TypeScript compiler | every `compile` case but those of 0.6, which it counts | `compiler/test/cases.test.ts` |
 | TypeScript runtime | every `journal` case | `runtime/test/journal-cases.test.ts` |
 | Rust compiler | every `compile` case, those of 0.6 included, through the front door its kind names | `crates/mandate-testkit/tests/conformance.rs` |
 | Rust `mandate-ir` | the six `compile` cases whose hashes need only the reader (below) | `crates/mandate-ir/tests/conformance.rs` |
@@ -670,22 +673,23 @@ of the rule, as `E1603` names 0.6 for a program of 0.5.
 **The Rust compiler.** `conformance_gate` in
 `crates/mandate-testkit/tests/conformance.rs` reads every directory of
 `conformance/` and runs each `compile` case through the door its fields name
-(the same names as `doorOf` in `compiler/test/diagnostic-vectors.test.ts`):
+(the same names as `doorOf` in the reference compiler's
+`test/diagnostic-vectors.test.ts`, at the tag `ts-reference-final`):
 
 - a case with `amendment`: `check_amendment`; with `subprogram`:
   `check_subprogram`;
 - a case with `patch` and `base`: `apply_ops` (a refusal, E0130 or E0131, is
   the result; otherwise the patched IR is checked);
 - a case with `patch` and no `base`: the RFC 6902 patch is applied to the IR as
-  `compiler/test/cases-runner.ts` applies it, and the patched IR is checked as
-  JSON text (`check_patched`);
+  the reference compiler's `test/cases-runner.ts` applied it, and the patched IR
+  is checked as JSON text (`check_patched`);
 - every other case: `check`, with the case's modules and lock.
 
 The result is compared with `expect` by the rule of "How a result is compared"
 above and nothing else: `ok`; the diagnostics in order, one to one, by `code`
 and `path`; `facts` as a subset, each deeply equal; `hashes` exactly when
 given. Messages and spans are not compared here; `vectors/diagnostics/` holds
-the TypeScript's whole result for each of these cases (and for every golden
+the TypeScript reference compiler's whole result for each of these cases (and for every golden
 program), and the diagnostics gate (`crates/mandate-testkit/tests/diagnostics.rs`)
 compares the Rust's result with it whole, byte for byte.
 
@@ -736,14 +740,10 @@ case's.
 
 ## Running
 
-```
-npm test --workspace compiler
-```
-
-or only the cases: `cd compiler && npx vitest run test/cases`. The journal
-cases: `cd runtime && npx vitest run test/journal-cases`.
-
-The Rust compiler's cases: `cargo test -p mandate-testkit --test conformance --
+The compile cases run in the Rust compiler: `cargo test -p mandate-testkit --test conformance --
 --nocapture`, or, where a native test cannot run, `node scripts/wasi-test.mjs -p
 mandate-testkit --test conformance -- --nocapture`. The journal cases need a
-native run: `cargo test -p verify-journal --test conformance`.
+native run: `cargo test -p verify-journal --test conformance`; the TypeScript runtime's
+verifier runs them with `cd runtime && npx vitest run test/journal-cases`. Until the tag
+`ts-reference-final` the TypeScript reference compiler also ran the compile cases (its
+`test/cases.test.ts`, retired with it).

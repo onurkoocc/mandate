@@ -1,12 +1,11 @@
 //! The ACS target: each local agent's per-call rules written as an Agent
-//! Control Specification manifest and a Rego policy (`compiler/src/target/acs.ts`,
-//! lines 1-422; `spec/executors.md` "ACS target"; `mandate target acs`).
+//! Control Specification manifest and a Rego policy (`spec/executors.md` "ACS target"; `mandate target acs`).
 //!
 //! The function [`acs_target`] gives an [`AcsTarget`] whose `to_js` builds the
 //! object `acsTarget` returns, in its member order, and the Rego text of every
 //! agent is the text the TypeScript writes, byte for byte. That equality is
 //! what carries over to this port the evidence that the TypeScript's Rego,
-//! evaluated on a real OPA in CI (`compiler/test/acs.test.ts`, case X05),
+//! evaluated on a real OPA in CI (case X05 of its tests),
 //! says what it should; there is deliberately no second OPA step for the Rust.
 //!
 //! JavaScript imitated here, besides what `mandate_check::sandbox` does:

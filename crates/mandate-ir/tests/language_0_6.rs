@@ -529,7 +529,7 @@ fn the_library_domain_hashes_under_the_prefix_of_a_librarys_digest() {
     for d in HashDomain::ALL {
         assert_eq!(HashDomain::from_name(d.as_str()), Some(d));
     }
-    // The domains of hash.ts are those of the TypeScript's vectors; library
+    // The domains are those of the TypeScript's vectors; library
     // is the Rust's alone.
     let file = read_json("vectors/hash.json").unwrap();
     let mut in_vectors: Vec<String> = file

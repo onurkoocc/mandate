@@ -1,5 +1,5 @@
 //! `mandate fmt` on every program in Mandate text the repository holds: the
-//! fixtures (`fixtures/`, `compiler/test/fixtures/syntax/`, the programs
+//! fixtures (`fixtures/`, `fixtures/syntax/` among them, the programs
 //! `vectors/programs/` lists the outputs of) and the programs of the
 //! conformance cases (`conformance/*/*.mdt`, the `input` of the compile
 //! cases and the sub-programs and modules they bring).
@@ -26,9 +26,9 @@
     missing_docs
 )]
 
-use mandate_ir::{canonicalize, has_errors};
+use mandate_ir::{Value, canonicalize, has_errors};
 use mandate_syntax::{SourceKind, load, print_program};
-use mandate_testkit::{files, read_text, run_gate, subdirectories};
+use mandate_testkit::{files, read_json, read_text, run_gate, subdirectories};
 
 /// Files that do not round trip, by path, with the reason. None.
 const PENDING: &[&str] = &[];
@@ -107,7 +107,6 @@ fn round_trip(path: &str) -> Result<(), String> {
 fn fmt_round_trips() {
     let mut paths: Vec<String> = Vec::new();
     paths.extend(mdt_files_below("fixtures"));
-    paths.extend(mdt_files("compiler/test/fixtures/syntax"));
     paths.extend(mdt_files_below("conformance"));
     let mut problems: Vec<String> = Vec::new();
     let mut excluded: Vec<(String, Vec<String>)> = Vec::new();
@@ -139,5 +138,37 @@ fn fmt_round_trips() {
     }
     if !problems.is_empty() {
         panic!("{}", problems.join("\n"));
+    }
+}
+
+/// The syntax fixtures, which `fixtures/syntax/` holds since the TypeScript
+/// reference compiler was retired (tag `ts-reference-final`), by name.
+const SYNTAX_FIXTURES: [&str; 7] = [
+    "capabilities",
+    "decision",
+    "effects",
+    "function",
+    "remote",
+    "supervision",
+    "types",
+];
+
+/// Every syntax fixture is there, and so are its program vector and its span
+/// vector, each naming it as its `source`. The walkers above list what a
+/// directory holds, so a file that went missing would not fail them.
+#[test]
+fn every_syntax_fixture_and_its_vectors_are_there() {
+    for name in SYNTAX_FIXTURES {
+        let source = format!("fixtures/syntax/{name}.mdt");
+        read_text(&source).unwrap_or_else(|e| panic!("{source}: {e}"));
+        for dir in ["programs", "spans"] {
+            let vector = format!("vectors/{dir}/fixtures.syntax.{name}.mdt.json");
+            let v = read_json(&vector).unwrap_or_else(|e| panic!("{vector}: {e}"));
+            assert_eq!(
+                v.get("source").and_then(Value::as_str),
+                Some(source.as_str()),
+                "{vector}: its source"
+            );
+        }
     }
 }

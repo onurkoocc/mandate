@@ -12,9 +12,9 @@ One row stays open on purpose: the live session, which the project's owner
 conducts with the kit. The session of 18 November 2026, held with the
 simulated Matcher, is recorded under [Acceptance](#acceptance): four of its
 eight criteria passed and four are open. Language 0.7 is read by
-the Rust compiler alone: the TypeScript compiler stays frozen at 0.5 and does
-not read it (E0103); the runtime's compiler is the Rust compiler's module and
-no other ([`library.md`](library.md#the-bridge)). What the
+the Rust compiler alone (the TypeScript reference compiler, since retired,
+stopped at 0.5 and did not read it: E0103); the runtime's compiler is the Rust
+compiler's module and no other ([`library.md`](library.md#the-bridge)). What the
 release does not do, and what it leaves for the next, is under [Known limits
 of 0.7](#known-limits-of-07) and [Carried to 0.8](#carried-to-08).
 
@@ -32,9 +32,9 @@ names the tests. The Rust tests run natively and as WebAssembly; those of
 | `owner`; lock format 0.7 (`role_classes`, `promotion`); E1909 to E1911 | RL5, RL5b, B4, B6 | implemented: `owner` read, printed, a role site, kept by the expansion, E1705 and E1910; the lock's two fields, their E0140 and E1911; a change of owner (`owner_changed`) and of the two fields in the diff and at a library's publication; E1909, with a lock and, at a sub-program's admission, with its parent's `role_classes` (`crates/mandate-check/tests/owner_0_7.rs`, `role_shown_0_7.rs`, `crates/mandate-views/tests/owner_0_7.rs`). The runtime runs all three: `role_classes` (the caps of the masking, B4) and `owner` and `promotion` (card approval and the ladder, B6). Its check at load, which is given the package's lock, refuses a package whose program shows a role data above its class (`load_verification_failed`, E1909), the admission of a lead's sub-program refuses one that would, and the start refuses a run whose configuration hands an authorization to a role whose cap is below what it shows (`authorizer_below_class`, `runtime/src/mask.ts`), as do a lead's amendment request and a sub-program's admission (`runtime/src/plan.ts`) (`runtime/test/authorizer-class.test.ts`, `role-less-member.test.ts`, `ladder.test.ts`). A question that names no role is held to `internal` too when the lock lists a member who holds no role, to whom `ListWaits` lists it at that cap; the mask is for what E1909 cannot see ([Masking](#masking-and-how-a-value-is-known)) |
 | `std.patterns` 2.0.0 beside 1.0.0, version resolution, E1609; reports in a library's authority signature and in the semantic diff; the acceptance fixture | RL6 | implemented: both versions embedded, `std_patterns_for`, E1609, reports in the signature and the diff, `mandate add --program`, and the acceptance fixture `fixtures/attention/invoices.mdt` (`crates/mandate-check/tests/patterns_0_7.rs`, `invoices_0_7.rs`, `crates/mandate-views/tests/pins_0_7.rs`; at run time `runtime/test/pins.test.ts`, `attention-invoices.test.ts`) |
 | E1509 (`crates/mandate-check/tests/reserved_methods.rs`, conformance `E1509`, `E1509a`, `E1509b`); the doors `callable_connectors` and `tool_schema_digest`; the runtime's use of them | RL7, B8 | implemented (`crates/mandate-check/tests/connector_doors.rs`; the runtime binds the connectors the compiler says can be called and takes a tool's digest from the door: `runtime/test/attention-connectors.test.ts`, and the connector suite run again under 0.7, `runtime/test/superset-0.7/`) |
-| The attention view: the door `attention`, `mandate view --attention`, part of a 0.7 program's document | RP1, B9 | implemented: the door (without `workflow` it answers for every workflow, as the command prints them), the native command and the document, and the Node command, which prints the native command's bytes for `fixtures/attention/` (`crates/mandate-views/tests/attention_0_7.rs`, `crates/mandate-testkit/tests/attention_view_0_7.rs`, `bridge/test/cli-library.test.ts`, held to `vectors/golden/0.7.json` and `vectors/attention-0.7/view.json`) |
-| The card of a 0.7 program | RP2, B9 | implemented (`crates/mandate-views/src/card.rs`, `crates/mandate-views/tests/card_0_7.rs`), in the Node command and in the `project` tool of both servers |
-| The MCP tools of 0.7 (`mcp_tools`); a native `mandate mcp`; the Node server of 0.7 | RP3, RP4, B9 | implemented: the door and its data (`crates/mandate-check/tests/mcp_tools.rs`), the native server (`crates/mandate-cli/src/mcp`, `crates/mandate-cli/tests/mcp.rs`), and the Node server, which builds `tools/list` from the door for `mandate/0.7` and keeps the frozen list up to 0.6 (`bridge/src/mcp.ts`); the recorded conversations of 0.7 in `vectors/mcp/` (the authoring session among them) are replayed by the native server, and `bridge/test/mcp-0-7.test.ts` holds the allow-list of tools and parameters for every language |
+| The attention view: the door `attention`, `mandate view --attention`, part of a 0.7 program's document | RP1, B9 | implemented: the door (without `workflow` it answers for every workflow, as the command prints them), the native command and the document, and the Node command, which prints the native command's bytes for `fixtures/attention/` (`crates/mandate-views/tests/attention_0_7.rs`, `crates/mandate-testkit/tests/attention_view_0_7.rs`, `bridge/test/cli-replay.test.ts`, held to `vectors/golden/0.7.json` and `vectors/attention-0.7/view.json`) |
+| The card of a 0.7 program | RP2, B9 | implemented (`crates/mandate-views/src/card.rs`, `crates/mandate-views/tests/card_0_7.rs`), in the Node command and in the `project` tool of the MCP server |
+| The MCP tools of 0.7 (`mcp_tools`); `mandate mcp`, native and through the Node command | RP3, RP4, B9 | implemented: the door and its data (`crates/mandate-check/tests/mcp_tools.rs`), the native server (`crates/mandate-cli/src/mcp`, `crates/mandate-cli/tests/mcp.rs`), and the same server through the Node command, which runs it inside the compiler's WebAssembly module (`bridge/test/mcp-replay.test.ts`); the recorded conversations of 0.7 in `vectors/mcp/` (the authoring session among them) are replayed by both, and `crates/mandate-check/tests/mcp_tools.rs` holds the frozen tool list of each language up to 0.6, the list of 0.7 as that list and the named changes, and that no tool speaks of signing, approving, deciding or promoting or takes a key |
 | Stages and reports at run time; the stored facts and `facts_mismatch` | B2 | implemented (`runtime/test/stages.test.ts`) |
 | `asks` at run time; the bound under the runtime's configuration and `attention_above_asks`; `asks_exhausted` | B3 | implemented (`runtime/src/asks.ts`, the count in `Journal.openWait`; the hook `runtime/test/asks-hook.ts` and the test of the sources in `runtime/test/asks.test.ts`) |
 | Masking and `known` labels; a role's view of a 0.7 run; `WatchRun`; `ListWaits`; `program_started` and `program_ended` | B4 | implemented (`runtime/src/mask.ts`, `runtime/src/projection.ts`, `runtime/src/watch.ts`; `runtime/test/projection.test.ts`; the allow-list of `WatchRun` in [`boundary.md`](boundary.md#classes), held to the runtime by `runtime/test/classes.test.ts`) |
@@ -144,7 +144,7 @@ program is given the module of 1.0.0, which stands for a pin of it.
 - **Unknown versions.** The cases and tests that hold `mandate/0.7` to be an
   unknown version move to `mandate/0.8`. E0103's list of known versions in the
   Rust compiler gains 0.7, and the stored results of earlier programs are
-  compared without the entries the TypeScript compiler does not have, as for
+  compared without the entries the TypeScript compiler did not have, as for
   0.6.
 
 ### `stage`
@@ -359,8 +359,8 @@ how a value is known (the attention facts, "What is shown") is 0.7's alone.
 A program of 0.1 to 0.5 is checked as before: a call is of its arguments'
 class alone, so such a function's result is of a lower class than the data
 (a function may read data since 0.3,
-[`system.md`](system.md#reads-and-run-modes-b6)); changing that would change
-the TypeScript reference compiler, which reads those versions.
+[`system.md`](system.md#reads-and-run-modes-b6)); changing that would have meant changing
+the TypeScript reference compiler, which read those versions.
 
 *Security note, 2026-11-18.* As 0.6 was released, its call was of its
 arguments' class alone. A 0.6 program could so pass confidential data out of
@@ -632,8 +632,8 @@ change.
 
 ### The facts
 
-`attention_facts` is a door of the Rust compiler (no TypeScript door has
-it). For a workflow it gives, by IR node path:
+`attention_facts` is a door of the Rust compiler (the TypeScript reference
+compiler had no such door). For a workflow it gives, by IR node path:
 
 - each stage: its name, title and position;
 - each question site: the facts [above](#what-each-question-records);
@@ -1757,8 +1757,8 @@ operator's, or reads a run's values from the store.
 
 ## The MCP server
 
-The two servers, the Node one and the native `mandate mcp`, serve the same
-tools:
+The server, `mandate mcp` (native, and through the Node command, which runs
+it inside the compiler's WebAssembly module), serves these tools:
 
 - `check` takes `libraries`, and finds the embedded `std.patterns` by
   default;
@@ -1773,18 +1773,18 @@ tools:
 - `spec` takes two more values of its existing `section` parameter,
   `patterns` and `attention`;
 - the tool list of 0.7 is data from one door of the Rust compiler,
-  `mcp_tools`. The frozen TypeScript tool list in the `tables` door does not
-  change.
+  `mcp_tools`. The frozen tool list of 0.6 and earlier in the `tables` door does
+  not change.
 
 **The server only computes.** No tool signs, approves or promotes: an agent
 never holds a person's key, and a card approval, a decision and a promotion
 are made only by a person, with `mandate approve-envelope`, `mandate decide`
 and `mandate promote`.
 
-The native server is a JSON-RPC loop on stdio in `crates/mandate-cli` that
-reads bounded lines, with the Node server's limits and its two protocol eras,
-and serves the embedded `spec/core.md`. The same recorded conversations run
-against both servers ([`mcp.md`](mcp.md)).
+The server is a JSON-RPC loop on stdio in `crates/mandate-cli` that reads
+bounded lines, with the limits and the two protocol eras of
+[`mcp.md`](mcp.md), and serves the embedded `spec/core.md`. The recorded
+conversations run against it, natively and through the Node command.
 
 ## Carry-over from 0.6
 
@@ -1883,7 +1883,7 @@ A criterion is `passed` only on the participant's word. Criteria 1, 4, 5 and
   chat tools.
 - Reclassifying an existing event; masking in runs of 0.1 to 0.6.
 - The commands that control a run in the native `mandate`; 0.7 in the
-  TypeScript compiler; a language server; a SQLite store.
+  TypeScript compiler (retired); a language server; a SQLite store.
 - Amending a package whose lock pins a library; telling an accepted lock from
   a hand-copied pin.
 - Revoking a promotion.
@@ -1918,8 +1918,9 @@ is a defect that a test hides: where a test pins one, the entry says so.
 - **Idempotency of a write holds within a run, not across runs.** The
   operation key that is sent as the idempotency key includes the run id, so
   a second `live` run over the same inbox posts the same invoices again, as
-  another operation. The card's "idempotent by `invoice_no`" is to be read as
-  a promise for a run and its retries and resumes. See [the operation
+  another operation. A card of 0.7 says so itself: its sentence reads
+  "idempotent by `invoice_no` within this run", a promise for a run and its
+  retries and resumes. See [the operation
   key](library.md#the-batch-commit-step); the live kit shows it (step 10 of
   its guide).
 - **A new notification channel is told no history.** It starts from the
@@ -1953,9 +1954,9 @@ is a defect that a test hides: where a test pins one, the entry says so.
   its values gave it. See [Lock 0.7](#lock-07).
 - **The tool list of `mandate mcp` has one source, its parameters have
   not.** The list comes from the door `mcp_tools`; which parameter each tool
-  reads is written by hand in both servers, and the allow-list test is the
-  guard. The Node `mandate mcp` serves the list of 0.7 by default and takes
-  no option for another language. See [`mcp.md`](mcp.md#07).
+  reads is written by hand (`crates/mandate-cli/src/mcp/tools.rs`), and
+  `crates/mandate-check/tests/mcp_tools.rs` is the guard. `mandate mcp` serves
+  the list of 0.7 and takes no option for another language. See [`mcp.md`](mcp.md#07).
 - **A page of `mandate watch` is named by 64 bits of SHA-256 where the run id
   or role is not a plain short name.** Whoever can create runs can make two
   names of their own collide. See [How the commands are built](#how-the-commands-are-built),
@@ -1971,9 +1972,9 @@ is a defect that a test hides: where a test pins one, the entry says so.
   call is of the class of what the function returns; a function that reads
   confidential data and returns it as `Text` used to yield a value of its
   arguments' class, which let it pass to a model that may receive public data
-  only. Programs of 0.3 to 0.5 are still checked as before, by both
-  compilers: the Rust compiler keeps the old rule on purpose and matches the
-  TypeScript reference for those versions. The hole starts at 0.3 because
+  only. Programs of 0.3 to 0.5 are still checked as before, by the
+  Rust compiler, which keeps the old rule on purpose and matches what the
+  TypeScript reference compiler gave for those versions. The hole starts at 0.3 because
   `data.read` arrives then. See [Static rules](#static-rules), "The class of a
   function's result".
 - **What the live kit fakes.** With the simulated agent the runtime is patched
@@ -2012,7 +2013,7 @@ Candidates for a fix, from the limits above, without a promise:
 - binding an approval and a promotion to a store;
 - replaying a `read_only` run, including a single effect's `would_apply`
   action and a change set's members;
-- idempotency of a write across runs, or a clearer sentence on the card;
+- idempotency of a write across runs;
 - a supported simulated-agent path in the runtime, so that the live kit need
   not patch the runtime as it loads and the journal can mark simulated
   answers (limit: what the live kit fakes);

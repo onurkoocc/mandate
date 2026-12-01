@@ -2,10 +2,10 @@
 //! explanation, which `mandate explain <code>` prints.
 //!
 //! The table is plain constant data. Up to language 0.5 it is the TypeScript
-//! compiler's (`CODES` in `compiler/src/codes.ts`, frozen), row for row, in
+//! compiler's (`CODES`, frozen at the tag `ts-reference-final`), row for row, in
 //! its order and with its texts; the test `codes` in `tests/vectors.rs`
 //! holds those rows to `vectors/codes.json`, which
-//! `scripts/codes-vectors.mjs` writes from it. From language 0.6 on, new
+//! was written from it. From language 0.6 on, new
 //! codes are added here alone, as rows whose [`Reference`] is
 //! [`Reference::Rust`]; such a row is not in `vectors/codes.json`.
 //!

@@ -1,8 +1,11 @@
 # mandate-ir
 
 Reads, canonicalises and hashes Mandate IR exactly as the TypeScript
-compiler does, and holds what the ported phases of that compiler share. It
-ports these modules, which remain the specification:
+reference compiler did, and holds what the later phases of the Rust compiler
+share. The reference compiler no longer exists in the tree: it was retired at
+the tag `ts-reference-final`. This crate was ported from these modules, and the
+stored results they gave, kept in [`../../vectors`](../../vectors/README.md),
+are what the crate is held to (the paths below are of that tag):
 
 - `parse`, `parse_bytes`: the strict JSON reader, `compiler/src/json/strict-json.ts`
   (E0102, E0105, E0106, E0107, E0108, with the same messages, JSON Pointers
@@ -45,7 +48,8 @@ ported phase reinvents it:
   `trim_start`, `trim_end`, `unique_in_order` (`[...new Set(xs)]`).
 
 `tests/js.rs` checks these against `tests/data/js-semantics.json`, which
-`node scripts/js-semantics.mjs` writes from what Node gives.
+`node scripts/js-semantics.mjs` writes from what Node gives; the file is
+stored, and the script is run again only to refresh it.
 
 One known difference: a Rust string cannot hold a lone surrogate, so where
 the reader's message quotes half of a surrogate pair it holds U+FFFD. The
@@ -56,8 +60,8 @@ such inputs are a listed exception of the acceptance gate.
 The crate reads no file, environment variable or clock and starts no process;
 `crates/mandate-testkit/tests/authority.rs` holds it to that. Its one
 dependency is `sha2`. `cargo test` checks it against the vectors in
-[`../../vectors`](../../vectors/README.md), which the TypeScript compiler
-writes; `tests/schema.rs` holds the validator to the raw errors and
+[`../../vectors`](../../vectors/README.md), which the TypeScript reference
+compiler wrote and which are frozen; `tests/schema.rs` holds the validator to the raw errors and
 diagnostics of `vectors/schema/`. It also runs the conformance cases in
 [`../../conformance`](../../conformance/README.md) that loading JSON IR and the
 hashes decide (`tests/conformance.rs`); the others need a compiler, and the test

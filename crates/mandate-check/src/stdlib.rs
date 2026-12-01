@@ -1,7 +1,7 @@
 //! What the checker knows about the standard library: capability
 //! constructors, built-in effects (Doc 4 §6.1), the std effects that need a
 //! capability, and the signatures of the std functions the examples use. A
-//! port of `compiler/src/std/std.ts`.
+//! port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! Anything not listed here is still accepted by name resolution, but its
 //! type is unknown and contributes no effects, so checks that depend on it
@@ -233,7 +233,7 @@ pub fn cap_ctor(name: &str) -> Option<&'static CapCtor> {
 pub const DEFAULT_MODEL_MAX_CLASS: DataClass = DataClass::Internal;
 
 /// A type expression of the tables below: `{ ref, args? }` in the IR
-/// (`TypeExpr`), as `t(ref, ...args)` in `std.ts` builds it.
+/// (`TypeExpr`), as `t(ref, ...args)` builds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StdType {
     /// `ref`: the type's name; `?` is the unknown type.

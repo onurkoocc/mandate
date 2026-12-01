@@ -20,7 +20,6 @@
 
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { attentionFacts, check, hashProgram, linkedProgram, load, type AttentionFacts, type AttentionFactsInput, type Json, type Program } from "@mandate/bridge";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ASKS, SITE_KINDS, SUPERVISE_ESCALATIONS } from "../src/asks.js";
@@ -37,13 +36,12 @@ import { Runtime } from "../src/runtime.js";
 import { Crash, Suspend, Violation } from "../src/signals.js";
 import { toolUse } from "../src/sim.js";
 import { tickPass } from "../src/tick.js";
-import { closeAll, planChecker, rawRun, world, type World } from "./helpers.js";
+import { closeAll, planChecker, rawRun, world, type World, here } from "./helpers.js";
 import { CAPS, finish, ITEMS, MODULE, planned, program, refusals, type Planned } from "./planning.js";
 import { BATCH, DAY, fileChannels, lines, nworld, REVIEW, REVIEW_AT, scratch, type NWorld } from "./notify-world.js";
 
 afterAll(closeAll);
 
-const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 const read = (rel: string): string => readFileSync(here(`../../${rel}`), "utf8");
 
 /** The compiler's fixture of every kind of question, each workflow's `asks` its bound. */

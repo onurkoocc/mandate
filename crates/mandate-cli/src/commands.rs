@@ -1,7 +1,9 @@
-//! The commands the Node command line has too, each as `bridge/src/cli.ts`
-//! answers it: `check`, `ir`, `fmt`, `hash`, `patch`, `sandbox`,
-//! `target acs`, `view` and `explain`. The library commands are
-//! `crate::libraries`'s.
+//! The compile commands, each answered as the TypeScript command line
+//! (`bridge/src/cli.ts` before release 1.0; `cli.ts` below, and its
+//! functions by their names then) answered it: `check`, `ir`, `fmt`, `hash`,
+//! `patch`, `sandbox`, `target acs`, `view` and `explain`. The Node command
+//! line runs these, inside the WebAssembly module, in its place. The library
+//! commands are `crate::libraries`'s.
 
 use mandate_check::{
     CheckOptions, CheckResult, Locks, ModuleSource, Modules, PatchOp, apply_patch, check,
@@ -24,7 +26,7 @@ use crate::{Io, IoErrorKind};
 
 /// The commands of the Node command line that this executable does not
 /// have: `CONTROL` of `bridge/src/cli.ts` (the runtime's).
-const NOT_HERE: [&str; 27] = [
+const NOT_HERE: [&str; 34] = [
     "run",
     "status",
     "approve",
@@ -52,7 +54,19 @@ const NOT_HERE: [&str; 27] = [
     "egress",
     "halt",
     "otel",
+    "connector",
+    "review",
+    "tick",
+    "promote",
+    "waits",
+    "watch",
+    "decide",
 ];
+
+/// The usage's last line: the commands that control a run are not here. A
+/// command line that has them gives their lines instead ([`Io::usage_tail`]).
+const CONTROL_ELSEWHERE: &str =
+    "  (the commands that control a run are the Node command line's, not this executable's)\n";
 
 /// What the command prints when it is not used as it is meant.
 const USAGE: &str = "usage: mandate <command> [options]
@@ -71,8 +85,15 @@ const USAGE: &str = "usage: mandate <command> [options]
   upgrade <library>[@<range>] [--lock <lock.json>] [--program <file>] [--libraries <dir>] [--config <file>] [--accept-governance] [--json]
   publish <source dir> [--libraries <dir>] [--config <file>] [--json]
   mcp [--module <file>]…   (an MCP server on stdio)
+  --version
   (the commands that control a run are the Node command line's, not this executable's)
 ";
+
+/// The product's version, the Cargo package's (`[workspace.package]` of the
+/// root `Cargo.toml`): what `mandate --version` prints, natively and in the
+/// WebAssembly module. It is not a language version and enters no output
+/// but that line.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A command that ended before its end, with its exit status; what it had
 /// to say is already written.
@@ -102,7 +123,7 @@ fn is_0_6(program: &Value) -> bool {
         .is_some_and(|l| l.at_least(Language::V0_6))
 }
 
-/// `viewModules` of `bridge/src/util.ts`: the modules a view or a diff of
+/// `viewModules` of `bridge/src/util.ts` (removed in release 1.0): the modules a view or a diff of
 /// `programs` is given, which is the caller's modules when one of the
 /// programs is of 0.6, and none for programs of 0.1 to 0.5.
 fn view_modules<'a>(modules: &'a Modules, programs: &[&Value]) -> Option<&'a Modules> {
@@ -139,6 +160,10 @@ impl<'a> Cli<'a> {
         let Some((cmd, after)) = args.split_first() else {
             return Err(self.usage());
         };
+        if cmd == "--version" && after.is_empty() {
+            self.out(&format!("mandate {VERSION}\n"));
+            return Ok(0);
+        }
         if NOT_HERE.contains(&cmd.as_str()) {
             return Err(self.fail(
                 2,
@@ -184,9 +209,16 @@ impl<'a> Cli<'a> {
         Stop(code)
     }
 
-    /// Prints the usage; the stop with 2.
+    /// Prints the usage, its last line replaced by the [`Io::usage_tail`]
+    /// when there is one; the stop with 2.
     pub(crate) fn usage(&mut self) -> Stop {
-        self.err(USAGE);
+        match self.io.usage_tail() {
+            Some(tail) => {
+                let head = USAGE.strip_suffix(CONTROL_ELSEWHERE).unwrap_or(USAGE);
+                self.err(&format!("{head}{tail}"));
+            }
+            None => self.err(USAGE),
+        }
         Stop(2)
     }
 
@@ -240,7 +272,7 @@ impl<'a> Cli<'a> {
         }
     }
 
-    /// `report` of cli.ts: the diagnostics as `{ ok, ...extra, diagnostics }`
+    /// `report` of the TypeScript CLI: the diagnostics as `{ ok, ...extra, diagnostics }`
     /// on standard output, or one a line on standard error.
     pub(crate) fn report(
         &mut self,
@@ -279,7 +311,7 @@ impl<'a> Cli<'a> {
         }
     }
 
-    /// `readLock` of cli.ts: the lock named by `--lock`, or
+    /// `readLock` of the TypeScript CLI: the lock named by `--lock`, or
     /// `mandate.lock.json` beside the program when there is one; strict JSON
     /// either way. A lock that JavaScript reads as false (`null`, `false`,
     /// `0`, `""`) is no lock.
@@ -303,7 +335,7 @@ impl<'a> Cli<'a> {
         Ok(Some(lock).filter(Value::is_truthy))
     }
 
-    /// `readModules` of cli.ts: the modules named by `--module`, each
+    /// `readModules` of the TypeScript CLI: the modules named by `--module`, each
     /// checked against the others; any problem stops the command.
     fn read_modules(&mut self, a: &Args) -> Result<Modules, Stop> {
         let mut texts = Vec::with_capacity(a.modules.len());
@@ -495,7 +527,7 @@ impl<'a> Cli<'a> {
         let ops: Vec<PatchOp> = ops.iter().map(PatchOp::from_value).collect();
         let r = apply_patch(&program, base, &ops, Some(modules));
         let governance: Vec<JsValue> = r.governance.iter().map(|g| g.to_js()).collect();
-        // Without `ok`, what cli.ts reads of the result has no program or hash.
+        // Without `ok`, what the TypeScript CLI reads of the result has no program or hash.
         let (hash, patched) = if r.ok {
             (r.hash.as_deref(), r.program.as_ref())
         } else {
@@ -585,7 +617,7 @@ impl<'a> Cli<'a> {
                 &pretty(&JsValue::Object(agent.requirement.to_js())),
             )?;
         }
-        // The target as cli.ts reads it, for the members of the summary.
+        // The target as the TypeScript CLI reads it, for the members of the summary.
         let whole = t.to_js();
         let member = |name: &str| whole.get(name).cloned().unwrap_or(JsValue::Null);
         let summary = JsObject::new()
@@ -736,7 +768,7 @@ impl<'a> Cli<'a> {
                 }
             }
         } else if let Some(against) = a.against.as_deref() {
-            // The old version is checked without its lock, as cli.ts checks
+            // The old version is checked without its lock, as the TypeScript CLI checks
             // it, but with the libraries that lock pins (0.6).
             let pinned = self.peek_lock(against, a.against_lock.as_deref());
             let old_given = self.given(a, pinned.as_ref())?;
@@ -830,5 +862,69 @@ impl<'a> Cli<'a> {
             ));
         }
         Ok(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CONTROL_ELSEWHERE, USAGE};
+    use crate::{DirEntry, Io, IoError, MemoryIo, run};
+
+    /// A [`MemoryIo`] with a usage tail, as a command line that has the
+    /// commands that control a run gives one.
+    struct WithTail(MemoryIo);
+
+    impl Io for WithTail {
+        fn read_file(&mut self, path: &str) -> Result<Vec<u8>, IoError> {
+            self.0.read_file(path)
+        }
+        fn write_file(&mut self, path: &str, bytes: &[u8]) -> Result<(), IoError> {
+            self.0.write_file(path, bytes)
+        }
+        fn create_dir_all(&mut self, path: &str) -> Result<(), IoError> {
+            self.0.create_dir_all(path)
+        }
+        fn list_dir(&mut self, path: &str) -> Result<Vec<DirEntry>, IoError> {
+            self.0.list_dir(path)
+        }
+        fn read_input(&mut self) -> Result<Vec<u8>, IoError> {
+            self.0.read_input()
+        }
+        fn read_input_part(&mut self, buf: &mut [u8]) -> Result<usize, IoError> {
+            self.0.read_input_part(buf)
+        }
+        fn write_out(&mut self, text: &str) {
+            self.0.write_out(text);
+        }
+        fn write_out_part(&mut self, text: &str) -> Result<(), IoError> {
+            self.0.write_out_part(text)
+        }
+        fn write_err(&mut self, text: &str) {
+            self.0.write_err(text);
+        }
+        fn now_unix_seconds(&mut self) -> i64 {
+            self.0.now_unix_seconds()
+        }
+        fn parent(&self, path: &str) -> String {
+            self.0.parent(path)
+        }
+        fn join(&self, dir: &str, name: &str) -> String {
+            self.0.join(dir, name)
+        }
+        fn usage_tail(&self) -> Option<String> {
+            Some("  run <program>\n".to_owned())
+        }
+    }
+
+    #[test]
+    fn a_usage_tail_takes_the_place_of_the_line_that_says_the_control_commands_are_elsewhere() {
+        assert!(USAGE.ends_with(CONTROL_ELSEWHERE));
+        let mut io = WithTail(MemoryIo::new());
+        assert_eq!(run(&[], &mut io), 2);
+        let head = &USAGE[..USAGE.len() - CONTROL_ELSEWHERE.len()];
+        assert_eq!(io.0.err, format!("{head}  run <program>\n"));
+        let mut native = MemoryIo::new();
+        assert_eq!(run(&[], &mut native), 2);
+        assert_eq!(native.err, USAGE);
     }
 }

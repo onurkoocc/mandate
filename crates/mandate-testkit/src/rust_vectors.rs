@@ -20,7 +20,7 @@ use mandate_ir::{JsValue, stringify_pretty};
 pub const UPDATE: &str = "MANDATE_UPDATE_0_6";
 
 /// The golden file of the 0.6 programs, relative to the repository root:
-/// the same shape as `compiler/test/golden/outputs.json`.
+/// the same shape as `vectors/golden/outputs.json`.
 pub const GOLDEN_0_6: &str = "vectors/golden/0.6.json";
 
 /// The directory of the diagnostic vectors of 0.6: the same layout and
@@ -106,7 +106,7 @@ pub fn json_text(v: &JsValue) -> String {
 }
 
 /// The text of a vector file as `vectorText` in
-/// `compiler/test/diagnostic-vectors.test.ts` writes it: two-space indents,
+/// the diagnostic-vector test of the TypeScript reference compiler wrote it: two-space indents,
 /// an array of integers on one line (`[1, 1, 1, 8]`), and only ASCII (every
 /// UTF-16 code unit from U+007F up as `\uXXXX`, lower-case), then a line end.
 #[must_use]
