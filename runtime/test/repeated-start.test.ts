@@ -125,7 +125,7 @@ workflow ReadInbox() -> Untrusted<List<Invoice>>
 {
   mailbox.list_invoices()
 }
-`, { libraries: [library], lock });
+`, { libraries: [library], lock, decisions: { keys: new TrustedKeys([EvidenceSigner.generate().publicKey]) } });
     w.adapters.connectors = { fetch: ({ spec }) => spec.host === mailbox.host ? mailbox.fetch : erp.fetch };
     const request = { pkg: w.pkg, workflow: "ReadInbox", input: {}, runId: "connector" };
     const finished = await w.rt.startRun(request);
