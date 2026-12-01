@@ -34,6 +34,9 @@ export interface BucketConfig {
 
 export type Priority = "high" | "normal";
 
+/** The priority class of a run whose policy names none. */
+export const DEFAULT_PRIORITY: Priority = "normal";
+
 export class RateLimiter {
   constructor(
     private readonly db: Db,
@@ -53,7 +56,7 @@ export class RateLimiter {
   }
 
   /** Takes one token from each bucket, or none: undefined when the call may go, a Throttled outcome when it may not. */
-  async take(keys: string[], priority: Priority = "normal"): Promise<Outcome | undefined> {
+  async take(keys: string[], priority: Priority = DEFAULT_PRIORITY): Promise<Outcome | undefined> {
     if (!keys.length) return undefined;
     return this.db.tx(async (tx) => {
       const now = this.now();

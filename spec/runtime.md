@@ -950,7 +950,8 @@ these checks are the package's verification, the host's fitness (inline),
 the workflow and its
 input, the attention facts and the `asks` limit, the egress proxy's
 readiness, the connectors' and the agents' bindings, the executor, the
-envelope approval and the promotion. A repeat can therefore be refused by
+envelope approval and the promotion. So are the halt of the run's scope and
+the connectors' tool schemas, held to the digests the lock pins. A repeat can therefore be refused by
 one of them although the run exists (for example once the approval it
 started under was revoked); it then changes nothing of the run.
 
@@ -966,12 +967,21 @@ does not count). Defaults are applied before the comparison.
 - The same request writes nothing. A run past `accepted` is returned as it
   is. An `accepted` run is handed over again as a first start hands it
   over: with a scheduler, its workflow is started, which is a no-op when the
-  scheduler already has it; inline, the start claims the run's first drive
+  scheduler already has it running (one that completed because the run
+  ended after the repeat read it is started again: its worker takes a lease
+  on the ended run, recording `lease_acquired`, and does nothing more);
+  inline, the start claims the run's first drive
   (a lease), which a run gives while it is still `accepted`, whether or not
-  an earlier start claimed it and stopped. Nothing external happens before
-  the claimant writes the run `running` under its lease, so of the starts
+  an earlier start claimed it and stopped. Before the claimant writes the
+  run `running` under its lease, no tool is called, no model or agent is
+  asked, no working copy is changed and no change is committed to a
+  repository. Before then each start only reads: the reads that the checks
+  of a first start make, among them asking the egress proxy whether it is
+  ready, each tool adapter and the executor to validate their bindings, and
+  the connectors' servers for their tool lists (`tools/list`); and the
+  claimant's reads of its host's tools for its fitness. So of the starts
   that claim it only the one whose lease is still the run's gets past that
-  write. The others write nothing more and return the run as it is.
+  write and acts. The others write nothing more and return the run as it is.
 - Another request is refused with `run_id_taken`, which names what differs,
   and nothing of the run changes.
 
@@ -984,7 +994,16 @@ claim a free root at once only one gets it. A start of the same run id that
 comes while another prepares the working copies is refused with
 `workspace_busy` and prepares nothing; repeated once the run is written, it
 gets the run. A start of another run id is refused with `workspace_busy`,
-naming the run that holds the root.
+naming the run that holds the root. The transaction that writes the run
+checks that each root's claim is still the start's run id's, and holds it to
+the end of that transaction. A claim older than ten minutes is taken over
+while its start may still be preparing, so both preparations run, and
+neither is undone. A start whose claim a start of another run id took over
+is refused there with `workspace_busy`: it writes no run and gives back
+nothing of the other start's. Between two starts of the same run id the
+first to write is the run; the other's preparation can still change that
+run's working copies after it was written, so they may not be at the bases
+its manifest names.
 
 A start that ends without writing its run (refused, failed, or met a run of
 its id that another start wrote first) gives back the claims it took, and

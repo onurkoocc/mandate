@@ -7,13 +7,15 @@
 
 import { afterAll, describe, expect, it } from "vitest";
 import type { Row } from "../src/db.js";
+import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import { Runtime, type Driver } from "../src/runtime.js";
 import { deferred, SimTool } from "../src/sim.js";
 import { Violation } from "../src/signals.js";
 import { tickPass } from "../src/tick.js";
 import type { Value } from "../src/values.js";
-import { closeAll, start, UNSIGNED, until, world, type World } from "./helpers.js";
+import { closeAll, digests, fixtureLibrary, pinOf, start, UNSIGNED, until, world, type World } from "./helpers.js";
 import { acmeModules, lockFor, TWO_COMPONENTS } from "./acme.js";
+import { declaredErp, declaredMailbox } from "./fake-mcp.js";
 import { FOLLOW, ISSUE } from "./programs.js";
 
 afterAll(closeAll);
@@ -146,22 +148,23 @@ async function snapshot(w: World, runId: string): Promise<Value> {
 }
 
 /**
- * Holds each start of `rts` after its look for an existing run, until both have looked: both go on to write. What
- * comes right after the look is the start's first ask for a halt; its later asks (in its transaction) are let through.
+ * Holds each start of `rts` after its look for an existing run, until both have looked: both go on to write. The look
+ * is the start's first read of a run (`Journal.run`), which finds none here; its later reads are let through.
  */
 function holdAfterLook(rts: Runtime[]): { looked: () => boolean; release: () => void } {
   const gate = deferred<void>();
   let arrived = 0;
   for (const rt of rts) {
-    const openHalt = rt.journal.openHalt.bind(rt.journal);
+    const run = rt.journal.run.bind(rt.journal);
     let first = true;
-    rt.journal.openHalt = async (...args: Parameters<typeof openHalt>) => {
-      if (first) {
-        first = false;
-        arrived++;
-        await gate.promise;
-      }
-      return openHalt(...args);
+    rt.journal.run = async (...args: Parameters<typeof run>) => {
+      if (!first) return run(...args);
+      first = false;
+      const look = run(...args);
+      await look.catch(() => undefined);
+      arrived++;
+      await gate.promise;
+      return look;
     };
   }
   return { looked: () => arrived === rts.length, release: () => gate.resolve() };
@@ -471,6 +474,47 @@ describe("a program that works on components", () => {
     // The roots the run's manifest names stay claimed for it.
     expect(await count(w, "select count(*) as n from workspace_claims where run_id = $1", ["ws4"])).toBe(2);
   });
+
+  it("a start whose claims another run id took over while it prepared does not become a run, and the other run keeps its claims", async () => {
+    const w = await components();
+    // The run that takes the roots over hands itself to a scheduler that has not taken it yet: it stays `accepted`.
+    const driver: Driver = { start: async () => undefined, wake: async () => undefined };
+    const scheduled = new Runtime(w.db, w.adapters, w.faults, driver, UNSIGNED);
+    const preparing = holdFirstPrepare(w);
+    const first = w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws8" }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    await until(() => preparing.calls() === 1, "the first prepare");
+    // The first prepare takes more than ten minutes: its claims are stale, and a start of another run id takes them.
+    w.clock.advance(600_000);
+    expect((await scheduled.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws9" })).state).toBe("accepted");
+    const claims = () => w.db.query("select root, run_id, claimed_at from workspace_claims order by root");
+    const before = { run: await snapshot(w, "ws9"), claims: await claims() };
+    expect(before.claims.map((c) => c["run_id"])).toEqual(["ws9", "ws9"]);
+    preparing.release();
+    expect(await first).toEqual(expect.objectContaining({ code: "workspace_busy", message: expect.stringContaining("was taken over by run ws9 while this start of run ws8 prepared it") }));
+    expect(await w.db.query("select run_id from runs where run_id = 'ws8'")).toEqual([]);
+    expect({ run: await snapshot(w, "ws9"), claims: await claims() }).toEqual(before);
+  });
+
+  it("a start whose claims are gone when it would write its run does not become a run and leaves no claim behind", async () => {
+    const w = await components();
+    const preparing = holdFirstPrepare(w);
+    const first = w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws10" }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    await until(() => preparing.calls() === 1, "the first prepare");
+    // The first prepare takes more than ten minutes, and meanwhile its claims are deleted: a start that took them
+    // over gave them back, or the run that held them ended.
+    w.clock.advance(600_000);
+    await w.db.query("delete from workspace_claims");
+    preparing.release();
+    expect(await first).toEqual(expect.objectContaining({ code: "workspace_busy", message: expect.stringContaining("lost its claim while this start of run ws10 prepared it: the claim is gone") }));
+    expect(await w.db.query("select run_id from runs where run_id = 'ws10'")).toEqual([]);
+    expect(await count(w, "select count(*) as n from workspace_claims", [])).toBe(0);
+  });
 });
 
 describe("another request under the same run id", () => {
@@ -505,6 +549,26 @@ describe("another request under the same run id", () => {
     await once(w, "d2");
   });
 
+  it("is the same request when it states a default the run left out, or leaves out one the run stated", async () => {
+    const w = await follow();
+    const defaults = { priority: "normal", authorizationTtlMs: 15 * 60_000 } as const;
+    expect((await start(w, "Follow", "d4")).state).toBe("succeeded");
+    expect((await start(w, "Follow", "d5", defaults)).state).toBe("succeeded");
+    const stored = { d4: await snapshot(w, "d4"), d5: await snapshot(w, "d5") };
+    const runs = { d4: await w.rt.getRun("d4"), d5: await w.rt.getRun("d5") };
+    expect(await start(w, "Follow", "d4", defaults)).toEqual(runs.d4);
+    expect(await start(w, "Follow", "d4", { priority: "normal" })).toEqual(runs.d4);
+    expect(await start(w, "Follow", "d5")).toEqual(runs.d5);
+    // What the runs store is as it was: d4 states neither default, d5 both.
+    expect({ d4: await snapshot(w, "d4"), d5: await snapshot(w, "d5") }).toEqual(stored);
+    expect((await w.rt.getRun("d4")).policy).toEqual({ tenant: "default" });
+    expect((await w.rt.getRun("d5")).policy).toEqual({ tenant: "default", ...defaults });
+    // Another value is still another request.
+    await expect(start(w, "Follow", "d4", { priority: "high" })).rejects.toEqual(refused("policy"));
+    await expect(start(w, "Follow", "d5", { authorizationTtlMs: 60_000 })).rejects.toEqual(refused("policy"));
+    expect(w.tool.executions).toHaveLength(2);
+  });
+
   it("is the same request after the run's limits were raised", async () => {
     const w = await follow();
     loseFirstLease(w);
@@ -512,6 +576,80 @@ describe("another request under the same run id", () => {
     await w.db.tx((tx) => w.rt.journal.raiseLimits(tx, "d3", { steps: 30 }));
     expect((await start(w, "Follow", "d3")).state).toBe("succeeded");
     expect(w.tool.executions).toHaveLength(1);
+  });
+});
+
+describe("a repeat held to the checks of a first start", () => {
+  it("is refused in a scope halted after the run ran, and the run is left as it is", async () => {
+    const w = await follow();
+    expect((await start(w, "Follow", "h1")).state).toBe("succeeded");
+    await w.rt.halt({ tenant: "default" }, { reason: "drill", by: "ops" });
+    const before = await snapshot(w, "h1");
+    // A first start in this scope is refused; so is the repeat, although its run exists and ended before the halt.
+    await expect(start(w, "Follow", "h0")).rejects.toMatchObject({ code: "halted" });
+    await expect(start(w, "Follow", "h1")).rejects.toMatchObject({ code: "halted", message: expect.stringContaining("Run h1 does not start") });
+    expect(await snapshot(w, "h1")).toEqual(before);
+    await once(w, "h1");
+  });
+
+  it("is refused for a run still accepted in a halted scope, which it neither hands over nor drives", async () => {
+    const w = await follow();
+    // Inline: the first lease is lost, and the run stays accepted.
+    loseFirstLease(w);
+    await expect(start(w, "Follow", "h2")).rejects.toThrow("the connection to the database was lost");
+    // With a scheduler that took the start and has not run its first activity yet.
+    const starts: string[] = [];
+    const driver: Driver = { start: async (runId) => void starts.push(runId), wake: async () => undefined };
+    const caller = new Runtime(w.db, w.adapters, w.faults, driver, UNSIGNED);
+    const scheduled = () => caller.startRun({ pkg: w.pkg, workflow: "Follow", runId: "h3", input: ISSUE });
+    expect((await scheduled()).state).toBe("accepted");
+    // A halt that has not ended these runs: a halt ends them itself, so it is recorded here alone.
+    await w.db.query("insert into halts (halt_id, tenant, halted_at) values ('halt-beside', 'default', 1)");
+    const before = { h2: await snapshot(w, "h2"), h3: await snapshot(w, "h3") };
+    await expect(start(w, "Follow", "h2")).rejects.toMatchObject({ code: "halted", message: expect.stringContaining("Run h2 does not start") });
+    await expect(scheduled()).rejects.toMatchObject({ code: "halted", message: expect.stringContaining("Run h3 does not start") });
+    expect({ h2: await snapshot(w, "h2"), h3: await snapshot(w, "h3") }).toEqual(before);
+    expect(starts).toEqual(["h3"]);
+    expect(await events(w, "h2", "lease_acquired")).toBe(0);
+    expect(w.tool.executions).toHaveLength(0);
+  });
+
+  it("is refused for a run still accepted whose connector's pinned schema has changed, which it does not drive", async () => {
+    const erp = declaredErp();
+    const mailbox = declaredMailbox();
+    const library = fixtureLibrary("acme.connectors");
+    const lock = {
+      modules: {},
+      libraries: { "acme.connectors": pinOf(library) },
+      connectors: {
+        "acme.connectors.erp": { credential: "erp", url: `https://${erp.host}/mcp`, tools: await digests(erp) },
+        "acme.connectors.mailbox": { credential: "mailbox", url: `https://${mailbox.host}/mcp`, tools: await digests(mailbox) },
+      },
+    };
+    const w = await world(`mandate @ 0.6
+module test.repeat @ 0.1
+use std.{tool}
+use acme.connectors.{mailbox}
+use acme.connectors.types.{Invoice}
+
+capability Inbox = tool.call(mailbox, list_invoices)
+
+workflow ReadInbox() -> Untrusted<List<Invoice>>
+  caps Inbox
+{
+  mailbox.list_invoices()
+}
+`, { libraries: [library], lock, decisions: { keys: new TrustedKeys([EvidenceSigner.generate().publicKey]) } });
+    w.adapters.connectors = { fetch: ({ spec }) => (spec.host === mailbox.host ? mailbox.fetch : erp.fetch) };
+    loseFirstLease(w);
+    const ask = () => w.rt.startRun({ pkg: w.pkg, workflow: "ReadInbox", input: {}, runId: "h4" });
+    await expect(ask()).rejects.toThrow("the connection to the database was lost");
+    expect((await w.rt.getRun("h4")).state).toBe("accepted");
+    const before = await snapshot(w, "h4");
+    mailbox.dropTool("list_invoices");
+    await expect(ask()).rejects.toMatchObject({ code: "tool_schema_mismatch", message: expect.stringContaining("list_invoices") });
+    expect(await snapshot(w, "h4")).toEqual(before);
+    expect(await events(w, "h4", "lease_acquired")).toBe(0);
   });
 });
 

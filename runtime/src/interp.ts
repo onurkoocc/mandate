@@ -74,7 +74,7 @@ import { failureFacts, failureOf, forbidden, type BoundTool, type Connectors } f
 import { criterionMethods, evidenceIdOf, needsPerson, partMethod, uncovered } from "./criteria.js";
 import { approvalProblem, type StoredDecision } from "./decisions.js";
 import { EVIDENCE_FORMAT, type EvidenceRecord, type EvidenceSigner, type TrustedKeys } from "./evidence.js";
-import type { RateLimiter } from "./ratelimit.js";
+import { DEFAULT_PRIORITY, type RateLimiter } from "./ratelimit.js";
 import type { Faults } from "./faults.js";
 import { runAgentLoop, type LoopTask } from "./loop.js";
 import { McpDenied, McpError } from "./mcp-client.js";
@@ -136,6 +136,9 @@ export interface Policy {
   /** The run's priority class in shared rate limits (§8.6): `high` for work a person waits for. Default `normal`. */
   priority?: "high" | "normal";
 }
+
+/** How long a policy authorization stays valid when the policy names no `authorizationTtlMs`. */
+export const DEFAULT_AUTHORIZATION_TTL_MS = 15 * 60_000;
 
 /** Replay reached a command whose result is not in the journal. */
 export class ReplayEnd extends Error {
@@ -1225,7 +1228,7 @@ export class Interpreter {
       const prior = await journal.dispatch(runId, fence, { id, kind, digest: requestDigest, ...(label ? { label } : {}) }, bound, within, this.o.sub?.command);
       if (prior) return replayed(prior, id);
       faults.check("after_dispatch", { id, kind });
-      const limited = opts.buckets?.length && this.o.limiter ? await this.o.limiter.take(opts.buckets, this.o.policy.priority ?? "normal") : undefined;
+      const limited = opts.buckets?.length && this.o.limiter ? await this.o.limiter.take(opts.buckets, this.o.policy.priority ?? DEFAULT_PRIORITY) : undefined;
       const outcome = limited ?? (await call());
       faults.check("before_record", { id, kind });
       if ("error" in outcome && outcome.error.tag === "Throttled" && !queueFull(outcome.error)) {
@@ -2996,7 +2999,7 @@ export class Interpreter {
     }
     if (pol.by === "policy") {
       const id = digest("operation", { authorize: action.action_digest, by: "policy" });
-      const ttl = this.o.policy.authorizationTtlMs ?? 15 * 60_000;
+      const ttl = this.o.policy.authorizationTtlMs ?? DEFAULT_AUTHORIZATION_TTL_MS;
       await this.o.journal.authorize(this.o.runId, { id, actionDigest: action.action_digest, decidedBy: "policy", expiresAt: this.o.adapters.clock.now() + ttl });
       return id;
     }
