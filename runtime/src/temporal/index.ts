@@ -28,16 +28,14 @@ export class TemporalDriver implements Driver {
   ) {}
 
   /**
-   * Starts the run's workflow. One that is running is left as it is. One that closed failed is started again: this is
-   * how a run whose workflow failed (`unfit_host`) is driven again. One that completed is not: it completes only once
-   * its run has ended, and a hand-off that comes late (a repeated start that read the run while it was `accepted`)
-   * must not start a workflow whose activity would take a lease on that run.
+   * Starts the run's workflow. One that is running is left as it is. One that has closed is started again, as
+   * Temporal allows by default: this is how a run whose workflow failed (`unfit_host`) is driven again.
    */
   async start(runId: string): Promise<void> {
     try {
-      await this.client.workflow.start(WORKFLOW, { args: [runId, this.options], taskQueue: this.taskQueue, workflowId: workflowId(runId), workflowIdReusePolicy: "ALLOW_DUPLICATE_FAILED_ONLY" });
+      await this.client.workflow.start(WORKFLOW, { args: [runId, this.options], taskQueue: this.taskQueue, workflowId: workflowId(runId) });
     } catch (e) {
-      // StartRun retried by its caller: the run already has its workflow, running or completed.
+      // StartRun retried by its caller: the run already has its workflow.
       if (!(e instanceof WorkflowExecutionAlreadyStartedError)) throw e;
     }
   }
