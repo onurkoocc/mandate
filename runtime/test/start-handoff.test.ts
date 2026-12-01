@@ -497,6 +497,24 @@ describe("a program that works on components", () => {
     expect(await w.db.query("select run_id from runs where run_id = 'ws8'")).toEqual([]);
     expect({ run: await snapshot(w, "ws9"), claims: await claims() }).toEqual(before);
   });
+
+  it("a start whose claims are gone when it would write its run does not become a run and leaves no claim behind", async () => {
+    const w = await components();
+    const preparing = holdFirstPrepare(w);
+    const first = w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws10" }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    await until(() => preparing.calls() === 1, "the first prepare");
+    // The first prepare takes more than ten minutes, and meanwhile its claims are deleted: a start that took them
+    // over gave them back, or the run that held them ended.
+    w.clock.advance(600_000);
+    await w.db.query("delete from workspace_claims");
+    preparing.release();
+    expect(await first).toEqual(expect.objectContaining({ code: "workspace_busy", message: expect.stringContaining("lost its claim while this start of run ws10 prepared it: the claim is gone") }));
+    expect(await w.db.query("select run_id from runs where run_id = 'ws10'")).toEqual([]);
+    expect(await count(w, "select count(*) as n from workspace_claims", [])).toBe(0);
+  });
 });
 
 describe("another request under the same run id", () => {

@@ -861,7 +861,7 @@ export class Runtime {
           "workspace_busy",
           held
             ? `${c.name}'s working copy ${c.root} was taken over by run ${String(held["run_id"])} while this start of run ${runId} prepared it, its claim being ten minutes old: the run does not start.`
-            : `${c.name}'s working copy ${c.root} lost its claim while this start of run ${runId} prepared it: the claim is gone (a start that took it over gave it back, or a run of this id ended), and the run does not start.`,
+            : `${c.name}'s working copy ${c.root} lost its claim while this start of run ${runId} prepared it: the claim is gone (a start that took it over gave it back, or the run that held it ended), and the run does not start.`,
         );
       }
     };
