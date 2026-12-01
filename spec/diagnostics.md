@@ -46,7 +46,7 @@ These run after name resolution (`mandate check`). Warnings (`W…`) never make 
 | MDT-E0212 | Verified against a different contract | — | — |
 | MDT-E0213 | Protected type produced by a program | S08 | — |
 | MDT-E0215 | Untrusted text in an instruction position | V02 | — |
-| MDT-E0220 | Data class above what the model may receive | V04, E0220, E0220a, E0220b; 0.6: E0220i; 0.7: E0220h | under an envelope, also above its `spawn.max_class`, in the body, in a function it calls and in a skill it reaches; in 0.6 and 0.7 a call of a function is of the class of what the function returns as well as of its arguments' (a function that reads classified data and returns it as `Text`, E0220i, E0220h; in 0.1 to 0.5 of its arguments' alone; in 0.6 since 2026-11-18, spec/attention.md "Static rules", the security note) |
+| MDT-E0220 | Data class above what the model may receive | V04, E0220, E0220a, E0220b; 0.6: E0220i; 0.7: E0220h | under an envelope, also above its `spawn.max_class`, in the body, in a function it calls and in a skill it reaches; in 0.6 and 0.7 a call of a function is of the class of what the function returns as well as of its arguments' (a function that reads classified data and returns it as `Text`, E0220i, E0220h; in 0.1 to 0.5 of its arguments' alone; in 0.6, spec/attention.md "Static rules", the security note) |
 | MDT-E0230 | Non-exhaustive switch | S05, V07 | — |
 | MDT-E0231 | Switch on a raw decision | — | — |
 | MDT-W0232 | Choice without an out-of-scope option | — | — |
