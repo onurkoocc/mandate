@@ -712,6 +712,18 @@ fn explain_prints_a_code_of_the_table() {
 }
 
 #[test]
+fn version_prints_the_version_of_the_cargo_package() {
+    let mut io = MemoryIo::new();
+    assert_eq!(mandate(&mut io, &["--version"]), 0);
+    assert_eq!(io.out, format!("mandate {}\n", env!("CARGO_PKG_VERSION")));
+    assert_eq!(io.err, "");
+    // With anything after it, it is a usage error.
+    assert_eq!(mandate(&mut io, &["--version", "x"]), 2);
+    assert!(io.err.starts_with("usage: mandate <command> [options]\n"));
+    assert_eq!(io.out, "");
+}
+
+#[test]
 fn what_is_not_a_command_of_this_executable_is_refused() {
     let mut io = MemoryIo::new();
     for args in [
@@ -745,6 +757,29 @@ fn what_is_not_a_command_of_this_executable_is_refused() {
                 io.err
             );
         }
+    }
+}
+
+#[test]
+fn every_command_the_node_launcher_hands_to_the_runtime_is_named_as_the_node_command_lines() {
+    let source = read_text("bridge/src/cli.ts").unwrap();
+    let control = source
+        .lines()
+        .find_map(|l| l.strip_prefix("const CONTROL = new Set(["))
+        .and_then(|l| l.strip_suffix("]);"))
+        .expect("bridge/src/cli.ts has the line `const CONTROL = new Set([…]);`");
+    let names: Vec<&str> = control.split(", ").map(|n| n.trim_matches('"')).collect();
+    assert!(names.len() > 30, "{names:?}");
+    let mut io = MemoryIo::new();
+    for cmd in names {
+        assert_eq!(mandate(&mut io, &[cmd, "x"]), 2, "{cmd}");
+        assert_eq!(io.out, "");
+        assert!(
+            io.err
+                .starts_with(&format!("mandate: {cmd} is not in this executable: ")),
+            "{cmd}: {}",
+            io.err
+        );
     }
 }
 

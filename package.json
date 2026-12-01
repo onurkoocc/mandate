@@ -1,5 +1,6 @@
 {
   "name": "mandate",
+  "version": "1.0.0",
   "private": true,
   "description": "Mandate: an agent-native coordination and contract language (reference implementation of 0.1 to 0.7)",
   "license": "Apache-2.0",

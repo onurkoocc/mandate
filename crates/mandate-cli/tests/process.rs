@@ -91,6 +91,12 @@ fn the_exit_status_and_the_two_streams_are_the_commands() {
         assert!(!err(&o).is_empty(), "{args:?}");
     }
     assert!(err(&mandate(&[])).starts_with("usage: mandate <command> [options]\n"));
+    let version = mandate(&["--version"]);
+    assert_eq!(version.status.code(), Some(0));
+    assert_eq!(
+        out(&version),
+        format!("mandate {}\n", env!("CARGO_PKG_VERSION"))
+    );
     assert!(
         err(&mandate(&["check", "no-such-file.mdt"]))
             .starts_with("mandate: cannot read no-such-file.mdt: ")

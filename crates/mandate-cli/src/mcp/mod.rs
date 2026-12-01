@@ -49,7 +49,9 @@ const LEGACY_VERSIONS: [&str; 4] = [NEWEST_LEGACY, "2025-06-18", "2025-03-26", "
 /// The prefix of the protocol's names in `_meta`.
 const META: &str = "io.modelcontextprotocol/";
 
-/// The server's name and version.
+/// The server's name and version. The version is not the product's (`mandate
+/// --version`): it is the one every recorded conversation of `vectors/mcp/`
+/// holds in `serverInfo`, and those recordings pin it.
 const SERVER_NAME: &str = "mandate-compiler";
 const SERVER_VERSION: &str = "0.2.0";
 
