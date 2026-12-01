@@ -20,15 +20,25 @@ const json = (rel) => JSON.parse(text(rel));
 
 const WORKSPACE = Symbol("version.workspace");
 
-/** A crate manifest's own version in its [package] section: WORKSPACE when it takes the workspace's, else its value. */
-function crateVersion(source) {
+/**
+ * A crate manifest's [package] section: whether it has one, its name, and its own version (WORKSPACE when it takes
+ * the workspace's, else its value). A line may end in a comment.
+ */
+function crateFacts(source) {
   let inPackage = false;
+  let found = false;
+  let name;
+  let version;
   for (const line of source.split(/\r?\n/)) {
-    if (line.startsWith("[")) inPackage = /^\[package\]\s*(?:#.*)?$/.test(line.trim());
-    else if (inPackage && /^version(?:\.workspace\s*=\s*true|\s*=\s*\{\s*workspace\s*=\s*true\s*\})\s*(?:#.*)?$/.test(line)) return WORKSPACE;
-    else if (inPackage && /^version\s*=/.test(line)) return /^version\s*=\s*"([^"]*)"/.exec(line)?.[1] ?? line.trim();
+    if (line.startsWith("[")) {
+      inPackage = /^\[package\]\s*(?:#.*)?$/.test(line.trim());
+      found ||= inPackage;
+    } else if (inPackage && name === undefined && /^name\s*=/.test(line)) name = /^name\s*=\s*"([^"]+)"\s*(?:#.*)?$/.exec(line)?.[1] ?? null;
+    else if (version !== undefined || !inPackage) continue;
+    else if (/^version(?:\.workspace\s*=\s*true|\s*=\s*\{\s*workspace\s*=\s*true\s*\})\s*(?:#.*)?$/.test(line)) version = WORKSPACE;
+    else if (/^version\s*=/.test(line)) version = /^version\s*=\s*"([^"]*)"/.exec(line)?.[1] ?? line.trim();
   }
-  return undefined;
+  return { found, name: name ?? undefined, version };
 }
 
 /** The version, from Cargo.toml; throws with every file that states another. */
@@ -48,10 +58,12 @@ export function productVersion() {
   const cargoLock = text("Cargo.lock").replaceAll("\r\n", "\n");
   for (const dir of readdirSync(join(root, "crates"))) {
     const manifest = `crates/${dir}/Cargo.toml`;
-    const source = text(manifest);
-    const name = /^name = "([^"]+)"$/m.exec(source)?.[1];
-    if (!name) continue;
-    const own = crateVersion(source);
+    const { found, name, version: own } = crateFacts(text(manifest));
+    if (!found) continue;
+    if (!name) {
+      stated.push([manifest, 'a [package] whose name = "..." cannot be read']);
+      continue;
+    }
     stated.push([manifest, own === WORKSPACE ? version : `${own ?? "none"} instead of version.workspace = true`]);
     stated.push([`Cargo.lock ${name}`, new RegExp(`^\\[\\[package\\]\\]\\nname = "${name}"\\nversion = "([^"]+)"$`, "m").exec(cargoLock)?.[1]]);
   }
