@@ -75,10 +75,11 @@ journal chain. They are not repeated here.
   Node.** The helper that answers the parent and the join of a path
   (`bridge/src/wasm/session.ts`, `rustParent` and `rustJoin`) takes the prefix of
   such a path to end after `UNC`, where the native command's prefix includes the
-  server and the share. The parent of the share's own root comes out as the
-  server's name, not as no parent, and the join of a path that starts with a
-  separator onto such a path loses the server and the share. Paths below the
-  share, and `\\server\share` paths, are answered as the native command
+  server and the share. The parent of the share's own root comes out as
+  `\\?\UNC\server`, not as no parent, and the join of a path that starts with a
+  separator onto such a path loses the server and the share. The parent of a
+  name directly under such a share comes out without the trailing separator.
+  Deeper paths, and `\\server\share` paths, are answered as the native command
   answers them. What you can do: name the path with a drive letter or
   without the `\\?\UNC` prefix, or use the native `mandate`.
 - **The MCP server's version is its interface's, not the product's.**

@@ -45,8 +45,8 @@ found (`-32601`), Unknown tool (`-32602`), an
 unsupported protocol version (`-32022`, with the supported versions), and
 Internal error (`-32603`), which is a failure of the compiler itself during a
 request (through the Node command, for example its WebAssembly module
-failing). An Internal error is for that request alone, and the server reads the
-next line.
+failing) or a value of the request that cannot be read as text. An Internal
+error is for that request alone, and the server reads the next line.
 
 ## Protocol
 

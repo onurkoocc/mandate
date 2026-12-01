@@ -1717,7 +1717,9 @@ The compiler runs in the runtime's process as a WebAssembly module
   command's arguments and asks its host for files (`read`, `write`,
   `mkdir`, `list`), the time (`now`), the standard streams (`input`,
   `part`, `out`), the usage text (`usage`) and the parent and join of a path
-  (`parent`, `join`); see `crates/mandate-wasm/src/session.rs` and
+  (`parent`, `join`); it writes its standard error directly and marks
+  where each call of the compiler starts and ends. See
+  `crates/mandate-wasm/src/session.rs` and
   `bridge/src/wasm/session.ts`. The import list is still the fixed one, and
   the host answers with the operator's own permissions. A module that
   `MANDATE_WASM` names has no known digest, so in a session it reads and
