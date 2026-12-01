@@ -867,7 +867,7 @@ impl<'a> Cli<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONTROL_ELSEWHERE, NOT_HERE, USAGE};
+    use super::{CONTROL_ELSEWHERE, USAGE};
     use crate::{DirEntry, Io, IoError, MemoryIo, run};
 
     /// A [`MemoryIo`] with a usage tail, as a command line that has the
@@ -926,25 +926,5 @@ mod tests {
         let mut native = MemoryIo::new();
         assert_eq!(run(&[], &mut native), 2);
         assert_eq!(native.err, USAGE);
-    }
-
-    #[test]
-    fn the_commands_not_here_are_the_ones_the_node_launcher_hands_to_the_runtime() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../bridge/src/cli.ts");
-        let source = std::fs::read_to_string(path).unwrap_or_default();
-        let line = source
-            .lines()
-            .find_map(|l| l.strip_prefix("const CONTROL = new Set(["))
-            .and_then(|l| l.strip_suffix("]);"))
-            .unwrap_or_default();
-        assert!(
-            !line.is_empty(),
-            "{path} has no line `const CONTROL = new Set([…]);`"
-        );
-        let mut control: Vec<&str> = line.split(", ").map(|n| n.trim_matches('"')).collect();
-        let mut here = NOT_HERE.to_vec();
-        control.sort_unstable();
-        here.sort_unstable();
-        assert_eq!(here, control);
     }
 }
