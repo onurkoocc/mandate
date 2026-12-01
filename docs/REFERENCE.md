@@ -2,8 +2,9 @@
 
 This is the reference for the implementation in this repository: the status of
 each language version, the repository layout, the Rust compiler, using the
-compiler, conformance, the runtime and live runs. What Mandate is, whom it is
-for, its invariant limits and its roadmap are in [`README.md`](../README.md).
+compiler, conformance, the runtime and live runs. What Mandate is, how to
+install it, its invariants and its known limits are in [`README.md`](../README.md);
+a walk through one program is in [`TUTORIAL.md`](TUTORIAL.md).
 The repository holds the reference implementation of versions 0.1 to 0.7: the
 compiler, written in Rust, which reads every version, and the runtime, which
 calls it (see [Rust](#rust) and [Using the compiler](#using-the-compiler)).

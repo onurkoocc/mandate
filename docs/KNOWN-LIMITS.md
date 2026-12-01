@@ -44,7 +44,8 @@ journal chain. They are not repeated here.
   `mandate` command is a launcher: it hands the commands that control a run to
   the runtime and runs every other command, `mcp` included, as the Rust command
   line inside that module. They need Node in the versions `package.json`
-  names. Reference: [`docs/REFERENCE.md`](REFERENCE.md#rust).
+  names. The native `mandate` of the release files has the compiler's commands
+  only and runs nothing. Reference: [`docs/REFERENCE.md`](REFERENCE.md#rust).
 - **A very large input on standard input fails differently through Node.**
   An input of several hundred megabytes (600 MB, read as `mandate check -`)
   ends through the Node command with the module's message
@@ -74,7 +75,11 @@ journal chain. They are not repeated here.
   driven from a checkout. The third-party packages the runtime imports are
   listed at the versions of `package-lock.json`, but what those packages
   depend on is resolved by npm when the tarball is installed, so two installs
-  made at different times can differ below that level.
+  made at different times can differ below that level. The sandbox hosts on
+  Linux and Windows load `@microsoft/mxc-sdk` when they run. It builds native
+  modules when it is installed and needs Node 24 or later, and without it
+  every agent that must run in a sandbox is refused by name; a program with
+  no such agent, `examples/hello` among them, is not affected.
 - **The executables are not signed.** The macOS executables are not signed or
   notarized, so macOS can refuse to start a downloaded one until you allow it.
   The release workflow has no signing step for any of the files

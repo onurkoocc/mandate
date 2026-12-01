@@ -342,7 +342,7 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `E1408` | A lock entry of a connector no module of the package defines | E1408 |
 | `E1408a` | A lock entry with the digest of a tool the connector does not declare | E1408 |
 | `E0140c` | A connector's `template` in the lock with `{secret}` twice | E0140 |
-| `E0301a` | An effect with two `requires caps`, the second covered by no capability of the workflow (B12) | E0301, W0310 |
+| `E0301a` | An effect with two `requires caps`, the second covered by no capability of the workflow | E0301, W0310 |
 | `E0301b` | The program of `E0301a` as 0.5: only the first `requires caps` is compared, as before | — |
 | `E0121` | An effect named `Tool` in a program of 0.6, which would decide what covers every read-only tool (a mutation: the effect added, the workflow without `ErpRead`) | E0121 |
 | `E0121a` | The same effect, with the agent that declares `Tool` holding only its model capability | E0121 |
@@ -361,7 +361,7 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `E1405d` | A tool called in a workflow's handler | E1405 |
 | `E1708m` | A write tool's effect in a map's body, its key not read from the item | E1708 |
 | `E0403a` | A write tool's effect without `idempotent_by` | E0403 |
-| `E0301c` | An effect whose second `requires caps` stands for no capability: nothing covers it (B12) | E0301, W0310 |
+| `E0301c` | An effect whose second `requires caps` stands for no capability: nothing covers it | E0301, W0310 |
 | `E0408a` | A skill that declares a write tool's effect: a write tool is a critical effect | E0408 |
 | `E0210a` | A write tool whose parameter is `Untrusted`, in its declaration | E0210 |
 | `E1404a` | A `tool.call` of a connector the program reaches through an imported capability and does not list | E1404 |
