@@ -55,6 +55,32 @@ journal chain. They are not repeated here.
   (`bridge/src/wasm/host.ts`, `bridge/src/wasm/session.ts`); the native
   process has none. What you can do: use the native `mandate` for an input
   that large.
+- **After a compiler failure, `mandate mcp` through Node reads its `--module`
+  files again.** When the compiler fails on a request, the Node command answers
+  that request with a `-32603` error and starts the server again with the same
+  arguments, so each `--module` file is read again
+  (`bridge/src/wasm/session.ts`; `crates/mandate-cli/src/commands.rs`). A file
+  edited since the server started changes the answers that follow, and a file
+  removed ends the server, with an error, after the answer to that request. The
+  native server has no such restart. What you can do: restart the server after
+  you edit modules.
+- **A lock or an index file is written in place.** `mandate add` and
+  `mandate upgrade` write the lock, and `mandate publish` writes the files of a
+  version and its index last, each with one write over the file itself
+  (`crates/mandate-cli/src/libraries.rs`). A failure in the middle of a write,
+  a full disk for one, can leave the file cut short, and the earlier file is not
+  kept. What you can do: keep locks and published libraries under version
+  control.
+- **A Windows path with the prefix `\\?\UNC\server\share\...` is cut wrongly in two places through
+  Node.** The helper that answers the parent and the join of a path
+  (`bridge/src/wasm/session.ts`, `rustParent` and `rustJoin`) takes the prefix of
+  such a path to end after `UNC`, where the native command's prefix includes the
+  server and the share. The parent of the share's own root comes out as the
+  server's name, not as no parent, and the join of a path that starts with a
+  separator onto such a path loses the server and the share. Paths below the
+  share, and `\\server\share` paths, are answered as the native command
+  answers them. What you can do: name the path with a drive letter or
+  without the `\\?\UNC` prefix, or use the native `mandate`.
 - **The MCP server's version is its interface's, not the product's.**
   `serverInfo.version` is `0.2.0`, the version of the server's tool
   interface. Stored recordings pin it, so it does not follow the product's
