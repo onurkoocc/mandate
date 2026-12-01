@@ -2,7 +2,7 @@
   "name": "@mandate/bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "The one place the runtime reaches the Mandate compiler (the Rust compiler's WebAssembly module; plus the run-time authority decisions), and the mandate command line and MCP server written over it",
+  "description": "The one place the runtime reaches the Mandate compiler (the Rust compiler's WebAssembly module; plus the run-time authority decisions), and the mandate command line, which runs the Rust command line and MCP server inside that module",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {

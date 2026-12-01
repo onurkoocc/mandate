@@ -1,13 +1,14 @@
-//! The tools: `callTool` of `bridge/src/mcp.ts`, over the same doors of the
-//! compiler that the Node server reaches through the bridge, asked with the
-//! same inputs (each built as the bridge's facade builds it: the members a
-//! function's parameters, in order, an undefined one left out) and read as
-//! the bridge reads their answers. A door's input that a request cannot
-//! carry, and a door's refusal, are the bridge's failures, in its words.
+//! The tools: `callTool` of the TypeScript server (`bridge/src/mcp.ts`,
+//! removed in release 1.0), over the same doors of the compiler that it
+//! reached through the bridge, asked with the same inputs (each built as the
+//! bridge's facade built it: the members a function's parameters, in order,
+//! an undefined one left out) and read as the bridge reads their answers. A
+//! door's input that a request cannot carry, and a door's refusal, are the
+//! bridge's failures, in its words.
 //!
-//! What language 0.7 adds (spec/attention.md "The MCP server"), which the
-//! Node server does too, serving `mandate/0.7` (the recorded conversations
-//! of 0.7 in `vectors/mcp/`):
+//! What language 0.7 adds (spec/attention.md "The MCP server"), which that
+//! server did too, serving `mandate/0.7` (the recorded conversations of 0.7
+//! in `vectors/mcp/`):
 //!
 //! - `check`, `project`, `caps_of` and `apply_patch` take `libraries`, a list of `{
 //!   manifest, files }` (each a string `manifest` and an object `files` of
@@ -15,7 +16,8 @@
 //!   (when the list is not empty); the check finds the embedded
 //!   `std.patterns` by itself. A view of `project` and the authority view of
 //!   `caps_of` are given the modules of those libraries too, as `mandate
-//!   view` gives them (`modulesOf` of `bridge/src/libraries.ts`), and the
+//!   view` gives them (`modulesOf` of `bridge/src/libraries.ts`, as it was
+//!   before release 1.0), and the
 //!   `before` program of a diff is checked with them; `caps_of` and
 //!   `apply_patch` take `lock` too, as `check` does, and `apply_patch` hands
 //!   both to the door `check_patch` (`opts`), which reads the libraries'
@@ -45,7 +47,7 @@ const PATTERNS: &str = include_str!("../../../../spec/library.md");
 /// `attention`.
 const ATTENTION: &str = include_str!("../../../../spec/attention.md");
 
-/// The languages the TypeScript compiler reads (`LANGUAGE_VERSIONS`): a
+/// The languages the TypeScript compiler read (`LANGUAGE_VERSIONS`): a
 /// view of their programs is given no modules (`viewModules`).
 const TS_LANGUAGES: [&str; 5] = [
     "mandate/0.1",
@@ -134,7 +136,7 @@ fn door_with(name: &'static str, input: JObj, refusal_is_the_tools: bool) -> Res
     };
     // A panic of the door says nothing (`mod.rs`, `InDoor`), and is caught.
     let caught = {
-        let _quiet = InDoor::begin();
+        let _quiet = InDoor::begin(name);
         catch_unwind(AssertUnwindSafe(|| (d.call)(&value)))
     };
     let result = caught.map_err(|_| {
@@ -205,7 +207,7 @@ fn coded(d: &JsValue) -> String {
 }
 
 /// `viewModules`: the modules a view of `programs` is given, which are the
-/// caller's when one of them is of a language the TypeScript compiler does
+/// caller's when one of them is of a language the TypeScript compiler did
 /// not read.
 fn view_modules(modules: &JsObject, programs: &[&JsValue]) -> Option<J> {
     programs
@@ -399,7 +401,8 @@ impl Server {
         Ok(table)
     }
 
-    /// 0.7: `modulesOf` of `bridge/src/libraries.ts`: the modules of each
+    /// 0.7: `modulesOf` of `bridge/src/libraries.ts` (before release 1.0):
+    /// the modules of each
     /// library that reads, each module file loaded, the first of a name
     /// kept.
     fn modules_of(libraries: &J) -> Result<JsObject, Fail> {

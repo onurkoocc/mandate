@@ -9,10 +9,12 @@
 //!
 //! # The commands
 //!
-//! The commands the Node command line (`bridge/src/cli.ts`) has are answered
-//! as it answers them, by the same functions of the compiler: the same
-//! bytes on standard output, the same exit status (0, 1 when an error
-//! diagnostic is reported, 2 on a usage error), the same diagnostics.
+//! The commands are the ones the bridge's TypeScript command line had before
+//! release 1.0, answered as it answered them, by the same functions
+//! of the compiler: the same bytes on standard output, the same exit status
+//! (0, 1 when an error diagnostic is reported, 2 on a usage error), the same
+//! diagnostics. The Node command line (`bridge/src/cli.ts`) runs this one
+//! inside the WebAssembly module for each of them (crates/mandate-wasm).
 //!
 //! ```text
 //! mandate check <file> [--json] [--lock <lock.json>] [--denials <report.json>] [--module <file>]…
@@ -29,12 +31,14 @@
 //! mandate mcp [--module <file>]…
 //! ```
 //!
-//! `mcp` is the compiler as an MCP server on the standard streams, the
-//! native one beside `bridge/src/mcp.ts`, which answers the same bytes to
-//! the same conversation and serves the tools of language 0.7 (`mcp`).
+//! `mcp` is the compiler as an MCP server on the standard streams, which
+//! answers the bytes the TypeScript server answered to the same conversation
+//! (vectors/mcp/) and serves the tools of language 0.7 (`mcp`).
 //!
 //! The commands that control a run (`run`, `status`, `approve`, …) are the
-//! Node command line's alone: this executable says so and exits with 2.
+//! Node command line's alone: this executable says so and exits with 2. Run
+//! by the Node command line, its usage lists them where it says so
+//! ([`Io::usage_tail`]).
 //!
 //! # Libraries (language 0.6)
 //!
@@ -66,6 +70,7 @@ mod libraries;
 mod mcp;
 mod memory;
 
+pub use mcp::{DoorCall, DoorWatcher, resume_mcp_session, watch_mcp_doors};
 pub use memory::MemoryIo;
 
 /// Why a file or a directory could not be read or written.
@@ -187,6 +192,15 @@ pub trait Io {
     /// The path of `name` in the directory `dir`; `name` itself when it is
     /// an absolute path.
     fn join(&self, dir: &str, name: &str) -> String;
+
+    /// What the usage ends with in place of its last line, which says that
+    /// the commands that control a run are not this executable's: the lines
+    /// of those commands, given by a command line that has them and runs
+    /// this one for the others (the Node command line, `bridge/src/cli.ts`).
+    /// `None`, the default, natively.
+    fn usage_tail(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Runs the command `args` (the arguments after the program's name) and

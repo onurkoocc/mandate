@@ -10,8 +10,9 @@
  * CODES, which is the Rust's table of codes, so that `mandate explain` and the MCP server explain every code the
  * Rust gives. The signature of each door-backed function is written in lang/api.ts.
  *
- * Beside it, the `mandate` command line (cli.ts) and the MCP server (mcp.ts), written over this entry point and
- * nothing else of the compiler; they are programs, not names exported from here (their one helper is util.ts).
+ * Beside it, the `mandate` command line (cli.ts): a launcher that runs the Rust command line, `mandate mcp` among
+ * its commands, whole inside the compiler's module (wasm/session.ts). It is a program, not names exported from here,
+ * and it calls none of them.
  *
  * The run-time authority decisions (`grant`, `narrow`, `mapScopes`, `inFlightOverlap`) are door-backed too: the
  * runtime asks them what is granted, narrowed, handed to a map's items and in the way of a sub-program, and decides
@@ -29,18 +30,18 @@ export * from "./lang/constants.js";
 export * from "./lang/helpers.js";
 // Languages 0.6 and 0.7 (library.ts): their versions, `atLeast` over them, their shapes, their locks, and the
 // Rust-only doors. The LanguageVersion and Lock of lang/, which know nothing of 0.6, are these in the bridge.
-export { atLeast, attentionFacts, attentionView, authoritySignature, BRIDGE_LANGUAGE_VERSIONS, callableConnectors, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, librariesConfigProblems, LIBRARY_FORMAT, libraryAdd, libraryPublish, libraryUpgrade, libraryVerify, LOCK_FORMAT_06, LOCK_FORMAT_07, mcpTools, toolSchemaDigest } from "./library.js";
+export { atLeast, attentionFacts, BRIDGE_LANGUAGE_VERSIONS, callableConnectors, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, libraryVerify, LOCK_FORMAT_06, LOCK_FORMAT_07, toolSchemaDigest } from "./library.js";
 // The file-system side of the libraries (libraries.ts) gives the entry point one name: the libraries a lock pins.
 export { pinnedLibraries } from "./libraries.js";
-export type { CallableConnector, LibraryChange, LibraryPublished, LibraryRequest, LibraryResolved, PublishedAgainst, PublishedVersion } from "./library.js";
+export type { CallableConnector } from "./library.js";
 export type { Apply, Check06, CheckOptions06, CheckResult06, CheckSubprogram06, SubprogramCheck06, SubprogramInput07, ConnectorBinding, ConnectorDef, ConnectorTool, Criterion06, Def06, Documented, Envelope06, LanguageVersion, LibrariesConfig, LibraryPin, LibrarySource, LibraryVerified, Lock, PatternDef, Program06, Shape06, Slot, SlotArg, WorkflowDef06 } from "./library.js";
 export type { Budget07, Envelope07, Lock07, Promotion, ReportField, ReportStmt, StageStmt, Stmt07, WorkflowDef07 } from "./library.js";
-export type { AttentionCount, AttentionEffect, AttentionFacts, AttentionFactsInput, AttentionField, AttentionPlan, AttentionQuestion, AttentionReport, AttentionSiteKind, AttentionStage, AttentionTotals, AttentionViewInput, Known, McpToolList } from "./library.js";
+export type { AttentionCount, AttentionEffect, AttentionFacts, AttentionFactsInput, AttentionField, AttentionPlan, AttentionQuestion, AttentionReport, AttentionSiteKind, AttentionStage, AttentionTotals, Known } from "./library.js";
 
 /**
  * A view or a diff of a program that takes the modules besides, last (doors.ts): for a program of language 0.6 whose
  * workflow applies a pattern of one of them. The signature in lang/api.ts, written for 0.1 to 0.5, does not have
- * them; for a program of 0.1 to 0.5 a caller passes none (util.ts, viewModules).
+ * them; for a program of 0.1 to 0.5 a caller passes none.
  */
 export type WithModules<F> = F extends (...args: infer A) => infer R ? (...args: [...A, modules?: Modules]) => R : never;
 

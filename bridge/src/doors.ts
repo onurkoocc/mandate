@@ -9,7 +9,7 @@
  * The door-backed functions: the door each calls, and the members of its input, the function's parameters in order.
  * The views and the diffs of a program (architecture, authority, cost, semanticDiff, diffDoc) take the modules
  * besides, last: the Rust's alone (language 0.6, whose workflow may apply a pattern of a module), which the
- * signature in lang/api.ts does not have; a caller passes them only for a program of 0.6 (util.ts, viewModules).
+ * signature in lang/api.ts does not have; a caller passes them only for a program of 0.6.
  */
 export const DOOR_BACKED = {
   // Reading, checking, hashing and printing.
@@ -85,25 +85,12 @@ export type DoorBacked = keyof typeof DOOR_BACKED;
  */
 export const RUST_ONLY = {
   libraryVerify: { door: "library_verify", params: ["library", "libraries"] },
-  // `mandate add`, `upgrade` and `publish`: each takes its door's input as one request, whose members are these.
-  libraryAdd: { door: "library_add", params: ["library", "range", "lock", "versions", "libraries", "config", "now", "language"] },
-  libraryUpgrade: { door: "library_upgrade", params: ["library", "range", "lock", "versions", "pinned", "libraries", "config", "now", "accept_governance", "language"] },
-  libraryPublish: { door: "library_publish", params: ["source", "published", "libraries", "now"] },
-  authoritySignature: { door: "authority_signature", params: ["library", "libraries"] },
   // Language 0.7's two doors for the runtime's use of connectors (library.ts): which connectors a program can call,
   // and a tool's schema digest (the runtime's own `schemaDigest`, byte for byte).
   callableConnectors: { door: "callable_connectors", params: ["program", "modules"] },
   toolSchemaDigest: { door: "tool_schema_digest", params: ["tool"] },
   // Language 0.7's attention facts of a workflow (spec/attention.md "The facts"): what a run of 0.7 stores at its start.
   attentionFacts: { door: "attention_facts", params: ["text", "kind", "opts", "workflow"] },
-  // Language 0.7's attention view of a workflow, or of every workflow of a program (spec/attention.md "The attention view"):
-  // `mandate view --attention` and the MCP server's `project` ask it.
-  attentionView: { door: "attention", params: ["text", "kind", "opts", "workflow", "format"] },
-  // The tools of the MCP servers of a language (spec/attention.md "The MCP server"): both servers take their list from it.
-  mcpTools: { door: "mcp_tools", params: ["language"] },
-  // Whether a value is the `libraries` member of a configuration: asked of the door that reads one before it resolves
-  // anything, in a request that resolves nothing.
-  librariesConfigProblems: { door: "library_add", params: ["library", "range", "lock", "versions", "libraries", "config", "now", "language"] },
 } as const satisfies Record<string, { door: string; params: readonly string[] }>;
 
 /**

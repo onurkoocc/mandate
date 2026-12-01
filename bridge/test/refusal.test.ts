@@ -1,15 +1,13 @@
 // A failure of the compiler is never read as a program that checks: the command line exits 2 and says what failed,
-// and the MCP server answers with an error, not with a result. Each with a module that traps (wasm-bytes.ts) and,
-// for the command line, with no module at all.
+// and `mandate mcp` answers no request with a result. Each with a module that traps (wasm-bytes.ts) and, for the
+// command line, with no module at all. A door that fails while the server handles a request is that request's failure
+// alone: test/session.test.ts holds it, with a door made to fail.
 
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { serveStdio } from "../src/mcp.js";
-import { withCompiler } from "../src/mode.js";
 import { buildTree, repoRoot, type Tree } from "./tree.js";
 import { MODULES } from "./wasm-bytes.js";
 
@@ -28,18 +26,20 @@ afterAll(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
-/** The command line with the test's environment and `env` over it; a variable given as `undefined` is not set. */
-function run(args: string[], env: Record<string, string | undefined>): Promise<{ code: number | null; out: string; err: string }> {
+/** The command line with the test's environment and `env` over it, given `input`; a variable given as `undefined` is not set. */
+function run(args: string[], env: Record<string, string | undefined>, input = ""): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve, reject) => {
     const merged: Record<string, string | undefined> = { ...process.env, ...env };
     for (const [k, v] of Object.entries(merged)) if (v === undefined) delete merged[k];
-    const child = spawn(process.execPath, [tree.bridgeCli, ...args], { cwd: work, env: merged as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [tree.bridgeCli, ...args], { cwd: work, env: merged as NodeJS.ProcessEnv, stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on("data", (c: Buffer) => out.push(c));
     child.stderr.on("data", (c: Buffer) => err.push(c));
     child.on("error", reject);
     child.on("close", (code) => resolve({ code, out: Buffer.concat(out).toString("utf8"), err: Buffer.concat(err).toString("utf8") }));
+    child.stdin.on("error", () => {});
+    child.stdin.end(input);
   });
 }
 
@@ -64,36 +64,15 @@ describe("the command line, when the compiler fails", () => {
 });
 
 describe("the MCP server, when the compiler fails", () => {
-  /** The answers of the server to `messages`, one a line. */
-  async function serve(messages: unknown[]): Promise<Array<Record<string, unknown>>> {
-    const input = new PassThrough();
-    const output = new PassThrough();
-    const lines: string[] = [];
-    output.on("data", (c: Buffer) => lines.push(...c.toString("utf8").split("\n").filter(Boolean)));
-    const done = serveStdio(input, output);
-    for (const m of messages) input.write(JSON.stringify(m) + "\n");
-    input.end();
-    await done;
-    return lines.map((l) => JSON.parse(l) as Record<string, unknown>);
-  }
   const meta = { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } };
   const call = (id: number, name: string, args: Record<string, unknown>): unknown => ({ jsonrpc: "2.0", id, method: "tools/call", params: { ...meta, name, arguments: args } });
 
-  it("answers each tool call with an error that says the compiler failed, never with a result", async () => {
-    const answers = await withCompiler(
-      () =>
-        serve([
-          call(1, "mandate.check", { source: "mandate @ 0.5\nmodule m @ 0.1\n" }),
-          call(2, "mandate.explain", { code: "E0130" }),
-          call(3, "mandate.project", { source: "mandate @ 0.5\nmodule m @ 0.1\n", view: "architecture" }),
-        ]),
-      { module: MODULES.trap() },
-    );
-    expect(answers).toHaveLength(3);
-    for (const a of answers) {
-      expect(a["result"]).toBeUndefined();
-      expect((a["error"] as { code: number }).code).toBe(-32603);
-      expect((a["error"] as { message: string }).message).toContain("the Rust compiler failed");
-    }
-  });
+  it("answers no request with a result: a module that traps before it serves is the command's failure, exit status 2", async () => {
+    const input = [call(1, "mandate.check", { source: "mandate @ 0.5\nmodule m @ 0.1\n" }), call(2, "mandate.explain", { code: "E0130" })].map((m) => JSON.stringify(m) + "\n").join("");
+    const r = await run(["mcp"], { MANDATE_WASM: TRAP }, input);
+    expect(r.code).toBe(2);
+    expect(r.out).toBe("");
+    expect(r.err).toContain("the Rust compiler failed");
+    expect(r.err).toContain("(trap)");
+  }, 30_000);
 });
