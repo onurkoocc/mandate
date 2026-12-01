@@ -1,10 +1,12 @@
-// A sub-program checker that never answers: it spins in its thread, as a
-// check of a pathological program would. Only ending the thread stops it.
+// A sub-program checker that never answers: it spins in its process, as a
+// check of a pathological program would. Only ending the process stops it.
 
-import { parentPort } from "node:worker_threads";
+import { getHeapStatistics } from "node:v8";
 
-parentPort?.on("message", () => {
+process.on("message", () => {
   for (;;) {
     // Busy, so that no timer or message of its own could end it.
   }
 });
+
+process.send!({ heap: getHeapStatistics().heap_size_limit });

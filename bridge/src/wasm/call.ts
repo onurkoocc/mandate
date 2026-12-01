@@ -1,5 +1,5 @@
 // The one way the facade (rust.ts) reaches the module: `rustCall(door, input)`, on the module of the process (read
-// from its file, module.ts), of the worker thread (handed over by the thread that started it, mode.ts), or of a
+// from its file, module.ts), of the worker process (handed over by the process that started it, mode.ts), or of a
 // block a test runs under another module (mode.ts, `withCompiler`).
 //
 // The first call on a module asks it for its table of doors (the door `doors`) and checks that every door the

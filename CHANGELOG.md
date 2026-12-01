@@ -7,6 +7,21 @@ version is not a language version: a program names its language version in
 its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 `mandate/0.7` are versioned separately, in [`spec/`](spec/).
 
+## Unreleased
+
+### Fixed
+
+- The memory limit of a lead's sub-program check (N10) holds whatever V8
+  heap flag the runtime's Node process carries. The check ran in a worker
+  thread, whose limit a `--max-old-space-size`, `--max-heap-size` or
+  `--max-semi-space-size` in `NODE_OPTIONS` or on the command line
+  replaced without a word. It now runs in a worker process that the runtime
+  starts with the limit on its command line and without its own
+  `NODE_OPTIONS`, and that reports the limit V8 gives it before it is sent
+  anything to check; one with a higher limit checks nothing and stops the
+  run for a person (`unbounded_checker`)
+  ([`spec/envelope.md`](spec/envelope.md#limits)).
+
 ## 1.0.0 - 2026-12-01
 
 The first public release.

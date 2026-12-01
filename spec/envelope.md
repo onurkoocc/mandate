@@ -770,17 +770,37 @@ agents, capabilities, contracts, types, functions, effects.
 A sub-program has the 0.1 limits (1 MiB, nesting 64, 64 definitions, 1000
 expanded nodes), and a patch has at most 256 operations. A patch over a
 limit in size, nesting or operations is refused before anything is built
-from it. The checker then runs in a worker of its own, with a time limit
-(2 s by default, `plan.checkMs` in `mandate.runtime.json`) and a heap of
-its own (256 MB). A check that runs over a limit is a diagnostic to the
-lead, `check_limit`, whose facts name the limit (`time`, `memory`, `size`,
-`depth` or `operations`) and its value, and the runtime goes on.
+from it. The checker then runs in a worker process of its own, with a
+time limit (2 s by default, `plan.checkMs` in `mandate.runtime.json`) and
+a heap of its own (256 MB). A check that runs over a limit is a diagnostic
+to the lead, `check_limit`, whose facts name the limit (`time`, `memory`,
+`size`, `depth` or `operations`) and its value, and the runtime goes on.
+
+The heap limit is the worker's own, whatever heap the runtime's process
+was given. The runtime starts the worker with the limit on its command
+line: `--max-old-space-size` with the 256 MB, and
+`--max-semi-space-size=16`, which leaves 48 MB beside them for the objects
+a check has just made. It gives the worker none of its own environment but
+what a program needs to start, so a V8 heap flag in the runtime's
+`NODE_OPTIONS` or on its own command line does not reach the worker.
+Before it is sent anything to check, the worker reports the heap limit V8
+gives it, and the runtime holds that to the limit it set: a worker with a
+higher one checks nothing, and the submission or amendment stops the run
+for a person (`unbounded_checker`). A worker that V8 ends for want of
+heap, which is a process that aborts, has reached the `memory` limit.
+
+The time limit is held by the runtime's process, which ends the worker,
+and covers the start of a worker when none is kept from an earlier check.
+A worker in the middle of a check whose runtime is killed is not ended
+with it: it ends when that check ends. A worker that is checking nothing
+ends with its runtime.
 
 A checker that fails on what it was given is a diagnostic to the lead as
 well, `check_failed`. A sub-program is a model's writing, and nothing in
 it stops the run. Neither diagnostic admits anything, and neither is an
 `MDT-` code: they say that no check was made. Only a checker that is not
-installed is the runtime's own failure (`no_checker`).
+installed, or whose worker's heap is not limited, is the runtime's own
+failure (`no_checker`, `unbounded_checker`).
 
 An amendment's envelope is checked in the same worker, under the same
 limits of size, nesting, time and heap.
@@ -980,6 +1000,7 @@ with which key, and why. It changes nothing else and raises no revision.
 | `unsupported_language` | At load: a package with `agents` in a budget that is not an envelope's |
 | `no_agent_loop` | A `plan` on a runtime that has no agent loop, or whose lead is not a bodiless skill of a local agent |
 | `no_checker` | A submission on a runtime whose checker is not installed, or an amendment on one whose checker checks none |
+| `unbounded_checker` | A submission or an amendment on a runtime whose checker's worker reports a heap limit above the one the runtime started it with. Nothing is checked. The run is `attention_required` |
 | `stale_amendment` | An approval of an amendment that was asked of a package the run no longer has |
 | `program_hash_mismatch` | A stored sub-program that does not hash to what `program_admitted` names |
 
