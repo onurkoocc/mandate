@@ -39,7 +39,7 @@ import { SimChat, toolUse } from "../src/sim.js";
 import { Violation } from "../src/signals.js";
 import { adapter, EgressSdk, fetcher, SUPPORTED } from "./egress-sdk.js";
 import { adminPath, http, OTHER_SECRET, portOf, SECRET, seenHeader, send, world as egressWorld, type World as EgressWorld } from "./egress-world.js";
-import { closeAll, world as runtimeWorld } from "./helpers.js";
+import { closeAll, world as runtimeWorld, mdt } from "./helpers.js";
 import { FakeManagedAgents } from "./fake-managed-agents.js";
 import { LOCK as MODELS_LOCK } from "./models.js";
 import { BEFORE_HTTP_SENTENCE_EXECUTOR } from "./tools-before-http-sentence.js";
@@ -817,9 +817,6 @@ describe("the tools of an agent bound to an executor, whose session is given the
 // ── On the CI runner: real Bubblewrap sandboxes held to the proxy by MXC ────
 
 const REAL = process.platform === "linux" && process.env["MANDATE_MXC"] === "1";
-
-/** A string as a Mandate string literal: escaped, with no interpolation. */
-const mdt = (s: string): string => `"${s.replace(/[\\"{}]/g, (c) => `\\${c}`)}"`;
 
 describe.runIf(REAL)("sandbox egress through real Bubblewrap sandboxes (the CI runner)", () => {
   const dir = mkdtempSync(join(tmpdir(), "mandate-sbx-egress-"));

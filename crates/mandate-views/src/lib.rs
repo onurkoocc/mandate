@@ -5,14 +5,12 @@
 //!
 //! - [`doc`]: the document model ([`Doc`], [`Block`], [`Cell`]) and its two
 //!   renderings ([`to_markdown`], [`to_html`], with [`md_escape`],
-//!   [`html_escape`] and [`cell_text`]), `compiler/src/views/doc.ts`.
+//!   [`html_escape`] and [`cell_text`]).
 //! - [`diff`]: the document of a semantic diff ([`diff_doc`],
-//!   [`diff_blocks`]), `compiler/src/views/views.ts`. The analyses that the
-//!   views show are in `mandate-check` (`mandate_check::view_shared` for what
+//!   [`diff_blocks`]). The analyses that the views show are in `mandate-check` (`mandate_check::view_shared` for what
 //!   every view stands on, `mandate_check::diff` for the comparison of two
 //!   programs).
-//! - The views of one program, `compiler/src/views/views.ts`, each with the
-//!   `to_js` that builds the object `mandate view --format json` writes and
+//! - The views of one program, each with the `to_js` that builds the object `mandate view --format json` writes and
 //!   the blocks of its part of the document: `architecture` (a graph of each
 //!   workflow, [`mermaid`]), `authority` ([`late_kinds`]), `cost`
 //!   ([`delegate_budget`], [`Sum`]), `system` ([`has_system`]), and
@@ -36,7 +34,7 @@
 //!   tools by what they are and each batch commit step. In 0.6 a workflow
 //!   without an envelope has a card too, its `caps` and `budget` in the
 //!   envelope's place; the authority view of 0.6 shows the same tools.
-//! - [`acs`]: the ACS target, `compiler/src/target/acs.ts`: each local agent
+//! - [`acs`]: the ACS target: each local agent
 //!   written as an Agent Control Specification manifest and a Rego policy
 //!   ([`acs_target`], [`AcsTarget`], [`AcsAgent`]), with the profile of what an
 //!   ACS host alone guarantees ([`ACS_PROFILE`], [`ACS_PROFILE_NOTES`]); it
@@ -50,8 +48,7 @@
 //!   merges the two tables.
 //!
 //! The cost view counts the delegations a workflow with an envelope may
-//! start as the checker does, with `mandate_check::static_cost`
-//! (`check/cost.ts`).
+//! start as the checker does, with `mandate_check::static_cost`.
 //!
 //! 0.6, which only the Rust reads: a workflow that applies a pattern is shown
 //! as its expansion. The views that the TypeScript gives the program alone

@@ -1,4 +1,4 @@
-// The multi-repo workspace (design doc 9 §12, B3; BACKLOG item 31). A run
+// The multi-repo workspace (B3). A run
 // that works on components of a system model starts from one base commit per
 // component. Before the run starts, the workspace adapter puts each
 // component's working copy at its root, checked out at that commit. The run

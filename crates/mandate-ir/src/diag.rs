@@ -1,5 +1,5 @@
 //! Diagnostics in the JSON shape of Doc 4 §13.1: a port of
-//! `compiler/src/diag.ts`.
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! The code is stable and machine-read. The message is stable text too: the
 //! ported phases give the TypeScript messages character for character.
@@ -69,10 +69,10 @@ impl Severity {
     }
 }
 
-/// Where a diagnostic points: the `at` object of `diag.ts`.
+/// Where a diagnostic points: the `at` object.
 ///
 /// Each call site in the TypeScript builds this object itself, so the order
-/// of its members is the call site's. These occur in `compiler/src`: `{}`,
+/// of its members is the call site's. These occurred in the TypeScript reference compiler: `{}`,
 /// `{ path }`, `{ span }`, `{ path, span }` (most sites, through
 /// `span ? { path, span } : { path }`) and `{ span, path }` (the JSON
 /// reader's `fail`, and the parser's depth check `tooDeep`). No call site
@@ -131,7 +131,7 @@ impl Location {
     }
 
     /// `span ? { span, path } : { path }`, as the parser's depth check
-    /// (`tooDeep` in parser.ts) writes it.
+    /// (`tooDeep`) writes it.
     #[must_use]
     pub fn span_then_path(span: Option<Span>, path: impl Into<String>) -> Location {
         match span {
@@ -226,7 +226,7 @@ impl Risk {
 
 /// A repair a diagnostic proposes: `Repair`, written
 /// `{ id, summary, patch, risk, requires_approval? }` (the order of every
-/// call site in `compiler/src`; none sets `requires_approval`).
+/// call site of the TypeScript reference compiler; none sets `requires_approval`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Repair {
     /// Its id within the diagnostic, such as `r1`.
@@ -242,7 +242,7 @@ pub struct Repair {
 }
 
 impl Repair {
-    /// The object `diag.ts` writes.
+    /// The object of a repair as a diagnostic carries it.
     #[must_use]
     pub fn to_js(&self) -> JsObject {
         let patch = self
@@ -285,7 +285,7 @@ pub struct Diagnostic {
 
 impl Diagnostic {
     /// A diagnostic with code `code` (without the `MDT-` prefix, such as
-    /// `E0108`), as `diag(code, message, at, { facts })` in `diag.ts` makes
+    /// `E0108`), as `diag(code, message, at, { facts })` makes
     /// one; [`Diagnostic::with_repair`] adds `repair`.
     #[must_use]
     pub fn new(
@@ -344,13 +344,13 @@ impl Diagnostic {
     }
 }
 
-/// Whether any of `diags` is an error: `hasErrors` in `diag.ts`.
+/// Whether any of `diags` is an error: `hasErrors`.
 #[must_use]
 pub fn has_errors(diags: &[Diagnostic]) -> bool {
     diags.iter().any(|d| d.severity == Severity::Error)
 }
 
-/// One line for people: `formatDiagnostic(d, file)` in `diag.ts`,
+/// One line for people: `formatDiagnostic(d, file)`,
 /// `<file>:<line>:<col>: <severity> <code>: <message> [<path>]`, with
 /// `<input>` when there is no file name.
 #[must_use]
@@ -380,7 +380,7 @@ pub fn ptr_token(s: &str) -> String {
 }
 
 /// A token of a JSON Pointer: a name, or an array index (`string | number`
-/// in `ptr` of `diag.ts`, whose numbers are indices).
+/// in `ptr`, whose numbers are indices).
 pub trait PtrToken {
     /// The token's text before escaping: `String(token)`.
     fn token_text(&self) -> String;
@@ -410,8 +410,8 @@ impl<T: PtrToken + ?Sized> PtrToken for &T {
     }
 }
 
-/// The JSON Pointer of these tokens, each escaped: `ptr(...tokens)` in
-/// `diag.ts`; `""` for none. `ptr(&[&"uses", &3_usize, &"names"])` is
+/// The JSON Pointer of these tokens, each escaped: `ptr(...tokens)`;
+/// `""` for none. `ptr(&[&"uses", &3_usize, &"names"])` is
 /// `/uses/3/names`.
 #[must_use]
 pub fn ptr(tokens: &[&dyn PtrToken]) -> String {

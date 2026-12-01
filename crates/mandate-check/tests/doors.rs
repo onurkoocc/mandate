@@ -1,9 +1,9 @@
-//! The system model's checks and the three front doors of `check.ts`
+//! The system model's checks and the three front doors
 //! (`checkPatch`, `checkSubprogram`, `checkAmendment`, `subprogramLinked`)
 //! against the TypeScript, on what no stored result reaches.
-//! `scripts/doors-vectors.mjs` has the TypeScript compiler answer the inputs
-//! of `crates/mandate-check/tests/doors/inputs.json` and writes the answers
-//! to `expected.json` beside it; this test gives the same inputs to the Rust
+//! the TypeScript compiler (retired at the tag `ts-reference-final`) answered the inputs
+//! of `crates/mandate-check/tests/doors/inputs.json` and its answers are in
+//! `expected.json` beside it; this test gives the same inputs to the Rust
 //! and compares: the codes of each rule and each branch of a rule that has
 //! several, the doors' order and shape (what they throw, what they leave
 //! out), the locations in the re-written JSON text, and the JavaScript the

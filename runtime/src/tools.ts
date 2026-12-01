@@ -1,5 +1,5 @@
 // An agent's tools, derived one to one from the capabilities its delegation
-// was granted (Doc 4 §8.2 step 2; BACKLOG K8):
+// was granted:
 //
 //   fs.read(P…)   read_file, list_dir, grep
 //   fs.write(P…)  write_file, only inside P

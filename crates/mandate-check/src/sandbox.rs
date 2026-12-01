@@ -1,5 +1,5 @@
 //! Sandbox requirements (Doc 4 §7.3, §11.2): a port of
-//! `compiler/src/target/sandbox.ts`. For each local agent the compiler
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`). For each local agent the compiler
 //! states, independently of any platform, the upper bound of what the
 //! agent's process may touch: paths it reads and writes, commands it may
 //! run, hosts it may reach, models it may call, and how long it may run.

@@ -25,7 +25,7 @@ export interface Ev {
   at: number;
 }
 
-const text = (v: Value | undefined): string | null => (typeof v === "string" ? v : null);
+export const text = (v: Value | undefined): string | null => (typeof v === "string" ? v : null);
 const objOf = (v: Value | undefined): Obj => (isObj(v ?? null) ? (v as Obj) : {});
 
 // ── the facts each wait was opened under ────────────────────────────────
@@ -317,7 +317,7 @@ export const PROJECTIONS: Readonly<Record<string, readonly string[] | typeof NOT
   governance_denied: ["command", "digest", "by", "member", "role", "decision"],
   action_authorized: ["authorization", "digest", "by", "member", "role", "decision"],
   envelope_approved: ["package", "member", "role", "decision"],
-  // 0.7 (B6): the promotion a run started under, to the owner role that signed it. Its decision is no wait's: its
+  // 0.7: the promotion a run started under, to the owner role that signed it. Its decision is no wait's: its
   // record is over the package, the workflow, the from-run's id, mode and manifest, and, to `live`, the digest of the
   // shadow comparison, whose fingerprints no role is given (`actions` is S3); so it is given as `envelope_approved`'s is.
   promotion_accepted: ["decision", "member", "role", "from", "to"],

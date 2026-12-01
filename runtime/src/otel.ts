@@ -16,12 +16,12 @@
 // The encoding is OTLP/HTTP with JSON bodies, written by hand (no SDK). The encoder is the small part at the top of
 // this file (`attr`, `OtlpSpan`, `body`), kept in one place so that a detail of the wire format is corrected once.
 
-import { createHash } from "node:crypto";
 import { modelTiers, type Program } from "@mandate/bridge";
 import { eventClass } from "./classes.js";
 import type { Db, Row, Tx } from "./db.js";
 import { TERMINAL } from "./journal.js";
 import { Violation } from "./signals.js";
+import { sha256Hex } from "./values.js";
 
 // ── the wire format ─────────────────────────────────────────────────────
 
@@ -74,11 +74,9 @@ const nanos = (ms: number): string => (BigInt(ms) * 1_000_000n).toString();
 
 // ── identifiers (spec/boundary.md "Identifiers") ────────────────────────
 
-const sha = (s: string): Buffer => createHash("sha256").update(s, "utf8").digest();
-
 /** The trace id of a run: the first 16 bytes of `sha256("mandate/otel-trace/0.1\n" ‖ run)`, as lower-case hex. */
 export function traceId(run: string): string {
-  return sha(`mandate/otel-trace/0.1\n${run}`).subarray(0, 16).toString("hex");
+  return sha256Hex(`mandate/otel-trace/0.1\n${run}`).slice(0, 32);
 }
 
 /**
@@ -86,12 +84,12 @@ export function traceId(run: string): string {
  * lower-case hex. The run's own span is the one of the empty command: no command has an empty id.
  */
 export function spanId(run: string, command: string): string {
-  return sha(`mandate/otel-span/0.1\n${run}\n${command}`).subarray(0, 8).toString("hex");
+  return sha256Hex(`mandate/otel-span/0.1\n${run}\n${command}`).slice(0, 16);
 }
 
 /** The id of the span of one event: the first 8 bytes of `sha256("mandate/otel-event/0.1\n" ‖ run ‖ "\n" ‖ seq in decimal)`. */
 export function eventSpanId(run: string, seq: number): string {
-  return sha(`mandate/otel-event/0.1\n${run}\n${seq}`).subarray(0, 8).toString("hex");
+  return sha256Hex(`mandate/otel-event/0.1\n${run}\n${seq}`).slice(0, 16);
 }
 
 // ── the classes (spec/boundary.md, INV-17) ──────────────────────────────
@@ -159,7 +157,7 @@ const MODEL_CALLS = new Set(["infer", "turn"]);
  * numbers; one that is not shaped like that is not trusted to be an identifier, and goes as the start of its hash.
  */
 const SAFE_ID = /^[A-Za-z0-9_.:/@#>[\]-]{1,200}$/;
-const shown = (id: string): string => (SAFE_ID.test(id) ? id : `sha256:${sha(id).subarray(0, 8).toString("hex")}`);
+const shown = (id: string): string => (SAFE_ID.test(id) ? id : `sha256:${sha256Hex(id).slice(0, 16)}`);
 
 /** The kind of a command as a name and an attribute: a word the runtime wrote, else a stand-in. */
 const KIND = /^[a-z_]{1,32}$/;

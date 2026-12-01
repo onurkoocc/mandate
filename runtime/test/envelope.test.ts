@@ -19,6 +19,7 @@ import { acmeModules, lockFor } from "./acme.js";
 import { LAND } from "./acme-changeset.js";
 import { closeAll, until, world, type World } from "./helpers.js";
 import { FIX, ISSUE as DOMAIN_ISSUE } from "./programs.js";
+import { events } from "./planning.js";
 
 afterAll(closeAll);
 
@@ -130,8 +131,6 @@ async function approved(src: string, o: Parameters<typeof world>[1] = {}): Promi
 const run = (w: World, runId: string, o: Partial<Parameters<Runtime["startRun"]>[0]> = {}): Promise<RunRow> => w.rt.startRun({ pkg: w.pkg, workflow: "W", input: ISSUE, runId, ...o });
 
 const count = async (w: World, table: string): Promise<number> => Number((await w.db.query<{ n: number }>(`select count(*) as n from ${table}`))[0]!.n);
-
-const events = async (w: World, runId: string, type: string): Promise<Obj[]> => (await w.rt.journal.events(runId)).filter((e) => e.type === type).map((e) => e.data as Obj);
 
 let n = 0;
 const msg = (sender = "cli") => ({ sender, messageId: `e${++n}` });

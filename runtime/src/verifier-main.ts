@@ -1,4 +1,4 @@
-// The verifier process (BACKLOG P2-11; verifier-service.ts). The runtime
+// The verifier process (verifier-service.ts). The runtime
 // starts it when `mandate.runtime.json` sets `verifier.process`:
 //
 //   node verifier-main.js --config mandate.runtime.json    serve checks over stdio

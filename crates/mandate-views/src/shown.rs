@@ -1,5 +1,5 @@
 //! The small texts the views of a program are written in, from
-//! `compiler/src/views/views.ts` (lines 224-233 `show`, 418-420
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`) (lines 224-233 `show`, 418-420
 //! `mermaidText`, 1158 `showCommand`, 1160-1166 `typeText` and 1511
 //! `list`), and the reading of numbers the views do on members of the IR.
 //!

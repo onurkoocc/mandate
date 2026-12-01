@@ -1,5 +1,5 @@
-//! The front door of the compiler: `check` and `loadModules`, lines 60–131
-//! of `compiler/src/check.ts`.
+//! The front door of the compiler: `check` and `loadModules`, as in
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! ```text
 //! load → (stop if no program or an error) → link → (Rust: the import checks
@@ -112,8 +112,7 @@ pub struct CheckResult {
 
 impl CheckResult {
     /// `{ ok, hashes?, diagnostics }`: the object `mandate check` prints
-    /// (`checkOutput` in `compiler/test/golden-outputs.ts`) and the
-    /// conformance vectors store.
+    /// and the conformance vectors store.
     #[must_use]
     pub fn to_js(&self) -> JsValue {
         JsObject::new()
@@ -248,7 +247,7 @@ fn with_exact_span(d: Diagnostic, spans: &Spans) -> Diagnostic {
 /// Reads, validates and checks a program, and hashes it when it checks:
 /// `check(text, kind, opts)`.
 ///
-/// The stages run as in `check.ts`: `load`, `link`, `resolveNames`,
+/// The stages run as: `load`, `link`, `resolveNames`,
 /// `roleChecks`, `importedMethods`, then the static checks only if there is
 /// no error so far, then, given a lock and still no error, the lock checks
 /// (`validateLock` and, when it finds nothing, `lockChecks`,
@@ -623,7 +622,7 @@ fn lock_stage(
 }
 
 /// `staticCheck(program, spans, linked.defs, opts.claim)` (Gate 1): the
-/// static checks of `check/static.ts` and what it calls, with the claim of a
+/// static checks and what it calls, with the claim of a
 /// sub-program ([`crate::statics`]): the core (types, expressions,
 /// constants, functions, contracts, recursion, budgets, the node count), the
 /// authority (capabilities, agents, workflows, par, delegation, map,

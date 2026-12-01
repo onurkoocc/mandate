@@ -1,6 +1,6 @@
 //! The output texts of a program, as the golden files pin them: what each
-//! command prints, by its name (`compiler/test/golden-outputs.ts`,
-//! `outputs`, is the authority). The golden gate of 0.6 (`golden_0_6.rs`)
+//! command prints, by its name (the `outputs` of the TypeScript reference compiler's
+//! golden test, retired at the tag `ts-reference-final`, is the authority). The golden gate of 0.6 (`golden_0_6.rs`)
 //! and the 0.6 diagnostic vectors (`diagnostics_0_6.rs`) use it.
 //!
 //! It gives what `golden.rs`, the gate of the TypeScript's golden file,
@@ -27,7 +27,7 @@ use crate::common::{
     check_text, check_with_lock_value, modules_of, read_source, run_subprogram, subprogram_case,
 };
 
-/// `MODULE_FILES` in `compiler/test/golden-outputs.ts`, and `MODULE_FILES_OF`
+/// `MODULE_FILES` in the golden test of the TypeScript reference compiler, and `MODULE_FILES_OF`
 /// where it names others: the module files a program is given. A program of
 /// 0.6 that imports a module of `fixtures/library/` is given it (no
 /// TypeScript reads either, so the golden file of 0.6 alone has them).
@@ -108,7 +108,7 @@ pub fn library_sources_js_of(program: &str) -> Result<Option<JsValue>, String> {
     Ok((!out.is_empty()).then_some(JsValue::Array(out)))
 }
 
-/// `lockFileOf` in `compiler/test/helpers.ts`: `<name>.lock.json` beside the
+/// `lockFileOf` in the test helpers of the TypeScript reference compiler: `<name>.lock.json` beside the
 /// program, else `mandate.lock.json` beside it, the first that exists.
 pub fn lock_file_of(program: &str) -> Option<String> {
     let (dir, file) = match program.rsplit_once('/') {

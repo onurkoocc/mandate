@@ -1,5 +1,5 @@
 //! The golden file of the TypeScript compiler, `vectors/golden/outputs.json`
-//! (written by `compiler/test/golden.test.ts`): for each program, the
+//! (written by the TypeScript reference compiler (retired at the tag `ts-reference-final`)): for each program, the
 //! `sha256:` digest of what each command prints for it, by the command's
 //! name (`check`, `load`, `ir --canonical`, `fmt`, `hash`, the views,
 //! `sandbox`; see that test for exactly what each one is).

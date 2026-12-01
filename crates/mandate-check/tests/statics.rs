@@ -1,7 +1,7 @@
 //! The static checks, the types and the cost model against the TypeScript
 //! on inputs written to reach what no stored result does:
 //! `tests/statics/inputs.json`, and in `tests/statics/expected.json` what
-//! `scripts/static-vectors.mjs` has the TypeScript compiler give for them.
+//! the TypeScript compiler (retired at the tag `ts-reference-final`) gave for them.
 //!
 //! - `check` of each program, its `{ ok, diagnostics }` as
 //!   `JSON.stringify` text, byte for byte; a program marked `held` (its
@@ -43,7 +43,7 @@ const DIR: &str = "crates/mandate-check/tests/statics";
 /// (`vectors/README.md`, "Where the Rust compiler is not held to the
 /// TypeScript").
 const THROWS_IN_TYPESCRIPT: &[(&str, &str)] = &[(
-    // `NUMERIC_WIDENING[ua.name] ?? []` in ty.ts reads Object.prototype's
+    // `NUMERIC_WIDENING[ua.name] ?? []` reads Object.prototype's
     // toString, a function, whose `.includes` is not one: `check` throws a
     // TypeError. The Rust has no such member and gives the mismatch.
     "a type named toString where another is expected",
@@ -134,7 +134,7 @@ fn costs_and_leads(
 
 /// The program of a deep shape: `fns` functions (constants, types), each
 /// calling the next under `depth` levels of the form `shape`. The same rule
-/// as `deepProgram` in `scripts/static-vectors.mjs`.
+/// as `deepProgram` of the script that wrote `expected.json`.
 fn deep_program(shape: &str, fns: usize, depth: usize) -> String {
     let nest = |mut e: String, wrap: &dyn Fn(&str) -> String| {
         for _ in 0..depth {
@@ -237,7 +237,7 @@ impl TypeEnv for Env<'_> {
     }
 }
 
-/// A type of the shape of `ty.ts`: `{ k, name, args, lit? }`, `{ k, fields }`
+/// A type of the shape: `{ k, name, args, lit? }`, `{ k, fields }`
 /// or `{ k: "unknown" }`.
 fn ty_of(v: &Value) -> Ty {
     match v.get("k").and_then(Value::as_str) {

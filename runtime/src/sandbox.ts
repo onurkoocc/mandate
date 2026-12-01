@@ -1,4 +1,4 @@
-// Sandboxes for agents (Doc 4 §7.3, §11.3, §16.1). The compiler states what
+// Sandboxes for agents. The compiler states what
 // an agent's sandbox must enforce (a SandboxRequirement); a pinned, versioned
 // adapter turns it into one platform's policy. Before it does, it probes the
 // host for what the host can really enforce. A requirement the host cannot
@@ -16,8 +16,12 @@ import type { AgentAdapter, DelegateRequest, Outcome } from "./adapters.js";
 import { CREDENTIAL_NAME, validHost } from "./egress/config.js";
 import { Violation } from "./signals.js";
 import { inside } from "./tools.js";
+import { own } from "./values.js";
 
 export type SandboxMode = "enforcement" | "learning" | "permissive";
+
+/** What a host that cannot sandbox anything enforces. */
+export const NO_SANDBOX: Enforceable = { backends: [], modes: [], filesystem: false, network: "none", exec: "none", timeout: false, ui: false };
 
 /** What the host can enforce, as `Probe` reports it (§16.1). */
 export interface Enforceable {
@@ -182,7 +186,7 @@ export interface MxcOptions {
   modelEndpoints: Record<string, string[]>;
   /**
    * The agent's model calls are made by the runtime, outside the sandbox
-   * (BACKLOG K7), so a model capability needs no network from the sandbox.
+   * so a model capability needs no network from the sandbox.
    */
   modelsInControlPlane?: boolean;
   /** Default `process`. A host without it is refused; another backend is never chosen silently. */
@@ -328,11 +332,6 @@ function sharedVariables(names: string[]): string[] {
   const by = new Map<string, Set<string>>();
   for (const n of names) by.set(placeholderVariable(n), (by.get(placeholderVariable(n)) ?? new Set()).add(n));
   return [...by].filter(([, ns]) => ns.size > 1).map(([v, ns]) => `credentials ${[...ns].sort().join(" and ")} for one sandbox, whose placeholders would both be ${v}`);
-}
-
-/** `o[k]` when `k` is a key of `o` itself: a host may be named `constructor`. */
-function own<T>(o: Record<string, T> | undefined, k: string): T | undefined {
-  return o !== undefined && Object.hasOwn(o, k) ? o[k] : undefined;
 }
 
 /** A sandbox a host would not create, and why: what it cannot enforce, as `unsupported_sandbox_profile` lists it (E0902). */

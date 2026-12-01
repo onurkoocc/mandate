@@ -1,5 +1,5 @@
 //! The reference-profile resource limits (Doc 4 §3.4), the same in every
-//! language version from 0.1 to 0.5: `LIMITS` in `compiler/src/limits.ts`.
+//! language version from 0.1 to 0.5: `LIMITS` in the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //! They bound what the checker accepts; they are not scale claims.
 
 /// The largest input the reader accepts, in bytes of UTF-8 (1 MiB). Over it

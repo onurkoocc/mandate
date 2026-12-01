@@ -1,4 +1,4 @@
-//! The functions of `compiler/src/ir/types.ts` that read a program's budgets
+//! The functions of the TypeScript reference compiler (retired at the tag `ts-reference-final`) that read a program's budgets
 //! and bounds: [`BUDGET_DIMENSIONS`], [`budget_amount`] and
 //! [`workflow_bounds`]. A budget is the object `{ tokens?, spend?: { micros,
 //! currency }, time?: { ms }, steps?, agents? }`, a workflow the object of a
@@ -7,8 +7,8 @@
 
 use crate::value::Value;
 
-/// The dimensions of a budget, in the order of `BUDGET_DIMENSIONS` in
-/// `ir/types.ts`. Whatever adds budgets up, compares two of them or reserves
+/// The dimensions of a budget, in the order of `BUDGET_DIMENSIONS` of the
+/// TypeScript reference compiler. Whatever adds budgets up, compares two of them or reserves
 /// one walks this list.
 pub const BUDGET_DIMENSIONS: [&str; 5] = ["tokens", "steps", "time", "spend", "agents"];
 
@@ -50,7 +50,7 @@ pub struct WorkflowBounds<'a> {
     pub budget_at: &'static str,
 }
 
-/// `workflowBounds(d)` of `ir/types.ts`: the workflow's own `caps` and
+/// `workflowBounds(d)`: the workflow's own `caps` and
 /// `budget`, or those of its envelope when it has one (which then hold the
 /// caps the workflow's own list no longer does).
 #[must_use]

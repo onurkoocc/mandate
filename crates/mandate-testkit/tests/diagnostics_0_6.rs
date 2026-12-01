@@ -4,7 +4,7 @@
 //! every 0.6 program of `fixtures/library/`, in the layout and formats of
 //! `vectors/diagnostics/` (`conformance-N.json`, `golden-N.json`,
 //! `summary.json`, written as `vectorText` in
-//! `compiler/test/diagnostic-vectors.test.ts` writes them). No TypeScript
+//! the diagnostic-vector test of the TypeScript reference compiler wrote them). No TypeScript
 //! reads 0.6, so the Rust writes them (`rust_diagnostics`, shared with the
 //! vectors of 0.7).
 //!

@@ -5,7 +5,7 @@
 //! of every program of its directory of fixtures, in the layout and formats
 //! of `vectors/diagnostics/` (`conformance-N.json`, `golden-N.json`,
 //! `summary.json`, written as `vectorText` in
-//! `compiler/test/diagnostic-vectors.test.ts` writes them).
+//! the diagnostic-vector test of the TypeScript reference compiler wrote them).
 
 #![allow(
     dead_code,

@@ -1,14 +1,12 @@
 //! The constants and the codes: `tables`, `codes` and `explain`.
 //!
 //! `tables` gives every constant the TypeScript entry point
-//! (`compiler/src/index.ts`) exports as a value, by its export name. Most
+//! exports as a value, by its export name. Most
 //! are the crates' own constants; the few that no Rust code needed until
 //! now are here as data: the ACS target's format, version and profile
-//! (`compiler/src/target/acs.ts`, whose port is another slice's), the MCP
-//! server's tools and protocol versions (`compiler/src/mcp/server.ts`,
-//! which stays in TypeScript in release 0.6; the tools in `tools.json`
-//! beside this file), `PROGRESS_DEFAULTS` and `SYSTEM_KINDS`
-//! (`compiler/src/ir/types.ts`). The vectors hold each to the TypeScript's.
+//! (whose port is another slice's), the MCP
+//! server's tools and protocol versions (which stays in TypeScript in release 0.6; the tools in `tools.json`
+//! beside this file), `PROGRESS_DEFAULTS` and `SYSTEM_KINDS`. The vectors hold each to the TypeScript's.
 
 use mandate_ir::codes::{CodeRow, Reference};
 use mandate_ir::{
@@ -30,14 +28,14 @@ use crate::sandbox::{
 use crate::stdlib::{BUILTIN_EFFECTS, DATA_CLASSES, DECISION_POLICIES, STD_EFFECTS, STD_FNS};
 use crate::view_shared::VIEW_FORMAT;
 
-/// `ACS_TARGET_FORMAT`, `compiler/src/target/acs.ts`.
+/// `ACS_TARGET_FORMAT`.
 const ACS_TARGET_FORMAT: &str = "mandate/acs-target/0.1";
 
-/// `ACS_VERSION`, `compiler/src/target/acs.ts`: the ACS manifest contract
+/// `ACS_VERSION`: the ACS manifest contract
 /// the target writes.
 const ACS_VERSION: &str = "0.4.0-alpha.1";
 
-/// `ACS_PROFILE`, `compiler/src/target/acs.ts`: how each guarantee holds
+/// `ACS_PROFILE`: how each guarantee holds
 /// when an agent's calls are governed by an ACS host alone.
 const ACS_PROFILE: [(&str, &str); 18] = [
     ("package.identity", "partial"),
@@ -60,23 +58,23 @@ const ACS_PROFILE: [(&str, &str); 18] = [
     ("cancel", "none"),
 ];
 
-/// `MODERN_VERSIONS`, `compiler/src/mcp/server.ts`: the MCP protocol
+/// `MODERN_VERSIONS`: the MCP protocol
 /// versions the server answers in the modern form.
 const MODERN_VERSIONS: [&str; 1] = ["2026-07-28"];
 
-/// `LEGACY_VERSIONS`, `compiler/src/mcp/server.ts`: the MCP protocol
+/// `LEGACY_VERSIONS`: the MCP protocol
 /// versions the server answers in the legacy form, newest first.
 const LEGACY_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-/// `TOOLS`, `compiler/src/mcp/server.ts`: the MCP server's tools as
+/// `TOOLS`: the MCP server's tools as
 /// `tools/list` gives them, as JSON text.
 const TOOLS: &str = include_str!("tools.json");
 
-/// `PROGRESS_DEFAULTS`, `compiler/src/ir/types.ts`: a loop's progress
+/// `PROGRESS_DEFAULTS`: a loop's progress
 /// limits when it names none.
 const PROGRESS_DEFAULTS: [(&str, i32); 3] = [("window", 8), ("repeats", 3), ("stall", 5)];
 
-/// `SYSTEM_KINDS`, `compiler/src/ir/types.ts`: the kinds of definition of a
+/// `SYSTEM_KINDS`: the kinds of definition of a
 /// system model.
 const SYSTEM_KINDS: [DefKind; 3] = [DefKind::Component, DefKind::Interface, DefKind::Environment];
 
@@ -106,13 +104,13 @@ fn codes_js<'a>(rows: impl Iterator<Item = &'a CodeRow>) -> JsValue {
 /// The parameters of [`tables`].
 pub(super) const TABLES: &[&str] = &[];
 
-/// Every constant `compiler/src/index.ts` exports as a value, by its export
+/// Every constant the TypeScript reference compiler exports as a value, by its export
 /// name.
 ///
 /// Input: `{}`.
 /// Output: `{ <export name>: <value> }`, the names in UTF-16 order (the
 /// order of a module's exports), each value as `JSON.stringify` writes it
-/// (a `Set` as an array). `CODES` is the rows of `compiler/src/codes.ts`,
+/// (a `Set` as an array). `CODES` is the rows of the TypeScript reference compiler,
 /// the rows of the Rust table whose reference is the TypeScript; [`codes`]
 /// has every row.
 pub(super) fn tables(input: &Value) -> Result<JsValue, DoorError> {
@@ -241,7 +239,7 @@ pub(super) const CODES: &[&str] = &[];
 ///
 /// Input: `{}`.
 /// Output: `{ "MDT-E0101": { title, explain }, ... }`, every row in the table's order,
-/// as `CODES` (`compiler/src/codes.ts`) is written, the rows added in Rust
+/// as `CODES` is written, the rows added in Rust
 /// from language 0.6 on included.
 pub(super) fn codes(input: &Value) -> Result<JsValue, DoorError> {
     args(input, CODES)?;
@@ -251,8 +249,8 @@ pub(super) fn codes(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`explain`].
 pub(super) const EXPLAIN: &[&str] = &["code"];
 
-/// What `mandate explain <code>` (`compiler/src/cli.ts`) and the MCP tool
-/// `mandate.explain` (`compiler/src/mcp/server.ts`) answer, as data: the
+/// What `mandate explain <code>` and the MCP tool
+/// `mandate.explain` answer, as data: the
 /// code with `MDT-` put in front when it lacks it, and its row.
 ///
 /// Input: `{ code: string }`, such as `"E0320"` or `"MDT-E0320"`.

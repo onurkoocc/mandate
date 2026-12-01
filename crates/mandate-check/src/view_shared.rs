@@ -1,5 +1,4 @@
-//! What every view of a program stands on, from `compiler/src/views/views.ts`
-//! (lines 62-155, 170-260, 264-275, 292-416, 475-494, 688 and 716-718): the
+//! What every view of a program stands on, from the TypeScript reference compiler (retired at the tag `ts-reference-final`): the
 //! reference to the program a view shows, the capabilities a list of
 //! expressions stands for and what a delegation is granted at run time, the
 //! authority a list of capabilities amounts to, the graph of a workflow's
@@ -21,7 +20,7 @@
 //! JavaScript writes it ([`number_to_string`]).
 //!
 //! `children` of this file is a different function from the `children` of
-//! `check/static.ts`: it is named [`view_children`] so that the two cannot
+//! the static checker: it is named [`view_children`] so that the two cannot
 //! be confused or shared.
 
 use std::borrow::Cow;
@@ -374,8 +373,8 @@ pub fn authority_of(caps: &[CapVal]) -> Authority {
 // ── shared walks ─────────────────────────────────────────────────────────
 
 /// The direct sub-expressions of an expression, in the order the views walk
-/// them: `children(e)` of `views.ts` lines 170-215. It is not the
-/// `children` of `check/static.ts`, which reads other members.
+/// them: `children(e)`. It is not the
+/// `children`, which reads other members.
 #[must_use]
 pub fn view_children(e: Expr<'_>) -> Vec<Expr<'_>> {
     fn args<'a>(e: Expr<'a>, out: &mut Vec<Expr<'a>>) {
@@ -496,7 +495,7 @@ pub fn duration(ms: i64) -> String {
 }
 
 /// `${micros / 1_000_000}`: a double divided, and written as JavaScript
-/// writes a number. It is not `microsText` of `check/cost.ts`
+/// writes a number. It is not `microsText`
 /// ([`crate::cost::micros_text`]), which writes the whole units and the
 /// fraction apart and the currency after them, and so differs from this for
 /// an amount below zero (`-1.5` here, `-2.-5 USD` there).

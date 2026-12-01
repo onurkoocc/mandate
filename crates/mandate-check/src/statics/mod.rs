@@ -1,4 +1,4 @@
-//! The static checks (Gate 1): a port of `compiler/src/check/static.ts`,
+//! The static checks (Gate 1): a port of the TypeScript reference compiler (retired at the tag `ts-reference-final`),
 //! the class `Checker` and the function `staticCheck` that runs it.
 //!
 //! It runs after name resolution on a program whose names all resolve. One
@@ -740,7 +740,7 @@ pub fn workflow_nodes(program: Program<'_>, linked: Option<&Map>) -> Vec<(String
         .collect()
 }
 
-/// `checker(program, …)` of `static.ts`: the canonical program, and the
+/// `checker(program, …)`: the canonical program, and the
 /// canonical `{ ...linked, ...canonical.defs }` (or the program's own
 /// definitions without `linked`).
 pub(crate) fn canonical_parts(program: Program<'_>, linked: Option<&Map>) -> (Value, Map) {
@@ -941,7 +941,7 @@ impl<'a> Checker<'a> {
         }
         self.find_recursion();
         self.check_system();
-        // A sub-program has no `plan` at all (E1705, subprogram.ts), so
+        // A sub-program has no `plan` at all (E1705), so
         // E1707 has nothing to add there.
         if self.claim.is_none() {
             self.plans_outside();

@@ -1,4 +1,4 @@
-// The read broker (design doc 9 §5.1, K43; BACKLOG item 34, B6). Agents
+// The read broker (K43, B6). Agents
 // never touch production: no network, no credential. A workflow reads
 // through the broker, in the control plane, and only what the system model
 // declares:

@@ -1,5 +1,5 @@
-//! Comparing two programs: the semantic diff (§15.3), from
-//! `compiler/src/views/views.ts` lines 670-1140. What changed in authority
+//! Comparing two programs: the semantic diff (§15.3), ported from
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`). What changed in authority
 //! and in behavior between two versions of a program, each change as a line
 //! a person reads, with the JSON pointer of where it is.
 //!

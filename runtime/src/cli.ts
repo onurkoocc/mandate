@@ -1,4 +1,4 @@
-// The control CLI (Doc 4 §16.1; BACKLOG K19): a person runs a program and
+// The control CLI: a person runs a program and
 // answers it from a terminal. `mandate show` gives the run's views.
 //
 //   mandate run <program> --workflow W --input <json> [--run-id ID] [--limit spend=20USD,tokens=2M,asks=2]
@@ -45,7 +45,7 @@
 //   mandate rotate-key                                    a new evidence key; the old one's public half stays trusted
 //   mandate denials <run>                                 what learning-mode sandboxes denied, for `mandate check --denials` (W0311)
 //   mandate test <program> [--json]                       run the program's tests (§6.4); needs no configuration
-//   mandate onboard --component name=dir…                 a draft system model from working copies (doc 9 §7); no configuration
+//   mandate onboard --component name=dir…                 a draft system model from working copies; no configuration
 //   mandate drift --module model --component name=dir…    where a system model and the working copies disagree; no configuration
 //   mandate deploy <program> --target managed-agents      deploy the agents to Claude Managed Agents and write the binding
 //                                                         into the lock (K45); CLAUDE_API_KEY; no configuration
@@ -465,7 +465,7 @@ function scanned(a: Args): RepoFacts[] {
   });
 }
 
-/** A draft system model from working copies, as a module on stdout: a start, checked and accepted before it is the model (doc 9 §7). */
+/** A draft system model from working copies, as a module on stdout: a start, checked and accepted before it is the model. */
 function onboard(a: Args, out: (s: string) => void): number {
   const facts = scanned(a);
   const dirs = a.pairs["--component"]!;

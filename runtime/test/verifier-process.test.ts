@@ -7,7 +7,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { check, type Lock } from "@mandate/bridge";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -25,9 +24,8 @@ import { ProcessVerifier } from "../src/verifier-service.js";
 import { modulePath } from "../../bridge/src/wasm/module.js";
 import { isObj, type Value } from "../src/values.js";
 import { BUG, FIXBUG, fixbugAgents, waitOf } from "./fixbug.js";
-import { closeAll, OWN_ADDRESS, world, type World, UNSIGNED } from "./helpers.js";
+import { closeAll, OWN_ADDRESS, world, type World, UNSIGNED, here } from "./helpers.js";
 
-const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 const out = here("./.build");
 const verifiers: ProcessVerifier[] = [];
 

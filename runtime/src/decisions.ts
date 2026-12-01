@@ -29,7 +29,7 @@ import { join } from "node:path";
 import type { Lock } from "@mandate/bridge";
 import { EvidenceSigner, keyIdOf, TrustedKeys, type EvidenceRecord } from "./evidence.js";
 import { Violation } from "./signals.js";
-import { digest, isObj, type Value } from "./values.js";
+import { digest, isObj, own, type Value } from "./values.js";
 
 export const DECISION_FORMAT = "mandate/decision/0.1";
 
@@ -214,10 +214,6 @@ export function memberOf(lock: Lock, key: string): string | undefined {
     if (m.keys.includes(key)) return member;
   }
   return undefined;
-}
-
-function own<T>(o: Record<string, T> | undefined, k: string): T | undefined {
-  return o !== undefined && Object.hasOwn(o, k) ? o[k] : undefined;
 }
 
 export interface Refusal {

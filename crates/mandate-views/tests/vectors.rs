@@ -1,7 +1,7 @@
 //! The comparing functions, the patches and the documents against the
 //! TypeScript on inputs written to reach their JavaScript:
 //! `tests/data/inputs.json`, and in `tests/data/expected.json` what
-//! `scripts/views-vectors.mjs` has the TypeScript compiler give for them
+//! the TypeScript compiler (retired at the tag `ts-reference-final`) gave for them
 //! (`Number(text)`; `toMarkdown` and `toHtml`; `applyOps` and `applyPatch`;
 //! `semanticDiff`, `governanceChanges`, `envelopeChanges`, `lockDiff`,
 //! `lockLimitsDiff` and `diffDoc`; the steps of every workflow of the

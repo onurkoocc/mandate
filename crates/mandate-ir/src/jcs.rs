@@ -1,5 +1,5 @@
 //! RFC 8785 JSON Canonicalization Scheme (JCS) for the IR value domain: a
-//! port of `compiler/src/json/jcs.ts`.
+//! port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! Object members are sorted by the UTF-16 code units of their names, strings
 //! are written as ECMAScript's `JSON.stringify` writes them, and numbers, which
@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 
 use crate::value::Value;
 
-/// The canonical text of `value`: `canonicalize` in `jcs.ts`.
+/// The canonical text of `value`: `canonicalize`.
 ///
 /// It recurses once per level of nesting. A value read by [`crate::parse`] is
 /// at most [`crate::limits::JSON_DEPTH`] deep; a value built by hand is not
@@ -24,7 +24,7 @@ pub fn canonicalize(value: &Value) -> String {
 }
 
 /// Orders two strings by their UTF-16 code units, as RFC 8785 §3.2.3 requires
-/// (`compareUtf16` in `jcs.ts`). It differs from `str`'s order, which is by
+/// (`compareUtf16`). It differs from `str`'s order, which is by
 /// code point: a character outside the Basic Multilingual Plane sorts before
 /// U+E000 to U+FFFF here.
 #[must_use]

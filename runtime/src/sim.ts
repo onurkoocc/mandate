@@ -1,5 +1,5 @@
-// Simulated adapters for Gate 2 (Doc 4 §21.2: journal, state machine and
-// supervision against simulated adapters). Each one records its calls, so a
+// Simulated adapters for testing the journal, the state machine and
+// supervision. Each one records its calls, so a
 // test can assert what reached the "outside world", and can be scripted to
 // fail, hang, or lose its response at a chosen moment.
 

@@ -1,7 +1,7 @@
 //! The lock, the Managed Agents binding checks and the sandbox requirements
 //! against the TypeScript on inputs written to reach the branches no stored
 //! result reaches: `tests/lock/inputs.json`, and in `tests/lock/expected.json`
-//! what `scripts/lock-vectors.mjs` has the TypeScript compiler give for them.
+//! what the TypeScript compiler (retired at the tag `ts-reference-final`) gave for them.
 //! Each result is the text `JSON.stringify` gives, compared whole (a double
 //! beyond 2^53 is not a number the strict reader reads, so no result is
 //! parsed). A `check` is compared on `ok` and the diagnostics of the lock.

@@ -1,4 +1,4 @@
-//! `validateLock` in `compiler/src/lock.ts`, and the lock formats it reads.
+//! `validateLock` of the TypeScript reference compiler (retired at the tag `ts-reference-final`), and the lock formats it reads.
 //!
 //! It lives here, beside the schema it applies, because it needs nothing
 //! but the lock as a [`Value`]: a lock the schema refuses gets one E0140
@@ -95,8 +95,8 @@ fn schema_file_of(value: &Value) -> &'static str {
     }
 }
 
-/// A lock's format is `format` or later: `atLeast(lock, format)` in
-/// `lock.ts`, `lock.lock !== undefined && LOCK_FORMATS.indexOf(lock.lock) >=
+/// A lock's format is `format` or later: `atLeast(lock, format)`:
+/// `lock.lock !== undefined && LOCK_FORMATS.indexOf(lock.lock) >=
 /// LOCK_FORMATS.indexOf(format)`. A lock with no format, or one this compiler
 /// does not read, is at no format (`-1` is below every format, and so is a
 /// `format` that is not one: then any lock that has a `lock` member is at

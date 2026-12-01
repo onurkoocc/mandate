@@ -1,4 +1,4 @@
-// What the runtime asks of the outside world (Doc 4 §16, §16.1). Every
+// What the runtime asks of the outside world. Every
 // nondeterministic step goes through one of these, and its result is journaled
 // before the program sees it, so replay never calls them again (INV-09).
 
@@ -163,7 +163,7 @@ export interface VerifyRequest {
   contract: string;
   criterion: string;
   /**
-   * The system the run works on (design doc 9 §2, §4): its components, with
+   * The system the run works on: its components, with
    * the commit the run started from, and its interfaces. Boundary checks
    * (test.suite_each, test.contract, test.integration, test.ci) read it.
    */
@@ -232,10 +232,10 @@ export interface VerifierAdapter {
   check(req: VerifyRequest, binding?: CheckBinding): Promise<CheckResult>;
 }
 
-/** How a run touches the outside world (design doc 9 §5.2): recorded in its manifest. */
+/** How a run touches the outside world: recorded in its manifest. */
 export type RunMode = "design" | "read_only" | "live";
 
-/** One declared read (design doc 9 §5.1): the query and the row's fields with their classes come from the program. */
+/** One declared read: the query and the row's fields with their classes come from the program. */
 export interface ReadRequest {
   environment: string;
   read: string;
@@ -252,7 +252,7 @@ export interface ReadRequest {
 }
 
 /**
- * The read broker (doc 9 §5.1). Its result is
+ * The read broker. Its result is
  * `{ rows, masked, as_of, truncated, row_count }`; rows hold only the
  * declared fields, masked ones as `{ $masked: class }`.
  */
@@ -343,7 +343,7 @@ export interface Clock {
  * Agent loops (§8.2, K7). When present, a bodiless skill of a local agent runs
  * as a loop in the runtime process: the model through `chat`, each tool call
  * in a sandbox from `sandbox`. Without it, `agents` answers a delegation in one
- * call (the simulation of Gate 2).
+ * call (the simulation).
  */
 export interface LoopAdapters {
   chat: ChatModel;
@@ -362,9 +362,9 @@ export interface Adapters {
   reads: ReadAdapter;
   /** External effects by name, e.g. `git.open_pr`. */
   tools: Record<string, ToolAdapter>;
-  /** Working copies of a system model's components (design doc 9 §12, B3); needed by a run that works on components. */
+  /** Working copies of a system model's components (B3); needed by a run that works on components. */
   workspace?: WorkspaceAdapter;
-  /** Declared reads of an environment (design doc 9 §5.1, B6), for `read_only` and `live` runs. */
+  /** Declared reads of an environment (B6), for `read_only` and `live` runs. */
   broker?: ReadBroker;
   /** Sample rows answering declared reads in `design` runs (B6). */
   samples?: ReadBroker;

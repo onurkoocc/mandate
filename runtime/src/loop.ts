@@ -1,4 +1,4 @@
-// The agent loop (Doc 4 §8.2; BACKLOG K7–K9). A skill without a body runs as
+// The agent loop. A skill without a body runs as
 // a loop in the runtime process, the control plane: the model is called from
 // here, never from the sandbox, and every tool call runs inside the agent's
 // sandbox. Each step is a journaled command below the delegation's own

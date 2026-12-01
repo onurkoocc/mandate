@@ -1,4 +1,4 @@
-// The run journal in PostgreSQL (Doc 4 §8.3, §8.4, §8.6, §8.8, §8.9).
+// The run journal in PostgreSQL.
 //
 // Every write that must be atomic is one transaction that starts by locking
 // the run's row and, for a worker, checking its fence:
@@ -71,7 +71,7 @@ export interface RunRow {
   result: Value;
   error: Value;
   summary: Value;
-  /** What the run started from (design doc 9 §12): package, workflow, input, components at their base commits. */
+  /** What the run started from: package, workflow, input, components at their base commits. */
   manifest: Value;
   /** R: the hash of the manifest. */
   manifest_hash: string | null;
@@ -145,7 +145,7 @@ export interface ChangesetRow {
   /** `prepared`, `committed`, `partial`, `failed`; `would_apply` in a read_only run, `simulated` in a design run. */
   state: string;
   detail: Value;
-  /** What the set lands and why (doc 9 §3.4, §8.2): the plan, its digest and evidence, the order, the declared interface changes, the approver. */
+  /** What the set lands and why: the plan, its digest and evidence, the order, the declared interface changes, the approver. */
   summary: Value;
 }
 
@@ -855,8 +855,8 @@ export class Journal {
   }
 
   /**
-   * Moves the run's own reservation of `asks` by `delta` (0.7: an amendment that changes its program's bound, D6 of
-   * slice B3), in the caller's transaction: up by what is left of the run's `asks` at most, down to none at least.
+   * Moves the run's own reservation of `asks` by `delta` (0.7: an amendment that changes its program's bound),
+   * in the caller's transaction: up by what is left of the run's `asks` at most, down to none at least.
    * The caller checks under the same lock that a move up fits (`Runtime.decideAmendment`), so it is not cut short.
    * Returns how far it moved. A run without an `asks` row has none.
    */
@@ -1249,7 +1249,7 @@ export class Journal {
         throw new Fault("Rejected", ["authorization_expired"]);
       }
       if (run.cancel_requested) throw new Cancelled();
-      // A change set member also needs the set's authorization, bound to the set digest S (design doc 9 §3.2).
+      // A change set member also needs the set's authorization, bound to the set digest S.
       // The first member's commit consumes it for this set; it never authorizes another set (G13).
       if (set) {
         const [s] = await tx.query<Row>("select * from authorizations where authorization_id = $1", [set.authorizationId]);
@@ -1295,7 +1295,7 @@ export class Journal {
     });
   }
 
-  // ── change sets (design doc 9 §3) ─────────────────────────────────────
+  // ── change sets ─────────────────────────────────────
 
   /** Records a prepared change set once: its digest S and its members in commit order. */
   async prepareChangeset(runId: string, fence: number, c: { setKey: string; commandId: string; setDigest: string; members: Value; summary: Value; state?: "prepared" | "would_apply" | "simulated" }): Promise<void> {

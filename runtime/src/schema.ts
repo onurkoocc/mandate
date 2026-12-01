@@ -1,4 +1,4 @@
-// JSON Schemas for model output (Doc 4 §8.2 step 5). A model is asked for a
+// JSON Schemas for model output. A model is asked for a
 // value of a Mandate type: an `infer` result, or a skill's result through the
 // agent loop's `finish` tool. The type becomes a JSON Schema, sent with the
 // request and checked again on the answer: a model's word that its output

@@ -1,5 +1,5 @@
 //! Imported modules (Doc 4 §4.1, §19; design doc 9 §2.1): a port of
-//! `compiler/src/modules.ts`.
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! Linking does not change the program or its hash. It builds the table of
 //! definitions the program can see: its own, the ones it imports by name,

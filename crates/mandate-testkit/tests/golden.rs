@@ -1,9 +1,7 @@
 //! The golden gate: what the Rust compiler prints for each program pinned
 //! in `vectors/golden/outputs.json` must have the digest the
-//! TypeScript compiler's output has there (see `compiler/test/golden.test.ts`
-//! for what each output is). With `MANDATE_GOLDEN_OUT` set it also writes
-//! every text, for the `parity` job of CI (`vectors/README.md`, "The golden
-//! output texts").
+//! TypeScript compiler's output has there (the compiler is retired at the tag
+//! `ts-reference-final`).
 //!
 //! It lives in this crate because the outputs come from every compiler
 //! crate (`load` and `fmt` from the syntax, `check` and `hash` from the
@@ -200,7 +198,7 @@ fn output(o: &GoldenOutput<'_>) -> Result<String, String> {
 }
 
 /// The module files a program is given: `moduleFilesOf` in
-/// `compiler/test/golden-outputs.ts` (`MODULE_FILES`, except where
+/// the golden test of the TypeScript reference compiler (`MODULE_FILES`, except where
 /// `MODULE_FILES_OF` names others).
 fn module_files_of(program: &str) -> Vec<String> {
     let files: &[&str] = if program == "fixtures/envelope/migrate-all.mdt" {
@@ -215,7 +213,7 @@ fn module_files_of(program: &str) -> Vec<String> {
 }
 
 /// The lock a program is checked with: `lockFileOf` in
-/// `compiler/test/helpers.ts`, `<name>.lock.json` beside it, else
+/// the test helpers of the TypeScript reference compiler: `<name>.lock.json` beside it, else
 /// `mandate.lock.json` beside it, the first that exists.
 fn lock_file_of(program: &str) -> Option<String> {
     let (dir, file) = match program.rsplit_once('/') {
@@ -291,35 +289,8 @@ fn held(stored: &Value, actual: &[Diagnostic], difference: String) -> Miss {
     }
 }
 
-/// When the environment variable `MANDATE_GOLDEN_OUT` names a directory,
-/// writes the text of an output to `<dir>/<program path>/<output file
-/// name>`, where the output file name is the output's name with each space
-/// replaced by `_`. This is the layout `compiler/test/golden-outputs.ts`
-/// writes (`writeOutputs`; `vectors/README.md`, "The golden output texts"),
-/// so that `diff -ru` pairs the two directories. Nothing is written when the
-/// variable is not set. A relative directory is taken from the repository
-/// root: under WebAssembly the repository is the only directory the test can
-/// write to, and `scripts/wasi-test.mjs` passes the variable on as a path in
-/// it.
-fn write_text(o: &GoldenOutput<'_>, text: &str) -> Result<(), String> {
-    let Some(dir) = std::env::var_os("MANDATE_GOLDEN_OUT").filter(|d| !d.is_empty()) else {
-        return Ok(());
-    };
-    let file = mandate_testkit::repo().join(
-        std::path::Path::new(&dir)
-            .join(o.program)
-            .join(o.output.replace(' ', "_")),
-    );
-    if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    }
-    std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))
-}
-
 /// One pinned output against its digest, held to omission when it is a
-/// check (`stored` are the stored results of the checks). The text is
-/// written first when `MANDATE_GOLDEN_OUT` is set (`write_text`), whether or
-/// not it has the digest.
+/// check (`stored` are the stored results of the checks).
 fn run(o: &GoldenOutput<'_>, stored: &BTreeMap<(String, String), Value>) -> Result<(), Miss> {
     let (with_modules, with_lock) = match o.output {
         "check" => (false, false),
@@ -327,13 +298,11 @@ fn run(o: &GoldenOutput<'_>, stored: &BTreeMap<(String, String), Value>) -> Resu
         "check --lock" => (true, true),
         _ => {
             let text = output(o).map_err(Miss::Differs)?;
-            write_text(o, &text).map_err(Miss::Differs)?;
             return compare_digest(o.digest, &text).map_err(Miss::Differs);
         }
     };
     let r = checked(o.program, with_modules, with_lock).map_err(Miss::Differs)?;
     let text = check_text(&r);
-    write_text(o, &text).map_err(Miss::Differs)?;
     compare_digest(o.digest, &text).map_err(|why| {
         let slot = o.output.replace(" --", "_");
         match stored.get(&(o.program.to_owned(), slot)) {

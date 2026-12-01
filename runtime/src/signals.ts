@@ -1,5 +1,5 @@
 // How control leaves the interpreter. Recoverable errors are values a program
-// can handle (`Fault`, the DelegateError union of Doc 4 §8.7). Everything else
+// can handle (`Fault`, the `DelegateError` union). Everything else
 // stops the current worker: the run waits for a person, needs attention, was
 // cancelled, lost its lease, or (in tests) the worker "crashed".
 
@@ -59,7 +59,7 @@ export class Violation extends Error {
   }
 }
 
-/** A simulated worker crash at a named point (fault injection for Gate 2). */
+/** A simulated worker crash at a named point (fault injection). */
 export class Crash extends Error {
   constructor(readonly point: string) {
     super(`crash at ${point}`);

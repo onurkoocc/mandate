@@ -1,4 +1,4 @@
-// The runtime's verifier (Doc 4 §10; BACKLOG P1-10, K20, P2-11). The runtime
+// The runtime's verifier (K20). The runtime
 // checks a contract's test criteria itself, in the control plane: the agents
 // never run the checks that judge their work. Every test runs in a sandbox
 // of its own, a new read-only MXC sandbox over a copy of the working copy,
@@ -31,7 +31,7 @@ import type { CheckLog, CheckResult, CheckSubject, Cost, InferRequest, ModelAdap
 import { sha256Of } from "./artifacts.js";
 import { inside, outside, PathRefused, realEntries, removeWithin, writeWithin } from "./paths.js";
 import { MxcAdapter } from "./sandbox.js";
-import { escapeAngles, isObj, type Value } from "./values.js";
+import { escapeAngles, isObj, tail, type Value } from "./values.js";
 
 /** A test suite: the test files' glob relative to the working copy, and whether it is pinned to the base commit (default). */
 export type SuiteConfig = string | { files: string; pinned?: boolean };
@@ -178,7 +178,7 @@ export class SandboxVerifier implements VerifierAdapter {
     const testFiles = filesOf(tests);
     if (!testFiles.length) return { passed: false, detail: { reason: "the tests name no files" } };
     if (!named.length) return { passed: false, detail: { reason: "the patch names no files" } };
-    // The files are what the agents said (Inferred): one outside the working copy is refused, not followed (Doc 11 §7).
+    // The files are what the agents said (Inferred): one outside the working copy is refused, not followed.
     const escaping = [...outside(this.o.workdir, named), ...outside(this.o.workdir, testFiles)];
     if (escaping.length) return { passed: false, detail: { reason: "files outside the working copy", files: escaping } };
     const patched = named.map((f) => inside(this.o.workdir, f)!);
@@ -302,6 +302,3 @@ function filesOf(v: Value): string[] {
   return Array.isArray(files) ? files.filter((f): f is string => typeof f === "string") : [];
 }
 
-function tail(text: string, max = 4000): string {
-  return text.length > max ? `…${text.slice(-max)}` : text;
-}

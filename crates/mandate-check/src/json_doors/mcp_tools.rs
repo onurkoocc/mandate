@@ -1,7 +1,7 @@
 //! The door of the tool list of the MCP servers (spec/attention.md "The MCP
 //! server"), which no TypeScript function of the compiler stands for: the
 //! TypeScript compiler is frozen at 0.5, and its list, `TOOLS` of
-//! `compiler/src/mcp/server.ts`, is the `tables` door's and does not
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`), is the `tables` door's and does not
 //! change. The door is in the table [`super::LIBRARY_DOORS`], committed as
 //! `crates/mandate-check/tests/library_doors/doors.json`.
 //!

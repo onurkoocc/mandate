@@ -1,8 +1,6 @@
 //! The authority view: per agent, workflow and delegation, the paths, hosts,
 //! model tiers, commands and repositories it may use, the money it may
-//! spend and the external effects it commits (`compiler/src/views/views.ts`,
-//! lines 96-99 and 459-473, 496-538 and `authorityBlocks`, lines
-//! 1528-1538).
+//! spend and the external effects it commits (ported from the TypeScript reference compiler, retired at the tag `ts-reference-final`).
 //!
 //! The rows of delegations and plans come from a generic walk of the body
 //! over the IR as plain data: every object in the order of its members
