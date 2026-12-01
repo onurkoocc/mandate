@@ -79,7 +79,8 @@ published to a registry:
 - `mandate-<version>-<target>.tar.gz` (Linux and macOS) and
   `mandate-<version>-<target>.zip` (Windows): the native `mandate` and
   `verify-journal` executables, for Linux x86-64, macOS arm64 and x86-64, and
-  Windows x86-64. The native `mandate` checks, compiles and shows programs
+  Windows x86-64 (the Linux ones are built on Ubuntu 22.04: glibc 2.35 or
+  later). The native `mandate` checks, compiles and shows programs
   and serves the compiler over MCP, but runs nothing. `verify-journal` checks
   an exported run journal from the file and public keys alone.
 - `SHA256SUMS`: the SHA-256 of each file above.
@@ -99,7 +100,12 @@ npm install -g ./mandate-1.0.0.tgz
 mandate --version
 ```
 
-`mandate --version` prints `mandate 1.0.0`. The package is not on the npm
+`mandate --version` prints `mandate 1.0.0`. An agent that must run in a sandbox
+needs `@microsoft/mxc-sdk`, which the package does not install (it builds
+native modules, needs Node 24 or later, and on Linux can need Python and a C++
+compiler); without it such an agent is refused by name, and programs without
+one, like the example below, are not affected. Add it with
+`npm install -g @microsoft/mxc-sdk@1.0.0`. The package is not on the npm
 registry, so a package named `mandate` there is not this project, and
 `npm update -g` does not update it: a new version is a new release, installed
 the same way. The macOS executables are not signed or notarized; the
@@ -163,8 +169,9 @@ you can do about it. The ones to know first:
   key, not against someone who can.
 - There is no server, no separation of duties between the author of a
   program and its approver, and reading a run's state is not authenticated.
-- Nothing is on a registry, the tarball has no Temporal driver, and the macOS
-  executables are unsigned.
+- Nothing is on a registry, the tarball has no Temporal driver and does not
+  install the SDK that sandboxed agents need, and the macOS executables are
+  unsigned.
 
 ## After 1.0
 
