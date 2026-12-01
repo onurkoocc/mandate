@@ -264,8 +264,12 @@ evidence Approved.approved: not met (human.approve; signed)
 decision decline by ana as reviewer: signed (sha256:d6dc09d172cb9034449d1d64b9c42b0960bcb96affe69eceb75ca57a7b4f08eb)
 ```
 
-What you learned: a run waits as long as it has to, and only the person the
-lock names, with her own key, can let it go on.
+What you learned: the run's state is kept while it waits, and only the person
+the lock names, with her own key, can let it go on. The wait is not without
+limit: the program gives the reviewer an hour (`deadline: 1h`). Past it the
+criterion is unmet and the run goes to its failure path, as with a decline. With
+no scheduler running, nothing notices that the hour has passed until
+`mandate tick` runs or someone answers late; either one finds the wait expired.
 
 ## Step 4: the record, and what changes it
 

@@ -25,7 +25,8 @@ other than the agent. In short:
   checked, never by an agent's statement.
 - People take part as typed steps with a role and a deadline; a missed
   deadline escalates, it never passes.
-- Restricted data cannot reach a model that may not receive it.
+- Restricted data cannot reach a model that may not receive it (with one known
+  exception, in languages 0.3 to 0.5; see Known limits).
 - A journal and reconciliation of unknown outcomes replace blind retries.
 
 A whole program, from [`examples/hello`](examples/hello/), that sends a
@@ -190,6 +191,9 @@ These are ideas, not promises, and none has a date:
 - Port the runtime to Rust, so that the native `mandate` runs programs too.
 - A trial by people outside the project.
 - Close the known limits above and the others on the page.
+- One implementation of the checks on library names, versions and paths. The
+  bridge still repeats the Rust checks in TypeScript (`bridge/src/libraries.ts`)
+  when it reads a libraries directory; they should call the Rust ones.
 - Registries for the packages and the executables, signed executables, and
   transitive dependencies pinned in the tarball.
 
