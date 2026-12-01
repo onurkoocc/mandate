@@ -526,8 +526,9 @@ export class Runtime {
       // This start did not write its run (refused, failed, or another start of the id wrote it first): it gives back the
       // claims it took. When that fails too, the start's own error is the one reported; the claims go stale in ten minutes.
       await giveBack().catch(() => undefined);
-      // Another start of this run id created the run first: this start repeats it.
-      if (o.runId !== undefined && isUniqueViolation(e)) {
+      // Another start of this run id created the run first: this start repeats it. So it does when its claims were taken
+      // over or are gone (`hold`) and a run of its id now exists, one that may have ended and given its claims back.
+      if (o.runId !== undefined && (isUniqueViolation(e) || (e instanceof Violation && e.code === "workspace_busy"))) {
         const known = await this.startAgain(o.pkg, again);
         if (known) return known;
       }
@@ -843,10 +844,24 @@ export class Runtime {
       }
     });
     // Only the rows this call wrote, less the roots in `keep`: a claim of the same root a later start took (after this
-    // one went stale) is not this call's.
+    // one went stale) is not this call's. Nor is a root that the manifest of a run of this id names, whatever its time:
+    // the start that wrote that run renewed the claim, possibly at this call's own clock reading, and it is the run's
+    // until the run ends. The row is locked first, so a transaction writing that run is waited for, and the delete's
+    // look at the runs is taken after it (PostgreSQL's read committed takes it per statement).
     const release = async (keep: ReadonlySet<string>): Promise<void> => {
       for (const c of wanted) {
-        if (!keep.has(c.root)) await this.db.query("delete from workspace_claims where root = $1 and run_id = $2 and claimed_at = $3", [c.root, runId, at]);
+        if (keep.has(c.root)) continue;
+        await this.db.tx(async (tx) => {
+          await tx.query("select root from workspace_claims where root = $1 for update", [c.root]);
+          await tx.query(
+            `delete from workspace_claims where root = $1 and run_id = $2 and claimed_at = $3
+               and not exists (
+                 select 1 from runs r,
+                   jsonb_each(case when jsonb_typeof(r.manifest -> 'components') = 'object' then r.manifest -> 'components' else '{}'::jsonb end) as named(name, component)
+                 where r.run_id = $2 and named.component ->> 'root' = $1)`,
+            [c.root, runId, at],
+          );
+        });
       }
     };
     // In the transaction that writes the run: each root is still claimed for this run id (a start whose claim another

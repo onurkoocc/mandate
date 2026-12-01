@@ -424,15 +424,20 @@ describe("a program that works on components", () => {
       return createRun(...args);
     }) as typeof journal.createRun;
     // It dies: it gives back nothing.
-    const query = w.db.query.bind(w.db);
-    w.db.query = (async (sql: string, params?: unknown[]) => {
-      if (sql.startsWith("delete from workspace_claims")) throw new Error("the process stopped");
-      return query(sql, params);
-    }) as typeof w.db.query;
+    const tx = w.db.tx.bind(w.db);
+    w.db.tx = ((fn: Parameters<typeof tx>[0]) =>
+      tx((t) =>
+        fn({
+          query: (async (sql: string, params?: unknown[]) => {
+            if (sql.trimStart().startsWith("select root from workspace_claims where root = $1 for update")) throw new Error("the process stopped");
+            return t.query(sql, params);
+          }) as typeof t.query,
+        }),
+      )) as typeof w.db.tx;
     try {
       await expect(w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws6" })).rejects.toThrow("the process stopped");
     } finally {
-      w.db.query = query;
+      w.db.tx = tx;
     }
     expect(await count(w, "select count(*) as n from workspace_claims where run_id = $1", ["ws6"])).toBe(2);
     const ask = (runId: string) => w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId });
@@ -473,6 +478,70 @@ describe("a program that works on components", () => {
     expect(await second).toEqual(expect.objectContaining({ code: "run_id_taken", message: expect.stringContaining("differs in its input.") }));
     // The roots the run's manifest names stay claimed for it.
     expect(await count(w, "select count(*) as n from workspace_claims where run_id = $1", ["ws4"])).toBe(2);
+  });
+
+  it.each([
+    ["throws", async (): Promise<Record<string, { base: string }>> => Promise.reject(new Error("the clone failed"))],
+    ["gives no base", async (): Promise<Record<string, { base: string }>> => ({})],
+  ])("a start of the id whose claims went stale and whose preparation %s after the run was written leaves the run its claims, at the same clock reading", async (_, fail) => {
+    const w = await components();
+    // The run's own start hands it to a scheduler that has not taken it yet: the run stays `accepted`, its claims held.
+    const driver: Driver = { start: async () => undefined, wake: async () => undefined };
+    const scheduled = new Runtime(w.db, w.adapters, w.faults, driver, UNSIGNED);
+    const preparing = deferred<void>();
+    const late = deferred<void>();
+    const prepare = w.workspace.prepare.bind(w.workspace);
+    let calls = 0;
+    w.workspace.prepare = async (c) => {
+      const n = calls++;
+      await (n === 0 ? preparing.promise : late.promise);
+      return n === 1 ? fail() : prepare(c);
+    };
+    const first = scheduled.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws11" });
+    await until(() => calls === 1, "the first prepare");
+    // The first prepare takes more than ten minutes: its claims are stale, and another start of the id takes them. The
+    // clock stands still from here: the run's start renews the claims at the reading the second start took them at.
+    w.clock.advance(600_000);
+    const second = w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws11" }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    await until(() => calls === 2, "the second prepare");
+    preparing.resolve();
+    expect((await first).state).toBe("accepted");
+    late.resolve();
+    expect(await second).toEqual(expect.objectContaining({ code: "workspace_failed" }));
+    expect(await count(w, "select count(*) as n from workspace_claims where run_id = $1", ["ws11"])).toBe(2);
+    await expect(w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws12" })).rejects.toEqual(
+      expect.objectContaining({ code: "workspace_busy", message: expect.stringContaining("is in use by run ws11.") }),
+    );
+  });
+
+  it("a start of the id whose claims are gone because the run it lost to has ended gets that run", async () => {
+    const w = await components();
+    const preparing = deferred<void>();
+    const late = deferred<void>();
+    const prepare = w.workspace.prepare.bind(w.workspace);
+    let calls = 0;
+    w.workspace.prepare = async (c) => {
+      const n = calls++;
+      await (n === 0 ? preparing.promise : late.promise);
+      return prepare(c);
+    };
+    const other = new Runtime(w.db, w.adapters, w.faults, undefined, UNSIGNED);
+    const first = w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws13" });
+    await until(() => calls === 1, "the first prepare");
+    w.clock.advance(600_000);
+    const second = other.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws13" });
+    await until(() => calls === 2, "the second prepare");
+    preparing.resolve();
+    // The run is written, runs to its end, and its claims go with it.
+    expect((await first).state).toBe("succeeded");
+    expect(await count(w, "select count(*) as n from workspace_claims", [])).toBe(0);
+    late.resolve();
+    expect((await second).state).toBe("succeeded");
+    expect(await count(w, "select count(*) as n from runs where run_id = $1", ["ws13"])).toBe(1);
+    expect(await count(w, "select count(*) as n from workspace_claims", [])).toBe(0);
   });
 
   it("a start whose claims another run id took over while it prepared does not become a run, and the other run keeps its claims", async () => {
