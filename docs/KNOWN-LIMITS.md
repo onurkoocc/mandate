@@ -71,11 +71,11 @@ journal chain. They are not repeated here.
   a full disk for one, can leave the file cut short, and the earlier file is not
   kept. What you can do: keep locks and published libraries under version
   control.
-- **A Windows path with the prefix `\\?\UNC\server\share\...` is cut wrongly in two places through
+- **A Windows path with the prefix `\\?\` is cut or joined wrongly through
   Node.** The helper that answers the parent and the join of a path
   (`bridge/src/wasm/session.ts`, `rustParent` and `rustJoin`) takes the prefix of
-  such a path to end after `UNC`, where the native command's prefix includes the
-  server and the share. The parent of the share's own root comes out as
+  a path that starts with `\\?\UNC\server\share\` to end after `UNC`, where the
+  native command's prefix includes the server and the share. The parent of the share's own root comes out as
   `\\?\UNC\server`, not as no parent, and the join of a path that starts with a
   separator onto such a path loses the server and the share. The parent of a
   name directly under such a share comes out without the trailing separator.
