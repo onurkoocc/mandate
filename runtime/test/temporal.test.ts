@@ -120,6 +120,23 @@ describe("Temporal schedules runs", () => {
     await s.driver.start("t1");
   });
 
+  it("a hand-off that comes after the run's workflow completed starts no workflow, and the ended run's journal gains nothing", async () => {
+    const s = await scheduled(FIX);
+    await s.control.startRun({ pkg: s.pkg, workflow: "Fix", input: ISSUE, runId: "t1b" });
+    expect((await s.serve(() => s.driver.result("t1b"))).state).toBe("succeeded");
+    const handle = env.client.workflow.getHandle(workflowId("t1b"));
+    const completed = await handle.describe();
+    const events = await s.control.journal.events("t1b");
+    // A repeated start that read the run while it was accepted hands it over now, while a worker serves the queue.
+    await s.serve(async () => {
+      await s.driver.start("t1b");
+      await new Promise((r) => setTimeout(r, 1_000));
+    });
+    expect((await handle.describe()).runId).toBe(completed.runId);
+    expect(await s.control.journal.events("t1b")).toEqual(events);
+    expect(s.agents.count()).toBe(1);
+  });
+
   it("a worker that dies is replaced by Temporal's retry, and the journal prevents a second call (R01)", async () => {
     const s = await scheduled(FIX);
     s.faults.arm("after_record", (i) => i.kind === "delegate");
