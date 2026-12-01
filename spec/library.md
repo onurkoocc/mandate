@@ -1670,10 +1670,10 @@ A 0.6 version of the MigrateAll fixture names `FanOutMerge` and
 
 In 0.6 the runtime and the `mandate` CLI call the Rust compiler for every
 language version. The TypeScript reference compiler stopped at 0.5 and was
-retired at the tag `ts-reference-final`. The MCP server of the Node command is
-written in TypeScript (`bridge/src/mcp.ts`) and calls the compiler through the
-bridge too ([`mcp.md`](mcp.md#06)). Only `bridge/` (`@mandate/bridge`)
-touches a compiler.
+retired at the tag `ts-reference-final`. The MCP server is `mandate mcp` of the
+Rust command line (`crates/mandate-cli/src/mcp/`), which the Node command runs
+inside the same module ([`mcp.md`](mcp.md#06)). Only `bridge/`
+(`@mandate/bridge`) touches a compiler.
 
 The compiler runs in the runtime's process as a WebAssembly module
 (`wasm32-wasip1`), behind **doors**:

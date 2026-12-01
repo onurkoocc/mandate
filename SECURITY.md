@@ -6,6 +6,10 @@ Use GitHub's private vulnerability reporting for this repository: open the
 repository's **Security** tab and choose **Report a vulnerability**. Do not
 open a public issue or pull request for a vulnerability.
 
+If **Report a vulnerability** is not offered, open an issue that asks for a
+private contact and gives no details of the problem; the maintainer replies
+with a way to send them.
+
 Say what you did, what you expected and what happened, and give the
 smallest program, lock and command that show it. Do not include real
 credentials or personal data. The maintainer answers through the same

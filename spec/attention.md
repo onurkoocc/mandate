@@ -32,9 +32,9 @@ names the tests. The Rust tests run natively and as WebAssembly; those of
 | `owner`; lock format 0.7 (`role_classes`, `promotion`); E1909 to E1911 | RL5, RL5b, B4, B6 | implemented: `owner` read, printed, a role site, kept by the expansion, E1705 and E1910; the lock's two fields, their E0140 and E1911; a change of owner (`owner_changed`) and of the two fields in the diff and at a library's publication; E1909, with a lock and, at a sub-program's admission, with its parent's `role_classes` (`crates/mandate-check/tests/owner_0_7.rs`, `role_shown_0_7.rs`, `crates/mandate-views/tests/owner_0_7.rs`). The runtime runs all three: `role_classes` (the caps of the masking, B4) and `owner` and `promotion` (card approval and the ladder, B6). Its check at load, which is given the package's lock, refuses a package whose program shows a role data above its class (`load_verification_failed`, E1909), the admission of a lead's sub-program refuses one that would, and the start refuses a run whose configuration hands an authorization to a role whose cap is below what it shows (`authorizer_below_class`, `runtime/src/mask.ts`), as do a lead's amendment request and a sub-program's admission (`runtime/src/plan.ts`) (`runtime/test/authorizer-class.test.ts`, `role-less-member.test.ts`, `ladder.test.ts`). A question that names no role is held to `internal` too when the lock lists a member who holds no role, to whom `ListWaits` lists it at that cap; the mask is for what E1909 cannot see ([Masking](#masking-and-how-a-value-is-known)) |
 | `std.patterns` 2.0.0 beside 1.0.0, version resolution, E1609; reports in a library's authority signature and in the semantic diff; the acceptance fixture | RL6 | implemented: both versions embedded, `std_patterns_for`, E1609, reports in the signature and the diff, `mandate add --program`, and the acceptance fixture `fixtures/attention/invoices.mdt` (`crates/mandate-check/tests/patterns_0_7.rs`, `invoices_0_7.rs`, `crates/mandate-views/tests/pins_0_7.rs`; at run time `runtime/test/pins.test.ts`, `attention-invoices.test.ts`) |
 | E1509 (`crates/mandate-check/tests/reserved_methods.rs`, conformance `E1509`, `E1509a`, `E1509b`); the doors `callable_connectors` and `tool_schema_digest`; the runtime's use of them | RL7, B8 | implemented (`crates/mandate-check/tests/connector_doors.rs`; the runtime binds the connectors the compiler says can be called and takes a tool's digest from the door: `runtime/test/attention-connectors.test.ts`, and the connector suite run again under 0.7, `runtime/test/superset-0.7/`) |
-| The attention view: the door `attention`, `mandate view --attention`, part of a 0.7 program's document | RP1, B9 | implemented: the door (without `workflow` it answers for every workflow, as the command prints them), the native command and the document, and the Node command, which prints the native command's bytes for `fixtures/attention/` (`crates/mandate-views/tests/attention_0_7.rs`, `crates/mandate-testkit/tests/attention_view_0_7.rs`, `bridge/test/cli-library.test.ts`, held to `vectors/golden/0.7.json` and `vectors/attention-0.7/view.json`) |
-| The card of a 0.7 program | RP2, B9 | implemented (`crates/mandate-views/src/card.rs`, `crates/mandate-views/tests/card_0_7.rs`), in the Node command and in the `project` tool of both servers |
-| The MCP tools of 0.7 (`mcp_tools`); a native `mandate mcp`; the Node server of 0.7 | RP3, RP4, B9 | implemented: the door and its data (`crates/mandate-check/tests/mcp_tools.rs`), the native server (`crates/mandate-cli/src/mcp`, `crates/mandate-cli/tests/mcp.rs`), and the Node server, which builds `tools/list` from the door for `mandate/0.7` and keeps the frozen list up to 0.6 (`bridge/src/mcp.ts`); the recorded conversations of 0.7 in `vectors/mcp/` (the authoring session among them) are replayed by the native server, and `bridge/test/mcp-0-7.test.ts` holds the allow-list of tools and parameters for every language |
+| The attention view: the door `attention`, `mandate view --attention`, part of a 0.7 program's document | RP1, B9 | implemented: the door (without `workflow` it answers for every workflow, as the command prints them), the native command and the document, and the Node command, which prints the native command's bytes for `fixtures/attention/` (`crates/mandate-views/tests/attention_0_7.rs`, `crates/mandate-testkit/tests/attention_view_0_7.rs`, `bridge/test/cli-replay.test.ts`, held to `vectors/golden/0.7.json` and `vectors/attention-0.7/view.json`) |
+| The card of a 0.7 program | RP2, B9 | implemented (`crates/mandate-views/src/card.rs`, `crates/mandate-views/tests/card_0_7.rs`), in the Node command and in the `project` tool of the MCP server |
+| The MCP tools of 0.7 (`mcp_tools`); `mandate mcp`, native and through the Node command | RP3, RP4, B9 | implemented: the door and its data (`crates/mandate-check/tests/mcp_tools.rs`), the native server (`crates/mandate-cli/src/mcp`, `crates/mandate-cli/tests/mcp.rs`), and the same server through the Node command, which runs it inside the compiler's WebAssembly module (`bridge/test/mcp-replay.test.ts`); the recorded conversations of 0.7 in `vectors/mcp/` (the authoring session among them) are replayed by both, and `crates/mandate-check/tests/mcp_tools.rs` holds the allow-list of tools and parameters for every language |
 | Stages and reports at run time; the stored facts and `facts_mismatch` | B2 | implemented (`runtime/test/stages.test.ts`) |
 | `asks` at run time; the bound under the runtime's configuration and `attention_above_asks`; `asks_exhausted` | B3 | implemented (`runtime/src/asks.ts`, the count in `Journal.openWait`; the hook `runtime/test/asks-hook.ts` and the test of the sources in `runtime/test/asks.test.ts`) |
 | Masking and `known` labels; a role's view of a 0.7 run; `WatchRun`; `ListWaits`; `program_started` and `program_ended` | B4 | implemented (`runtime/src/mask.ts`, `runtime/src/projection.ts`, `runtime/src/watch.ts`; `runtime/test/projection.test.ts`; the allow-list of `WatchRun` in [`boundary.md`](boundary.md#classes), held to the runtime by `runtime/test/classes.test.ts`) |
@@ -1757,8 +1757,8 @@ operator's, or reads a run's values from the store.
 
 ## The MCP server
 
-The two servers, the Node one and the native `mandate mcp`, serve the same
-tools:
+The server, `mandate mcp` (native, and through the Node command, which runs
+it inside the compiler's WebAssembly module), serves these tools:
 
 - `check` takes `libraries`, and finds the embedded `std.patterns` by
   default;
@@ -1781,10 +1781,10 @@ never holds a person's key, and a card approval, a decision and a promotion
 are made only by a person, with `mandate approve-envelope`, `mandate decide`
 and `mandate promote`.
 
-The native server is a JSON-RPC loop on stdio in `crates/mandate-cli` that
-reads bounded lines, with the Node server's limits and its two protocol eras,
-and serves the embedded `spec/core.md`. The same recorded conversations run
-against both servers ([`mcp.md`](mcp.md)).
+The server is a JSON-RPC loop on stdio in `crates/mandate-cli` that reads
+bounded lines, with the limits and the two protocol eras of
+[`mcp.md`](mcp.md), and serves the embedded `spec/core.md`. The recorded
+conversations run against it, natively and through the Node command.
 
 ## Carry-over from 0.6
 
@@ -1954,9 +1954,9 @@ is a defect that a test hides: where a test pins one, the entry says so.
   its values gave it. See [Lock 0.7](#lock-07).
 - **The tool list of `mandate mcp` has one source, its parameters have
   not.** The list comes from the door `mcp_tools`; which parameter each tool
-  reads is written by hand in both servers, and the allow-list test is the
-  guard. The Node `mandate mcp` serves the list of 0.7 by default and takes
-  no option for another language. See [`mcp.md`](mcp.md#07).
+  reads is written by hand (`crates/mandate-cli/src/mcp/tools.rs`), and
+  `crates/mandate-check/tests/mcp_tools.rs` is the guard. `mandate mcp` serves
+  the list of 0.7 and takes no option for another language. See [`mcp.md`](mcp.md#07).
 - **A page of `mandate watch` is named by 64 bits of SHA-256 where the run id
   or role is not a plain short name.** Whoever can create runs can make two
   names of their own collide. See [How the commands are built](#how-the-commands-are-built),

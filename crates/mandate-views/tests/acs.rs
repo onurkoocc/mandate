@@ -506,7 +506,7 @@ fn the_rego_the_opa_evaluates_is_the_committed_text() {
     assert!(agent.rego.contains("models := [\"claude-opus-5-5\"]"));
 }
 
-/// The assertions of its ACS test, on the Rust's target.
+/// The assertions of the retired TypeScript compiler's ACS test (case X05) for the FixBug program, on the Rust target.
 #[test]
 fn the_target_of_fixbug_says_what_the_typescript_test_says() {
     let d = data();

@@ -1,7 +1,7 @@
-//! The recorded conversations of `vectors/mcp/`, which
-//! `scripts/mcp-vectors.mjs` writes from the Node MCP server (the bytes it
-//! wrote for each), and how what the native server writes is compared with
-//! them: line by line, byte for byte.
+//! The recorded conversations of `vectors/mcp/`, which the retired TypeScript
+//! MCP server (`bridge/src/mcp.ts`, removed in release 1.0) wrote, each with
+//! the bytes it wrote for each line, and how what the native server writes is
+//! compared with them: line by line, byte for byte.
 //!
 //! A conversation of 0.7 (its file says `language: "mandate/0.7"`) was
 //! recorded from the Node server serving 0.7, whose tool list is the door

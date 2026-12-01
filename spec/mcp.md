@@ -39,7 +39,11 @@ so a patch that only narrows authority needs no approval.
 
 A call a tool cannot serve, such as an unknown code or a program that does
 not check, is a tool result with `isError: true`, which the model reads and
-acts on. Only a malformed request is a protocol error.
+acts on. Only a malformed request is a protocol error. The one other
+protocol error is a failure of the compiler itself during a request (through
+the Node command, for example its WebAssembly module failing): it is an
+Internal error (`-32603`) for that request alone, and the server reads the
+next line.
 
 ## Protocol
 
@@ -49,7 +53,10 @@ is dual-era:
 - **Modern (MCP `2026-07-28`).** Every request names its protocol version
   in `_meta["io.modelcontextprotocol/protocolVersion"]`.
   - `server/discover` advertises the supported versions, the `tools`
-    capability and the server's identity.
+    capability and the server's identity. The identity is the name
+    `mandate-compiler` and the version `0.2.0`, which is the version of the
+    server's tool interface, not the product's version; stored recordings
+    pin it.
   - Results carry `resultType: "complete"` and
     `_meta["io.modelcontextprotocol/serverInfo"]`. `tools/list` carries
     `ttlMs` and `cacheScope`.
@@ -61,8 +68,8 @@ is dual-era:
 
 ## Message limits
 
-Every message is bounded before it is handled (`MESSAGE_LIMITS` in
-`server.ts`):
+Every message is bounded before it is handled (`LIMIT_BYTES`, `LIMIT_ITEMS`
+and `LIMIT_DEPTH` in `crates/mandate-cli/src/mcp/mod.rs`):
 
 | Limit | Value | Refused with |
 |---|---|---|
@@ -89,12 +96,9 @@ compiler's own 1 MiB source limit.
 *Specified in [`library.md`](library.md); implemented. Everything above
 holds as it was.*
 
-- **The server stays this one.** In 0.6 the server is still the
-  TypeScript program, a thin shell over the compiler's doors: its tools
-  call the Rust compiler through the bridge
-  ([`library.md`](library.md#the-bridge)), so they check 0.6 programs too.
-  Its tools, protocol and limits do not change. A native `mandate mcp` in
-  Rust is 0.7.
+- **The server stays this one.** Its tools check 0.6 programs too
+  ([`library.md`](library.md#the-bridge)). Its tools, protocol and limits
+  do not change.
 - **Mandate as an MCP client.** 0.6 also makes the runtime a client of
   other MCP servers, for connectors. That client speaks a narrow part of
   MCP over HTTP and is specified with connectors
@@ -104,31 +108,35 @@ holds as it was.*
 ## 0.7
 
 *Specified in [`attention.md`](attention.md#the-mcp-server);
-0.7, implemented in both servers. Everything above holds as it is.*
+0.7, implemented. Everything above holds as it is.*
 
-- **Two servers, one tool list.** A native `mandate mcp`, in
-  `crates/mandate-cli`, serves the same tools as the Node server: a JSON-RPC
-  loop on stdio that reads bounded lines, with the limits and the two
-  protocol eras above, and the core specification embedded. The tool list of
-  0.7 is data from one door of the Rust compiler, `mcp_tools`; the same
-  recorded conversations run against both servers, and the Node server is
-  held to them by its own tests (`bridge/test/mcp-replay.test.ts`). The Node
-  command `mandate mcp`, like the native one, serves the list of 0.7: it takes
-  no option for another language. This is the one change of that command for
-  an existing client: `tools/list` shows new tool descriptions and the
-  parameters `libraries`, `lock` and `workflow`, and the message for a view
-  that is not one also names `card` and `attention`; the answers to every
-  recorded conversation of 0.1 to 0.6 are unchanged. The Node library's
-  `McpServer` and `serveStdio`, given no language, still serve the frozen
-  list, which is the door's list for each of `mandate/0.1` to `mandate/0.6`
-  (`bridge/test/mcp-0-7.test.ts`).
+- **One server, one tool list.** `mandate mcp` is the Rust command line's
+  server (`crates/mandate-cli/src/mcp/`): a JSON-RPC loop on stdio that reads
+  bounded lines, with the limits and the two protocol eras above, and the
+  core specification embedded. The native command and the Node command, which
+  runs the same Rust code inside the compiler's WebAssembly module, answer
+  the same bytes. The tool list of 0.7 is data from one door of the Rust
+  compiler, `mcp_tools`; the recorded conversations of `vectors/mcp/` run
+  against the server, in memory and through the native executable
+  (`crates/mandate-cli/tests/mcp.rs`, `mcp_process.rs`) and through the Node command
+  (`bridge/test/mcp-replay.test.ts`). The command serves the list of 0.7 and
+  takes no option for another language. For a client of the TypeScript server
+  that served 0.1 to 0.6 and was removed in release 1.0, this is the one
+  change: `tools/list` shows new tool descriptions and the parameters
+  `libraries`, `lock` and `workflow`, and the message for a view that is
+  not one also names `card` and `attention`; the other answers of every
+  recorded conversation of 0.1 to 0.6 are unchanged. The frozen list, which
+  is the door's list for each of `mandate/0.1` to `mandate/0.6`, is held by
+  the door (`crates/mandate-check/tests/mcp_tools.rs`); no command serves it.
 - **One source for the list, not for the parameters.** Only the list of tools
   and their schemas has one source, the door. Which parameter each tool reads
-  is written by hand in both servers (`callTool` and `project07` in
-  `bridge/src/mcp.ts`, `crates/mandate-cli/src/mcp/tools.rs`), so a parameter
-  the door gains is listed by both and passed by neither until it is coded;
-  the allow-list test (`bridge/test/mcp-0-7.test.ts`) fails on any parameter
-  not in its table, which is the guard.
+  is written by hand (`crates/mandate-cli/src/mcp/tools.rs`), so a parameter
+  the door gains is listed and passed by nobody until it is coded. The guard
+  is `crates/mandate-check/tests/mcp_tools.rs`: one test lists every
+  difference between the frozen list and the list of 0.7, one named change
+  each, and fails on a difference the specification does not name; another
+  fails on a tool that speaks of signing, approving, deciding or promoting
+  and on a parameter that would carry a key.
 - **The tools.** `check` takes `libraries`, and finds the embedded
   `std.patterns` by default; `project` offers the card and the attention
   view, with the `lock`; `caps_of` and `apply_patch` take the `lock` and

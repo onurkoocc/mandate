@@ -60,7 +60,7 @@
 //! sandbox), `patch` (patches, sub-programs, amendments and diffs),
 //! `authority` (the run-time authority decisions of
 //! [`crate::grant`](mod@crate::grant), whose
-//! TypeScript is `bridge/src/authority.ts`) and `tables` (constants and the
+//! TypeScript was `authority.ts` of the retired reference) and `tables` (constants and the
 //! codes). [`input`], public, reads the input by
 //! the rules above. Each door's doc comment names the TypeScript function and
 //! file it stands for, its input members and its output.

@@ -27,7 +27,18 @@ npm run build:wasm
 
 `npm run build` builds the TypeScript workspaces. `npm run build:wasm`
 builds the Rust compiler as the WebAssembly module that the bridge and the
-runtime call; the tests of both need it.
+runtime call; the tests of both need it. Then `node bridge/dist/cli.js` is the
+Node `mandate` command: it runs the Rust command line inside that module and
+hands the commands that control a run to the runtime.
+
+The product's version, `1.0.0` today, is stated once, in `[workspace.package]`
+of `Cargo.toml`. `node scripts/version.mjs` prints it and fails, naming each
+file, when a `package.json`, `package-lock.json` or `Cargo.lock` states
+another. A release is a pushed tag `v<version>`, whose files
+(`.github/workflows/release.yml`) are built from that commit; the tag must be
+`v` plus the version every file states. The product's version is not a
+language version: languages `mandate/0.1` to `mandate/0.7` are versioned
+separately, in [`spec/`](spec/).
 
 ## Checks a pull request must pass
 
@@ -36,6 +47,7 @@ CI runs these on every pull request. Run them before you push.
 ```sh
 npm run typecheck
 npm test
+node scripts/version.mjs
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
@@ -45,7 +57,11 @@ cargo test --locked
   an in-process PostgreSQL (PGlite). CI also runs them against a PostgreSQL
   server: set `MANDATE_TEST_DATABASE_URL` to a database to do the same. A
   runtime test that times out while the machine is busy is rerun alone once
-  before it counts as a failure.
+  before it counts as a failure. `npm test -w bridge` runs the bridge's
+  tests, among them `cli-replay.test.ts` (the Node command against the stored
+  outputs), `mcp-replay.test.ts` (the recorded MCP conversations through
+  `mandate mcp`) and `session.test.ts` (the host that runs the Rust command
+  line in the module); they need the module built by `npm run build:wasm`.
 - Clippy covers the test files too. The workspace lints in `Cargo.toml` ask
   for code that cannot panic on untrusted input: no `unwrap`, no unchecked
   indexing, no overflowing arithmetic.
@@ -76,13 +92,16 @@ container, on a commit:
 scripts/docker-ci.sh rust [<commit>]
 scripts/docker-ci.sh test [<commit>]
 scripts/docker-ci.sh sandbox [<commit>]
+scripts/docker-ci.sh quickstart [<commit>]
 scripts/docker-ci.sh quick [<commit>] -- <command...>
 ```
 
 Run it from a shell on Linux, or from Git Bash on Windows, with Docker
 running. The commit defaults to `HEAD`. It tests that commit, not your
 working tree, so commit first. Nothing of your machine is mounted into the
-container. [`docker/README.md`](docker/README.md) has the details.
+container. The `quickstart` job packs the release tarball, installs it and
+runs [`examples/hello`](examples/hello/) from the installed copy.
+[`docker/README.md`](docker/README.md) has the details.
 
 ## What a change must not break
 

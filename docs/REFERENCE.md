@@ -90,11 +90,11 @@ What is not done, and what has not been shown, is in
 Start with [`spec/core.md`](../spec/core.md): the language on one page, small
 enough for an agent's context.
 
-Labels such as `K70`, `B12` or `G8` and the names of delivery slices, inside
-`spec/core.md`, `spec/library.md` and `spec/attention.md`, are identifiers of the
-design notes the language was written from. They stay because the compiler
-serves those three pages verbatim and stored recordings pin them. A reader
-needs none of them.
+Some sentences and tables of `spec/core.md`, `spec/library.md` and
+`spec/attention.md` carry short labels (a letter and a number) and the names of
+delivery steps. They come from notes the language was written from, which are
+not published. They stay because the compiler serves those three pages
+verbatim and stored recordings pin them. A reader needs none of them.
 
 ## Layout
 
@@ -104,8 +104,9 @@ spec/        core spec, IR schema and rules, static checks, diagnostic codes, th
              the envelope (0.4), the boundary, egress and journal (0.5),
              libraries, patterns and connectors (0.6), and attention (0.7)
 crates/      the Rust compiler, its native command line, and verify-journal (below)
-bridge/      the one place the runtime and the Node `mandate` reach the compiler:
-             the Rust compiler as a WebAssembly module (`@mandate/bridge`)
+bridge/      the Node `mandate` command (a launcher) and the one place the runtime
+             reaches the compiler: the Rust compiler as a WebAssembly module
+             (`@mandate/bridge`)
 runtime/     reference runtime (TypeScript, PostgreSQL or in-process PGlite)
 lib/         std.patterns, the library built into the compiler (0.6; 2.0.0 is 0.7's)
 fixtures/    the tests' programs: fixbug/ is the five-agent bugfix workflow of
@@ -120,9 +121,11 @@ conformance/ language-independent compile and journal cases
 vectors/     what the reference compiler written in TypeScript gave (reader,
              canonical text, hashes, diagnostics, views), for other
              implementations to match; frozen at the tag ts-reference-final
-scripts/     build and test helpers (the WebAssembly build, the Docker mirror of CI)
+scripts/     build and release helpers (the WebAssembly build, the check of the
+             product's version, the release tarball, the Docker mirror of CI)
+examples/    the quickstart (hello), which needs no model, no key and no network
 docker/      the Docker environment in which the jobs of CI run on a developer's machine
-docs/        this reference and the known limits
+docs/        the tutorial, this reference and the known limits
 ```
 
 ## Rust
@@ -131,14 +134,21 @@ The repository is also a Cargo workspace (`Cargo.toml`, `crates/`): the
 compiler, which reads every version; its native command line; and an
 independent journal verifier.
 
-There are two executables called `mandate`. The one the runtime ships, from
-`bridge/` (`@mandate/bridge`, `bridge/dist/cli.js`), runs on Node and has
-every command, those that control a run included; it calls the Rust compiler
-as a WebAssembly module, and no other compiler. The native one, built from
-`crates/mandate-cli` (`cargo build -p mandate-cli`), has the compiler's
-commands (`check`, `view`, `fmt`, `hash`, …), `add`, `upgrade` and `publish`, and from 0.7 `mcp`,
-with the same output byte for byte; the commands that control a run (`run`, `waits`,
-`watch`, `decide`, `promote`, `tick`, …) are the Node one's.
+There are two executables called `mandate`, and one command line. The native
+one, built from `crates/mandate-cli` (`cargo build -p mandate-cli`), has the
+compiler's commands (`check`, `view`, `fmt`, `hash`, …), `add`, `upgrade` and
+`publish`, `mcp` (which serves the compiler to agents), and `--version`; it
+runs nothing. The one that Node runs, `bridge/dist/cli.js` of `@mandate/bridge`
+(`mandate` once installed), is a launcher: every command that controls a run
+(`run`, `status`, `approve`, `waits`, `watch`, `decide`, `promote`, `tick`, …)
+is handed to the runtime's command line, `@mandate/runtime/cli`, and every
+other command, `mcp` and no command at all included, is the Rust command line
+itself, run inside the compiler's WebAssembly module as a session
+(`bridge/src/wasm/session.ts`, `crates/mandate-wasm/src/session.rs`). Its
+arguments, output, exit status and files are the native command's, byte for
+byte, and no other compiler is called. If the module is missing or traps, the
+command exits with status 2 and says what failed; `mandate mcp` answers that
+request with a JSON-RPC error and goes on.
 
 - [`crates/mandate-ir`](../crates/mandate-ir/README.md): the IR as a value in
   JavaScript's member order, the strict JSON reader, canonical JSON (RFC
@@ -197,9 +207,12 @@ place in the order. A few written inputs are known to differ; the tests list
 them by name, and [`vectors/README.md`](../vectors/README.md) lists them too
 ("Where the Rust compiler is not held to the TypeScript").
 
-What is written in TypeScript: the runtime, the Node `mandate` command and the
-MCP server, which call the Rust compiler through `bridge/`. The types and
-helpers of the language that they use are in `bridge/src/lang/`.
+What is written in TypeScript: the runtime, which calls the Rust compiler
+through `bridge/`, and the bridge itself: the launcher of the Node command
+(`bridge/src/cli.ts`), the host that runs the WebAssembly module
+(`bridge/src/wasm/`), and the types and helpers of the language that the
+runtime uses (`bridge/src/lang/`). The compiler, the command line's commands
+and the MCP server are Rust.
 
 `crates/verify-journal` verifies an exported run journal from the file and
 public keys alone, written from [`spec/journal.md`](../spec/journal.md) rather
@@ -237,23 +250,28 @@ The second form needs the `wasm32-wasip1` target of the pinned toolchain
 test` arguments before `--` and libtest arguments after it.
 
 CI's `rust` job runs `cargo fmt --check`, `cargo clippy --all-targets
---locked -- -D warnings`, the native tests, the fresh export check
-(`runtime/scripts/journal-fresh.mjs`), a step that runs every
-`scripts/*-vectors.mjs` and fails when one changes a committed file (the
-recorded conversations of the MCP server and the digests of connector tools),
-and the WebAssembly builds and tests. The job `test` builds the bridge and the
+--locked -- -D warnings`, the native tests, `node scripts/version.mjs` (every
+file that states the product's version states the same one), the fresh export
+check (`runtime/scripts/journal-fresh.mjs`), a step that runs every
+`scripts/*-vectors.mjs` (today `scripts/tool-digest-vectors.mjs`, the digests
+of connector tools) and fails when one changes a committed file, and the
+WebAssembly builds and tests. The job `test` builds the bridge and the
 runtime, runs `npm test` (the tests of `bridge/` and `runtime/`) and the
 runtime's tests on PostgreSQL, checks the FixBug fixture with the `mandate`
 command, and runs the generated Rego on a real OPA and the OpenTelemetry export
 against a real collector; the jobs `sandbox` and `sandbox-windows` run the
-sandbox tests on real hosts.
+sandbox tests on real hosts. The job `quickstart` packs the release tarball,
+installs it in a project outside the checkout, runs `examples/hello/run.sh`
+from the installed copy in a clean environment, and has `verify-journal`
+verify the run's export and refuse a copy with one byte changed.
 
 ## Using the compiler
 
 ```sh
-npm install
+npm ci --ignore-scripts
 npm run build
 npm run build:wasm   # builds the Rust compiler's module that bridge/ calls
+node bridge/dist/cli.js --version
 node bridge/dist/cli.js check fixtures/fixbug/fixbug.mdt
 node bridge/dist/cli.js check fixtures/fixbug/fixbug.ir.json --json
 node bridge/dist/cli.js fmt fixtures/fixbug/fixbug.ir.json
@@ -263,9 +281,14 @@ node bridge/dist/cli.js check fixtures/library/minimal.mdt
 npm test
 ```
 
-`bridge/dist/cli.js` is the `mandate` command (`mandate` in a workspace
-install). It checks every version, 0.6 included, with the Rust compiler; the
-same commands are in the native `mandate` (`cargo run -p mandate-cli -- check …`).
+`bridge/dist/cli.js` is the `mandate` command that Node runs (`mandate` in a
+workspace install or once the release tarball is installed). It checks every
+version with the Rust compiler; the same commands are in the native `mandate`
+(`cargo run -p mandate-cli -- check …`), with the same output.
+`mandate --version` prints `mandate <version>`, the product's version, not a
+language version; the version is stated once, in the `[workspace.package]`
+table of `Cargo.toml`, and `node scripts/version.mjs` checks that every other
+file that states it agrees.
 
 | Command | Does |
 |---|---|
@@ -276,13 +299,13 @@ same commands are in the native `mandate` (`cargo run -p mandate-cli -- check �
 | `patch <program> <patch.json> [--json]` | Apply `{ "base": "sha256:…", "ops": [ … ] }` |
 | `sandbox <file> [--agent <name>]` | Print each local agent's sandbox requirement, or one agent's |
 | `explain <code>` | Explain a diagnostic code |
-| `test <file> [--json]` | Run the program's tests against their effect handlers ([`spec/runtime.md`](../spec/runtime.md#tests-64)) |
-| `mcp` | Serve `check`, `explain`, `apply_patch`, authority and views to agents over MCP on stdio ([`spec/mcp.md`](../spec/mcp.md)); from 0.7 in the native command too, and it never signs, approves or promotes |
+| `test <file> [--json] [--lock FILE]` | In the Node command alone: run the program's tests against their effect handlers ([`spec/runtime.md`](../spec/runtime.md#tests-64)) |
+| `mcp` | Serve `check`, `explain`, `apply_patch`, authority and views to agents over MCP on stdio ([`spec/mcp.md`](../spec/mcp.md)); the same server in both commands, and it never signs, approves or promotes |
 | `target acs <file> [--out <dir>]` | Each agent's ACS manifest, Rego policy and sandbox requirement, for an AGT host ([`spec/executors.md`](../spec/executors.md)) |
 | `view <file> [--against <old>] [--format md\|html\|json]` | The program's views: architecture, authority, cost; with `--against`, what changed ([`spec/views.md`](../spec/views.md)); with `--card`, the card a person reads before approving a workflow; with `--attention`, 0.7: whom the workflow asks, when and how often ([`spec/attention.md`](../spec/attention.md#the-attention-view)) |
-| `waits`, `watch`, `decide`, `promote`, `tick`; `run … --limit asks=N` | 0.7, in the Node command: the open decisions of a role or a member; a role's pages or event stream; one signed decision; a workflow's promotion from `design` to `read_only` to `live`; the driver loop that makes deadlines pass and sends notifications; the bound on a run's questions ([`spec/attention.md`](../spec/attention.md#the-command-line)) |
+| `waits`, `watch`, `decide`, `promote`, `tick`; `run … --limit asks=N` | 0.7, in the Node command alone: the open decisions of a role or a member; a role's pages or event stream; one signed decision; a workflow's promotion from `design` to `read_only` to `live`; the driver loop that makes deadlines pass and sends notifications; the bound on a run's questions ([`spec/attention.md`](../spec/attention.md#the-command-line)) |
 | `add`, `upgrade <library>[@<range>]`, `publish <dir>` | 0.6: pin a library of the operator's directory in the lock, pin a newer version (a widened authority signature is shown and needs `--accept-governance`), copy a library into the directory ([`spec/library.md`](../spec/library.md#mandate-add-upgrade-and-publish)); with `--libraries DIR`, `--config FILE`, `--json` |
-| `connector pin <program>`, `review <run> …` | 0.6, in the Node command: write a connector's tool schema digests into the lock; decide a review's wait with a signed decision |
+| `connector pin <program>`, `review <run> …` | 0.6, in the Node command alone: write a connector's tool schema digests into the lock; decide a review's wait with a signed decision |
 
 Exit status is 1 when an error diagnostic is reported and 2 on usage errors.
 Warnings do not change the exit status. FixBug checks with two W0601
@@ -328,8 +351,9 @@ What else the compiler's tests, with the stored results, hold:
 - **The MCP server** ([`spec/mcp.md`](../spec/mcp.md)): its tools, a patch
   whose budget raise is flagged for approval, a stale base, MCP 2026-07-28
   discovery and version errors, a legacy `initialize` client, and `mandate mcp`
-  on stdio (`bridge/test/mcp.test.ts`, `bridge/test/mcp-0-7.test.ts` and
-  `crates/mandate-cli/tests/mcp.rs`).
+  on stdio (`crates/mandate-cli/tests/mcp.rs` and `mcp_process.rs`, the tool
+  list's guard `crates/mandate-check/tests/mcp_tools.rs`, and, through the Node
+  command, `bridge/test/mcp-replay.test.ts`).
 - **The views** of FixBug (architecture, authority, cost), and the semantic
   diff between two versions: governance apart from behavior, and a new network
   target shown as a governance change (G11).

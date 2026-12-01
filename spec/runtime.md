@@ -1019,7 +1019,11 @@ points:
 
 A person runs a program, and answers it, from a terminal. The
 commands are in the runtime (`@mandate/runtime/cli`) and are reached
-through the compiler's `mandate` command:
+through the `mandate` command that Node runs (`bridge/src/cli.ts`), which
+hands each of them to the runtime and runs every other command, `check`
+and `mcp` among them, as the Rust command line inside the compiler's
+WebAssembly module. The native `mandate` (`crates/mandate-cli`) has none of
+these commands:
 
 ```sh
 mandate run <program> --workflow W --input <json|file> [--run-id ID] [--limit spend=20USD] [--module FILE]… [--libraries DIR]

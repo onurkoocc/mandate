@@ -1603,8 +1603,8 @@ of release 0.6, which is implemented.
   (`mandate view --card`), the ACS/Rego target and the MCP server were not
   ported. Release 0.6 ported
   them: the card and the ACS/Rego target are in the Rust compiler, the
-  native `mandate` command exists, and the runtime, the Node command and
-  the MCP server call the Rust compiler through the bridge
+  native `mandate` command exists, and the runtime and the Node command
+  call the Rust compiler through the bridge
   ([`library.md`](library.md#the-bridge)). A few written
   inputs are known to differ; they are listed in `vectors/README.md`
   ("Where the Rust compiler is not held to the TypeScript").

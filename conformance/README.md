@@ -4,8 +4,14 @@ A case is one small, checkable claim about a Mandate compiler: this input, with
 these modules and this lock, gives these diagnostics. The files here are meant to
 be read by any implementation. The Rust compiler reads them (see "What the Rust
 crates run" below). The TypeScript reference compiler read them too, every case
-but those of 0.6, until it was retired at the tag `ts-reference-final`; the
-stored results in `vectors/diagnostics/` are what it gave.
+but those of 0.6 and 0.7, until it was retired at the tag `ts-reference-final`;
+the stored results in `vectors/diagnostics/` are what it gave, and they are
+frozen. Today the files here are stored test data: the compile cases are written by
+hand, the journal cases come from real runs, and the Rust tests named in this
+file read them (the compile cases by
+`crates/mandate-testkit/tests/conformance.rs`, the journal cases by
+`crates/verify-journal/tests/conformance.rs`), and the journal cases are also
+read by the TypeScript runtime's tests.
 
 A journal case (J01–J16) is a claim about a journal verifier instead: this export
 of a run's journal, under these public keys, gives this report (spec/journal.md).
@@ -211,9 +217,9 @@ repository. A path may go up into the repository to share a fixture, as V03 does
 
 ## The S and V cases
 
-The conformance claims of the design document's §25 are cases here. An id is
-the claim's number and a letter for each distinct thing the claim says. The
-reference compiler's vitest tests (`test/conformance.test.ts` and
+The conformance claims of the language's first definition, numbered in its
+section 25, are cases here. An id is the claim's number and a letter for each
+distinct thing the claim says. The reference compiler's vitest tests (`test/conformance.test.ts` and
 `static.test.ts`, at the tag `ts-reference-final`) said more where a claim is
 about a message, a position or an API; what they called is in `vectors/corpus/`.
 
@@ -249,8 +255,8 @@ and `S11b` are the same text in two Unicode forms, and expect different ones.
 `S11l` is a decimal in text and `S11m` the IR it must become; they expect the
 same hashes.
 
-Some of what the vitest tests assert is not an input and diagnostics, and stays
-there: a diagnostic's message (V01, V20), its source position (S01, S02, S03),
+Some of what the reference compiler's vitest tests asserted is not an input and
+diagnostics, and stayed there: a diagnostic's message (V01, V20), its source position (S01, S02, S03),
 the `repair` patch it offers (S03), and that applying a patch leaves the program
 it was given as it was (S12).
 
@@ -424,7 +430,7 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `E0210d` | A declined item that an `on unmet` handler gives, posted | E0210 |
 | `E0210e` | A declined item that an `if`'s `else` gives, posted | E0210 |
 | `E0220f` | Restricted data given by a later arm of a `switch`, sent to a model that may receive internal data | E0220 |
-| `E0220i` | Since 2026-11-18 a call of a function in 0.6 is of the class of what it returns: a confidential row the function reads and returns as `Text`, handed to a model allowed public data (a mutation; spec/attention.md, the security note) | E0220 |
+| `E0220i` | A call of a function in 0.6 is of the class of what it returns: a confidential row the function reads and returns as `Text`, handed to a model allowed public data (a mutation; spec/attention.md, the security note) | E0220 |
 | `E1706f` | The same in a lead's sub-program: its function's result handed to a delegation under an envelope whose `spawn.max_class` is public | E1706 |
 | `E0120e` | A call of `human.ask` after a variable of the body took the name `human` | E0120 |
 | `E0120f` | A call of a member of a value, `x.m()` | E0120 |
@@ -550,7 +556,7 @@ them), and the code numbers of E13xx, E14xx, E1504 to E1508, E16xx, E1710 and E1
 
 Language 0.7 (spec/attention.md) is the Rust compiler's alone, as 0.6 is. A case of
 it says `"language": "mandate/0.7"`, is written by a person and compared whole, and
-was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust writes their whole results in
+was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust compiler writes their whole results in
 `vectors/diagnostics-0.7/`. A code 0.7 adds is listed in
 `mandate_ir::codes::CODES_0_7` and has a case of 0.7 that expects it
 (`crates/mandate-testkit/tests/language_0_7.rs`).
@@ -740,4 +746,4 @@ mandate-testkit --test conformance -- --nocapture`. The journal cases need a
 native run: `cargo test -p verify-journal --test conformance`; the TypeScript runtime's
 verifier runs them with `cd runtime && npx vitest run test/journal-cases`. Until the tag
 `ts-reference-final` the TypeScript reference compiler also ran the compile cases (its
-`test/cases.test.ts`).
+`test/cases.test.ts`, retired with it).
