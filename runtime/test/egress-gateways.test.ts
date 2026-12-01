@@ -7,7 +7,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { check } from "@mandate/bridge";
 import { build } from "esbuild";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -23,10 +22,8 @@ import { runView } from "../src/views.js";
 import { adminPath, OTHER_SECRET, SECRET, seenHeader, world as egressWorld, type World as EgressWorld } from "./egress-world.js";
 import { waitOf } from "./fixbug.js";
 import { Runtime } from "../src/runtime.js";
-import { closeAll, OWN_ADDRESS, UNSIGNED, world as runtimeWorld } from "./helpers.js";
+import { closeAll, OWN_ADDRESS, UNSIGNED, world as runtimeWorld, here } from "./helpers.js";
 import { LOCK } from "./models.js";
-
-const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 
 /** One model call, then a question, then another model call: a run that keeps its gateway between two steps. */
 const ASK_TWICE = `mandate @ 0.2

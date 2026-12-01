@@ -1,4 +1,4 @@
-// The workflow interpreter (Doc 4 §8.1–§8.9).
+// The workflow interpreter.
 //
 // A workflow body is deterministic: everything nondeterministic (models,
 // delegates, tools, people, time, randomness) is a command whose id is the
@@ -194,7 +194,7 @@ interface Ctx {
   frame?: { cmd: string; stat: string };
   /** 0.7: inside a contract's criteria, the `verify` they belong to, as a command path and as its static path. */
   verifying?: { cmd: string; stat: string };
-  /** 0.7: inside the `on budget_exceeded` handler, whose questions are not counted against `asks` (D7 of slice B3). */
+  /** 0.7: inside the `on budget_exceeded` handler, whose questions are not counted against `asks`. */
   handler?: true;
 }
 
@@ -240,7 +240,7 @@ export interface InterpOptions {
   /** Signs every evidence record (§10.3); `trusted` decides which signatures count. */
   signer: EvidenceSigner;
   trusted: TrustedKeys;
-  /** Verifier keys whose check attestations count (P2-11). */
+  /** Verifier keys whose check attestations count. */
   verifiers?: TrustedKeys;
   /** The methods checked in the runtime's process, whose evidence carries no verifier attestation (RuntimeOptions). */
   inProcess?: ReadonlySet<string>;
@@ -441,7 +441,7 @@ export class Interpreter {
     const wf = this.workflowDef(name);
     const i = (wf.on ?? []).findIndex((h) => h.event === "budget_exceeded");
     // 0.7: the handler's questions, and the pause it falls back to, are not counted against `asks` and recur once per
-    // episode (D7 of slice B3): their tags say so.
+    // episode: their tags say so.
     const handler: Ctx = { scope: { vars: new Map() }, where: "workflow", workflow: name, handler: true };
     if (i < 0) return this.wait(`/defs/${name}/on/budget_exceeded@${episode}`, "input", { pause: true }, handler, { kind: "pause", path: `/defs/${name}`, wait: `/defs/${name}/on/budget_exceeded` });
     const vars = new Map<string, Value>(wf.params.map((p) => [p.name, input[p.name] ?? null]));
@@ -1073,7 +1073,7 @@ export class Interpreter {
   }
 
   /**
-   * `data.read(env.read, p: v, …, max_class: c)` (design doc 9 §5.1): a
+   * `data.read(env.read, p: v, …, max_class: c)`: a
    * journaled read through the broker; replay reads the journal. A `design`
    * run reads sample rows instead. The program gets the rows.
    */
@@ -1947,7 +1947,7 @@ export class Interpreter {
         artifacts: outputs,
         detail,
         at: this.o.adapters.clock.now(),
-        // Evidence from a design or read_only run says so (doc 9 §5.2); it never stands for a live one.
+        // Evidence from a design or read_only run says so; it never stands for a live one.
         ...(this.o.mode && this.o.mode !== "live" ? { mode: this.o.mode } : {}),
       };
       await this.o.journal.recordEvidence(this.o.runId, { record, ...this.o.signer.sign(record) });
@@ -1977,7 +1977,7 @@ export class Interpreter {
     const { named } = await this.args(call.args, ctx, id);
     const c = this.def(contract) as ContractDef;
     const subject = plain(c.params.map((p) => this.variable(p.name, ctx)));
-    // 0.7 (D2 of slice B3): who is asked is the role the program names, read as written in the IR, as every other
+    // 0.7: who is asked is the role the program names, read as written in the IR, as every other
     // question's role is (`asked`), and never a value of the contract's scope: a parameter that has a role's name does
     // not choose the approver, in a contract of the program or of any module it imports. Before 0.7, as it was.
     const statically = this.attentive;
@@ -2201,7 +2201,7 @@ export class Interpreter {
     }
     // 0.6: a critical effect in a map's body is a batch commit step (spec/library.md "The batch commit step").
     const batch = ctx.map !== undefined && info.critical && isProgram06OrLater(this.o.program) ? ctx.map : undefined;
-    // A design run touches nothing: the effect is recorded as what it would have been (doc 9 §5.2).
+    // A design run touches nothing: the effect is recorded as what it would have been.
     if (mode === "design") return this.simulated(e.name, plain(pos), path);
     // An item of a batch commit step that was refused a person (`authorization`) is read as it was recorded.
     if (batch !== undefined && this.o.replay) {
@@ -2358,7 +2358,7 @@ export class Interpreter {
     };
   }
 
-  // ── change sets (0.3; design doc 9 §3) ────────────────────────────────
+  // ── change sets (0.3) ────────────────────────────────
 
   /**
    * `changeset`: prepare → authorize → commit over one action per component.
@@ -2387,7 +2387,7 @@ export class Interpreter {
     if (!this.o.replay) await this.checkVerified("changeset", plan, undone);
     const key = e.idempotent_by ? plain(await this.expr(e.idempotent_by, ctx, `${path}/idempotent_by`)) : null;
     const mode = this.o.mode ?? "live";
-    // What the set lands and why, for its view (doc 9 §3.4, §8.2): recorded with the set in every mode.
+    // What the set lands and why, for its view: recorded with the set in every mode.
     const summary: Obj = { plan: plain(plan), plan_digest: digest("request", plain(plan)), plan_evidence: evidenceOf(plan), order: e.order, changes: (e.changes ?? {}) as Value, approver: e.approver };
     // The set names the package its first member was prepared under, as each member's action does.
     const setOf = async (members: Value[]): Promise<{ setDigest: string; setKey: string }> => {
@@ -2883,7 +2883,7 @@ export class Interpreter {
    * produce this. A change set member (`member`) is approved by its
    * component's owner unless the run's policy authorizes the effect itself.
    */
-  /** The environment an effect's arguments name, and the tier it sets for that effect (doc 9 §5.3). */
+  /** The environment an effect's arguments name, and the tier it sets for that effect. */
   private environmentTier(effect: string, args: Arg[]): { environment: string; tier: Tier } | undefined {
     for (const a of args) {
       if (a.value.op !== "var") continue;

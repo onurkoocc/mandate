@@ -49,8 +49,8 @@ pub const RUST_ONLY_LANGUAGES: [&str; 2] = ["mandate/0.6", "mandate/0.7"];
 /// (`mandate_ir::Language::NEWEST`).
 pub const RUST_NEWEST: &str = "mandate/0.7";
 
-/// The newest language version the TypeScript compiler reads
-/// (`LANGUAGE_VERSION` in `compiler/src/ir/types.ts`).
+/// The newest language version the TypeScript reference compiler (retired at the tag
+/// `ts-reference-final`) reads.
 pub const TYPESCRIPT_NEWEST: &str = "mandate/0.5";
 
 /// The first rule, as the gates print it.

@@ -1,7 +1,7 @@
 //! The stages before the static checks against the TypeScript on inputs
 //! written to reach their JavaScript: `tests/front/inputs.json`, and in
-//! `tests/front/expected.json` what `scripts/front-vectors.mjs` has the
-//! TypeScript compiler give for them (`link`, `references`, `resolveNames`,
+//! `tests/front/expected.json` what the
+//! TypeScript compiler (retired at the tag `ts-reference-final`) gave for them (`link`, `references`, `resolveNames`,
 //! `roleSites`, `rolesNamed`, `roleChecks`, and `check` of a program that
 //! has a diagnostic of each stage before the static checks, which holds
 //! their order). Each result is compared whole, as

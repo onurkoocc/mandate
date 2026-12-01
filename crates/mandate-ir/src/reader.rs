@@ -1,5 +1,5 @@
 //! The strict JSON reader for IR input (Doc 4 §3.4, §3.5): a port of
-//! `compiler/src/json/strict-json.ts`.
+//! the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! It refuses what `JSON.parse` would silently change: a duplicate object key
 //! (E0102), a number that is not an integer within ±(2^53−1) or is negative
@@ -35,7 +35,7 @@ pub struct Parsed {
     pub spans: BTreeMap<String, Span>,
 }
 
-/// Reads `text` as strict JSON: `parseStrictJson` in `strict-json.ts`.
+/// Reads `text` as strict JSON: `parseStrictJson`.
 ///
 /// # Errors
 ///

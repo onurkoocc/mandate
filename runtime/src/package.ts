@@ -78,7 +78,7 @@ export interface AmendedCheck extends AmendmentCheck {
   changes?: Change[];
   /**
    * 0.7: the attention facts of the amended package's workflow (null when the door gives none, or refuses), which the
-   * request stores and the run reads from the owner's approval on (D6 of slice B3). Absent for an earlier program.
+   * request stores and the run reads from the owner's approval on. Absent for an earlier program.
    */
   attention?: AttentionFacts | null;
 }
@@ -145,7 +145,7 @@ export function applications(program: Program): string[] {
 
 /**
  * A content-addressed package: the program, its hash, its lock, and the
- * imported modules it was checked with (a system model, design doc 9 §2.1).
+ * imported modules it was checked with (a system model).
  * The lock pins every module by its program hash, so the package hash covers
  * them too.
  *
@@ -321,8 +321,8 @@ const has = (o: unknown, k: string): boolean => isObj(o) && o[k] !== undefined;
  * `unsupported_language`, naming each it holds in the table's order, so that a half-built 0.7 never runs; a lead's
  * sub-program of a 0.7 parent that holds one is refused at its check. The slice that implements a construct takes its
  * line out, and nothing else (runtime/test/attention.test.ts holds the list). It is empty: every construct 0.7 adds
- * runs. `stage` and `report` (B2: interp.ts, attention.ts), `asks` (B3: asks.ts, journal.ts `openWait`), the lock's
- * `role_classes` (B4: mask.ts, projection.ts), and a workflow's `owner` and the lock's `promotion` (B6: ladder.ts).
+ * runs. `stage` and `report` (interp.ts, attention.ts), `asks` (asks.ts, journal.ts `openWait`), the lock's
+ * `role_classes` (mask.ts, projection.ts), and a workflow's `owner` and the lock's `promotion` (ladder.ts).
  * The table and its check stay, so that a construct a later version adds before it runs is refused the same way.
  */
 export const NOT_RUN_YET_07: readonly NotRunYet07[] = [

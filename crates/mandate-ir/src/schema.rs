@@ -1,7 +1,7 @@
 //! A JSON Schema validator that gives Ajv's raw errors: the subset of draft
 //! 2020-12 that `spec/ir.schema.json` and `spec/lock.schema.json` use, run
-//! as Ajv 8.20.0 runs it with `allErrors` (`compiler/src/ir/validate.ts`,
-//! `compiler/src/lock.ts`).
+//! as Ajv 8.20.0 runs it with `allErrors` in the TypeScript reference compiler
+//! (retired at the tag `ts-reference-final`).
 //!
 //! Language 0.6 has schemas of its own, `spec/ir-0.6.schema.json` and
 //! `spec/lock-0.6.schema.json`, and so has 0.7 (`spec/ir-0.7.schema.json`,
@@ -810,7 +810,7 @@ pub fn lock_schema_of(value: &Value) -> Result<&'static Schema, &'static str> {
 }
 
 /// The raw errors of the IR schema for `value`, in Ajv's order:
-/// `irSchemaErrors` in `compiler/src/ir/validate.ts`, by the schema of the
+/// `irSchemaErrors` in the TypeScript reference compiler, by the schema of the
 /// program's own language ([`ir_schema_of`]).
 ///
 /// # Errors
@@ -821,7 +821,7 @@ pub fn ir_schema_errors(value: &Value) -> Result<Vec<SchemaError>, &'static str>
 }
 
 /// The raw errors of the lock schema for `value`, in Ajv's order:
-/// `lockSchemaErrors` in `compiler/src/lock.ts`, by the schema of the
+/// `lockSchemaErrors` in the TypeScript reference compiler, by the schema of the
 /// lock's own format ([`lock_schema_of`]).
 ///
 /// # Errors

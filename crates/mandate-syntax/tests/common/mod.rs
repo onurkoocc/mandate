@@ -59,7 +59,7 @@ pub fn same_lines(what: &str, expected: &[String], actual: &[String]) -> Result<
 }
 
 /// The nesting depth of a value as the strict reader counts it (a scalar
-/// at the top is 1): `depthOf` in `compiler/test/syntax-vectors.ts`.
+/// at the top is 1): `depthOf` of the vector writer of the TypeScript reference compiler.
 pub fn depth_of(value: &Value) -> usize {
     let kids: Vec<&Value> = match value {
         Value::Array(items) => items.iter().collect(),

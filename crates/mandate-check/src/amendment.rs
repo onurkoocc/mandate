@@ -1,5 +1,5 @@
 //! An amendment of an envelope (0.4; spec/envelope.md "Amendments", N04): a
-//! port of `compiler/src/check/amendment.ts`.
+//! port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! A lead asks for one with `request_amendment`: a new envelope for the
 //! run's workflow, and nothing else. The program with that envelope is a new

@@ -14,7 +14,6 @@
 
 import { CompilerFailure, withCompiler } from "@mandate/bridge/mode";
 import { callableConnectors, check, load, toolSchemaDigest, type LibrarySource, type Lock, type Program } from "@mandate/bridge";
-import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { shownPackage, signDecision } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
@@ -28,12 +27,10 @@ import { Violation } from "../src/signals.js";
 import type { Obj, Value } from "../src/values.js";
 import { MODULES } from "../../bridge/test/wasm-bytes.js";
 import { declaredErp, declaredMailbox, fakeErp, fakeMailbox, FakeMcp } from "./fake-mcp.js";
-import { closeAll, planChecker, world, type World } from "./helpers.js";
+import { closeAll, planChecker, world, type World, read } from "./helpers.js";
 import { leadChat } from "./planning.js";
 
 afterAll(closeAll);
-
-const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
 const ERP = "acme.connectors.erp";
 const MAIL = "acme.connectors.mailbox";

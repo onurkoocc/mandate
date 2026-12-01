@@ -28,7 +28,7 @@ import { connectorGateway, type ConnectorGateway } from "./gateway.js";
 import { McpClient, McpDenied, McpError, type ListedTool, type McpFetch } from "./mcp-client.js";
 import { heldSchema, heldTo, isClosed, isRecord, typeSchema, type JsonSchema } from "./schema.js";
 import { Violation } from "./signals.js";
-import { digest, isObj, type Value } from "./values.js";
+import { digest, isObj, storable, type Value } from "./values.js";
 
 /** The connector adapter's id, in every action digest of a write tool. */
 export const CONNECTOR_ADAPTER = "mandate-connector@0.6";
@@ -539,11 +539,6 @@ function lacking(def: ConnectorTool, listed: ListedTool): string | undefined {
   const required = schema["required"];
   if (typeof key === "string" && !(Array.isArray(required) && required.includes(key))) return `the schema its server lists does not require the idempotency key ${key}`;
   return undefined;
-}
-
-/** Whether a text is kept as it is by the journal: well-formed UTF-16 (no lone surrogate) and no U+0000, as a jsonb column takes it. */
-function storable(s: string): boolean {
-  return (s as unknown as { isWellFormed(): boolean }).isWellFormed() && !s.includes(String.fromCharCode(0));
 }
 
 /**

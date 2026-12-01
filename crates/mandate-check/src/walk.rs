@@ -1,4 +1,4 @@
-//! The tree walkers of `compiler/src/check/static.ts` (`children`,
+//! The tree walkers of the static checks (`children`,
 //! `walkExprs`, `walkStmtExprs`, `walkExpr`, `readsVar`), which the static
 //! checks and the cost model ([`crate::cost`]) share. The views have a
 //! `children` of their own, a different one, which is not this.

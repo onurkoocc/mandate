@@ -1,6 +1,6 @@
 //! The diff gate: the comparing functions of the Rust compiler against
 //! `vectors/diff/` (see `vectors/README.md`, "diff/"; written by
-//! `compiler/test/diff-vectors.test.ts`), for every one of the 183 pairs of
+//! the TypeScript reference compiler, retired at the tag `ts-reference-final`), for every one of the 183 pairs of
 //! programs and locks. Each case is built as the TypeScript test builds it
 //! (`build` and `diffCase` there) and every stored result is compared whole,
 //! as the JSON text `JSON.stringify(value, null, 2)` writes (so the member
@@ -456,7 +456,7 @@ fn diff_gate() {
 }
 
 /// `amendment_envelope` does what `amendmentInput(...).envelope` of
-/// `compiler/test/cases-runner.ts` does: the workflow's envelope with the
+/// the case runner of the TypeScript reference compiler did: the workflow's envelope with the
 /// patch of the runner applied, or the error it throws (the message of
 /// `applyJsonPatch` for an operation that fails, and one for a workflow that
 /// has no envelope). Each expectation, message included, is what

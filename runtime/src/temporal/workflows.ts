@@ -1,5 +1,5 @@
-// The Temporal workflow that schedules one Mandate run (Doc 4 §16.1: "a
-// small workflow driver"). Temporal's history only holds scheduling: when
+// The Temporal workflow that schedules one Mandate run: a
+// small workflow driver. Temporal's history only holds scheduling: when
 // to drive the run, when a deadline passes, when a control call wakes it.
 // Everything the run decides, records or spends stays in PostgreSQL, which
 // the activities read and write. There is no distributed transaction

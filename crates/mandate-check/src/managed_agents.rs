@@ -1,5 +1,5 @@
 //! The Managed Agents executor binding (BACKLOG item 39; decisions K45–K47,
-//! K79, K80): a port of `compiler/src/target/managed-agents.ts`. A program
+//! K79, K80): a port of the TypeScript reference compiler (retired at the tag `ts-reference-final`). A program
 //! whose agents run as Claude Managed Agents sessions records what they were
 //! deployed as in its lock file, under `bindings["managed-agents"]`. The lock
 //! is part of the package hash, so the binding is part of what a person

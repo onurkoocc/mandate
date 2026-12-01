@@ -1,7 +1,7 @@
 //! The cost view: what each workflow hands out, a budget per delegation and
 //! the static upper bound, with the lock's per-call bound
-//! (`compiler/src/views/views.ts`, lines 159-168 `delegateBudget` and
-//! 540-668, and `costBlocks`, lines 1540-1547).
+//! (ported from the TypeScript reference compiler (retired at the tag `ts-reference-final`): `delegateBudget`,
+//! the cost view and `costBlocks`).
 //!
 //! The sums are doubles, as in JavaScript: a count of times that is the
 //! product of limits is a `Number`, and the micro-units of a currency are
@@ -11,7 +11,7 @@
 //!
 //! A workflow with an envelope adds to its total the delegations a run
 //! starts, as the checker counts them: `staticCost(program, name)?.agents`
-//! of `check/cost.ts` ([`mandate_check::static_cost`]), so that the view and
+//! ([`mandate_check::static_cost`]), so that the view and
 //! E0501 agree.
 
 use mandate_check::{
@@ -299,8 +299,8 @@ impl Sum {
 }
 
 /// How many delegations a run of the workflow starts at most, in the
-/// checker's count: `staticCost(program, name)?.agents ?? 0` of
-/// `check/cost.ts`, which is called without the linked definitions.
+/// checker's count: `staticCost(program, name)?.agents ?? 0`,
+/// which is called without the linked definitions.
 fn static_cost_agents(program: Program<'_>, workflow: &str) -> f64 {
     static_cost(program, workflow, None).map_or(0.0, |c| c.agents)
 }

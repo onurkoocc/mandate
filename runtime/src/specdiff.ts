@@ -1,5 +1,4 @@
-// How an interface changed between two versions of its spec (design doc 9
-// §4.2; BACKLOG item 33, B5). `test.contract` measures the change and
+// How an interface changed between two versions of its spec (B5). `test.contract` measures the change and
 // compares it with what the plan declared: a change declared additive that
 // is in fact breaking is `breaking_change_undeclared`.
 //
@@ -13,8 +12,8 @@
 //   oauth       authorization server metadata (RFC 8414)
 //   event       a JSON Schema of the event
 //   db_schema   migration files: a new one is additive unless it drops or
-//               renames; a changed or removed one is breaking (doc 9 §14 Q1:
-//               a heuristic, stated as such in the evidence)
+//               renames; a changed or removed one is breaking (a heuristic,
+//               stated as such in the evidence)
 
 export type ChangeKind = "none" | "additive" | "breaking";
 

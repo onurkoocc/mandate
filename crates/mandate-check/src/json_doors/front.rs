@@ -67,7 +67,7 @@ fn spans_js(text: &str, kind: SourceKind, spans: &Spans) -> JsValue {
 /// The parameters of [`load`].
 pub(super) const LOAD: &[&str] = &["text", "kind"];
 
-/// `load(text, kind)`, `compiler/src/check.ts`: reads a program and
+/// `load(text, kind)`: reads a program and
 /// validates it against the closed schema.
 ///
 /// Input: `{ text: string, kind: "mdt" | "json" }`.
@@ -89,7 +89,7 @@ pub(super) fn load(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`check`].
 pub(super) const CHECK: &[&str] = &["text", "kind", "opts"];
 
-/// `check(text, kind, opts)`, `compiler/src/check.ts`: reads, validates
+/// `check(text, kind, opts)`: reads, validates
 /// and checks a program, and hashes it when it checks.
 ///
 /// Input: `{ text: string, kind: "mdt" | "json", opts?: { lock?, modules?,
@@ -164,7 +164,7 @@ pub(super) fn check(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`load_modules`].
 pub(super) const LOAD_MODULES: &[&str] = &["sources"];
 
-/// `loadModules(sources)`, `compiler/src/check.ts`: loads the modules a
+/// `loadModules(sources)`: loads the modules a
 /// program imports and checks each against the others.
 ///
 /// Input: `{ sources: [{ text: string, kind: "mdt" | "json", file: string }] }`.
@@ -202,7 +202,7 @@ pub(super) fn load_modules(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`parse_strict_json`].
 pub(super) const PARSE_STRICT_JSON: &[&str] = &["text"];
 
-/// `parseStrictJson(text)`, `compiler/src/json/strict-json.ts`: the strict
+/// `parseStrictJson(text)`: the strict
 /// JSON reader of the IR (no duplicate keys, integers only, bounded depth
 /// and size).
 ///
@@ -233,7 +233,7 @@ pub(super) fn parse_strict_json(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`canonicalize`].
 pub(super) const CANONICALIZE: &[&str] = &["value"];
 
-/// `canonicalize(value)`, `compiler/src/json/jcs.ts`: the RFC 8785
+/// `canonicalize(value)`: the RFC 8785
 /// canonical text of a value.
 ///
 /// Input: `{ value: any JSON value }`.
@@ -246,7 +246,7 @@ pub(super) fn canonicalize(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`hash_program`].
 pub(super) const HASH_PROGRAM: &[&str] = &["program"];
 
-/// `hashProgram(program)`, `compiler/src/hash.ts`: the hash of a program and
+/// `hashProgram(program)`: the hash of a program and
 /// of each of its definitions.
 ///
 /// Input: `{ program: any JSON value }`.
@@ -259,7 +259,7 @@ pub(super) fn hash_program(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`package_hash`].
 pub(super) const PACKAGE_HASH: &[&str] = &["programHash", "lock"];
 
-/// `packageHash(programHash, lock)`, `compiler/src/hash.ts`: the hash of a
+/// `packageHash(programHash, lock)`: the hash of a
 /// program with the lock it is packaged with.
 ///
 /// Input: `{ programHash: string, lock: the lock as a package carries it
@@ -278,7 +278,7 @@ pub(super) fn package_hash(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`domain_hash`].
 pub(super) const DOMAIN_HASH: &[&str] = &["domain", "value", "version"];
 
-/// `domainHash(domain, value, version)`, `compiler/src/hash.ts`: the
+/// `domainHash(domain, value, version)`: the
 /// domain-separated hash of a value.
 ///
 /// Input: `{ domain: "program" | "def" | "package" | "run" | "action" |
@@ -306,7 +306,7 @@ pub(super) fn domain_hash(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`print_program`].
 pub(super) const PRINT_PROGRAM: &[&str] = &["p"];
 
-/// `printProgram(p)`, `compiler/src/print/printer.ts`: a program as Mandate
+/// `printProgram(p)`: a program as Mandate
 /// text.
 ///
 /// Input: `{ p: program }`.

@@ -1,5 +1,5 @@
 //! Typed views of types, parameters and variants (`TypeExpr`, `Param` and
-//! `Variant` in `compiler/src/ir/types.ts`), in the pattern of
+//! `Variant` in the TypeScript reference compiler, retired at the tag `ts-reference-final`), in the pattern of
 //! [`crate::Program`].
 //!
 //! A type is an object told apart by which member it has (`ref`, `record`,

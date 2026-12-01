@@ -18,6 +18,7 @@ import { Crash } from "../src/signals.js";
 import { deferred, SimAgents } from "../src/sim.js";
 import type { Obj, Value } from "../src/values.js";
 import { closeAll, commandIds, until, world, type World } from "./helpers.js";
+import { events } from "./planning.js";
 
 afterAll(closeAll);
 
@@ -93,8 +94,6 @@ async function approved(src: string, o: Parameters<typeof world>[1] = {}): Promi
 
 const run = (w: World, runId: string, list: Obj[], o: Partial<Parameters<World["rt"]["startRun"]>[0]> = {}): Promise<RunRow> =>
   w.rt.startRun({ pkg: w.pkg, workflow: "W", input: { repos: list }, runId, ...o });
-
-const events = async (w: World, runId: string, type: string): Promise<Obj[]> => (await w.rt.journal.events(runId)).filter((e) => e.type === type).map((e) => e.data as Obj);
 
 const ok = (v: Value): Value => ({ $tag: "Ok", $args: [v] });
 const failed = (tag: string, ...args: Value[]): Value => ({ $tag: "Failed", $args: [{ $tag: tag, $args: args }] });

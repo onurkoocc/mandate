@@ -2,7 +2,7 @@
 //!
 //! The TypeScript parser builds plain objects and records each one's span in
 //! a `WeakMap` keyed by the object, then walks the finished tree to turn that
-//! into a table of JSON Pointers (`sourceMap` in `compiler/src/ir/sourcemap.ts`).
+//! into a table of JSON Pointers.
 //! A Rust value has no identity to key a table by, so here the span is part
 //! of the object ([`Obj::span`]), and the walk ([`finish`]) is the same walk.
 //! That gives the `WeakMap`'s answers in every case the parser has:
@@ -326,8 +326,8 @@ enum Piece<'a> {
     Text(char),
 }
 
-/// The canonical (RFC 8785) text of `node`, as `canonicalize` in
-/// `compiler/src/json/jcs.ts` gives it, with a stack of its own: the
+/// The canonical (RFC 8785) text of `node`, as `canonicalize` of
+/// the TypeScript reference compiler (retired at the tag `ts-reference-final`) gave it, with a stack of its own: the
 /// parser's `sortCanon` takes it of expressions of any depth.
 pub(crate) fn canonical(node: &Node) -> String {
     let mut out = String::new();
@@ -374,7 +374,7 @@ pub(crate) fn canonical(node: &Node) -> String {
     out
 }
 
-/// `sortCanon` in `parser.ts`: the items in the order of their canonical
+/// `sortCanon`: the items in the order of their canonical
 /// text, compared as JavaScript compares strings (by UTF-16 code units), and
 /// stable, as `Array.prototype.sort` is.
 pub(crate) fn sort_canon(items: Vec<Node>) -> Vec<Node> {
@@ -385,7 +385,7 @@ pub(crate) fn sort_canon(items: Vec<Node>) -> Vec<Node> {
 
 // ── the depth limit ──────────────────────────────────────────────────────
 
-/// `tooDeep` in `parser.ts`: the first value of the IR, members taken in
+/// `tooDeep`: the first value of the IR, members taken in
 /// canonical order, nested deeper than [`JSON_DEPTH`] (the root is at depth
 /// 1), reported as the JSON reader reports it for the program's `.ir.json`,
 /// at the nearest span: `MDT-E0105` with `{ span, path }`, or `{ path }`
@@ -436,8 +436,8 @@ fn walk_depth(
 
 // ── the finished IR and its source map ──────────────────────────────────
 
-/// The IR value of `node` and its source map: `sourceMap(program, spans)` in
-/// `sourcemap.ts`, then `JSON.parse(JSON.stringify(program))` in `load`.
+/// The IR value of `node` and its source map: `sourceMap(program, spans)`,
+/// then `JSON.parse(JSON.stringify(program))` in `load`.
 ///
 /// The walk is `sourceMap`'s: depth first, an object's span before its
 /// members, members in the object's order, elements by index; every object

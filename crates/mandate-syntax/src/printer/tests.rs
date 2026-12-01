@@ -1,7 +1,6 @@
 //! Tests of the helpers of the printer that have JavaScript semantics in
 //! them. Every expectation in the tables was written by running the
-//! TypeScript printer (`compiler/dist/print/printer.js`, built from
-//! `compiler/src/print/printer.ts`) on the same input: `printProgram` of a
+//! TypeScript printer (the TypeScript reference compiler, retired at the tag `ts-reference-final`) on the same input: `printProgram` of a
 //! program holding one constant (or one function with a budget), the text
 //! after `let x = `. The tables are reproduced from that run, not from the
 //! Rust.

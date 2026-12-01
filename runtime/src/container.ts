@@ -1,4 +1,4 @@
-// A container sandbox host (design doc 9 §4; BACKLOG item 33). The same
+// A container sandbox host. The same
 // SandboxHost contract as MXC (§16.1), for a component's own toolchain: a
 // Java component's tests need a JDK and Maven, a Python one's an
 // interpreter, which an MXC sandbox on a developer's machine may not have.
@@ -30,14 +30,12 @@ import { join, posix, resolve } from "node:path";
 import type { Docker } from "./boundary.js";
 import { realDocker } from "./boundary.js";
 import { disallowed } from "./mxc.js";
-import type { Enforceable, ExecRequest, ExecResult, MxcPolicy, SandboxHost } from "./sandbox.js";
+import { NO_SANDBOX, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxHost } from "./sandbox.js";
 
 /** Cache directories tools write inside node_modules. */
 const NODE_CACHES = [".vite-temp", ".vite", ".cache"];
 
 const HELPER_COMMANDS = new Set(["cat", "ls", "grep", "sh"]);
-
-const NOTHING: Enforceable = { backends: [], modes: [], filesystem: false, network: "none", exec: "none", timeout: false, ui: false };
 
 export interface ContainerHostOptions {
   /** Command → the image it runs in, e.g. { npm: "node:22-slim", mvn: "maven:3.9-eclipse-temurin-21" }. */
@@ -89,7 +87,7 @@ export class ContainerHost implements SandboxHost {
 
   async probe(): Promise<Enforceable> {
     const r = await this.docker.run(["info", "--format", "{{.OSType}}"]);
-    if (r.exitCode !== 0 || !r.stdout.includes("linux")) return NOTHING;
+    if (r.exitCode !== 0 || !r.stdout.includes("linux")) return NO_SANDBOX;
     // A container shares the host's kernel with every other container on the engine: `process`, shared.
     return { backends: ["container"], modes: ["enforcement"], filesystem: true, network: "deny_all", exec: "args_prefix", timeout: true, ui: true, level: "process", co_tenancy: "shared" };
   }

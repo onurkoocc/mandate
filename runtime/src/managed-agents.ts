@@ -1,5 +1,4 @@
-// The Claude Managed Agents executor (BACKLOG item 39; design doc 10, Form A;
-// decisions K45–K47, K79, K80). The workflow body, the journal, the budget,
+// The Claude Managed Agents executor (decisions K45–K47, K79, K80). The workflow body, the journal, the budget,
 // the evidence and the approvals stay here. Each delegation to a bound agent
 // is one Managed Agents session (K45), and the service runs the agent loop's
 // model side: it holds the conversation and calls the model.
@@ -183,7 +182,7 @@ function environmentProjection(e: MaEnvironment): Value {
 /** The environment of a bridge binding: a cloud container with no network. The bridge runs no tool in it. */
 export const BRIDGE_NETWORKING = { type: "limited", allowed_hosts: [], allow_package_managers: false, allow_mcp_servers: false };
 
-/** Price of a session's running time, from the service's price list (design doc 10 §1): 0.08 USD an hour. */
+/** Price of a session's running time, from the service's price list: 0.08 USD an hour. */
 export const SESSION_FEE = { currency: "USD", micros_per_hour: 80_000 };
 
 /** The default allowance for the context the service adds to each request; the live trial measures it. */
@@ -277,7 +276,7 @@ function bindingOf(environment: ManagedAgentsBinding["environment"], agents: Man
 }
 
 /**
- * ValidateBinding (§16.1, design doc 10 §3.1). The service has no content
+ * ValidateBinding (§16.1). The service has no content
  * hash, so identity is kept here: every pinned agent version and the
  * environment, read back, must have the configuration the binding recorded.
  * An environment is not versioned, so it is read on every run.

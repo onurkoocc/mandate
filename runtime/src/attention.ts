@@ -122,7 +122,7 @@ export function holdsAttention(program: Program | undefined, workflow: string): 
  * A lead's sub-program checked as the runtime's checker checks it (plan-worker.ts): `checkSubprogram`, and, for a
  * sub-program of a parent of 0.7 that checks, its attention facts (`attention`, null when the door gives none), which
  * its admission stores: they label its stages and reports (through the expansion of a shape), and give what its
- * admission reserves of the run's `asks` (slice B3).
+ * admission reserves of the run's `asks`.
  */
 export function checkedSubprogram(input: SubprogramInput, door: FactsDoor = attentionFacts): SubprogramCheck06 & { attention?: AttentionFacts | null } {
   const r = checkSubprogram(input) as SubprogramCheck06;

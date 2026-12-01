@@ -1,4 +1,4 @@
-// The verifier as a process of its own (Doc 4 §10.3; BACKLOG P2-11). The
+// The verifier as a process of its own. The
 // runtime starts it and talks to it over stdio, one JSON-RPC 2.0 message per
 // line:
 //

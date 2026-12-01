@@ -106,7 +106,7 @@ pub fn json_text(v: &JsValue) -> String {
 }
 
 /// The text of a vector file as `vectorText` in
-/// `compiler/test/diagnostic-vectors.test.ts` writes it: two-space indents,
+/// the diagnostic-vector test of the TypeScript reference compiler wrote it: two-space indents,
 /// an array of integers on one line (`[1, 1, 1, 8]`), and only ASCII (every
 /// UTF-16 code unit from U+007F up as `\uXXXX`, lower-case), then a line end.
 #[must_use]

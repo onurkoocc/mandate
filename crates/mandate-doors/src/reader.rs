@@ -1,6 +1,5 @@
 //! The reader of a request: strict JSON, by the rules of the IR's reader
-//! (`mandate_ir::parse`, `compiler/src/json/strict-json.ts`), within the
-//! bounds of a request instead of those of a source.
+//! (`mandate_ir::parse`), within the bounds of a request instead of those of a source.
 //!
 //! It refuses what `JSON.parse` would silently change or what the IR cannot
 //! hold: a duplicate key in an object, a number that is not an integer

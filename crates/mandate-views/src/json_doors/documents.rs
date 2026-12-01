@@ -377,7 +377,7 @@ fn authority_view_of(v: &Value) -> Result<AuthorityView, DoorError> {
 /// The parameters of [`to_markdown`].
 pub(super) const TO_MARKDOWN: &[&str] = &["doc"];
 
-/// `toMarkdown(doc)`, `compiler/src/views/doc.ts`: a document as Markdown.
+/// `toMarkdown(doc)`: a document as Markdown.
 ///
 /// Input: `{ doc }`, a document as a door gives it or as the runtime builds
 /// one (`super` says what is refused).
@@ -391,7 +391,7 @@ pub(super) fn to_markdown(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`to_html`].
 pub(super) const TO_HTML: &[&str] = &["doc"];
 
-/// `toHtml(doc)`, `compiler/src/views/doc.ts`: a document as one
+/// `toHtml(doc)`: a document as one
 /// self-contained HTML page.
 ///
 /// Input: `{ doc }`, as [`to_markdown`].
@@ -405,7 +405,7 @@ pub(super) fn to_html(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`architecture_blocks`].
 pub(super) const ARCHITECTURE_BLOCKS: &[&str] = &["v"];
 
-/// `architectureBlocks(v)`, `compiler/src/views/views.ts`: the blocks of an
+/// `architectureBlocks(v)`: the blocks of an
 /// architecture view in a document.
 ///
 /// Input: `{ v }`, the view as the door `architecture` gives it.
@@ -419,7 +419,7 @@ pub(super) fn architecture_blocks(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`authority_blocks`].
 pub(super) const AUTHORITY_BLOCKS: &[&str] = &["v"];
 
-/// `authorityBlocks(v)`, `compiler/src/views/views.ts`: the blocks of an
+/// `authorityBlocks(v)`: the blocks of an
 /// authority view in a document.
 ///
 /// Input: `{ v }`, the view as the door `authority` gives it.

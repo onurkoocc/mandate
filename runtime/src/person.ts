@@ -1,7 +1,7 @@
 // What a person is shown, and the pages they read (spec/attention.md "The command line"; language 0.7): the text
 // `mandate waits` and `mandate decide` print, and the script-free pages `mandate watch --member M --out DIR` writes.
 //
-// Everything here reads what B4 built and nothing else: `Runtime.listWaits` (a wait's values masked by the cap of the
+// Everything here reads only through the masked reads: `Runtime.listWaits` (a wait's values masked by the cap of the
 // role it is listed to, each labelled with its class and how it is known), `runView(…, { role })` (the role's view)
 // and `watchRun`. Never `runs.waiting`, a request as the journal holds it, or any other raw read of a run's values:
 // the process could, and a role path does not. There is no server, no listener and no authenticated read: a caller
@@ -13,7 +13,7 @@
 // have escaped it for HTML. A page is made by the builders and by nothing written here: no script, no handler, no
 // external resource.
 
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { toHtml, type Cell, type Doc } from "@mandate/bridge";
@@ -22,7 +22,7 @@ import type { NamedShown, UnlabelledValue } from "./mask.js";
 import type { Runtime } from "./runtime.js";
 import { Violation } from "./signals.js";
 import { shownQuoted, shownSafe, terminalDocument, terminalText } from "./terminal.js";
-import { isObj, type Obj, type Value } from "./values.js";
+import { isObj, sha256Hex, type Obj, type Value } from "./values.js";
 import type { WaitItem } from "./watch.js";
 import { roleDoc, runView } from "./views.js";
 
@@ -200,7 +200,7 @@ export function safeName(s: string): boolean {
  * written, or makes two runs or two roles share one.
  */
 export function partName(s: string): string {
-  return safeName(s) ? s : `_h-${createHash("sha256").update(s, "utf8").digest("hex").slice(0, 16)}`;
+  return safeName(s) ? s : `_h-${sha256Hex(s).slice(0, 16)}`;
 }
 
 /** The page of a run and a role: `<run>.<role>.html`, each part by `partName`; the parts hold no dot, so the name is made of them in one way only. */

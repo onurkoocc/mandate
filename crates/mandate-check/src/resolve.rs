@@ -1,5 +1,5 @@
 //! Name resolution over canonical IR (Doc 4 §11.1, stage 2; E01xx): a port
-//! of `compiler/src/resolve/resolve.ts`.
+//! of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! Every reference must name something that exists (S03): type references,
 //! capabilities in `caps` lists, agents and skills in `delegate`, contracts
@@ -1805,7 +1805,7 @@ mod tests {
         assert_eq!(d("\u{1F600}", "a"), 2);
     }
 
-    /// Each with what `closest` of compiler/dist/resolve/resolve.js gives on
+    /// Each with what `closest` of the TypeScript reference compiler gave on
     /// the same input (null as None).
     #[test]
     fn closest_is_the_typescript_closest() {

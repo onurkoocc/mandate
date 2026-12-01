@@ -1,5 +1,5 @@
 //! Structural IR patches (Doc 4 §14 `mandate.apply_patch`, §16.1
-//! ApplyPatch): a port of `compiler/src/patch/patch.ts`.
+//! ApplyPatch): a port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! A patch names the program hash it was written against. If the program has
 //! moved on, the patch is refused with `stale_base` (S12) instead of being

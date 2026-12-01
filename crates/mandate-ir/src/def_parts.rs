@@ -1,6 +1,6 @@
 //! Typed views of the parts of definitions (`Skill`, `RemoteBinding`,
 //! `Envelope`, `OnHandler`, `Criterion`, `Verifier`, `ReadSource`, `Tier`
-//! and `TestDef` in `compiler/src/ir/types.ts`), in the pattern of
+//! and `TestDef` in the TypeScript reference compiler, retired at the tag `ts-reference-final`), in the pattern of
 //! [`crate::Program`].
 
 use crate::expr::Expr;
@@ -241,7 +241,7 @@ impl<'a> Verifier<'a> {
     }
 }
 
-/// One declared read of an environment: `ReadSource` in `types.ts`,
+/// One declared read of an environment: `ReadSource`,
 /// `{ from, query, params, returns, max_rows }`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Read<'a> {

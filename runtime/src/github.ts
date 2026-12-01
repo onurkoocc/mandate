@@ -1,5 +1,4 @@
-// The real `git.open_pr` adapter (Doc 4 §8.8, §8.9, §16.1; BACKLOG P1-9, K17,
-// K18). It runs in the runtime process: the token is a fine-grained PAT for
+// The real `git.open_pr` adapter (K17, K18). It runs in the runtime process: the token is a fine-grained PAT for
 // one repository, held here and never handed to a sandbox (§8.9).
 //
 // An effect `git.open_pr(checked)` opens one pull request with the files the
@@ -23,13 +22,12 @@
 //   cancel           TooLate once a pull request exists; else Cancelled, with
 //                    the lookup as proof
 
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AuthorizationContext, PreparedAction, PreparedFile, ToolAdapter, ToolContract } from "./adapters.js";
 import { denialOf } from "./gateway.js";
 import { inside } from "./paths.js";
-import { digest, isObj, type Value } from "./values.js";
+import { digest, isObj, sha256Hex, type Value } from "./values.js";
 
 export interface GitHubOptions {
   /** A fine-grained token for this repository only (K18). */
@@ -266,7 +264,7 @@ function receipt(pr: PullJson, branch: string, operationKey: string | undefined)
 
 /** The part of the branch name that names the operation. */
 export function opTag(operationKey: string): string {
-  return createHash("sha256").update(operationKey).digest("hex").slice(0, 12);
+  return sha256Hex(operationKey).slice(0, 12);
 }
 
 function branchFor(issue: { id: string }, operationKey: string): string {

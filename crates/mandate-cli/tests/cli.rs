@@ -109,7 +109,8 @@ fn pinned(io: &MemoryIo, lock: &str) -> Option<String> {
 
 // ── the commands of the Node command line, held to the golden files ──────
 
-/// `MODULE_FILES` of `compiler/test/golden-outputs.ts`, and what
+/// `MODULE_FILES` of the golden test of the TypeScript reference compiler
+/// (retired at the tag `ts-reference-final`), and what
 /// `crates/mandate-testkit/tests/outputs/mod.rs` gives the programs of 0.6.
 fn module_files_of(program: &str) -> Vec<&'static str> {
     match program {
@@ -136,7 +137,7 @@ fn module_files_of(program: &str) -> Vec<&'static str> {
     }
 }
 
-/// `lockFileOf` of `compiler/test/helpers.ts`.
+/// `lockFileOf` of the same compiler's test helpers.
 fn lock_file_of(program: &str) -> Option<String> {
     let (dir, file) = program.rsplit_once('/').unwrap();
     let name = file.rsplit_once('.').map_or(file, |(name, _)| name);
@@ -280,7 +281,7 @@ fn every_command_prints_what_the_golden_files_pin() {
                     continue;
                 }
                 // The golden file of the TypeScript pins the document made
-                // with the program's modules; `mandate view` of cli.ts makes
+                // with the program's modules; `mandate view` of the TypeScript CLI makes
                 // it from the program alone (0.1 to 0.5: the test after
                 // this one). A program of 0.6 is shown with its modules.
                 if !of_0_6 && ["view --format md", "view --format html"].contains(&name) {
@@ -304,7 +305,7 @@ fn every_command_prints_what_the_golden_files_pin() {
 }
 
 /// `mandate view` of a program of 0.1 to 0.5 as Markdown or HTML is the
-/// document of the program alone, as cli.ts makes it
+/// document of the program alone, as the TypeScript CLI makes it
 /// (`programDoc(program, lock)`), whatever modules are given.
 #[test]
 fn the_document_of_a_program_before_0_6_is_made_from_the_program_alone() {

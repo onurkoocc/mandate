@@ -1,5 +1,5 @@
-//! Reading a program given as JSON IR: `load(text, "json")` in
-//! `compiler/src/check.ts` and `validateIr` in `compiler/src/ir/validate.ts`,
+//! Reading a program given as JSON IR: `load(text, "json")` and
+//! `validateIr` of the TypeScript reference compiler (retired at the tag `ts-reference-final`),
 //! ported line by line.
 //!
 //! The language version is checked first, so that a program for another
@@ -27,7 +27,7 @@ use crate::value::{Map, Value};
 pub type Spans = BTreeMap<String, Span>;
 
 /// The span of `path`, or else of the nearest path above it that has one:
-/// `nearestSpan` in `validate.ts`.
+/// `nearestSpan`.
 #[must_use]
 pub fn nearest_span(spans: Option<&Spans>, path: &str) -> Option<Span> {
     let spans = spans?;
@@ -108,7 +108,7 @@ pub fn validate_ir(value: &Value, spans: Option<&Spans>) -> Vec<Diagnostic> {
 
 /// The fields an agent, a workflow and a budget gained, and the version
 /// that added each: `SINCE.agentFields`, `SINCE.workflowFields` and
-/// `SINCE.budgetFields` in `validate.ts`. (`SINCE.kinds` and `SINCE.ops` are
+/// `SINCE.budgetFields`. (`SINCE.kinds` and `SINCE.ops` are
 /// [`DefKind::since`] and [`ExprOp::since`].)
 const AGENT_FIELDS: [(&str, Language); 2] =
     [("loop", Language::V0_2), ("progress", Language::V0_2)];
@@ -457,7 +457,7 @@ fn schema_diagnostics(
     out
 }
 
-/// What `load` gives: `LoadResult` in `check.ts`.
+/// What `load` gives: `LoadResult`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Loaded {
     /// The program. From JSON ([`load_json`]): when it was read and has no

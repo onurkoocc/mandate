@@ -8,9 +8,9 @@
 //!   equal to the Rust table;
 //! - `inputs.json`, `{ calls: [{ name, door, input }] }`: calls written by
 //!   hand, whose inputs may name repository files ([`resolve`]);
-//! - `expected.json`: what the TypeScript function each door stands for gives
-//!   for each call, which `scripts/json-doors-vectors.mjs` writes for every
-//!   such directory, and [`check_calls`] holds the doors to.
+//! - `expected.json`: what the TypeScript function each door stands for gave
+//!   for each call (written by the TypeScript compiler, retired at the tag `ts-reference-final`),
+//!   and [`check_calls`] holds the doors to it.
 //!
 //! [`check_malformed`] gives each door inputs that are not what it takes and
 //! holds its answers to the door contract (`mandate_check::json_doors`).
@@ -122,8 +122,7 @@ fn text_member<'v>(v: &'v Value, member: &str) -> Result<&'v str, String> {
 }
 
 // ---------------------------------------------------------------------------
-// The references of an input to files (the header of
-// scripts/json-doors-vectors.mjs is the authority).
+// The references of an input to files.
 
 /// The kinds of reference an input may hold.
 const REFERENCES: [&str; 5] = ["$text", "$json", "$ir", "$lock", "$hash"];
@@ -392,7 +391,7 @@ pub fn check_calls(dir: &str, doors: &[JsonDoor<'_>]) -> Result<String, String> 
     let answers = list(&expected, "calls", "expected.json")?;
     if calls.len() != answers.len() {
         return Err(format!(
-            "expected.json has {} calls and inputs.json {}: run scripts/json-doors-vectors.mjs",
+            "expected.json has {} calls and inputs.json {}: the files are stored (tag `ts-reference-final`) and not regenerated",
             answers.len(),
             calls.len()
         ));
@@ -405,7 +404,7 @@ pub fn check_calls(dir: &str, doors: &[JsonDoor<'_>]) -> Result<String, String> 
         let name = call.name;
         if answer.get("name").and_then(Value::as_str) != Some(name) {
             return Err(format!(
-                "expected.json is not in the order of inputs.json at {name}: run scripts/json-doors-vectors.mjs"
+                "expected.json is not in the order of inputs.json at {name}: the files are stored (tag `ts-reference-final`) and not regenerated"
             ));
         }
         let Some(d) = find(doors, call.door) else {

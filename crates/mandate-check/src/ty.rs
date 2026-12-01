@@ -1,5 +1,5 @@
 //! Checker-side types and the epistemic assignability rules (Doc 4 §5.2):
-//! a port of `compiler/src/check/ty.ts`.
+//! a port of the TypeScript reference compiler (retired at the tag `ts-reference-final`).
 //!
 //! A value's type carries how it is known. Ordered from most to least
 //! trusted:

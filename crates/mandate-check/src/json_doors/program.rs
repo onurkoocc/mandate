@@ -19,7 +19,7 @@ pub(super) fn strings_js<S: AsRef<str>>(items: &[S]) -> JsValue {
 /// The parameters of [`link`].
 pub(super) const LINK: &[&str] = &["program", "modules"];
 
-/// `link(program, modules)`, `compiler/src/modules.ts`: the definitions a
+/// `link(program, modules)`: the definitions a
 /// program sees with its imported modules loaded.
 ///
 /// Input: `{ program, modules?: { <name>: program } }`.
@@ -45,7 +45,7 @@ pub(super) fn link(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`linked_program`].
 pub(super) const LINKED_PROGRAM: &[&str] = &["program", "modules"];
 
-/// `linkedProgram(program, modules)`, `compiler/src/modules.ts`: the
+/// `linkedProgram(program, modules)`: the
 /// program with the linked definitions as its `defs`.
 ///
 /// Input: `{ program, modules?: { <name>: program } }`.
@@ -60,7 +60,7 @@ pub(super) fn linked_program(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`references`].
 pub(super) const REFERENCES: &[&str] = &["d"];
 
-/// `references(d)`, `compiler/src/modules.ts`: the names a definition
+/// `references(d)`: the names a definition
 /// refers to.
 ///
 /// Input: `{ d: a definition (any JSON value) }`.
@@ -73,7 +73,7 @@ pub(super) fn references(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`roles_named`].
 pub(super) const ROLES_NAMED: &[&str] = &["defs"];
 
-/// `rolesNamed(defs)`, `compiler/src/check/roles.ts`: the roles the
+/// `rolesNamed(defs)`: the roles the
 /// definitions name.
 ///
 /// Input: `{ defs: { <name>: definition } }`.
@@ -86,7 +86,7 @@ pub(super) fn roles_named(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`program_ref`].
 pub(super) const PROGRAM_REF: &[&str] = &["p"];
 
-/// `programRef(p)`, `compiler/src/views/views.ts`: how a view names the
+/// `programRef(p)`: how a view names the
 /// program it is of.
 ///
 /// Input: `{ p: program }`.
@@ -99,7 +99,7 @@ pub(super) fn program_ref(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`lead_classes`].
 pub(super) const LEAD_CLASSES: &[&str] = &["program", "linked"];
 
-/// `leadClasses(program, linked)`, `compiler/src/check/static.ts`: the data
+/// `leadClasses(program, linked)`: the data
 /// class of what each `plan` of a program hands its lead.
 ///
 /// Input: `{ program, linked?: { <name>: definition } }`.
@@ -119,7 +119,7 @@ pub(super) fn lead_classes(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`workflow_bounds`].
 pub(super) const WORKFLOW_BOUNDS: &[&str] = &["d"];
 
-/// `workflowBounds(d)`, `compiler/src/ir/types.ts`: what a workflow may hold
+/// `workflowBounds(d)`: what a workflow may hold
 /// and spend, its envelope's when it has one.
 ///
 /// Input: `{ d: a workflow definition }`.
@@ -139,7 +139,7 @@ pub(super) fn workflow_bounds(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`caps_of`].
 pub(super) const CAPS_OF: &[&str] = &["defs", "e", "opts", "within"];
 
-/// `capsOf(defs, e, opts, within)`, `compiler/src/check/caps.ts`: the
+/// `capsOf(defs, e, opts, within)`: the
 /// capabilities an expression stands for.
 ///
 /// Input: `{ defs: { <name>: definition }, e: expression, opts?: { language? },
@@ -165,7 +165,7 @@ pub(super) fn caps_of(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`show_cap`].
 pub(super) const SHOW_CAP: &[&str] = &["c"];
 
-/// `showCap(c)`, `compiler/src/check/caps.ts`: a capability as a person
+/// `showCap(c)`: a capability as a person
 /// reads it.
 ///
 /// Input: `{ c: CapVal }`, `{ ctor, effect, write, ... }`.
@@ -180,7 +180,7 @@ pub(super) fn show_cap(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`governance_files`].
 pub(super) const GOVERNANCE_FILES: &[&str] = &["files", "extra"];
 
-/// `governanceFiles(files, extra)`, `compiler/src/std/governance.ts`: the
+/// `governanceFiles(files, extra)`: the
 /// governance-class files among `files`.
 ///
 /// Input: `{ files: [string], extra?: [glob] }` (`files` an `Iterable` in
@@ -202,8 +202,8 @@ pub(super) fn governance_files(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`glob_match`].
 pub(super) const GLOB_MATCH: &[&str] = &["glob", "text"];
 
-/// Whether a glob matches the whole of a text: `globRegExp(glob).test(text)`,
-/// `compiler/src/std/governance.ts`. `globRegExp` returns a `RegExp`, which
+/// Whether a glob matches the whole of a text: `globRegExp(glob).test(text)` in
+/// the TypeScript reference compiler (retired at the tag `ts-reference-final`). `globRegExp` returns a `RegExp`, which
 /// JSON cannot carry; this is the question the runtime asks of it.
 ///
 /// Input: `{ glob: string, text: string }`.
@@ -220,7 +220,7 @@ pub(super) fn glob_match(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`skeleton`].
 pub(super) const SKELETON: &[&str] = &["parent", "n", "language"];
 
-/// `skeleton(parent, n, language)`, `compiler/src/check/subprogram.ts`: the
+/// `skeleton(parent, n, language)`: the
 /// module the runtime starts for sub-program `n` of a lead.
 ///
 /// Input: `{ parent: string, n: number, language?: language version }`
@@ -238,7 +238,7 @@ pub(super) fn skeleton(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`subprogram_linked`].
 pub(super) const SUBPROGRAM_LINKED: &[&str] = &["sub", "parent", "modules", "std_patterns"];
 
-/// `subprogramLinked(sub, parent, modules)`, `compiler/src/check.ts`: a
+/// `subprogramLinked(sub, parent, modules)`: a
 /// sub-program with every definition it sees, for the interpreter.
 ///
 /// Input: `{ sub: program, parent: program, modules?: { <name>: program },
