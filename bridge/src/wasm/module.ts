@@ -9,7 +9,9 @@
 // in, or a checkout it runs in, cannot choose the compiler that checks it.
 //
 // The one other place is `MANDATE_WASM`, the operator's own choice of a module, by an absolute path only (a relative
-// one is refused, `module_invalid`). No digest is known for it: it is the operator's.
+// one is refused, `module_invalid`). No digest is known for it: it is the operator's. A command-line session (session.ts)
+// reads and writes files as the operator through its host, so a module named here has the operator's file access in
+// one: an operator names only a module they built.
 //
 // A module is read and compiled once, when the first call needs it, and checked then (host.ts, `validateBytes` and
 // `validateModule`); a worker thread is handed the compiled module instead of reading the file again. Which module

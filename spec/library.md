@@ -1670,10 +1670,10 @@ A 0.6 version of the MigrateAll fixture names `FanOutMerge` and
 
 In 0.6 the runtime and the `mandate` CLI call the Rust compiler for every
 language version. The TypeScript reference compiler stopped at 0.5 and was
-retired at the tag `ts-reference-final`. The MCP server of the Node command is
-written in TypeScript (`bridge/src/mcp.ts`) and calls the compiler through the
-bridge too ([`mcp.md`](mcp.md#06)). Only `bridge/` (`@mandate/bridge`)
-touches a compiler.
+retired at the tag `ts-reference-final`. The MCP server is `mandate mcp` of the
+Rust command line (`crates/mandate-cli/src/mcp/`), which the Node command runs
+inside the same module ([`mcp.md`](mcp.md#06)). Only `bridge/`
+(`@mandate/bridge`) touches a compiler.
 
 The compiler runs in the runtime's process as a WebAssembly module
 (`wasm32-wasip1`), behind **doors**:
@@ -1711,7 +1711,20 @@ The compiler runs in the runtime's process as a WebAssembly module
   random bytes, which seed the hashing of its own tables and nothing
   else: they are fresh for each call, and no answer depends on them. It
   reads its request and writes its answer, and nothing else crosses. The
-  list of what it imports is fixed, and a test fails on a new one.
+  list of what it imports is fixed, and a test fails on a new one. This holds
+  for a door call. A command-line session, in which the Node `mandate`
+  command runs the Rust command line inside the module, is given the
+  command's arguments and asks its host for files (`read`, `write`,
+  `mkdir`, `list`), the time (`now`), the standard streams (`input`,
+  `part`, `out`), the usage text (`usage`) and the parent and join of a path
+  (`parent`, `join`); it writes its standard error directly and marks
+  where each call of the compiler starts and ends. See
+  `crates/mandate-wasm/src/session.rs` and
+  `bridge/src/wasm/session.ts`. The import list is still the fixed one, and
+  the host answers with the operator's own permissions. A module that
+  `MANDATE_WASM` names has no known digest, so in a session it reads and
+  writes files as the operator does: an operator names only a module they
+  built.
 - **A fixed ceiling.** Its memory ceiling, 256 MiB, and its stack, 4 MiB,
   are fixed when it is linked; nothing at run time raises them. A request
   over 32 MiB is refused (`too_large`).

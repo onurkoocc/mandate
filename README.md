@@ -4,10 +4,9 @@ Mandate is a language in which a person states what an AI agent may do and
 what counts as proof. A compiler and a runtime enforce it. Agents write and
 edit programs; people review them through generated views; the compiler
 checks capabilities, effects, budgets, contracts and delegation before
-anything runs. This repository holds the reference implementation of
-versions 0.1 to 0.7.
+anything runs.
 
-## Why
+## What it is, and why
 
 Agents now act on real systems: they open pull requests, change customer
 records, spend money. They work faster and at a larger volume than any
@@ -26,20 +25,134 @@ other than the agent. In short:
   checked, never by an agent's statement.
 - People take part as typed steps with a role and a deadline; a missed
   deadline escalates, it never passes.
-- Restricted data cannot reach a model that may not receive it.
+- Restricted data cannot reach a model that may not receive it (with one known
+  exception, in languages 0.3 to 0.5; see Known limits).
 - A journal and reconciliation of unknown outcomes replace blind retries.
 
-## Who it is for
+A whole program, from [`examples/hello`](examples/hello/), that sends a
+greeting only after a person has approved it:
 
-The target of 1.0 is one person, one agent, one job. The person delegates a
-job to their own agent, understands from the card what authority they gave,
-and verifies the result with evidence bound to the same contract. Inside
-the authority granted, the agent chooses its own method and tools; the
-person is asked when their decision changes the outcome.
+```
+mandate @ 0.7
 
-The first user group is not chosen yet. Two proposed pilots are meant to decide it: a team adding
-the contract to its existing coding agent, and an operations team handling
-invoice exceptions.
+module hello @ 0.1
+
+use std.{human}
+
+role reviewer "Reviewer"
+
+type Greeting = { text: Text }
+
+/// What must hold before a greeting goes out.
+contract Approved(g: Greeting) {
+  accept approved "The reviewer approved the greeting"
+    by human.approve(role: reviewer, deadline: 1h)
+}
+
+/// Sends a greeting once the reviewer has approved it.
+workflow Greet(g: Greeting) -> Text
+  caps   []
+  budget { time: 1h }
+{
+  let approved = verify g against Approved(g)
+  "sent"
+}
+```
+
+The workflow may touch nothing (`caps []`) and has an hour. It returns
+`"sent"` only after the contract is met, and the contract is met only by the
+signed approval of someone who holds the role `reviewer`. The program names a
+role; a separate file, the lock, says which person holds it and with which
+key.
+
+The design target is one person, one agent, one job: the person delegates a
+job to their own agent, understands from the card (a generated page of what
+the program may touch, spend and ask) what authority they gave, and verifies
+the result with evidence bound to the same contract.
+
+## Install
+
+Releases are made from a pushed tag. Each has these files, and nothing is
+published to a registry:
+
+- `mandate-1.0.0.tgz`: the `mandate` command for Node, with the runtime. This
+  is the one that runs programs.
+- `mandate-<version>-<target>.tar.gz` (Linux and macOS) and
+  `mandate-<version>-<target>.zip` (Windows): the native `mandate` and
+  `verify-journal` executables, for Linux x86-64, macOS arm64 and x86-64, and
+  Windows x86-64 (the Linux ones are built on Ubuntu 22.04: glibc 2.35 or
+  later). The native `mandate` checks, compiles and shows programs
+  and serves the compiler over MCP, but runs nothing. `verify-journal` checks
+  an exported run journal from the file and public keys alone.
+- `SHA256SUMS`: the SHA-256 of each file above.
+
+Download the files you want and `SHA256SUMS` from the release, and check them
+(with GNU coreutils; elsewhere compare the digests by hand):
+
+```
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+Install the Node command with Node 22.23.4 or later 22, 24.22.1 or later 24,
+or 26.12.1 or later:
+
+```
+npm install -g ./mandate-1.0.0.tgz
+mandate --version
+```
+
+`mandate --version` prints `mandate 1.0.0`. An agent that must run in a sandbox
+needs `@microsoft/mxc-sdk`, which the package does not install (it builds
+native modules, needs Node 24 or later, and on Linux can need Python and a C++
+compiler); without it such an agent is refused by name, and programs without
+one, like the example below, are not affected. Add it with
+`npm install -g @microsoft/mxc-sdk@1.0.0`. The package is not on the npm
+registry, so a package named `mandate` there is not this project, and
+`npm update -g` does not update it: a new version is a new release, installed
+the same way. The macOS executables are not signed or notarized; the
+[changelog](CHANGELOG.md) says what to do if macOS refuses one.
+
+## Quickstart
+
+[`examples/hello`](examples/hello/) needs no model, no API key and no network.
+To run all of it at once, with a check of each result, use its `run.sh`: from
+a checkout, `sh examples/hello/run.sh`; from the installed package,
+`sh "$(npm root -g)/mandate/examples/hello/run.sh"`. Either works in a new
+directory (or one you name as its argument). By hand, in a new directory that
+holds `hello.mdt`, `lock.template.json` and `mandate.runtime.json` from the
+example, these are its `mandate` commands:
+
+- `mandate check hello.mdt`: compiles the program; prints `ok` and its hash, or the diagnostics.
+- `mandate key new --out people/ana.key`: makes the reviewer's key; the lock names its id and the runtime trusts its public half.
+- `mandate view hello.mdt --card --lock hello.lock.json`: shows what the program does, can touch, spends and asks.
+- `mandate run hello.mdt --workflow Greet --input '{"g":{"text":"Hello, world"}}' --lock hello.lock.json --run-id hello-1`: starts a run, which stops at once and waits for the reviewer.
+- `mandate status hello-1`: shows who it waits for and at which revision.
+- `mandate approve hello-1 --revision 2 --key people/ana.key`: the reviewer's signed decision; the run succeeds with `"sent"`.
+- `mandate journal key --out anchor.pem`: the public key the journal's anchors are signed with.
+- `mandate journal export hello-1 --out export.json`: the run's journal as one file.
+- `mandate journal verify export.json --key anchor.pem`: checks the chain and the signatures from the two files alone.
+
+`run.sh` also does two steps that are not `mandate` commands: it copies the
+public key file `<key id>.pem` into `.mandate/decision-keys/`, and writes
+`hello.lock.json` from `lock.template.json` with the key id. The
+[tutorial](docs/TUTORIAL.md) shows both, and walks through these steps with
+their real output.
+
+Change the run's result in `export.json` (`run.sh` changes `sent` to `Sent`)
+and the check fails with `chain_broken`. The check covers what the journal
+says, not how the file is laid out: added white space does not change its
+result.
+
+## Status
+
+Languages `mandate/0.1` to `mandate/0.7` are implemented by one compiler,
+written in Rust (`crates/`), with a runtime in TypeScript (`runtime/`) that
+runs the programs, asks people for their decisions and keeps a signed
+journal. The product's version, `1.0.0`, is numbered separately from the
+language versions: a program names its language in its first line
+(`mandate @ 0.7`), and a language version changes only when its contract
+does. [`docs/REFERENCE.md`](docs/REFERENCE.md#status) says what each version
+delivers.
 
 ## Invariants
 
@@ -53,31 +166,51 @@ Only the product owner changes these.
 6. The system enforces the limits, not the model's cooperation: an unsupported security requirement is never dropped silently, and a host that cannot enforce a sandbox does not start the agent ([`spec/core.md`](spec/core.md#8-invariants), [`spec/sandbox.md`](spec/sandbox.md#running-agents-in-sandboxes)).
 7. A run's journal is tamper-evident, and a verifier that reads only the export and public keys can check it ([`spec/journal.md`](spec/journal.md#verification)). One exception holds today: the journal events of a run begun before the chain carry no chain hashes and no anchor covers them ([`spec/journal.md`](spec/journal.md#which-runs-are-chained)), so its journal gives no tamper evidence, and the verifier reports it as `unchained`, which says nothing either way. The evidence has other limits, listed in [`spec/journal.md`](spec/journal.md#what-it-proves-and-what-it-does-not).
 
-## Roadmap
+## Known limits
 
-Versions 0.1 to 0.7 are implemented ([Status](docs/REFERENCE.md#status)); 0.7's live session, held by the project's owner with a simulated agent, is recorded in part: four of its eight criteria passed and four are open ([`spec/attention.md`](spec/attention.md#acceptance)). The proposed plan from here, in order; a release closes on the evidence in the last column.
+[`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md) lists them all, each with what
+you can do about it. The ones to know first:
 
-| Release | What it delivers | Closes on |
-|---|---|---|
-| 0.8 | Decision correctness, recovery and stopping: what the person signs is what runs, and a repeated start, an interruption or a stop is handled without a duplicate or lost external action. | The card, the signature and the run state the same authority. Repeated start, interruption and stop experiments show the expected number of external actions and an equivalent result from the record. |
-| Pilots | Two pilots choose the first user group, the first job and the support promise. | A decision based on the pilots' evidence. |
-| 0.9 | The chosen profile is installable and operable. | Records of a clean install, an upgrade, a restore, a real integration and portability. |
-| 1.0 | The target team completes end-to-end acceptance on the distributed artifact. | The team's acceptance, with the release decisions on record. |
-| After 1.0 | Many runs, many agents, self-improving loops and more environments. | Acceptance cases for each guarantee a topic announces, before it enters the plan. |
+- No one outside the project has tried it, and the live session of its last
+  language version is recorded in part.
+- The runtime is TypeScript on Node, which the native executables do not
+  contain: only the Node command runs programs.
+- The systems a run touches are simulated in the tests, not real ones.
+- A run's journal is evidence against someone who cannot write the signing
+  key, not against someone who can.
+- There is no server, no separation of duties between the author of a
+  program and its approver, and reading a run's state is not authenticated.
+- Nothing is on a registry, the tarball has no Temporal driver and does not
+  install the SDK that sandboxed agents need, and the macOS executables are
+  unsigned.
 
-The human gates, not production speed, set the calendar. Release numbers name product deliveries; the language, lock and signature formats are versioned separately, and only when their contract changes.
+## After 1.0
 
-## Documentation
+These are ideas, not promises, and none has a date:
 
+- Port the runtime to Rust, so that the native `mandate` runs programs too.
+- A trial by people outside the project.
+- Close the known limits above and the others on the page.
+- One implementation of the checks on library names, versions and paths. The
+  bridge still repeats the Rust checks in TypeScript (`bridge/src/libraries.ts`)
+  when it reads a libraries directory; they should call the Rust ones.
+- Registries for the packages and the executables, signed executables, and
+  transitive dependencies pinned in the tarball.
+
+## Where to read next
+
+- [`docs/TUTORIAL.md`](docs/TUTORIAL.md): the quickstart, step by step, in
+  fifteen minutes.
+- [`docs/REFERENCE.md`](docs/REFERENCE.md): the commands, the repository and
+  the runtime's files.
 - [`spec/`](spec/): the normative language and runtime specification.
-- [`docs/REFERENCE.md`](docs/REFERENCE.md): the status of each version ([Status](docs/REFERENCE.md#status)), the repository ([Layout](docs/REFERENCE.md#layout), [Rust](docs/REFERENCE.md#rust)), building and using the compiler ([Using the compiler](docs/REFERENCE.md#using-the-compiler)), [Conformance](docs/REFERENCE.md#conformance), the [Runtime](docs/REFERENCE.md#runtime) and [Live runs](docs/REFERENCE.md#live-runs).
-- [`conformance/`](conformance/): language-independent rules, one case per rule.
-- [`vectors/`](vectors/): exact expected outputs.
+- [`conformance/`](conformance/): language-independent rules, one case per
+  rule. [`vectors/`](vectors/): stored expected outputs.
+- [`CHANGELOG.md`](CHANGELOG.md): what each release changed.
 
-Working documents (vision, workflow, backlog, history, architecture,
-operations) are kept locally under `work/` and are not part of the
-repository.
+## Contributing, security, licence
 
-## License
-
-Apache License 2.0. See [`LICENSE`](LICENSE).
+[`CONTRIBUTING.md`](CONTRIBUTING.md) says how to build and check a change, and
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) how people work here. Report a
+vulnerability as [`SECURITY.md`](SECURITY.md) says, not in a public issue.
+Apache License 2.0; see [`LICENSE`](LICENSE).

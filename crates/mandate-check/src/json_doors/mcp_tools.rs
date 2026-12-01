@@ -5,9 +5,10 @@
 //! change. The door is in the table [`super::LIBRARY_DOORS`], committed as
 //! `crates/mandate-check/tests/library_doors/doors.json`.
 //!
-//! Both servers, the Node one (`bridge/src/mcp.ts`) and the native
-//! `mandate mcp`, answer `tools/list` with what this door gives, so that they
-//! cannot drift. The data is two files, embedded:
+//! The server, `mandate mcp` (native, and inside the WebAssembly module for
+//! the Node command), answers `tools/list` with what this door gives. The
+//! TypeScript server it replaced (`bridge/src/mcp.ts`, removed in release 1.0)
+//! was held to the same list. The data is two files, embedded:
 //!
 //! - `tools.json`, the frozen list (also embedded by the `tables` door), which
 //!   is the list of every language up to 0.6;

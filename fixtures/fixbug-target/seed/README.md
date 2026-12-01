@@ -1,6 +1,6 @@
 # mandate-fixbug-target
 
-A small TypeScript project with a seeded bug. It is the target of the Gate 3
+A small TypeScript project with a seeded bug. It is the target of the
 acceptance run of [Mandate](https://github.com/onurkoocc/mandate): the
 FixBug workflow's agents find the bug, fix it, add a regression test and
 open a pull request, and a person approves it.

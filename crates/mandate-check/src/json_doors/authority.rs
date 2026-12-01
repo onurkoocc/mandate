@@ -1,4 +1,4 @@
-//! The doors of the run-time authority decisions, `bridge/src/authority.ts`
+//! The doors of the run-time authority decisions, `authority.ts` of the retired TypeScript reference
 //! (in Rust [`crate::grant`](mod@crate::grant)): `grant`, `narrow`, `map_scopes` and
 //! `in_flight_overlap`.
 //!
@@ -43,7 +43,7 @@ fn context(m: Members<'_>) -> Result<AuthorityContext, DoorError> {
 /// The parameters of [`grant`].
 pub(super) const GRANT: &[&str] = INPUT;
 
-/// `grant(input)`, `bridge/src/authority.ts`: what is available in a
+/// `grant(input)`, `authority.ts` of the retired TypeScript reference: what is available in a
 /// context, or what a delegation is granted in it.
 ///
 /// Input: `{ input: { context: { bounds, given, handed }, delegation: null
@@ -74,7 +74,7 @@ pub(super) fn grant(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`narrow`].
 pub(super) const NARROW: &[&str] = INPUT;
 
-/// `narrow(input)`, `bridge/src/authority.ts`: a narrowing with values
+/// `narrow(input)`, `authority.ts` of the retired TypeScript reference: a narrowing with values
 /// known only at run time.
 ///
 /// Input: `{ input: { base, args: [any], complete } }`.
@@ -93,7 +93,7 @@ pub(super) fn narrow(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`map_scopes`].
 pub(super) const MAP_SCOPES: &[&str] = INPUT;
 
-/// `mapScopes(input)`, `bridge/src/authority.ts`: what each item of a map
+/// `mapScopes(input)`, `authority.ts` of the retired TypeScript reference: what each item of a map
 /// is handed, and whether two items write the same place.
 ///
 /// Input: `{ input: { map, par, context, items: [[capability]], complete }
@@ -115,7 +115,7 @@ pub(super) fn map_scopes(input: &Value) -> Result<JsValue, DoorError> {
 /// The parameters of [`in_flight_overlap`].
 pub(super) const IN_FLIGHT_OVERLAP: &[&str] = INPUT;
 
-/// `inFlightOverlap(input)`, `bridge/src/authority.ts`: whether a map
+/// `inFlightOverlap(input)`, `authority.ts` of the retired TypeScript reference: whether a map
 /// writes where a sub-program in flight may write.
 ///
 /// Input: `{ input: { map, writes: [[capability]], programs: [{ command,
