@@ -46,7 +46,11 @@ unsupported protocol version (`-32022`, with the supported versions), and
 Internal error (`-32603`), which is a failure of the compiler itself during a
 request (through the Node command, for example its WebAssembly module
 failing) or a value of the request that cannot be read as text. An Internal
-error is for that request alone, and the server reads the next line.
+error is for that request alone, and the server reads the next line. After a
+compiler failure through the Node command, the server is started again with
+the same arguments, so it reads its `--module` files again: a file edited
+since changes the answers that follow, and a file removed ends the server,
+with an error, after the answer to that request.
 
 ## Protocol
 

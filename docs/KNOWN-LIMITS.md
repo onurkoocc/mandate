@@ -79,9 +79,13 @@ journal chain. They are not repeated here.
   `\\?\UNC\server`, not as no parent, and the join of a path that starts with a
   separator onto such a path loses the server and the share. The parent of a
   name directly under such a share comes out without the trailing separator.
-  Deeper paths, and `\\server\share` paths, are answered as the native command
-  answers them. What you can do: name the path with a drive letter or
-  without the `\\?\UNC` prefix, or use the native `mandate`.
+  A join of a relative name onto any path with the `\\?\` prefix also
+  differs when the path or the name holds a `.` or `..` name, a `/`, or
+  repeated separators: the native command rebuilds such a join from its
+  components (Rust's `PathBuf::push` on a verbatim path), dropping `.`,
+  applying `..` and joining with `\`, and the helper joins the text as it is.
+  What you can do: name the path with a drive letter or
+  without the `\\?\` prefix, or use the native `mandate`.
 - **The MCP server's version is its interface's, not the product's.**
   `serverInfo.version` is `0.2.0`, the version of the server's tool
   interface. Stored recordings pin it, so it does not follow the product's
@@ -315,11 +319,14 @@ journal chain. They are not repeated here.
   copies, is refused with `workspace_busy`. A claim older than ten minutes
   is taken over by the next start that needs the copies, even while its own
   start is still preparing them: both preparations run, and neither is
-  undone. A start whose claim a start of another run id took over writes no
-  run (it is refused with `workspace_busy`). Between two starts of the same
-  run id, the first to write is the run, and the other's preparation can
-  still change that run's working copies after it was written, so the
-  copies may not be at the bases the run's manifest names. What you can do:
+  undone. Between two starts of the same run id, the first to write is the
+  run; a start whose claim a start of another run id took over writes no run
+  (it is refused with `workspace_busy`). In either case, the preparation of
+  the start that does not write the run can still change the working copies
+  after the run that took them over was written, so the copies may not be
+  at the bases the run's manifest names. Each working copy is claimed on its
+  own, so two starts of one run id whose requests name different working
+  copies prepare at once; the first to write is the run. What you can do:
   after a start that stopped, wait ten minutes and start again; keep
   preparation under ten minutes; and do not repeat a start whose
   preparation may still be going on. Reference:
@@ -335,9 +342,11 @@ journal chain. They are not repeated here.
   journal.** With a scheduler, a repeated start that finds its run still
   `accepted` starts the run's workflow again. If the run ends before that
   start arrives, the workflow is started anyway: its worker takes a lease on
-  the finished run and records `lease_acquired` in its journal, then finds
-  the run ended and does nothing more. No action is repeated, and the journal
-  still verifies: the late event is reported as an unanchored tail
+  the finished run and records `lease_acquired` in its journal, one event
+  each time it takes the lease (an activity that is retried can add more
+  than one), then finds the run ended and does nothing more. No action is
+  repeated, and the journal still verifies: the late events are reported as
+  an unanchored tail
   (`unanchored_tail`), which leaves the run `verified`. Reference:
   [`spec/runtime.md`](../spec/runtime.md#repeating-a-start),
   `runtime/src/temporal/index.ts` (`TemporalDriver.start`).

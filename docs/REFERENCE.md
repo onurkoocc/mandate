@@ -28,7 +28,11 @@ The compiler and runtime enforce these properties:
 - **People in the loop as typed steps.** `human.approve` has a role and a
   deadline; a missed deadline escalates, it never passes.
 - **Data classes and trust.** Restricted data cannot reach a model that may not
-  receive it, and `Untrusted<T>` cannot reach the instruction part of a prompt.
+  receive it (with one known exception in languages 0.3 to 0.5: a call has
+  the data class of its arguments, not of what the function returns, so a
+  function can launder a data class; see
+  [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md)), and `Untrusted<T>` cannot reach the
+  instruction part of a prompt.
 - **Recovery.** An event journal, prepare → authorize → commit, and
   reconciliation of an unknown outcome instead of a blind retry.
 
