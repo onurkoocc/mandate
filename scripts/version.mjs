@@ -24,8 +24,8 @@ const WORKSPACE = Symbol("version.workspace");
 function crateVersion(source) {
   let inPackage = false;
   for (const line of source.split(/\r?\n/)) {
-    if (line.startsWith("[")) inPackage = line.trim() === "[package]";
-    else if (inPackage && /^version(?:\.workspace\s*=\s*true|\s*=\s*\{\s*workspace\s*=\s*true\s*\})\s*$/.test(line)) return WORKSPACE;
+    if (line.startsWith("[")) inPackage = /^\[package\]\s*(?:#.*)?$/.test(line.trim());
+    else if (inPackage && /^version(?:\.workspace\s*=\s*true|\s*=\s*\{\s*workspace\s*=\s*true\s*\})\s*(?:#.*)?$/.test(line)) return WORKSPACE;
     else if (inPackage && /^version\s*=/.test(line)) return /^version\s*=\s*"([^"]*)"/.exec(line)?.[1] ?? line.trim();
   }
   return undefined;

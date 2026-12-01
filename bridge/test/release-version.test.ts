@@ -85,4 +85,22 @@ describe("the product version check", () => {
       writeFileSync(at, original);
     }
   });
+
+  it("accepts a trailing comment on the [package] header and on version.workspace = true", () => {
+    const at = join(dir, CLI_CRATE);
+    const original = readFileSync(at, "utf8");
+    const changed = original
+      .replace(/^\[package\]$/m, "[package] # the command-line tool")
+      .replace(/^version\.workspace = true$/m, "version.workspace = true # from the workspace");
+    expect(changed).toContain("[package] # the command-line tool");
+    expect(changed).toContain("version.workspace = true # from the workspace");
+    try {
+      writeFileSync(at, changed);
+      const result = version();
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(result.stdout).toBe("1.0.0\n");
+    } finally {
+      writeFileSync(at, original);
+    }
+  });
 });
