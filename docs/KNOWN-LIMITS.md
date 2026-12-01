@@ -312,13 +312,17 @@ journal chain. They are not repeated here.
   minutes.** A start that stops between claiming the working copies and
   writing its run cannot give its claims back: until they are ten minutes old
   a repeat of the run id, and any other start that needs the same working
-  copies, is refused with `workspace_busy`. A preparation that takes longer
-  than ten minutes can have its claim taken over by another start, which
-  prepares the copies again. The start that was taken over writes no run (it
-  is refused with `workspace_busy` when it would), but what its preparation
-  did to the working copies is not undone and can come after the other
-  start prepared them. What you can do: wait ten minutes and start
-  again, and keep preparation under ten minutes. Reference:
+  copies, is refused with `workspace_busy`. A claim older than ten minutes
+  is taken over by the next start that needs the copies, even while its own
+  start is still preparing them: both preparations run, and neither is
+  undone. A start whose claim a start of another run id took over writes no
+  run (it is refused with `workspace_busy`). Between two starts of the same
+  run id, the first to write is the run, and the other's preparation can
+  still change that run's working copies after it was written, so the
+  copies may not be at the bases the run's manifest names. What you can do:
+  after a start that stopped, wait ten minutes and start again; keep
+  preparation under ten minutes; and do not repeat a start whose
+  preparation may still be going on. Reference:
   [`spec/runtime.md`](../spec/runtime.md#repeating-a-start),
   `runtime/src/runtime.ts` (`CLAIM_STALE_MS`).
 - **A repeated start meets the checks of a first start.** A repeat is
