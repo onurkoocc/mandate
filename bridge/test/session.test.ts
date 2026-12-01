@@ -6,7 +6,7 @@
 // which is not a whole, well-formed request is the command's failure with nothing done for it; and that paths are
 // joined and cut as Rust's std::path does it on each platform.
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -141,6 +141,20 @@ describe("a frame from the module that is not a whole, well-formed request", () 
     const path = join(dir, "written.txt");
     expect(run(`write ${Buffer.byteLength(path)} 2\n${path}ok`)).toEqual({ status: 0, out: "", err: "" });
     expect(readFileSync(path, "utf8")).toBe("ok");
+  });
+
+  it("is served with a path that begins with U+FEFF as that exact name, not the name without it", () => {
+    // A relative path, so that the field itself begins with the character; the test's process works in `own`.
+    const own = mkdtempSync(join(dir, "bom-"));
+    const path = "﻿a.txt";
+    const was = process.cwd();
+    process.chdir(own);
+    try {
+      expect(run(`write ${Buffer.byteLength(path)} 2\n${path}ok`)).toEqual({ status: 0, out: "", err: "" });
+    } finally {
+      process.chdir(was);
+    }
+    expect(readdirSync(own, { encoding: "buffer" })).toEqual([Buffer.from(path, "utf8")]);
   });
 
   it("is the command's failure, with nothing written, when a write has no bytes", () => {

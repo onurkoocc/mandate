@@ -107,7 +107,8 @@ export function frame(tag: string, fields: Array<string | Uint8Array>): Uint8Arr
   return out;
 }
 
-const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
+// ignoreBOM keeps a U+FEFF that begins a field: a path that starts with it names another file than one without it.
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
  * The most bytes one frame from the module may have, its header with it. The module builds a frame whole in its own
