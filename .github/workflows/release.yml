@@ -39,8 +39,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # On a release-test/** branch neither check stops the build: the first is skipped, and what the second finds is
-      # printed, so that the query a tag depends on is tried too.
+      # The runs that count are those of the push to main (--event push), not of a pull request or a schedule. On a
+      # release-test/** branch the first check is skipped and what the query finds is printed without stopping the
+      # build, so that the query a tag depends on is tried too; an error of the query itself stops it.
       - name: On a tag, the commit is on main and the latest runs of ci.yml and supply-chain.yml for it passed
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -50,7 +51,7 @@ jobs:
           if [ "$REF_TYPE" != tag ]; then echo "not a tag: whether $GITHUB_SHA is on main is not checked"
           elif ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then echo "::error::the tagged commit $GITHUB_SHA is not on main"; exit 1; fi
           for workflow in ci.yml supply-chain.yml; do
-            latest="$(gh run list --commit "$GITHUB_SHA" --workflow "$workflow" --json status,conclusion --jq 'map("\(.status) \(.conclusion)") | .[0] // "none"')"
+            latest="$(gh run list --commit "$GITHUB_SHA" --workflow "$workflow" --event push --json status,conclusion --jq 'map("\(.status) \(.conclusion)") | .[0] // "none"')"
             echo "$workflow, latest run for $GITHUB_SHA: $latest"
             if [ "$REF_TYPE" = tag ] && [ "$latest" != "completed success" ]; then echo "::error::the latest run of $workflow for $GITHUB_SHA is $latest, not completed success"; exit 1; fi
           done
@@ -194,7 +195,8 @@ jobs:
           path: ${{ runner.temp }}/release
       # The section's links are relative to the repository's root; on the release page they would resolve under
       # /releases/tag/, so each becomes a link to the file at the tag. The files uploaded are the ones assets named,
-      # each checked against SHA256SUMS first, and SHA256SUMS.
+      # each checked against SHA256SUMS first, and SHA256SUMS. The release is made as a draft with every file, then
+      # published: an upload that fails leaves a draft, which is not public and can be deleted.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -210,4 +212,5 @@ jobs:
           cd "$RUNNER_TEMP/release"
           if [ "$(sha256sum -- $FILES)" != "$(cat SHA256SUMS)" ]; then echo "::error::SHA256SUMS is not that of exactly $FILES"; exit 1; fi
           sha256sum -c SHA256SUMS
-          gh release create "$TAG" --verify-tag --title "Mandate $VERSION" --notes-file "$RUNNER_TEMP/notes.md" $FILES SHA256SUMS
+          gh release create "$TAG" --draft --verify-tag --title "Mandate $VERSION" --notes-file "$RUNNER_TEMP/notes.md" $FILES SHA256SUMS
+          gh release edit "$TAG" --draft=false
