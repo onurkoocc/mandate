@@ -578,7 +578,7 @@ function steps(jobText) {
   return out.map((raw) => {
     const key = (k) => raw.map((l) => l.match(new RegExp(`^(?: {6}- | {8})${k}:\\s*(.*)$`))?.[1]).find((x) => x !== undefined);
     const name = key("name");
-    const workdir = key("working-directory") && normalise(key("working-directory"));
+    const workdir = key("working-directory");
     const envAt = raw.findIndex((l) => /^(?: {6}- | {8})env:\s*$/.test(l));
     const env = [];
     if (envAt >= 0) {

@@ -3,15 +3,19 @@
 #
 #   sh run.sh [<directory>]
 #
-# It works in <directory> (made if missing; default: a new temporary directory, which is kept so that you can look at
-# it), copies the example's files there, and runs each command of README.md in turn. It stops with exit status 1 at the
-# first command whose result is not the expected one. It needs no model, no API key and no network: the person's key is
-# made while it runs, and the runtime keeps its state in <directory>/.mandate.
+# It works in <directory> (made if missing, refused if it holds anything; default: a new temporary directory, which is
+# kept so that you can look at it), copies the example's files there, and runs each command of README.md in turn. It
+# stops with exit status 1 at the first command whose result is not the expected one. It needs no model, no API key and
+# no network: the person's key is made while it runs, and the runtime keeps its state in <directory>/.mandate.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
 if [ "$#" -gt 0 ]; then
   work="$1"
+  if [ -d "$work" ] && [ -n "$(ls -A "$work")" ]; then
+    printf 'run.sh: %s is not empty (an earlier run?): name a new or empty directory, or none\n' "$work" >&2
+    exit 2
+  fi
   mkdir -p "$work"
 else
   work="$(mktemp -d)"

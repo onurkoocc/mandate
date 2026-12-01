@@ -3,19 +3,25 @@
 //
 //   npm run build && npm run build:wasm
 //   node scripts/pack.mjs [<out dir>]        # default dist/; writes <out dir>/mandate-<version>.tgz
-//   node scripts/pack.mjs --installed <project>   # checks a project the tarball was installed in (below)
 //
 // The tarball is a package named `mandate` whose `bin` is the bridge's command line. The two workspace packages,
 // @mandate/bridge and @mandate/runtime, are inside it as bundled dependencies (node_modules/@mandate/…, with only the
 // files they run: the built JavaScript of dist/ and the bridge's WebAssembly module with its digest), so an install
 // never asks a registry for them: the @mandate scope is not ours on npm. The third-party packages the runtime imports
-// are its dependencies, at the versions of package-lock.json; @microsoft/mxc-sdk stays optional. Temporal is not in it:
-// the command never loads @mandate/runtime/temporal, so neither that entry point nor @temporalio/* is packed.
+// are its dependencies, at the versions of package-lock.json. It lists no optional package: @microsoft/mxc-sdk, which
+// the sandbox hosts load when they run, builds native modules when it is installed, and a default install of the
+// tarball would fail with it on a machine without Python and a compiler; the README says how to add it. Temporal is not
+// in it: the command never loads @mandate/runtime/temporal, so neither that entry point nor @temporalio/* is packed.
 // The package is `private`, so `npm publish` refuses it: it is installed from the file of a GitHub release.
 //
+// The built files are taken as they are: bridge/dist, runtime/dist and bridge/wasm hold whatever the last build left
+// there, so build first, from a clean tree, as the release workflow does. The example is copied from the files git
+// tracks under examples/hello (`git ls-files`), never from the folder itself, which holds a run's keys once the example
+// was run there; so it packs only in a git checkout.
+//
 // It fails when a file the command needs is missing, or when a file that must not be shipped is in the tarball (a test,
-// a source map, a .env, a working note). It prints the tarball's path, its file count and its size.
-// No dependency: Node's own modules and npm.
+// a source map, a .env, a key, a working note). It prints the tarball's path, its file count and its size.
+// No dependency: Node's own modules, git and npm.
 
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -29,26 +35,7 @@ const fail = (message) => {
   process.stderr.write(`pack: ${message}\n`);
   process.exit(1);
 };
-
-// `node scripts/pack.mjs --installed <project>`: what the quickstart job checks after `npm install --omit=optional
-// <tarball>` in <project>: its package-lock.json holds @mandate/bridge and @mandate/runtime only as the copies bundled
-// in the tarball, with no address they were fetched from and none beside them, and no optional package is installed.
-if (process.argv[2] === "--installed") {
-  const project = resolve(process.argv[3] ?? fail("--installed needs the directory of the project"));
-  const packages = JSON.parse(readFileSync(join(project, "package-lock.json"), "utf8")).packages ?? {};
-  const problems = [];
-  for (const [at, p] of Object.entries(packages)) {
-    if (!at.includes("@mandate/")) continue;
-    if (!/^node_modules\/mandate\/node_modules\/@mandate\/(bridge|runtime)$/.test(at)) problems.push(`${at} is not a bundled copy`);
-    else if (!p.inBundle || p.resolved !== undefined) problems.push(`${at} is not marked as bundled, or names where it was fetched from (${JSON.stringify(p)})`);
-  }
-  for (const name of ["bridge", "runtime"]) if (!packages[`node_modules/mandate/node_modules/@mandate/${name}`]) problems.push(`@mandate/${name} is not installed`);
-  for (const at of Object.keys(packages)) if (/(^|\/)(@temporalio\/|@microsoft\/mxc-sdk$)/.test(at) && existsSync(join(project, at))) problems.push(`${at} is installed: it is optional or not a dependency`);
-  if (problems.length) fail(`${project}:\n  ${problems.join("\n  ")}`);
-  process.stdout.write(`pack: ${project}: @mandate/bridge and @mandate/runtime are the bundled copies, fetched from nowhere; no optional package is installed\n`);
-  process.exit(0);
-}
-
+const REPOSITORY = "https://github.com/onurkoocc/mandate";
 const out = resolve(process.argv[2] ?? join(root, "dist"));
 const json = (rel) => JSON.parse(readFileSync(join(root, rel), "utf8"));
 
@@ -62,21 +49,52 @@ try {
 const README = `# mandate ${version}
 
 Mandate is a language in which a person states what an AI agent may do: what it may touch, what it may spend, and
-which results a person must approve. This package is the \`mandate\` command: the Rust compiler, run inside a
+which results a person must approve. This package is the \`mandate\` command for Node: the Rust compiler, run inside a
 WebAssembly module, and the runtime that runs a program, asks people for their decisions and keeps a signed journal.
+The runtime here schedules runs itself; the Temporal driver is not in this package and is used from a checkout of the
+repository.
 
-Install it from the file of a GitHub release, with Node 22.23.4 or later 22, 24.22.1 or later 24, or 26.12.1 or later:
+Repository, releases and documentation: ${REPOSITORY}
+
+## Install
+
+Download \`mandate-${version}.tgz\` and \`SHA256SUMS\` from the release, check the file against \`SHA256SUMS\` (with GNU
+coreutils: \`sha256sum --ignore-missing -c SHA256SUMS\`), and install it with Node 22.23.4 or later 22, 24.22.1 or later
+24, or 26.12.1 or later:
 
     npm install -g ./mandate-${version}.tgz
     mandate --version
 
-Then try \`examples/hello\`: a program with one step that waits for a person's approval. It needs no model, no API key
-and no network:
+Mandate is not published to the npm registry. A package named \`mandate\` there is not this project, so do not rely on
+\`npm update -g\` for it: a new version comes from the releases page, installed the same way.
+
+The sandbox hosts, which run an agent's tools under Bubblewrap on Linux or in an AppContainer on Windows, load
+\`@microsoft/mxc-sdk\` when they run. It is not installed with this package, because it builds native modules when it
+is installed (on Linux this can need Python and a C++ compiler). Without it, every agent that must run in a sandbox is
+refused by name, and programs without such agents, \`examples/hello\` among them, run as before. To add it:
+
+    npm install -g @microsoft/mxc-sdk@1.0.0
+
+## Try it
+
+\`examples/hello\` is a program with one step that waits for a person's approval. It needs no model, no API key and no
+network:
 
     sh "$(npm root -g)/mandate/examples/hello/run.sh"
 
-Its README.md explains each command. The language reference, the runtime's documents and what this release does not do
-are in the repository the release comes from (CHANGELOG.md, docs/).
+Its README.md explains each command.
+
+## The native executables
+
+The release also has native \`mandate\` and \`verify-journal\` executables for Linux, macOS and Windows. The native
+\`mandate\` checks, compiles and shows programs, adds and upgrades their libraries, and serves the compiler over MCP,
+but it runs nothing: the commands that
+control a run (\`run\`, \`status\`, \`approve\` and the others) are this package's. \`verify-journal\` verifies an
+exported journal from the file and public keys alone. The macOS executables are not signed with a developer
+certificate or notarized: if macOS refuses to open one that came through a browser, remove the quarantine attribute
+(\`xattr -d com.apple.quarantine mandate verify-journal\`) or allow it under System Settings, Privacy & Security.
+
+What this release does not do is in docs/KNOWN-LIMITS.md of the repository; its changes are in CHANGELOG.md.
 
 Licence: Apache-2.0 (LICENSE).
 `;
@@ -95,7 +113,7 @@ const REQUIRED = [
   "README.md",
 ];
 // What must never be shipped.
-const FORBIDDEN = [/(^|\/)test\//, /\.test\.[cm]?[jt]s$/, /\.map$/, /\.d\.ts$/, /(^|\/)\.env/, /(^|\/)work\//, /(^|\/)src\//, /\.tsbuildinfo$/, /(^|\/)\.mandate\//];
+const FORBIDDEN = [/(^|\/)test\//, /\.test\.[cm]?[jt]s$/, /\.map$/, /\.d\.ts$/, /(^|\/)\.env/, /(^|\/)work\//, /(^|\/)src\//, /\.tsbuildinfo$/, /(^|\/)\.mandate\//, /\.(key|pem)$/];
 
 /** The .js files under `dir`, as paths relative to it, except those under a directory named in `skip`. */
 function jsFiles(dir, skip = []) {
@@ -120,6 +138,12 @@ const thirdParty = (deps) => Object.fromEntries(Object.keys(deps ?? {}).filter((
 
 for (const rel of ["bridge/dist/cli.js", "runtime/dist/cli.js"]) if (!existsSync(join(root, rel))) fail(`${rel} is missing: run npm run build first`);
 for (const rel of ["bridge/wasm/mandate-wasm.wasm", "bridge/wasm/mandate-wasm.digest.json"]) if (!existsSync(join(root, rel))) fail(`${rel} is missing: run npm run build:wasm first`);
+
+// The example's files as git tracks them: what a run of the example leaves in its folder (keys, a lock, a journal) is not one.
+const listed = spawnSync("git", ["ls-files", "-z", "--", "examples/hello"], { cwd: root, encoding: "utf8" });
+if (listed.status !== 0) fail(`the example is copied from the files git tracks, and git ls-files failed (is ${root} a git checkout?): ${listed.stderr || listed.error}`);
+const example = listed.stdout.split("\0").filter((f) => f !== "");
+if (example.length === 0) fail("git tracks no file under examples/hello");
 
 const stage = mkdtempSync(join(tmpdir(), "mandate-pack-"));
 try {
@@ -146,7 +170,7 @@ try {
   writeFileSync(join(pkg, runtime, "package.json"), `${JSON.stringify(bundled(runtimePkg, [".", "./cli"]), null, 2)}\n`);
 
   copy("LICENSE", "LICENSE");
-  copy("examples/hello", "examples/hello");
+  for (const f of example) copy(f, f);
   writeFileSync(join(pkg, "README.md"), README);
   writeFileSync(
     join(pkg, "package.json"),
@@ -158,12 +182,13 @@ try {
         private: true,
         description: "Mandate: a language in which a person states what an AI agent may do, its compiler and its runtime",
         license: "Apache-2.0",
+        homepage: REPOSITORY,
+        repository: { type: "git", url: `git+${REPOSITORY}.git` },
         type: "module",
         bin: { mandate: `${bridge}/dist/cli.js` },
         engines: json("package.json").engines,
         files: ["examples", "LICENSE", "README.md"],
         dependencies: { "@mandate/bridge": version, "@mandate/runtime": version, ...thirdParty(runtimePkg.dependencies) },
-        optionalDependencies: thirdParty(runtimePkg.optionalDependencies),
         bundleDependencies: ["@mandate/bridge", "@mandate/runtime"],
       },
       null,

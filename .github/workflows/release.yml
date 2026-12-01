@@ -21,7 +21,9 @@ permissions:
   contents: read
 
 jobs:
-  version:
+  # The version, checked against the tag, and the tarball, installed as its README says with the hello example run from
+  # the installed copy (scripts/quickstart.sh, as the quickstart job of ci.yml runs it).
+  tarball:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -42,18 +44,6 @@ jobs:
           version="$(node scripts/version.mjs)"
           if [ "$REF_TYPE" = tag ] && [ "$REF_NAME" != "v$version" ]; then echo "::error::the tag is $REF_NAME and the version is $version: the tag must be v$version"; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
-  tarball:
-    needs: version
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-          package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build
       # rustup is on the runner; with no argument it installs the toolchain rust-toolchain.toml pins, with the
@@ -64,6 +54,10 @@ jobs:
         run: npm run build:wasm
       - name: Pack the installable tarball
         run: node scripts/pack.mjs "$RUNNER_TEMP/assets"
+      - name: Install the tarball as its README says, and run the hello example from the installed copy
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: sh scripts/quickstart.sh "$RUNNER_TEMP/assets/mandate-$VERSION.tgz" "$RUNNER_TEMP/quickstart"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tarball
@@ -71,11 +65,12 @@ jobs:
           if-no-files-found: error
 
   native:
-    needs: version
+    needs: tarball
     strategy:
       matrix:
         include:
-          - os: ubuntu-24.04
+          # Ubuntu 22.04, so that the executables need glibc 2.35, not the 2.39 of 24.04.
+          - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
           - os: macos-15
             target: aarch64-apple-darwin
@@ -89,8 +84,8 @@ jobs:
         shell: bash
     env:
       TARGET: ${{ matrix.target }}
-      NAME: mandate-${{ needs.version.outputs.version }}-${{ matrix.target }}
-      VERSION: ${{ needs.version.outputs.version }}
+      NAME: mandate-${{ needs.tarball.outputs.version }}-${{ matrix.target }}
+      VERSION: ${{ needs.tarball.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,10 +123,10 @@ jobs:
   # Every file in one place with its SHA-256, kept as the workflow artifact release-<version>: on a release-test/**
   # branch this is the end.
   assets:
-    needs: [version, tarball, native]
+    needs: [tarball, native]
     runs-on: ubuntu-latest
     env:
-      VERSION: ${{ needs.version.outputs.version }}
+      VERSION: ${{ needs.tarball.outputs.version }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -147,14 +142,14 @@ jobs:
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ needs.version.outputs.version }}
+          name: release-${{ needs.tarball.outputs.version }}
           path: ${{ runner.temp }}/assets/
           if-no-files-found: error
 
   # On a tag only: the GitHub release, with those files and the version's section of CHANGELOG.md as its notes.
   publish:
     if: github.ref_type == 'tag'
-    needs: [version, assets]
+    needs: [tarball, assets]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -164,16 +159,19 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-${{ needs.version.outputs.version }}
+          name: release-${{ needs.tarball.outputs.version }}
           path: ${{ runner.temp }}/release
+      # The section's links are relative to the repository's root; on the release page they would resolve under
+      # /releases/tag/, so each becomes a link to the file at the tag.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          VERSION: ${{ needs.version.outputs.version }}
+          VERSION: ${{ needs.tarball.outputs.version }}
         run: |
-          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 { f = 1; next } /^## \[/ { f = 0 } f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then echo "::error::CHANGELOG.md has no section ## [$VERSION]"; exit 1; fi
+          awk -v v="$VERSION" 'index($0, "## " v " ") == 1 { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md \
+            | sed -E "s|\]\(([^):#][^):]*)\)|](https://github.com/$GH_REPO/blob/$TAG/\1)|g" > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then echo "::error::CHANGELOG.md has no section ## $VERSION"; exit 1; fi
           cat "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" --verify-tag --title "Mandate $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/release/"*

@@ -7,7 +7,7 @@ version is not a language version: a program names its language version in
 its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 `mandate/0.7` are versioned separately, in [`spec/`](spec/).
 
-## [1.0.0] - 2026-12-01
+## 1.0.0 - 2026-12-01
 
 The first public release.
 
@@ -22,11 +22,28 @@ The first public release.
 - `mandate --version` prints `mandate 1.0.0`, natively and through Node. It
   is the product's version, which `Cargo.toml` states and every
   `package.json` repeats.
-- Release files to install from: `mandate-1.0.0.tgz`, the `mandate` command
-  for Node, installed with `npm install -g ./mandate-1.0.0.tgz`; the native
-  `mandate` and `verify-journal` executables for Linux x86-64, macOS arm64
-  and x86-64, and Windows x86-64; and `SHA256SUMS` over all of them. Nothing
-  is published to npm or crates.io.
+- Release files to install from, with `SHA256SUMS` over all of them:
+  - `mandate-1.0.0.tgz`, the `mandate` command for Node, installed with
+    `npm install -g ./mandate-1.0.0.tgz`. It carries the command line and
+    the runtime, which schedules runs itself; the Temporal driver is not in
+    it and is used from a checkout of the repository. It does not install
+    `@microsoft/mxc-sdk`, which the sandbox hosts on Linux and Windows load
+    when they run and which builds native modules when it is installed:
+    without it every agent that must run in a sandbox is refused by name.
+    Add it with `npm install -g @microsoft/mxc-sdk@1.0.0`.
+  - The native `mandate` and `verify-journal` executables for Linux x86-64
+    (built on Ubuntu 22.04, glibc 2.35 or later), macOS arm64 and x86-64,
+    and Windows x86-64. The native `mandate` checks, compiles and shows
+    programs, adds and upgrades their libraries and serves the compiler over
+    MCP, but runs nothing: the commands that control a run are the Node
+    command's. The macOS executables are not signed with a developer
+    certificate or notarized; if macOS refuses one that came through a
+    browser, remove its quarantine attribute
+    (`xattr -d com.apple.quarantine mandate verify-journal`) or allow it
+    under System Settings, Privacy & Security.
+- Mandate is not published to npm or crates.io. A package named `mandate` on
+  the npm registry is not this project, so `npm update -g` must not be
+  relied on for it: new versions come from the releases page.
 - [`examples/hello`](examples/hello/): a quickstart that needs no model, no
   API key and no network. Its `run.sh` checks a program with one contract a
   person must approve, runs it, approves it with a signed decision, exports

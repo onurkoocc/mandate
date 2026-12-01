@@ -283,27 +283,12 @@ job_quickstart() {
   npm run build:wasm
   step "Pack the installable tarball"
   node scripts/pack.mjs "$RUNNER_TEMP/pack"
-  step "A project outside the checkout that depends on the tarball alone"
-  tarball="$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz"
-  mkdir -p "$RUNNER_TEMP/project"
-  printf '{ "private": true, "dependencies": { "mandate": "file:%s" } }\n' "$tarball" > "$RUNNER_TEMP/project/package.json"
-  step "Install it without optional dependencies, from no registry for @mandate"
-  (cd $RUNNER_TEMP/project && npm install --omit=optional --no-audit --no-fund --@mandate:registry=http://127.0.0.1:9/)
-  step "Only the bundled copies of @mandate/*, fetched from nowhere, and no optional package"
-  node scripts/pack.mjs --installed "$RUNNER_TEMP/project"
-  step "mandate --version from the install, with a clean environment"
-  version="$(node scripts/version.mjs)"
-  node_bin="$(dirname "$(command -v node)")"
-  out="$(env -i HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/project/node_modules/.bin:$node_bin:/usr/bin:/bin" mandate --version)"
-  echo "$out"
-  if [ "$out" != "mandate $version" ]; then echo "::error::mandate --version printed $out, not mandate $version"; exit 1; fi
-  step "examples/hello/run.sh from the installed copy, with a clean environment"
-  node_bin="$(dirname "$(command -v node)")"
-  env -i HOME="$RUNNER_TEMP" PATH="$RUNNER_TEMP/project/node_modules/.bin:$node_bin:/usr/bin:/bin" sh "$RUNNER_TEMP/project/node_modules/mandate/examples/hello/run.sh" "$RUNNER_TEMP/hello-project"
+  step "Install the tarball as its README says, and run the hello example from the installed copy"
+  sh scripts/quickstart.sh "$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz" "$RUNNER_TEMP/quickstart"
   step "Build verify-journal"
   cargo build --locked -p verify-journal
   step "verify-journal verifies the quickstart's export, and refuses the copy with one byte changed"
-  hello="$RUNNER_TEMP/hello-project"
+  hello="$RUNNER_TEMP/quickstart/hello"
   verify() { cargo run --locked --quiet -p verify-journal -- "$@"; }
 
   code=0
