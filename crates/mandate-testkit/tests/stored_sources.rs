@@ -4,7 +4,7 @@
 #![allow(clippy::expect_used, missing_docs)]
 
 use mandate_ir::Value;
-use mandate_testkit::{files, golden::Golden, read_json, read_text};
+use mandate_testkit::{Golden, files, read_json, read_text};
 
 fn vector_sources(dir: &str) -> Vec<String> {
     let mut sources = Vec::new();
