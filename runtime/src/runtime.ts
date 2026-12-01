@@ -228,6 +228,25 @@ function isUniqueViolation(e: unknown): boolean {
 /** How old a workspace claim whose run was never written must be before another start may take its root (a start that died between claim and run). */
 const CLAIM_STALE_MS = 600_000;
 
+/**
+ * The working copies a start prepared: their components, `release` to give back the claims it took, and `hold` to
+ * check and hold them in the transaction that writes the run.
+ */
+interface Prepared {
+  components: RunComponents;
+  release: (keep: ReadonlySet<string>) => Promise<void>;
+  hold: (tx: Tx) => Promise<void>;
+}
+
+/**
+ * A run's policy as a repeated start compares it (spec/runtime.md "Repeating a start"): with the defaults a run takes
+ * when none is given (`priority` normal, an authorization lifetime of 15 minutes, as interp.ts reads them), so that a
+ * default stated and a default left out are the same request. What a run stores is not changed by it.
+ */
+function comparedPolicy(p: Value): Value {
+  return isObj(p) ? { ...p, priority: p["priority"] ?? "normal", authorizationTtlMs: p["authorizationTtlMs"] ?? 15 * 60_000 } : p;
+}
+
 /** The violation limit of a 0.5 package's run when the configuration names none. */
 export const VIOLATION_LIMIT = 3;
 
@@ -456,7 +475,7 @@ export class Runtime {
       if (known) return known;
     }
     // The components the program works on start from one base commit each, recorded in the run's manifest (B3).
-    let prepared: { components: RunComponents; release: (keep: ReadonlySet<string>) => Promise<void> };
+    let prepared: Prepared;
     try {
       prepared = await this.prepareWorkspace(runId, o.pkg, seen);
     } catch (e) {
@@ -491,6 +510,8 @@ export class Runtime {
         // this transaction and then finds the run among the open ones it ends.
         const halt = await this.journal.holdOffHalts(tx, policy.tenant);
         if (halt) throw haltedRefusal(halt, `Run ${runId} does not start`);
+        // The working copies' claims are still this run id's, and stay so while the run is written.
+        await prepared.hold(tx);
         await this.keep(tx, o.pkg);
         await this.journal.createRun(tx, start, { runId, tenant: policy.tenant, packageHash: o.pkg.hash, workflow: o.workflow, input: o.input, policy: policy as unknown as Value, limits, manifest, manifestHash, ...(asks ? { asksReserved: asks.reserved } : {}) });
         // The running program the run runs from here on, its resumes and its replays: never one made again (spec/library.md).
@@ -572,7 +593,7 @@ export class Runtime {
     const differ = Object.keys({ ...stored, ...wanted })
       .filter((k) => k !== "components" && canonical(wanted[k] ?? null) !== canonical(stored[k] ?? null))
       .sort();
-    if (canonical(a.policy) !== canonical(run.policy)) differ.push("policy");
+    if (canonical(comparedPolicy(a.policy)) !== canonical(comparedPolicy(run.policy))) differ.push("policy");
     if (canonical(a.limits as unknown as Value) !== canonical(limits)) differ.push("limits");
     if (!differ.length && digest("run", wanted as Value) !== run.manifest_hash) differ.push("manifest");
     if (differ.length) {
@@ -793,9 +814,9 @@ export class Runtime {
    * "Repeating a start"). `release` gives back the claims this call took, and
    * only those, for a start that ends without having written its run.
    */
-  private async prepareWorkspace(runId: string, pkg: Package, running?: Program): Promise<{ components: RunComponents; release: (keep: ReadonlySet<string>) => Promise<void> }> {
+  private async prepareWorkspace(runId: string, pkg: Package, running?: Program): Promise<Prepared> {
     const wanted = componentsOf(pkg, running);
-    if (!wanted.length) return { components: {}, release: async () => undefined };
+    if (!wanted.length) return { components: {}, release: async () => undefined, hold: async () => undefined };
     const ws = this.adapters.workspace;
     if (!ws) throw new Violation("no_workspace", `The program works on components (${wanted.map((c) => c.name).join(", ")}), and this runtime has no workspace adapter.`);
     const at = this.adapters.clock.now();
@@ -828,6 +849,17 @@ export class Runtime {
         if (!keep.has(c.root)) await this.db.query("delete from workspace_claims where root = $1 and run_id = $2 and claimed_at = $3", [c.root, runId, at]);
       }
     };
+    // In the transaction that writes the run: each root is still claimed for this run id (a start whose claim another
+    // run id took over, once it was ten minutes old, does not become a run), and the claim is held to the end of that
+    // transaction. Its time is renewed, so that a take-over waiting on the row meets a claim that is not stale.
+    const hold = async (tx: Tx): Promise<void> => {
+      for (const c of wanted) {
+        const [kept] = await tx.query<Row>("update workspace_claims set claimed_at = $3 where root = $1 and run_id = $2 returning root", [c.root, runId, this.adapters.clock.now()]);
+        if (kept) continue;
+        const [held] = await tx.query<Row>("select run_id from workspace_claims where root = $1", [c.root]);
+        throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root} was taken over by run ${String(held?.["run_id"] ?? "none")} while this start of run ${runId} prepared it, its claim being ten minutes old: the run does not start.`);
+      }
+    };
     const none: ReadonlySet<string> = new Set();
     let bases: Record<string, { base: string }>;
     try {
@@ -845,7 +877,7 @@ export class Runtime {
       }
       out[c.name] = { repo: c.repo, root: c.root, base };
     }
-    return { components: out, release };
+    return { components: out, release, hold };
   }
 
   /**

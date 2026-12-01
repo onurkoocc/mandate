@@ -969,10 +969,13 @@ does not count). Defaults are applied before the comparison.
   over: with a scheduler, its workflow is started, which is a no-op when the
   scheduler already has it; inline, the start claims the run's first drive
   (a lease), which a run gives while it is still `accepted`, whether or not
-  an earlier start claimed it and stopped. Nothing external happens before
-  the claimant writes the run `running` under its lease, so of the starts
+  an earlier start claimed it and stopped. Before the claimant writes the
+  run `running` under its lease, no tool is called, no model or agent is
+  asked, no working copy is changed and nothing is committed; each claimant
+  may read before then, its host's tools for its fitness and the
+  connectors' servers for their tool lists (`tools/list`). So of the starts
   that claim it only the one whose lease is still the run's gets past that
-  write. The others write nothing more and return the run as it is.
+  write and acts. The others write nothing more and return the run as it is.
 - Another request is refused with `run_id_taken`, which names what differs,
   and nothing of the run changes.
 
@@ -985,7 +988,13 @@ claim a free root at once only one gets it. A start of the same run id that
 comes while another prepares the working copies is refused with
 `workspace_busy` and prepares nothing; repeated once the run is written, it
 gets the run. A start of another run id is refused with `workspace_busy`,
-naming the run that holds the root.
+naming the run that holds the root. The transaction that writes the run
+checks that each root's claim is still the start's run id's, and holds it to
+the end of that transaction. A start whose preparation took longer than ten
+minutes, and whose claim a start of another run id took over meanwhile, is
+refused there with `workspace_busy`: it writes no run and gives back nothing
+of the other start's. What its preparation did to the working copies is not
+undone, and can come after the start that took them over prepared them.
 
 A start that ends without writing its run (refused, failed, or met a run of
 its id that another start wrote first) gives back the claims it took, and

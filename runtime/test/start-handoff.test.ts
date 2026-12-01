@@ -474,6 +474,29 @@ describe("a program that works on components", () => {
     // The roots the run's manifest names stay claimed for it.
     expect(await count(w, "select count(*) as n from workspace_claims where run_id = $1", ["ws4"])).toBe(2);
   });
+
+  it("a start whose claims another run id took over while it prepared does not become a run, and the other run keeps its claims", async () => {
+    const w = await components();
+    // The run that takes the roots over hands itself to a scheduler that has not taken it yet: it stays `accepted`.
+    const driver: Driver = { start: async () => undefined, wake: async () => undefined };
+    const scheduled = new Runtime(w.db, w.adapters, w.faults, driver, UNSIGNED);
+    const preparing = holdFirstPrepare(w);
+    const first = w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws8" }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    await until(() => preparing.calls() === 1, "the first prepare");
+    // The first prepare takes more than ten minutes: its claims are stale, and a start of another run id takes them.
+    w.clock.advance(600_000);
+    expect((await scheduled.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws9" })).state).toBe("accepted");
+    const claims = () => w.db.query("select root, run_id, claimed_at from workspace_claims order by root");
+    const before = { run: await snapshot(w, "ws9"), claims: await claims() };
+    expect(before.claims.map((c) => c["run_id"])).toEqual(["ws9", "ws9"]);
+    preparing.release();
+    expect(await first).toEqual(expect.objectContaining({ code: "workspace_busy", message: expect.stringContaining("was taken over by run ws9 while this start of run ws8 prepared it") }));
+    expect(await w.db.query("select run_id from runs where run_id = 'ws8'")).toEqual([]);
+    expect({ run: await snapshot(w, "ws9"), claims: await claims() }).toEqual(before);
+  });
 });
 
 describe("another request under the same run id", () => {
@@ -506,6 +529,26 @@ describe("another request under the same run id", () => {
     // The same request still hands it over.
     expect((await start(w, "Follow", "d2")).state).toBe("succeeded");
     await once(w, "d2");
+  });
+
+  it("is the same request when it states a default the run left out, or leaves out one the run stated", async () => {
+    const w = await follow();
+    const defaults = { priority: "normal", authorizationTtlMs: 15 * 60_000 } as const;
+    expect((await start(w, "Follow", "d4")).state).toBe("succeeded");
+    expect((await start(w, "Follow", "d5", defaults)).state).toBe("succeeded");
+    const stored = { d4: await snapshot(w, "d4"), d5: await snapshot(w, "d5") };
+    const runs = { d4: await w.rt.getRun("d4"), d5: await w.rt.getRun("d5") };
+    expect(await start(w, "Follow", "d4", defaults)).toEqual(runs.d4);
+    expect(await start(w, "Follow", "d4", { priority: "normal" })).toEqual(runs.d4);
+    expect(await start(w, "Follow", "d5")).toEqual(runs.d5);
+    // What the runs store is as it was: d4 states neither default, d5 both.
+    expect({ d4: await snapshot(w, "d4"), d5: await snapshot(w, "d5") }).toEqual(stored);
+    expect((await w.rt.getRun("d4")).policy).toEqual({ tenant: "default" });
+    expect((await w.rt.getRun("d5")).policy).toEqual({ tenant: "default", ...defaults });
+    // Another value is still another request.
+    await expect(start(w, "Follow", "d4", { priority: "high" })).rejects.toEqual(refused("policy"));
+    await expect(start(w, "Follow", "d5", { authorizationTtlMs: 60_000 })).rejects.toEqual(refused("policy"));
+    expect(w.tool.executions).toHaveLength(2);
   });
 
   it("is the same request after the run's limits were raised", async () => {
