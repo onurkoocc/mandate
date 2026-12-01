@@ -149,7 +149,11 @@ itself, run inside the compiler's WebAssembly module as a session
 arguments, output, exit status and files are the native command's, byte for
 byte, and no other compiler is called. If the module is missing or traps, the
 command exits with status 2 and says what failed; `mandate mcp` answers that
-request with a JSON-RPC error and goes on.
+request with a JSON-RPC error and goes on. A session reads and writes files, and
+asks for the time and its arguments, through its host with the operator's own
+permissions. The module is the one the package holds, whose digest the bridge
+checks; a module named by the environment variable `MANDATE_WASM` has no known
+digest, so name only a module you built yourself.
 
 - [`crates/mandate-ir`](../crates/mandate-ir/README.md): the IR as a value in
   JavaScript's member order, the strict JSON reader, canonical JSON (RFC
