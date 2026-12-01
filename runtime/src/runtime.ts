@@ -436,14 +436,6 @@ export class Runtime {
         ...(expanded ? { expanded: expanded.hash } : {}),
         ...(facts ? { attention: facts.digest } : {}),
       }) as unknown as Value;
-    // A run id names one request (spec/runtime.md "Repeating a start"): a start repeated under the id of a run that
-    // exists writes, reserves and claims nothing again. The same request hands the run over while it is `accepted`,
-    // and otherwise returns it as it is; another request is refused (`run_id_taken`) and the run is left as it is.
-    const again = { runId, manifestOf, policy: policy as unknown as Value, limits };
-    if (o.runId !== undefined) {
-      const known = await this.startAgain(o.pkg, again);
-      if (known) return known;
-    }
     // A halted scope starts nothing (spec/boundary.md "Violations and halt"). Asked here so that nothing is prepared
     // for a run that will not start; what decides is asked again where the run is created.
     const early = await this.journal.openHalt(policy.tenant);
@@ -452,6 +444,16 @@ export class Runtime {
     // lock pins: a difference starts nothing (`tool_schema_mismatch`), and nothing is called. A design run reaches no server.
     if (reaches) {
       await reaches.verifySchemas();
+    }
+    // A run id names one request (spec/runtime.md "Repeating a start"): a start repeated under the id of a run that
+    // exists writes, reserves and claims nothing again. Every check above writes, reserves and claims nothing too, and
+    // a repeat is held to each of them before the run is looked up, so a repeat one refuses changes nothing of the run.
+    // The same request hands the run over while it is `accepted`, and otherwise returns it as it is; another request is
+    // refused (`run_id_taken`) and the run is left as it is.
+    const again = { runId, manifestOf, policy: policy as unknown as Value, limits };
+    if (o.runId !== undefined) {
+      const known = await this.startAgain(o.pkg, again);
+      if (known) return known;
     }
     // The components the program works on start from one base commit each, recorded in the run's manifest (B3).
     let prepared: { components: RunComponents; release: (keep: ReadonlySet<string>) => Promise<void> };
@@ -947,7 +949,7 @@ export class Runtime {
       const loaded = await this.loaded(run.package_hash, run);
       // 0.6: every resume asks each connector's server for its tools again before the run goes on, and a schema that
       // is not the one the lock pins stops the run for a person (`tool_schema_mismatch`); nothing is called. A design
-      // run reaches no server. (A start asks too, before the run exists: a difference there starts nothing.)
+      // run reaches no server. (A start asks too, a repeated one included, before it looks for the run: a difference there starts nothing.)
       const connectors = await this.connectorsAtResume(run, loaded, fence);
       // 0.7: the attention facts the run stored at its start (`facts_mismatch` when they are missing or another).
       const facts = await this.storedFacts(run);

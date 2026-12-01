@@ -950,7 +950,8 @@ these checks are the package's verification, the host's fitness (inline),
 the workflow and its
 input, the attention facts and the `asks` limit, the egress proxy's
 readiness, the connectors' and the agents' bindings, the executor, the
-envelope approval and the promotion. A repeat can therefore be refused by
+envelope approval and the promotion. So are the halt of the run's scope and
+the connectors' tool schemas, held to the digests the lock pins. A repeat can therefore be refused by
 one of them although the run exists (for example once the approval it
 started under was revoked); it then changes nothing of the run.
 

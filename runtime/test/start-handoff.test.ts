@@ -7,13 +7,15 @@
 
 import { afterAll, describe, expect, it } from "vitest";
 import type { Row } from "../src/db.js";
+import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import { Runtime, type Driver } from "../src/runtime.js";
 import { deferred, SimTool } from "../src/sim.js";
 import { Violation } from "../src/signals.js";
 import { tickPass } from "../src/tick.js";
 import type { Value } from "../src/values.js";
-import { closeAll, start, UNSIGNED, until, world, type World } from "./helpers.js";
+import { closeAll, digests, fixtureLibrary, pinOf, start, UNSIGNED, until, world, type World } from "./helpers.js";
 import { acmeModules, lockFor, TWO_COMPONENTS } from "./acme.js";
+import { declaredErp, declaredMailbox } from "./fake-mcp.js";
 import { FOLLOW, ISSUE } from "./programs.js";
 
 afterAll(closeAll);
@@ -146,22 +148,23 @@ async function snapshot(w: World, runId: string): Promise<Value> {
 }
 
 /**
- * Holds each start of `rts` after its look for an existing run, until both have looked: both go on to write. What
- * comes right after the look is the start's first ask for a halt; its later asks (in its transaction) are let through.
+ * Holds each start of `rts` after its look for an existing run, until both have looked: both go on to write. The look
+ * is the start's first read of a run (`Journal.run`), which finds none here; its later reads are let through.
  */
 function holdAfterLook(rts: Runtime[]): { looked: () => boolean; release: () => void } {
   const gate = deferred<void>();
   let arrived = 0;
   for (const rt of rts) {
-    const openHalt = rt.journal.openHalt.bind(rt.journal);
+    const run = rt.journal.run.bind(rt.journal);
     let first = true;
-    rt.journal.openHalt = async (...args: Parameters<typeof openHalt>) => {
-      if (first) {
-        first = false;
-        arrived++;
-        await gate.promise;
-      }
-      return openHalt(...args);
+    rt.journal.run = async (...args: Parameters<typeof run>) => {
+      if (!first) return run(...args);
+      first = false;
+      const look = run(...args);
+      await look.catch(() => undefined);
+      arrived++;
+      await gate.promise;
+      return look;
     };
   }
   return { looked: () => arrived === rts.length, release: () => gate.resolve() };
@@ -512,6 +515,80 @@ describe("another request under the same run id", () => {
     await w.db.tx((tx) => w.rt.journal.raiseLimits(tx, "d3", { steps: 30 }));
     expect((await start(w, "Follow", "d3")).state).toBe("succeeded");
     expect(w.tool.executions).toHaveLength(1);
+  });
+});
+
+describe("a repeat held to the checks of a first start", () => {
+  it("is refused in a scope halted after the run ran, and the run is left as it is", async () => {
+    const w = await follow();
+    expect((await start(w, "Follow", "h1")).state).toBe("succeeded");
+    await w.rt.halt({ tenant: "default" }, { reason: "drill", by: "ops" });
+    const before = await snapshot(w, "h1");
+    // A first start in this scope is refused; so is the repeat, although its run exists and ended before the halt.
+    await expect(start(w, "Follow", "h0")).rejects.toMatchObject({ code: "halted" });
+    await expect(start(w, "Follow", "h1")).rejects.toMatchObject({ code: "halted", message: expect.stringContaining("Run h1 does not start") });
+    expect(await snapshot(w, "h1")).toEqual(before);
+    await once(w, "h1");
+  });
+
+  it("is refused for a run still accepted in a halted scope, which it neither hands over nor drives", async () => {
+    const w = await follow();
+    // Inline: the first lease is lost, and the run stays accepted.
+    loseFirstLease(w);
+    await expect(start(w, "Follow", "h2")).rejects.toThrow("the connection to the database was lost");
+    // With a scheduler that took the start and has not run its first activity yet.
+    const starts: string[] = [];
+    const driver: Driver = { start: async (runId) => void starts.push(runId), wake: async () => undefined };
+    const caller = new Runtime(w.db, w.adapters, w.faults, driver, UNSIGNED);
+    const scheduled = () => caller.startRun({ pkg: w.pkg, workflow: "Follow", runId: "h3", input: ISSUE });
+    expect((await scheduled()).state).toBe("accepted");
+    // A halt that has not ended these runs: a halt ends them itself, so it is recorded here alone.
+    await w.db.query("insert into halts (halt_id, tenant, halted_at) values ('halt-beside', 'default', 1)");
+    const before = { h2: await snapshot(w, "h2"), h3: await snapshot(w, "h3") };
+    await expect(start(w, "Follow", "h2")).rejects.toMatchObject({ code: "halted", message: expect.stringContaining("Run h2 does not start") });
+    await expect(scheduled()).rejects.toMatchObject({ code: "halted", message: expect.stringContaining("Run h3 does not start") });
+    expect({ h2: await snapshot(w, "h2"), h3: await snapshot(w, "h3") }).toEqual(before);
+    expect(starts).toEqual(["h3"]);
+    expect(await events(w, "h2", "lease_acquired")).toBe(0);
+    expect(w.tool.executions).toHaveLength(0);
+  });
+
+  it("is refused for a run still accepted whose connector's pinned schema has changed, which it does not drive", async () => {
+    const erp = declaredErp();
+    const mailbox = declaredMailbox();
+    const library = fixtureLibrary("acme.connectors");
+    const lock = {
+      modules: {},
+      libraries: { "acme.connectors": pinOf(library) },
+      connectors: {
+        "acme.connectors.erp": { credential: "erp", url: `https://${erp.host}/mcp`, tools: await digests(erp) },
+        "acme.connectors.mailbox": { credential: "mailbox", url: `https://${mailbox.host}/mcp`, tools: await digests(mailbox) },
+      },
+    };
+    const w = await world(`mandate @ 0.6
+module test.repeat @ 0.1
+use std.{tool}
+use acme.connectors.{mailbox}
+use acme.connectors.types.{Invoice}
+
+capability Inbox = tool.call(mailbox, list_invoices)
+
+workflow ReadInbox() -> Untrusted<List<Invoice>>
+  caps Inbox
+{
+  mailbox.list_invoices()
+}
+`, { libraries: [library], lock, decisions: { keys: new TrustedKeys([EvidenceSigner.generate().publicKey]) } });
+    w.adapters.connectors = { fetch: ({ spec }) => (spec.host === mailbox.host ? mailbox.fetch : erp.fetch) };
+    loseFirstLease(w);
+    const ask = () => w.rt.startRun({ pkg: w.pkg, workflow: "ReadInbox", input: {}, runId: "h4" });
+    await expect(ask()).rejects.toThrow("the connection to the database was lost");
+    expect((await w.rt.getRun("h4")).state).toBe("accepted");
+    const before = await snapshot(w, "h4");
+    mailbox.dropTool("list_invoices");
+    await expect(ask()).rejects.toMatchObject({ code: "tool_schema_mismatch", message: expect.stringContaining("list_invoices") });
+    expect(await snapshot(w, "h4")).toEqual(before);
+    expect(await events(w, "h4", "lease_acquired")).toBe(0);
   });
 });
 
