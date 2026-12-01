@@ -15,12 +15,12 @@ import { recordProblem, type AttestationRule } from "./attestation.js";
 import { criterionMethods } from "./criteria.js";
 import { approvalProblem, authorizationId, InvalidDecision, isSignedDecision, payloadOf, PROMOTED_FROM, promotionSubject, roleRefusal, shownRefusal, signerRefusal, storedProblem, type DecisionKind, type PromotedMode, type Refusal, type Shown, type SignedDecision, type StoredDecision } from "./decisions.js";
 import { EvidenceSigner, TrustedKeys, type EvidenceRecord } from "./evidence.js";
-import { RateLimiter, type BucketConfig } from "./ratelimit.js";
+import { DEFAULT_PRIORITY, RateLimiter, type BucketConfig } from "./ratelimit.js";
 import type { Db, Row, Tx } from "./db.js";
 import { Faults } from "./faults.js";
 import { checkFitness, systemProbe, type HostProbe } from "./fitness.js";
 import { schemaErrors, typeSchema } from "./schema.js";
-import { Interpreter, ReplayEnd, type Epoch, type Policy } from "./interp.js";
+import { DEFAULT_AUTHORIZATION_TTL_MS, Interpreter, ReplayEnd, type Epoch, type Policy } from "./interp.js";
 import { claimRunStarts, costDims, haltedRefusal, Journal, limitDims, TERMINAL, type ActionRow, type BudgetReport, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
 import { ASKS, asksLimit, boundUnder } from "./asks.js";
 import { authorizerBelowClass, authorizerBelowText } from "./mask.js";
@@ -244,7 +244,7 @@ interface Prepared {
  * default stated and a default left out are the same request. What a run stores is not changed by it.
  */
 function comparedPolicy(p: Value): Value {
-  return isObj(p) ? { ...p, priority: p["priority"] ?? "normal", authorizationTtlMs: p["authorizationTtlMs"] ?? 15 * 60_000 } : p;
+  return isObj(p) ? { ...p, priority: p["priority"] ?? DEFAULT_PRIORITY, authorizationTtlMs: p["authorizationTtlMs"] ?? DEFAULT_AUTHORIZATION_TTL_MS } : p;
 }
 
 /** The violation limit of a 0.5 package's run when the configuration names none. */
@@ -1628,7 +1628,7 @@ export class Runtime {
         return { state: "succeeded", result: { approved: d.approve, by, ...who.signed } };
       }
       const id = authorizationId(d.digest, by, msg.messageId);
-      const ttl = (run.policy as unknown as Policy).authorizationTtlMs ?? 15 * 60_000;
+      const ttl = (run.policy as unknown as Policy).authorizationTtlMs ?? DEFAULT_AUTHORIZATION_TTL_MS;
       await tx.query("insert into authorizations (authorization_id, run_id, action_digest, decided_by, expires_at) values ($1, $2, $3, $4, $5) on conflict do nothing", [
         id,
         runId,
