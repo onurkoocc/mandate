@@ -103,4 +103,27 @@ describe("the product version check", () => {
       writeFileSync(at, original);
     }
   });
+
+  it("checks a crate whose name line ends in a comment, and fails on a [package] whose name it cannot read", () => {
+    const at = join(dir, CLI_CRATE);
+    const original = readFileSync(at, "utf8");
+    const commented = original
+      .replace(/^name = ("[^"]+")$/m, "name = $1 # the command-line tool")
+      .replace(/^version\.workspace = true$/m, `version = "${WRONG}"`);
+    const unreadable = original.replace(/^name = "([^"]+)"$/m, "name = '$1'");
+    expect(commented).toMatch(/^name = "[^"]+" # the command-line tool$/m);
+    expect(unreadable).not.toBe(original);
+    try {
+      writeFileSync(at, commented);
+      const checked = version();
+      expect(checked.status, checked.stdout + checked.stderr).toBe(1);
+      expect(checked.stderr).toContain(`${CLI_CRATE}: ${WRONG} instead of version.workspace = true`);
+      writeFileSync(at, unreadable);
+      const refused = version();
+      expect(refused.status, refused.stdout + refused.stderr).toBe(1);
+      expect(refused.stderr).toContain(`${CLI_CRATE}: a [package] whose name = "..." cannot be read`);
+    } finally {
+      writeFileSync(at, original);
+    }
+  });
 });

@@ -969,47 +969,61 @@ does not count). Defaults are applied before the comparison.
   over: with a scheduler, its workflow is started, which is a no-op when the
   scheduler already has it running (one that completed because the run
   ended after the repeat read it is started again: its worker takes a lease
-  on the ended run, recording `lease_acquired`, and does nothing more);
+  on the ended run, recording `lease_acquired` each time it takes one, and
+  does nothing more);
   inline, the start claims the run's first drive
   (a lease), which a run gives while it is still `accepted`, whether or not
   an earlier start claimed it and stopped. Before the claimant writes the
   run `running` under its lease, no tool is called, no model or agent is
   asked, no working copy is changed and no change is committed to a
-  repository. Before then each start only reads: the reads that the checks
-  of a first start make, among them asking the egress proxy whether it is
-  ready, each tool adapter and the executor to validate their bindings, and
-  the connectors' servers for their tool lists (`tools/list`); and the
-  claimant's reads of its host's tools for its fitness. So of the starts
+  repository. Before then each start makes the requests of a first start's
+  checks, among them asking the egress proxy whether it is ready, each tool
+  adapter and the executor to validate their bindings, and the connectors'
+  servers for their tool lists (`tools/list`), and the claimant reads its
+  host's tools for its fitness. What is written before then is the
+  claimant's lease (`lease_acquired`) and, when a check of its resume stops
+  the run, that stop, with a violation for a connector request the proxy
+  denied. So of the starts
   that claim it only the one whose lease is still the run's gets past that
   write and acts. The others write nothing more and return the run as it is.
 - Another request is refused with `run_id_taken`, which names what differs,
   and nothing of the run changes.
 
-For a program that works on components, the claim of its working copies
-admits one start of a run id at a time, before anything is prepared. A start
+For a program that works on components, each working copy is claimed by its
+root before anything is prepared, and admits one start at a time. A start
 takes a root's claim only where the root is free: no claim, a claim whose
 run has ended, or a claim whose run was never written and that is ten
 minutes old. The claim is taken in one statement, so of two starts that
 claim a free root at once only one gets it. A start of the same run id that
-comes while another prepares the working copies is refused with
+needs a root another start of it is preparing is refused with
 `workspace_busy` and prepares nothing; repeated once the run is written, it
-gets the run. A start of another run id is refused with `workspace_busy`,
-naming the run that holds the root. The transaction that writes the run
-checks that each root's claim is still the start's run id's, and holds it to
-the end of that transaction. A claim older than ten minutes is taken over
-while its start may still be preparing, so both preparations run, and
-neither is undone. A start whose claim a start of another run id took over
-is refused there with `workspace_busy`: it writes no run and gives back
-nothing of the other start's. Between two starts of the same run id the
-first to write is the run; the other's preparation can still change that
-run's working copies after it was written, so they may not be at the bases
-its manifest names.
+gets the run. Two starts of one run id whose requests name no root in
+common both prepare at once; the first to write is the run, and the other
+is a repeat of it (it gets the run, or is refused with `run_id_taken`). A
+start of another run id is refused with `workspace_busy`, naming the run
+that holds the root. The transaction that writes the run checks that each
+root's claim is still the start's run id's, and holds it to the end of that
+transaction.
+
+A claim older than ten minutes is taken over while its start may still be
+preparing, so both preparations run, and neither is undone. Between two
+starts of the same run id the first to write is the run. A start whose
+claim a start of another run id took over writes no run. Either way, the
+preparation of the start that does not write the run can still change the
+working copies after the other start prepared them, and after it wrote its
+run, so they may not be at the bases the run's manifest names. A start
+whose claim is no longer its run id's when it would write its run (taken
+over, or gone) looks the run id up: when a run of its id exists (one that
+may already have ended and given its claims back), it is a repeat of that
+run; otherwise it is refused with `workspace_busy` and gives back nothing
+of the other start's.
 
 A start that ends without writing its run (refused, failed, or met a run of
 its id that another start wrote first) gives back the claims it took, and
 only those. A root that the manifest of a run of its id names stays claimed
-for that run. A start that stops between its claim and writing its run
-cannot give its claims back: until they are ten minutes old, a repeat of the
+for that run, whatever the time of its claim, until the run ends. A start
+that stops between its claim and writing its run cannot give its claims
+back: until they are ten minutes old, a repeat of the
 run id, and any other start that needs those working copies, is refused with
 `workspace_busy`; after that, the next start takes them over.
 
