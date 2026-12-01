@@ -20,10 +20,14 @@
 //
 // Paths are text, as the command line gave them; `parent` and `join` are answered as Rust's std::path answers them
 // on this platform, so that the command names a file as the native command line would.
+//
+// A request is checked before the host does anything for it: its tag, its number of fields, a path that is UTF-8
+// and a number that is digits. A request that is not well formed, a frame longer than MAX_FRAME_BYTES, and an end of
+// the instance with part of a frame written are each a failure of the compiler, with nothing done for that frame.
 
 import { mkdirSync, readdirSync, readFileSync, readSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { CompilerFailure } from "./errors.js";
-import { randomBytes, stoppedFailure, validateModule, WASI_IMPORTS, WASI_MODULE, MAX_IOVECS, MAX_STDERR_BYTES } from "./host.js";
+import { randomBytes, stoppedFailure, validateModule, WASI_IMPORTS, WASI_MODULE, MAX_IOVECS, MAX_MEMORY_PAGES, MAX_STDERR_BYTES } from "./host.js";
 
 /** The tag of the frame that starts a session. */
 export const SESSION_TAG = "mandate-session/1";
@@ -103,7 +107,36 @@ export function frame(tag: string, fields: Array<string | Uint8Array>): Uint8Arr
   return out;
 }
 
-const text = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("utf8");
+// ignoreBOM keeps a U+FEFF that begins a field: a path that starts with it names another file than one without it.
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/**
+ * The most bytes one frame from the module may have, its header with it. The module builds a frame whole in its own
+ * memory before it writes it, and that memory cannot grow past MAX_MEMORY_PAGES (256 MiB), so no real request is
+ * longer.
+ */
+export const MAX_FRAME_BYTES = MAX_MEMORY_PAGES * 64 * 1024;
+
+/**
+ * The fields of each request, one letter a field: `t` text (UTF-8), `n` a number (decimal digits), `b` bytes.
+ * session.rs sends each request with exactly these.
+ */
+const REQUESTS = new Map<string, string>([
+  ["read", "t"],
+  ["write", "tb"],
+  ["mkdir", "t"],
+  ["list", "t"],
+  ["input", ""],
+  ["part", "n"],
+  ["out", "b"],
+  ["now", ""],
+  ["parent", "t"],
+  ["join", "tt"],
+  ["usage", ""],
+  ["door", "tttt"],
+  ["done", ""],
+  ["panic", ""],
+]);
 
 // ── paths, as Rust's std::path takes them ───────────────────────────────
 
@@ -313,9 +346,28 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
   };
   const ok = (...f: Array<string | Uint8Array>): void => answer(frame("ok", f));
 
+  /** The fields of the request `tag` as text (empty for a field of bytes), once it is checked to be one. */
+  const checked = (tag: string, f: Uint8Array[]): string[] => {
+    const kinds = REQUESTS.get(tag);
+    if (kinds === undefined) throw new HostRefusal(`the module asked for ${JSON.stringify(tag.slice(0, 40))}, which is not a request of a session`);
+    if (f.length !== kinds.length) throw new HostRefusal(`the module sent the request ${tag}, which has ${kinds.length} fields, with ${f.length}`);
+    return f.map((b, i) => {
+      if (kinds[i] === "b") return "";
+      let s: string;
+      try {
+        s = strictUtf8.decode(b);
+      } catch {
+        throw new HostRefusal(`the module sent the request ${tag} with a field that is not UTF-8`);
+      }
+      if (kinds[i] === "n" && !/^\d{1,10}$/.test(s)) throw new HostRefusal(`the module sent the request ${tag} with a field that is not a number`);
+      return s;
+    });
+  };
+
   /** Answers the request `tag` with `f`, its fields. */
   const serve = (tag: string, f: Uint8Array[]): void => {
-    const p = (i: number): string => text(f[i] ?? new Uint8Array(0));
+    const t = checked(tag, f);
+    const p = (i: number): string => t[i]!;
     switch (tag) {
       case "read":
         try {
@@ -325,7 +377,7 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
         }
       case "write":
         try {
-          writeFileSync(p(0), f[1] ?? new Uint8Array(0));
+          writeFileSync(p(0), f[1]!);
           return ok();
         } catch (e) {
           return answer(errOf(e));
@@ -365,7 +417,7 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
         }
       case "out":
         try {
-          streams.writeOut(f[0] ?? new Uint8Array(0));
+          streams.writeOut(f[0]!);
           return ok();
         } catch (e) {
           return answer(errOf(e));
@@ -389,8 +441,6 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
       case "panic":
         panicked = true;
         return;
-      default:
-        throw new HostRefusal(`the module asked for ${JSON.stringify(tag.slice(0, 40))}, which is not a request of a session`);
     }
   };
 
@@ -400,10 +450,11 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
     for (;;) {
       const feed = fromModule.subarray(at, fromLength).indexOf(10);
       if (feed === -1) break;
-      const words = text(fromModule.subarray(at, at + feed)).split(" ");
+      const words = Buffer.from(fromModule.buffer, fromModule.byteOffset + at, feed).toString("latin1").split(" ");
       const lengths = words.slice(1).map((w) => (/^\d{1,10}$/.test(w) ? Number(w) : NaN));
       if (lengths.some((n) => !Number.isSafeInteger(n))) throw new HostRefusal("the module wrote a frame whose header is not one");
       const total = lengths.reduce((n, l) => n + l, 0);
+      if (feed + 1 + total > MAX_FRAME_BYTES) throw new HostRefusal(`the module wrote a frame of ${feed + 1 + total} bytes; the host takes at most ${MAX_FRAME_BYTES}`);
       const start = at + feed + 1;
       if (fromLength - start < total) break;
       const fields: Uint8Array[] = [];
@@ -452,8 +503,9 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
       eachIovec(iovs!, n!, (at, length) => {
         const chunk = view(at, length);
         if (fd === 1) {
+          if (fromLength + length > MAX_FRAME_BYTES) throw new HostRefusal(`the module wrote a frame of more than ${MAX_FRAME_BYTES} bytes`);
           if (fromLength + length > fromModule.length) {
-            const grown = new Uint8Array(Math.max(fromLength + length, fromModule.length * 2));
+            const grown = new Uint8Array(Math.min(MAX_FRAME_BYTES, Math.max(fromLength + length, fromModule.length * 2)));
             grown.set(fromModule.subarray(0, fromLength));
             fromModule = grown;
           }
@@ -477,14 +529,18 @@ function runInstance(module: WebAssembly.Module, fields: string[], input: StdinR
     },
   };
 
+  const refused = (reason: string): CompilerFailure => new CompilerFailure("host_error", door?.door, `the host stopped the session: ${reason}`);
+  /** The instance's end by exit with `status`: a failure when the module wrote part of a frame and not the rest. */
+  const exited = (status: number): Ended => (fromLength > 0 ? { failure: refused("the module ended with part of a frame written"), panicked } : { exit: status });
+
   try {
     const instance = new WebAssembly.Instance(module, { [WASI_MODULE]: wasi });
     memory = instance.exports["memory"] as WebAssembly.Memory;
     (instance.exports["_start"] as () => void)();
-    return { exit: 0 };
+    return exited(0);
   } catch (e) {
-    if (e instanceof Exit) return { exit: e.status };
-    const stopped = e instanceof HostRefusal ? new CompilerFailure("host_error", door?.door, `the host stopped the session: ${e.reason}`) : undefined;
+    if (e instanceof Exit) return exited(e.status);
+    const stopped = e instanceof HostRefusal ? refused(e.reason) : undefined;
     const failure =
       stopped ??
       (panicked && door
