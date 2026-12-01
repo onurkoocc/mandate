@@ -857,7 +857,12 @@ export class Runtime {
         const [kept] = await tx.query<Row>("update workspace_claims set claimed_at = $3 where root = $1 and run_id = $2 returning root", [c.root, runId, this.adapters.clock.now()]);
         if (kept) continue;
         const [held] = await tx.query<Row>("select run_id from workspace_claims where root = $1", [c.root]);
-        throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root} was taken over by run ${String(held?.["run_id"] ?? "none")} while this start of run ${runId} prepared it, its claim being ten minutes old: the run does not start.`);
+        throw new Violation(
+          "workspace_busy",
+          held
+            ? `${c.name}'s working copy ${c.root} was taken over by run ${String(held["run_id"])} while this start of run ${runId} prepared it, its claim being ten minutes old: the run does not start.`
+            : `${c.name}'s working copy ${c.root} lost its claim while this start of run ${runId} prepared it: the claim is gone (a start that took it over gave it back, or a run of this id ended), and the run does not start.`,
+        );
       }
     };
     const none: ReadonlySet<string> = new Set();
