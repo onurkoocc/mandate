@@ -58,7 +58,9 @@ The first public release.
   tagged `ts-reference-final`.
 - A start repeated under a run id the caller gave returns the same run; a
   different request under that id is refused with `run_id_taken`, which
-  names what differs ([`spec/runtime.md`](spec/runtime.md#repeating-a-start)).
+  names what differs, and a repeat is held to every check of a first start,
+  a halt of its scope and the connectors' tool schemas among them
+  ([`spec/runtime.md`](spec/runtime.md#repeating-a-start)).
 - The card of a `mandate/0.7` program says that an action idempotent by its
   key is so "within this run": a retried or resumed action is one action, a
   separate run acts again. Cards of earlier language versions are unchanged.

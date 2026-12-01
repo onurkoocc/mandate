@@ -36,7 +36,11 @@ of `Cargo.toml`. `node scripts/version.mjs` prints it and fails, naming each
 file, when a `package.json`, `package-lock.json` or `Cargo.lock` states
 another. A release is a pushed tag `v<version>`, whose files
 (`.github/workflows/release.yml`) are built from that commit; the tag must be
-`v` plus the version every file states. The product's version is not a
+`v` plus the version every file states. Push the tag only on a commit of
+`main` whose push runs of `ci` and `supply-chain` have both completed
+successfully: the release workflow checks both and stops otherwise, and can be
+run again once they are green. If it fails after it has made a draft release,
+delete that draft before running it again. The product's version is not a
 language version: languages `mandate/0.1` to `mandate/0.7` are versioned
 separately, in [`spec/`](spec/).
 

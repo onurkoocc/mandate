@@ -967,7 +967,10 @@ does not count). Defaults are applied before the comparison.
 - The same request writes nothing. A run past `accepted` is returned as it
   is. An `accepted` run is handed over again as a first start hands it
   over: with a scheduler, its workflow is started, which is a no-op when the
-  scheduler already has it; inline, the start claims the run's first drive
+  scheduler already has it running (one that completed because the run
+  ended after the repeat read it is started again: its worker takes a lease
+  on the ended run, recording `lease_acquired`, and does nothing more);
+  inline, the start claims the run's first drive
   (a lease), which a run gives while it is still `accepted`, whether or not
   an earlier start claimed it and stopped. Before the claimant writes the
   run `running` under its lease, no tool is called, no model or agent is
