@@ -140,7 +140,7 @@
 //! And what the runtime asks while a run is going:
 //!
 //! - [`grant`](mod@grant): the run-time authority decisions,
-//!   `bridge/src/authority.ts`: what a delegation is granted ([`grant()`]),
+//!   `authority.ts` of the retired TypeScript reference: what a delegation is granted ([`grant()`]),
 //!   what a narrowing with run-time values stands for ([`narrow`]), what each
 //!   item of a `map` is handed and whether two items write the same place
 //!   ([`map_scopes`]), and whether a map writes where a sub-program in
@@ -154,7 +154,7 @@
 //!   the WebAssembly module of `mandate-wasm`): one pure function from a JSON
 //!   object to a JSON value per function of the TypeScript reference compiler
 //!   that the runtime, the command line and the MCP server call, and per run-time
-//!   authority decision of `bridge/src/authority.ts`, named in snake_case,
+//!   authority decision of `authority.ts` of the retired TypeScript reference, named in snake_case,
 //!   whose output is what `JSON.stringify` gives for the TypeScript
 //!   function's result, and `tables` for the constants. The module states the
 //!   contract; the table is [`json_doors::DOORS`], and the same list as data

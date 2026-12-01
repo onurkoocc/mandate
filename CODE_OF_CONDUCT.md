@@ -16,7 +16,9 @@ inclusive and healthy.
 
 Report unacceptable behavior to the maintainer through GitHub: use the
 repository's **Security** tab and **Report a vulnerability** to reach the
-maintainer privately, and say in the title that it is a conduct report. The
+maintainer privately, and say in the title that it is a conduct report. If
+that option is not offered, open an issue that asks for a private contact and
+gives no details of the report. The
 maintainer reviews every report and respects the privacy of the person who
 made it. Enforcement follows the guidelines in the Contributor Covenant's
 full text.

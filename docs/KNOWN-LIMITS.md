@@ -18,8 +18,8 @@ journal chain. They are not repeated here.
   automated tests, and once by hand by the project's owner, who took both
   parts of it, with a simulated agent. No one outside the project has used
   it, and no participant who does not write software has taken part.
-- **The live session is recorded in part.** In the session of 18 November
-  2026 four of the eight acceptance criteria passed and four have no
+- **The live session is recorded in part.** In the live session of 0.7, held on 18 November
+  2026, four of the eight acceptance criteria passed and four have no
   recorded result. It used a simulated agent in place of a model, a
   simulated ERP and mailbox, and a clock moved by hand. A real model, a real
   sandbox, real elapsed time and a real ERP were not shown. Reference:
@@ -40,8 +40,85 @@ journal chain. They are not repeated here.
   the proxy. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07).
 - **The runtime is TypeScript on Node; the compiler is Rust.** The runtime
-  and the Node `mandate` command call the Rust compiler as a WebAssembly module
-  (`bridge/`). They need Node in the versions `package.json` names.
+  calls the Rust compiler as a WebAssembly module (`bridge/`). The Node
+  `mandate` command is a launcher: it hands the commands that control a run to
+  the runtime and runs every other command, `mcp` included, as the Rust command
+  line inside that module. They need Node in the versions `package.json`
+  names. The native `mandate` of the release files has the compiler's commands
+  only and runs nothing. Reference: [`docs/REFERENCE.md`](REFERENCE.md#rust).
+- **A very large input on standard input fails differently through Node.**
+  An input of several hundred megabytes (600 MB, read as `mandate check -`)
+  ends through the Node command with the module's message
+  `memory allocation of … bytes failed`, then `the module trapped
+  (unreachable)` and exit status 2, where the native command reports E0105 for
+  an input over its limit. The module's memory has a ceiling of 256 MiB
+  (`bridge/src/wasm/host.ts`, `bridge/src/wasm/session.ts`); the native
+  process has none. What you can do: use the native `mandate` for an input
+  that large.
+- **After a compiler failure, `mandate mcp` through Node reads its `--module`
+  files again.** When the compiler fails on a request, the Node command answers
+  that request with a `-32603` error and starts the server again with the same
+  arguments, so each `--module` file is read again
+  (`bridge/src/wasm/session.ts`; `crates/mandate-cli/src/commands.rs`). A file
+  edited since the server started changes the answers that follow, and a file
+  removed ends the server, with an error, after the answer to that request. The
+  native server has no such restart. What you can do: restart the server after
+  you edit modules.
+- **A lock or an index file is written in place.** `mandate add` and
+  `mandate upgrade` write the lock, and `mandate publish` writes the files of a
+  version and its index last, each with one write over the file itself
+  (`crates/mandate-cli/src/libraries.rs`). A failure in the middle of a write,
+  a full disk for one, can leave the file cut short, and the earlier file is not
+  kept. What you can do: keep locks and published libraries under version
+  control.
+- **A Windows path with the prefix `\\?\UNC\server\share\...` is cut wrongly in two places through
+  Node.** The helper that answers the parent and the join of a path
+  (`bridge/src/wasm/session.ts`, `rustParent` and `rustJoin`) takes the prefix of
+  such a path to end after `UNC`, where the native command's prefix includes the
+  server and the share. The parent of the share's own root comes out as
+  `\\?\UNC\server`, not as no parent, and the join of a path that starts with a
+  separator onto such a path loses the server and the share. The parent of a
+  name directly under such a share comes out without the trailing separator.
+  Deeper paths, and `\\server\share` paths, are answered as the native command
+  answers them. What you can do: name the path with a drive letter or
+  without the `\\?\UNC` prefix, or use the native `mandate`.
+- **The MCP server's version is its interface's, not the product's.**
+  `serverInfo.version` is `0.2.0`, the version of the server's tool
+  interface. Stored recordings pin it, so it does not follow the product's
+  version (`crates/mandate-cli/src/mcp/mod.rs`, `SERVER_VERSION`). The
+  product's version is `mandate --version`.
+
+## The release files
+
+- **The package is not on a registry.** Nothing is published to the npm
+  registry or to crates.io. The `mandate` package is installed from the file
+  `mandate-<version>.tgz` of a GitHub release, and its `package.json` is
+  `private`, so `npm publish` refuses it (`scripts/pack.mjs`). A package named
+  `mandate` on the npm registry is not this project. What you can do: check
+  the file against `SHA256SUMS` before you install it.
+- **The tarball has no Temporal driver, and resolves its transitive
+  dependencies when it is installed.** `scripts/pack.mjs` leaves out
+  `@mandate/runtime/temporal` and `@temporalio/*`: a run under Temporal is
+  driven from a checkout. The third-party packages the runtime imports are
+  listed at the versions of `package-lock.json`, but what those packages
+  depend on is resolved by npm when the tarball is installed, so two installs
+  made at different times can differ below that level.
+- **Agents that must run in a sandbox need a package the tarball does not
+  install.** The sandbox hosts, Bubblewrap on Linux (`runtime/src/mxc.ts`) and
+  AppContainer on Windows (`runtime/src/mxc-windows.ts`), load
+  `@microsoft/mxc-sdk/v1` when they first run. When it cannot be loaded the
+  host reports that it enforces nothing, and every agent that must run in a
+  sandbox is refused by name; the run fails closed and does not run
+  unsandboxed. The tarball lists no optional package, because a default
+  install that included the SDK failed where a dependency of it has no
+  prebuilt binary for the platform and needs build tools. What you can do: install it
+  next to the package, `npm install -g @microsoft/mxc-sdk@1.0.0`, which needs
+  Node 24 or later and, on Linux, can need Python and a C++ compiler. A
+  program with no such agent, `examples/hello` among them, is not affected.
+- **The executables are not signed.** The macOS executables are not signed or
+  notarized, so macOS can refuse to start a downloaded one until you allow it.
+  The release workflow has no signing step for any of the files
+  (`.github/workflows/release.yml`).
 
 ## Promotion and approval
 
@@ -255,7 +332,9 @@ journal chain. They are not repeated here.
   cannot be read, a dangling link for one, ends it with exit code 2 and a
   message. A directory or file that has a status but cannot be listed or
   read ends it with an uncaught error: exit code 1 and a stack trace
-  (`runtime/src/sandbox-helper.ts`, the `grep` branch).
+  (`runtime/src/sandbox-helper.ts`, the `grep` branch). Exit code 1 is also
+  what the helper returns when nothing matched, so the status alone does not
+  tell an unreadable file from no match.
 - **Under Temporal, a workflow that failed with `unfit_host` is driven again
   only by starting the run again.** A signal does not do it, and the expiry
   activity does not treat a halted scope as the drive activity does
@@ -316,12 +395,16 @@ journal chain. They are not repeated here.
   keeps its sign (`crates/mandate-check/src/cost.rs`, `micros_text`). The text
   form takes a positive amount in a budget, so this needs a program written
   as IR.
-- **Some messages cite a design document that is not public.** A few
-  diagnostics and run-time messages end with "(doc 9 §2.2)" or the like
+- **Some messages cite a document that is not public.** A few
+  diagnostics and run-time messages end with a short citation of a numbered
+  section of it, in parentheses
   (`crates/mandate-check/src/statics/authority.rs`,
   `crates/mandate-check/src/statics/system.rs`, `runtime/src/boundary.ts`, and the
-  explanations of some codes in `crates/mandate-ir/src/codes.rs`). The messages
-  are part of stored outputs and stay as they are. The citation needs no
+  explanations of some codes in `crates/mandate-ir/src/codes.rs`). The
+  description of the MCP tool `mandate.project` does too ("a view people
+  review (§15)", in `tools.json` and `tools-0.7.json` under
+  `crates/mandate-check/src/json_doors/`). The messages and descriptions are
+  part of stored outputs and stay as they are. The citation needs no
   following: the rule is in the specification page for that diagnostic.
 - **`mandate onboard` drafts the model in `mandate/0.3`.** Raise the header of
   the draft to use later features (`runtime/src/onboard.ts`).

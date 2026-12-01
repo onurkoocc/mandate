@@ -1,10 +1,10 @@
 //! The run-time authority decisions (`src/grant.rs`) against their
-//! reference, `bridge/src/authority.ts`, through their JSON doors (`grant`,
+//! reference, `authority.ts` of the retired TypeScript reference, through their JSON doors (`grant`,
 //! `narrow`, `map_scopes`, `in_flight_overlap`), on two sets of cases:
 //!
 //! - `bridge/test/authority-cases.json`, the recorded cases, read where
-//!   they are (the bridge's own test, `bridge/test/authority.test.ts`, holds
-//!   the TypeScript to the same file): `[{ name, fn, input, output }]`;
+//!   they are (the retired TypeScript held to the same file):
+//!   `[{ name, fn, input, output }]`;
 //! - `vectors/authority/cases.json`, generated cases, which
 //!   were written from the built TypeScript (see
 //!   `vectors/README.md`): `{ format, generator, seed, counts, cases: [{ fn,
@@ -35,7 +35,7 @@ const HOW: &str = "the file is stored, written by the TypeScript reference compi
                    `ts-reference-final`) and not regenerated; a difference means the Rust \
                    compiler's output changed";
 
-/// The door of each function of `bridge/src/authority.ts`.
+/// The door of each function of `authority.ts` of the retired TypeScript reference.
 const FUNCTIONS: [(&str, &str); 4] = [
     ("grant", "grant"),
     ("narrow", "narrow"),

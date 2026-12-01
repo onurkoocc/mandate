@@ -48,7 +48,9 @@ The first public release.
 - [`examples/hello`](examples/hello/): a quickstart that needs no model, no
   API key and no network. Its `run.sh` checks a program with one contract a
   person must approve, runs it, approves it with a signed decision, exports
-  the run's journal and verifies it against the journal's key.
+  the run's journal and verifies it against the journal's key. It then changes
+  the run's result in a copy and shows that the check finds the change; the
+  check covers what the journal says, not how the file is laid out.
 
 ### Changed
 

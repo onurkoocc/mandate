@@ -22,6 +22,9 @@ It needs no model, no API key and no network.
     sh run.sh            # in a new temporary directory
     sh run.sh hello-run  # or in a directory you name
 
+The directory you name must be new or empty: `run.sh` stops with exit status 2 and touches nothing when it holds
+anything, such as the files of an earlier run.
+
 ## The commands
 
 Each command is run in the directory that holds the files, which is where `mandate.runtime.json` is read from.
@@ -64,6 +67,7 @@ script reads the revision from `status` rather than assuming it.
 The public key the runtime signs its journal anchors with, the run's journal as one file, and the check of that file:
 every event's hash chain and every signed anchor. The check needs nothing but the two files.
 
-The script ends by changing one byte of the export (the run's result) and verifying the copy: it is refused with
-`chain_broken`. The same export can be checked by `verify-journal`, the separate verifier of the release's native
+The script ends by changing the run's result in a copy of the export (`sent` to `Sent`, one byte) and verifying the
+copy: it is refused with `chain_broken`. The check covers what the journal says, not how the file is laid out: added
+white space does not change its result. The same export can be checked by `verify-journal`, the separate verifier of the release's native
 files: `verify-journal export.json --key anchor.pem`.

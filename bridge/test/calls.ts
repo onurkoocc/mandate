@@ -51,7 +51,7 @@ export function callsOf(crate: string): Call[] {
   return inputs.calls.map((c) => ({ crate, name: c.name, door: c.door, written: c.input, input: resolve(c.input) as Record<string, unknown> }));
 }
 
-/** The parameters whose TypeScript type is a Set or a Map, by door (as scripts/json-doors-vectors.mjs had them, COLLECTIONS). */
+/** The parameters whose TypeScript type is a Set or a Map, by door (as the retired generator of the recorded calls had them, COLLECTIONS). */
 const COLLECTIONS: Record<string, Record<string, "Set" | "Map">> = {
   caps_of: { within: "Set" },
   role_lock_checks: { spans: "Map" },

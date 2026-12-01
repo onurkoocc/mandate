@@ -95,7 +95,7 @@ out="$(mandate journal verify export.json --key anchor.pem)"
 echo "$out"
 expect "$out" "verified: run hello-1"
 
-step "A copy with one byte changed is refused"
+step "A copy with its result changed is refused"
 sed 's/"result": "sent"/"result": "Sent"/' export.json > tampered.json
 code=0
 out="$(mandate journal verify tampered.json --key anchor.pem)" || code=$?

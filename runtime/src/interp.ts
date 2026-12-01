@@ -2018,8 +2018,10 @@ export class Interpreter {
   /**
    * 0.7: the role an approval's `name` argument (`role`, `distinct_from`) names, read as the IR writes it: a name of
    * a role definition the running program holds, or a text, as `asked` reads a question's role. Absent, none. A name
-   * that is no role definition (a parameter or a binding of that name, which the check refuses, E1501) or any other
-   * expression would be a value of the run choosing who decides: the run stops for a person (`unknown_role`).
+   * that is no role definition (a parameter or a binding of that name) or any other expression would be a value of
+   * the run choosing who decides: the run stops for a person (`unknown_role`). The check refuses a role name that
+   * something in scope also binds (E1501) from language 0.7 only, so a 0.7 program that reaches this is one the check
+   * did not see (a module reached through another module, docs/KNOWN-LIMITS.md); this function is called for 0.7 runs alone.
    */
   private namedRole(call: Extract<Expr, { op: "call" }>, name: string, contract: string, criterion: string): string | null {
     const arg = call.args.find((a) => a.name === name)?.value;
