@@ -26,7 +26,7 @@ use crate::{Io, IoErrorKind};
 
 /// The commands of the Node command line that this executable does not
 /// have: `CONTROL` of `bridge/src/cli.ts` (the runtime's).
-const NOT_HERE: [&str; 27] = [
+const NOT_HERE: [&str; 34] = [
     "run",
     "status",
     "approve",
@@ -54,6 +54,13 @@ const NOT_HERE: [&str; 27] = [
     "egress",
     "halt",
     "otel",
+    "connector",
+    "review",
+    "tick",
+    "promote",
+    "waits",
+    "watch",
+    "decide",
 ];
 
 /// The usage's last line: the commands that control a run are not here. A
@@ -78,8 +85,15 @@ const USAGE: &str = "usage: mandate <command> [options]
   upgrade <library>[@<range>] [--lock <lock.json>] [--program <file>] [--libraries <dir>] [--config <file>] [--accept-governance] [--json]
   publish <source dir> [--libraries <dir>] [--config <file>] [--json]
   mcp [--module <file>]…   (an MCP server on stdio)
+  --version
   (the commands that control a run are the Node command line's, not this executable's)
 ";
+
+/// The product's version, the Cargo package's (`[workspace.package]` of the
+/// root `Cargo.toml`): what `mandate --version` prints, natively and in the
+/// WebAssembly module. It is not a language version and enters no output
+/// but that line.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A command that ended before its end, with its exit status; what it had
 /// to say is already written.
@@ -146,6 +160,10 @@ impl<'a> Cli<'a> {
         let Some((cmd, after)) = args.split_first() else {
             return Err(self.usage());
         };
+        if cmd == "--version" && after.is_empty() {
+            self.out(&format!("mandate {VERSION}\n"));
+            return Ok(0);
+        }
         if NOT_HERE.contains(&cmd.as_str()) {
             return Err(self.fail(
                 2,

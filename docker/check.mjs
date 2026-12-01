@@ -13,7 +13,7 @@
 // 4. With `docker compose` (always on a developer machine and in GitHub Actions; reported as skipped where there is no
 //    Docker, such as inside the job container): the compose file as Compose resolves it is judged against an
 //    allowlist of top-level keys, and of keys and values of each service. Anything not on the list fails.
-// 5. Every step (`run:`) of the rust, test and sandbox jobs of ci.yml is in docker/run-job.sh, in order, except
+// 5. Every step (`run:`) of the rust, test, sandbox and quickstart jobs of ci.yml is in docker/run-job.sh, in order, except
 //    for the steps on the list of known differences below.
 //
 // No dependency; Node 22 or later. CI runs it in the rust job (.github/workflows/ci.yml). All checks run before
@@ -102,7 +102,7 @@ const jobs = {};
     } else if (name && inJobs) jobs[name] += `${line}\n`;
   }
 }
-for (const job of ["test", "rust", "sandbox"]) {
+for (const job of ["test", "rust", "sandbox", "quickstart"]) {
   const text = jobs[job];
   if (text === undefined) {
     bad(`.github/workflows/ci.yml has no job ${job}`);
@@ -515,7 +515,7 @@ resolvedModel();
 
 // ── 5. step parity with ci.yml ──────────────────────────────────────────
 
-// The steps (`run:`) of ci.yml that are not in docker/run-job.sh, and why. Every other step of the three jobs must be
+// The steps (`run:`) of ci.yml that are not in docker/run-job.sh, and why. Every other step of the four jobs must be
 // there: each of its command lines a whole line of the matching job_* function (a leading NAME=value is allowed only when
 // it is in the step's env:), in order, with the step's env and working-directory kept. A step that is neither here nor
 // in the list fails, and so does an entry that matches no step.
@@ -603,7 +603,7 @@ function steps(jobText) {
   });
 }
 const usedEnv = new Set();
-for (const job of ["rust", "test", "sandbox"]) {
+for (const job of ["rust", "test", "sandbox", "quickstart"]) {
   const fn = runJob.match(new RegExp(`^job_${job}\\(\\) \\{\\n([\\s\\S]*?)\\n\\}$`, "m"))?.[1];
   if (fn === undefined || jobs[job] === undefined) {
     bad(`step parity: no job_${job} in docker/run-job.sh or no ${job} job in ci.yml`);
@@ -682,6 +682,7 @@ for (const [file, text] of [["docker/run-job.sh", runJob], ["docker/boot.sh", re
     "rust) job_rust ;;",
     "test) job_test ;;",
     "sandbox) job_sandbox ;;",
+    "quickstart) job_quickstart ;;",
     "selfcheck) job_selfcheck ;;",
     "quick)",
     'case "${MANDATE_CI_NODE:-24}" in 22 | 24) use_node "${MANDATE_CI_NODE:-24}" ;; *) echo "MANDATE_CI_NODE must be 22 or 24"; exit 2 ;; esac',
@@ -753,4 +754,4 @@ if (problems.length > 0) {
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log(`docker/check.mjs: ok (Rust ${dockerArg("RUST_CHANNEL")}, Node ${dockerArg("NODE22_VERSION")} and ${dockerArg("NODE24_VERSION")}, OPA ${dockerArg("OPA_VERSION")}, the images of ci.yml, the steps of three jobs, no path from the host into a container${skipped.length ? `; skipped ${skipped.length}` : ""})`);
+console.log(`docker/check.mjs: ok (Rust ${dockerArg("RUST_CHANNEL")}, Node ${dockerArg("NODE22_VERSION")} and ${dockerArg("NODE24_VERSION")}, OPA ${dockerArg("OPA_VERSION")}, the images of ci.yml, the steps of four jobs, no path from the host into a container${skipped.length ? `; skipped ${skipped.length}` : ""})`);

@@ -397,6 +397,7 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
     "  upgrade <library>[@<range>] [--lock <lock.json>] [--program <file>] [--libraries <dir>] [--config <file>] [--accept-governance] [--json]",
     "  publish <source dir> [--libraries <dir>] [--config <file>] [--json]",
     "  mcp [--module <file>]…   (an MCP server on stdio)",
+    "  --version",
     "  run | status | approve | decline | answer | cancel | raise-limits | replay | artifact | show | denials | rotate-key   (see `mandate status`)",
     "  reconcile <run> <operation> [--key FILE] | shadow-diff <run> <other run>",
     "  key new [--out FILE] | decision <run> <digest> | verify-decision <record.json> --key <public key.pem> [--lock FILE]",
@@ -414,7 +415,7 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
     "  watch --member M --out DIR [--follow] [--interval 10s] [--refresh SECONDS]",
     "  watch <run> --role R --jsonl",
     "  decide --key FILE [--member NAME]",
-    "  test <file> [--json] [--libraries <dir>]",
+    "  test <file> [--json] [--lock <lock.json>] [--libraries <dir>]",
     "  onboard --component NAME=DIR… [--host HOST=NAME]… [--repo NAME=OWNER/REPO]… [--name MODULE]",
     "  drift --module MODEL --component NAME=DIR… [--host HOST=NAME]… [--json]",
     "  deploy <program> --target managed-agents [--lock FILE] [--module FILE]… [--libraries DIR] [--agents A,B] [--name PREFIX] [--harness-tokens N]",
@@ -585,7 +586,7 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
   });
 
   it("what is not a command is refused with the usage of every command the Node entry takes, the control commands' lines after the Rust's", async () => {
-    for (const args of [[], ["nothing"], ["check"], ["check", "f", "--lock"], ["resume", "x"], ["--version"]]) {
+    for (const args of [[], ["nothing"], ["check"], ["check", "f", "--lock"], ["resume", "x"], ["--version", "x"]]) {
       const r = await run(...args);
       expect(r.code, args.join(" ")).toBe(2);
       expect(r.out).toBe("");
@@ -596,6 +597,11 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
     expect(control.length).toBeGreaterThan(30);
     for (const name of control) expect(NODE_USAGE, name).toMatch(new RegExp(`\\n  (?:[^\\n]*\\| )?${name.replace("-", "\\-")}\\b`));
     expect(NODE_USAGE).not.toContain("not this executable's");
+  });
+
+  it("--version prints the version of the Cargo package, the product's", async () => {
+    const version = /^\[workspace\.package\]\nversion = "([^"]+)"$/m.exec(repo("Cargo.toml"))![1]!;
+    expect(await run("--version")).toEqual({ code: 0, out: `mandate ${version}\n`, err: "" });
   });
 
   it("a file that is missing is a usage error, named as the command line was given it", async () => {
