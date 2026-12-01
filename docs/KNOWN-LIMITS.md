@@ -237,7 +237,10 @@ journal chain. They are not repeated here.
   a repeat of the run id, and any other start that needs the same working
   copies, is refused with `workspace_busy`. A preparation that takes longer
   than ten minutes can have its claim taken over by another start, which
-  prepares the copies again. What you can do: wait ten minutes and start
+  prepares the copies again. The start that was taken over writes no run (it
+  is refused with `workspace_busy` when it would), but what its preparation
+  did to the working copies is not undone and can come after the other
+  start prepared them. What you can do: wait ten minutes and start
   again, and keep preparation under ten minutes. Reference:
   [`spec/runtime.md`](../spec/runtime.md#repeating-a-start),
   `runtime/src/runtime.ts` (`CLAIM_STALE_MS`).
