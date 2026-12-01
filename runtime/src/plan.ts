@@ -21,8 +21,8 @@
 //                       was reserved for it
 //
 // The check is bounded (N10): input over a limit is refused before the
-// compiler sees it, and the compiler runs in a worker that is stopped when
-// it takes longer than `checkMs` or needs more memory than a check may.
+// compiler sees it, and the compiler runs in a worker process that is stopped
+// when it takes longer than `checkMs` or needs more memory than a check may.
 // Either is a diagnostic to the lead, `check_limit`, and the run goes on. So
 // does a checker that fails on what it was given (`check_failed`): a
 // sub-program is a model's writing, and nothing in it may stop the run.
@@ -43,9 +43,9 @@
 // and the wait is opened in one transaction. Nothing of the run changes
 // until the owner's decision arrives (Runtime.decideAmendment).
 
+import { fork, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Worker } from "node:worker_threads";
 import {
   capsOf,
   governanceChanges,
@@ -75,6 +75,7 @@ import type { Outcome, ToolSpec } from "./adapters.js";
 import { refOf, sha256Of, type ArtifactScope, type ArtifactStore } from "./artifacts.js";
 import { ASKS, boundUnder, reservationOf } from "./asks.js";
 import { ATTENTION_MEDIA_TYPE, readFacts, stored } from "./attention.js";
+import { childEnv } from "./env.js";
 import type { AuthorizePolicy } from "./interp.js";
 import type { Admission, CommandRow, Journal } from "./journal.js";
 import { applications, linkedSubprogram, subprogramNotRunYet, type AmendedCheck, type AmendedInput } from "./package.js";
@@ -88,8 +89,12 @@ export const REQUEST_AMENDMENT = "request_amendment";
 
 /** How long a sub-program's check may take, unless `plan.checkMs` says otherwise. */
 export const CHECK_MS = 2000;
-/** The most memory a check may use, in megabytes of the worker's heap. */
+/** The most memory a check may use, in megabytes of the old generation of the worker's heap. */
 export const CHECK_MB = 256;
+const SEMI_SPACE_MB = 16;
+const YOUNG_GENERATION_MB = 3 * SEMI_SPACE_MB;
+const MIB = 1024 * 1024;
+const ABORT_STATUS = 134;
 /** The most operations one patch may hold. A sub-program has at most 64 definitions; this leaves room to change them. */
 export const MAX_OPS = 256;
 /** The most diagnostics a lead is shown for one check; the rest are counted. */
@@ -206,22 +211,27 @@ export interface ProgramChecker {
 }
 
 /**
- * The checker in a worker thread of its own (spec/envelope.md "Limits"). A check that is still running after `ms`
- * is stopped by ending its thread, which is the only way to stop the compiler in the middle of a check; the next
- * check starts a new one. A worker that finished is kept for the next check. The thread has a heap of its own, of
- * at most `maxMb`: a check that needs more ends with its thread, and the process that runs the workflows goes on.
+ * The checker in a worker process of its own (spec/envelope.md "Limits"). A check that is still running after `ms`
+ * is stopped by ending its process, which is the only way to stop the compiler in the middle of a check; the next
+ * check starts a new one. A worker that finished is kept for the next check. The process has a heap of its own, of
+ * at most `maxMb` and the young generation beside it: the runtime sets both on the worker's command line and gives
+ * it none of its own environment but what a program needs (env.ts), so no heap flag of the runtime's process or of
+ * its `NODE_OPTIONS` reaches it. A check that needs more is ended by V8 with its process, and the process that runs
+ * the workflows goes on.
  *
- * Only a worker that is not there is the runtime's fault (`no_checker`). A worker that fails on its input, or
- * ends, has checked nothing, and says so.
+ * The worker first says what its heap is limited to, as V8 reports it, and is sent nothing before that is held to
+ * the limit it was started with: a worker whose heap is not bounded checks nothing (`unbounded_checker`). That and
+ * a worker that is not there (`no_checker`) are the runtime's fault. A worker that fails on its input, or ends, has
+ * checked nothing, and says so.
  *
- * The worker checks with this thread's compiler (`@mandate/bridge/mode`): it is handed the Rust compiler's module,
- * compiled, and runs it in its own thread under the same time limit. The module's memory is
+ * The worker checks with this process's compiler (`@mandate/bridge/mode`): it is handed the bytes of the Rust
+ * compiler's module, compiles them, and runs the module under the same time limit. The module's memory is
  * its own, at most 256 MiB, and a check that reaches that ceiling is `check_limit` too; a module that is missing,
  * traps or answers what is not an answer has checked nothing (`check_failed`).
  */
 export class WorkerChecker implements ProgramChecker {
   /** Workers that finished a check, each with the compiler it was handed: it checks with that one and no other. */
-  private readonly idle: Array<{ worker: Worker; compiler: WorkerCompiler }> = [];
+  private readonly idle = new Set<IdleWorker>();
   private seq = 0;
 
   /** `entry` is the worker's file: `plan-worker.js` next to this module, unless the caller built it elsewhere. */
@@ -241,7 +251,7 @@ export class WorkerChecker implements ProgramChecker {
   /** One check in the worker: `what` says which, and the answer is its result. */
   private async ask<T>(what: { input: SubprogramInput } | { amendment: AmendedInput }, ms: number): Promise<T | OverLimit | CheckFailed> {
     if (!existsSync(this.entry)) throw new Violation("no_checker", `The sub-program checker's worker is not at ${this.entry}.`);
-    // The compiler the worker checks with is this thread's (it is handed the compiled module). One that is missing or
+    // The compiler the worker checks with is this process's (it is handed the module's bytes). One that is missing or
     // refused has checked nothing.
     let compiler: WorkerCompiler;
     try {
@@ -250,47 +260,95 @@ export class WorkerChecker implements ProgramChecker {
       if (e instanceof CompilerFailure) return { failed: e.shown };
       throw e;
     }
-    for (const other of this.idle.filter((i) => i.compiler.module !== compiler.module || i.compiler.doors !== compiler.doors)) {
-      this.idle.splice(this.idle.indexOf(other), 1);
-      void other.worker.terminate();
-    }
-    const worker = this.idle.pop()?.worker ?? new Worker(this.entry, { resourceLimits: { maxOldGenerationSizeMb: this.maxMb }, workerData: { compiler } });
-    worker.unref();
+    const key = compilerKey(compiler);
+    for (const other of this.idle) if (other.compiler !== key) void this.stop(other);
+    const [kept] = this.idle;
+    if (kept) this.idle.delete(kept);
+    kept?.child.removeAllListeners("exit");
+    const child = kept?.child ?? this.start();
+    const heapBytes = (this.maxMb + YOUNG_GENERATION_MB) * MIB;
     const id = ++this.seq;
-    return new Promise<T | OverLimit | CheckFailed>((done) => {
+    return new Promise<T | OverLimit | CheckFailed>((done, refuse) => {
       const end = (keep: boolean): void => {
         clearTimeout(timer);
-        worker.removeAllListeners("message");
-        worker.removeAllListeners("error");
-        worker.removeAllListeners("exit");
-        if (keep) this.idle.push({ worker, compiler });
-        else void worker.terminate();
+        child.removeAllListeners("message");
+        child.removeAllListeners("exit");
+        child.off("error", failed);
+        if (keep) this.keep(child, key);
+        else child.kill("SIGKILL");
+      };
+      const send = (): void => {
+        if (!kept) child.send({ compiler });
+        child.send({ id, ...what });
+      };
+      const failed = (e: NodeJS.ErrnoException): void => {
+        end(false);
+        done({ failed: `the checker's worker failed with ${e.code ?? e.name}` });
       };
       const timer = setTimeout(() => {
         end(false);
         done({ limit: "time", max: ms });
       }, ms);
-      worker.on("message", (m: { id: number; result?: T; error?: string; limit?: OverLimit; }) => {
+      child.on("message", (m: { heap: number } | { id: number; result?: T; error?: string; limit?: OverLimit }) => {
+        if ("heap" in m) {
+          if (m.heap <= heapBytes) return send();
+          end(false);
+          return refuse(new Violation("unbounded_checker", `The sub-program checker's worker has a heap limit of ${Math.round(m.heap / MIB)} MB, above the ${heapBytes / MIB} MB the runtime started it with: nothing is checked in it.`));
+        }
         if (m.id !== id) return;
         end(true);
         done(m.result ?? m.limit ?? { failed: m.error ?? "the checker gave no result" });
       });
-      worker.on("error", (e) => {
+      child.on("error", failed);
+      child.on("exit", (code, signal) => {
         end(false);
-        done((e as { code?: string }).code === "ERR_WORKER_OUT_OF_MEMORY" ? { limit: "memory", max: this.maxMb } : { failed: e instanceof Error ? e.message : String(e) });
+        done(signal === "SIGABRT" || code === ABORT_STATUS ? { limit: "memory", max: this.maxMb } : { failed: `the checker's worker ended with ${signal ?? `code ${code}`}` });
       });
-      worker.on("exit", (code) => {
-        end(false);
-        done({ failed: `the checker's worker ended with code ${code}` });
-      });
-      worker.postMessage({ id, ...what });
+      if (kept) send();
+    });
+  }
+
+  private start(): ChildProcess {
+    const child = fork(this.entry, [], {
+      execArgv: [`--max-old-space-size=${this.maxMb}`, `--max-semi-space-size=${SEMI_SPACE_MB}`],
+      env: childEnv(),
+      serialization: "advanced",
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+    });
+    child.on("error", ignored);
+    child.unref();
+    child.channel?.unref();
+    return child;
+  }
+
+  private keep(child: ChildProcess, compiler: string): void {
+    const worker = { child, compiler };
+    this.idle.add(worker);
+    child.once("exit", () => this.idle.delete(worker));
+  }
+
+  private stop(worker: IdleWorker): Promise<void> {
+    this.idle.delete(worker);
+    return new Promise((ended) => {
+      worker.child.ref();
+      worker.child.once("exit", () => ended());
+      worker.child.kill("SIGKILL");
     });
   }
 
   async close(): Promise<void> {
-    await Promise.all(this.idle.splice(0).map((w) => w.worker.terminate()));
+    await Promise.all([...this.idle].map((worker) => this.stop(worker)));
   }
 }
+
+interface IdleWorker {
+  child: ChildProcess;
+  compiler: string;
+}
+
+const compilerKey = (c: WorkerCompiler): string => JSON.stringify([c.module.identity.sha256, Object.entries(c.doors ?? {}).map(([door, module]) => [door, module.identity.sha256])]);
+
+const ignored = (): void => undefined;
 
 /**
  * Whether a patch is over a limit, found without building anything from it: the walk stops at the first limit it
