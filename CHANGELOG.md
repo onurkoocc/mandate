@@ -30,7 +30,8 @@ The first public release.
     `@microsoft/mxc-sdk`, which the sandbox hosts on Linux and Windows load
     when they run and which builds native modules when it is installed:
     without it every agent that must run in a sandbox is refused by name.
-    Add it with `npm install -g @microsoft/mxc-sdk@1.0.0`.
+    Add it with `npm install -g @microsoft/mxc-sdk@1.0.0` (it needs Node 24
+    or later).
   - The native `mandate` and `verify-journal` executables for Linux x86-64
     (built on Ubuntu 22.04, glibc 2.35 or later), macOS arm64 and x86-64,
     and Windows x86-64. The native `mandate` checks, compiles and shows

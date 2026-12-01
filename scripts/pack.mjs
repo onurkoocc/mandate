@@ -71,7 +71,8 @@ Mandate is not published to the npm registry. A package named \`mandate\` there 
 The sandbox hosts, which run an agent's tools under Bubblewrap on Linux or in an AppContainer on Windows, load
 \`@microsoft/mxc-sdk\` when they run. It is not installed with this package, because it builds native modules when it
 is installed (on Linux this can need Python and a C++ compiler). Without it, every agent that must run in a sandbox is
-refused by name, and programs without such agents, \`examples/hello\` among them, run as before. To add it:
+refused by name, and programs without such agents, \`examples/hello\` among them, run as before. To add it (it needs
+Node 24 or later):
 
     npm install -g @microsoft/mxc-sdk@1.0.0
 
