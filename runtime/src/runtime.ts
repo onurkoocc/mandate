@@ -949,7 +949,8 @@ export class Runtime {
       const loaded = await this.loaded(run.package_hash, run);
       // 0.6: every resume asks each connector's server for its tools again before the run goes on, and a schema that
       // is not the one the lock pins stops the run for a person (`tool_schema_mismatch`); nothing is called. A design
-      // run reaches no server. (A start asks too, a repeated one included, before it looks for the run: a difference there starts nothing.)
+      // run reaches no server. (A start asks too, a repeated one included, before it looks for the run: a difference
+      // there starts nothing.)
       const connectors = await this.connectorsAtResume(run, loaded, fence);
       // 0.7: the attention facts the run stored at its start (`facts_mismatch` when they are missing or another).
       const facts = await this.storedFacts(run);
