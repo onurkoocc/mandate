@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DOOR_BACKED, type DoorBacked } from "../src/doors.js";
+import { atLeast, LANGUAGE_08, type LanguageVersion } from "../src/library.js";
 import { CompilerFailure } from "../src/wasm/errors.js";
 import { argumentsOf, callsOf, CRATES, doorsOf } from "./calls.js";
 import { repoRoot } from "./tree.js";
@@ -106,14 +107,20 @@ export function runCalls(f: Record<string, Fn>): { seen: Record<string, Seen>; f
     return out;
   };
 
-  /** The programs of conformance/'s compile cases, with their modules and lock. */
+  /**
+   * The programs of conformance/'s compile cases, with their modules and lock. A case whose `language` is 0.8 or later
+   * is left out (the program's header is not looked at): the facade's record is of the cases that were there when it
+   * was recorded, and a case that adds 0.8 behaviour does not change it. An unknown version is in no order of
+   * `atLeast`, so a case of one (S02a, `mandate/0.9`) stays in.
+   */
   const cases = (): Source[] => {
     const out: Source[] = [];
     for (const id of readdirSync(join(repoRoot, "conformance")).sort()) {
       const file = join("conformance", id, "case.json");
       if (!existsSync(join(repoRoot, file))) continue;
-      const c = JSON.parse(read(file)) as { kind: string; input?: { file?: string; text?: string; kind: "mdt" | "json" }; modules?: string[]; lock?: string | null };
+      const c = JSON.parse(read(file)) as { kind: string; language?: string; input?: { file?: string; text?: string; kind: "mdt" | "json" }; modules?: string[]; lock?: string | null };
       if (c.kind !== "compile" || !c.input) continue;
+      if (c.language !== undefined && atLeast(c.language as LanguageVersion, LANGUAGE_08)) continue;
       const dir = dirname(file);
       const text = c.input.text ?? read(join(dir, c.input.file!));
       const { modules } = f["loadModules"]!((c.modules ?? []).map((m) => ({ file: m, text: read(join(dir, m)), kind: m.endsWith(".json") ? ("json" as const) : ("mdt" as const) }))) as { modules: Record<string, unknown> };

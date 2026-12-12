@@ -3,7 +3,7 @@
 // 0.5 (and retired at the tag `ts-reference-final`), so they know nothing of 0.6 or 0.7; the bridge keeps them as
 // they are (index.ts takes them as they are, `export *`) and adds here what 0.6 and 0.7 have besides:
 //
-// - the language and lock versions of 0.6 and 0.7, and `atLeast` over every version the bridge reads, both included
+// - the language and lock versions of 0.6 and 0.7, the language version of 0.8, and `atLeast` over every version the bridge reads, both included
 //   (the reference compiler's `atLeast` knew nothing after 0.5, and so would have read a 0.6 program as older than any);
 //   and `isProgram06OrLater`, what a gate of 0.6 asks, which every later language passes too;
 // - the shapes 0.6 adds to the IR (spec/ir-0.6.schema.json) and to the lock (spec/lock-0.6.schema.json): `pub`
@@ -37,18 +37,20 @@ export const LOCK_FORMAT_06 = "mandate/lock/0.6";
 export const LANGUAGE_07 = "mandate/0.7";
 /** The lock format of 0.7 (spec/attention.md "Lock 0.7"), with `role_classes` and `promotion`. */
 export const LOCK_FORMAT_07 = "mandate/lock/0.7";
+/** The language version of 0.8 (spec/assurance.md), which only the Rust compiler reads. It has no lock format of its own. */
+export const LANGUAGE_08 = "mandate/0.8";
 /**
  * Every language version the bridge reads, oldest first: the reference compiler's, then those only the Rust reads.
  * test/facade.test.ts holds it to the Rust's own list (the `tables` door's LANGUAGE_VERSIONS).
  */
-export const BRIDGE_LANGUAGE_VERSIONS = [...LANGUAGE_VERSIONS, LANGUAGE_06, LANGUAGE_07] as const;
+export const BRIDGE_LANGUAGE_VERSIONS = [...LANGUAGE_VERSIONS, LANGUAGE_06, LANGUAGE_07, LANGUAGE_08] as const;
 
-/** A language version the bridge reads: one of the reference compiler's, 0.6 or 0.7. */
-export type LanguageVersion = ReferenceLanguage | typeof LANGUAGE_06 | typeof LANGUAGE_07;
+/** A language version the bridge reads: one of the reference compiler's, 0.6, 0.7 or 0.8. */
+export type LanguageVersion = ReferenceLanguage | typeof LANGUAGE_06 | typeof LANGUAGE_07 | typeof LANGUAGE_08;
 
 /**
  * Whether `v` is `since` or a later version, over every version the bridge reads (BRIDGE_LANGUAGE_VERSIONS): the
- * reference compiler's `atLeast`, for 0.1 to 0.5 the same answer, and for 0.6 and 0.7 the one that compiler cannot
+ * reference compiler's `atLeast`, for 0.1 to 0.5 the same answer, and for 0.6 to 0.8 the one that compiler cannot
  * give. A value that is no version is at least none.
  */
 export function atLeast(v: LanguageVersion, since: LanguageVersion): boolean {

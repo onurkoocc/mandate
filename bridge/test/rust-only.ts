@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { repoRoot } from "./tree.js";
 
 /** The language versions only the Rust compiler reads, in order: its newest version is the last. */
-export const RUST_ONLY_LANGUAGES: readonly string[] = ["mandate/0.6", "mandate/0.7"];
+export const RUST_ONLY_LANGUAGES: readonly string[] = ["mandate/0.6", "mandate/0.7", "mandate/0.8"];
 
 /** The codes of the reference compiler's table (vectors/codes.json, its rows alone). */
 export const REFERENCE_CODES: ReadonlySet<string> = new Set(

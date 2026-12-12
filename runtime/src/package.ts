@@ -15,7 +15,9 @@
 // is: every rule of 0.6 holds in 0.7, so every gate of 0.6 asks "0.6 or
 // later" (isProgram06OrLater, isPackage06OrLater). What 0.7 adds that this
 // runtime does not run yet is refused by name, at load, before the
-// compiler's check is asked (NOT_RUN_YET_07).
+// compiler's check is asked (NOT_RUN_YET_07). A package of 0.8 (spec/assurance.md)
+// is held to the same: it adds nothing of its own yet, and every gate of 0.7 asks
+// "0.7 or later" (isProgram07OrLater, isPackage07OrLater).
 
 import {
   atLeast,
@@ -31,6 +33,7 @@ import {
   kindOf,
   LANGUAGE_06,
   LANGUAGE_07,
+  LANGUAGE_08,
   libraryVerify,
   link,
   linkedProgram,
@@ -204,9 +207,9 @@ function storesRunning(pkg: Pick<Package, "program" | "lock">): boolean {
  * runs, connectors with the lock that binds them, the batch commit step, `human.review` and `waive by` (review.ts), and an envelope's
  * `shapes`, which hold a lead's sub-programs (plan.ts); see `notRunYet` and NOT_RUN_YET_06. Of 0.7 every rule of 0.6,
  * `stage` and `report` with the attention facts a run stores (attention.ts); a package of 0.7 that holds what
- * NOT_RUN_YET_07 lists is refused at load by name.
+ * NOT_RUN_YET_07 lists is refused at load by name. Of 0.8 every rule of 0.7.
  */
-export const RUNTIME_LANGUAGES: readonly LanguageVersion[] = ["mandate/0.1", "mandate/0.2", "mandate/0.3", "mandate/0.4", "mandate/0.5", LANGUAGE_06, LANGUAGE_07];
+export const RUNTIME_LANGUAGES: readonly LanguageVersion[] = ["mandate/0.1", "mandate/0.2", "mandate/0.3", "mandate/0.4", "mandate/0.5", LANGUAGE_06, LANGUAGE_07, LANGUAGE_08];
 
 /**
  * What a program uses of 0.4 that this runtime does not run: the `agents` dimension in a budget other than an
