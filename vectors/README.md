@@ -1653,6 +1653,49 @@ among `opts.modules`, and `opts.claim` `{ envelope, lead }`; its paths are in th
 program it runs as (`running` of `check_subprogram`), the pattern's stages, its report
 to the role the application binds, and its question.
 
+## The gates of 0.8
+
+Language 0.8 (spec/assurance.md) is read by the Rust compiler alone, and at this
+scaffold it behaves as 0.7 does: a program that begins `mandate @ 0.8` gives what the
+same program gives under `mandate @ 0.7`, with the version text and the hashes that
+carry it changed. It is held by gates of its own beside those of 0.7:
+
+- **Conformance cases of 0.8**, `"language": "mandate/0.8"`, written by hand and
+  skipped by the TypeScript reference compiler (`RUST_ONLY_LANGUAGES` now holds
+  `mandate/0.6`, `mandate/0.7` and `mandate/0.8`): `S02m` (a 0.8 program checks), `S02n` (an
+  unknown field of a 0.8 program, E0104), `S02o` (a 0.8 program with a lock of format 0.7),
+  `E1609d` (a program of 0.7 imports a module of 0.8, E1609), `E1609e` (a program of 0.8
+  imports a module of 0.7) and `E1603c` (a program of 0.5 imports a module of 0.8, E1603)
+  (`conformance/README.md`, "Cases of 0.8").
+- **`golden/0.8.json`**: for the 0.8 program of `fixtures/assurance/` (`minimal.mdt`: one
+  program, 17 outputs), the digest of each output text, made by the code of
+  `golden/0.6.json` (`crates/mandate-testkit/tests/golden_0_8.rs`).
+- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (six cases) and of the
+  check and `load` of every 0.8 program, in the layout of `diagnostics-0.6/`
+  (`crates/mandate-testkit/tests/diagnostics_0_8.rs`; the code is shared with
+  `diagnostics_0_6.rs`, `tests/rust_diagnostics/`).
+- **`MANDATE_UPDATE_0_8=1`** writes these two, and only these two, as `MANDATE_UPDATE_0_7=1`
+  writes those of 0.7; the same run without it compares byte for byte.
+- **The relabelling gate**, `crates/mandate-testkit/tests/language_0_8.rs`: every compile case
+  of 0.7 whose program declares 0.7 (the checks `check`, `check_amendment`,
+  `check_patched` and `check_subprogram`, 134 today) and every 0.7 program of the fixtures
+  (eleven) is given again with its header `mandate/0.8`, and its result must be what it is
+  as 0.7 in everything but the version text and the digests that carry it (161 hashes
+  renamed in the fixtures). It names what it leaves out: eight cases of `std.patterns`
+  with no program (`L10` to `L10e`, `L11`, `L11a`) and nine whose program declares another
+  version (`A01b`, `A02b`, `E0104h`, `E0104k`, `E1603b`, `E1609`, `E1609a`, `E1911`, `E1911a`);
+  a case of 0.7 added or taken away changes those lists, and the test fails until they are edited.
+- **The upgrade check**, `runtime/test/upgrade-0_8.test.ts`: a package of 0.7 that
+  version 1.0.0 stored (`runtime/test/fixtures/upgrade-1.0.0.json`, recorded at `3c4a87d`,
+  tables and artifact bytes) starts, resumes and replays under the code of 0.8, and a package of 0.6 gives
+  the same check output and package digest.
+
+The versions the Rust compiler reads list `mandate/0.8` in E0103 (the message and
+`facts.expected`); the four stored files that print that list, `conformance/S02h/case.json`,
+`vectors/diagnostics-0.6/conformance-1.json`, `vectors/mcp/apply-patch.json` and
+`vectors/mcp/limits.json`, changed by that and by nothing else (S02h's unknown version
+is now `mandate/0.9`), as did `bridge/test/facade-shape.json`'s record of `load` and `check`.
+
 ## Where the Rust compiler is not held to the TypeScript
 
 ### What "the same diagnostics" means
