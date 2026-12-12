@@ -7,6 +7,17 @@ version is not a language version: a program names its language version in
 its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 `mandate/0.7` are versioned separately, in [`spec/`](spec/).
 
+## Unreleased
+
+### Changed
+
+- `mandate promote`, and the text of `mandate shadow-diff` when its first
+  run is a `design` run, count the design run's simulated sends against the
+  other run's actions: the same node, effect and positional arguments,
+  another effect or arguments, or no action at that node. The counts are
+  shown only; the value of `shadowDiff`, `shadow-diff --json` and what a
+  promotion signs are unchanged, and a promotion signed under 1.0.0 holds.
+
 ## 1.0.0 - 2026-12-01
 
 The first public release.

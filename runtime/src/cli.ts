@@ -92,7 +92,7 @@ import { shownSafe, terminalDocument, terminalText } from "./terminal.js";
 import { runTests } from "./testing.js";
 import { WATCH_LIMIT, type WaitItem } from "./watch.js";
 import { auditDoc, roleDoc, runDoc, runView, shadowDiff, type ShadowRow } from "./views.js";
-import { canonical, isObj, show, type Obj, type Value } from "./values.js";
+import { canonical, digest, isObj, show, type Obj, type Value } from "./values.js";
 
 // The terminal escaping of 0.6 output lives in terminal.ts, which the commands of 0.7 that print a run use as well.
 export { shownSafe, terminalDocument, terminalText } from "./terminal.js";
@@ -394,7 +394,7 @@ export async function main(argv: string[], out: (s: string) => void = (s) => pro
       case "shadow-diff": {
         const other = a.positional[1] ?? fail("shadow-diff needs two runs");
         const d = await shadowDiff(rt, runId, other);
-        out(json ? JSON.stringify(d, null, 2) + "\n" : `${d.rows.map((r) => `${r.node}\t${r.effect}\t${r.state}`).join("\n")}\ncommitted in ${d.a.run}: ${d.a.committed}, in ${d.b.run}: ${d.b.committed}\n`);
+        out(json ? JSON.stringify(d, null, 2) + "\n" : `${d.rows.map((r) => `${r.node}\t${r.effect}\t${r.state}`).join("\n")}\ncommitted in ${d.a.run}: ${d.a.committed}, in ${d.b.run}: ${d.b.committed}\n${(await simulatedSends(rt, d)).map((l) => `${l}\n`).join("")}`);
         return 0;
       }
       case "promote":
@@ -547,7 +547,8 @@ function promotedTo(a: Args): PromotedMode {
  * `mandate promote <run> --to read_only|live --key FILE [--yes]` (0.7; spec/attention.md "Promotion"): the owner of a
  * workflow promotes it up the ladder on a run that succeeded. It shows the run, and for `live` the shadow diff of the
  * run against the `design` run it started under as counts of the actions that would apply, per effect, never their
- * parameters; it asks to confirm unless `--yes`; then it signs and submits. Everything it prints of a run passes
+ * parameters, and the design run's simulated sends as counts (`simulatedSends`); it asks to confirm unless `--yes`;
+ * then it signs and submits. Everything it prints of a run passes
  * through `terminalText`. Exit 1 when the person does not confirm.
  */
 async function promote(rt: Runtime, runId: string, to: PromotedMode, key: EvidenceSigner, member: string, yes: boolean, out: (s: string) => void, answer: () => Promise<string>): Promise<number> {
@@ -559,7 +560,7 @@ async function promote(rt: Runtime, runId: string, to: PromotedMode, key: Eviden
     `package   ${shown.package}`,
     `owner     ${terminalText(shown.role)}`,
     `promote   ${terminalText(shown.mode)} -> ${to}`,
-    ...(shown.design !== null ? shadowCounts(await shadowDiff(rt, shown.design, runId)) : []),
+    ...(shown.design !== null ? await designDiff(rt, shown.design, runId) : []),
     `a promotion to ${to} lets every later run of ${terminalText(shown.workflow)} of this package run ${to}`,
   ];
   out(lines.join("\n") + "\n");
@@ -599,6 +600,52 @@ export function shadowCounts(d: Awaited<ReturnType<typeof shadowDiff>>): string[
           return `  ${terminalText(e)}: ${c.would} would apply (${c.same} as in the design run, ${c.differs} otherwise, ${c.only_b} not in it); ${c.only_a} only in the design run`;
         })
       : ["  no action would apply"]),
+  ];
+}
+
+/** The shadow diff `mandate promote` shows against the design run: its counts per effect, then the design run's simulated sends. */
+async function designDiff(rt: Runtime, design: string, runId: string): Promise<string[]> {
+  const d = await shadowDiff(rt, design, runId);
+  return [...shadowCounts(d), ...(await simulatedSends(rt, d))];
+}
+
+/**
+ * What the simulated sends of a shadow diff's design run find in its other run, as `mandate promote` and the text of
+ * `mandate shadow-diff` show them (spec/attention.md "Promotion"); nothing when the first run is not a design run. A
+ * design run prepares no action, so the shadow diff (`shadowDiff`, which compares actions) has nothing of it: each of
+ * its `simulate` commands is compared here with the other run's action at the same node, by effect and by the
+ * digest of the positional arguments (the command's `params_digest`). A change set member's action carries its
+ * target first, which a design run does not know; its digest is taken without it. Counts only: never a parameter, a
+ * digest or a node. The counts are no part of the shadow diff's value, nor of what a promotion signs.
+ */
+export async function simulatedSends(rt: Runtime, d: Awaited<ReturnType<typeof shadowDiff>>): Promise<string[]> {
+  if (d.a.mode !== "design") return [];
+  const sends = await rt.db.query<{ command_id: string; result: Value }>("select command_id, result from commands where run_id = $1 and kind = 'simulate' order by command_id", [d.a.run]);
+  const actions = new Map((await rt.journal.actions(d.b.run)).map((x) => [x.command_id, x]));
+  const members = new Set<string>();
+  for (const c of await rt.journal.changesets(d.b.run)) {
+    for (const m of Array.isArray(c.members) ? c.members : []) if (isObj(m) && typeof m["component"] === "string") members.add(`${c.command_id}/members/${m["component"]}`);
+  }
+  let same = 0;
+  let other = 0;
+  let none = 0;
+  for (const s of sends) {
+    const node = String(s.command_id).replace(/\/simulated$/, "");
+    const x = actions.get(node);
+    if (!x) {
+      none++;
+      continue;
+    }
+    const params = members.has(node) && Array.isArray(x.params) ? x.params.slice(1) : x.params;
+    const sent = isObj(s.result) ? s.result : {};
+    if (sent["effect"] === x.effect && sent["params_digest"] === digest("request", params)) same++;
+    else other++;
+  }
+  return [
+    `  simulated sends of the design run: ${same + other + none}`,
+    `    the same node, effect and digest here: ${same}`,
+    `    the same node, another effect or digest: ${other}`,
+    `    no action at that node here: ${none}`,
   ];
 }
 

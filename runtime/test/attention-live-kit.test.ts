@@ -182,6 +182,10 @@ describe("the live kit's scripted variant, as the guide runs it", () => {
         expect(diff.match(/erp\.post_draft_invoice\tonly_b/g)).toHaveLength(LIVE.PASSED.length + 1);
         const toLive = ok(await mandate(["promote", "r1", "--to", "live", "--key", ana, "--yes"]), "promote live");
         expect(toLive.out).toContain(`erp.post_draft_invoice: ${LIVE.PASSED.length + 1} would apply`);
+        // The design run's simulated posts, counted against the read_only run's: each is the same post.
+        const sends = `  simulated sends of the design run: ${LIVE.PASSED.length + 1}\n    the same node, effect and digest here: ${LIVE.PASSED.length + 1}\n    the same node, another effect or digest: 0\n    no action at that node here: 0\n`;
+        expect(toLive.out).toContain(sends);
+        expect(diff).toContain(`\ncommitted in d1: 0, in r1: 0\n${sends}`);
 
         // Step 10: the live run, its notifications and pages, the decision, the posts in the fake ERP.
         expect(ok(await run3("l1", "live"), "live run").out).toContain("run l1  MatchInvoices  waiting");

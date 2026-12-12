@@ -13,6 +13,7 @@
 //
 // Every key is made at run time (GitGuardian scans each commit). Counts are read with Number (PostgreSQL's are text).
 
+import { createHash, createPrivateKey } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { check } from "@mandate/bridge";
 import ts from "typescript";
 import { describe, afterAll, expect, it } from "vitest";
-import { shadowCounts } from "../src/cli.js";
+import { shadowCounts, simulatedSends } from "../src/cli.js";
 import { DECISION_FORMAT, payloadOf, promotionSubject, shownPackage, signDecision, type DecisionRecord, type SignedDecision } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import { verifyPackage } from "../src/package.js";
@@ -29,6 +30,8 @@ import { SimAgents, SimTool } from "../src/sim.js";
 import { runTests } from "../src/testing.js";
 import { digest, isObj, type Obj, type Value } from "../src/values.js";
 import { runView, shadowDiff } from "../src/views.js";
+import { acmeModules, lockFor } from "./acme.js";
+import { LAND } from "./acme-changeset.js";
 import { closeAll, world, type World } from "./helpers.js";
 
 afterAll(closeAll);
@@ -449,6 +452,138 @@ describe("the promotion ladder (spec/attention.md \"Promotion\")", () => {
     const lines = shadowCounts(await shadowDiff(w.rt, "d1", "r1"));
     expect(lines).toEqual(["shadow diff against design run d1:", "  git.comment: 1 would apply (0 as in the design run, 0 otherwise, 1 not in it); 0 only in the design run"]);
     expect(lines.join("\n")).not.toContain(secret);
+  });
+});
+
+// ── the simulated sends of a design run, counted (G5-f) ─────────────────
+
+/** The design run's `simulate` commands: node (the command id without `/simulated`) → its effect and `params_digest`. */
+async function simulatedSendsOf(w: World, runId: string): Promise<Map<string, { effect: string; digest: string }>> {
+  const rows = await w.db.query<Obj>("select command_id, result from commands where run_id = $1 and kind = 'simulate' order by command_id", [runId]);
+  return new Map(rows.map((r) => [String(r["command_id"]).replace(/\/simulated$/, ""), { effect: String((r["result"] as Obj)["effect"]), digest: String((r["result"] as Obj)["params_digest"]) }]));
+}
+
+/** Acme's set of two members (fixtures/system/land.mdt, without mcp): auth's change is fixed, core's names the task. */
+const TWO_MEMBERS = LAND.replace("module acme.tasks.land @ 0.1", "module acme.tasks.land_two @ 0.1")
+  .replace('let c = verify Change { files: ["src/main/java/Api.java"] } against ChangeAccepted(Change { files: ["src/main/java/Api.java"] })', "let c = verify Change { files: [task] } against ChangeAccepted(Change { files: [task] })")
+  .replace(/\n\s*let m = verify[^\n]*/, "")
+  .replace(/\n\s*member mcp = git\.merge\(m\)/, "")
+  .replace("order auth, core, mcp", "order auth, core")
+  .replace(/\n\s*change TokenIssuance additive\n\s*change CoreApi additive/, "");
+
+/** A member whose ed25519 key is made from a seed of its name: the same key in every run, 1.0.0's included. No key is stored. */
+function fixedPerson(member: string): Person {
+  const seed = createHash("sha256").update(`mandate test member ${member}`).digest();
+  const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
+  return { member, key: EvidenceSigner.fromPem(createPrivateKey({ key: der, format: "der", type: "pkcs8" }).export({ format: "pem", type: "pkcs8" }).toString()) };
+}
+
+/** Taken from a run of the upgrade test below on 1.0.0 (3c4a87d). */
+const PINNED_1_0_0 = {
+  package: "sha256:ff4a360bc23342361138467b0ca515fd89d2ea11da13c27354d24ca3c6aa3c37",
+  diff: "sha256:386104fc5f46c9210544aad10a6b71ae7107016425608f8db7bc8297c03387aa",
+  record: "sha256:6bfac6bc01bb8bb006d5cc1429a8b7536b33833af45676e2c057fc8c3d940d04",
+  notDesign: "sha256:da988e7b1a3bcd10d3c3d0e692d8fced52e374b6d81d3b22eed93efa635be66f",
+};
+
+describe("the simulated sends of a design run, against another run's actions (G5-f)", () => {
+  it("records the same params_digest as the other run's action: digest('request', params), and for a change set member without its leading target", async () => {
+    // An ordinary effect: Note's comment, in a design run and in the read_only run promoted from it.
+    const w = await ladder();
+    await approveCards(w);
+    await promotedDesign(w, "Note", "d1");
+    expect((await start(w, "Note", "r1", "read_only")).state).toBe("succeeded");
+    const sims = await simulatedSendsOf(w, "d1");
+    const [action] = await w.rt.journal.actions("r1");
+    expect([...sims.keys()]).toEqual([action!.command_id]);
+    expect(sims.get(action!.command_id)).toEqual({ effect: action!.effect, digest: digest("request", action!.params) });
+
+    // A change set member: Acme's set, in a design run and in a read_only run. The member's action carries its target
+    // { component, repo, root, base } first; the design run's digest is of the positional arguments alone.
+    const modules = acmeModules();
+    const c = await world(LAND, { modules, lock: lockFor(modules), tools: [new SimTool("git.merge", "reconcilable")] });
+    expect((await c.rt.startRun({ pkg: c.pkg, workflow: "Land", input: { task: "add scope" }, runId: "csd", mode: "design" })).state).toBe("succeeded");
+    expect((await c.rt.startRun({ pkg: c.pkg, workflow: "Land", input: { task: "add scope" }, runId: "csr", mode: "read_only" })).state).toBe("succeeded");
+    const memberSims = await simulatedSendsOf(c, "csd");
+    const memberActions = await c.rt.journal.actions("csr");
+    expect(memberActions.map((a) => a.command_id)).toEqual([...memberSims.keys()]);
+    expect(memberActions).toHaveLength(3);
+    for (const a of memberActions) {
+      const [target, ...pos] = a.params as Value[];
+      expect(Object.keys(target as Obj).sort()).toEqual(["base", "component", "repo", "root"]);
+      expect(memberSims.get(a.command_id)).toEqual({ effect: a.effect, digest: digest("request", pos) });
+      // With the target the digests differ: the target is not compared.
+      expect(digest("request", a.params)).not.toBe(memberSims.get(a.command_id)!.digest);
+    }
+  });
+
+  it("counts them on promotion to live, under the shadow diff's own lines, and never shows a parameter, a digest or a node", async () => {
+    const w = await ladder();
+    await approveCards(w);
+    const issueId = "zebra-quartz";
+    expect((await w.rt.startRun({ pkg: w.pkg, workflow: "Note", input: { issue: { id: issueId } }, runId: "d1", mode: "design" })).state).toBe("succeeded");
+    await w.rt.promote(w.pkg, await promotion(w, ana, "d1", "read_only"));
+    // The same issue: the read_only run's comment is the design run's.
+    expect((await w.rt.startRun({ pkg: w.pkg, workflow: "Note", input: { issue: { id: issueId } }, runId: "r1", mode: "read_only" })).state).toBe("succeeded");
+    const d = await shadowDiff(w.rt, "d1", "r1");
+    const lines = await simulatedSends(w.rt, d);
+    expect(lines).toEqual(["  simulated sends of the design run: 1", "    the same node, effect and digest here: 1", "    the same node, another effect or digest: 0", "    no action at that node here: 0"]);
+    // Another issue: the same node and effect, other parameters.
+    expect((await w.rt.startRun({ pkg: w.pkg, workflow: "Note", input: { issue: { id: "I-2" } }, runId: "r2", mode: "read_only" })).state).toBe("succeeded");
+    expect(await simulatedSends(w.rt, await shadowDiff(w.rt, "d1", "r2"))).toEqual(["  simulated sends of the design run: 1", "    the same node, effect and digest here: 0", "    the same node, another effect or digest: 1", "    no action at that node here: 0"]);
+    // Another workflow's run has no action at that node.
+    expect((await w.rt.startRun({ pkg: w.pkg, workflow: "Other", input: { issue: { id: issueId } }, runId: "o1", mode: "design" })).state).toBe("succeeded");
+    expect(await simulatedSends(w.rt, await shadowDiff(w.rt, "o1", "r1"))).toEqual(["  simulated sends of the design run: 1", "    the same node, effect and digest here: 0", "    the same node, another effect or digest: 0", "    no action at that node here: 1"]);
+    const text = lines.join("\n");
+    for (const hidden of [issueId, "noted", "/defs/", "sha256:", ...[...(await simulatedSendsOf(w, "d1")).values()].map((s) => s.digest)]) expect(text).not.toContain(hidden);
+    // The shadow diff itself, and its counts per effect, are what they were.
+    expect(shadowCounts(d)).toEqual(["shadow diff against design run d1:", "  git.comment: 1 would apply (0 as in the design run, 0 otherwise, 1 not in it); 0 only in the design run"]);
+    // A diff whose first run is not a design run gets no such lines.
+    expect(await simulatedSends(w.rt, await shadowDiff(w.rt, "r1", "r2"))).toEqual([]);
+  });
+
+  it("counts a change set's members by their positional arguments, the target left out: one the same, one another", async () => {
+    const modules = acmeModules();
+    const merge = new SimTool("git.merge", "reconcilable");
+    const c = await world(TWO_MEMBERS, { modules, lock: lockFor(modules), tools: [merge] });
+    expect((await c.rt.startRun({ pkg: c.pkg, workflow: "Land", input: { task: "add scope" }, runId: "csd", mode: "design" })).state).toBe("succeeded");
+    // The live run lands the set: auth's change is the design run's, core's names another file.
+    let run = await c.rt.startRun({ pkg: c.pkg, workflow: "Land", input: { task: "add other scope" }, runId: "csl" });
+    for (let n = 1; run.state === "waiting" && isObj(run.waiting) && run.waiting["kind"] === "decision"; n++) {
+      const req = run.waiting["request"] as Obj;
+      run = await c.rt.decideAction(run.run_id, { sender: String(req["role"]), messageId: `m${n}` }, { commandId: String(run.waiting["command"]), revision: run.revision, digest: String(req["action_digest"]), approve: true, by: String(req["role"]) });
+    }
+    expect(run.state, JSON.stringify(run.attention ?? run.error)).toBe("succeeded");
+    expect(merge.executions).toHaveLength(2);
+    const d = await shadowDiff(c.rt, "csd", "csl");
+    expect(await simulatedSends(c.rt, d)).toEqual(["  simulated sends of the design run: 2", "    the same node, effect and digest here: 1", "    the same node, another effect or digest: 1", "    no action at that node here: 0"]);
+    // The shadow diff compares the actions alone, and is what it was: the design run has none.
+    expect(d.rows.map((r) => [r.node.replace(/^.*\/members\//, ""), r.state])).toEqual([
+      ["auth", "only_b"],
+      ["core", "only_b"],
+    ]);
+  });
+
+  it("takes a live promotion signed under 1.0.0: its record and the shadow diff it binds are 1.0.0's bytes, and the live run starts", async () => {
+    // Ana's key is made from a seed of her name, so the record she signs is the one 1.0.0 had her sign (pinned below,
+    // taken from a run of this test on 1.0.0) and her ed25519 signature over it the same bytes.
+    const fixed = fixedPerson("ana");
+    const tool = new SimTool("git.comment", "reconcilable");
+    const lock = { modules: {}, members: { ana: { keys: [fixed.key.keyId] } }, roles: { accountant: ["ana"], finance_lead: ["ana"] }, promotion: "required" } as unknown as Lock;
+    const w: LWorld = { ...(await world(SRC, { tools: [tool], lock, decisions: { keys: new TrustedKeys([fixed.key.publicKey]) } })), tool };
+    await w.rt.approveEnvelope(w.pkg, card(w, fixed, "accountant"));
+    await promotedDesign(w, "Note", "d1", fixed);
+    expect((await start(w, "Note", "r1", "read_only")).state).toBe("succeeded");
+    const signed = await promotion(w, fixed, "r1", "live");
+    expect(w.pkg.hash).toBe(PINNED_1_0_0.package);
+    expect(digest("request", (await shadowDiff(w.rt, "d1", "r1")) as unknown as Value)).toBe(PINNED_1_0_0.diff);
+    expect(digest("request", signed.record as unknown as Value)).toBe(PINNED_1_0_0.record);
+    await w.rt.promote(w.pkg, signed);
+    const l = await start(w, "Note", "l1", "live");
+    expect(l.state, JSON.stringify(l.error ?? l.attention)).toBe("succeeded");
+    expect((await manifestOf(w, "l1"))["promotion"]).toMatchObject({ from: { run: "r1", mode: "read_only" }, to: "live" });
+    // A shadow diff whose first run is not a design run is 1.0.0's value too.
+    expect(digest("request", (await shadowDiff(w.rt, "r1", "l1")) as unknown as Value)).toBe(PINNED_1_0_0.notDesign);
   });
 });
 

@@ -139,7 +139,14 @@ describe("mandate promote", () => {
     expect(live.code, live.err).toBe(0);
     expect(live.out).toContain("promote   read_only -> live\nshadow diff against design run d1:\n  no action would apply\n");
     expect(live.out).not.toContain("[y/N]");
+    // Then the design run's simulated sends, counted: Close sends nothing, so all four are 0.
+    const noSends = "  simulated sends of the design run: 0\n    the same node, effect and digest here: 0\n    the same node, another effect or digest: 0\n    no action at that node here: 0\n";
+    expect(live.out).toContain(`  no action would apply\n${noSends}a promotion to live lets every later run of Close of this package run live\n`);
     expect((await run("l1", "live")).code).toBe(0);
+    // mandate shadow-diff prints them after its own lines when its first run is a design run, and only then.
+    expect((await mandate(["shadow-diff", "d1", "r1"])).out).toBe(`\ncommitted in d1: 0, in r1: 0\n${noSends}`);
+    expect((await mandate(["shadow-diff", "r1", "l1"])).out).toBe("\ncommitted in r1: 0, in l1: 0\n");
+    expect(JSON.parse((await mandate(["shadow-diff", "d1", "r1", "--json"])).out)).toEqual({ a: { run: "d1", mode: "design", committed: 0 }, b: { run: "r1", mode: "read_only", committed: 0 }, rows: [] });
 
     // The promotion is a decision like any: printed, and checked without the runtime.
     const toLive = live.out.match(/^decision  (sha256:[0-9a-f]{64})$/m)![1]!;

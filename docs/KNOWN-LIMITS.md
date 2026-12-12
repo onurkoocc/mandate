@@ -137,10 +137,15 @@ journal chain. They are not repeated here.
   only.** The shadow diff pairs the actions that two runs recorded, node by
   node, by effect, parameters and the digests of frozen files
   (`runtime/src/views.ts`, `shadowDiff`). What a run did not record as an
-  action is not compared. In the session of 18 November the promotion screen
-  counted all six posts as not in the design run, although the design run's
-  result listed simulated posts. What you can do: read the design run's
-  result as well as the screen before you sign.
+  action is not compared, and a `design` run records none: the screen counts
+  every action of the run promoted as not in the design run. Under those
+  counts, `mandate promote` and the text of `mandate shadow-diff` show the
+  design run's simulated sends and how many of them the other run has at the
+  same node with the same effect and positional arguments, with another, or
+  not at all (a change set member's target is not compared). These lines are
+  not signed: neither the value of `shadowDiff`, nor `shadow-diff --json`,
+  nor the subject of a promotion holds them. What you can do: read these
+  lines, and the design run's result, before you sign.
 - **A promotion cannot be withdrawn.** It stops holding only with a new
   package hash, when its signer's key leaves the runtime's trusted keys, or
   when the evidence it was made on changes. A run looks for its promotion

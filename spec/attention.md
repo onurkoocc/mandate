@@ -1480,7 +1480,11 @@ and its journal `promotion_accepted`.
 `mandate promote <run> --to read_only|live --key FILE [--yes]` is guided: it
 shows the run, and for a promotion to `live` the shadow diff as counts of the
 actions that would apply, per effect, never their parameters; it asks to
-confirm unless `--yes`, signs and submits.
+confirm unless `--yes`, signs and submits. Under the shadow diff it shows,
+also as counts, the design run's simulated sends and how many of them have
+an action at the same node in the run promoted, with the same effect and
+parameters, with another, or none; these counts are no part of the value
+`shadowDiff` returns nor of the subject the promotion signs.
 
 How the runtime holds this (B6):
 
