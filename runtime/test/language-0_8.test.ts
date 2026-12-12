@@ -9,6 +9,7 @@ import { isPackage06OrLater, isPackage07OrLater } from "../src/package.js";
 import { SimAgents } from "../src/sim.js";
 import { buildPackage, RUNTIME_LANGUAGES, verifyPackage, type Package } from "../src/runtime.js";
 import { Violation } from "../src/signals.js";
+import { TrustedKeys } from "../src/evidence.js";
 import { closeAll, world } from "./helpers.js";
 
 afterAll(closeAll);
@@ -52,6 +53,8 @@ function refusal(pkg: Package): Violation | undefined {
 
 const greeter = (): SimAgents => new SimAgents().on("Greeter.greet", () => ({ ok: "hello", cost: { steps: 1 } }));
 const reader = (): SimAgents => new SimAgents().on("Reader.read", () => ({ ok: "read", cost: { steps: 1 } }));
+/** Signed decisions, as every package from 0.4 on takes them: no member decides here, so no key is trusted. */
+const SIGNED = { keys: new TrustedKeys() };
 const INVOICE = { i: { invoice_no: "A-1", total_cents: 100 } };
 
 describe("the language versions the runtime runs, with 0.8", () => {
@@ -66,7 +69,7 @@ describe("the language versions the runtime runs, with 0.8", () => {
   it("load a package of 0.8, and start it", async () => {
     const pkg = buildPackage(checked(MINIMAL_08));
     expect(refusal(pkg)).toBeUndefined();
-    const w = await world(MINIMAL_08, { agents: greeter() });
+    const w = await world(MINIMAL_08, { agents: greeter(), decisions: SIGNED });
     const run = await w.rt.startRun({ pkg: w.pkg, workflow: "Greet", input: { name: "made-up" }, runId: "g1" });
     expect(run.state).toBe("succeeded");
     expect(run.result).toBe("hello");
@@ -78,7 +81,7 @@ describe("the language versions the runtime runs, with 0.8", () => {
     expect(program.language).toBe(LANGUAGE_08);
     const pkg = buildPackage(program, lockFor(modules), modules);
     expect(refusal(pkg)).toBeUndefined();
-    const w = await world(under(READER, "0.8"), { agents: reader(), modules, lock: lockFor(modules) });
+    const w = await world(under(READER, "0.8"), { agents: reader(), modules, lock: lockFor(modules), decisions: SIGNED });
     const run = await w.rt.startRun({ pkg: w.pkg, workflow: "Read", input: INVOICE, runId: "r1" });
     expect(run.state).toBe("succeeded");
   });

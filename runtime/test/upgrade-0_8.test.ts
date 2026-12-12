@@ -86,7 +86,7 @@ describe("what the release 1.0.0 recorded, under the code with 0.8", () => {
 
     // It resumes with the answer the release was given, and ends as it ended.
     const after = await w.rt.submitInput("up-1", { sender: "upgrade", messageId: "m1" }, { value: "yes", signed: fixture.answer });
-    expect(after.state).toBe(fixture.outcome.state);
+    expect(after.state, JSON.stringify(after.error ?? after.attention)).toBe(fixture.outcome.state);
     expect(after.result).toEqual(fixture.outcome.result);
     expect((await w.rt.journal.events("up-1")).map((e) => e.type)).toEqual(fixture.outcome.events);
 
