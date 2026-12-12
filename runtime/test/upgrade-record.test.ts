@@ -15,7 +15,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { payloadOf, shownPackage, signDecision } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import { closeAll, world } from "./helpers.js";
-import { dumpRows, lockOf, observed, RECORDED_AT, SOURCE_06, SOURCE_07, WORKFLOW } from "./upgrade-fixture.js";
+import { dumpBlobs, dumpRows, lockOf, observed, RECORDED_AT, SOURCE_06, SOURCE_07, WORKFLOW } from "./upgrade-fixture.js";
 
 afterAll(closeAll);
 
@@ -35,6 +35,7 @@ describe("the recording of the upgrade fixture", () => {
     const run = await w.rt.startRun({ pkg: w.pkg, workflow: WORKFLOW, input: { note: "made-up" }, runId: "up-1", mode: "design" });
     expect(run.state).toBe("waiting");
     const rows = await dumpRows(w.db);
+    const blobs = await dumpBlobs(w.rt.artifacts.blobs, rows);
     // The answer, signed on the wait as it stands in the rows.
     const answer = signDecision(ana, await w.rt.shown("up-1", "wait"), { kind: "answer", member: "ana", payload: payloadOf.answer("yes"), at: at() });
     const waiting = await w.rt.getRun("up-1");
@@ -56,6 +57,7 @@ describe("the recording of the upgrade fixture", () => {
       approval,
       approved,
       rows,
+      blobs,
       waiting: { state: waiting.state, revision: waiting.revision },
       answer,
       outcome: { state: after.state, result: after.result, events, replay: replay.status, second_state: second.state },

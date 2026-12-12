@@ -4,6 +4,7 @@
 // release 1.0.0 (commit 3c4a87d), which has none of 0.8, and read by the code under test.
 
 import { card, cardDoc, check, hashProgram, toMarkdown, type Json, type Lock, type Program } from "@mandate/bridge";
+import type { BlobBackend } from "../src/artifacts.js";
 import type { Db } from "../src/db.js";
 import { buildPackage } from "../src/runtime.js";
 
@@ -109,4 +110,20 @@ export async function restoreRows(db: Db, rows: Record<string, unknown[]>): Prom
     const list = rows[table];
     if (list) await db.query(`insert into ${table} select * from jsonb_populate_recordset(null::${table}, $1::jsonb)`, [JSON.stringify(list)]);
   }
+}
+
+/** The bytes of the artifacts the rows name (a run's stored facts, for one), by digest, in base64: they live outside the tables. */
+export async function dumpBlobs(blobs: BlobBackend, rows: Record<string, unknown[]>): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const row of (rows["artifacts"] ?? []) as Array<{ digest: string }>) {
+    const bytes = await blobs.get(row.digest);
+    if (!bytes) throw new Error(`no bytes stored for ${row.digest}`);
+    out[row.digest] = Buffer.from(bytes).toString("base64");
+  }
+  return out;
+}
+
+/** Puts the bytes of `dumpBlobs` into a backend. */
+export async function restoreBlobs(blobs: BlobBackend, stored: Record<string, string>): Promise<void> {
+  for (const [digest, b64] of Object.entries(stored)) await blobs.put(digest, new Uint8Array(Buffer.from(b64, "base64")));
 }

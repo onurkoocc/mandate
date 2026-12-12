@@ -21,7 +21,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { TrustedKeys } from "../src/evidence.js";
 import { buildPackage, type Lock, type Package } from "../src/runtime.js";
 import { closeAll, world } from "./helpers.js";
-import { lockOf, observed, restoreRows, SOURCE_06, SOURCE_07, WORKFLOW, type Observed } from "./upgrade-fixture.js";
+import { lockOf, observed, restoreBlobs, restoreRows, SOURCE_06, SOURCE_07, WORKFLOW, type Observed } from "./upgrade-fixture.js";
 
 afterAll(closeAll);
 
@@ -35,6 +35,7 @@ interface Fixture {
   approval: unknown;
   approved: string;
   rows: Record<string, unknown[]>;
+  blobs: Record<string, string>;
   waiting: { state: string; revision: number };
   answer: never;
   outcome: { state: string; result: unknown; events: string[]; replay: string; second_state: string };
@@ -75,6 +76,7 @@ describe("what the release 1.0.0 recorded, under the code with 0.8", () => {
     const w = await world(SOURCE_07, { lock: fixture.lock, decisions: { keys } });
     expect(w.pkg.hash).toBe(fixture.package_07.hash);
     await restoreRows(w.db, fixture.rows);
+    await restoreBlobs(w.rt.artifacts.blobs, fixture.blobs);
 
     // The run is where the release left it, waiting on its question.
     const waiting = await w.rt.getRun("up-1");
