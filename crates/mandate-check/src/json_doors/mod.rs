@@ -544,7 +544,7 @@ pub static LIBRARY_DOORS: &[Door] = &[
     Door::own(
         "mcp_tools",
         mcp_tools::MCP_TOOLS,
-        "Language 0.7, which only the Rust compiler reads: no TypeScript function stands for it. The tools of the MCP servers of a language, { language, tools, modern }: tools is the tools member of the result of tools/list, unchanged, for both servers and both protocol eras, and modern is what the modern era adds beside it ({ ttlMs, cacheScope }). language is required, mandate/0.1 to mandate/0.7: those up to 0.6 give the frozen list (the tables door's TOOLS), 0.7 the frozen list and the changes spec/attention.md names (crates/mandate-check/tests/mcp_tools.rs holds the set of differences), and vectors/mcp-tools/mcp-tools-0.7.json holds the output.",
+        "Language 0.7, which only the Rust compiler reads: no TypeScript function stands for it. The tools of the MCP servers of a language, { language, tools, modern }: tools is the tools member of the result of tools/list, unchanged, for both servers and both protocol eras, and modern is what the modern era adds beside it ({ ttlMs, cacheScope }). language is required, mandate/0.1 to mandate/0.8: those up to 0.6 give the frozen list (the tables door's TOOLS), 0.7 and 0.8 the frozen list and the changes spec/attention.md names (crates/mandate-check/tests/mcp_tools.rs holds the set of differences), and vectors/mcp-tools/mcp-tools-0.7.json holds the output.",
         mcp_tools::mcp_tools,
     ),
     Door::own(

@@ -1,8 +1,10 @@
-//! The files the Rust compiler writes about languages 0.6 and 0.7, which no
+//! The files the Rust compiler writes about languages 0.6, 0.7 and 0.8, which no
 //! TypeScript result holds (`vectors/README.md`, "The gates of 0.6" and "The
 //! gates of 0.7"): the golden file of the 0.6 programs, [`GOLDEN_0_6`], and
 //! the diagnostic vectors of 0.6, [`DIAGNOSTICS_0_6`]; and those of 0.7,
-//! [`GOLDEN_0_7`] and [`DIAGNOSTICS_0_7`], written with [`UPDATE_0_7`].
+//! [`GOLDEN_0_7`] and [`DIAGNOSTICS_0_7`], written with [`UPDATE_0_7`]; and
+//! those of 0.8, [`GOLDEN_0_8`] and [`DIAGNOSTICS_0_8`], written with
+//! [`UPDATE_0_8`].
 //!
 //! They catch a regression; they do not say a rule is right, which the
 //! hand-written conformance cases of 0.6 do. A normal run compares each file
@@ -58,6 +60,23 @@ pub const DIAGNOSTICS_0_7: &str = "vectors/diagnostics-0.7";
 /// `.mdt` and `.ir.json` file in it.
 pub const PROGRAMS_0_7: &str = "fixtures/attention";
 
+/// The environment variable that makes a run write the files of 0.8
+/// instead of comparing them: `MANDATE_UPDATE_0_8=1`, passed on under
+/// WebAssembly as [`UPDATE`] is.
+pub const UPDATE_0_8: &str = "MANDATE_UPDATE_0_8";
+
+/// The golden file of the 0.8 programs, relative to the repository root:
+/// the shape of [`GOLDEN_0_6`].
+pub const GOLDEN_0_8: &str = "vectors/golden/0.8.json";
+
+/// The directory of the diagnostic vectors of 0.8: the layout and formats
+/// of [`DIAGNOSTICS_0_6`].
+pub const DIAGNOSTICS_0_8: &str = "vectors/diagnostics-0.8";
+
+/// The directory of the programs of 0.8 the golden file of 0.8 pins: every
+/// `.mdt` and `.ir.json` file in it.
+pub const PROGRAMS_0_8: &str = "fixtures/assurance";
+
 /// Whether this run writes the files of 0.6 ([`UPDATE`] is `1`).
 #[must_use]
 pub fn updating() -> bool {
@@ -86,6 +105,16 @@ pub fn programs_0_6() -> Result<Vec<String>, String> {
 /// When the directory cannot be listed.
 pub fn programs_0_7() -> Result<Vec<String>, String> {
     programs_in(PROGRAMS_0_7)
+}
+
+/// The programs of 0.8 the golden file of 0.8 pins, repository paths in
+/// order.
+///
+/// # Errors
+///
+/// When the directory cannot be listed.
+pub fn programs_0_8() -> Result<Vec<String>, String> {
+    programs_in(PROGRAMS_0_8)
 }
 
 /// Every `.mdt` and `.ir.json` file of `dir`, repository paths in order.
@@ -205,6 +234,16 @@ pub fn pin(rel: &str, text: &str) -> Result<String, String> {
 /// As [`pin`].
 pub fn pin_0_7(rel: &str, text: &str) -> Result<String, String> {
     pin_by(UPDATE_0_7, rel, text)
+}
+
+/// [`pin`] for a file of 0.8: written instead with [`UPDATE_0_8`] set to
+/// `1`.
+///
+/// # Errors
+///
+/// As [`pin`].
+pub fn pin_0_8(rel: &str, text: &str) -> Result<String, String> {
+    pin_by(UPDATE_0_8, rel, text)
 }
 
 /// [`pin`], written instead when the environment variable `var` is `1`.

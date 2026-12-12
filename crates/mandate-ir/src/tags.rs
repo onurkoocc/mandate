@@ -1,6 +1,7 @@
 //! The closed sets of tags `spec/ir.schema.json` defines, as enums; the
 //! language versions are those of `spec/ir.schema.json` and then of
-//! `spec/ir-0.6.schema.json` and `spec/ir-0.7.schema.json`.
+//! `spec/ir-0.6.schema.json`, `spec/ir-0.7.schema.json` and
+//! `spec/ir-0.8.schema.json`.
 //!
 //! Each enum lists its values in the schema's order, with the tag's text
 //! ([`Language::as_str`]) and the conversion from it ([`Language::from_tag`]);
@@ -64,8 +65,10 @@ tags! {
     /// read by the Rust compiler alone, under its own schema,
     /// `spec/ir-0.6.schema.json`; the TypeScript compiler stays at 0.5. 0.7
     /// (spec/attention.md) is the Rust compiler's too, under
-    /// `spec/ir-0.7.schema.json`. Every rule of an earlier version holds for
-    /// a later one (`at_least`), and what a version adds holds from it on.
+    /// `spec/ir-0.7.schema.json`. 0.8 (spec/assurance.md) is the Rust
+    /// compiler's too, under `spec/ir-0.8.schema.json`. Every rule of an
+    /// earlier version holds for a later one (`at_least`), and what a version
+    /// adds holds from it on.
     Language {
         V0_1 = "mandate/0.1",
         V0_2 = "mandate/0.2",
@@ -74,14 +77,15 @@ tags! {
         V0_5 = "mandate/0.5",
         V0_6 = "mandate/0.6",
         V0_7 = "mandate/0.7",
+        V0_8 = "mandate/0.8",
     }
 }
 
 impl Language {
-    /// The newest version this compiler reads: 0.7, where the TypeScript's
+    /// The newest version this compiler reads: 0.8, where the TypeScript's
     /// `LANGUAGE_VERSION` is 0.5 (`vectors/README.md`, "The versions only the
     /// Rust compiler reads").
-    pub const NEWEST: Language = Language::V0_7;
+    pub const NEWEST: Language = Language::V0_8;
 
     /// Whether this is `since` or a later version: `atLeast(v, since)`.
     #[must_use]
