@@ -355,15 +355,13 @@ journal chain. They are not repeated here.
   (`unanchored_tail`), which leaves the run `verified`. Reference:
   [`spec/runtime.md`](../spec/runtime.md#repeating-a-start),
   `runtime/src/temporal/index.ts` (`TemporalDriver.start`).
-- **The Windows search helper stops on the first unreadable entry.** The
-  `grep` helper that runs inside the Windows sandbox follows links and ends
-  the whole search at the first entry it cannot read. An entry whose status
-  cannot be read, a dangling link for one, ends it with exit code 2 and a
-  message. A directory or file that has a status but cannot be listed or
-  read ends it with an uncaught error: exit code 1 and a stack trace
-  (`runtime/src/sandbox-helper.ts`, the `grep` branch). Exit code 1 is also
-  what the helper returns when nothing matched, so the status alone does not
-  tell an unreadable file from no match.
+- **The Windows search helper follows links.** The `grep` helper that runs
+  inside the Windows sandbox follows links to files and directories, and
+  skips only a link back to a directory the search is already in. Linux's
+  `grep -r` follows none, so a tree with links gives more matches on Windows
+  than on Linux. An entry the helper cannot read, a dangling link among
+  them, is reported on stderr and skipped, and the search goes on, as on
+  Linux (`runtime/src/sandbox-helper.ts`, the `grep` branch).
 - **Under Temporal, a workflow that failed with `unfit_host` is driven again
   only by starting the run again.** A signal does not do it, and the expiry
   activity does not treat a halted scope as the drive activity does

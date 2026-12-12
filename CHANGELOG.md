@@ -52,6 +52,12 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   after that run had ended, prepared the working copies again. It now finds
   the run when it claims, gives the claim back and returns the run, as any
   repeated start does.
+- The `grep` helper of the Windows sandbox went on into a link back to a
+  directory it was in until the path grew too long, ended the whole search
+  at the first entry it could not stat, and at a file or directory it could
+  not read ended with a stack trace and exit 1, the code of no match. It now
+  skips a link back into the path, reports an unreadable entry on stderr as
+  `grep: <path>: <reason>`, goes on, prints every match and exits 2.
 
 ## 1.0.0 - 2026-12-01
 

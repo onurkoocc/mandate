@@ -13,7 +13,7 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -190,6 +190,26 @@ describe.runIf(REAL)("WindowsMxcHost with an AppContainer on this host (G05, G07
     const w = await host.execute(handle, { argv: ["sh", "-c", WRITE_SCRIPT, "sh", fwd(join(repo, "src", "deep", "b.ts"))], stdin: "fixed\n" });
     expect(w, w.stderr).toMatchObject({ exitCode: 0 });
     expect(readFileSync(join(repo, "src", "deep", "b.ts"), "utf8")).toBe("fixed\n");
+  });
+
+  it("searches a tree with a junction back into itself, a junction to nothing and one it may not read: every match, what it could not read, exit 2", async () => {
+    const walk = join(repo, "walk");
+    mkdirSync(walk, { recursive: true });
+    writeFileSync(join(walk, "a.txt"), "bug\n");
+    symlinkSync(walk, join(walk, "loop"), "junction");
+    symlinkSync(join(root, "missing"), join(walk, "gone"), "junction");
+    symlinkSync(outside, join(walk, "shut"), "junction");
+    try {
+      const { handle } = await open();
+      const r = await host.execute(handle, { argv: ["grep", "-rnI", "--", "bug", fwd(walk)] });
+      expect(r.stdout, r.stderr).toBe(`${fwd(join(walk, "a.txt"))}:1:bug\n`);
+      const said = r.stderr.split(/\r?\n/).filter(Boolean);
+      expect(said.map((l) => fwd(l).match(/^grep: .*\/(\w+): /)?.[1])).toEqual(["gone", "shut"]);
+      expect(r.stderr).not.toMatch(/\n\s+at /);
+      expect(r.exitCode).toBe(2);
+    } finally {
+      rmSync(walk, { recursive: true, force: true });
+    }
   });
 
   it("blocks a write outside the granted write paths, even from a program the agent may run", async () => {
