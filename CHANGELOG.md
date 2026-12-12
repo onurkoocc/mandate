@@ -21,6 +21,12 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   `answer`, `approve` and the other decision commands print) shows the
   `asks` it reserved and did not use as `unused n (run ended)` in place of
   `reserved n`. The stored reservation and `status --json` are unchanged.
+- In the text report of a run, the `evidence` lines of a criterion that one
+  method checked more than once (the items of a batch, a loop that checks
+  again) end with ` item <h>`, a digest of what the check was given, and are
+  ordered by it, so that a line can be tied to its item and two runs list
+  them alike; a waiver has the `h` of the check it waives. Every other line,
+  and `--json`, are unchanged.
 
 ## 1.0.0 - 2026-12-01
 

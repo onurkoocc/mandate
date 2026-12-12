@@ -63,7 +63,7 @@
 // a package of 0.1 to 0.3 takes `--by NAME` instead, as before 0.4.
 
 import { execFileSync } from "node:child_process";
-import { randomUUID, type KeyObject } from "node:crypto";
+import { createHash, randomUUID, type KeyObject } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -79,7 +79,7 @@ import { EvidenceSigner, keyIdOf, TrustedKeys } from "./evidence.js";
 import { openDb, type Db } from "./db.js";
 import { hidesFromRole, openItemLines, openItems, pass, requestLines, waitLines, waitListLine, waitsText, type PagesState, type PassResult } from "./person.js";
 import { serveUntilSignalled } from "./egress/main.js";
-import { limitDims, TERMINAL, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
+import { limitDims, TERMINAL, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
 import { exportJournal, parseExportJson, publicKeysIn, readExport, verifyExport, type FindingCode } from "./journal-chain.js";
 import { draft, drift, scan, type RepoFacts } from "./onboard.js";
 import { otelEndpoint, otelExport, type OtelReport } from "./otel.js";
@@ -1438,11 +1438,68 @@ async function report(rt: Runtime, run: RunRow, json: boolean, config: RuntimeCo
     const held = d.dimension === "asks" && TERMINAL.has(run.state) && d.reserved > 0 ? `unused ${f(d.reserved)} (run ended)` : `reserved ${f(d.reserved)}`;
     lines.push(`budget ${d.dimension}: limit ${f(d.limit)}, settled ${f(d.settled)}, ${held}, available ${f(d.available)}`);
   }
-  // A waiver (0.6) is not a check that passed: it is shown as what it is, beside the failed check it waives.
-  for (const e of evidence) lines.push(`evidence ${e.contract}.${e.criterion}: ${e.method === "waiver" ? "waived" : e.passed ? "met" : "not met"} (${e.method}; ${signed.get(e.evidence_id) ? "signed" : "SIGNATURE INVALID"})`);
+  lines.push(...evidenceLines(evidence, signed));
   for (const d of decisions) lines.push(`decision ${d.record.kind} by ${d.record.member}${d.record.role !== undefined ? ` as ${d.record.role}` : ""}: ${d.valid ? "signed" : "SIGNATURE INVALID"} (${d.decision_id})`);
   for (const x of actions) lines.push(`action ${x.effect}: ${x.state}${x.receipt ? ` ${shown(x.receipt)}` : ""}`);
   return lines.join("\n") + "\n";
+}
+
+/**
+ * The evidence lines of a report, in the journal's order (criterion, method, evidence id). A waiver (0.6) is not a
+ * check that passed: it is shown as what it is, beside the failed check it waives.
+ *
+ * A criterion of a contract checked more than once by one method (the items of a 0.6 batch, a loop that checks the
+ * same criterion again) has its lines tied to their items: each ends ` item <h>`, `h` the label (`itemLabels`) of
+ * the item's key `k`, the SHA-256 of what the record says it checked (`itemKey`), and the lines of each such method
+ * are ordered by `k`, then by evidence id, in the places they held. A waiver checked what the check it waives
+ * checked (`waiverRecord`), so it has that check's `h`. Every other line is as it was. Shown only: no record changes.
+ */
+function evidenceLines(evidence: EvidenceRow[], signed: Map<string, boolean>): string[] {
+  const pairOf = (e: EvidenceRow): string => JSON.stringify([e.contract, e.criterion]);
+  const groups = new Map<string, number[]>();
+  evidence.forEach((e, i) => {
+    const g = JSON.stringify([e.contract, e.criterion, e.method]);
+    groups.set(g, [...(groups.get(g) ?? []), i]);
+  });
+  const keys = evidence.map(itemKey);
+  const order = evidence.map((_, i) => i);
+  const tied = new Set<string>();
+  for (const places of groups.values()) {
+    if (places.length < 2) continue;
+    tied.add(pairOf(evidence[places[0]!]!));
+    const by = (i: number): string => `${keys[i]!} ${evidence[i]!.evidence_id}`;
+    const sorted = [...places].sort((x, y) => (by(x) < by(y) ? -1 : by(x) > by(y) ? 1 : 0));
+    places.forEach((place, j) => (order[place] = sorted[j]!));
+  }
+  const labels = new Map([...tied].map((p) => [p, itemLabels(keys.filter((_, i) => pairOf(evidence[i]!) === p))]));
+  return order.map((i) => {
+    const e = evidence[i]!;
+    const line = `evidence ${e.contract}.${e.criterion}: ${e.method === "waiver" ? "waived" : e.passed ? "met" : "not met"} (${e.method}; ${signed.get(e.evidence_id) ? "signed" : "SIGNATURE INVALID"})`;
+    const label = labels.get(pairOf(e))?.get(keys[i]!);
+    return label === undefined ? line : `${line} item ${label}`;
+  });
+}
+
+/**
+ * An evidence record's item key: the SHA-256, as 64 lower-case hex digits, of the canonical JSON of
+ * `[contract_args, value]` of its subject, both digests the record stores (`value` from 0.6 on, else null).
+ */
+function itemKey(e: EvidenceRow): string {
+  const s = isObj(e.subject) ? e.subject : {};
+  return createHash("sha256")
+    .update(canonical([s["contract_args"] ?? null, s["value"] ?? null]))
+    .digest("hex");
+}
+
+/**
+ * The labels of a criterion's items, by key: each key's first 8 digits, unless two different keys share them; then
+ * every key's first n digits, n the least above 8 that tells all of them apart.
+ */
+export function itemLabels(keys: string[]): Map<string, string> {
+  const distinct = [...new Set(keys)];
+  let n = 8;
+  while (n < 64 && new Set(distinct.map((k) => k.slice(0, n))).size < distinct.length) n++;
+  return new Map(distinct.map((k) => [k, k.slice(0, n)]));
 }
 
 function subjectLines(subject: Value, shown: (v: Value) => string = show): string[] {

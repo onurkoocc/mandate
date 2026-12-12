@@ -372,6 +372,13 @@ journal chain. They are not repeated here.
   the runtime's key can rewrite it, and the export carries no decision or
   evidence records. Reference:
   [`spec/journal.md`](../spec/journal.md#what-it-proves-and-what-it-does-not).
+- **A report ties the checks of 0.1 to 0.5 to their items by arguments
+  only.** Where one method checked a criterion more than once, the
+  `evidence` lines of a run's report end with ` item <h>`, a digest of what
+  each check was given: the contract's arguments and, from 0.6 on, the value
+  checked. An evidence record of 0.1 to 0.5 holds no digest of the value, so
+  checks of different values with the same contract arguments show the same
+  `h` (`runtime/src/cli.ts`, `evidenceLines`).
 - **The OpenTelemetry export sends no credential.** Its one header is
   `content-type`, so a collector that wants an API key cannot be reached
   directly (`runtime/src/otel.ts`).
