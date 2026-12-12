@@ -106,37 +106,50 @@ interface Args {
   pairs: Record<string, Record<string, string>>;
   /** Every value a valued flag was given, in order: `--key` may be given more than once. `flags` holds the last. */
   all: Record<string, string[]>;
+  /** Every flag given, in the order given, whichever of `flags`, `modules` and `pairs` holds it. */
+  given: string[];
 }
 
 const VALUED = new Set(["--mode", "--priority", "--config", "--workflow", "--input", "--run-id", "--limit", "--revision", "--by", "--lock", "--message-id", "--format", "--name", "--target", "--agents", "--harness-tokens", "--key", "--member", "--out", "--tenant", "--reason", "--role", "--endpoint", "--run", "--libraries", "--waive", "--decline", "--interval", "--to", "--refresh"]);
 const PAIRS = new Set(["--component", "--host", "--repo"]);
 
+/**
+ * The words of a command line after the command. A flag that takes a value takes the next word, which is never a flag:
+ * a word that starts with `--` is refused as its value (`-1` is a value). Any other word that starts with `--` is a
+ * flag, `--flag=value` and `--` included; whether the command has it is checked once the command is known
+ * (`unknownFlag`).
+ */
 function parse(argv: string[]): Args {
   const positional: string[] = [];
   const flags: Record<string, string | true> = {};
   const modules: string[] = [];
   const pairs: Record<string, Record<string, string>> = {};
   const all: Record<string, string[]> = {};
+  const given: string[] = [];
+  const valueOf = (flag: string, i: number): string => {
+    const v = argv[i];
+    if (v === undefined) throw new Usage(`${flag} needs a value`);
+    if (v.startsWith("--")) throw new Usage(`${flag} needs a value, not the flag ${v}`);
+    return v;
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
+    if (a.startsWith("--")) given.push(a);
     if (a === "--module") {
-      const v = argv[++i];
-      if (v === undefined) throw new Usage("--module needs a file");
-      modules.push(v);
+      modules.push(valueOf(a, ++i));
     } else if (PAIRS.has(a)) {
-      const v = argv[++i];
-      const eq = v?.indexOf("=") ?? -1;
-      if (v === undefined || eq < 1) throw new Usage(`${a} takes name=value`);
+      const v = valueOf(a, ++i);
+      const eq = v.indexOf("=");
+      if (eq < 1) throw new Usage(`${a} takes name=value`);
       (pairs[a] ??= {})[v.slice(0, eq)] = v.slice(eq + 1);
     } else if (!a.startsWith("--")) positional.push(a);
     else if (VALUED.has(a)) {
-      const v = argv[++i];
-      if (v === undefined) throw new Usage(`${a} needs a value`);
+      const v = valueOf(a, ++i);
       flags[a] = v;
       (all[a] ??= []).push(v);
     } else flags[a] = true;
   }
-  return { positional, flags, modules, pairs, all };
+  return { positional, flags, modules, pairs, all, given };
 }
 
 class Usage extends Error {}
@@ -188,6 +201,45 @@ options: --config FILE (default ./mandate.runtime.json), --json, --message-id ID
 --libraries DIR is the directory of libraries a lock of 0.6 pins its libraries in (default: libraries.dir of the configuration)
 a decision is signed with --key; in unsigned mode (decisions.mode in the configuration) it takes --by NAME instead`;
 
+/** The flags every command takes (the `options:` line of `USAGE`). */
+const OPTIONS = ["--config", "--json", "--message-id"];
+/** The commands that take a decision, and the flags each of them takes to sign it, or to name who decides unsigned. */
+const DECIDING = new Set(["approve", "decline", "answer", "review", "cancel", "reconcile", "raise-limits", "amend"]);
+const SIGNING = ["--key", "--member", "--by", "--revision"];
+
+/**
+ * The flags each command takes: those its lines of `USAGE` show (of `halt`, `show` and `watch`, every mode's; of
+ * `journal`, per operation, as `journal export`, `journal key` and `journal verify`), `OPTIONS`, `SIGNING` for a
+ * command in `DECIDING`, and a flag a command's own branch refuses by name (`watch --audit`). The `--key`, `--member`
+ * and `--by` that `main` reads for every command on a run are a command's only where this gives them.
+ */
+export const COMMAND_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
+  const lists = new Map<string, Set<string>>();
+  for (const line of USAGE.split("\n")) {
+    const m = /^ {2}mandate ([a-z-]+)( (export|key|verify)\b)?/.exec(line);
+    if (!m) continue;
+    const cmd = m[1] === "journal" && m[3] !== undefined ? `journal ${m[3]}` : m[1]!;
+    const list = lists.get(cmd) ?? new Set([...OPTIONS, ...(DECIDING.has(cmd) ? SIGNING : [])]);
+    for (const flag of line.match(/--[a-z][a-z-]*/g) ?? []) list.add(flag);
+    lists.set(cmd, list);
+  }
+  lists.get("watch")!.add("--audit");
+  return lists;
+})();
+
+/**
+ * Refuses a flag the command does not take (`COMMAND_FLAGS`), before anything is read or done: a flag the runtime
+ * would pass over is no part of what the command does. A `journal` line with no operation, or one it does not have,
+ * is left to `journal`, which says which it has.
+ */
+function unknownFlag(cmd: string, a: Args): void {
+  const name = cmd === "journal" ? (["export", "key", "verify"].includes(a.positional[0] ?? "") ? `journal ${a.positional[0]}` : undefined) : cmd;
+  const allowed = name !== undefined ? COMMAND_FLAGS.get(name) : undefined;
+  if (!allowed) return;
+  const wrong = a.given.find((f) => !allowed.has(f));
+  if (wrong !== undefined) throw new Usage(`unknown flag ${wrong} for ${name}`);
+}
+
 export const CONTROL_COMMANDS = new Set(["run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel", "connector", "review", "tick", "promote", "waits", "watch", "decide"]);
 
 /** The commands of 0.7 that show a person what a run holds; what they print on their error path is escaped. */
@@ -206,6 +258,7 @@ export async function main(argv: string[], out: (s: string) => void = (s) => pro
     const a = parse(rest);
     const configFile = typeof a.flags["--config"] === "string" ? a.flags["--config"] : "mandate.runtime.json";
     if (!cmd || !CONTROL_COMMANDS.has(cmd)) throw new Usage(`unknown command ${cmd ?? ""}`);
+    unknownFlag(cmd, a);
     if (cmd === "test") return await test(a, out);
     if (cmd === "onboard") return onboard(a, out);
     if (cmd === "drift") return driftCommand(a, out);

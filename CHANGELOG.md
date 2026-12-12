@@ -33,6 +33,17 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   the member's `index.html` adds it to the Since cell. `since` is still when
   the wait was first asked and still orders the lists; a wait that was not
   escalated prints as before.
+- The control commands refuse a flag they do not take, with
+  `unknown flag <flag> for <command>` and exit 2, before any configuration
+  is read or anything is done: a misspelt flag, `--help`, `--dry-run`, a
+  `--flag=value` word, a lone `--`, another command's flag, and `--key`,
+  `--member` or `--by` on a command that takes no decision. Each command
+  takes the flags its usage lines show, `--config`, `--json` and
+  `--message-id`, and a command that decides also `--key`, `--member`,
+  `--by` and `--revision`; `journal` takes them per operation. A flag that
+  takes a value no longer takes a word that starts with `--` as its value
+  (`--run-id needs a value, not the flag --dry-run`); `-1` is still a value.
+  1.0.0 passed over an unknown flag and ran the command.
 
 ### Fixed
 
