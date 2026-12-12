@@ -327,9 +327,20 @@ describe.runIf(REAL)("WindowsMxcHost with an AppContainer on this host (G05, G07
     execFileSync("powershell.exe", ["-NoProfile", "-Command", "Set-Clipboard -Value 'clipboard-canary'"]);
     const psHost = new WindowsMxcHost({ commands: { powershell: join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe") } });
     const ps = await sandbox(psHost, requirement({ read: [fwd(repo)], exec: [{ command: "powershell", args_prefix: [["-NoProfile"]] }] }));
-    const clip = await psHost.execute(ps.handle, { argv: ["powershell", "-NoProfile", "-NonInteractive", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::GetText()"] });
-    expect(clip.stdout).not.toContain("clipboard-canary");
-    expect(`${clip.stdout}${clip.stderr}`).toMatch(/Clipboard operation did not succeed|denied/i);
+    // The program says itself whether the read was refused, by the exception's type: its message is in the system's
+    // language, which this test does not read.
+    const clip = await psHost.execute(ps.handle, {
+      argv: [
+        "powershell",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Add-Type -AssemblyName System.Windows.Forms; try { 'read ' + [System.Windows.Forms.Clipboard]::GetText() } catch { 'refused ' + $_.Exception.GetType().FullName }",
+      ],
+    });
+    expect(`${clip.stdout}${clip.stderr}`).not.toContain("clipboard-canary");
+    expect(clip.stdout, clip.stderr).toMatch(/^refused System\.\S+/m);
+    expect(clip.stdout).not.toMatch(/^read /m);
   });
 });
 
