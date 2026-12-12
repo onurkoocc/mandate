@@ -60,8 +60,13 @@ const LIBRARY_CASES: &[&str] = &["L10", "L10a", "L10b", "L10c", "L10d", "L10e", 
 /// programs of 0.6 and 0.5 that show what 0.7 changes (a module of 0.7 that
 /// a program of an older language imports, E1609 and E1603; a program of 0.6
 /// whose lock pins `std.patterns` 2.0.0; a program of 0.6 that holds what 0.7
-/// adds). The whole list: a case of 0.7 added or taken away changes it.
-const NOT_OF_0_7: &[&str] = &[];
+/// adds, and the stage lines of 0.6 that are ordinary names). The whole list:
+/// a case of 0.7 added or taken away changes it. It is the list of the cases
+/// of 0.7 of the release 1.0.0 (3c4a87d) that declare no 0.7: the cases of 0.8
+/// are not among them.
+const NOT_OF_0_7: &[&str] = &[
+    "A01b", "A02b", "E0104h", "E0104k", "E1603b", "E1609", "E1609a", "E1911", "E1911a",
+];
 
 /// `text` with its one header `mandate @ 0.7` (or `language` member
 /// `"mandate/0.7"`) written as 0.8: `None` when it has none (it is not a
