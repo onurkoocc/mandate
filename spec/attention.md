@@ -1366,7 +1366,8 @@ subscription.
 
 ```ts
 interface WaitItem { run; tenant; workflow; package; revision; command; kind: "input" | "decision" | "review" | "amendment";
-  asked_of: string | null; since: number; deadline: number | null; escalates_to: string | null;
+  asked_of: string | null; since: number; escalated?: { from: string; at: number };
+  deadline: number | null; escalates_to: string | null;
   on_no_answer: string; stage: string | null; subject: string; shown: Shown[] }
 listWaits(who: { role: string } | { member: string }, o?: { tenant?: string }): Promise<WaitItem[]>
 ```
@@ -1399,6 +1400,10 @@ in this run".
   no value it shows; any other is one, a member the runtime does not know
   among them. A run of 0.1 to 0.6 gives the same values unmasked, with
   `class` and `known` null.
+- `escalated` is only on a review that was escalated: when, and the role it
+  was asked of before. `since` stays when the wait was first asked, and
+  orders the list. `mandate waits`, `mandate decide` and the member's pages
+  show the escalation next to `since`.
 
 ### Card approval
 

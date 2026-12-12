@@ -27,6 +27,12 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   ordered by it, so that a line can be tied to its item and two runs list
   them alike; a waiver has the `h` of the check it waives. Every other line,
   and `--json`, are unchanged.
+- A review escalated to another role shows when and from whom: `ListWaits`
+  items carry `escalated: {from, at}` after `since`, `mandate waits` and
+  `mandate decide` print `escalated <time> from <role>` under `since`, and
+  the member's `index.html` adds it to the Since cell. `since` is still when
+  the wait was first asked and still orders the lists; a wait that was not
+  escalated prints as before.
 
 ## 1.0.0 - 2026-12-01
 
