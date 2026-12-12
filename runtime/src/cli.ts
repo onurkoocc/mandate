@@ -79,7 +79,7 @@ import { EvidenceSigner, keyIdOf, TrustedKeys } from "./evidence.js";
 import { openDb, type Db } from "./db.js";
 import { hidesFromRole, openItemLines, openItems, pass, requestLines, waitLines, waitListLine, waitsText, type PagesState, type PassResult } from "./person.js";
 import { serveUntilSignalled } from "./egress/main.js";
-import { limitDims, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
+import { limitDims, TERMINAL, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
 import { exportJournal, parseExportJson, publicKeysIn, readExport, verifyExport, type FindingCode } from "./journal-chain.js";
 import { draft, drift, scan, type RepoFacts } from "./onboard.js";
 import { otelEndpoint, otelExport, type OtelReport } from "./otel.js";
@@ -1433,7 +1433,10 @@ async function report(rt: Runtime, run: RunRow, json: boolean, config: RuntimeCo
   for (const d of budget.dimensions) {
     const money = d.dimension.startsWith("spend:");
     const f = (n: number) => (money ? `${(n / 1_000_000).toFixed(4)} ${d.dimension.slice(6)}` : String(n));
-    lines.push(`budget ${d.dimension}: limit ${f(d.limit)}, settled ${f(d.settled)}, reserved ${f(d.reserved)}, available ${f(d.available)}`);
+    // What a run that ended reserved of `asks` stays reserved, as stored (spec/attention.md "When a run ends"); it is
+    // shown as what it is: unused.
+    const held = d.dimension === "asks" && TERMINAL.has(run.state) && d.reserved > 0 ? `unused ${f(d.reserved)} (run ended)` : `reserved ${f(d.reserved)}`;
+    lines.push(`budget ${d.dimension}: limit ${f(d.limit)}, settled ${f(d.settled)}, ${held}, available ${f(d.available)}`);
   }
   // A waiver (0.6) is not a check that passed: it is shown as what it is, beside the failed check it waives.
   for (const e of evidence) lines.push(`evidence ${e.contract}.${e.criterion}: ${e.method === "waiver" ? "waived" : e.passed ? "met" : "not met"} (${e.method}; ${signed.get(e.evidence_id) ? "signed" : "SIGNATURE INVALID"})`);

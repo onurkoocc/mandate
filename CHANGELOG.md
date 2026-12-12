@@ -17,6 +17,10 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   another effect or arguments, or no action at that node. The counts are
   shown only; the value of `shadowDiff`, `shadow-diff --json` and what a
   promotion signs are unchanged, and a promotion signed under 1.0.0 holds.
+- The text report of a run that has ended (`status`, and the report `run`,
+  `answer`, `approve` and the other decision commands print) shows the
+  `asks` it reserved and did not use as `unused n (run ended)` in place of
+  `reserved n`. The stored reservation and `status --json` are unchanged.
 
 ## 1.0.0 - 2026-12-01
 

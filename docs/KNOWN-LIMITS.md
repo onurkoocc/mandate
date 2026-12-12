@@ -205,8 +205,8 @@ journal chain. They are not repeated here.
   `threshold` or `top_margin`.
 - **`asks` bounds one run.** There is no limit per role, per person or
   across runs, and the budget is also one run's. A finished run keeps its own
-  `asks` reservation, so its budget report can show `reserved: 1`. It is
-  cosmetic. Reference:
+  `asks` reservation, as stored and in `status --json` (`reserved: 1`); its
+  text report shows it as `unused 1 (run ended)`. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07).
 - **A write is idempotent within a run, not across runs.** The operation key
   sent to the external system includes the run id, so a second `live` run

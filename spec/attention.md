@@ -1125,7 +1125,9 @@ on does not change what that run shows, masks or counts.
   of questions the run asked, and is what a finished run's count is read
   from; `reserved` is what the run still held for questions it did not ask.
   It is only what the report shows: nothing starts or waits on it once the
-  run has ended.
+  run has ended. The text report of a run that has ended shows that part as
+  `unused n (run ended)` in place of `reserved n`; the stored value and
+  `status --json` are the same.
 - **Counting.** A question is counted when its wait opens, in the transaction
   that holds the run's lock and opens it, after the check for an existing
   row: a wait the journal already holds is not counted again, so two drivers
