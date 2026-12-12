@@ -17,7 +17,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { assertLocalOnly, checkSessionDir, cleanSession, durationMs, erpState, fill, isLoopbackAddress, LIVE, lockFrom, markSessionDir, MARKER, placeholders, postsSummary, readMarker, simulatedMatch, startWorld } from "../../scripts/lib/live-world.mjs";
-import { ANCHOR, patched } from "../../scripts/lib/live-loader.mjs";
+import { ANCHOR, patched, REPLACEMENT } from "../../scripts/lib/live-loader.mjs";
 import { serveEgress } from "../src/egress/main.js";
 
 const repo = resolve(fileURLToPath(new URL("../../", import.meta.url)));
@@ -501,6 +501,11 @@ describe("the real model, and the kit's other refusals", () => {
     expect(patched("file:///x/runtime/dist/control.js", `a;${ANCHOR};b`)).toContain("globalThis.__mandateLiveAgents");
     expect(() => patched("file:///x/runtime/dist/control.js", "export {}")).toThrow(/no longer fits/);
     expect(patched("file:///x/runtime/dist/other.js", "export {}")).toBe("export {}");
+    // A URL that carries a query or a fragment (a loader that busts its cache adds one) names the same module.
+    expect(patched("file:///x/runtime/dist/control.js?v=1", ANCHOR)).toBe(REPLACEMENT);
+    expect(patched("file:///x/runtime/dist/control.js#h", ANCHOR)).toBe(REPLACEMENT);
+    expect(patched("file:///x/runtime/dist/control.js.map?v=1", ANCHOR)).toBe(ANCHOR);
+    expect(patched("file:///x/runtime/dist/control.jsx", ANCHOR)).toBe(ANCHOR);
     // It answers for the invoice it is asked about, with the order its number names, and for no other skill.
     const asked = simulatedMatch(LIVE, [{ invoice_no: LIVE.invoiceNo(6), vendor_id: LIVE.vendorOf(6), total_cents: 1 }]);
     expect(asked.ok).toMatchObject({ invoice_no: LIVE.invoiceNo(6), order: LIVE.order(6) });
