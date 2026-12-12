@@ -1,0 +1,98 @@
+# Assurance (0.8)
+
+**Status: the scaffold only.** This page opens language 0.8. At this point a
+program that begins `mandate @ 0.8` is read everywhere that a program of 0.7
+is read, and it behaves exactly as the same program does under
+`mandate @ 0.7`: this version adds no construct, no rule and no diagnostic.
+What 0.8 will add is added to this page, section by section, with the part
+that implements it. Language 0.8 is read by the Rust compiler alone, as 0.6
+and 0.7 are (the TypeScript reference compiler, since retired, stopped at
+0.5 and does not read it: E0103), and the runtime's compiler is the Rust
+compiler's module and no other ([`library.md`](library.md#the-bridge)).
+
+Everything on [`attention.md`](attention.md) holds for a 0.8 program as it
+holds for a 0.7 one, the lock format included, and is not repeated here.
+
+## Language
+
+### Version gating
+
+A file names the version first: `mandate @ 0.8`. Every rule of 0.7 holds
+for a 0.8 program, and a 0.7 program relabelled `mandate @ 0.8` checks as it
+did: the same diagnostics, whole (code, message, span, facts), and the same
+`load`, IR, formatted text, views, document, card, comparison with itself,
+`sandbox` and sub-programs. What may differ is the version's text
+(`mandate/0.8` for `mandate/0.7`, `mandate @ 0.8` for `mandate @ 0.7`) and
+the hashes, whose domain prefix names the version, each only as a renaming:
+a hash of 0.7 is the same hash of 0.8 wherever it stands, and no two hashes
+of 0.7 are one of 0.8. The gate that holds this is
+`crates/mandate-testkit/tests/language_0_8.rs`, over every program of
+`fixtures/attention/` and every compile case of 0.7 that declares 0.7 (the
+cases it leaves out it names: the library cases, which have no program to
+relabel).
+
+- **No new word.** The list of reserved words and the contextual words do
+  not change.
+- **The schema.** The IR of a 0.8 program is closed by its own schema,
+  `spec/ir-0.8.schema.json`: the 0.7 schema with its `$id`, its `title`, its
+  `description` and the `language` enum (`["mandate/0.8"]`) changed, and
+  nothing else. The schemas of 0.1 to 0.7, and what they accept, do not
+  change. A 0.8 member in the IR of an earlier program is E0104, since the
+  earlier schema closes its objects, and a program of 0.8 whose IR has a
+  member the 0.8 schema does not name is E0104 too.
+- **The lock.** 0.8 has no lock format of its own. A lock names its own
+  format in `lock` and is read by the schema of that format, so a program of
+  0.8 is given the lock format of 0.7 (`mandate/lock/0.7`), and a lock of a
+  format 0.8 would name (`mandate/lock/0.8`) is not read.
+- **`std.patterns`.** The built-in library is unchanged: a program of 0.8
+  that imports `std.patterns` without a pin reads 2.0.0, as one of 0.7 does,
+  and may pin 1.0.0.
+- **Unknown versions.** The cases and tests that hold `mandate/0.8` to be an
+  unknown version move to `mandate/0.9`. E0103's list of known versions
+  gains 0.8; the list is made from the language table, so it cannot lag.
+  The four stored results that print the list (`conformance/S02h`, the
+  result of that case in `vectors/diagnostics-0.6/`, and the two MCP
+  vectors `vectors/mcp/apply-patch.json` and `vectors/mcp/limits.json`) are
+  the only stored results of 0.1 to 0.7 that change, and each changes only
+  by the entry `mandate/0.8` in the list (and `mandate/0.9` for the unknown
+  version of `S02h`).
+- **The tools.** The MCP server of the native `mandate` command says
+  `mandate/0.8` for its language; its `tools/list` answer, bytes and all, is
+  the list of 0.7, and the `spec` tool is unchanged ([`mcp.md`](mcp.md)). The
+  `tools` door gives 0.8 the list of 0.7.
+
+### A newer module
+
+The rule of [`attention.md`](attention.md#stdpatterns-200) on a newer module
+holds with 0.8 as the newest language: a program of 0.6 or later that
+imports a module, or whose lock pins a library, of a language newer than its
+own is E1609, and a program of 0.1 to 0.5 is E1603. A program of 0.8 reads
+the modules of every earlier language. So:
+
+- a 0.7 program that imports a 0.8 module is E1609 (`E1609d`);
+- a 0.5 program that imports a 0.8 module is E1603 (`E1603c`);
+- a 0.8 program that imports a 0.7 module checks (`E1609e`).
+
+## What the runtime does
+
+The runtime loads a package of language 0.8 with the rules it has for 0.7:
+the same checks, the same card and the same approval. A package of an
+earlier language is loaded and run as before. A package whose language is
+unknown (`mandate/0.9`) is rejected at load. A package's modules are each
+verified under the rules of their own language, so a 0.7 package that holds
+a 0.8 module that its main does not import loads, and the module is
+verified alone with the rules of 0.8; the main's check does not change, and
+the card reads the main's version.
+
+## Acceptance
+
+The scaffold is accepted when:
+
+- a 0.7 program relabelled 0.8 gives every output it gave
+  (`crates/mandate-testkit/tests/language_0_8.rs`);
+- the 0.8 programs of `fixtures/assurance/` and the 0.8 cases of
+  `conformance/` (`S02m`, `S02n`, `S02o`, `E1603c`, `E1609d`, `E1609e`) give
+  the stored results of `vectors/diagnostics-0.8/` and
+  `vectors/golden/0.8.json`, byte for byte;
+- every package and run stored under 0.1 to 0.7 behaves as it did under the
+  release 1.0.0 (the upgrade check, `runtime/test/upgrade-0_8.test.ts`).

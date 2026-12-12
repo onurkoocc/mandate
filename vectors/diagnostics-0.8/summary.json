@@ -1,0 +1,15 @@
+{
+  "format": "mandate/vectors/diagnostics/summary/0.1",
+  "conformance_cases": 6,
+  "conformance_by_door": {
+    "check": 3,
+    "check_patched": 3
+  },
+  "golden_results": 3,
+  "diagnostics": 3,
+  "by_code": {
+    "MDT-E0104": 1,
+    "MDT-E1603": 1,
+    "MDT-E1609": 1
+  }
+}

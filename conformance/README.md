@@ -38,14 +38,14 @@ own input files (`program.mdt` or `program.ir.json`, module files,
   case checks (after the patch) must declare that language. A case that
   expects E0103 for a version no compiler reads may name instead the version
   of the compiler it is written for, when that is one only the Rust compiler
-  reads (`S02h`: a program of `mandate/0.8`, a case of `mandate/0.6`). So may a
+  reads (`S02h`: a program of `mandate/0.9`, a case of `mandate/0.6`). So may a
   case about how a program of an earlier version meets what that version adds,
   which the TypeScript could not run or would write vectors for (`E0104d`: a
   program of 0.5 with fields of 0.6; `E1603`: a program of 0.5 that imports a
   module of 0.6): its program declares a version the Rust reads that is older
   than the case's. A text that does not read declares the version of its header
-  (`mandate @ 0.6`). A case of `mandate/0.6` or `mandate/0.7` is a case of the Rust
-  compiler alone (see "Cases of 0.6" and "Cases of 0.7").
+  (`mandate @ 0.6`). A case of `mandate/0.6`, `mandate/0.7` or `mandate/0.8` is a case of the Rust
+  compiler alone (see "Cases of 0.6", "Cases of 0.7" and "Cases of 0.8").
 - `input`: required except in a journal case and a library case. `{ "file": "<path>", "kind": "mdt" | "json" }` or
   `{ "text": "<source>", "kind": ... }`. Exactly one of `file` and `text`.
 - `modules`: optional list of module files, loaded the way `--module` loads them.
@@ -273,7 +273,7 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 |---|---|---|
 | `S02f` | A 0.6 program with none of what 0.6 adds checks | — |
 | `S02g` | An unknown field of a 0.6 program is refused: its IR is closed by `spec/ir-0.6.schema.json` | E0104 |
-| `S02h` | An unknown version (`mandate/0.8`) is refused, and the versions the Rust compiler reads are 0.1 to 0.7 | E0103 |
+| `S02h` | An unknown version (`mandate/0.9`) is refused, and the versions the Rust compiler reads are 0.1 to 0.8 | E0103 |
 | `E0140` | A 0.5 lock that carries `libraries`, a field of format 0.6 | E0140 |
 | `E0140a` | A 0.6 lock whose library has a version that is not `MAJOR.MINOR.PATCH` and a module with no program hash | E0140 |
 | `E0140b` | A 0.6 lock whose connector has no `tools` and a credential that is not a name | E0140 |
@@ -660,6 +660,31 @@ Of these, `E1609`, `E1609a` and `E1603b` are cases of 0.7 whose program
 declares an older version: E1609 refuses a program of 0.6 that reads what
 0.7 wrote, and no program of 0.7 can meet it, so its cases name the version
 of the rule, as `E1603` names 0.6 for a program of 0.5.
+
+## Cases of 0.8
+
+Language 0.8 (`spec/assurance.md`) is the Rust compiler's alone, as 0.6 and 0.7
+are. A case of it says `"language": "mandate/0.8"`, is written by a person and
+compared whole, and is skipped by the facade record of the bridge
+(`bridge/test/facade-calls.ts`), which holds what the TypeScript reference
+compiler answered. The Rust compiler writes their whole results in
+`vectors/diagnostics-0.8/`. The scaffold adds no code and no rule: these cases
+show that a 0.8 program is read as a 0.7 one, and what the version changes for
+a program that meets it. The relabelling gate
+(`crates/mandate-testkit/tests/language_0_8.rs`) runs every case of 0.7 under
+the header of 0.8 besides.
+
+| Case | Claim | Code |
+|---|---|---|
+| `S02m` | A 0.8 program with none of what 0.8 adds checks (`fixtures/assurance/minimal.mdt`) | — |
+| `S02n` | An unknown field of a 0.8 program is refused: its IR is closed by `spec/ir-0.8.schema.json` | E0104 |
+| `S02o` | A lock of format 0.7, which 0.8 keeps (it has no format of its own), with a 0.8 program | — |
+| `E1609d` | A program of 0.7 that imports a module of 0.8 given to the check (the module of `E1602` under the header of 0.8; a mutation: its `language`) | E1609 |
+| `E1609e` | A program of 0.8 that imports a module of 0.7 given to the check (a mutation: its `language`) checks | — |
+| `E1603c` | A program of 0.5 that imports a module of 0.8 is E1603 (a mutation: its `language`) | E1603 |
+
+Of these, `E1609d`, `E1609e` and `E1603c` are cases of 0.8 whose program
+declares an older version, as the cases of 0.7 on newer modules do.
 
 ## What the Rust crates run
 

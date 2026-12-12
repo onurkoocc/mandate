@@ -1,0 +1,186 @@
+{
+  "format": "mandate/vectors/diagnostics/conformance/0.1",
+  "part": 1,
+  "parts": 1,
+  "cases": [
+    {
+      "name": "E1603c",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1602/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../E1609d/types.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1603",
+            "severity": "error",
+            "message": "Module example.library.types is written in mandate/0.8, and this program is mandate/0.5, which would read its definitions without the rules of mandate/0.8. Write the program in mandate/0.8 or later.",
+            "at": {
+              "path": "/uses/0",
+              "span": [1, 969, 1, 1023]
+            },
+            "docs": "mandate explain MDT-E1603",
+            "facts": {
+              "module": "example.library.types",
+              "module_language": "mandate/0.8",
+              "language": "mandate/0.5"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1609d",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1602/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "types.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1609",
+            "severity": "error",
+            "message": "Module example.library.types is written in mandate/0.8, a newer language than this program's, mandate/0.7, which cannot read it. Import a version of it written in mandate/0.7 or earlier, or write the program in mandate/0.8 or later.",
+            "at": {
+              "path": "/uses/0",
+              "span": [1, 969, 1, 1023]
+            },
+            "docs": "mandate explain MDT-E1609",
+            "facts": {
+              "module": "example.library.types",
+              "module_language": "mandate/0.8",
+              "language": "mandate/0.7"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1609e",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1602/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../E1609a/types.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:a79ddd4aeac9a8c38d09210a2b0256950c43c4a9fad95255de1134fd913a19e4",
+          "defs": {
+            "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5",
+            "Read": "sha256:68ad513c5f643b0594bb102c3263d16937b3b7932be71e63290ea42dbac4b227",
+            "Reader": "sha256:731cef69f3687ab0551e5cc105d14f37f68e7014f3cc9f93aa05a42eaa90b73f"
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "S02m",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "../../fixtures/assurance/minimal.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:c12c5bf0b03e333e8f4da96a1fd1d171ced7b32391dd8b748424ddc6a004fb01",
+          "defs": {
+            "Greet": "sha256:518e68c50ec5fb1c65f319b13fb865480823acd858953f5b6070570f4f334707",
+            "Greeter": "sha256:5eb1a233f07ac1658a4cf453590902f9313810c8c5cce84b22e8b807025ca877",
+            "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5"
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "S02n",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "inline": true,
+        "kind": "json"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0104",
+            "severity": "error",
+            "message": "Unknown field \"extensions\". The IR schema is closed; unknown fields are rejected, not ignored.",
+            "at": {
+              "path": "/extensions",
+              "span": [1, 141, 1, 143]
+            },
+            "docs": "mandate explain MDT-E0104",
+            "facts": {
+              "keyword": "additionalProperties",
+              "schema_path": "#/additionalProperties"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "S02o",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "../../fixtures/assurance/minimal.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": "mandate.lock.json",
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:c12c5bf0b03e333e8f4da96a1fd1d171ced7b32391dd8b748424ddc6a004fb01",
+          "defs": {
+            "Greet": "sha256:518e68c50ec5fb1c65f319b13fb865480823acd858953f5b6070570f4f334707",
+            "Greeter": "sha256:5eb1a233f07ac1658a4cf453590902f9313810c8c5cce84b22e8b807025ca877",
+            "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5"
+          }
+        },
+        "diagnostics": []
+      }
+    }
+  ]
+}
