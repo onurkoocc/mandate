@@ -832,7 +832,13 @@ export class Runtime {
              returning root`,
           [c.root, runId, at, at - CLAIM_STALE_MS],
         );
-        if (took) continue;
+        if (took) {
+          // Another start of this run id may have written the run since this one looked, and the run may have ended,
+          // taking its claims with it: then this start repeats it and prepares nothing. The throw rolls this claim back.
+          const [written] = await tx.query<Row>("select 1 as one from runs where run_id = $1", [runId]);
+          if (written) throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root}: run ${runId} was written by another start; this start repeats it.`);
+          continue;
+        }
         const [held] = await tx.query<Row>("select run_id from workspace_claims where root = $1", [c.root]);
         if (held?.["run_id"] === runId) {
           throw new Violation(

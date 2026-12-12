@@ -34,6 +34,14 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   the wait was first asked and still orders the lists; a wait that was not
   escalated prints as before.
 
+### Fixed
+
+- A start repeated under a run id, which looked for the run before another
+  start of that id wrote it and reached its claim of the working copies only
+  after that run had ended, prepared the working copies again. It now finds
+  the run when it claims, gives the claim back and returns the run, as any
+  repeated start does.
+
 ## 1.0.0 - 2026-12-01
 
 The first public release.

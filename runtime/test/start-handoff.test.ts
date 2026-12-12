@@ -544,6 +544,26 @@ describe("a program that works on components", () => {
     expect(await count(w, "select count(*) as n from workspace_claims", [])).toBe(0);
   });
 
+  it("a start of the id that reaches its claim after the other start wrote and finished the run prepares nothing again, and gets the run", async () => {
+    const w = await components();
+    const other = new Runtime(w.db, w.adapters, w.faults, undefined, UNSIGNED);
+    // The late start looks for the run before it exists, and is held there.
+    const held = holdAfterLook([other]);
+    const late = other.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws14" });
+    await until(held.looked, "the late start past its look");
+    // Meanwhile the first start writes the run, which ends, and its claims go with it.
+    const first = await w.rt.startRun({ pkg: w.pkg, workflow: "Change", input: { task: "t" }, runId: "ws14" });
+    expect(first.state).toBe("succeeded");
+    expect(await count(w, "select count(*) as n from workspace_claims", [])).toBe(0);
+    expect(w.workspace.prepared).toHaveLength(1);
+    const before = await snapshot(w, "ws14");
+    held.release();
+    expect(await late).toEqual(first);
+    expect(w.workspace.prepared).toHaveLength(1);
+    expect(await count(w, "select count(*) as n from workspace_claims", [])).toBe(0);
+    expect(await snapshot(w, "ws14")).toEqual(before);
+  });
+
   it("a start whose claims another run id took over while it prepared does not become a run, and the other run keeps its claims", async () => {
     const w = await components();
     // The run that takes the roots over hands itself to a scheduler that has not taken it yet: it stays `accepted`.
