@@ -1,0 +1,878 @@
+{
+  "format": "mandate/upgrade-fixture/0.1",
+  "recorded_at": "3c4a87d",
+  "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZALPTnaABl6gdUs8IzsQIfUqwJ01NB7zTZ5SK7trN/w=\n-----END PUBLIC KEY-----\n",
+  "lock": {
+    "modules": {},
+    "models": {
+      "standard": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "max_input_tokens": 8000,
+        "max_output_tokens": 1500
+      }
+    },
+    "tariffs": {
+      "claude-opus-5-5": {
+        "currency": "USD",
+        "as_of": "2026-10-09",
+        "micros_per_mtok": {
+          "input": 4000000,
+          "output": 20000000,
+          "cache_read": 200000,
+          "cache_write": 5000000
+        }
+      }
+    },
+    "members": {
+      "ana": {
+        "keys": [
+          "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83"
+        ]
+      }
+    },
+    "roles": {
+      "accountant": [
+        "ana"
+      ]
+    }
+  },
+  "package_07": {
+    "hash": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+    "programHash": "sha256:5c80c1fb2508016fd7e4e6f5c88b2caace567273cdbc0cab12051db8bb8f8753",
+    "program": {
+      "language": "mandate/0.7",
+      "module": "test.upgrade",
+      "version": "0.1",
+      "defs": {
+        "accountant": {
+          "kind": "role",
+          "description": "Accountant"
+        },
+        "ModelStd": {
+          "kind": "capability",
+          "value": {
+            "op": "call",
+            "callee": {
+              "op": "field",
+              "of": {
+                "op": "var",
+                "name": "model"
+              },
+              "name": "infer"
+            },
+            "args": [
+              {
+                "name": "tier",
+                "value": {
+                  "op": "var",
+                  "name": "standard"
+                }
+              },
+              {
+                "name": "max_class",
+                "value": {
+                  "op": "var",
+                  "name": "internal"
+                }
+              }
+            ]
+          }
+        },
+        "Ask": {
+          "kind": "workflow",
+          "params": [
+            {
+              "name": "note",
+              "type": {
+                "ref": "Text"
+              }
+            }
+          ],
+          "returns": {
+            "ref": "Untrusted",
+            "args": [
+              {
+                "ref": "Text"
+              }
+            ]
+          },
+          "caps": [
+            {
+              "op": "var",
+              "name": "ModelStd"
+            }
+          ],
+          "body": [
+            {
+              "op": "stage",
+              "name": "ask",
+              "title": "Ask the accountant"
+            },
+            {
+              "op": "expr",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "human"
+                  },
+                  "name": "ask"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "template",
+                      "parts": [
+                        {
+                          "text": "Go on with "
+                        },
+                        {
+                          "expr": {
+                            "op": "var",
+                            "name": "note"
+                          }
+                        },
+                        {
+                          "text": "?"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "role",
+                    "value": {
+                      "op": "var",
+                      "name": "accountant"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "owner": "accountant",
+          "budget": {
+            "time": {
+              "ms": 300000
+            },
+            "steps": 4,
+            "asks": 1
+          }
+        }
+      },
+      "uses": [
+        {
+          "module": "std",
+          "names": [
+            "human",
+            "model"
+          ]
+        }
+      ]
+    },
+    "lock": {
+      "modules": {},
+      "models": {
+        "standard": {
+          "provider": "anthropic",
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "max_input_tokens": 8000,
+          "max_output_tokens": 1500
+        }
+      },
+      "tariffs": {
+        "claude-opus-5-5": {
+          "currency": "USD",
+          "as_of": "2026-10-09",
+          "micros_per_mtok": {
+            "input": 4000000,
+            "output": 20000000,
+            "cache_read": 200000,
+            "cache_write": 5000000
+          }
+        }
+      },
+      "members": {
+        "ana": {
+          "keys": [
+            "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83"
+          ]
+        }
+      },
+      "roles": {
+        "accountant": [
+          "ana"
+        ]
+      }
+    }
+  },
+  "observed_07": {
+    "check": "{\"ok\":true,\"diagnostics\":[{\"code\":\"MDT-W0310\",\"severity\":\"warning\",\"message\":\"Ask holds ModelStd = model.infer but neither its body nor its delegates use it.\",\"at\":{\"path\":\"/defs/Ask/caps/0\",\"span\":[13,11,13,19]},\"docs\":\"mandate explain MDT-W0310\"}],\"hash\":\"sha256:5c80c1fb2508016fd7e4e6f5c88b2caace567273cdbc0cab12051db8bb8f8753\"}",
+    "program": "sha256:5c80c1fb2508016fd7e4e6f5c88b2caace567273cdbc0cab12051db8bb8f8753",
+    "package": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+    "card": "# test.upgrade 0.1: Ask\n\n- **Package:** ` sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd `\n- **Program:** ` sha256:5c80c1fb2508016fd7e4e6f5c88b2caace567273cdbc0cab12051db8bb8f8753 `\n- **Language:** ` mandate/0.7 `\n- **View:** ` mandate/view/0.1 card, generated from the program and its lock `\n\n## What it does\n\n- Ask the accountant\n\n## What it can touch\n\n| What | Scope |\n|---|---|\n| Read paths | — |\n| Write paths | — |\n| Network hosts | — |\n| Commands | — |\n| Model tiers | standard (up to internal) |\n| Pull requests in | — |\n| Money | — |\n| Unbounded | — |\n| Highest data class a delegation receives | internal |\n| Delegations in flight at once | 0 |\n\n- ` ModelStd = model.infer `\n\n## The most it spends\n\n| Dimension | Budget | Static part (upper bound) | Left over |\n|---|---|---|---|\n| spend | no limit | 0 | no limit |\n| tokens | no limit | 0 | no limit |\n| time | 5 min | 0 min | 5 min |\n| steps | 4 | 0 | 4 |\n| agents | no limit | 0 | no limit |\n\n## When it asks whom\n\nAt most 1 question in all (asks: 1).\n\n> The runtime's configuration may add authorizations by a person that this program does not name, and may hand one to a role other than the one a row names: only the total is held at run time, not the count of each role. A run whose configuration adds more questions than the asks limit leaves room for does not start.\n\n| Role | Members | May be shown | When | What is asked | At most | Deadline | If no answer |\n|---|---|---|---|---|---|---|---|\n| accountant | ana | up to internal | Ask the accountant | Answer a question the workflow asks | once | no deadline | The run waits for an answer |\n| no role | no role is asked; the owner, accountant (ana), is notified where the runtime's configuration names a channel for the role | — | only if the budget runs out, and again each time it runs out after an answer that does not raise the limits | Resume the run, which is paused | not bounded (once each time it runs out) | no deadline | The run waits for an answer |\n\nWhere each human.approve, human.ask and escalation to a role of the steps it reaches is written. This table is not the full list of questions: that is the table of questions above.\n\n| Wait | Role | In | Members |\n|---|---|---|---|\n| human.ask | accountant | its body | ana |\n\n## What it tells whom\n\nNothing: it makes no report.\n\n## Who approves it, and who may amend it\n\nThe role accountant (Accountant) approves this card before any run. Nobody may amend a workflow without an envelope.\n\n| Member | Keys |\n|---|---|\n| ana | 1 |\n\nAn approval is signed for package sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd: a changed program, lock or imported module is a new package and needs a new approval.\n",
+    "cardJson": "{\"format\":\"mandate/view/0.1\",\"kind\":\"card\",\"program\":{\"module\":\"test.upgrade\",\"version\":\"0.1\",\"language\":\"mandate/0.7\",\"hash\":\"sha256:5c80c1fb2508016fd7e4e6f5c88b2caace567273cdbc0cab12051db8bb8f8753\"},\"workflow\":\"Ask\",\"package\":\"sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd\",\"does\":{\"steps\":[\"person: question\"],\"maps\":[],\"plans\":[]},\"touches\":{\"read\":[],\"write\":[],\"network\":[],\"model\":[\"standard (up to internal)\"],\"exec\":[],\"repos\":[],\"money\":[],\"unbounded\":[],\"caps\":[\"ModelStd = model.infer\"],\"max_class\":\"internal\",\"max_concurrent\":0},\"spends\":[{\"dimension\":\"spend\",\"currency\":null,\"unit\":\"micros\",\"envelope\":null,\"static\":0,\"left\":null,\"text\":{\"envelope\":\"no limit\",\"static\":\"0\",\"left\":\"no limit\"}},{\"dimension\":\"tokens\",\"currency\":null,\"unit\":\"tokens\",\"envelope\":null,\"static\":0,\"left\":null,\"text\":{\"envelope\":\"no limit\",\"static\":\"0\",\"left\":\"no limit\"}},{\"dimension\":\"time\",\"currency\":null,\"unit\":\"ms\",\"envelope\":300000,\"static\":0,\"left\":300000,\"text\":{\"envelope\":\"5 min\",\"static\":\"0 min\",\"left\":\"5 min\"}},{\"dimension\":\"steps\",\"currency\":null,\"unit\":\"steps\",\"envelope\":4,\"static\":0,\"left\":4,\"text\":{\"envelope\":\"4\",\"static\":\"0\",\"left\":\"4\"}},{\"dimension\":\"agents\",\"currency\":null,\"unit\":\"agents\",\"envelope\":null,\"static\":0,\"left\":null,\"text\":{\"envelope\":\"no limit\",\"static\":\"0\",\"left\":\"no limit\"}}],\"asks\":{\"waits\":[{\"role\":\"accountant\",\"kind\":\"human.ask\",\"def\":\"Ask\",\"in\":\"its body\",\"path\":\"/defs/Ask/body/1/value/args/1/value\",\"members\":[\"ana\"]}],\"approvals\":[]},\"approves\":{\"role\":\"accountant\",\"description\":\"Accountant\",\"lock\":true,\"members\":[{\"member\":\"ana\",\"keys\":1}],\"bound\":true,\"text\":\"A member of accountant approves this card before any run: ana (1 key). Nobody may amend a workflow without an envelope.\"},\"library\":{\"envelope\":false,\"doc\":null,\"unexpanded\":false,\"pattern\":null,\"contracts\":[],\"reviews\":[],\"tools\":[],\"commits\":[],\"bounds\":[],\"unknown\":[]},\"attention\":{\"format\":\"mandate/view/0.1\",\"kind\":\"attention\",\"program\":\"sha256:5c80c1fb2508016fd7e4e6f5c88b2caace567273cdbc0cab12051db8bb8f8753\",\"workflow\":\"Ask\",\"stages\":[{\"name\":\"ask\",\"title\":\"Ask the accountant\"}],\"lock\":true,\"bound\":{\"total\":1,\"asks\":1,\"left\":0,\"declared\":true,\"unbounded_because\":[],\"leaves_out_plans\":false,\"text\":\"At most 1 question in all (asks: 1).\"},\"owner\":{\"role\":\"accountant\",\"members\":[\"ana\"],\"from\":\"workflow\",\"promotion\":false,\"text\":\"Its card is approved by accountant (ana).\"},\"configuration\":\"The runtime's configuration may add authorizations by a person that this program does not name, and may hand one to a role other than the one a row names: only the total is held at run time, not the count of each role. A run whose configuration adds more questions than the asks limit leaves room for does not start.\",\"uncounted_effects\":[],\"questions\":[{\"kind\":\"ask\",\"role\":\"accountant\",\"members\":[\"ana\"],\"notified\":null,\"class\":\"internal\",\"shown\":\"public\",\"known\":\"plain\",\"stage\":\"ask\",\"only\":null,\"effect\":null,\"at_most\":1,\"unbounded_because\":null,\"deadline_ms\":null,\"on_no_answer\":\"waits\",\"escalates_to\":null,\"contract\":null,\"criterion\":null,\"items\":null,\"waivable\":null,\"when\":\"Ask the accountant\",\"what\":\"Answer a question the workflow asks\",\"at_most_text\":\"once\",\"deadline\":\"no deadline\",\"if_no_answer\":\"The run waits for an answer\"},{\"kind\":\"pause\",\"role\":null,\"members\":null,\"notified\":\"accountant\",\"class\":null,\"shown\":\"public\",\"known\":\"plain\",\"stage\":null,\"only\":\"budget_exceeded\",\"effect\":null,\"at_most\":1,\"unbounded_because\":null,\"deadline_ms\":null,\"on_no_answer\":\"waits\",\"escalates_to\":null,\"contract\":null,\"criterion\":null,\"items\":null,\"waivable\":null,\"when\":\"only if the budget runs out, and again each time it runs out after an answer that does not raise the limits\",\"what\":\"Resume the run, which is paused\",\"at_most_text\":\"not bounded (once each time it runs out)\",\"deadline\":\"no deadline\",\"if_no_answer\":\"The run waits for an answer\"}],\"reports\":[]},\"ladder\":{\"required\":false,\"role\":\"accountant\",\"text\":null},\"shapes\":[]}"
+  },
+  "approval": {
+    "record": {
+      "format": "mandate/decision/0.1",
+      "kind": "envelope",
+      "package": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+      "subject": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+      "role": "accountant",
+      "member": "ana",
+      "key": "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83",
+      "at": "2027-01-15T08:00:00Z"
+    },
+    "signature": "ed25519:xEkrck6e8xI7nw2vvx2kU20QHZ62PFisF4smSTIxRlPplueOwplYX5ueGded1DiFvTeFpioJOwbwIG18ci0TAA=="
+  },
+  "approved": "sha256:6ff1b64317f341e7d314a1cec50b88fdb40ff398f2d1c12f9cd9ed740e155d2d",
+  "rows": {
+    "packages": [
+      {
+        "lock": {
+          "roles": {
+            "accountant": [
+              "ana"
+            ]
+          },
+          "models": {
+            "standard": {
+              "model": "claude-opus-5-5",
+              "effort": "high",
+              "provider": "anthropic",
+              "max_input_tokens": 8000,
+              "max_output_tokens": 1500
+            }
+          },
+          "members": {
+            "ana": {
+              "keys": [
+                "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83"
+              ]
+            }
+          },
+          "modules": {},
+          "tariffs": {
+            "claude-opus-5-5": {
+              "as_of": "2026-10-09",
+              "currency": "USD",
+              "micros_per_mtok": {
+                "input": 4000000,
+                "output": 20000000,
+                "cache_read": 200000,
+                "cache_write": 5000000
+              }
+            }
+          }
+        },
+        "is_07": true,
+        "modules": {},
+        "program": {
+          "defs": {
+            "Ask": {
+              "body": [
+                {
+                  "op": "stage",
+                  "name": "ask",
+                  "title": "Ask the accountant"
+                },
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "call",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "template",
+                          "parts": [
+                            {
+                              "text": "Go on with "
+                            },
+                            {
+                              "expr": {
+                                "op": "var",
+                                "name": "note"
+                              }
+                            },
+                            {
+                              "text": "?"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "role",
+                        "value": {
+                          "op": "var",
+                          "name": "accountant"
+                        }
+                      }
+                    ],
+                    "callee": {
+                      "of": {
+                        "op": "var",
+                        "name": "human"
+                      },
+                      "op": "field",
+                      "name": "ask"
+                    }
+                  }
+                }
+              ],
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                }
+              ],
+              "kind": "workflow",
+              "owner": "accountant",
+              "budget": {
+                "asks": 1,
+                "time": {
+                  "ms": 300000
+                },
+                "steps": 4
+              },
+              "params": [
+                {
+                  "name": "note",
+                  "type": {
+                    "ref": "Text"
+                  }
+                }
+              ],
+              "returns": {
+                "ref": "Untrusted",
+                "args": [
+                  {
+                    "ref": "Text"
+                  }
+                ]
+              }
+            },
+            "ModelStd": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "args": [
+                  {
+                    "name": "tier",
+                    "value": {
+                      "op": "var",
+                      "name": "standard"
+                    }
+                  },
+                  {
+                    "name": "max_class",
+                    "value": {
+                      "op": "var",
+                      "name": "internal"
+                    }
+                  }
+                ],
+                "callee": {
+                  "of": {
+                    "op": "var",
+                    "name": "model"
+                  },
+                  "op": "field",
+                  "name": "infer"
+                }
+              }
+            },
+            "accountant": {
+              "kind": "role",
+              "description": "Accountant"
+            }
+          },
+          "uses": [
+            {
+              "names": [
+                "human",
+                "model"
+              ],
+              "module": "std"
+            }
+          ],
+          "module": "test.upgrade",
+          "version": "0.1",
+          "language": "mandate/0.7"
+        },
+        "libraries": null,
+        "package_hash": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd"
+      }
+    ],
+    "decisions": [
+      {
+        "kind": "envelope",
+        "role": "accountant",
+        "key_id": "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83",
+        "member": "ana",
+        "record": {
+          "at": "2027-01-15T08:00:00Z",
+          "key": "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83",
+          "kind": "envelope",
+          "role": "accountant",
+          "format": "mandate/decision/0.1",
+          "member": "ana",
+          "package": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+          "subject": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd"
+        },
+        "run_id": null,
+        "signature": "ed25519:xEkrck6e8xI7nw2vvx2kU20QHZ62PFisF4smSTIxRlPplueOwplYX5ueGded1DiFvTeFpioJOwbwIG18ci0TAA==",
+        "command_id": null,
+        "accepted_at": 1800000000000,
+        "decision_id": "sha256:6ff1b64317f341e7d314a1cec50b88fdb40ff398f2d1c12f9cd9ed740e155d2d",
+        "package_hash": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd"
+      }
+    ],
+    "runs": [
+      {
+        "error": null,
+        "fence": 1,
+        "input": {
+          "note": "made-up"
+        },
+        "state": "waiting",
+        "policy": {
+          "tenant": "default"
+        },
+        "result": null,
+        "run_id": "up-1",
+        "tenant": "default",
+        "summary": null,
+        "waiting": {
+          "kind": "input",
+          "command": "/defs/Ask/body/1/value",
+          "request": {
+            "role": "accountant",
+            "question": "Go on with made-up?"
+          }
+        },
+        "manifest": {
+          "mode": "design",
+          "input": "sha256:b8690746a8a2ed3c994d389b66cf11c008280447efbb660506caab7e4d3da879",
+          "format": "mandate/run-manifest/0.1",
+          "tenant": "default",
+          "package": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+          "workflow": "Ask",
+          "attention": "sha256:18b7eada54aae9470479456e4fa04a48e432a58c91b64670c1578d2a107e9068",
+          "components": {},
+          "envelope_approval": {
+            "key": "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83",
+            "role": "accountant",
+            "member": "ana",
+            "decision": "sha256:6ff1b64317f341e7d314a1cec50b88fdb40ff398f2d1c12f9cd9ed740e155d2d"
+          }
+        },
+        "revision": 2,
+        "workflow": "Ask",
+        "attention": null,
+        "created_at": 1800000000000,
+        "updated_at": 1800000000000,
+        "package_hash": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+        "manifest_hash": "sha256:4c1b58feda8bc7c92a1111b1a3d42627aea9ba802a30d9c4ad4a82f32f629f27",
+        "cancel_requested": false
+      }
+    ],
+    "events": [
+      {
+        "at": 1800000000000,
+        "seq": 1,
+        "data": {
+          "limits": {
+            "asks": 1,
+            "steps": 4
+          },
+          "package": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+          "manifest": "sha256:4c1b58feda8bc7c92a1111b1a3d42627aea9ba802a30d9c4ad4a82f32f629f27",
+          "workflow": "Ask"
+        },
+        "hash": "sha256:f033f04fc151a1a094d21a04bdbea6b9240c2a9c099aca61bec051dd566d8b77",
+        "type": "run_accepted",
+        "run_id": "up-1"
+      },
+      {
+        "at": 1800000000000,
+        "seq": 2,
+        "data": {
+          "key": "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83",
+          "role": "accountant",
+          "member": "ana",
+          "package": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+          "decision": "sha256:6ff1b64317f341e7d314a1cec50b88fdb40ff398f2d1c12f9cd9ed740e155d2d"
+        },
+        "hash": "sha256:2e892df775df22c3ff4258f1dd13787c961194c1a0350b2bdf304bba4c0cb4e8",
+        "type": "envelope_approved",
+        "run_id": "up-1"
+      },
+      {
+        "at": 1800000000000,
+        "seq": 3,
+        "data": {
+          "fence": 1
+        },
+        "hash": "sha256:fd0d509d97fc722cbc5019131ccf848193d0b091d6fb20a063d99a150a135bac",
+        "type": "lease_acquired",
+        "run_id": "up-1"
+      },
+      {
+        "at": 1800000000000,
+        "seq": 4,
+        "data": {},
+        "hash": "sha256:9a11fad7e3a204284e3644568817d21cea125c20f7d00d44d007bc4c4c1c3bea",
+        "type": "run_running",
+        "run_id": "up-1"
+      },
+      {
+        "at": 1800000000000,
+        "seq": 5,
+        "data": {
+          "node": "/defs/Ask/body/0",
+          "index": 0,
+          "stage": "ask",
+          "title": "Ask the accountant"
+        },
+        "hash": "sha256:866fac661ce34f6b06fd15b0aa41a3b782cf1c3e70a6e39457f7746d4bb071a4",
+        "type": "stage_started",
+        "run_id": "up-1"
+      },
+      {
+        "at": 1800000000000,
+        "seq": 6,
+        "data": {
+          "kind": "input",
+          "site": {
+            "kind": "ask",
+            "path": "/defs/Ask/body/1/value",
+            "wait": "/defs/Ask/body/1/value"
+          },
+          "command": "/defs/Ask/body/1/value",
+          "request": {
+            "role": "accountant",
+            "question": "Go on with made-up?"
+          }
+        },
+        "hash": "sha256:0e600191d7dca7a28d82feaa2f30634d035219b954f231aa37ec4fa1b9878115",
+        "type": "wait_opened",
+        "run_id": "up-1"
+      },
+      {
+        "at": 1800000000000,
+        "seq": 7,
+        "data": {
+          "waiting": {
+            "kind": "input",
+            "command": "/defs/Ask/body/1/value",
+            "request": {
+              "role": "accountant",
+              "question": "Go on with made-up?"
+            }
+          }
+        },
+        "hash": "sha256:519f86fe42086d5bcba16e2f188ac33fe651d401750fb9e92bd70da364d35ace",
+        "type": "run_waiting",
+        "run_id": "up-1"
+      }
+    ],
+    "commands": [
+      {
+        "cost": null,
+        "kind": "input",
+        "error": null,
+        "fence": 1,
+        "label": null,
+        "state": "waiting",
+        "inside": null,
+        "result": {
+          "role": "accountant",
+          "question": "Go on with made-up?"
+        },
+        "run_id": "up-1",
+        "package": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+        "throttled": 0,
+        "command_id": "/defs/Ask/body/1/value",
+        "payload_purged": false,
+        "request_digest": "sha256:b578cfc702598c72200ba6b15610fceef4f8f34d2028f9f92eabba6114feada4"
+      }
+    ],
+    "budgets": [
+      {
+        "run_id": "up-1",
+        "settled": 0,
+        "dimension": "steps",
+        "limit_value": 4
+      },
+      {
+        "run_id": "up-1",
+        "settled": 1,
+        "dimension": "asks",
+        "limit_value": 1
+      }
+    ],
+    "reservations": [
+      {
+        "state": "active",
+        "amount": 0,
+        "run_id": "up-1",
+        "dimension": "asks",
+        "command_id": "/defs/Ask"
+      }
+    ],
+    "artifacts": [
+      {
+        "size": 825,
+        "digest": "sha256:18b7eada54aae9470479456e4fa04a48e432a58c91b64670c1578d2a107e9068",
+        "run_id": "up-1",
+        "tenant": "default",
+        "created_at": 1800000000000,
+        "media_type": "application/vnd.mandate.attention+json"
+      }
+    ],
+    "journal_anchors": [
+      {
+        "at": 1800000000000,
+        "seq": 1,
+        "hash": "sha256:f033f04fc151a1a094d21a04bdbea6b9240c2a9c099aca61bec051dd566d8b77",
+        "key_id": "sha256:f6248c666eeb693180d01e3631e26336e55b2c69e0f013d057bded2659163fb9",
+        "run_id": "up-1",
+        "signature": "ed25519:zQXreoA9JQ6o5rc58K5VGPACBgroRK9n6wWE8qvtpqRuNarstBZgCeDqaV7w6DJsnYxSupQ5mEVgR3jPnHJXCQ=="
+      },
+      {
+        "at": 1800000000000,
+        "seq": 4,
+        "hash": "sha256:9a11fad7e3a204284e3644568817d21cea125c20f7d00d44d007bc4c4c1c3bea",
+        "key_id": "sha256:f6248c666eeb693180d01e3631e26336e55b2c69e0f013d057bded2659163fb9",
+        "run_id": "up-1",
+        "signature": "ed25519:zXiCW6Q64QHB+Nix4NnVWqpDjq4vxqSm4ju3vEF4f8ot0Tbhol91t6vWPsCZYA1/0I7RbYI/Qyki1RbGMHEXCw=="
+      },
+      {
+        "at": 1800000000000,
+        "seq": 7,
+        "hash": "sha256:519f86fe42086d5bcba16e2f188ac33fe651d401750fb9e92bd70da364d35ace",
+        "key_id": "sha256:f6248c666eeb693180d01e3631e26336e55b2c69e0f013d057bded2659163fb9",
+        "run_id": "up-1",
+        "signature": "ed25519:+c5tpwmoz9N15kBe3B9BVEWjeVXBtJnhYTbAadj1DgXFYGH4NmBbkVziZ5ZV2u2fnwDMRHezf0PEZMNIy5iYAA=="
+      }
+    ]
+  },
+  "waiting": {
+    "state": "waiting",
+    "revision": 2
+  },
+  "answer": {
+    "record": {
+      "format": "mandate/decision/0.1",
+      "kind": "answer",
+      "package": "sha256:46c5ff645fa15c5bff8df40c4af9bf4d7eae5b10e43673bc9c64caff479825bd",
+      "run": "up-1",
+      "revision": 2,
+      "command": "/defs/Ask/body/1/value",
+      "subject": "sha256:b578cfc702598c72200ba6b15610fceef4f8f34d2028f9f92eabba6114feada4",
+      "role": "accountant",
+      "member": "ana",
+      "key": "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83",
+      "payload": "sha256:b884c511b068e962dfd55ec49ce264baef0f14aa97e985c3abbfe9a9f5e83167",
+      "at": "2027-01-15T08:00:00Z"
+    },
+    "signature": "ed25519:+B/O3DRMu9phkSZqGANFU+a/U6+2d8SVr5KUxmb24Z4KVpLWFh6d780HGqXfZprq5x+hmjV4cO9q9FGvgkZcAQ=="
+  },
+  "outcome": {
+    "state": "succeeded",
+    "result": "yes",
+    "events": [
+      "run_accepted",
+      "envelope_approved",
+      "lease_acquired",
+      "run_running",
+      "stage_started",
+      "wait_opened",
+      "run_waiting",
+      "input_received",
+      "lease_acquired",
+      "run_running",
+      "stage_ended",
+      "run_succeeded"
+    ],
+    "replay": "complete",
+    "second_state": "waiting"
+  },
+  "package_06": {
+    "hash": "sha256:7f26c6597bd397a44f6703cdc3a34f7369ca5b5aacc67b78a66999402d2a1753",
+    "programHash": "sha256:8568f89d3a08190af5c6fa61292051945416618678c22d8e81b9399cef2b5b3d",
+    "program": {
+      "language": "mandate/0.6",
+      "module": "test.upgrade",
+      "version": "0.1",
+      "defs": {
+        "accountant": {
+          "kind": "role",
+          "description": "Accountant"
+        },
+        "ModelStd": {
+          "kind": "capability",
+          "value": {
+            "op": "call",
+            "callee": {
+              "op": "field",
+              "of": {
+                "op": "var",
+                "name": "model"
+              },
+              "name": "infer"
+            },
+            "args": [
+              {
+                "name": "tier",
+                "value": {
+                  "op": "var",
+                  "name": "standard"
+                }
+              },
+              {
+                "name": "max_class",
+                "value": {
+                  "op": "var",
+                  "name": "internal"
+                }
+              }
+            ]
+          }
+        },
+        "Ask": {
+          "kind": "workflow",
+          "params": [
+            {
+              "name": "note",
+              "type": {
+                "ref": "Text"
+              }
+            }
+          ],
+          "returns": {
+            "ref": "Untrusted",
+            "args": [
+              {
+                "ref": "Text"
+              }
+            ]
+          },
+          "caps": [
+            {
+              "op": "var",
+              "name": "ModelStd"
+            }
+          ],
+          "body": [
+            {
+              "op": "expr",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "human"
+                  },
+                  "name": "ask"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "template",
+                      "parts": [
+                        {
+                          "text": "Go on with "
+                        },
+                        {
+                          "expr": {
+                            "op": "var",
+                            "name": "note"
+                          }
+                        },
+                        {
+                          "text": "?"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "role",
+                    "value": {
+                      "op": "var",
+                      "name": "accountant"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "budget": {
+            "time": {
+              "ms": 300000
+            },
+            "steps": 4
+          }
+        }
+      },
+      "uses": [
+        {
+          "module": "std",
+          "names": [
+            "human",
+            "model"
+          ]
+        }
+      ]
+    },
+    "lock": {
+      "modules": {},
+      "models": {
+        "standard": {
+          "provider": "anthropic",
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "max_input_tokens": 8000,
+          "max_output_tokens": 1500
+        }
+      },
+      "tariffs": {
+        "claude-opus-5-5": {
+          "currency": "USD",
+          "as_of": "2026-10-09",
+          "micros_per_mtok": {
+            "input": 4000000,
+            "output": 20000000,
+            "cache_read": 200000,
+            "cache_write": 5000000
+          }
+        }
+      },
+      "members": {
+        "ana": {
+          "keys": [
+            "sha256:0f0e4de2f510bf11af3324bbe08b02537cc59db8f2d6ba46ed766b30fa514e83"
+          ]
+        }
+      },
+      "roles": {
+        "accountant": [
+          "ana"
+        ]
+      }
+    }
+  },
+  "observed_06": {
+    "check": "{\"ok\":true,\"diagnostics\":[{\"code\":\"MDT-W0310\",\"severity\":\"warning\",\"message\":\"Ask holds ModelStd = model.infer but neither its body nor its delegates use it.\",\"at\":{\"path\":\"/defs/Ask/caps/0\",\"span\":[12,11,12,19]},\"docs\":\"mandate explain MDT-W0310\"}],\"hash\":\"sha256:8568f89d3a08190af5c6fa61292051945416618678c22d8e81b9399cef2b5b3d\"}",
+    "program": "sha256:8568f89d3a08190af5c6fa61292051945416618678c22d8e81b9399cef2b5b3d",
+    "package": "sha256:7f26c6597bd397a44f6703cdc3a34f7369ca5b5aacc67b78a66999402d2a1753",
+    "card": null,
+    "cardJson": null
+  }
+}
