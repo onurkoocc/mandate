@@ -1,5 +1,5 @@
 {
-  "about": "What every door-backed function of the facade gave on the inputs of bridge/test/facade-calls.ts, per function: how many calls answered, how many threw, and the SHA-256 of their shapes in order. Recorded at release/1.0 (3e61a5a), where bridge/test/roundtrip.test.ts held the facade to the TypeScript reference compiler call for call; see bridge/test/facade-shape.test.ts.",
+  "about": "What every door-backed function of the facade gave on the inputs of bridge/test/facade-calls.ts, per function: how many calls answered, how many threw, and the SHA-256 of their shapes in order. Recorded at release/1.0 (3e61a5a), where bridge/test/roundtrip.test.ts held the facade to the TypeScript reference compiler call for call; see bridge/test/facade-shape.test.ts. Re-recorded once, for language 0.8 (slice S2 of step 12): the sha256 of load and of check changed, and nothing else in this file. The results of S02a, S02b and S02h print the list of versions the compiler reads, which gained \"mandate/0.8\" (E0103), and S02h now names mandate/0.9 as its unknown version; bridge/test/facade-calls.ts leaves out the conformance cases of 0.8 or later. Undoing those entries in those three cases' rows gives the digests recorded at 3c4a87d (release 1.0.0) for both functions, and every other function's digest and count is the same as at 3c4a87d.",
   "functions": {
     "acsTarget": {
       "answered": 430,
@@ -64,7 +64,7 @@
     "check": {
       "answered": 1152,
       "threw": 0,
-      "sha256": "sha256:ecb5825661e8396d6a8bb50a2db069b4fde4ef381aad82782629ed28fe631e08"
+      "sha256": "sha256:30363be785fbcda3758a41fbcb1ad9b244764089e357e3edfea2109a87ef1182"
     },
     "checkAmendment": {
       "answered": 4,
@@ -154,7 +154,7 @@
     "load": {
       "answered": 578,
       "threw": 0,
-      "sha256": "sha256:85499c85279447393196fe23975f418c8263ea1c56e4713f108496dab8b3c0f0"
+      "sha256": "sha256:9b9ae82abdac4834c55e8cab20886489fa802271049b147ef44758d6bad84ee1"
     },
     "loadModules": {
       "answered": 426,
