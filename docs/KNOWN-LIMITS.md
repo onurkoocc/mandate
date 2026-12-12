@@ -362,6 +362,19 @@ journal chain. They are not repeated here.
   than on Linux. An entry the helper cannot read, a dangling link among
   them, is reported on stderr and skipped, and the search goes on, as on
   Linux (`runtime/src/sandbox-helper.ts`, the `grep` branch).
+- **The working copies do not look at hard links.** The copies a run works
+  in leave symbolic links and junctions out, and a write refuses a path
+  through one (`runtime/src/paths.ts`), but a hard link is a second name of
+  the same file and is not told from a plain file. A copy holds a file of
+  its own for each name, so a write to the copy does not reach the source.
+  A write to a name that is a hard link changes the file under its other
+  names too, wherever they are (`writeWithin`). A hard link from inside the
+  sandbox to a file it is not shown, or from a path it may only read into
+  one it may write, was tried with Bubblewrap and with AppContainer, and
+  both refused it (`runtime/test/mxc.test.ts`,
+  `runtime/test/mxc-windows.test.ts`; AppContainer refuses a hard link even
+  within the path it may write). The container sandbox host
+  (`runtime/src/container.ts`) was not tried.
 - **Under Temporal, a workflow that failed with `unfit_host` is driven again
   only by starting the run again.** A signal does not do it, and the expiry
   activity does not treat a halted scope as the drive activity does
