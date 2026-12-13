@@ -421,6 +421,78 @@ journal chain. They are not repeated here.
   not changed. What you can do: do not give a parameter or a binding the name
   of a role, or write the program in 0.7. Reference:
   `crates/mandate-check/src/asks.rs` (`role_not_bound`).
+- **In 0.1 to 0.7 an `on error` handler is checked in another scope than the
+  run's.** The checker reads the handler with the names the statement it
+  handles binds, and a branch name after a failed `par` as the branch's
+  value; the run evaluates the handler in the scope before that statement
+  and binds no name of a failed `par`. A `let` or a `par` that binds a name
+  again before a handler can so lend a later check a value the run does not
+  give there, and a parameter of type `Verified<T>` can receive a value
+  verified against another contract than the one the check saw. The same
+  scope reads the handler of a pattern: in 0.6 and 0.7 a pattern whose
+  handler names a role that its handled `let` binds as a variable is not
+  E1302, and an argument of a slot used in that handler is E1306 for a name
+  the handled `let` binds, though the run reads the handler before it. A
+  handler spelled as a supervision strategy (`restart`, `restart(max: 2)` …)
+  is read as the strategy, and its value dropped, even where a binding has
+  that name and the run reads the binding; so `on error(UnknownOutcome) =>
+  reconcile` is not E0712 though a binding is named `reconcile`. Languages
+  0.1 to 0.7 are not changed. What you can do: write the program in 0.8,
+  whose checker reads the handler in the run's scope
+  ([`spec/assurance.md`](../spec/assurance.md#on-error-in-08)). Reference:
+  `crates/mandate-check/src/resolve.rs` (`block`),
+  `crates/mandate-check/src/statics/mod.rs` (`after_error`,
+  `on_error_stmt`), `crates/mandate-check/src/expand/walk.rs` (`block`).
+- **A 0.8 program does not report on the handlers of an older module's
+  function.** A function of a module of 0.7 or earlier that a 0.8 program
+  reaches is typed with the program's rules, its `on error` handlers in the
+  scope the run evaluates them in, before the statement they handle. A name
+  such a handler reads or calls that names nothing there, such as the name
+  its own handled `let` binds, is not reported by the program's check: the
+  module's own check, under its own language, judges the module, and that
+  check reads the handler after the statement. The run stops there with
+  `unbound`, so nothing the handler would compute is run. A diagnostic of
+  0.8 about a strategy's name inside such a function, E0712 for an
+  `on error(UnknownOutcome) => reconcile` where a binding is named
+  `reconcile`, is not reported either. What you can do: move the module to
+  0.8, whose own check reports both
+  ([`spec/assurance.md`](../spec/assurance.md#on-error-in-08)). Reference:
+  `crates/mandate-check/src/statics/mod.rs` (`after_error`,
+  `on_error_stmt`, `reached_elsewhere`).
+- **In 0.8 a branch name of a failed `par` that names nothing before it
+  stops the run when it is read.** After the `par`'s handler the check types
+  the name as the branch's value, but the run has bound nothing to it, and
+  reading it stops the run with `unbound`. A name that a binding of the body
+  or a definition of the module (such as a constant) has before the `par` is
+  read as that, and the check joins it in. What you can do: bind the name
+  before the `par`, or do not read it after a handler that lets the run go
+  on. Reference: [`spec/assurance.md`](../spec/assurance.md#on-error-in-08).
+- **An unknown name in an argument of a call of anything but a function of
+  the program is not refused.** The name resolution reads the arguments of
+  a built-in (`len`, `quote`, `peek` …), of a standard function and of a
+  connector's tool symbolically, in every language, so `len(nope)` checks
+  (seen in 0.7 and 0.8), in a body as in an `on error` handler, and the run
+  stops with `unbound` when it reads the name. What you can do: name the value in
+  a `let` before the call. Reference: `crates/mandate-check/src/resolve.rs`
+  (`expr`, the arm of `call`).
+- **A function's handler after a final `return` is not checked against the
+  function's return type.** In `return verify c against NeedsApproval(c)`
+  followed by `on error(e) => verify c against Automatic(c)`, in a function
+  declared `-> Verified<Change, NeedsApproval>`, the check reads the
+  function's value as declared, while the run gives the handler's value when
+  the statement fails: a caller can so pass a value verified against
+  `Automatic` to an irreversible effect without E0405. Seen in 0.7 and 0.8.
+  What you can do: end the function with the `verify` alone, or give the
+  handler a value of the declared type. Reference:
+  `crates/mandate-check/src/statics/mod.rs` (`return_stmt`, `body_result`).
+- **A connector's write tool cannot be a member of a change set, and the
+  refusal names a capability, not the shape.** A member's use is scoped by
+  its component's repository, so the tool's own `tool.call` capability does
+  not cover it, and the check gives E0301 at the member, saying no
+  capability authorizes the tool there. Languages 0.6 to 0.8. What you can
+  do: call the tool as an `effect` in the workflow's body. Reference:
+  `crates/mandate-check/src/statics/system.rs` (`changeset`), case
+  `conformance/E0301e`.
 - **`by static a and b` applies `static` to `a` only.** The parser reads `b`
   as a verifier call. Write `by static (a and b)` or
   `by static a and static b`. Reference:

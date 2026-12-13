@@ -409,6 +409,19 @@ pub(crate) struct Frame<'a> {
     pub(crate) beside_body: bool,
 }
 
+/// 0.8: the statement of a block that the `on error`s after it handle, and
+/// the scope it was typed in, which the run evaluates their handlers in
+/// (spec/assurance.md "`on error` in 0.8").
+struct Handled<'a> {
+    /// The handled statement.
+    stmt: Stmt<'a>,
+    /// The scope before it: without the names it binds.
+    scope: Rc<Scope>,
+    /// Whether the names of a handled `par` have been bound again after its
+    /// first handler.
+    rebound: bool,
+}
+
 impl<'a> Frame<'a> {
     /// `{ where, def, scope: { vars }, usages: [], approved: false, delegated: [] }`.
     fn new(where_: Where, def: &str, vars: HashMap<String, Val>) -> Frame<'a> {
@@ -1668,9 +1681,24 @@ impl<'a> Checker<'a> {
         let mut frame = Self::child_box(outer, HashMap::new());
         let mut last = Val::unknown();
         let mut bound: Option<&'a str> = None;
+        // 0.8: the statement an `on error` handles, with the scope it was
+        // typed in ([`Checker::after_error`]).
+        let mut handled: Option<Handled<'a>> = None;
         for (i, s) in stmts.iter().enumerate() {
             let path = sub_n(base, i);
             let s = Stmt::of(s);
+            // 0.8: each statement but an `on error` is the one the `on
+            // error`s after it handle, a stage and a report too (an `on
+            // error` after one is E1902 or E1905).
+            if s.is_none_or(|s| s.op() != Some(StmtOp::OnError)) {
+                handled = s
+                    .filter(|_| self.at_least(Language::V0_8))
+                    .map(|s| Handled {
+                        stmt: s,
+                        scope: Rc::clone(&frame.scope),
+                        rebound: false,
+                    });
+            }
             // 0.7: a stage is no statement of the block's value: what is
             // before it and after it is as if it were not there (an `on
             // error` never follows one, E1902).
@@ -1685,7 +1713,7 @@ impl<'a> Checker<'a> {
                 continue;
             }
             if let Some(s) = s.filter(|s| s.op() == Some(StmtOp::OnError)) {
-                self.after_error(s, &mut frame, &path, &mut last, bound);
+                self.after_error(s, &mut frame, &path, &mut last, bound, handled.as_mut());
                 continue;
             }
             last = Val::unknown();
@@ -1709,6 +1737,13 @@ impl<'a> Checker<'a> {
     /// and its value, unless it is a strategy, joined into `last` and into
     /// the name the statement binds when it is a `let` (`bound`). Apart from
     /// [`Checker::body`], so that a block's frame stays as small as before.
+    ///
+    /// 0.8 (`handled`, spec/assurance.md "`on error` in 0.8"): the handler is
+    /// typed in the scope the handled statement was typed in, as the run
+    /// evaluates it, so a name that statement binds is its earlier binding
+    /// there, or none; and after the handlers of a `par`, which binds nothing
+    /// when it fails, each branch's name is the branch's value or the name's
+    /// earlier binding.
     #[inline(never)]
     fn after_error(
         &mut self,
@@ -1717,12 +1752,50 @@ impl<'a> Checker<'a> {
         path: &str,
         last: &mut Val,
         bound: Option<&str>,
+        handled: Option<&mut Handled<'a>>,
     ) {
-        if let Some(h) = self.on_error_stmt(s, frame, path) {
+        let h = match handled.as_deref() {
+            Some(before) => {
+                let mut at = Box::new(Frame {
+                    scope: Rc::clone(&before.scope),
+                    ..frame.clone()
+                });
+                self.on_error_stmt(s, &mut at, path)
+            }
+            None => self.on_error_stmt(s, frame, path),
+        };
+        if let Some(h) = h {
             *last = self.join(last, &h);
             if let Some(name) = bound {
                 self.rebind_after_error(name, &h, frame);
             }
+        }
+        if let Some(before) = handled.filter(|b| !b.rebound && b.stmt.op() == Some(StmtOp::Par)) {
+            before.rebound = true;
+            self.rebind_par_after_error(before, frame);
+        }
+    }
+
+    /// 0.8: the names of a `par` an `on error` handles, bound again after
+    /// it: each the branch's value or what the run reads under the name
+    /// before the `par` (a binding of the body, or a definition of the
+    /// module, such as a constant), and the branch's value when the name
+    /// names nothing there (a run that reads it then stops, `unbound`).
+    fn rebind_par_after_error(&mut self, before: &Handled<'a>, frame: &mut Frame<'a>) {
+        let mut vars = HashMap::new();
+        for (name, _) in before.stmt.branches() {
+            let Some(branch) = Self::lookup(name, &frame.scope) else {
+                continue;
+            };
+            let was = Self::lookup(name, &before.scope).or_else(|| self.unscoped(name));
+            let v = match was {
+                Some(was) => self.join(&branch, &was),
+                None => branch,
+            };
+            vars.insert(name.to_owned(), v);
+        }
+        if !vars.is_empty() {
+            *frame = Self::child(frame, vars);
         }
     }
 
@@ -2004,26 +2077,49 @@ impl<'a> Checker<'a> {
     /// fault carries (in 0.6 `Untrusted`, and of nothing the checker knows,
     /// [`Checker::opaque`]; before, unknown). The handler's value, which
     /// replaces the failed statement's, unless it is a supervision strategy.
+    /// In 0.8 a handler spelled as a strategy is one only when its name is
+    /// bound neither in the handler's scope nor as a definition, as the
+    /// name resolution reads it: the run evaluates a bound name as the value
+    /// it is bound to.
     fn on_error_stmt(&mut self, s: Stmt<'a>, frame: &mut Frame<'a>, path: &str) -> Option<Val> {
         let then = s.then_expr();
         let pattern = s.pattern();
-        self.unknown_outcome(pattern, then, path);
         let mut names = Vec::new();
         pattern_vars(pattern, &mut names);
+        // In 0.8 a `reconcile` that the pattern or the scope binds is the
+        // binding, not the reconciliation.
+        let reconciles = self.is_strategy_here("reconcile", frame)
+            && !(self.at_least(Language::V0_8) && names.iter().any(|n| n == "reconcile"));
+        self.unknown_outcome(pattern, then, path, reconciles);
         let payload = self.opaque(named("Untrusted", vec![UNKNOWN]));
         let binds: HashMap<String, Val> = names.into_iter().map(|n| (n, payload.clone())).collect();
         let mut inner = Self::child_box(frame, binds);
         let at = sub(path, "then");
         let h = self.expr_or_unknown(then, &mut inner, &at);
-        (!typing::is_strategy(then)).then_some(h)
+        let strategy =
+            typing::strategy_name(then).is_some_and(|n| self.is_strategy_here(n, &inner));
+        (!strategy).then_some(h)
     }
 
-    /// E0712: `on error(UnknownOutcome)` handled by anything but reconcile.
+    /// Whether `n`, the name of a supervision strategy written as an `on
+    /// error` handler in `frame`, is the strategy: always before 0.8; in 0.8
+    /// only when nothing binds it there, neither the scope nor a definition,
+    /// as the name resolution reads it, for the run evaluates a bound name
+    /// as the value it is bound to.
+    pub(crate) fn is_strategy_here(&self, n: &str, frame: &Frame<'a>) -> bool {
+        !self.at_least(Language::V0_8)
+            || (Self::lookup(n, &frame.scope).is_none() && self.def(n).is_none())
+    }
+
+    /// E0712: `on error(UnknownOutcome)` handled by anything but reconcile;
+    /// `reconciles` is false when `reconcile` names a binding there (0.8,
+    /// [`Checker::is_strategy_here`]).
     fn unknown_outcome(
         &mut self,
         pattern: Option<Pattern<'a>>,
         then: Option<Expr<'a>>,
         path: &str,
+        reconciles: bool,
     ) {
         if let Some(p) = pattern
             && p.kind() == Some(PatternKind::Tag)
@@ -2034,7 +2130,7 @@ impl<'a> Checker<'a> {
                 Some(ExprOp::Var) => t.name().map(str::to_owned),
                 _ => None,
             });
-            if strategy.as_deref() != Some("reconcile") {
+            if strategy.as_deref() != Some("reconcile") || !reconciles {
                 self.report(
                     "E0712",
                     "UnknownOutcome can only be handled with reconcile; restarting could repeat an external effect (§8.7, V06).",

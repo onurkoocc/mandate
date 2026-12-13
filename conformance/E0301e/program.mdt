@@ -1,0 +1,61 @@
+// A connector's write tool as a member of a change set, in a program of 0.8
+// (spec/assurance.md "A connector's tool in a change set"): a member's use is
+// scoped by its component's repository, so the tool's own capability,
+// `tool.call(shop, place_order)`, which the workflow holds, does not cover
+// it, and the member is refused with E0301 at the change set's member, as
+// the release 1.0.0 refuses it in 0.7.
+
+mandate @ 0.8
+
+module example.assurance.member @ 0.1
+
+use std.{component, tool}
+
+role architect "Architect"
+
+type Plan  = { summary: Text }
+type Order = { sku: Text, quantity: Int }
+
+component app {
+  repo  "example/app"
+  root  "/work/app"
+  lang  ts
+  owner role "architect"
+}
+
+/// A shop that takes orders.
+connector shop = mcp("https://shop.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool find_order(key: Text) -> Untrusted<Option<Text>>
+    read_only
+
+  tool place_order(order: Order, key: Text) -> Receipt<Text>
+    critical
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_order
+}
+
+capability Repos = component.repo(app)
+capability Place = tool.call(shop, place_order)
+
+/// A plan says what changes.
+contract Planned(p: Plan) {
+  accept summarized "The plan says what changes" by static len(p.summary) >= 1
+}
+
+/// Lands a plan whose one member places an order.
+workflow Landing(task: Text, o: Order) -> Text
+  caps   Repos, Place
+  budget { steps: 4 }
+{
+  let plan = verify Plan { summary: task } against Planned(Plan { summary: task })
+  let landed = changeset(plan) {
+    member app = shop.place_order(o, task)
+    order app
+    approve role "architect"
+  } idempotent_by task
+  "landed"
+}
