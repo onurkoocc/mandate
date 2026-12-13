@@ -1684,8 +1684,10 @@ version text and the hashes that carry it changed. It is held by gates of its ow
   of 0.7 whose program declares 0.7 (the checks `check`, `check_amendment`,
   `check_patched` and `check_subprogram`, 134 today) and every 0.7 program of the fixtures
   (eleven) is given again with its header `mandate/0.8`, and its result must be what it is
-  as 0.7 in everything but the version text and the digests that carry it (161 hashes
-  renamed in the fixtures). It names what it leaves out: eight library cases, of `mandate publish` and `mandate upgrade`
+  as 0.7 in everything but the version text and the digests that carry it (81 hashes
+  renamed in the fixtures), and what the rows of its slices allow: G2 (E0240) refuses five
+  fixtures as 0.8 and the cases `A01`, `A02`, `A05` and `E1609c`, whose rows allow the
+  diagnostic, `ok` and the hashes of their checks and the outputs a refused program has not. It names what it leaves out: eight library cases, of `mandate publish` and `mandate upgrade`
   on the libraries `acme.reports` (`L10` to `L10e`) and `acme.owners` (`L11`, `L11a`), which have no program to relabel,
   and nine whose program declares another
   version (`A01b`, `A02b`, `E0104h`, `E0104k`, `E1603b`, `E1609`, `E1609a`, `E1911`, `E1911a`);
