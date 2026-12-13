@@ -113,6 +113,10 @@ pub(crate) struct Place {
 #[derive(Debug, Default)]
 pub(crate) struct Walk {
     pub(crate) out: Vec<Place>,
+    /// 0.8: the program checked is of 0.8 or later, and an `on error` is
+    /// read in the scope before the statement it handles, as the run
+    /// evaluates it (spec/assurance.md "`on error` in 0.8").
+    handled: bool,
 }
 
 /// `path/k`.
@@ -146,9 +150,12 @@ pub(crate) fn is_type(v: &Value) -> bool {
 }
 
 impl Walk {
-    /// A walk with nothing found yet.
-    pub(crate) fn new() -> Walk {
-        Walk { out: Vec::new() }
+    /// A walk with nothing found yet; `handled` as the field says.
+    pub(crate) fn new(handled: bool) -> Walk {
+        Walk {
+            out: Vec::new(),
+            handled,
+        }
     }
 
     fn found(&mut self, named: Named, path: String, shadowed: bool) {
@@ -163,10 +170,22 @@ impl Walk {
     /// names for the statements after it.
     pub(crate) fn block(&mut self, stmts: &[Value], path: &str, scope: &Rc<Scope>) {
         let mut scope = Rc::clone(scope);
+        // The scope before the statement an `on error` handles: that
+        // statement is the last before it that is no `on error`.
+        let mut before = Rc::clone(&scope);
         for (i, s) in stmts.iter().enumerate() {
             let at = format!("{path}/{i}");
             let op = s.get("op").and_then(StmtOp::from_value);
-            self.node(s, &at, &scope, false);
+            let handler = op == Some(StmtOp::OnError);
+            if !handler {
+                before = Rc::clone(&scope);
+            }
+            let around = if handler && self.handled {
+                &before
+            } else {
+                &scope
+            };
+            self.node(s, &at, around, false);
             let mut bound: Vec<String> = Vec::new();
             match op {
                 Some(StmtOp::Let) => {

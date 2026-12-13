@@ -218,7 +218,7 @@ impl<'a> Checker<'a> {
             ExprOp::List | ExprOp::Set => self.list(e, op, frame, path),
             ExprOp::Template => self.template(e, frame, path),
             ExprOp::Prompt => self.prompt(e, frame, path),
-            ExprOp::Var => self.var(e, frame),
+            ExprOp::Var => self.var(e, frame, path),
             ExprOp::Field => self.field(e, frame, path),
             ExprOp::Call => self.call(e, frame, path),
             ExprOp::Unary => self.unary(e, frame, path),
@@ -322,26 +322,42 @@ impl<'a> Checker<'a> {
     /// interface, an environment, a type, any other definition, a module)
     /// is public and silent, and a bare variant name is of the one local
     /// union or enum that has it, else silent; a name that names nothing is
-    /// E0120's, and stays unknown.
+    /// E0120's, and stays unknown (in 0.8 noted at `path` while a handler of
+    /// another module's definition is typed, [`Checker::unbound_reads`]).
     #[inline(never)]
-    fn var(&mut self, e: Expr<'a>, frame: &Frame<'a>) -> Val {
+    fn var(&mut self, e: Expr<'a>, frame: &Frame<'a>, path: &str) -> Val {
         let name = e.name().unwrap_or_default();
         if let Some(v) = Self::lookup(name, &frame.scope) {
             return v;
         }
+        if let Some(v) = self.unscoped(name) {
+            return v;
+        }
+        if self.at_least(Language::V0_6) && self.is_module_root(e, frame) {
+            return self.null_val();
+        }
+        if let Some(reads) = self.unbound_reads.as_mut() {
+            reads.push((name.to_owned(), path.to_owned()));
+        }
+        Val::unknown()
+    }
+
+    /// A name no scope binds, as [`Checker::var`] reads it: a constant, a
+    /// capability, and in 0.6 any other definition or a bare variant name.
+    /// `None` for a name that names none of them.
+    pub(crate) fn unscoped(&mut self, name: &str) -> Option<Val> {
         match self.def(name).and_then(|d| d.kind()) {
-            Some(DefKind::Const) => self.const_val(name),
-            Some(DefKind::Capability) => Val::public(named0("Capability")),
-            _ if !self.at_least(Language::V0_6) => Val::unknown(),
-            Some(_) => self.null_val(),
+            Some(DefKind::Const) => Some(self.const_val(name)),
+            Some(DefKind::Capability) => Some(Val::public(named0("Capability"))),
+            _ if !self.at_least(Language::V0_6) => None,
+            Some(_) => Some(self.null_val()),
             None if name.starts_with(|c: char| c.is_ascii_uppercase()) => {
-                match self.union_of_tag(name) {
+                Some(match self.union_of_tag(name) {
                     Some(t) => Val::public(named0(t)),
                     None => self.null_val(),
-                }
+                })
             }
-            None if self.is_module_root(e, frame) => self.null_val(),
-            None => Val::unknown(),
+            None => None,
         }
     }
 
@@ -1104,7 +1120,12 @@ impl<'a> Checker<'a> {
         of: &Val,
     ) -> Val {
         let method = frame.where_ == Where::Contract && path.ends_with("/call");
-        let strategy = SUPERVISION_STRATEGIES.contains(&p) && path.ends_with("/then");
+        // In 0.8 a strategy's name is one only when nothing binds it
+        // (`Checker::on_error_stmt`).
+        let strategy = SUPERVISION_STRATEGIES.contains(&p)
+            && path.ends_with("/then")
+            && !(self.at_least(Language::V0_8)
+                && (Self::lookup(p, &frame.scope).is_some() || self.def(p).is_some()));
         if frame.where_ == Where::Const || method || strategy {
             return self.untyped(UNKNOWN, of);
         }

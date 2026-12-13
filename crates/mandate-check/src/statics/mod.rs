@@ -606,6 +606,10 @@ pub(crate) struct Checker<'a> {
     /// 0.7: what each review decides on, by its path: the bound of its
     /// items and the criteria a person may waive (`crate::asks::Detail`).
     pub(crate) reviewed: HashMap<String, (crate::attention::Count, Vec<String>)>,
+    /// 0.8: while an `on error` handler of another module's definition is
+    /// typed, each name it reads that names nothing, with its path
+    /// ([`Checker::var`]); `None` the rest of the time.
+    pub(crate) unbound_reads: Option<Vec<(String, String)>>,
 }
 
 /// 0.7: what the one pass of the static checks gives the attention facts:
@@ -850,6 +854,7 @@ impl<'a> Checker<'a> {
             origin: HashMap::new(),
             muted: 0,
             reviewed: HashMap::new(),
+            unbound_reads: None,
         }
     }
 
@@ -1760,7 +1765,18 @@ impl<'a> Checker<'a> {
                     scope: Rc::clone(&before.scope),
                     ..frame.clone()
                 });
-                self.on_error_stmt(s, &mut at, path)
+                let elsewhere = !self.is_own(&frame.def);
+                let outer = if elsewhere {
+                    self.unbound_reads.replace(Vec::new())
+                } else {
+                    None
+                };
+                let h = self.on_error_stmt(s, &mut at, path);
+                if elsewhere {
+                    let reads = std::mem::replace(&mut self.unbound_reads, outer);
+                    self.unbound_elsewhere(s, path, reads.unwrap_or_default(), frame);
+                }
+                h
             }
             None => self.on_error_stmt(s, frame, path),
         };
@@ -1776,17 +1792,64 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// 0.8: E0120 for each name an `on error` handler of another module's
+    /// definition reads that names nothing in the scope the run evaluates
+    /// the handler in, and that the statement it handles binds (`reads`,
+    /// [`Checker::unbound_reads`]): the name resolution of the program does
+    /// not read another module's bodies, and the module's own checks, when
+    /// it is of 0.7 or earlier, read the handler after the statement. Reported where
+    /// the program reaches the definition ([`Checker::elsewhere`]). A
+    /// handler that is a supervision strategy by name is none of them.
+    fn unbound_elsewhere(
+        &mut self,
+        s: Stmt<'a>,
+        path: &str,
+        reads: Vec<(String, String)>,
+        frame: &Frame<'a>,
+    ) {
+        let then = sub(path, "then");
+        let strategy = typing::strategy_name(s.then_expr());
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for (name, at) in reads {
+            if (at == then && strategy == Some(name.as_str()))
+                || Self::lookup(&name, &frame.scope).is_none()
+                || seen.contains(&(name.clone(), at.clone()))
+            {
+                continue;
+            }
+            let Some(e) = self.elsewhere(&at) else {
+                continue;
+            };
+            self.report_through(
+                "E0120",
+                format!(
+                    "Unknown name '{name}': an on error handler is evaluated in the scope before the statement it handles, where nothing binds {name} (spec/assurance.md \"on error in 0.8\").{}",
+                    e.said()
+                ),
+                &e.site,
+                Some(e.facts(
+                    JsObject::new()
+                        .with("name", name.as_str())
+                        .with("expected", "value"),
+                )),
+            );
+            seen.push((name, at));
+        }
+    }
+
     /// 0.8: the names of a `par` an `on error` handles, bound again after
-    /// it: each the branch's value or the name's binding before the `par`,
-    /// when it had one, and the branch's value when it had none (a run that
-    /// reads it then stops, `unbound`).
-    fn rebind_par_after_error(&self, before: &Handled<'a>, frame: &mut Frame<'a>) {
+    /// it: each the branch's value or what the run reads under the name
+    /// before the `par` (a binding of the body, or a definition of the
+    /// module, such as a constant), and the branch's value when the name
+    /// names nothing there (a run that reads it then stops, `unbound`).
+    fn rebind_par_after_error(&mut self, before: &Handled<'a>, frame: &mut Frame<'a>) {
         let mut vars = HashMap::new();
         for (name, _) in before.stmt.branches() {
             let Some(branch) = Self::lookup(name, &frame.scope) else {
                 continue;
             };
-            let v = match Self::lookup(name, &before.scope) {
+            let was = Self::lookup(name, &before.scope).or_else(|| self.unscoped(name));
+            let v = match was {
                 Some(was) => self.join(&branch, &was),
                 None => branch,
             };
@@ -2075,6 +2138,10 @@ impl<'a> Checker<'a> {
     /// fault carries (in 0.6 `Untrusted`, and of nothing the checker knows,
     /// [`Checker::opaque`]; before, unknown). The handler's value, which
     /// replaces the failed statement's, unless it is a supervision strategy.
+    /// In 0.8 a handler spelled as a strategy is one only when its name is
+    /// bound neither in the handler's scope nor as a definition, as the
+    /// name resolution reads it: the run evaluates a bound name as the value
+    /// it is bound to.
     fn on_error_stmt(&mut self, s: Stmt<'a>, frame: &mut Frame<'a>, path: &str) -> Option<Val> {
         let then = s.then_expr();
         let pattern = s.pattern();
@@ -2086,7 +2153,11 @@ impl<'a> Checker<'a> {
         let mut inner = Self::child_box(frame, binds);
         let at = sub(path, "then");
         let h = self.expr_or_unknown(then, &mut inner, &at);
-        (!typing::is_strategy(then)).then_some(h)
+        let strategy = typing::strategy_name(then).is_some_and(|n| {
+            !self.at_least(Language::V0_8)
+                || (Self::lookup(n, &inner.scope).is_none() && self.def(n).is_none())
+        });
+        (!strategy).then_some(h)
     }
 
     /// E0712: `on error(UnknownOutcome)` handled by anything but reconcile.
