@@ -282,9 +282,9 @@ journal chain. They are not repeated here.
   [`spec/assurance.md`](../spec/assurance.md#errors),
   `runtime/src/journal.ts`.
 - **A package the runtime is given is plain data.** The runtime copies a
-  package before it checks it, so a package that cannot be copied (it holds a
-  function or a class instance) fails with the platform's `DataCloneError`, not
-  with the check's own answer. A package is JSON, so this stays as it is and
+  package before it checks it, so a package that holds what cannot be copied (a
+  function or a symbol) fails with the platform's `DataCloneError`, not with
+  the check's own answer. A package is JSON, so this stays as it is and
   has no violation code.
 - **In 0.8 a second run can stay held.** It stops while the first run's write
   may have left and has not settled; on the `reconcile by` tool's `null`
