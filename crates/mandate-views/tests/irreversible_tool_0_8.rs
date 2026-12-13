@@ -226,6 +226,8 @@ fn the_card_shows_the_mark_and_notes_what_the_classes_rest_on_from_0_8() {
     .unwrap();
     assert!(json.contains("\"irreversible\":true"), "{json}");
     assert!(!json.contains("The classes in this table"), "{json}");
+    // The owner authorizes the marked tool: a row of the questions.
+    assert!(md.contains(&owner_row()), "{md}");
     // Unmarked: no member, and the cell as it was.
     let unmarked = shop("0.8", false);
     let json = stringify(
@@ -242,6 +244,7 @@ fn the_card_shows_the_mark_and_notes_what_the_classes_rest_on_from_0_8() {
         )),
         "{md}"
     );
+    assert!(!md.contains(&owner_row()), "{md}");
     assert_eq!(md.matches(&md_escape(NOTE)).count(), 1, "{md}");
     // 0.7: no note.
     let older = card_of(&shop("0.7", false));
@@ -298,4 +301,12 @@ fn a_workflow_that_calls_an_imported_marked_tool_is_irreversible_in_its_signatur
         view.contains("\"shop.place_order (irreversible; a person authorizes by default)\""),
         "{view}"
     );
+}
+
+/// The card's question to the owner to authorize the marked tool.
+fn owner_row() -> String {
+    format!(
+        "| owner | no lock was given | no lock was given | outside any stage | {} | once |",
+        md_escape("Authorize the effect shop.place_order")
+    )
 }
