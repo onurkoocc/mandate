@@ -1144,3 +1144,67 @@ workflow PostKeyed(m: Match, k: Option<Text>) -> Receipt<DraftId>
     expect(w.s.erp.postings).toBe(1);
   });
 });
+
+describe("the gate outside a commit, when the action moved after its caller read it", () => {
+  for (const halted of [false, true]) {
+    it(`a resume held before the gate while the owner's reconciliation confirms the action${halted ? " in a halted scope" : ""} is fenced out: one action_confirmed`, async () => {
+      const w = await ordersWorld({ language: "0.8" });
+      w.s.erp.writeFaults.push("lose_response");
+      expect((await postOne(w, "A")).state).toBe("attention_required");
+      expect((await postOne(w, "B")).state).toBe("succeeded");
+      // A's own reconciliation asks, and is held at its query.
+      let letFind!: () => void;
+      const findGo = new Promise<void>((r) => (letFind = r));
+      let asking = false;
+      w.s.before = async (sent) => {
+        if (sent.tool !== "find_draft_invoice" || asking) return;
+        asking = true;
+        await findGo;
+      };
+      const reconciled = reconcile(w, "A");
+      await until(() => asking, "A's own query");
+      // A resume reads unknown_outcome and is held as it enters the gate.
+      const gate = w.rt.journal.gate.bind(w.rt.journal);
+      let letGate!: () => void;
+      const gateGo = new Promise<void>((r) => (letGate = r));
+      let entered = false;
+      const spy = vi.spyOn(w.rt.journal, "gate").mockImplementation(async (...args) => {
+        entered = true;
+        await gateGo;
+        return gate(...args);
+      });
+      const resumed = w.rt.resume("A");
+      await until(() => entered, "the resume at the gate");
+      // A halt revokes the resume's lease; without it, the answer's drive takes the lease.
+      if (halted) await w.rt.halt({ tenant: (await w.rt.journal.run("A")).tenant });
+      letFind();
+      await reconciled;
+      expect((await actionOf(w, "A")).state).toBe("confirmed");
+      letGate();
+      await expect(resumed).resolves.toBeDefined();
+      spy.mockRestore();
+      expect((await w.rt.journal.run("A")).state).toBe(halted ? "cancelled" : "succeeded");
+      expect((await events(w, "A")).filter((e) => e.type === "action_confirmed")).toHaveLength(1);
+      expect(w.s.erp.postings).toBe(1);
+    });
+  }
+
+  it("acts only from the state its caller read: called for unknown_outcome on a confirmed action, it returns the action and writes nothing", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    expect((await reconcile(w, "A")).state).toBe("succeeded");
+    const action = await actionOf(w, "A");
+    expect(action.state).toBe("confirmed");
+    const [row] = await rows(w);
+    const claim = { key: row!["claim_key"] as string, tenant: "made-up", destination: "made-up", paramsDigest: row!["params_digest"] as string, effect: POST, node: "/defs/PostOne/body", fits: () => true, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
+    const n = (await events(w, "A")).length;
+    const { fence } = await w.rt.journal.run("A");
+    for (const [adoptOnly, from] of [[true, "unknown_outcome"], [false, "dispatched"]] as const) {
+      const step = await w.rt.journal.gate("A", fence, action.operation_key, claim as never, adoptOnly, from);
+      expect(step).toMatchObject({ step: "settled", action: { operation_key: action.operation_key, state: "confirmed" } });
+    }
+    expect((await events(w, "A")).length).toBe(n);
+  });
+});

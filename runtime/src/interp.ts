@@ -2465,7 +2465,8 @@ export class Interpreter {
 
   /** 0.8: an `unknown_outcome` action of a claim, after the gate's adoption branch, which is its only one here. */
   private async unknownOf(action: ActionRow, claim: Claim, path: string): Promise<Value> {
-    const gate = await this.o.journal.gate(this.o.runId, this.o.fence, action.operation_key, claim, true);
+    const gate = await this.o.journal.gate(this.o.runId, this.o.fence, action.operation_key, claim, true, "unknown_outcome");
+    if (gate.step === "settled") return this.settledAction(gate.action);
     if (gate.step !== "send") return this.gated(gate, path);
     return this.settledAction(action);
   }
@@ -2728,7 +2729,8 @@ export class Interpreter {
       }
       // 0.8: the ownership gate before a recovery sends again, in a transaction of its own.
       if (claim) {
-        const gate = await journal.gate(runId, fence, op, claim, false);
+        const gate = await journal.gate(runId, fence, op, claim, false, "dispatched");
+        if (gate.step === "settled") return this.settledAction(gate.action);
         if (gate.step !== "send") return this.gated(gate, node);
       }
     }

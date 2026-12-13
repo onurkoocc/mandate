@@ -385,6 +385,9 @@ export type AnswerStep = { step: "reconcile" | "stale" } | { step: "hold"; error
 /** What the ownership gate decided: send as before, the owner's confirmed receipt adopted, or an error to throw. */
 export type GateStep = { step: "send" } | { step: "reuse"; receipt: Value; action: ActionRow } | { step: "conflict" | "hold"; error: Error };
 
+/** The gate outside a commit: a step of the gate, or the action as it is now when it left the state its caller read. */
+export type OutsideGateStep = GateStep | { step: "settled"; action: ActionRow };
+
 /** The request digest of a call's `<node>/reuse` command (spec/assurance.md "Command reuse"). */
 function reuseDigest(c: Claim): string {
   return digest("request", { kind: "reuse", request: { claim: c.key, params_digest: c.paramsDigest } });
@@ -1595,14 +1598,18 @@ export class Journal {
   /**
    * The ownership gate outside a commit (spec/assurance.md "Ownership gate"), in a transaction of its own: before a
    * recovery sends a `dispatched` action again, and, with `adoptOnly`, before an `unknown_outcome` action stops the
-   * run, where only the adoption branch is taken and every other case goes on as before (`send`).
+   * run, where only the adoption branch is taken and every other case goes on as before (`send`). It acts only from
+   * the state `from` its caller read: an action that has left it since is returned as it is now (`settled`), and
+   * the gate writes nothing.
    */
-  async gate(runId: string, fence: number, operationKey: string, c: Claim, adoptOnly: boolean): Promise<GateStep> {
+  async gate(runId: string, fence: number, operationKey: string, c: Claim, adoptOnly: boolean, from: ActionRow["state"]): Promise<OutsideGateStep> {
     return this.db.tx(async (tx) => {
       const { run, scheme } = await this.locked(tx, runId, fence);
       const [arow] = await tx.query<Row>("select * from actions where operation_key = $1 and run_id = $2", [operationKey, runId]);
       if (!arow) throw new Violation("unknown_action", `No action ${operationKey}.`);
-      return this.gateIn(tx, run, scheme, arow as unknown as ActionRow, c, adoptOnly);
+      const action = arow as unknown as ActionRow;
+      if (action.state !== from) return { step: "settled", action };
+      return this.gateIn(tx, run, scheme, action, c, adoptOnly);
     });
   }
 
