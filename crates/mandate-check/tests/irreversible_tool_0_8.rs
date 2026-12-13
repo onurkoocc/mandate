@@ -572,3 +572,366 @@ fn the_signature_records_the_mark_and_either_change_of_it_widens() {
     );
     assert!(widened(true, true).is_empty());
 }
+
+/// Two modes of an order.
+const MODE: &str = "\ntype Mode = Strict | Loose\n";
+
+#[test]
+fn a_side_of_unknown_type_keeps_no_approval_unless_an_error_or_a_return_stands_for_it() {
+    // The binding's type is an inline enum, which has no type: the value is
+    // unknown, verified only by a rule a program states. No error stands for
+    // it, so the join is not the order a person saw.
+    let order = "Verified<Order>";
+    let params = "o: Order, m: Mode";
+    let unknown = "  let x: enum { A, B } = verify o against Counted(o)\n  let v = switch m {\n    Strict => verify o against Approved(o)\n    Loose => x\n  }\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        MODE,
+        params,
+        &format!("{unknown}{}", place("v")),
+    );
+    assert_eq!(errors(&text), e0405(&[2]));
+    // A side that returns gives the join nothing: the other side is the value.
+    let returned = "  let v = switch m {\n    Strict => verify o against Approved(o)\n    Loose => {\n      return false\n    }\n  }\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        MODE,
+        params,
+        &format!("{returned}{}", place("v")),
+    );
+    assert!(errors(&text).is_empty(), "{:?}", errors(&text));
+}
+
+#[test]
+fn only_a_positional_argument_gives_or_meets_the_approval_in_0_8() {
+    // The run binds a contract's, an effect's and a tool's parameters from the
+    // positional arguments only: a named one is what the person never saw.
+    let order = "Verified<Order>";
+    let named_contract = "  let v = verify o against Approved(o: o)\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        "",
+        "o: Order",
+        &format!("{named_contract}{}", place("v")),
+    );
+    assert_eq!(errors(&text), e0405(&[1]));
+    let named_tool = "  let v = verify o against Approved(o)\n  let r = effect shop.place_order(order: v) idempotent_by o.sku\n";
+    let text = shop("0.8", order, true, "", "o: Order", named_tool);
+    assert_eq!(errors(&text), e0405(&[1]));
+    let positional = "  let v = verify o against Approved(o)\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        "",
+        "o: Order",
+        &format!("{positional}{}", place("v")),
+    );
+    assert!(errors(&text).is_empty(), "{:?}", errors(&text));
+}
+
+#[test]
+fn a_value_made_otherwise_than_by_a_carrier_is_not_the_value_a_person_saw() {
+    let order = "Verified<Order, Approved>";
+    // A binding of its own declared type carries it.
+    let own = "  let v: Verified<Order, Approved> = verify o against Approved(o)\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        "",
+        "o: Order",
+        &format!("{own}{}", place("v")),
+    );
+    assert!(errors(&text).is_empty(), "{:?}", errors(&text));
+    // A binding of another declared type does not (E0212 for its contract).
+    let other = "  let v: Verified<Order, Counted> = verify o against Approved(o)\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        "",
+        "o: Order",
+        &format!("{other}{}", place("v")),
+    );
+    let mut want = vec![
+        "MDT-E0212 at /defs/Placing/body/0/value".to_owned(),
+        "MDT-E0212 at /defs/Placing/body/1/value/args/0/value".to_owned(),
+    ];
+    want.extend(e0405(&[1]));
+    assert_eq!(errors(&text), want);
+    // An operator's value, a loop's, and what an escalation's or a pause's
+    // answer stands for when the contract is not met: none is what the
+    // person saw.
+    let refused = [
+        "  let a = verify o against Approved(o)\n  let v = -a\n",
+        "  let v = verify o against Approved(o) on unmet(c) => pause\n  let w = v\n",
+        "  let v = verify o against Approved(o) on unmet(c) => escalate human(\"Open: {c}\")\n  let w = v\n",
+    ];
+    for how in refused {
+        let used = if how.contains("let w") { "w" } else { "v" };
+        let lines = how.lines().count();
+        let text = shop(
+            "0.8",
+            order,
+            true,
+            "",
+            "o: Order",
+            &format!("{how}{}", place(used)),
+        );
+        assert_eq!(errors(&text), e0405(&[lines]), "{how}");
+    }
+}
+
+/// `program` as the JSON of its IR, with the name `from` of a parameter
+/// written as `to`, loaded again.
+fn renamed(text: &str, from: &str, to: &str) -> String {
+    let json = canonicalize(&ir(text));
+    let renamed = json.replace(
+        &format!("{{\"name\":\"{from}\""),
+        &format!("{{\"name\":\"{to}\""),
+    );
+    assert_ne!(json, renamed, "{from}");
+    renamed
+}
+
+/// `code at path` of each error of the JSON `json`.
+fn json_errors(json: &str) -> Vec<String> {
+    check(json, SourceKind::Json, &CheckOptions::default())
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == mandate_ir::Severity::Error)
+        .map(|d| format!("{} at {}", d.code, d.at.path.as_deref().unwrap_or("")))
+        .collect()
+}
+
+#[test]
+fn a_parameter_name_twice_in_an_ir_of_0_8_is_e0121() {
+    let twice = "\n/// An order the owner approves, beside another.\ncontract Twice(o: Order, other: Order) {\n  accept approved \"The owner approves the order\" by human.approve(role: owner)\n}\n";
+    let body = format!("  let t = verify o against Twice(o, d)\n{}", place("t"));
+    let text = shop(
+        "0.8",
+        "Verified<Order>",
+        true,
+        twice,
+        "o: Order, d: Order",
+        &body,
+    );
+    assert!(errors(&text).is_empty(), "{:?}", errors(&text));
+    // The contract's second parameter named as its first: which value the
+    // person saw is no longer one.
+    let json = renamed(&text, "other", "o");
+    assert_eq!(
+        json_errors(&json),
+        ["MDT-E0121 at /defs/Twice/params/1/name"]
+    );
+    // So for a tool's.
+    let json = renamed(&text, "order", "key");
+    assert_eq!(
+        json_errors(&json),
+        ["MDT-E0121 at /defs/shop/tools/place_order/params/1/name"]
+    );
+    // An IR of 0.7 gives what 1.0.0 gives (unmarked, so that only the names
+    // differ).
+    let older = shop(
+        "0.7",
+        "Verified<Order>",
+        false,
+        twice,
+        "o: Order, d: Order",
+        &body,
+    );
+    let json = renamed(&older, "other", "o");
+    assert!(json_errors(&json).is_empty(), "{:?}", json_errors(&json));
+}
+
+#[test]
+fn a_parameter_name_twice_in_a_definition_a_program_of_0_8_imports_is_e0121_at_its_use() {
+    let module = "mandate @ 0.7\n\nmodule example.library.pickers @ 1.0\n\n/// Gives back b.\npub fn pick(b: Int, c: Int) -> Int ! {} {\n  b\n}\n";
+    let json = renamed(module, "c", "b");
+    let p = mandate_syntax::load(&json, SourceKind::Json)
+        .program
+        .unwrap();
+    let mut m = mandate_check::Modules::new();
+    m.insert("example.library.pickers".to_owned(), p);
+    let opts = CheckOptions {
+        modules: Some(&m),
+        ..CheckOptions::default()
+    };
+    let main = |version: &str| {
+        format!(
+            "mandate @ {version}\n\nmodule example.main @ 0.1\n\nuse example.library.pickers.{{pick}}\n\n/// Picks.\nfn f(n: Int) -> Int ! {{}} {{\n  pick(n, n)\n}}\n"
+        )
+    };
+    let found = |text: &str| -> Vec<String> {
+        check(text, SourceKind::Mdt, &opts)
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == mandate_ir::Severity::Error)
+            .map(|d| format!("{} at {}", d.code, d.at.path.as_deref().unwrap_or("")))
+            .collect()
+    };
+    assert_eq!(found(&main("0.8")), ["MDT-E0121 at /uses/0"]);
+    assert!(found(&main("0.7")).is_empty(), "{:?}", found(&main("0.7")));
+}
+
+/// A program of `version` that releases a change of the component `api`:
+/// the std effects `deploy` and `migrate`, the declared irreversible effect
+/// `publish`, and the workflow `Releasing(c: Change)` whose body is `body`.
+fn release(version: &str, body: &str) -> String {
+    format!(
+        "mandate @ {version}
+
+module example.assurance.release @ 0.1
+
+use std.{{git, human, component, env}}
+
+role owner           \"Owner\"
+role api_owner       \"API owner\"
+role release_manager \"Release manager\"
+
+type Change = {{ files: List<Text> }}
+type Plan   = {{ summary: Text }}
+
+component api {{
+  repo  \"example/api\"
+  root  \"/work/api\"
+  lang  ts
+  owner role \"api_owner\"
+}}
+
+environment prod {{
+  class internal
+  authorize deploy by human(role: \"release_manager\")
+}}
+
+capability Pr    = git.pr(\"example/api\")
+capability Ship  = env.deploy(prod)
+capability Move  = env.migrate(prod)
+capability Repos = component.repo(api)
+
+effect publish(c: Verified<Change>) -> Receipt<Text>
+  requires caps git.pr(\"example/api\")
+  critical
+  irreversible
+  idempotency required
+
+/// The owner approves the change.
+contract Ready(c: Change) {{
+  accept owned \"The owner approves the change\" by human.approve(role: owner)
+}}
+
+/// A change names its files.
+contract Listed(c: Change) {{
+  accept listed \"The change names its files\" by static true
+}}
+
+/// A plan says what changes.
+contract Planned(p: Plan) {{
+  accept said \"The plan says what changes\" by static true
+}}
+
+/// Releases a change.
+workflow Releasing(c: Change) -> Text
+  caps   Pr, Ship, Move, Repos
+  budget {{ steps: 8, asks: 5 }}
+{{
+{body}  \"released\"
+}}
+"
+    )
+}
+
+/// `code at path` of each error of `text`, paths under `/defs/Releasing/body`
+/// written from `body`.
+fn release_errors(text: &str) -> Vec<String> {
+    errors(text)
+        .iter()
+        .map(|e| e.replace("/defs/Releasing/body", "body"))
+        .collect()
+}
+
+#[test]
+fn deploy_migrate_and_a_declared_effect_in_a_change_set_meet_e0405_as_0_8_says() {
+    // Approved by the owner, given whole and by position: no E0405.
+    let ready = "  let ok = verify c against Ready(c)\n";
+    // A person's approval earlier in the body, and the change given as
+    // verified by a rule alone: E0405 in 0.8 only.
+    let earlier =
+        "  let seen = human.approve(role: owner)\n  let ok = verify c against Listed(c)\n";
+    let plan =
+        "  let plan = verify Plan { summary: \"p\" } against Planned(Plan { summary: \"p\" })\n";
+    let uses = [
+        (
+            "  let d = effect deploy(ok, prod) idempotent_by \"ship\"\n",
+            "/value",
+        ),
+        (
+            "  let d = effect migrate(ok, prod) idempotent_by \"move\"\n",
+            "/value",
+        ),
+        (
+            "  let d = changeset(plan) {\n    member api = publish(ok)\n    order api\n    approve role \"owner\"\n  } idempotent_by \"land\"\n",
+            "/value/members/api",
+        ),
+    ];
+    for (used, at) in uses {
+        let body = format!("{plan}{ready}{used}");
+        let text = release("0.8", &body);
+        assert!(
+            release_errors(&text).is_empty(),
+            "{used}: {:?}",
+            release_errors(&text)
+        );
+        let body = format!("{plan}{earlier}{used}");
+        assert_eq!(
+            release_errors(&release("0.8", &body)),
+            [format!("MDT-E0405 at body/3{at}")],
+            "{used}"
+        );
+        let older = release_errors(&release("0.7", &body));
+        assert!(older.is_empty(), "{used}: {older:?}");
+    }
+    // A member given the change by name: the run binds it from no position,
+    // so the person's approval is not of what the member is given.
+    let named = "  let d = changeset(plan) {\n    member api = publish(c: ok)\n    order api\n    approve role \"owner\"\n  } idempotent_by \"land\"\n";
+    let found = release_errors(&release("0.8", &format!("{plan}{ready}{named}")));
+    assert!(
+        found.contains(&"MDT-E0405 at body/2/value/members/api".to_owned()),
+        "{found:?}"
+    );
+}
+
+/// A pattern that places one order through `commit`, verified against
+/// `accepted`.
+const PLACE_ONE: &str = "\n/// Places one order, verified against `accepted`.\npattern PlaceOne(\n  accepted: contract(Order),\n  commit:   effect(Verified<Order, accepted>) -> Receipt<Text>\n) -> Bool\n{\n  let o = Order { sku: \"a\", quantity: 1 }\n  let v = verify o against accepted(o)\n  let r = effect commit(v) idempotent_by o.sku\n  true\n}\n\n/// Places one order through the pattern.\nworkflow Patterned = PlaceOne(accepted: ACCEPTED, commit: shop.place_order)\n  caps   Place\n  budget { steps: 8 }\n";
+
+#[test]
+fn a_patterns_expansion_meets_e0405_in_0_8() {
+    let with = |c: &str| {
+        shop(
+            "0.8",
+            "Verified<Order>",
+            true,
+            &PLACE_ONE.replace("ACCEPTED", c),
+            "o: Order",
+            "",
+        )
+    };
+    let approved = errors(&with("Approved"));
+    assert!(approved.is_empty(), "{approved:?}");
+    let counted = errors(&with("Counted"));
+    assert_eq!(counted.len(), 1, "{counted:?}");
+    assert!(
+        counted
+            .iter()
+            .all(|e| e.starts_with("MDT-E0405 at /defs/Patterned")),
+        "{counted:?}"
+    );
+}
