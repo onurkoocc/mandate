@@ -1317,7 +1317,10 @@ export class Runtime {
 
   /**
    * Language 0.8: the reconciliation contract of an owner run's effect (spec/assurance.md "Another run's query"),
-   * from the program that run runs and the lock it was packaged with. Undefined when that program cannot be loaded.
+   * from the program that run runs and the lock it was packaged with, loaded from the store when this process has not
+   * loaded it. Undefined when that program cannot yield it: its package is gone or refused (a `Violation`), or the
+   * compiler fails on it (a `CompilerFailure`); the second run then holds `not_reconcilable`. An error of the store
+   * itself is thrown on, as everywhere.
    */
   private async contractOf(ownerRun: string, effect: string): Promise<string | undefined> {
     try {
@@ -1325,7 +1328,7 @@ export class Runtime {
       const { program, lock } = await this.loaded(run.package_hash, run);
       return reconcileContract(program, lock, effect);
     } catch (e) {
-      if (e instanceof Violation) return undefined;
+      if (e instanceof Violation || e instanceof CompilerFailure) return undefined;
       throw e;
     }
   }

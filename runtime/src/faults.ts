@@ -8,7 +8,8 @@
 //   after_commit     authorization consumed and outbox written, adapter not called
 //   after_execute    adapter returned, action result not recorded
 //   after_operation  a step of a claim across runs recorded (language 0.8, spec/assurance.md); its kind is the
-//                    step's name: claim, take_over, confirm, reconcile, hold, reuse or conflict
+//                    step's name: claim, take_over, confirm, reconcile, hold, reuse or conflict; and `asked`, where
+//                    another run's query has its answer and nothing of it is recorded yet
 //
 // A test may also hold a point with a barrier: execution waits there, without crashing, until the test lets it go.
 

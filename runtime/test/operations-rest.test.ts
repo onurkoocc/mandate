@@ -1,0 +1,449 @@
+// Rule G3 (language 0.8, spec/assurance.md "Idempotency across runs"), the rest of its checklist: the owner's own
+// reconciliation against another run's, the query that is denied or crashes before its answer is written, the reset
+// owner, the recovery of an action that was or was not sent, and a second run whose owner's program this process has
+// not loaded. operations.test.ts holds the core; these use the same world (operations-world.ts).
+
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { check } from "@mandate/bridge";
+import { CompilerFailure } from "@mandate/bridge/mode";
+import type { Row } from "../src/db.js";
+import { signDecision } from "../src/decisions.js";
+import { TrustedKeys } from "../src/evidence.js";
+import type { RunRow } from "../src/journal.js";
+import { buildPackage, Runtime } from "../src/runtime.js";
+import { Crash } from "../src/signals.js";
+import { digest, type Obj, type Value } from "../src/values.js";
+import { closeAll, until } from "./helpers.js";
+import { match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
+
+afterAll(closeAll);
+
+const byClerk = { authorize: { [POST]: { by: "human" as const, role: "clerk" } } };
+
+function postOne(w: OWorld, runId: string, m: Obj = match("INV-1"), o: Obj = {}): Promise<RunRow> {
+  return w.rt.startRun({ pkg: w.pkg, workflow: "PostOne", input: { m }, runId, ...o });
+}
+
+async function crashed(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof Crash) return e.message;
+    throw e;
+  }
+  throw new Error("the run did not crash");
+}
+
+async function events(w: OWorld, runId: string): Promise<Array<{ seq: number; type: string; data: Obj }>> {
+  return (await w.rt.journal.events(runId)).map((e) => ({ seq: e.seq, type: e.type, data: e.data as Obj }));
+}
+
+async function g3(w: OWorld, runId: string): Promise<Array<{ type: string; data: Obj }>> {
+  return (await events(w, runId)).filter((e) => e.type.startsWith("operation_")).map(({ type, data }) => ({ type, data }));
+}
+
+const types = async (w: OWorld, runId: string): Promise<string[]> => (await g3(w, runId)).map((e) => e.type);
+
+async function rows(w: OWorld): Promise<Row[]> {
+  return w.db.query("select * from operations order by claim_key");
+}
+
+async function actionOf(w: OWorld, runId: string): Promise<{ operation_key: string; state: string; receipt: Value }> {
+  const [a] = await w.rt.journal.actions(runId);
+  return a as never;
+}
+
+const outbox = async (w: OWorld, runId: string): Promise<string[]> => (await w.db.query<{ state: string }>("select state from outbox where run_id = $1", [runId])).map((r) => r.state);
+
+const finds = (w: OWorld): Value[] => w.s.sent.filter((x) => x.tool === "find_draft_invoice").map((x) => x.arguments!);
+
+/** A person's signed reconciliation of run `runId`'s action. */
+async function reconcile(w: OWorld, runId: string): Promise<RunRow> {
+  const op = (await actionOf(w, runId)).operation_key;
+  return w.rt.reconcileAction(runId, op, await reconciliation(w, w.alice!, runId, op));
+}
+
+/**
+ * Another process on the same store, as after a restart: the same adapters, artifact store and evidence key (durable
+ * in a deployment), and nothing of any package cached.
+ */
+const restarted = (w: OWorld): Runtime => new Runtime(w.db, w.adapters, w.faults, undefined, { artifacts: w.rt.artifacts, signer: w.rt.signer, decisions: { keys: new TrustedKeys([w.alice!.publicKey]) } });
+
+/** The orders program of 0.8 with its write `idempotent` (no `reconcile by`), packaged under the world's lock. */
+const idempotentPkg = (w: OWorld) =>
+  buildPackage(check(ordersSource("0.8").replace("    retry_class reconcilable\n    reconcile by find_draft_invoice", "    retry_class idempotent"), "mdt").program!, w.pkg.lock, undefined, undefined);
+
+/** The orders program of 0.8 with `extra` added after its workflows, packaged under the world's lock. */
+const withWorkflow = (w: OWorld, extra: string) => {
+  const r = check(`${ordersSource("0.8")}\n${extra}`, "mdt");
+  expect(r.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.code} ${d.message}`)).toEqual([]);
+  return buildPackage(r.program!, w.pkg.lock, undefined, undefined);
+};
+
+/** A write whose request left and never reached the ERP: the run is left with an unknown outcome, nothing applied. */
+async function unsent(w: OWorld, runId: string, o: Obj = {}): Promise<RunRow> {
+  w.s.erp.writeFaults.push("network");
+  const r = await postOne(w, runId, match("INV-1"), o);
+  expect((await actionOf(w, runId)).state).toBe("unknown_outcome");
+  return r;
+}
+
+/** The ERP's reconcile tool answers every query with a tool error (`once`: the next query only). */
+const failFinds = (w: OWorld, once = false): void => {
+  w.s.before = (sent, erp) => {
+    if (sent.tool !== "find_draft_invoice") return;
+    erp.faults.push("is_error");
+    if (once) w.s.before = undefined;
+  };
+};
+
+describe("another run's query, the rest", () => {
+  it("denied by the egress proxy is a violation at <node>#reconcile: nothing of G3 is written, the row is unchanged, and the resume asks again", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    const row = await rows(w);
+    w.s.before = (sent, erp) => {
+      if (sent.tool !== "find_draft_invoice") return;
+      erp.faults.push("denied");
+      w.s.before = undefined;
+    };
+    const b = await postOne(w, "B");
+    expect(b.state).toBe("attention_required");
+    expect(b.attention).toMatchObject({ violation: "egress_denied" });
+    const violation = (await events(w, "B")).find((e) => e.type === "violation")!;
+    expect(String(violation.data["step"])).toMatch(/#reconcile$/);
+    expect(await types(w, "B")).toEqual(["operation_scope"]);
+    expect(await rows(w)).toEqual(row);
+    expect(finds(w)).toHaveLength(1);
+    expect((await w.rt.resume("B")).state).toBe("succeeded");
+    expect(finds(w)).toHaveLength(2);
+    expect(await types(w, "B")).toEqual(["operation_scope", "operation_reconciled", "operation_reused"]);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("whose worker dies with the answer in hand, before anything of it is recorded: no event, and the resume asks once more", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    w.faults.arm("after_operation", (i) => i.kind === "asked");
+    await crashed(postOne(w, "B"));
+    expect(await types(w, "B")).toEqual(["operation_scope"]);
+    expect(await rows(w)).toMatchObject([{ state: "claimed" }]);
+    expect(finds(w)).toHaveLength(1);
+    expect((await w.rt.resume("B")).state).toBe("succeeded");
+    expect(finds(w)).toHaveLength(2);
+    expect(await types(w, "B")).toEqual(["operation_scope", "operation_reconciled", "operation_reused"]);
+  });
+
+  it("of an owner that committed and never sent gets the reconcile tool's null: not_applied, a hold, and nothing sent", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_commit");
+    await crashed(postOne(w, "A"));
+    expect((await actionOf(w, "A")).state).toBe("dispatched");
+    const b = await postOne(w, "B");
+    expect(b.state).toBe("attention_required");
+    expect((await g3(w, "B")).slice(1).map((e) => [e.type, e.data["answer"] ?? e.data["reason"]])).toEqual([
+      ["operation_reconciled", "not_applied"],
+      ["operation_held", "not_applied"],
+    ]);
+    expect(posts(w.s)).toHaveLength(0);
+  });
+
+  it("is made from the owner's program as the store holds it: a runtime that has not loaded the owner's package asks, and uses the receipt", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    expect((await actionOf(w, "A")).state).toBe("unknown_outcome");
+    // Another process, as after a restart: nothing of A's package is cached in it.
+    const other = restarted(w);
+    const b = await other.startRun({ pkg: w.pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "B" });
+    expect(b.state).toBe("succeeded");
+    expect(await types(w, "B")).toEqual(["operation_scope", "operation_reconciled", "operation_reused"]);
+    // And when B's package is another one, made from the same program, which A's runtime never loaded either.
+    const third = restarted(w);
+    expect((await third.startRun({ pkg: idempotentPkg(w), workflow: "PostOne", input: { m: match("INV-1") }, runId: "C" })).state).toBe("succeeded");
+    expect(w.s.erp.postings).toBe(1);
+  });
+});
+
+describe("another run's query, in another process", () => {
+  it("a second run started in the first runtime and resumed in a new one, after its worker died with the answer in hand: asks again, confirms, uses the receipt", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    w.faults.arm("after_operation", (i) => i.kind === "asked");
+    await crashed(postOne(w, "B"));
+    const b = await restarted(w).resume("B");
+    expect(b.state, JSON.stringify(b.attention ?? b.error)).toBe("succeeded");
+    expect(await types(w, "B")).toEqual(["operation_scope", "operation_reconciled", "operation_reused"]);
+    expect(finds(w)).toHaveLength(2);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("whose owner's program the compiler fails on cannot be made: the second run holds not_reconcilable and asks nothing", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    const rt = restarted(w);
+    const loaded = (rt as unknown as { loaded: (h: string, run?: RunRow) => Promise<unknown> }).loaded.bind(rt);
+    const spy = vi.spyOn(rt as unknown as { loaded: (h: string, run?: RunRow) => Promise<unknown> }, "loaded").mockImplementation(async (h, run) => {
+      if (run?.run_id === "A") throw new CompilerFailure("trap", "link", "made-up trap");
+      return loaded(h, run);
+    });
+    try {
+      const b = await rt.startRun({ pkg: w.pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "B" });
+      expect((b.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "unknown_outcome", reason: "not_reconcilable" });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(finds(w)).toEqual([]);
+    expect(posts(w.s)).toHaveLength(1);
+  });
+});
+
+describe("the owner's own reconciliation, the rest", () => {
+  it("an owner whose write was refused handles Rejected and goes on: B takes over and sends its own key once, and A's reconciliation asks and writes nothing", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const pkg = withWorkflow(
+      w,
+      `/// Posts one match, and goes on when the ERP refuses it.
+workflow PostOrGoOn(m: Match) -> Bool
+  caps   ErpDraft
+  budget { time: 10m }
+{
+  let posted = effect erp.post_draft_invoice(m) idempotent_by m.invoice_no
+  on error(Rejected(why, detail)) => false
+  true
+}
+`,
+    );
+    w.s.before = (sent, erp) => {
+      if (sent.tool !== "post_draft_invoice") return;
+      erp.errorCode = -32602;
+      erp.faults.push("jsonrpc_error");
+      w.s.before = undefined;
+    };
+    const a = await w.rt.startRun({ pkg, workflow: "PostOrGoOn", input: { m: match("INV-1") }, runId: "A" });
+    expect(a.state).toBe("succeeded");
+    expect((await actionOf(w, "A")).state).toBe("rejected");
+    const op1 = (await actionOf(w, "A")).operation_key;
+    const b = await postOne(w, "B");
+    expect(b.state).toBe("succeeded");
+    expect((await g3(w, "B")).find((e) => e.type === "operation_taken_over")!.data).toMatchObject({ previous_run: "A", previous_operation: op1, why: "rejected" });
+    const n = (await events(w, "A")).length;
+    await reconcile(w, "A");
+    expect((await events(w, "A")).length).toBe(n);
+    expect(finds(w)).toEqual([]);
+    expect(posts(w.s).map((p) => (p as Obj)["key"])).toEqual([op1, (await actionOf(w, "B")).operation_key]);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  for (const how of ["expired", "cancel requested, the write last", "cancel requested, a command after it"] as const) {
+    it(`whose late not_applied comes after another run confirmed the claim, its authorization ${how === "expired" ? "expired" : "fresh"}${how === "expired" ? "" : ` and its ${how}`}: the gate adopts the receipt`, async () => {
+      const w = await ordersWorld({ language: "0.8" });
+      w.s.erp.writeFaults.push("lose_response");
+      const twice = how === "cancel requested, a command after it";
+      if (twice) await w.rt.startRun({ pkg: w.pkg, workflow: "PostTwo", input: { a: match("INV-1"), b: match("INV-2") }, runId: "A" });
+      else await postOne(w, "A");
+      let letA!: () => void;
+      const aGate = new Promise<void>((r) => (letA = r));
+      let asking = false;
+      w.s.before = async (sent, erp) => {
+        if (sent.tool !== "find_draft_invoice" || asking) return;
+        asking = true;
+        await aGate;
+        erp.byKey.delete((sent.arguments as Obj)["key"] as string);
+      };
+      const r = reconcile(w, "A");
+      await until(() => asking, "A's own query");
+      w.s.before = undefined;
+      expect((await postOne(w, "B")).state).toBe("succeeded");
+      if (how === "expired") w.clock.advance(60 * 60_000);
+      else expect((await w.rt.cancelRun("A")).state).toBe("attention_required");
+      letA();
+      const a = await r;
+      const [first] = await w.rt.journal.actions("A");
+      expect(first!.state).toBe("confirmed");
+      expect(await outbox(w, "A")).toEqual(["done"]);
+      expect(a.state).toBe(twice ? "cancelled" : "succeeded");
+      expect(await types(w, "A")).toContain("operation_reused");
+      expect((await events(w, "A")).filter((e) => e.type === "action_committed")).toHaveLength(1);
+      expect(posts(w.s).filter((p) => ((p as Obj)["m"] as Obj)["invoice_no"] === "INV-1")).toHaveLength(1);
+      expect(w.s.erp.postings).toBe(1);
+    });
+  }
+
+  it("reset to prepared and then stopped: (a) expired, (b) cancelled, (c) halted; the claim stays claimed with its outbox row, and a second run holds and sends nothing", async () => {
+    for (const end of ["expired", "cancelled", "halted"] as const) {
+      const w = await ordersWorld({ language: "0.8" });
+      await unsent(w, "A");
+      if (end === "expired") w.clock.advance(60 * 60_000);
+      if (end === "cancelled") expect((await w.rt.cancelRun("A")).state).toBe("attention_required");
+      if (end === "halted") await w.rt.halt({ tenant: (await w.rt.journal.run("A")).tenant });
+      const a = await reconcile(w, "A");
+      expect(a.state, end).toBe(end === "expired" ? "failed" : "cancelled");
+      if (end === "expired") expect(a.error).toMatchObject({ $tag: "Rejected", $args: ["authorization_expired"] });
+      expect((await actionOf(w, "A")).state).toBe("prepared");
+      expect(await outbox(w, "A")).toEqual(["pending"]);
+      expect(await rows(w)).toMatchObject([{ owner_run: "A", state: "claimed" }]);
+      if (end === "halted") {
+        // The halted tenant starts nothing: what a second run meets is the state above, as in (a) and (b).
+        expect(posts(w.s)).toHaveLength(1);
+        continue;
+      }
+      const b = await postOne(w, "B");
+      expect((b.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "prepared", reason: "not_applied" });
+      const c = await w.rt.startRun({ pkg: idempotentPkg(w), workflow: "PostOne", input: { m: match("INV-1") }, runId: "C" });
+      expect((c.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "prepared", reason: "not_reconcilable" });
+      expect(posts(w.s)).toHaveLength(1);
+      expect(w.s.erp.postings).toBe(0);
+    }
+  });
+
+  it("reset to prepared, then (d) its worker dies before the send: the resume sends its key once under the same authorization", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    await unsent(w, "A");
+    const auths = await w.db.query("select authorization_id from authorizations where run_id = 'A'");
+    w.faults.arm("after_commit");
+    await crashed(reconcile(w, "A"));
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    const op1 = (await actionOf(w, "A")).operation_key;
+    expect(posts(w.s).map((p) => (p as Obj)["key"])).toEqual([op1, op1]);
+    expect(w.s.erp.postings).toBe(1);
+    expect(await w.db.query("select authorization_id from authorizations where run_id = 'A'")).toEqual(auths);
+    expect(await types(w, "A")).toContain("operation_confirmed");
+  });
+});
+
+describe("the recovery of an owner whose claim another run confirmed", () => {
+  it("unknown_outcome, resumed: adopts the receipt, also when its own read tool answers with an error", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    failFinds(w);
+    const a = await w.rt.resume("A");
+    expect(a.state).toBe("succeeded");
+    expect((await actionOf(w, "A")).state).toBe("confirmed");
+    expect(await types(w, "A")).toEqual(["operation_scope", "operation_claimed", "operation_reused"]);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("unknown_outcome, resumed while the server does not answer its tool list: the resume stops before the gate, and adopts once the server answers", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    w.s.before = (sent, erp) => {
+      if (sent.method === "tools/list") erp.faults.push("network");
+    };
+    const a = await w.rt.resume("A");
+    w.s.before = undefined;
+    expect(a.state).toBe("attention_required");
+    expect((await actionOf(w, "A")).state).toBe("unknown_outcome");
+    expect(await types(w, "A")).toEqual(["operation_scope", "operation_claimed"]);
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    expect(await types(w, "A")).toEqual(["operation_scope", "operation_claimed", "operation_reused"]);
+  });
+
+  it("dispatched and reconcilable, whose recovery query answers unknown: adopts in the same drive", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_execute");
+    await crashed(postOne(w, "A"));
+    expect((await actionOf(w, "A")).state).toBe("dispatched");
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    failFinds(w, true);
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    // A's recovery query was asked, and answered with the tool's error: unknown.
+    expect(finds(w)).toHaveLength(2);
+    expect(w.s.before).toBeUndefined();
+    expect((await actionOf(w, "A")).state).toBe("confirmed");
+    expect(await types(w, "A")).toEqual(["operation_scope", "operation_claimed", "operation_reused"]);
+    expect(posts(w.s)).toHaveLength(1);
+  });
+
+  it("dispatched and reconcilable, resumed after B confirmed: its own query confirms it, the row untouched", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_execute");
+    await crashed(postOne(w, "A"));
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    const row = await rows(w);
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    expect((await actionOf(w, "A")).state).toBe("confirmed");
+    expect(await rows(w)).toEqual(row);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("not sent (a crash after its commit): B asks and holds; A, resumed, sends once and confirms; B, resumed, uses the receipt; idempotent, B holds not_reconcilable", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_commit");
+    await crashed(postOne(w, "A"));
+    expect((await postOne(w, "B")).attention).toMatchObject({ operation_held: { reason: "not_applied" } });
+    const c = await w.rt.startRun({ pkg: idempotentPkg(w), workflow: "PostOne", input: { m: match("INV-1") }, runId: "C" });
+    expect((c.attention as Obj)["operation_held"]).toMatchObject({ reason: "not_reconcilable" });
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    expect(await types(w, "A")).toContain("operation_confirmed");
+    expect((await w.rt.resume("B")).state).toBe("succeeded");
+    expect(await types(w, "B")).toEqual(["operation_scope", "operation_reconciled", "operation_held", "operation_reused"]);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("idempotent and sent (a crash after the server applied it): B holds not_reconcilable; A resends its own key, one application, and B then uses the receipt", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const pkg = idempotentPkg(w);
+    w.faults.arm("after_execute");
+    await crashed(w.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "A" }));
+    const b = await w.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "B" });
+    expect((b.attention as Obj)["operation_held"]).toMatchObject({ reason: "not_reconcilable" });
+    expect(finds(w)).toEqual([]);
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    const op1 = (await actionOf(w, "A")).operation_key;
+    expect(posts(w.s).map((p) => (p as Obj)["key"])).toEqual([op1, op1]);
+    expect(w.s.erp.postings).toBe(1);
+    expect(await types(w, "A")).toContain("operation_confirmed");
+    expect((await w.rt.resume("B")).state).toBe("succeeded");
+    expect((await types(w, "B")).at(-1)).toBe("operation_reused");
+  });
+
+  it("idempotent and dispatched, its claim confirmed under its key (the defence, written by the test): the gate adopts before the send", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const pkg = idempotentPkg(w);
+    w.faults.arm("after_commit");
+    await crashed(w.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "A" }));
+    const receipt = { draft_id: "D-INV-1" };
+    await w.db.query("update operations set state = 'confirmed', receipt = $1::jsonb, receipt_digest = $2, confirmed_run = 'B', confirmed_seq = 1, confirmed_hash = 'sha256:made-up'", [JSON.stringify(receipt), digest("request", receipt)]);
+    const a = await w.rt.resume("A");
+    expect(a.state).toBe("succeeded");
+    expect(a.result).toEqual(receipt);
+    expect(posts(w.s)).toHaveLength(0);
+    expect((await actionOf(w, "A")).state).toBe("confirmed");
+  });
+});
+
+describe("the gate of a claim whose row the next drive does not find", () => {
+  it("stops the run for a person (bad_connector) and sends nothing; a resume stops again, and mandate cancel ends it", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    expect((await postOne(w, "A", match("INV-1"), byClerk)).state).toBe("waiting");
+    // The next drive computes another claim key than the one its action was claimed under, as it would if the bound
+    // endpoint or the credential's name had changed between the two drives: written here as the row under another key.
+    await w.db.query("update operations set claim_key = 'made-up'");
+    const signed = signDecision(w.alice!, await w.rt.shown("A", "wait"), { kind: "approve", member: "alice", at: new Date(w.adapters.clock.now()) });
+    const a = await w.rt.decideAction("A", { sender: "alice", messageId: "m-A" }, { signed });
+    const left = async () => ({ action: (await actionOf(w, "A")).state, outbox: await outbox(w, "A"), sent: posts(w.s).length, consumed: (await w.db.query<{ c: unknown }>("select consumed_by as c from authorizations where run_id = 'A'")).map((r) => r.c) });
+    const stopped = { action: "prepared", outbox: [], sent: 0, consumed: [null] };
+    expect([a.state, (a.attention as Obj)["violation"]]).toEqual(["attention_required", "bad_connector"]);
+    expect(String((a.attention as Obj)["message"])).toMatch(/holds no claim sha256:[0-9a-f]+: its connector is not bound as it was/);
+    expect(await left()).toEqual(stopped);
+    expect((await events(w, "A")).map((e) => e.type)).not.toContain("action_committed");
+    const r = await w.rt.resume("A");
+    expect([r.state, (r.attention as Obj)["violation"]]).toEqual(["attention_required", "bad_connector"]);
+    expect(await left()).toEqual(stopped);
+    const c = await w.rt.cancelRun("A");
+    expect(c.state).toBe("cancelled");
+    expect(await left()).toEqual(stopped);
+  });
+});

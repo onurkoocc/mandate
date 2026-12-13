@@ -2396,6 +2396,7 @@ export class Interpreter {
           // nothing. Two runs that would not ask the same question, or hold the answer to the same schema, hold.
           const theirs = await claim.contractOf(step.ask.owner_run, step.ask.effect);
           const answer = claim.contract !== undefined && theirs === claim.contract ? await claim.ask(step.ask.owner_operation) : undefined;
+          if (answer !== undefined) await this.o.faults.at("after_operation", { id: path, kind: "asked" });
           const answered = await journal.answered(runId, fence, claim, step.ask, answer);
           if (answered.step === "stale") continue;
           await this.o.faults.at("after_operation", { id: path, kind: answered.step });
