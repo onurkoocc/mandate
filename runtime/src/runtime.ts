@@ -1315,7 +1315,8 @@ export class Runtime {
     const p = await this.packaged(packageHash);
     const pkg = buildPackage(p.program, p.lock, p.modules, p.libraries ?? []);
     if (pkg.hash !== packageHash) throw new Violation("package_hash_mismatch", `The package stored as ${packageHash} hashes to ${pkg.hash}.`);
-    return pkg;
+    // A copy: what a run runs from stays the runtime's own, whatever the caller does with what it is handed.
+    return structuredClone(pkg);
   }
 
   /**
@@ -1452,10 +1453,10 @@ export class Runtime {
     return this.journal.run(runId);
   }
 
-  /** A package's program and lock, as packaged: what a projection reads a role's cap from (0.7). */
+  /** A package's program and lock, as packaged: what a projection reads a role's cap from (0.7). They are copies, as `storedPackage`'s. */
   async packageOf(packageHash: string): Promise<{ program: Program; lock: Lock }> {
     const p = await this.packaged(packageHash);
-    return { program: p.program, lock: p.lock };
+    return structuredClone({ program: p.program, lock: p.lock });
   }
 
   // ── WatchRun and ListWaits (0.7) ──────────────────────────────────────

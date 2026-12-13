@@ -166,31 +166,40 @@ describe("the owner", () => {
     expect((await rows(w))[0]).toMatchObject({ state: "confirmed", owner_run: "A" });
   });
 
-  it("runs from the package it was started with, not from the object its host still holds: a host that changes the connector's URL after the crash changes neither the claim nor the send", async () => {
-    const w = await ordersWorld({ language: "0.8" });
-    w.faults.arm("after_execute");
-    await crashed(postOne(w, "A"));
-    const claim = (await rows(w))[0]!["claim_key"];
-    // The same server answers at the new URL too.
-    const server = w.s.transport;
-    w.adapters.connectors = { fetch: (gateway: { spec: { host: string } }) => { const inner = server.fetch(gateway); return (url: string, init: never) => inner(url.replace(/\/mcp\/$/, "/mcp"), init); } } as never;
-    // The host changes, in the object it handed over, the connector's declaration and the lock's URL, in place.
-    const change = (v: unknown): void => {
-      if (v === null || typeof v !== "object") return;
-      const o = v as Record<string, unknown>;
-      for (const k of Object.keys(o)) {
-        if (o[k] === ERP_URL) o[k] = `${ERP_URL}/`;
-        else change(o[k]);
-      }
-    };
-    change(w.pkg.program);
-    change(w.pkg.lock);
-    expect(JSON.stringify(w.pkg)).toContain(`${ERP_URL}/`);
-    expect((await w.rt.resume("A")).state).toBe("succeeded");
-    expect(posts(w.s)).toHaveLength(1);
-    expect(w.s.erp.postings).toBe(1);
-    expect((await rows(w)).map((r) => r["claim_key"])).toEqual([claim]);
-  });
+  // The host changes, in place and in what it holds, the connector's declaration and the lock's URL.
+  const moveUrl = (v: unknown): void => {
+    if (v === null || typeof v !== "object") return;
+    const o = v as Record<string, unknown>;
+    for (const k of Object.keys(o)) {
+      if (o[k] === ERP_URL) o[k] = `${ERP_URL}/`;
+      else moveUrl(o[k]);
+    }
+  };
+  type Held = { program: unknown; lock: unknown };
+  const handed: Array<[string, (w: OWorld) => Promise<Held>]> = [
+    ["the object it handed over", async (w) => w.pkg],
+    ["the package storedPackage gave it", (w) => w.rt.storedPackage(w.pkg.hash)],
+    ["the program and lock packageOf gave it", (w) => w.rt.packageOf(w.pkg.hash)],
+  ];
+  for (const [what, held] of handed) {
+    it(`runs from the package it was started with: a host that changes the connector's URL in ${what} after the crash changes neither the claim nor the send`, async () => {
+      const w = await ordersWorld({ language: "0.8" });
+      w.faults.arm("after_execute");
+      await crashed(postOne(w, "A"));
+      const claim = (await rows(w))[0]!["claim_key"];
+      // The same server answers at the new URL too.
+      const server = w.s.transport;
+      w.adapters.connectors = { fetch: (gateway: { spec: { host: string } }) => { const inner = server.fetch(gateway); return (url: string, init: never) => inner(url.replace(/\/mcp\/$/, "/mcp"), init); } } as never;
+      const mine = await held(w);
+      moveUrl(mine.program);
+      moveUrl(mine.lock);
+      expect(JSON.stringify(mine)).toContain(`${ERP_URL}/`);
+      expect((await w.rt.resume("A")).state).toBe("succeeded");
+      expect(posts(w.s)).toHaveLength(1);
+      expect(w.s.erp.postings).toBe(1);
+      expect((await rows(w)).map((r) => r["claim_key"])).toEqual([claim]);
+    });
+  }
 
   it("keeps the package of a repeated start as the first start verified it: an object that no longer matches its hash is refused and replaces nothing", async () => {
     const w = await ordersWorld({ language: "0.8" });
