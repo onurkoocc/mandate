@@ -434,7 +434,11 @@ fn a_handler_whose_unknown_no_diagnostic_stands_for_is_e0405() {
         .filter(|d| d.code == "MDT-E0120")
         .collect();
     assert_eq!(refused.len(), 1);
-    assert!(refused.iter().all(|d| d.severity == mandate_ir::Severity::Error));
+    assert!(
+        refused
+            .iter()
+            .all(|d| d.severity == mandate_ir::Severity::Error)
+    );
 }
 
 /// A module of 0.7 whose `pick` gives back `b` or, from its handler, the

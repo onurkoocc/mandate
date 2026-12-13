@@ -982,7 +982,10 @@ fn parent_refused(id: &str, case: &Value, entry: &Refused) -> Result<(), String>
     let said = |d: &JsValue| {
         let code = d.get("code").and_then(JsValue::as_str).unwrap_or_default();
         let path = d.get("at").and_then(|a| a.get("path"));
-        format!("{code} at {}", path.and_then(JsValue::as_str).unwrap_or_default())
+        format!(
+            "{code} at {}",
+            path.and_then(JsValue::as_str).unwrap_or_default()
+        )
     };
     let mut rest = list(&as_0_8);
     for want in entry.diagnostics {
@@ -996,7 +999,11 @@ fn parent_refused(id: &str, case: &Value, entry: &Refused) -> Result<(), String>
         &version_as_v(&text(list(&as_0_7)), 7),
         &version_as_v(&text(rest), 8),
     )
-    .map_err(|e| at(format!("the parent as 0.8 gets more than the row says: {e}")))
+    .map_err(|e| {
+        at(format!(
+            "the parent as 0.8 gets more than the row says: {e}"
+        ))
+    })
 }
 
 fn cases_gate(allowed: &mut Allowed) {
@@ -1078,7 +1085,10 @@ fn cases_gate(allowed: &mut Allowed) {
     );
     let mut listed: Vec<&str> = refused.iter().map(|r| r.case).collect();
     listed.sort_unstable();
-    assert_eq!(parent_refused, listed, "the rows of Refused, each a case of 0.7 that ran");
+    assert_eq!(
+        parent_refused, listed,
+        "the rows of Refused, each a case of 0.7 that ran"
+    );
     assert_eq!(library, LIBRARY_CASES, "the library cases");
     assert_eq!(not_of_0_7, NOT_OF_0_7, "the cases of 0.7 of no 0.7 program");
     assert!(
