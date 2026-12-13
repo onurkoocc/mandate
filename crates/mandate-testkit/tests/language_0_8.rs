@@ -349,10 +349,13 @@ impl<'a> Allowed<'a> {
         let a = version_as_v(a, 7);
         let b = version_as_v(b, 8);
         let (masked_a, masked_b) = self.masked(program, output, &a, &b, None);
+        // A comparison that differs anyway uses no row: nothing is hidden.
+        let hidden = split_hashes(&masked_a).0 == split_hashes(&masked_b).0;
         let hides: Vec<usize> = self
             .rows
             .iter()
             .enumerate()
+            .filter(|_| hidden)
             .filter(|(_, row)| row.applies(program, output))
             .filter(|(i, _)| {
                 let (x, y) = self.masked(program, output, &a, &b, Some(*i));
