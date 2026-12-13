@@ -44,7 +44,7 @@ export const pinOf = (l: LibrarySource): LibraryPin => libraryVerify(l).pin!;
 export const mdt = (s: string): string => `"${s.replace(/[\\"{}]/g, (c) => `\\${c}`)}"`;
 
 /**
- * The checker of a lead's sub-programs, as the runtime uses it: the compiler in a worker thread. A worker thread
+ * The checker of a lead's sub-programs, as the runtime uses it: the compiler in a worker process. A worker process
  * runs JavaScript, so its entry point is bundled first, once for a test file; `entry` names another worker, for a
  * test of a check that never ends. The compiler reads its schemas from beside its own files, so each of its files
  * keeps its own address in the bundle.

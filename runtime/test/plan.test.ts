@@ -9,7 +9,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Program, SubprogramInput } from "@mandate/bridge";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { TurnRequest } from "../src/adapters.js";
 import { readConfig, runtimeOptions, type RuntimeConfig } from "../src/control.js";
 import { CHECK_MS, MAX_OPS, overLimit, Shared, type ProgramChecker, type WorkerChecker } from "../src/plan.js";
@@ -23,15 +23,17 @@ let checker: WorkerChecker;
 let stuck: WorkerChecker;
 let broken: WorkerChecker;
 let greedy: WorkerChecker;
+let unbounded: WorkerChecker;
 beforeAll(async () => {
   checker = await planChecker();
   stuck = await planChecker("./fixtures/stuck-plan-worker.ts");
   broken = await planChecker("./fixtures/broken-plan-worker.ts");
   greedy = await planChecker("./fixtures/greedy-plan-worker.ts", 32);
+  unbounded = await planChecker("./fixtures/unbounded-plan-worker.ts");
 }, 60_000);
 
 afterAll(async () => {
-  for (const c of [checker, stuck, broken, greedy]) await c.close();
+  for (const c of [checker, stuck, broken, greedy, unbounded]) await c.close();
   await closeAll();
 });
 
@@ -1073,6 +1075,27 @@ describe("N10: a bounded check", () => {
     expect(await checker.check(input, 5000)).toMatchObject({ ok: true, workflow: "Fix" });
   });
 
+  it("ends it at that limit whatever heap the runtime's own NODE_OPTIONS asks for", async () => {
+    const input = await asked();
+    vi.stubEnv("NODE_OPTIONS", "--max-old-space-size=8192 --max-semi-space-size=256");
+    try {
+      expect(await greedy.check(input, 20_000)).toEqual({ limit: "memory", max: 32 });
+      expect(await checker.check(input, 5000)).toMatchObject({ ok: true, workflow: "Fix" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("checks nothing in a worker whose heap is not limited as the runtime started it, and the run stops for a person", async () => {
+    await expect(unbounded.check(await asked(), 5000)).rejects.toMatchObject({ code: "unbounded_checker" });
+    const w = await planned([submit(1, fixes(["a"])), finish()], { plan: { checker: unbounded } });
+    const r = await run(w, "n10-unbounded");
+    expect(r.state).toBe("attention_required");
+    expect(r.attention).toMatchObject({ violation: "unbounded_checker" });
+    expect(await commandIds(w, "n10-unbounded", "program")).toEqual([]);
+    expect(await events(w, "n10-unbounded", "program_submitted")).toEqual([]);
+  });
+
   it.each([
     ["more operations than a patch may hold", (): Value[] => Array.from({ length: MAX_OPS + 1 }, (_, i) => ({ op: "add", path: `/defs/T${i}`, value: {} })), { limit: "operations", max: MAX_OPS }],
     ["operations nested deeper than the IR may be", (): Value[] => [{ op: "add", path: "/defs/Deep", value: Array.from({ length: 70 }).reduce<Value>((v) => [v], "x") }], { limit: "depth", max: 64 }],
@@ -1111,8 +1134,8 @@ describe("a checker that fails on what it was given", () => {
 
   it("is what a worker that throws has done, and the next check gets a new worker", async () => {
     const input = await asked();
-    expect(await broken.check(input, 5000)).toEqual({ failed: "the checker broke" });
-    expect(await broken.check(input, 5000)).toEqual({ failed: "the checker broke" });
+    expect(await broken.check(input, 5000)).toEqual({ failed: "the checker's worker ended with code 1" });
+    expect(await broken.check(input, 5000)).toEqual({ failed: "the checker's worker ended with code 1" });
     expect(await checker.check(input, 5000)).toMatchObject({ ok: true, workflow: "Fix" });
   });
 
