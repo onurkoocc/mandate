@@ -660,38 +660,53 @@ export class Journal {
     within?: string,
     inside?: string,
   ): Promise<CommandRow | undefined> {
-    return this.db.tx(async (tx) => {
-      const run = await this.lock(tx, runId, fence);
-      const [row] = await tx.query<Row>("select * from commands where run_id = $1 and command_id = $2", [runId, cmd.id]);
-      const existing = row ? toCommand(row) : undefined;
-      if (existing && existing.request_digest !== cmd.digest) {
-        throw new Violation("nondeterministic_replay", `Command ${cmd.id} was recorded with a different request; the program or its inputs changed under a running workflow.`);
-      }
-      if (existing && (existing.state === "succeeded" || existing.state === "failed")) return existing;
-      if (run.cancel_requested) throw new Cancelled();
-      // A worker died between dispatch and result; release what it reserved before reserving again.
-      if (existing) await this.release(tx, runId, cmd.id);
-      let dims = costDims(reserve);
-      if (within) {
-        const parent = await this.activeReservations(tx, runId, within);
-        for (const [dim, amount] of Object.entries(dims)) {
-          if (!(dim in parent)) continue;
-          if (amount > parent[dim]!) {
-            throw new Fault("SkillFailed", [{ kind: "StepLimit", detail: `the step needs ${amount} ${dim} and ${parent[dim]} is left of the agent's budget` }]);
-          }
+    return this.db.tx(async (tx) => this.dispatchIn(tx, await this.lock(tx, runId, fence), fence, cmd, reserve, within, inside));
+  }
+
+  /**
+   * `dispatch` in a transaction that holds the run's lock. `whenCancelled` records the command in a run whose cancel
+   * was requested too: a branch of a commit made before the cancel (rule G3's `reuse`, spec/assurance.md).
+   */
+  private async dispatchIn(
+    tx: Tx,
+    run: RunRow,
+    fence: number,
+    cmd: { id: string; kind: string; digest: string; label?: string },
+    reserve: Cost | Budget | undefined,
+    within?: string,
+    inside?: string,
+    whenCancelled = false,
+  ): Promise<CommandRow | undefined> {
+    const runId = run.run_id;
+    const [row] = await tx.query<Row>("select * from commands where run_id = $1 and command_id = $2", [runId, cmd.id]);
+    const existing = row ? toCommand(row) : undefined;
+    if (existing && existing.request_digest !== cmd.digest) {
+      throw new Violation("nondeterministic_replay", `Command ${cmd.id} was recorded with a different request; the program or its inputs changed under a running workflow.`);
+    }
+    if (existing && (existing.state === "succeeded" || existing.state === "failed")) return existing;
+    if (run.cancel_requested && !whenCancelled) throw new Cancelled();
+    // A worker died between dispatch and result; release what it reserved before reserving again.
+    if (existing) await this.release(tx, runId, cmd.id);
+    let dims = costDims(reserve);
+    if (within) {
+      const parent = await this.activeReservations(tx, runId, within);
+      for (const [dim, amount] of Object.entries(dims)) {
+        if (!(dim in parent)) continue;
+        if (amount > parent[dim]!) {
+          throw new Fault("SkillFailed", [{ kind: "StepLimit", detail: `the step needs ${amount} ${dim} and ${parent[dim]} is left of the agent's budget` }]);
         }
-        dims = Object.fromEntries(Object.entries(dims).filter(([dim]) => !(dim in parent)));
       }
-      await this.reserve(tx, runId, cmd.id, dims, inside);
-      // The package is written with the row and never again: a command sent again keeps the one it was first recorded under.
-      await tx.query(
-        `insert into commands (run_id, command_id, kind, state, fence, request_digest, label, inside, package) values ($1, $2, $3, 'dispatched', $4, $5, $6, $7, $8)
-         on conflict (run_id, command_id) do update set state = 'dispatched', fence = $4`,
-        [runId, cmd.id, cmd.kind, fence, cmd.digest, cmd.label ?? null, inside ?? null, run.package_hash],
-      );
-      await this.event(tx, runId, "command_dispatched", { command: cmd.id, kind: cmd.kind, reserved: costDims(reserve) });
-      return undefined;
-    });
+      dims = Object.fromEntries(Object.entries(dims).filter(([dim]) => !(dim in parent)));
+    }
+    await this.reserve(tx, runId, cmd.id, dims, inside);
+    // The package is written with the row and never again: a command sent again keeps the one it was first recorded under.
+    await tx.query(
+      `insert into commands (run_id, command_id, kind, state, fence, request_digest, label, inside, package) values ($1, $2, $3, 'dispatched', $4, $5, $6, $7, $8)
+       on conflict (run_id, command_id) do update set state = 'dispatched', fence = $4`,
+      [runId, cmd.id, cmd.kind, fence, cmd.digest, cmd.label ?? null, inside ?? null, run.package_hash],
+    );
+    await this.event(tx, runId, "command_dispatched", { command: cmd.id, kind: cmd.kind, reserved: costDims(reserve) });
+    return undefined;
   }
 
   /**
@@ -731,26 +746,31 @@ export class Journal {
   async complete(runId: string, fence: number, commandId: string, outcome: Outcome, within?: string): Promise<void> {
     await this.db.tx(async (tx) => {
       await this.lock(tx, runId, fence);
-      const [row] = await tx.query<Row>("select state from commands where run_id = $1 and command_id = $2", [runId, commandId]);
-      // A command throttled too often is completed with its last Throttled fault.
-      if (!row || (row["state"] !== "dispatched" && row["state"] !== "throttled")) throw new Violation("not_dispatched", `Command ${commandId} is not in flight.`);
-      const cost = outcome.cost;
-      if (cost === "unknown") {
-        await this.event(tx, runId, "charge_pending", { command: commandId });
-      } else {
-        await this.settle(tx, runId, commandId, costDims(cost), within);
-      }
-      const ok = "ok" in outcome;
-      await tx.query("update commands set state = $3, result = $4, error = $5, cost = $6 where run_id = $1 and command_id = $2", [
-        runId,
-        commandId,
-        ok ? "succeeded" : "failed",
-        json(ok ? outcome.ok : null),
-        json(ok ? null : (outcome.error as unknown as Value)),
-        json((cost ?? null) as Value),
-      ]);
-      await this.event(tx, runId, "command_completed", { command: commandId, ok, cost: (cost ?? null) as Value, ...(outcome.meta !== undefined ? { meta: outcome.meta } : {}) });
+      await this.completeIn(tx, runId, commandId, outcome, within);
     });
+  }
+
+  /** `complete` in a transaction that holds the run's lock. */
+  private async completeIn(tx: Tx, runId: string, commandId: string, outcome: Outcome, within?: string): Promise<void> {
+    const [row] = await tx.query<Row>("select state from commands where run_id = $1 and command_id = $2", [runId, commandId]);
+    // A command throttled too often is completed with its last Throttled fault.
+    if (!row || (row["state"] !== "dispatched" && row["state"] !== "throttled")) throw new Violation("not_dispatched", `Command ${commandId} is not in flight.`);
+    const cost = outcome.cost;
+    if (cost === "unknown") {
+      await this.event(tx, runId, "charge_pending", { command: commandId });
+    } else {
+      await this.settle(tx, runId, commandId, costDims(cost), within);
+    }
+    const ok = "ok" in outcome;
+    await tx.query("update commands set state = $3, result = $4, error = $5, cost = $6 where run_id = $1 and command_id = $2", [
+      runId,
+      commandId,
+      ok ? "succeeded" : "failed",
+      json(ok ? outcome.ok : null),
+      json(ok ? null : (outcome.error as unknown as Value)),
+      json((cost ?? null) as Value),
+    ]);
+    await this.event(tx, runId, "command_completed", { command: commandId, ok, cost: (cost ?? null) as Value, ...(outcome.meta !== undefined ? { meta: outcome.meta } : {}) });
   }
 
   private async activeReservations(tx: Tx, runId: string, commandId: string): Promise<Record<string, number>> {
@@ -1520,6 +1540,8 @@ export class Journal {
       if (adopt) {
         const adopted = await tx.query("update actions set state = 'confirmed', receipt = $2 where operation_key = $1 and state = $3 returning operation_key", [adopt.operation_key, json(row.receipt), adopt.state]);
         if (adopted.length === 0) throw new Error(`The action ${adopt.operation_key} left ${adopt.state} under its run's lock.`);
+        // Its outbox row is settled with it, as `finishAction` settles a sent one: nothing is left that could send it.
+        await tx.query("update outbox set state = 'done' where operation_key = $1", [adopt.operation_key]);
         await this.event(tx, run.run_id, "action_confirmed", { operation: adopt.operation_key });
       }
       await this.event(tx, run.run_id, "operation_reused", { claim: c.key, owner_run: row.owner_run, owner_operation: row.owner_operation, receipt_digest: row.receipt_digest, established_by: established });
@@ -1585,27 +1607,11 @@ export class Journal {
   private async reuseCommand(tx: Tx, run: RunRow, c: Claim, outcome: { ok: Value } | { error: Value }, between: () => Promise<void>): Promise<void> {
     const id = `${c.node}/reuse`;
     const requestDigest = digest("request", { kind: "reuse", request: { claim: c.key, params_digest: c.paramsDigest } });
-    const [earlier] = await tx.query<Row>("select request_digest from commands where run_id = $1 and command_id = $2", [run.run_id, id]);
-    if (earlier && earlier["request_digest"] !== requestDigest) {
-      throw new Violation("nondeterministic_replay", `Command ${id} was recorded with a different request; the program or its inputs changed under a running workflow.`);
-    }
-    await tx.query(
-      `insert into commands (run_id, command_id, kind, state, fence, request_digest, label, inside, package) values ($1, $2, 'reuse', 'dispatched', $3, $4, null, $5, $6)
-       on conflict (run_id, command_id) do update set state = 'dispatched', fence = $3`,
-      [run.run_id, id, run.fence, requestDigest, c.inside ?? null, run.package_hash],
-    );
-    await this.event(tx, run.run_id, "command_dispatched", { command: id, kind: "reuse", reserved: {} });
+    // No reservation and no cost; recorded in a run whose cancel was requested too (spec/assurance.md "Command reuse").
+    const done = await this.dispatchIn(tx, run, run.fence, { id, kind: "reuse", digest: requestDigest }, undefined, undefined, c.inside, true);
+    if (done) throw new Error(`The command ${id} is recorded already: the search reads it before the claim.`);
     await between();
-    const ok = "ok" in outcome;
-    await tx.query("update commands set state = $3, result = $4, error = $5, cost = $6 where run_id = $1 and command_id = $2", [
-      run.run_id,
-      id,
-      ok ? "succeeded" : "failed",
-      json(ok ? outcome.ok : null),
-      json(ok ? null : outcome.error),
-      json({}),
-    ]);
-    await this.event(tx, run.run_id, "command_completed", { command: id, ok, cost: {} });
+    await this.completeIn(tx, run.run_id, id, "ok" in outcome ? { ok: outcome.ok, cost: {} } : { error: outcome.error as never, cost: {} });
   }
 
   // ── change sets ─────────────────────────────────────

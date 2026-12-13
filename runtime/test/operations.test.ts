@@ -480,6 +480,11 @@ describe("the ownership gate", () => {
     expect(types).not.toContain("operation_confirmed");
     expect(types.indexOf("operation_reused")).toBe(types.indexOf("action_confirmed") + 1);
     expect(await count(w, "select count(*) as n from authorizations where run_id = 'A' and consumed_by is not null")).toBe(1);
+    // The outbox row is settled with the adoption: no later resume, recovery or replay sends it.
+    expect(await w.db.query("select state from outbox where run_id = 'A'")).toEqual([{ state: "done" }]);
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    expect((await w.rt.replayRun("A")).status).toBe("complete");
+    expect(posts(w.s)).toHaveLength(0);
   });
 
   it("adopts an unknown outcome when the claim was confirmed under its key, and holds when the receipt does not fit", async () => {
@@ -494,7 +499,12 @@ describe("the ownership gate", () => {
       const a = await w.rt.resume("A");
       expect(a.state).toBe(end);
       expect(posts(w.s)).toHaveLength(sent);
-      if (end === "succeeded") expect((await actionOf(w, "A")).state).toBe("confirmed");
+      if (end === "succeeded") {
+        expect((await actionOf(w, "A")).state).toBe("confirmed");
+        expect(await w.db.query("select state from outbox where run_id = 'A'")).toEqual([{ state: "done" }]);
+        await w.rt.resume("A");
+        expect(posts(w.s)).toHaveLength(sent);
+      }
       else {
         expect((a.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "unknown_outcome", reason: "receipt_incompatible" });
         expect((await actionOf(w, "A")).state).toBe("unknown_outcome");
