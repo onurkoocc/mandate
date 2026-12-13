@@ -1,0 +1,32 @@
+type Step = Skip | Continue
+
+/// A clerk approves the change.
+contract Flagged(c: Change, f: Bool) {
+  accept approved "A clerk approves it"
+    by human.approve(role: clerk)
+}
+
+fn gate_c(b: Bool, x: Change, mode: Step) -> Bool ! {Human} {
+  let v = verify x against Flagged(x, b and (switch mode {
+    Skip     => {
+      return true
+    }
+    Continue => true
+  }))
+  human.ask("Go on?", role: clerk)
+  true
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let d = infer Choice<Mode> from "Which mode?"
+  let sure = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => true
+    Uncertain    => false
+  }
+  let r = gate_c(sure, Change { branch: "main", risk: 1 }, Step.Continue)
+  effect pay(1) idempotent_by "k"
+  true
+}

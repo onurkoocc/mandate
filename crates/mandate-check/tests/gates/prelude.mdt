@@ -1,0 +1,20 @@
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{component, git, human, model, test, tool}
+use std.decision.{Choice, threshold}
+
+role clerk "Clerk"
+
+type Mode = Fast | Slow
+type Change = { branch: Text, risk: Int }
+
+capability PR = git.pr("example/app")
+capability M  = model.infer(tier: standard)
+capability MD = model.infer(tier: decision)
+
+effect pay(amount: Int) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  idempotency required

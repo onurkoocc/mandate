@@ -1,0 +1,21 @@
+fn pick_text(b: Bool) -> Text ! {Human} {
+  if b {
+    human.ask("Go on?", role: clerk)
+  }
+  "x"
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let d = infer Choice<Mode> from "Which mode?"
+  let sure = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => true
+    Uncertain    => false
+  }
+  let t = quote(sure)
+  on error(e) => pick_text(len(quote(e)) > 3)
+  effect pay(1) idempotent_by "k"
+  true
+}

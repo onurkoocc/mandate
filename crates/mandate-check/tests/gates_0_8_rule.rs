@@ -1,0 +1,513 @@
+//! The gate rule and `ungrounded_verify` of G2 in language 0.8
+//! (spec/assurance.md "A model's output and critical effects"), one program
+//! per row. Each file under `tests/gates/` is the body of a module that
+//! begins with `tests/gates/prelude.mdt`. The comment above each group names
+//! the bullet of the step plan it holds. No TypeScript reads 0.8, so every
+//! expectation is written by hand; W0232, W0310 and W0601 are left out.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+use mandate_check::{CheckOptions, check};
+use mandate_ir::{Diagnostic, JsValue};
+use mandate_syntax::SourceKind;
+use mandate_testkit::{files, read_text};
+
+const DIR: &str = "crates/mandate-check/tests/gates";
+
+/// The program of a row: the prelude, then the row's file.
+fn program(name: &str) -> String {
+    let prelude = read_text(&format!("{DIR}/prelude.mdt")).unwrap();
+    let body = read_text(&format!("{DIR}/{name}.mdt")).unwrap();
+    format!("{prelude}\n{body}")
+}
+
+/// A diagnostic as `code at path {facts}`.
+fn shown(d: &Diagnostic) -> String {
+    let facts: Vec<String> = d
+        .facts
+        .iter()
+        .flat_map(|f| f.iter())
+        .map(|(k, v)| match v {
+            JsValue::String(s) => format!("{k}={s}"),
+            other => format!("{k}={other:?}"),
+        })
+        .collect();
+    format!(
+        "{} at {} {{{}}}",
+        d.code,
+        d.at.path.as_deref().unwrap_or(""),
+        facts.join(", ")
+    )
+}
+
+/// The diagnostics of `text` but W0232, W0310 and W0601.
+fn found(text: &str) -> Vec<String> {
+    check(text, SourceKind::Mdt, &CheckOptions::default())
+        .diagnostics
+        .iter()
+        .filter(|d| !["MDT-W0232", "MDT-W0310", "MDT-W0601"].contains(&d.code.as_str()))
+        .map(shown)
+        .collect()
+}
+
+/// Each row: its file under `tests/gates/` and what 0.8 gives.
+const ROWS: &[(&str, &[&str])] = &[
+    // 1797, 1803: after a two-armed merge the effect is refused (branch); a question after the merge passes.
+    (
+        "merge",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("merge_p", &[]),
+    // 1804: human.review after the merge is no gate.
+    (
+        "review_after",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 1797, 1805: an Uncertain arm that asks and returns (early_return); a question before the effect in the Confident arm passes.
+    (
+        "early",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=early_return, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("early_p", &[]),
+    // 1806: a question before the decision does not count.
+    (
+        "before",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
+        ],
+    ),
+    ("before_p", &[]),
+    // 1807: a question under an untraced condition in one arm.
+    (
+        "cond",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("cond_p", &[]),
+    // 1808: short-circuit.
+    (
+        "short",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
+        ],
+    ),
+    ("short_p", &[]),
+    // 1809: verify (5) with a traced static part, a person's criterion and on unmet giving a value.
+    (
+        "v5",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("v5_indep", &[]),
+    ("v5_esc", &[]),
+    // 1810: require.
+    (
+        "require",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("require_untraced", &[]),
+    ("require_esc", &[]),
+    // 1811: a function that asks only when the model is unsure.
+    (
+        "fn_traced",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/gate/body/0}",
+        ],
+    ),
+    ("fn_untraced", &[]),
+    ("fn_always", &[]),
+    // 1812: a question in a sibling par branch.
+    (
+        "par_sibling",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/branches/b}",
+        ],
+    ),
+    ("par_sibling_p", &[]),
+    // 1797, 1813: until (loop).
+    (
+        "until_q",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/body/0/value {reason=loop, effect=pay, decision=/defs/Run/body/1}",
+        ],
+    ),
+    ("until", &[]),
+    // 1814: the same untraced condition in both arms (the price of precision).
+    (
+        "same_cond",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
+        ],
+    ),
+    // 1815: a contract with one independent and one traced static part.
+    (
+        "mixed",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 1792, 1794, 1816: an effect in the Confident arm, laundered through a let, gated by an independent verifier, or a verify under if not sure.
+    (
+        "arm_effect",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value/cases/0/then/body/0/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "laundered",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/then/0/value {reason=branch, effect=pay, decision=/defs/Run/body/2}",
+        ],
+    ),
+    (
+        "arm_tested",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value/cases/0/then/body/1/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
+        ],
+    ),
+    (
+        "cond_verify",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/3}",
+        ],
+    ),
+    // 1817: an irreversible effect whose argument a person approved before the decision (without S3's mark: git.merge).
+    (
+        "irreversible",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=git.merge, decision=/defs/Run/body/3/value}",
+        ],
+    ),
+    // 1818: the envelope gives pay to a person; charge is refused.
+    (
+        "envelope",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=charge, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("envelope_p", &[]),
+    // 1819: a person's verify in the arm whose on unmet gives a value.
+    (
+        "expiring",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
+        ],
+    ),
+    // 1801, 1820: an approval of something else; a branch on the verified value or on the model's own.
+    (
+        "unrelated",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/3}",
+        ],
+    ),
+    (
+        "unrelated_field",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2}",
+        ],
+    ),
+    ("unrelated_p", &[]),
+    (
+        "x_field",
+        &[
+            "MDT-W0207 at /defs/Run/body/2/cond/left/of {}",
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2}",
+        ],
+    ),
+    // 1821: the value on unmet gives.
+    (
+        "unmet_value",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2}",
+        ],
+    ),
+    // 1822: a handler that catches human.ask's error.
+    (
+        "handler",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 1823: a question in one branch of a later par.
+    (
+        "par_before",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("par_before_p", &[]),
+    // 1824: the effect at the start of a round, the decision at its end.
+    (
+        "round",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/body/0/value {reason=branch, effect=pay, decision=/defs/Run/body/1/body/1/value}",
+        ],
+    ),
+    // 1825: the value a function returns.
+    (
+        "retval",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/3}",
+        ],
+    ),
+    ("retval_p", &[]),
+    // 1826: a decision in a protected statement whose handler asks.
+    (
+        "protected",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 1827: a return inside an expression, an on unmet, a handler and a loop body.
+    (
+        "expr_return",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=early_return, effect=pay, decision=/defs/stepper/body/0/value}",
+        ],
+    ),
+    (
+        "er_unmet",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=early_return, effect=pay, decision=/defs/unmet_step/body/0/value}",
+        ],
+    ),
+    (
+        "er_handler",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=early_return, effect=pay, decision=/defs/handler_step/body/0/value}",
+        ],
+    ),
+    (
+        "er_loop",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=early_return, effect=pay, decision=/defs/loop_step/body/0}",
+        ],
+    ),
+    // 1828: a contract's own model (ungrounded_verify and branch; waivable_criterion with waive by).
+    (
+        "own_model",
+        &[
+            "MDT-W0207 at /defs/Ready/accept/ready/by/static {}",
+            "MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=Ready}",
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "own_model_w",
+        &[
+            "MDT-W0207 at /defs/ReadyW/accept/ready/by/static {}",
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=ReadyW, criterion=ready}",
+            "MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=ReadyW}",
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 1829: a question in an argument len, quote or peek does not evaluate.
+    (
+        "len_arg",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "quote_arg",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "peek_arg",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/cases/1/then/body/0/value {}",
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 1830: the trace through a switch pattern, a par binding, a map item and a handler's pattern.
+    (
+        "tr_pattern",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/cases/0/then {}",
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/pick/body/0}",
+        ],
+    ),
+    ("tr_pattern_p", &[]),
+    (
+        "tr_par",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/pick/body/0}",
+        ],
+    ),
+    ("tr_par_p", &[]),
+    (
+        "tr_map",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/over {}",
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/pick/body/0}",
+        ],
+    ),
+    ("tr_map_p", &[]),
+    (
+        "tr_handler",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/pick_text/body/0}",
+        ],
+    ),
+    ("tr_handler_p", &[]),
+    // 1831: a handler reads the earlier, traced x.
+    (
+        "h_scope",
+        &[
+            "MDT-E0240 at /defs/Run/body/5/value {reason=branch, effect=pay, decision=/defs/pickv/body/0}",
+        ],
+    ),
+    // 1833: a handler of PolicyDenied only; with a catch-all inner handler the escalate's own error still reaches the outer handler.
+    (
+        "pattern_edge",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // The escalate in the inner handler is a gate only when it ends
+    // normally; its own failure goes to the outer handler and on to the
+    // effect, so the plan's "passes" holds only without an outer handler
+    // (pattern_edge_pn).
+    (
+        "pattern_edge_p",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("pattern_edge_pn", &[]),
+    ("pattern_edge_n", &[]),
+    // 1834: from the handler of a fail_fast map to the effect.
+    (
+        "map_ff",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 1835: a bodiless delegate to an agent with write capabilities (the first critical effect by name); a read-only agent.
+    (
+        "deleg",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=git.close_pr, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("deleg_read", &[]),
+    // 1836: a program with E0210 gets no E0240.
+    ("x_e0210", &["MDT-E0210 at /defs/Run/body/2/cond {}"]),
+    // 1837: a verify with no on unmet and no handler ends the run.
+    ("run_ending", &[]),
+    // 1838: two decisions, one diagnostic for the smaller path.
+    (
+        "two",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 1799: ungrounded_verify through a function.
+    (
+        "ungrounded_fn",
+        &["MDT-E0240 at /defs/check_firm/body/0/value {reason=ungrounded_verify, contract=Firm}"],
+    ),
+    // 1797, 1842 to 1845: what passes: by static false, a person's criterion alone, an independent verifier, no critical effect.
+    ("sfalse", &[]),
+    ("approve_only", &[]),
+    ("tested_p", &[]),
+    ("noeffect", &[]),
+    // 1839, 1847: the shapes of Gate A and of the Bybit flows.
+    ("gate_a", &[]),
+    ("bybit", &[]),
+    // 1840: an empty list of a model (Known limits, "Liste uzunluğu").
+    (
+        "empty_list",
+        &["MDT-W0207 at /defs/Run/body/1/value/over {}"],
+    ),
+    // 1858: the budget handler, a member of a change set, a question in narrow or an escalate to no person, a return in a contract.
+    (
+        "budget_h",
+        &[
+            "MDT-E0240 at /defs/Run/on/0/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("budget_h_none", &[]),
+    (
+        "member",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value/members/app {reason=branch, effect=git.merge, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("member_p", &[]),
+    (
+        "narrow_q",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "esc_q",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    ("esc_q_p", &[]),
+    (
+        "odd_return",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=early_return, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "c_return",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=early_return, effect=pay, decision=/defs/gate_c/body/0/value/args/1/value}",
+        ],
+    ),
+];
+
+#[test]
+fn each_program_gets_what_its_row_names() {
+    let mut wrong = Vec::new();
+    for (name, want) in ROWS {
+        let got = found(&program(name));
+        if got != *want {
+            wrong.push(format!("{name}: {got:#?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn every_file_has_a_row() {
+    let mut on_disk: Vec<String> = files(DIR)
+        .unwrap()
+        .into_iter()
+        .filter(|f| f != "prelude.mdt")
+        .collect();
+    on_disk.sort();
+    let mut rows: Vec<String> = ROWS.iter().map(|(n, _)| format!("{n}.mdt")).collect();
+    rows.sort();
+    assert_eq!(on_disk, rows);
+}
+
+/// Language 0.7 has no G2: the same programs, relabelled 0.7, get no E0240.
+#[test]
+fn no_program_gets_e0240_as_0_7() {
+    for (name, _) in ROWS {
+        let text = program(name).replacen("mandate @ 0.8", "mandate @ 0.7", 1);
+        let got = found(&text);
+        assert!(
+            got.iter().all(|d| !d.starts_with("MDT-E0240")),
+            "{name}: {got:#?}"
+        );
+    }
+}

@@ -1,0 +1,15 @@
+fn gate(sure: Bool) -> Bool ! {Human} {
+  if not sure {
+    human.ask("Go on?", role: clerk)
+  }
+  true
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let g = gate(flag)
+  effect pay(1) idempotent_by "k"
+  true
+}
