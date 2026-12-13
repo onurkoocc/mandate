@@ -17,7 +17,7 @@ import { digest, type Obj, type Value } from "../src/values.js";
 import { closeAll, digests, until, world } from "./helpers.js";
 import { SimTool } from "../src/sim.js";
 import type { ToolAdapter } from "../src/adapters.js";
-import { ERP_KEY, ERP_URL, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
+import { ERP_KEY, ERP_URL, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
 
@@ -857,5 +857,60 @@ workflow Opening(c: Change) -> Text
       } else expect(pr.reconciles).toEqual([action!.operation_key]);
     }
     expect(sent["0.8"]).toEqual(sent["0.7"]);
+  });
+});
+
+describe("the search order, the rest", () => {
+  const postTwo = (w: OWorld, runId: string, a: Obj, b: Obj): Promise<RunRow> => w.rt.startRun({ pkg: w.pkg, workflow: "PostTwo", input: { a, b }, runId });
+
+  it("a resume after a same-run conflict throws it again from <node>/reuse without reading the claim; another request digest there is nondeterministic_replay", async () => {
+    for (const tamper of [false, true]) {
+      const w = await ordersWorld({ language: "0.8" });
+      w.faults.arm("after_operation", (i) => i.kind === "conflict");
+      await crashed(postTwo(w, "R", match("INV-1"), match("INV-1", "PO-2")));
+      const reuse = (await w.db.query<{ command_id: string }>("select command_id from commands where run_id = 'R' and kind = 'reuse'")).map((c) => c.command_id);
+      expect(reuse).toHaveLength(1);
+      expect(reuse[0]).toMatch(/\/reuse$/);
+      if (tamper) await w.db.query("update commands set request_digest = 'sha256:made-up' where run_id = 'R' and kind = 'reuse'");
+      const { log, restore } = logged(w.db);
+      const r = await w.rt.resume("R");
+      restore();
+      expect(log.filter((q) => /\boperations\b/.test(q))).toEqual([]);
+      if (tamper) {
+        expect([r.state, (r.attention as Obj)["violation"]]).toEqual(["attention_required", "nondeterministic_replay"]);
+      } else {
+        expect(r.state).toBe("failed");
+        expect((r.error as { $args: Value[] }).$args[0]).toBe("idempotency_conflict");
+        expect(await w.rt.replayRun("R")).toEqual({ status: "failed", error: r.error });
+      }
+      expect(posts(w.s)).toHaveLength(1);
+    }
+  });
+
+  it("a batch commit step's item refused a person is read from <item>/refused by the replay, as today; its claim, never committed, is taken over by a later run", async () => {
+    const w = await ordersWorld({ language: "0.8", approve: true });
+    // Accepted by a runtime whose scheduler drives nothing; by the time the run is driven its policy hands the write to
+    // the clerk (written here into the run): a batch commit step's item, which no person is asked about.
+    const scheduled = new Runtime(w.db, w.adapters, w.faults, { start: async () => undefined, wake: async () => undefined }, { artifacts: w.rt.artifacts, signer: w.rt.signer, decisions: { keys: new TrustedKeys([w.alice!.publicKey]) } });
+    expect((await scheduled.startRun({ pkg: w.pkg, workflow: "PostAll", input: { ms: [match("INV-1"), match("INV-2")] }, runId: "M" })).state).toBe("accepted");
+    await w.db.query("update runs set policy = $1::jsonb where run_id = 'M'", [JSON.stringify({ ...((await w.rt.journal.run("M")).policy as Obj), ...byClerk })]);
+    const r = await w.rt.resume("M");
+    const refused = (await w.db.query<{ command_id: string }>("select command_id from commands where run_id = 'M' and kind = 'refusal' order by command_id")).map((c) => c.command_id);
+    expect(refused).toHaveLength(2);
+    expect(refused.every((c) => c.endsWith("/refused"))).toBe(true);
+    // The item claims before its authorization is decided; refused, its action is never committed.
+    expect(await rows(w)).toMatchObject([{ owner_run: "M", state: "claimed" }, { owner_run: "M", state: "claimed" }]);
+    expect(await types(w, "M")).toEqual(["operation_scope", "operation_claimed", "operation_claimed"]);
+    expect(posts(w.s)).toHaveLength(0);
+    expect((await events(w, "M")).find((e) => e.type === "map_ended")!.data["outcomes"]).toEqual(["PolicyDenied", "PolicyDenied"]);
+    const { log, restore } = logged(w.db);
+    const replay = await w.rt.replayRun("M");
+    restore();
+    expect(replay).toMatchObject({ status: r.state === "succeeded" ? "complete" : "failed" });
+    expect(log.filter((q) => /\boperations\b/.test(q))).toEqual([]);
+    // M has ended: a later run with the same business key takes the claim over (never_committed) and sends once.
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    expect((await g3(w, "B")).find((e) => e.type === "operation_taken_over")!.data).toMatchObject({ previous_run: "M", why: "never_committed" });
+    expect(posts(w.s)).toHaveLength(1);
   });
 });
