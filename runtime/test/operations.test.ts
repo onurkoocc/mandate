@@ -13,10 +13,11 @@ import { signDecision } from "../src/decisions.js";
 import { OPERATION_SCHEME, type RunRow } from "../src/journal.js";
 import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
-import { check } from "@mandate/bridge";
+import { check, linkedProgram, type Lock } from "@mandate/bridge";
+import { reconcileContract } from "../src/connectors.js";
 import { buildPackage } from "../src/runtime.js";
 import { closeAll, until } from "./helpers.js";
-import { logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
+import { ERP_KEY, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
 
@@ -941,5 +942,52 @@ describe("a run without an operation scheme", () => {
     expect(log.length).toBeGreaterThan(100);
     expect(log.filter((q) => /\boperations\b/.test(q))).toEqual([]);
     expect(await count(w, "select count(*) as n from events where type like 'operation_%'")).toBe(0);
+  });
+});
+
+describe("the reconciliation contract", () => {
+  /** The contract of `effect` in the orders program changed by `edit`, linked as a run runs it, under `lock` (the world's, or an edited copy). */
+  const contractOf = (lock: Lock, edit: (src: string) => string = (s) => s, effect = POST): string | undefined => {
+    const r = check(edit(ordersSource("0.8")), "mdt");
+    expect(r.program, JSON.stringify(r.diagnostics)).toBeTruthy();
+    return reconcileContract(linkedProgram(r.program!, {}), lock, effect);
+  };
+  /** A copy of the lock whose pins of the ERP are changed by `pins`, and bound under `as` (the connector's lock key). */
+  const relocked = (lock: Lock, pins: (p: Record<string, string>) => void, as = ERP_KEY): Lock => {
+    const copy = JSON.parse(JSON.stringify(lock)) as Lock & { connectors: Record<string, { tools: Record<string, string> }> };
+    pins(copy.connectors[ERP_KEY]!.tools);
+    if (as !== ERP_KEY) {
+      copy.connectors[as] = copy.connectors[ERP_KEY]!;
+      delete copy.connectors[ERP_KEY];
+    }
+    return copy;
+  };
+
+  it("differs, so that a second run does not ask, for each part the two runs must share; a connector of another name with the same contract is the same", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const lock = w.pkg.lock as Lock;
+    const same = contractOf(lock);
+    expect(same).toEqual(expect.any(String));
+    // Another retry class: no contract.
+    expect(contractOf(lock, (s) => s.replace("    retry_class reconcilable\n    reconcile by find_draft_invoice", "    retry_class idempotent"))).toBeUndefined();
+    // Another `reconcile by` tool, with the same parameter, result and pinned schema.
+    const another = (s: string): string =>
+      s.replace("    reconcile by find_draft_invoice", "    reconcile by find_draft").replace("  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n", "  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n\n  tool find_draft(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n");
+    const byAnother = contractOf(relocked(lock, (p) => (p["find_draft"] = p["find_draft_invoice"]!)), another);
+    expect(byAnother).toEqual(expect.any(String));
+    expect(byAnother).not.toBe(same);
+    // Another schema pinned for the same tool.
+    expect(contractOf(relocked(lock, (p) => (p["find_draft_invoice"] = digest("request", "made-up"))))).not.toBe(same);
+    // The same pin, its parameter named otherwise.
+    const renamed = contractOf(lock, (s) => s.replace("tool find_draft_invoice(key: Text)", "tool find_draft_invoice(client_key: Text)"));
+    expect(renamed).toEqual(expect.any(String));
+    expect(renamed).not.toBe(same);
+    // The same pin, its result a type with another member.
+    const other = contractOf(lock, (s) => s.replace("type DraftId = { draft_id: Text }", "type DraftId = { draft_id: Text }\n\n/// A draft, named otherwise.\ntype DraftRef = { draft: Text }").replace("tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>", "tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftRef>>"));
+    expect(other).toEqual(expect.any(String));
+    expect(other).not.toBe(same);
+    // A module that names the connector otherwise, with the same contract, asks.
+    const books = (s: string): string => s.replace("connector erp = mcp(", "connector books = mcp(").replaceAll("tool.call(erp, ", "tool.call(books, ").replaceAll("effect erp.", "effect books.");
+    expect(contractOf(relocked(lock, () => {}, "test.orders.books"), books, "books.post_draft_invoice")).toBe(same);
   });
 });
