@@ -22,7 +22,7 @@ import { closeAll, digests, planChecker, until } from "./helpers.js";
 import { commenting, finish, planned, run as runPlan, submit } from "./planning.js";
 import { SimTool } from "../src/sim.js";
 import type { WorkerChecker } from "../src/plan.js";
-import { ERP_KEY, ERP_URL, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
+import { ERP_KEY, ERP_URL, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, servers, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
 
@@ -1137,20 +1137,25 @@ describe("the reconciliation contract", () => {
     const books = (s: string): string => s.replace("connector erp = mcp(", "connector books = mcp(").replaceAll("tool.call(erp, ", "tool.call(books, ").replaceAll("effect erp.", "effect books.");
     type Tool = { name: string; title?: string; description?: string; inputSchema: Obj; outputSchema: Obj };
     // What the server lists for the second run's program and lock, changed after the owner sent, and re-pinned.
-    type Variant = { name: string; edit: (s: string) => string; server?: (tools: Tool[]) => void; pins?: string[]; as?: string; asks: boolean };
+    type Variant = { name: string; listed?: (tools: Tool[]) => void; edit: (s: string) => string; server?: (tools: Tool[]) => void; pins?: string[]; as?: string; asks: boolean };
     const find = (tools: Tool[]): Tool => tools.find((x) => x.name === "find_draft_invoice")!;
     const swap = (o: Obj, from: string, to: string): Obj => JSON.parse(JSON.stringify(o).replaceAll(`"${from}"`, `"${to}"`)) as Obj;
     const variants: Variant[] = [
       { name: "another retry class", edit: (s) => s.replace("    retry_class reconcilable\n    reconcile by find_draft_invoice", "    retry_class idempotent"), asks: false },
       { name: "another reconcile by tool", edit: another, server: (tools) => void tools.push({ ...find(tools), name: "find_draft" }), pins: ["find_draft"], asks: false },
       { name: "another pinned schema", edit: (s) => s, server: (tools) => void (find(tools).inputSchema = { ...find(tools).inputSchema, description: "The key of an operation." }), pins: ["find_draft_invoice"], asks: false },
+      // The parameter named otherwise in the program alone: the schema the server lists, from the owner's run on, has a
+      // property for each name, so the lock's pin is the same for both runs.
+      { name: "another parameter name, the pin equal", listed: (tools) => void (find(tools).inputSchema = { ...find(tools).inputSchema, properties: { ...(find(tools).inputSchema["properties"] as Obj), client_key: { type: "string" } } }), edit: (s) => s.replace("tool find_draft_invoice(key: Text)", "tool find_draft_invoice(client_key: Text)"), asks: false },
       { name: "another parameter name", edit: (s) => s.replace("tool find_draft_invoice(key: Text)", "tool find_draft_invoice(client_key: Text)"), server: (tools) => void (find(tools).inputSchema = swap(find(tools).inputSchema, "key", "client_key")), pins: ["find_draft_invoice"], asks: false },
       // The same pins, the result type a record with another member: the write's and the query's alike, as E1401 asks.
       { name: "another result type", edit: (s) => s.replace("type DraftId = { draft_id: Text }", "type DraftId = { draft: Text }").replace("old.draft_id", "old.draft"), asks: false },
       { name: "another connector name", edit: books, as: "test.orders.books", asks: true },
     ];
     for (const v of variants) {
-      const w = await ordersWorld({ language: "0.8" });
+      const s0 = servers();
+      v.listed?.((s0.erp as unknown as { tools: Tool[] }).tools);
+      const w = await ordersWorld({ language: "0.8", s: s0 });
       w.s.erp.writeFaults.push("lose_response");
       expect((await postOne(w, "A")).state).toBe("attention_required");
       v.server?.((w.s.erp as unknown as { tools: Tool[] }).tools);

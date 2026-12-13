@@ -90,15 +90,16 @@ describe("a 0.8 run beside the runs the release 1.0.0 left", () => {
       const open = await w.db.query<{ operation_key: string; state: string; run_id: string }>(
         "select a.operation_key, a.state, a.run_id from actions a join runs r on r.run_id = a.run_id where a.state in ('dispatched', 'unknown_outcome') or (a.state = 'prepared' and r.state not in ('succeeded', 'failed', 'cancelled')) order by a.operation_key",
       );
-      const run = await w.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-9") }, runId: "g3" });
+      const run = await w.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "g3" });
       if (!OPEN.has(c.name)) {
         expect(open).toEqual([]);
         expect(run.state).toBe("succeeded");
-        // One claim, the new run's, and one send of its own key; nothing of the old runs is sent again.
+        // One claim, the new run's, and one send; nothing of the old runs is sent again. The business key is the fixture's own
+        // (INV-1: the confirmed action of the old run has it too), which the transition cannot tell: it sends once more, a known limit.
         expect(await w.db.query("select owner_run, state from operations")).toEqual([{ owner_run: "g3", state: "confirmed" }]);
         const sent = w.s.sent.filter((x) => x.tool === "post_draft_invoice").map((x) => x.arguments as Obj);
         expect(sent).toHaveLength(1);
-        expect((sent[0]!["m"] as Obj)["invoice_no"]).toBe("INV-9");
+        expect((sent[0]!["m"] as Obj)["invoice_no"]).toBe("INV-1");
         return;
       }
       expect(run.state).toBe("attention_required");
