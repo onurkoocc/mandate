@@ -96,6 +96,14 @@ export const EVENT_CLASSES: Readonly<Record<string, ViewClass>> = {
   changeset_committed: "S3",
   changeset_partial: "S3",
   changeset_failed: "S3",
+  // S3, language 0.8: a write's claim across runs (spec/assurance.md).
+  operation_scope: "S3",
+  operation_claimed: "S3",
+  operation_reused: "S3",
+  operation_conflict: "S3",
+  operation_held: "S3",
+  operation_taken_over: "S3",
+  operation_confirmed: "S3",
   // S4: what a lead's tool calls submitted, and an agent's sandbox.
   program_submitted: "S4",
   program_refused: "S4",

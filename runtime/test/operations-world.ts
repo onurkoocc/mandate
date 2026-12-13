@@ -7,6 +7,7 @@
 // program's language is given: 0.7 for what 1.0.0 ran, 0.8 for a run of the rule. No network; the credential is a name.
 
 import type { Lock } from "@mandate/bridge";
+import type { Db, Row, Tx } from "../src/db.js";
 import { payloadOf, shownPackage, signDecision, type SignedDecision } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import type { McpFetch } from "../src/mcp-client.js";
@@ -216,4 +217,25 @@ export function holding(erp: Erp, drafts: Array<{ key: string; draft: Value }>):
     erp.drafts.set(d.invoice_no, draft as never);
     erp.postings++;
   }
+}
+
+/** Logs every statement sent through `db`, in and out of its transactions. */
+export function logged(db: Db): { log: string[]; restore: () => void } {
+  const log: string[] = [];
+  const wrap = (q: Tx["query"], self: Tx): Tx["query"] =>
+    (<T extends Row>(sql: string, params?: unknown[]) => {
+      log.push(sql);
+      return q.call(self, sql, params) as Promise<T[]>;
+    }) as Tx["query"];
+  const query = db.query;
+  const tx = db.tx;
+  db.query = wrap(query, db);
+  db.tx = <T>(fn: (t: Tx) => Promise<T>): Promise<T> => tx.call(db, (t: Tx) => fn({ query: wrap(t.query, t) })) as Promise<T>;
+  return {
+    log,
+    restore: () => {
+      db.query = query;
+      db.tx = tx;
+    },
+  };
 }

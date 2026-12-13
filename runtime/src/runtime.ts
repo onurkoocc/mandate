@@ -4,7 +4,7 @@
 // new worker with a higher fence that re-runs the body against the journal.
 
 import { randomUUID } from "node:crypto";
-import { atLeast, attentionFacts, callableConnectors, capsOf, check, domainHash, hashProgram, isProgram06OrLater, link, linkedProgram, packageHash, references, SANDBOX_DENIALS_FORMAT, sandboxRequirements, workflowBounds, type AttentionFacts, type Budget07, type Def, type DenialReport, type Json, type LibrariesConfig, type Lock, type Modules, type Program, type WorkflowDef } from "@mandate/bridge";
+import { atLeast, attentionFacts, callableConnectors, capsOf, check, domainHash, hashProgram, isProgram06OrLater, LANGUAGE_08, link, linkedProgram, packageHash, references, SANDBOX_DENIALS_FORMAT, sandboxRequirements, workflowBounds, type AttentionFacts, type Budget07, type Def, type DenialReport, type Json, type LibrariesConfig, type Lock, type Modules, type Program, type WorkflowDef } from "@mandate/bridge";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import type { Adapters, Cost, EgressNeed, RunComponents, RunMode, ToolAdapter } from "./adapters.js";
 import { Connectors, ConnectorWrite, connectorsOf } from "./connectors.js";
@@ -21,7 +21,7 @@ import { Faults } from "./faults.js";
 import { checkFitness, systemProbe, type HostProbe } from "./fitness.js";
 import { schemaErrors, typeSchema } from "./schema.js";
 import { DEFAULT_AUTHORIZATION_TTL_MS, Interpreter, ReplayEnd, type Epoch, type Policy } from "./interp.js";
-import { claimRunStarts, costDims, haltedRefusal, Journal, limitDims, TERMINAL, type ActionRow, type BudgetReport, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
+import { claimRunStarts, costDims, haltedRefusal, Journal, limitDims, OPERATION_SCHEME, TERMINAL, type ActionRow, type BudgetReport, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
 import { ASKS, asksLimit, boundUnder } from "./asks.js";
 import { authorizerBelowClass, authorizerBelowText } from "./mask.js";
 import { exportJournal, verifyExport, type JournalExport, type JournalReport } from "./journal-chain.js";
@@ -513,7 +513,7 @@ export class Runtime {
         // The working copies' claims are still this run id's, and stay so while the run is written.
         await prepared.hold(tx);
         await this.keep(tx, o.pkg);
-        await this.journal.createRun(tx, start, { runId, tenant: policy.tenant, packageHash: o.pkg.hash, workflow: o.workflow, input: o.input, policy: policy as unknown as Value, limits, manifest, manifestHash, ...(asks ? { asksReserved: asks.reserved } : {}) });
+        await this.journal.createRun(tx, start, { runId, tenant: policy.tenant, packageHash: o.pkg.hash, workflow: o.workflow, input: o.input, policy: policy as unknown as Value, limits, manifest, manifestHash, ...(asks ? { asksReserved: asks.reserved } : {}), ...(atLeast(o.pkg.program.language, LANGUAGE_08) ? { operationScheme: OPERATION_SCHEME } : {}) });
         // The running program the run runs from here on, its resumes and its replays: never one made again (spec/library.md).
         if (expanded) await this.artifacts.put({ tenant: policy.tenant, runId }, canonical(expanded.program as unknown as Value), EXPANDED_MEDIA_TYPE, tx);
         // 0.7: the attention facts the run shows from here on, in its resumes and its replays: never asked again.
@@ -995,7 +995,7 @@ export class Runtime {
     if (!TERMINAL.has(current.state)) await checkFitness((await this.packaged(current.package_hash)).lock, this.hostProbe);
     const leased = await this.journal.acquire(runId, first);
     if (!leased) return this.journal.run(runId);
-    const { run, fence } = leased;
+    const { run, fence, scheme } = leased;
     if (TERMINAL.has(run.state)) return run;
     // From here every call of the compiler is the drive's: one that fails (a CompilerFailure) stops the run for a
     // person, `compiler_failed`, and is not thrown on, so that a scheduler does not drive it again and again.
@@ -1018,7 +1018,7 @@ export class Runtime {
         await this.journal.lock(tx, runId, fence);
         await this.journal.setState(tx, runId, "running");
       });
-      interp = this.interpreter(run, loaded, fence, false, this.adapters, await this.journal.startedAt(runId), await this.earlier(run), connectors, facts);
+      interp = this.interpreter(run, loaded, fence, false, this.adapters, await this.journal.startedAt(runId), await this.earlier(run), connectors, facts, scheme);
     } catch (e) {
       if (e instanceof StaleFence) return this.journal.run(runId);
       if (!(e instanceof CompilerFailure) && !(e instanceof Violation && STOPS_AT_RESUME.has(e.code))) throw e;
@@ -1268,7 +1268,7 @@ export class Runtime {
     return connectorsOf(program).some(([name]) => name === effect.slice(0, dot));
   }
 
-  private interpreter(run: RunRow, loaded: Loaded, fence: number, replay: boolean, adapters: Adapters, startedAt: number, earlier: Epoch[], bound?: Connectors, attention?: AttentionFacts): Interpreter {
+  private interpreter(run: RunRow, loaded: Loaded, fence: number, replay: boolean, adapters: Adapters, startedAt: number, earlier: Epoch[], bound?: Connectors, attention?: AttentionFacts, scheme?: string | null): Interpreter {
     const wf = Object.hasOwn(loaded.program.defs, run.workflow) ? loaded.program.defs[run.workflow] : undefined;
     const connectors = bound ?? this.connectorsFor(loaded.program, loaded.lock, adapters, this.sourceOf(run.package_hash, loaded));
     // The limit is the package's language's: a 0.5 program's run has one by default, an earlier one's only when configured.
@@ -1301,6 +1301,8 @@ export class Runtime {
       ...(violationLimit !== undefined ? { violationLimit } : {}),
       ...(connectors ? { connectors } : {}),
       ...(attention ? { attention } : {}),
+      // 0.8: a run whose row holds an operation scheme claims its keyed writes across runs (spec/assurance.md).
+      ...(typeof scheme === "string" ? { operations: { scheme } } : {}),
     });
   }
 
@@ -2323,7 +2325,7 @@ export class Runtime {
       if (e instanceof Violation && (e.code === "expansion_mismatch" || e.code === "facts_mismatch")) return { status: "attention_required", reason: { violation: e.code, message: e.message } };
       throw e;
     }
-    const interp = this.interpreter(run, loaded, run.fence, true, adapters, await this.journal.startedAt(runId), await this.earlier(run), undefined, facts);
+    const interp = this.interpreter(run, loaded, run.fence, true, adapters, await this.journal.startedAt(runId), await this.earlier(run), undefined, facts, await this.journal.operationScheme(runId));
     try {
       return { status: "complete", value: await interp.runWorkflow(run.workflow, run.input as Obj) };
     } catch (e) {

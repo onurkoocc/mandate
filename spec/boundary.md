@@ -1127,7 +1127,7 @@ fails on a type without a class, and on a class of a type nothing writes.
 | S0 | `wait_opened`, `wait_expired`, `decision_received`, `input_received`, `decision_refused`, `criterion_approved`, `criterion_denied`, `governance_approved`, `governance_denied`, `action_authorized`, `envelope_approved`, `amendment_requested`, `package_amended`, `limits_raised`, `reconcile_requested`, `review_requested`, `review_decided`, `review_escalated`, `review_expired`, `criterion_waived`, `promotion_accepted` |
 | S1 | `run_succeeded`, `run_failed`, `run_cancelled`, `run_cancelling`, `run_attention_required`, `cancel_requested`, `lease_revoked`, `violation`, `budget_exceeded`, `guarantee_lowered`, `asks_exhausted` |
 | S2 | `run_accepted`, `run_running`, `run_waiting`, `lease_acquired`, `command_dispatched`, `command_completed`, `command_throttled`, `charge_pending`, `charge_settled`, `map_started`, `map_ended`, `stage_started`, `stage_ended`, `report`, `program_started`, `program_ended` |
-| S3 | `action_prepared`, `action_committed`, `action_confirmed`, `action_rejected`, `action_unknown_outcome`, `action_cancelled`, `action_would_apply`, `changeset_prepared`, `changeset_would_apply`, `changeset_simulated`, `changeset_committed`, `changeset_partial`, `changeset_failed` |
+| S3 | `action_prepared`, `action_committed`, `action_confirmed`, `action_rejected`, `action_unknown_outcome`, `action_cancelled`, `action_would_apply`, `changeset_prepared`, `changeset_would_apply`, `changeset_simulated`, `changeset_committed`, `changeset_partial`, `changeset_failed`, `operation_scope`, `operation_claimed`, `operation_reused`, `operation_conflict`, `operation_held`, `operation_taken_over`, `operation_confirmed` |
 | S4 | `program_submitted`, `program_refused`, `program_admitted`, `sandbox_stopped` |
 
 An event's class says which projections may draw on it. None shows an
@@ -1244,6 +1244,13 @@ runtime's own words, and the titles above; none holds a value of the run.
 | `changeset_committed` | nothing |  |
 | `changeset_partial` | nothing |  |
 | `changeset_failed` | nothing |  |
+| `operation_scope` | nothing |  |
+| `operation_claimed` | nothing |  |
+| `operation_reused` | nothing |  |
+| `operation_conflict` | nothing |  |
+| `operation_held` | nothing |  |
+| `operation_taken_over` | nothing |  |
+| `operation_confirmed` | nothing |  |
 | `program_submitted` | nothing |  |
 | `program_refused` | nothing |  |
 | `program_admitted` | nothing |  |

@@ -311,6 +311,36 @@ export class Connectors {
   }
 
   /**
+   * The named arguments of a write's call without its key (language 0.8, spec/assurance.md "Wire format"): each
+   * declared parameter but the key parameter, by its name, defined as `args` defines them; the key parameter is not
+   * put at all. `undefined` when the values do not match the parameters in number.
+   */
+  named(tool: BoundTool, values: Value[]): Record<string, Value> | undefined {
+    const keyParam = tool.read ? undefined : tool.def.idempotency_key;
+    const params = tool.def.params.filter((p) => p.name !== keyParam);
+    if (values.length !== params.length) return undefined;
+    const out: Record<string, Value> = {};
+    params.forEach((p, i) => void Object.defineProperty(out, p.name, { value: values[i]!, enumerable: true, writable: true, configurable: true }));
+    return out;
+  }
+
+  /**
+   * Where a write goes (language 0.8, spec/assurance.md "Wire format"): the adapter, the effective endpoint the
+   * connector's client connects to (`connectorGateway(...).endpoint`), the credential its lock entry names and the
+   * tool's name. Nothing is normalised beyond what the gateway's endpoint already is.
+   */
+  destination(tool: BoundTool): string {
+    const b = this.bound.get(tool.connector);
+    if (!b) throw new Violation("bad_connector", `No connector '${tool.connector}'.`);
+    return digest("request", { adapter: CONNECTOR_ADAPTER, endpoint: b.gateway.endpoint, credential: b.gateway.spec.credential, tool: tool.name });
+  }
+
+  /** Whether `receipt`, a value of `tool`'s result, is one: carried back as the tool carries it, then held as an answer is (`fits`). */
+  holds(tool: BoundTool, receipt: Value): boolean {
+    return this.fits(tool, tool.wrapped ? { [RESULT_MEMBER]: receipt } : receipt);
+  }
+
+  /**
    * Asks each connector's server for its tools and holds every declared tool's schema to the digest the lock pins
    * (spec/library.md "The lock binding and schema digests"). A tool that differs, or that the server does not list,
    * is `tool_schema_mismatch`, naming the connector and the tool; a server that does not answer as the narrow
