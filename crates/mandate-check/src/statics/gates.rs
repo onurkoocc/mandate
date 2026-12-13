@@ -676,6 +676,10 @@ impl<'a> Gates<'_, 'a> {
                     catch_all,
                     on_error: true,
                 });
+                // The statement itself can fail into its handlers before any
+                // node of it (`?` on an `Err`, a fault of a function it
+                // calls): whatever it holds, its handlers are reached.
+                self.node(&path, false);
             }
             let (value, binds) = self.stmt(s, &env, &path);
             let read = self.dirty;

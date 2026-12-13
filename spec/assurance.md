@@ -281,8 +281,10 @@ an item's error (but `BudgetExceeded`) both back into the map and out as the
 map's error; a `par` from its entry to each branch and from each branch to
 its exit; a `verify` with its `require`s and criteria in order, then the
 person's step and "met", and from each of them to "not met", then `on unmet`
-or `Rejected`. An `on error` handler gets an edge from each node of the
-statement it handles (whatever its pattern), and from there to the outer
+or `Rejected`. An `on error` handler gets an edge from the start of the
+statement it handles and from each of its nodes (whatever its pattern), so a
+failure with no node of its own (`?` on an `Err`) reaches it too, and from
+there to the outer
 handlers when none of its patterns is a name or `_`; its own nodes go only to
 outer handlers, and a function's outer handlers are those of its call. A
 `return` goes to what follows the call, or to the workflow's exit (from a

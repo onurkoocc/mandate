@@ -472,6 +472,20 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/3/value {reason=early_return, effect=pay, decision=/defs/gate_c/body/0/value/args/1/value}",
         ],
     ),
+    // An error with no node of its own (`?` on an `Err`, here and in a
+    // function) still reaches the handler of the statement it is in.
+    (
+        "fault_try",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "fault_fn",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
 ];
 
 #[test]
