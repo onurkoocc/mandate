@@ -181,7 +181,9 @@ not see claims, and nothing of theirs changes.
   and the run's first event after `run_accepted` is `operation_scope
   {scheme}`. A run without a scheme never reads or writes `operations`.
 - What is claimed: in a `live` run with a scheme, a call of a connector's write
-  tool with `idempotent_by`. `read_only` and `design` runs claim nothing.
+  tool with `idempotent_by`, whatever its key evaluates to: a key that is
+  `null` is a key like any other, and two runs whose key is `null` claim one
+  row. `read_only` and `design` runs claim nothing.
   `git.open_pr`, the configuration's adapters and the members of a change set
   do not claim (see "Known limits").
 

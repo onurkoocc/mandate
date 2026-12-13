@@ -2225,8 +2225,9 @@ export class Interpreter {
       const refused = await this.o.journal.command(this.o.runId, `${path}/refused`);
       if (refused) return replayed(refused, `${path}/refused`);
     }
-    // 0.8: a keyed call of a connector's write in a live run is claimed across runs (spec/assurance.md).
-    const claim = write && key !== null && mode === "live" && this.o.operations ? this.claimOf(write, e.name, plain(pos), key, path) : undefined;
+    // 0.8: a keyed call of a connector's write in a live run is claimed across runs (spec/assurance.md): a call that
+    // carries `idempotent_by`, whatever its value; a key that evaluates to null is a key like any other.
+    const claim = write && e.idempotent_by && mode === "live" && this.o.operations ? this.claimOf(write, e.name, plain(pos), key, path) : undefined;
     const p = await this.prepareAction(e.name, info, pos, plain(pos), key, ctx, path, {}, undefined, batch, claim);
     if (!p.action) return p.receipt;
     // A read_only run goes as far as prepare: the action is frozen and recorded as what would apply, never committed.

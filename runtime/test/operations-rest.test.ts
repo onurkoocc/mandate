@@ -1116,3 +1116,31 @@ describe("the prepare command of a call that does not send", () => {
     expect(posts(h.s)).toHaveLength(0);
   });
 });
+
+describe("a business key that is null", () => {
+  const POST_KEYED = `
+/// Posts a match under the business key it is given, which may be none.
+workflow PostKeyed(m: Match, k: Option<Text>) -> Receipt<DraftId>
+  caps   ErpDraft
+  budget { time: 10m }
+{
+  effect erp.post_draft_invoice(m) idempotent_by k
+}
+`;
+  const postKeyed = (w: OWorld, runId: string, m: Obj): Promise<RunRow> =>
+    w.rt.startRun({ pkg: withWorkflow(w, POST_KEYED), workflow: "PostKeyed", input: { m, k: null }, runId });
+
+  it("is a key like any other: a second run with equal arguments uses the receipt, one with other arguments conflicts; one send", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    expect((await postKeyed(w, "A", match("INV-1"))).state).toBe("succeeded");
+    expect(await rows(w)).toMatchObject([{ owner_run: "A", state: "confirmed" }]);
+    expect((await postKeyed(w, "B", match("INV-1"))).state).toBe("succeeded");
+    expect(await types(w, "B")).toEqual(["operation_scope", "operation_reused"]);
+    const c = await postKeyed(w, "C", match("INV-1", "PO-2"));
+    expect(c.state).toBe("failed");
+    expect(c.error).toMatchObject({ $tag: "Rejected", $args: ["idempotency_conflict", expect.anything()] });
+    expect(await types(w, "C")).toEqual(["operation_scope", "operation_conflict"]);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+});
