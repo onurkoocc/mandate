@@ -1368,7 +1368,12 @@ export class Runtime {
    */
   private async loaded(packageHash: string, run?: RunRow): Promise<Loaded> {
     const p = await this.packaged(packageHash);
-    const modules = await this.linking(packageHash);
+    // What a drive hands on (to a host's checker, to the views) is frozen, as the copy a start makes is: a package read
+    // from the store here is not the cached one, and a host that changes what it is handed changes no run's package.
+    // The running program (`program`) is not frozen: a stored expansion or a linked program is made for this drive.
+    deepFreeze(p.program);
+    deepFreeze(p.lock);
+    const modules = deepFreeze(await this.linking(packageHash));
     const stored = run ? await this.storedExpansion(run) : undefined;
     if (stored) {
       // A running program holds every definition its program imports by name from a module the run links. One that

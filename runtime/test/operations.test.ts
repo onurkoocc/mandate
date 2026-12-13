@@ -1157,6 +1157,36 @@ describe("a run without an operation scheme", () => {
   });
 });
 
+describe("a host's checker", () => {
+  let checker: WorkerChecker;
+  beforeAll(async () => {
+    checker = await planChecker();
+  }, 60_000);
+  afterAll(async () => {
+    await checker.close();
+  });
+
+  // A sub-program's check is given the parent and the modules (the lock goes only to an amendment's check, which needs
+  // a lead that amends: no such test exists here, and the lock reaches it frozen by the same call).
+  it("is given the parent program and the modules of the run frozen, nested objects included", async () => {
+    const seen: Array<{ parent: boolean; modules: boolean; lock: boolean; nested: boolean }> = [];
+    const frozen = (v: unknown): boolean => v === undefined || (Object.isFrozen(v) && Object.values(v as object).every((x) => x === null || typeof x !== "object" || Object.isFrozen(x)));
+    const spy = {
+      check: (input: { parent: unknown; modules: unknown; lock: unknown }, ms: number) => {
+        seen.push({ parent: frozen(input.parent), modules: frozen(input.modules), lock: frozen(input.lock), nested: Object.isFrozen((input.parent as { defs: object }).defs) });
+        return checker.check(input as never, ms);
+      },
+      close: async () => {},
+    };
+    const tool = new SimTool("git.comment", "reconcilable");
+    const p = await planned(spy as never, [submit(1, commenting("a", "fixed")), finish("commented")], { tools: [tool], plan: { checker: spy as never } });
+    const r = await runPlan(p, "sub");
+    expect(r.state, JSON.stringify(r.error ?? r.attention ?? r.waiting)).toBe("succeeded");
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((x) => x.parent && x.modules && x.lock && x.nested)).toBe(true);
+  });
+});
+
 describe("the reconciliation contract", () => {
   /** The contract of `effect` in the orders program changed by `edit`, linked as a run runs it, under `lock` (the world's, or an edited copy). */
   const contractOf = (lock: Lock, edit: (src: string) => string = (s) => s, effect = POST): string | undefined => {
