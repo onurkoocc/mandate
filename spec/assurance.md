@@ -290,8 +290,9 @@ outer handlers, and a function's outer handlers are those of its call. A
 `return` goes to what follows the call, or to the workflow's exit (from a
 `map` body or a `par` branch too, and from a contract's expression). A
 budget handler (`on budget_exceeded in W`) gets an edge from each node that
-reserves budget (`infer`, `plan`, `delegate`) and goes back to it and to the
-end of the run. An error no handler catches ends the run and has no edge.
+reserves budget (`infer`, `plan`, a `delegate` or `spawn` with the steps of
+its agent, and a criterion that calls a verifier other than `human.approve`,
+`review(…)` included) and goes back to it and to the end of the run. An error no handler catches ends the run and has no edge.
 
 **The gate rule.** These are the terms:
 

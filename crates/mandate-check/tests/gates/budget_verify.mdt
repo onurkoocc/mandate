@@ -1,0 +1,25 @@
+fn ask_then_true() -> Bool ! {Human} {
+  human.ask("Go on?", role: clerk)
+  true
+}
+
+/// A flag a review also reads.
+contract Rev(b: Bool) {
+  accept reviewed "It is reviewed"
+    by static b and review(model: standard, isolated)
+}
+
+on budget_exceeded in Run => effect pay(2) idempotent_by "b"
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let d = infer Choice<Mode> from "Which mode?"
+  let m = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => true
+    Uncertain    => ask_then_true()
+  }
+  let ok = verify flag against Rev(flag)
+  true
+}

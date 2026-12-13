@@ -1525,6 +1525,7 @@ impl<'a> Gates<'_, 'a> {
         let mut waived_anywhere = false;
         let mut grounded = false;
         let mut open: Vec<&'a str> = Vec::new();
+        let mut person_calls = false;
         let v = self.node(path, false);
         self.mark(v, |x| x.event = true);
         let mut checks: Vec<usize> = Vec::new();
@@ -1560,8 +1561,11 @@ impl<'a> Gates<'_, 'a> {
                     grounded |= parts.independent();
                     if member == "accept" && parts.approve {
                         person = true;
+                        person_calls |= parts.calls;
                     } else {
-                        checks.extend(self.node(&at, false));
+                        let n = self.node(&at, false);
+                        self.mark(n, |x| x.budget = parts.calls);
+                        checks.extend(n);
                     }
                     let waivable = crit
                         .get("waive")
@@ -1602,6 +1606,7 @@ impl<'a> Gates<'_, 'a> {
             self.mark(p, |x| {
                 x.event = true;
                 x.ask = true;
+                x.budget = person_calls;
             });
             checks.extend(p);
         }
@@ -1683,12 +1688,18 @@ impl<'a> Gates<'_, 'a> {
             let callee = x.callee().and_then(callee_path).unwrap_or_default();
             self.args(x.arg_values(), env, &sub(path, "call"));
             match callee.as_str() {
-                "review" => parts.review = true,
+                "review" => {
+                    parts.review = true;
+                    parts.calls = true;
+                }
                 "human.approve" => {
                     parts.approve = true;
                     parts.other = true;
                 }
-                _ => parts.other = true,
+                _ => {
+                    parts.other = true;
+                    parts.calls = true;
+                }
             }
         } else if let Some(all) = by.get("all").and_then(Value::as_array) {
             for (i, v) in all.iter().enumerate() {
@@ -1712,6 +1723,9 @@ struct Parts {
     approve: bool,
     /// A part is not `review(…)`.
     other: bool,
+    /// A part calls a verifier other than `human.approve`, whose call
+    /// reserves budget (`interp.ts` `criterion`: `verifier.upperBound`).
+    calls: bool,
 }
 
 impl Parts {

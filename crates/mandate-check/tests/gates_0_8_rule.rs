@@ -486,6 +486,14 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/3/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // A criterion that calls a verifier reserves budget, as `infer`,
+    // `plan` and `delegate` do: the budget handler is reached from it.
+    (
+        "budget_verify",
+        &[
+            "MDT-E0240 at /defs/Run/on/0/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
 ];
 
 #[test]
