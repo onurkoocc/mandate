@@ -14,8 +14,9 @@
 // one: an operator names only a module they built.
 //
 // A module is read and compiled once, when the first call needs it, and checked then (host.ts, `validateBytes` and
-// `validateModule`); a worker thread is handed the compiled module instead of reading the file again. Which module
-// answers, its SHA-256 and where it came from, is `moduleIdentity` (mode.ts, `compilerIdentity`).
+// `validateModule`). Its bytes are kept with it (`moduleBytes`): a worker process is handed them and compiles them
+// itself, instead of reading the file again (mode.ts). Which module answers, its SHA-256 and where it came from, is
+// `moduleIdentity` (mode.ts, `compilerIdentity`).
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -73,15 +74,15 @@ function recordedDigest(): { sha256: string; bytes: number } | string {
 }
 
 const identities = new WeakMap<WebAssembly.Module, ModuleIdentity>();
+const sources = new WeakMap<WebAssembly.Module, Uint8Array>();
 
-/** Which module `module` is, when the bridge compiled it or was told (a worker's). */
+/** Which module `module` is, when the bridge compiled it. */
 export function moduleIdentity(module: WebAssembly.Module): ModuleIdentity | undefined {
   return identities.get(module);
 }
 
-/** Records which module a worker was handed (mode.ts). */
-export function recordIdentity(module: WebAssembly.Module, identity: ModuleIdentity): void {
-  identities.set(module, identity);
+export function moduleBytes(module: WebAssembly.Module): Uint8Array | undefined {
+  return sources.get(module);
 }
 
 /** Reads and compiles the module at `place`, checks it is one the host runs, and, from the bridge's own place, that its bytes are the ones its digest names. */
@@ -120,6 +121,7 @@ export function compileModuleBytes(bytes: Uint8Array, label = "the bytes given",
   validateModule(module);
   markChecked(module);
   identities.set(module, { sha256: digest, bytes: bytes.length, from });
+  sources.set(module, bytes);
   return module;
 }
 

@@ -26,8 +26,8 @@
 // A module is taken only after its bytes were read (`validateBytes`): its imports are exactly the seven above, all
 // functions; it has exactly one memory, its own, of 32 bits, not shared, declared with a maximum of at most 4096
 // pages (256 MiB); it has no start function, so instantiating it runs nothing. Its exports are then checked on the
-// compiled module (`memory` and `_start`). A module the host has not read the bytes of is refused, but one handed
-// over by the thread that read them (mode.ts, `adoptCompiler`).
+// compiled module (`memory` and `_start`). A module the host has not read the bytes of is refused; a worker process
+// is handed the bytes and reads them itself (mode.ts, `adoptCompiler`).
 //
 // Every call runs in a fresh instance of the compiled module, which is cached; nothing of an instance is kept after
 // its call (V8 refuses a new memory once some sixteen thousand are alive). The stack of 4 MiB is fixed when the
@@ -197,7 +197,7 @@ export function validateModule(module: WebAssembly.Module): void {
   }
 }
 
-/** The modules whose bytes were read and found to be ones the host runs (module.ts), or handed over by a thread that did. */
+/** The modules whose bytes were read and found to be ones the host runs (module.ts). */
 const checked = new WeakSet<WebAssembly.Module>();
 
 /** Marks a compiled module as one whose bytes were checked (`validateBytes`) and whose imports and exports were. */
