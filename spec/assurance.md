@@ -426,9 +426,12 @@ sent: the gate stops the run for a person with the violation `bad_connector`
 (`attention_required`), nothing of the gate written, and a resume stops the
 same way. A `prepared` action's run then ends `cancelled` on `mandate
 cancel`; an `unknown_outcome` action is reconciled as any; a `dispatched`
-action, stopped there after its recovery found it not applied, has no way on
-in this version (a 0.8 reconciliation leaves it as it is and a cancel keeps
-the run `attention_required`).
+action, stopped there, has no way on in this version (a 0.8 reconciliation
+leaves it as it is and a cancel keeps the run `attention_required`); it
+arrives there in two ways: its recovery found it not applied (a
+`reconcilable` tool), or its tool's retry class is neither `non_retryable`
+nor `reconcilable` (for example `idempotent`), so that its recovery went
+straight to the gate.
 
 ### Export
 

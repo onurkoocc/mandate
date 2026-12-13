@@ -247,11 +247,13 @@ journal chain. They are not repeated here.
   nothing is sent and the run stops for a person with `bad_connector`; a
   resume stops the same way. A `prepared` action's run ends `cancelled` on
   `mandate cancel`, and an `unknown_outcome` action is reconciled with
-  `mandate reconcile` as any. A `dispatched` action, stopped there after its
-  recovery found it not applied, has no way on in this version: a 0.8
-  reconciliation leaves it as it is, and `mandate cancel` keeps the run
-  `attention_required`. What you can do: leave the table `operations` to the
-  runtime. Reference:
+  `mandate reconcile` as any. A `dispatched` action, stopped there, has no way
+  on in this version: a 0.8 reconciliation leaves it as it is, and `mandate
+  cancel` keeps the run `attention_required`. It arrives there in two ways:
+  its recovery found it not applied (a `reconcilable` tool), or its tool's
+  retry class is neither `non_retryable` nor `reconcilable` (for example
+  `idempotent`), so that its recovery went straight to the gate. What you can
+  do: leave the table `operations` to the runtime. Reference:
   [`spec/assurance.md`](../spec/assurance.md#errors),
   `runtime/src/journal.ts`.
 - **In 0.8 a second run can stay held.** It stops while the first run's write
