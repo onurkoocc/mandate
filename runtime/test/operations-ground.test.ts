@@ -53,6 +53,9 @@ async function outbox(w: OWorld, runId: string): Promise<string[]> {
   return (await w.db.query<{ state: string }>("select state from outbox where run_id = $1 order by operation_key", [runId])).map((r) => r.state);
 }
 
+/** Whether a call of `tool` has reached the ERP, which answers it at once. */
+const reached = (w: OWorld, tool: string): boolean => w.s.erp.received.some((r) => ((r.body as Obj | undefined)?.["params"] as Obj | undefined)?.["name"] === tool);
+
 /** Makes the ERP refuse the next write for `invoice` before running it: a JSON-RPC error of invalid params. */
 function refuseWrite(w: OWorld, invoice: string): void {
   const before = w.s.before;
@@ -65,7 +68,19 @@ function refuseWrite(w: OWorld, invoice: string): void {
   };
 }
 
-/** Holds the writes for `invoice` until the promise given is resolved; `sent` tells when one is held. */
+/**
+ * Sends the writes for `invoice` only once `ready` holds: in a par, which branch reaches its write first is not
+ * fixed, and a branch whose sibling has failed already is stopped before it sends.
+ */
+function sendAfter(w: OWorld, invoice: string, ready: () => boolean): void {
+  const before = w.s.before;
+  w.s.before = async (sent, erp) => {
+    if (sent.tool !== undefined && sent.tool !== "find_draft_invoice" && invoiceOf(sent.arguments) === invoice) await until(ready, `the send of ${invoice} to wait for`);
+    await before?.(sent, erp);
+  };
+}
+
+/** Holds the writes for `invoice` until the promise given is resolved; `held` tells when one is held. */
 function holdWrite(w: OWorld, invoice: string, until: Promise<void>, then?: "lose_response"): { held: () => boolean } {
   let held = false;
   const before = w.s.before;
@@ -103,8 +118,9 @@ describe("first task 1: the end states of 1.0.0, which G3 keeps", () => {
     const release = deferred<void>();
     const a = holdWrite(w, "INV-A", release.promise, "lose_response");
     refuseWrite(w, "D-OLD");
+    sendAfter(w, "D-OLD", a.held);
     const p = postAndDelete(w, "rej-open");
-    await until(() => a.held() && w.s.sent.some((x) => x.tool === "delete_draft_invoice"), "the posting held, the deletion sent");
+    await until(() => a.held() && reached(w, "delete_draft_invoice"), "the posting held, the deletion answered");
     await flush();
     release.resolve();
     const run = await p;
@@ -123,10 +139,11 @@ describe("first task 1: the end states of 1.0.0, which G3 keeps", () => {
     const release = deferred<void>();
     const a = holdWrite(w, "INV-A", release.promise);
     refuseWrite(w, "D-OLD");
+    sendAfter(w, "D-OLD", a.held);
     let executed = 0;
     w.faults.arm("after_execute", () => ++executed === 2);
     const p = postAndDelete(w, "rej-crash");
-    await until(() => a.held() && w.s.sent.some((x) => x.tool === "delete_draft_invoice"), "the posting held, the deletion sent");
+    await until(() => a.held() && reached(w, "delete_draft_invoice"), "the posting held, the deletion answered");
     await flush();
     release.resolve();
     await expect(p).rejects.toBeInstanceOf(Crash);
