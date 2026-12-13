@@ -201,6 +201,37 @@ describe("the owner", () => {
     });
   }
 
+  // The runtime hands the package's own parts to code the host supplies (here the door of the attention facts, which a
+  // host may stand another in for; the amendment checker is the same kind of boundary). What it keeps cannot change
+  // the package a run runs from: the runtime's copy is frozen.
+  it("runs from the package it was started with: what a host's door keeps of the package cannot be changed, and a resume makes one claim and one send", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const kept: unknown[] = [];
+    const door = w.rt.attentionFacts;
+    w.rt.attentionFacts = (input) => {
+      kept.push(input);
+      return door(input);
+    };
+    w.faults.arm("after_execute");
+    await crashed(postOne(w, "A"));
+    const claim = (await rows(w))[0]!["claim_key"];
+    const server = w.s.transport;
+    w.adapters.connectors = { fetch: (gateway: { spec: { host: string } }) => { const inner = server.fetch(gateway); return (url: string, init: never) => inner(url.replace(/\/mcp\/$/, "/mcp"), init); } } as never;
+    expect(kept.length).toBeGreaterThan(0);
+    // Changing it either throws or has no effect.
+    for (const input of kept) {
+      try {
+        moveUrl(input);
+      } catch {
+        // a frozen object refuses the change
+      }
+    }
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+    expect((await rows(w)).map((r) => r["claim_key"])).toEqual([claim]);
+  });
+
   it("reads the options of a start as the caller gave them: a setting the options object has from its prototype still holds", async () => {
     const w = await ordersWorld({ language: "0.8" });
     class Given {

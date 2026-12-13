@@ -30,7 +30,7 @@ import { escalationRefused, tickOpenWaits } from "./tick.js";
 import { CHECK_MS, WorkerChecker, type ProgramChecker } from "./plan.js";
 import { Attention, Cancelled, Crash, Fault, StaleFence, Suspend, Violation } from "./signals.js";
 import { givenValueProblem, listsRefusal, questionDigest, questionIn, REVIEW, subjectValue, VERIFY, WAIVER, waiverFacts, waiverProblem, waiverRecord, waiveRoleRefusal, WHOLE } from "./review.js";
-import { canonical, digest, isObj, storable, type Obj, type Value } from "./values.js";
+import { canonical, deepFreeze, digest, isObj, storable, type Obj, type Value } from "./values.js";
 import { listWaits, watchRun, type WaitItem, type Watched } from "./watch.js";
 import type { Audience } from "./classes.js";
 import { shadowDiff } from "./views.js";
@@ -357,7 +357,7 @@ export class Runtime {
     if (o.tenant !== undefined && !storable(o.tenant)) throw new Violation("invalid_tenant", "A tenant is well-formed Unicode without U+0000; this one would be stored as another.");
     // The run uses the package whose content the check below holds to its hash and the store keeps under it: a copy of
     // the caller's, which the caller can no longer change (a host that edits its object later changes no run).
-    const pkg = structuredClone(o.pkg);
+    const pkg = deepFreeze(structuredClone(o.pkg));
     // What a run of the package runs: its program linked, or (0.6) the running program its check gave (expanded, and
     // linked through what each library reaches), which the run stores at its start.
     const verified = verifyPackage(pkg, this.load);
@@ -633,7 +633,7 @@ export class Runtime {
    */
   async approveEnvelope(pkg: Package, signed: SignedDecision): Promise<string> {
     // The package the check holds to its hash and the store keeps: a copy, which the caller can no longer change.
-    pkg = structuredClone(pkg);
+    pkg = deepFreeze(structuredClone(pkg));
     const verified = verifyPackage(pkg, this.load);
     // 0.7: a workflow's own `owner` approves its card as an envelope's owner does (spec/attention.md "Card approval").
     const owners = envelopeOwners(pkg.program, verified.running);
@@ -695,7 +695,7 @@ export class Runtime {
    */
   async promote(pkg: Package, signed: SignedDecision): Promise<string> {
     // The package the check holds to its hash and the store keeps: a copy, which the caller can no longer change.
-    pkg = structuredClone(pkg);
+    pkg = deepFreeze(structuredClone(pkg));
     const verified = verifyPackage(pkg, this.load);
     const who = signerRefusal(signed, this.decisionKeys, pkg.lock);
     if (who) throw new InvalidDecision(who.reason, who.message);
@@ -1357,7 +1357,7 @@ export class Runtime {
     const p = await this.packaged(packageHash);
     if (!p.libraries?.length) return p.modules;
     let libs = this.linkingCache.get(packageHash);
-    if (!libs) this.linkingCache.set(packageHash, (libs = libraryModules(p)));
+    if (!libs) this.linkingCache.set(packageHash, (libs = deepFreeze(libraryModules(p))));
     return { ...p.modules, ...libs };
   }
 
