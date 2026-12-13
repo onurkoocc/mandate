@@ -1012,10 +1012,24 @@ impl<'a> Resolver<'a> {
 
     fn block(&mut self, body: &'a [Value], base: &str, ctx: &Ctx) {
         let mut scope = Scope::child(Vec::new(), &ctx.scope);
+        // 0.8: an `on error` handles the first statement before it that is
+        // no `on error`, and the run evaluates it in the scope that
+        // statement was run in (spec/assurance.md "`on error` in 0.8"):
+        // that scope, without the names the statement binds. That statement
+        // may be a stage or a report, which bind nothing (an `on error`
+        // after one is E1902 or E1905).
+        let handled_scope = self
+            .program
+            .language()
+            .is_some_and(|l| l.at_least(Language::V0_8));
+        let mut before = Rc::clone(&scope);
         for (i, s) in body.iter().enumerate() {
             let Some(s) = Stmt::of(s) else { continue };
             let path = format!("{base}/{i}");
             let c = ctx.with_scope(Rc::clone(&scope));
+            if s.op() != Some(StmtOp::OnError) {
+                before = Rc::clone(&scope);
+            }
             match s.op() {
                 Some(StmtOp::Let) => {
                     if let Some(t) = s.type_expr() {
@@ -1065,7 +1079,8 @@ impl<'a> Resolver<'a> {
                 }
                 Some(StmtOp::OnError) => {
                     let binds = s.pattern().map(pattern_binds).unwrap_or_default();
-                    let inner = ctx.with_scope(Scope::child(binds, &scope));
+                    let around = if handled_scope { &before } else { &scope };
+                    let inner = ctx.with_scope(Scope::child(binds, around));
                     let Some(t) = s.then_expr() else { continue };
                     // A bare supervision strategy (`=> reconcile`, `=> restart(max: 2)`)
                     // is not a value reference.

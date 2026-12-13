@@ -1,0 +1,28 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0405d",
+  "kind": "compile",
+  "title": "In a program of 0.8 an on error handler after a let that binds a name again reads the name's earlier binding, as the run does: the change verified against a contract no person approves reaches the merge.",
+  "spec": [
+    "spec/assurance.md#on-error-in-08"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Automatic/accept/listed/by/static"
+      },
+      {
+        "code": "MDT-E0405",
+        "path": "/defs/Merging/body/3/value"
+      }
+    ]
+  }
+}
