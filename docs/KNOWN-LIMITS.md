@@ -350,6 +350,17 @@ journal chain. They are not repeated here.
   (`unanchored_tail`), which leaves the run `verified`. Reference:
   [`spec/runtime.md`](../spec/runtime.md#repeating-a-start),
   `runtime/src/temporal/index.ts` (`TemporalDriver.start`).
+- **A check that does not end outlives a runtime that is killed.** A lead's
+  sub-program is checked in a worker process, which the runtime ends when
+  the check passes its time limit. When the runtime's own process is killed
+  in the middle of a check, nothing ends the worker: it ends when the check
+  does, and a check that would never end keeps a processor busy until the
+  worker is killed. A worker that is checking nothing ends with its
+  runtime. What you can do: stop the runtime from the terminal or the
+  service manager that started it, which signal the worker with it; after
+  killing a runtime by hand, look for a `plan-worker.js` process it left.
+  Reference: [`spec/envelope.md`](../spec/envelope.md#limits),
+  `runtime/src/plan.ts` (`WorkerChecker`).
 - **The Windows search helper stops on the first unreadable entry.** The
   `grep` helper that runs inside the Windows sandbox follows links and ends
   the whole search at the first entry it cannot read. An entry whose status
