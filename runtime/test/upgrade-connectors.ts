@@ -13,7 +13,7 @@ import { expect } from "vitest";
 import type { SignedDecision } from "../src/decisions.js";
 import { signDecision } from "../src/decisions.js";
 import type { EvidenceSigner } from "../src/evidence.js";
-import { Violation } from "../src/signals.js";
+import { Crash, Violation } from "../src/signals.js";
 import type { Value } from "../src/values.js";
 import { applied, holding, match, ordersWorld, POST, reconciliation, servers, type OWorld } from "./operations-world.js";
 import { dumpBlobs, dumpRows, restoreBlobs, restoreRows } from "./upgrade-fixture.js";
@@ -139,6 +139,16 @@ export const CASES: Case[] = [
     },
   },
   {
+    name: "dispatched",
+    about: "PostOne: the write applied by the ERP and the worker crashed before its answer was recorded; the action dispatched, its outbox row pending, the run running",
+    runs: ["dispatched"],
+    stimuli: ["resume", "replay", "reconcile_applied", "reconcile_not_applied"],
+    setup: async (w) => {
+      w.faults.arm("after_execute");
+      await expect(posted(w, "dispatched", "INV-1")).rejects.toBeInstanceOf(Crash);
+    },
+  },
+  {
     name: "ended_prepared",
     about: "PostOne under a clerk's authorization, cancelled while it waited: a cancelled run whose action is prepared, with no outbox row",
     runs: ["ended-prepared"],
@@ -194,6 +204,11 @@ export interface RecordedCase {
   runs: string[];
   rows: Record<string, unknown[]>;
   blobs: Record<string, string>;
+  /**
+   * The public key of the runtime that wrote the rows, which signed its journal's anchors (only the public key: the
+   * private key is made by the runtime and never leaves it).
+   */
+  runtime_key: string;
   /** What the ERP held when the rows were written out. */
   server: Drafts;
   stimuli: Array<Stimulus & { outcome: Outcome }>;
@@ -271,5 +286,5 @@ export async function recordCase(c: Case, alice: EvidenceSigner): Promise<Record
       stimuli.push({ ...st, outcome: await give(fresh, st) });
     }
   }
-  return { about: c.about, runs: c.runs, rows, blobs, server, stimuli };
+  return { about: c.about, runs: c.runs, rows, blobs, runtime_key: w.rt.signer.publicKeyPem(), server, stimuli };
 }
