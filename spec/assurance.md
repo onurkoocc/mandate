@@ -28,8 +28,11 @@ a hash of 0.7 is the same hash of 0.8 wherever it stands, and no two hashes
 of 0.7 are one of 0.8. The gate that holds this is
 `crates/mandate-testkit/tests/language_0_8.rs`, over every program of
 `fixtures/attention/` and every compile case of 0.7 that declares 0.7 (the
-cases it leaves out it names: the library cases, which have no program to
-relabel).
+cases it leaves out it names: eight library cases, which have no program
+to relabel, and nine whose program declares another version, which is no
+program of 0.7). Its table of exceptions is empty: a slice of 0.8 that
+changes an output of a 0.8 program adds a row there, naming the output and
+the place, and a row that allows nothing is an error.
 
 - **No new word.** The list of reserved words and the contextual words do
   not change.
@@ -37,9 +40,11 @@ relabel).
   `spec/ir-0.8.schema.json`: the 0.7 schema with its `$id`, its `title`, its
   `description` and the `language` enum (`["mandate/0.8"]`) changed, and
   nothing else. The schemas of 0.1 to 0.7, and what they accept, do not
-  change. A 0.8 member in the IR of an earlier program is E0104, since the
-  earlier schema closes its objects, and a program of 0.8 whose IR has a
-  member the 0.8 schema does not name is E0104 too.
+  change. Since 0.8 adds no member to the IR, the IR of a 0.8 program is the
+  IR of its 0.7 program but for its `language`. A member that a later
+  rule of 0.8 adds will be E0104 in the IR of an earlier program, since
+  the earlier schema closes its objects; today a program of 0.8 whose IR has
+  a member the 0.8 schema does not name is E0104, as one of 0.7 is.
 - **The lock.** 0.8 has no lock format of its own. A lock names its own
   format in `lock` and is read by the schema of that format, so a program of
   0.8 is given the lock format of 0.7 (`mandate/lock/0.7`), and a lock of a
@@ -59,7 +64,7 @@ relabel).
 - **The tools.** The MCP server of the native `mandate` command says
   `mandate/0.8` for its language; its `tools/list` answer, bytes and all, is
   the list of 0.7, and the `spec` tool is unchanged ([`mcp.md`](mcp.md)). The
-  `tools` door gives 0.8 the list of 0.7.
+  `mcp_tools` door gives 0.8 the list of 0.7.
 
 ### A newer module
 
@@ -82,7 +87,8 @@ unknown (`mandate/0.9`) is rejected at load. A package's modules are each
 verified under the rules of their own language, so a 0.7 package that holds
 a 0.8 module that its main does not import loads, and the module is
 verified alone with the rules of 0.8; the main's check does not change, and
-the card reads the main's version.
+the card reads the main's version. A carried module that fails its own check
+is refused at load, `load_verification_failed`, whatever its language.
 
 ## Acceptance
 
@@ -94,5 +100,10 @@ The scaffold is accepted when:
   `conformance/` (`S02m`, `S02n`, `S02o`, `E1603c`, `E1609d`, `E1609e`) give
   the stored results of `vectors/diagnostics-0.8/` and
   `vectors/golden/0.8.json`, byte for byte;
-- every package and run stored under 0.1 to 0.7 behaves as it did under the
-  release 1.0.0 (the upgrade check, `runtime/test/upgrade-0_8.test.ts`).
+- a package of 0.7 and a package of 0.6 that the release 1.0.0 stored, each
+  locked, with a run waiting on a question, give the same check output,
+  hashes, card (0.7) and package digest, and the run resumes with its signed
+  answer, ends as it ended and replays; a second run of the package starts
+  (the upgrade check, `runtime/test/upgrade-0_8.test.ts`, from a fixture
+  recorded by the release itself). Packages of the other versions, from 0.1 to
+  0.5, are not recorded.

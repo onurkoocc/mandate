@@ -1681,14 +1681,16 @@ carry it changed. It is held by gates of its own beside those of 0.7:
   `check_patched` and `check_subprogram`, 134 today) and every 0.7 program of the fixtures
   (eleven) is given again with its header `mandate/0.8`, and its result must be what it is
   as 0.7 in everything but the version text and the digests that carry it (161 hashes
-  renamed in the fixtures). It names what it leaves out: eight cases of `std.patterns`
-  with no program (`L10` to `L10e`, `L11`, `L11a`) and nine whose program declares another
+  renamed in the fixtures). It names what it leaves out: eight library cases, of `mandate publish` and `mandate upgrade`
+  on the libraries `acme.reports` (`L10` to `L10e`) and `acme.owners` (`L11`, `L11a`), which have no program to relabel,
+  and nine whose program declares another
   version (`A01b`, `A02b`, `E0104h`, `E0104k`, `E1603b`, `E1609`, `E1609a`, `E1911`, `E1911a`);
   a case of 0.7 added or taken away changes those lists, and the test fails until they are edited.
-- **The upgrade check**, `runtime/test/upgrade-0_8.test.ts`: a package of 0.7 that
-  version 1.0.0 stored (`runtime/test/fixtures/upgrade-1.0.0.json`, recorded at `3c4a87d`,
-  tables and artifact bytes) starts, resumes and replays under the code of 0.8, and a package of 0.6 gives
-  the same check output and package digest.
+- **The upgrade check**, `runtime/test/upgrade-0_8.test.ts`: a package of 0.7 and a package of 0.6,
+  each locked, that version 1.0.0 stored with a run waiting on a question (`runtime/test/fixtures/upgrade-1.0.0.json`,
+  recorded at `3c4a87d`: the rows of the store and the bytes of the artifacts, the signed decisions, and what 1.0.0 did with the
+  answer) start, resume and replay under the code of 0.8 as they did, and give the same check output (with the lock), hashes,
+  card (Markdown and HTML, for 0.7) and package digest.
 
 The versions the Rust compiler reads list `mandate/0.8` in E0103 (the message and
 `facts.expected`); the four stored files that print that list, `conformance/S02h/case.json`,
