@@ -1478,3 +1478,37 @@ describe("a run's connector between two drives", () => {
     expect(posts(w.s)).toHaveLength(sent);
   });
 });
+
+describe("a late answer about a claimed connector write", () => {
+  it("of a reconciliation asked before another drove a resend whose answer was lost writes nothing: no third send", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    // The first send and the resend both leave and never reach the ERP: nothing is applied, each answer is lost.
+    w.s.erp.writeFaults.push("network", "network");
+    expect((await postOne(w, "A")).state).toBe("attention_required");
+    expect((await actionOf(w, "A")).state).toBe("unknown_outcome");
+    expect(posts(w.s)).toHaveLength(1);
+    // The first question's answer is the one of the moment it was asked ("not applied"), held until the test lets it go.
+    let asked = 0;
+    let release!: () => void;
+    const late = new Promise<void>((r) => (release = r));
+    w.s.before = async (sent) => {
+      if (sent.tool !== "find_draft_invoice") return;
+      if (++asked === 1) await late;
+    };
+    const held = reconcile(w, "A");
+    await until(() => asked === 1, "the held question");
+    // Another reconciliation is answered "not applied": the action is sent again, and that answer is lost too.
+    expect((await reconcile(w, "A")).state).toBe("attention_required");
+    expect(posts(w.s)).toHaveLength(2);
+    expect((await actionOf(w, "A")).state).toBe("unknown_outcome");
+    const before = (await events(w, "A")).map((e) => e.type);
+    const row = await rows(w);
+    release();
+    await held;
+    expect(posts(w.s)).toHaveLength(2);
+    expect(w.s.erp.postings).toBe(0);
+    expect((await actionOf(w, "A")).state).toBe("unknown_outcome");
+    expect((await events(w, "A")).map((e) => e.type)).toEqual(before);
+    expect(await rows(w)).toEqual(row);
+  });
+});
