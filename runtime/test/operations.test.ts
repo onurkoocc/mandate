@@ -996,7 +996,7 @@ describe("a run without an operation scheme", () => {
     await checker.close();
   });
 
-  it("never sends a query to operations: start, crash, resume, read_only, map, a wait and its tick, reconcile, cancel, halt and replay of 0.7 runs", async () => {
+  it("never sends a query to operations: start, crash, resume, read_only, design, map, a wait and its tick, a decision, reconcile, cancel of an action and of a run, halt and replay of 0.7 runs", async () => {
     const w = await ordersWorld({ language: "0.7", approve: true });
     const { log, restore } = logged(w.db);
     await postOne(w, "ok");
@@ -1004,7 +1004,10 @@ describe("a run without an operation scheme", () => {
     await crashed(postOne(w, "crashed", match("INV-2")));
     await w.rt.resume("crashed");
     expect((await postOne(w, "dry", match("INV-5"), { mode: "read_only" })).state).toBe("succeeded");
+    expect((await postOne(w, "design", match("INV-10"), { mode: "design" })).state).toBe("succeeded");
     expect((await w.rt.startRun({ pkg: w.pkg, workflow: "PostAll", input: { ms: [match("INV-6"), match("INV-7")] }, runId: "map" })).state).toBe("succeeded");
+    expect((await postOne(w, "decided", match("INV-11"), byClerk)).state).toBe("waiting");
+    expect((await approve(w, "decided")).state).toBe("succeeded");
     await postOne(w, "waiting", match("INV-3"), byClerk);
     w.clock.advance(24 * 60 * 60_000);
     await w.rt.tick("waiting");
@@ -1015,13 +1018,18 @@ describe("a run without an operation scheme", () => {
     const op = (await actionOf(w, "reconciled")).operation_key;
     expect((await w.rt.reconcileAction("reconciled", op, await reconciliation(w, w.alice!, "reconciled", op))).state).toBe("succeeded");
     expect((await postOne(w, "open", match("INV-4"))).state).toBe("attention_required");
+    await w.rt.cancelAction("open", (await actionOf(w, "open")).operation_key);
     await w.rt.cancelRun("open");
     expect((await postOne(w, "halted", match("INV-9"))).state).toBe("attention_required");
     await w.rt.halt({ tenant: "default" }, { reason: "drill" });
-    for (const r of ["ok", "crashed", "dry", "map", "waiting", "reconciled", "open", "halted"]) await w.rt.replayRun(r);
+    for (const r of ["ok", "crashed", "dry", "design", "map", "decided", "waiting", "reconciled", "open", "halted"]) await w.rt.replayRun(r);
     restore();
     expect(log.length).toBeGreaterThan(100);
     expect(log.filter((q) => /\boperations\b/.test(q))).toEqual([]);
+    // Each stimulus ran: the design run sent nothing, the decision let its run send.
+    const sent = posts(w.s).map((x) => ((x as Obj)["m"] as Obj)["invoice_no"]);
+    expect(sent).not.toContain("INV-10");
+    expect(sent).toContain("INV-11");
     expect(await count(w, "select count(*) as n from events where type like 'operation_%'")).toBe(0);
   });
 
