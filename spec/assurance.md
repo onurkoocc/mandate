@@ -444,9 +444,11 @@ chain hash and receipt digest. The confirming event is not a state event: it
 is in the unanchored tail of its run until that run's next state event, so
 `established_by` is signed evidence only where the confirming run's export
 has `anchored_through` at or past its `seq`. `verify-journal` reads an
-event's type only to require an anchor at each state event (`run_*`); the
-G3 events are not state events, an unknown type verifies as any event, and
-the format does not change.
+event's type in three places: the type is part of each event's hash, so a
+changed type breaks the chain; the first event must be `run_accepted`, which
+names the manifest and the package; and each state event (the eight `run_*`
+events) must be anchored. The G3 events are not state events, an unknown type
+otherwise verifies as any event, and the format does not change.
 
 ### The card
 
