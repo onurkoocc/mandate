@@ -214,9 +214,40 @@ journal chain. They are not repeated here.
   card of a 0.7 package says so ("idempotent by `<key>` within this run");
   the card of a 0.6 package says "idempotent by `<key>`" with no scope, and
   does not say it. What you can do: do not start a second live run over work
-  the first one finished. Reference:
+  the first one finished, or write the program in 0.8. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07),
   `runtime/src/interp.ts`, `crates/mandate-views/src/card_library.rs`.
+- **In 0.8 a write's key holds across runs of 0.8 only.** With a run of 0.7
+  or earlier one piece of work can be sent twice: when the old action
+  settled before the 0.8 run looked, when the old run prepares its action
+  after the 0.8 run looked or claimed, or when it uses another effect name. A
+  0.8 run also stops on an open old action of the same effect and another
+  key. What you can do: let the runs of earlier languages over the same work
+  end before 0.8 runs start. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits),
+  `runtime/src/journal.ts`.
+- **In 0.8 two bindings of one server are two destinations.** A destination
+  is the endpoint the lock binds, the credential's name and the tool: another
+  host name or address for the same server, a path that differs in case, a
+  trailing slash (`/mcp` and `/mcp/`), percent-encoding the URL parser does
+  not normalise, or two credential names for one account let one piece of
+  work be sent twice. A credential name bound to another account is the same
+  destination. `git.open_pr`, the configuration's adapters and the members of
+  a change set do not claim across runs. What you can do: bind each server
+  by one URL and each account by one credential name. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits).
+- **In 0.8 a second run can stay held.** It stops while the first run's write
+  may have left and has not settled; on the `reconcile by` tool's `null`
+  answer; when the two runs' reconciliation contracts differ
+  (`not_reconcilable`); on an old receipt that no longer fits a re-pinned
+  result type (`receipt_incompatible`); and when the first run's action went
+  back to `prepared` and was never committed again: no take-over holds and no
+  command releases the claim in this version. A worker that dies between
+  the hold and the run's state asks the same read-only query again on
+  resume. If an adapter's proof that the first operation was not applied was
+  wrong, both may be applied. What you can do: settle the first run
+  (`mandate reconcile`, `mandate cancel`) and resume the second. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits).
 - **`mandate decide` signs a masked wait after the word `yes`.** A member can
   decide on a value that is masked from them in two cases: the parameters of
   an effect that only the runtime's configuration hands to a person, and a

@@ -9,6 +9,25 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 
 ## Unreleased
 
+### Added
+
+- In language 0.8, a keyed connector write is idempotent by its key across
+  runs of 0.8 of the same tenant that call the same tool on the same server
+  with the same credential: a later run uses the first run's result when its
+  arguments are the same, fails with `Rejected(idempotency_conflict)` when
+  they differ, and stops for a person (`operation_held`) while the first
+  run's write may have left and has not settled, asking the first run's
+  operation key when both runs reconcile alike. The store gains the table
+  `operations` and the column `runs.operation_scheme`; the journal gains
+  eight events `operation_*` and the command kind `reuse`, written only in
+  a run of 0.8. A 0.8 run stops on an open action of the same effect left by
+  a run of an earlier language (`legacy_open`). In a run of 0.8,
+  `ReconcileAction` asks only an `unknown_outcome` action and an answer is
+  written only from the state it was asked in. The card of a 0.8 program says
+  "across runs of 0.8" where 0.7 says "within this run", and adds a
+  paragraph after its connector tools. Runs and cards of 0.1 to 0.7 are
+  unchanged ([`spec/assurance.md`](spec/assurance.md#idempotency-across-runs-rule-g3)).
+
 ### Changed
 
 - `mandate promote`, and the text of `mandate shadow-diff` when its first

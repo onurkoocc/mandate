@@ -3,7 +3,9 @@
 **Status: the scaffold only.** This page opens language 0.8. At this point a
 program that begins `mandate @ 0.8` is read everywhere that a program of 0.7
 is read, and it behaves exactly as the same program does under
-`mandate @ 0.7`: this version adds no construct, no rule and no diagnostic.
+`mandate @ 0.7`: this version adds no construct, no rule and no diagnostic,
+but for what the sections below add (a write's key held across runs:
+"Idempotency across runs").
 What 0.8 will add is added to this page, section by section, with the part
 that implements it. Language 0.8 is read by the Rust compiler alone, as 0.6
 and 0.7 are (the TypeScript reference compiler, since retired, stopped at
@@ -81,7 +83,9 @@ the modules of every earlier language. So:
 ## What the runtime does
 
 The runtime loads a package of language 0.8 with the rules it has for 0.7:
-the same checks, the same card and the same approval. A package of an
+the same checks, the same card and the same approval, but for a keyed write,
+which is claimed across runs, and the card's sentences on it ("Idempotency
+across runs"). A package of an
 earlier language is loaded and run as before. A package whose language is
 unknown (`mandate/0.9`) is rejected at load. A package's modules are each
 verified under the rules of their own language, so a 0.7 package that holds
@@ -89,6 +93,298 @@ a 0.8 module that its main does not import loads, and the module is
 verified alone with the rules of 0.8; the main's check does not change, and
 the card reads the main's version. A carried module that fails its own check
 is refused at load, `load_verification_failed`, whatever its language.
+
+## Idempotency across runs (rule G3)
+
+In a run whose main program is of 0.8 or later, a keyed call of a connector's
+write is claimed across runs: a second run with the same business intent at
+the same destination does not send the write again. It uses the first run's
+receipt, fails with the conflict, or stops for a person. Runs of 0.1 to 0.7 do
+not see claims, and nothing of theirs changes.
+
+### Scope
+
+- A run has an operation scheme when its main program is of 0.8 or later:
+  `runs.operation_scheme` is `mandate/operations/0.1`, written with the run,
+  and the run's first event after `run_accepted` is `operation_scope
+  {scheme}`. A run without a scheme never reads or writes `operations`.
+- What is claimed: in a `live` run with a scheme, a call of a connector's write
+  tool with `idempotent_by`. `read_only` and `design` runs claim nothing.
+  `git.open_pr`, the configuration's adapters and the members of a change set
+  do not claim (see "Known limits").
+
+### Wire format
+
+- `destination = digest("request", {"adapter":"mandate-connector@0.6",
+  "endpoint":…, "credential":…, "tool":…})`: the effective endpoint the lock
+  binds, the credential's name, the tool's name.
+- `claim_key = digest("operation", {"scheme":…, "tenant":…, "destination":…,
+  "key":…})`, where `key` is the business key's value.
+- `params_digest = digest("request", {"destination":…, "arguments":…})`, the
+  call's arguments by parameter name, without the key parameter.
+- The operation key sent to the server is today's: the owner's `K`
+  (`Op1`). A run that takes a claim over sends its own (`Op2`).
+
+### The table `operations`
+
+One row per claim: `claim_key` (primary key), the owner's `tenant`,
+`destination` and `params_digest`, the claiming call's `effect`, `owner_run`,
+`owner_operation` (unique), `state` (`claimed` or `confirmed`), and, once
+confirmed and never after, `receipt` (JSON; a JSON `null` receipt is JSON
+`null`), `receipt_digest`, `confirmed_run`, `confirmed_seq` and
+`confirmed_hash`, the event that established the confirmation. A check
+constraint holds the five confirmation columns all null on a `claimed` row and
+all set on a `confirmed` one. The schema adds the table and the column
+`runs.operation_scheme` without a default; existing runs keep `null`.
+
+### Events
+
+The eight events below are written only in a run with a scheme. Each is of
+visibility class `S3`, and `WatchRun` gives a role nothing of them
+([`boundary.md`](boundary.md)).
+
+| Event | Members |
+|---|---|
+| `operation_scope` | `scheme` |
+| `operation_claimed` | `claim`, `operation`, `destination`, `effect`, `params_digest` |
+| `operation_reconciled` | `claim`, `owner_run`, `owner_operation` (the key asked), `answer` (`applied`, `not_applied`, `unknown`); `receipt_digest` only when `applied` |
+| `operation_reused` | `claim`, `owner_run`, `owner_operation`, `receipt_digest`, `established_by` (`run`, `seq`, `hash`) |
+| `operation_conflict` | `claim`, `owner_run`, `owner_operation`, `owner_state`, `claim_params_digest`, `run_params_digest`; `receipt_digest` only when the claim is confirmed |
+| `operation_held` | `claim`, `owner_run`, `owner_operation`, `owner_state`, `reason` (`owner_active`, `not_applied`, `unknown`, `not_reconcilable`, `receipt_incompatible`, `legacy_open`) |
+| `operation_taken_over` | `claim`, `previous_run`, `previous_operation`, `why` (`rejected`, `cancelled`, `never_committed`), `operation`, `params_digest` |
+| `operation_confirmed` | `claim`, `operation` (the owner's key), `receipt_digest` |
+
+### Command reuse
+
+A call that ends without a send of its own (it uses a receipt, adopts the
+owner's confirmed work, or meets a conflict) records the command
+`<node>/reuse`, kind `reuse`, with the request `{"claim":…,
+"params_digest":…}` and `request_digest = digest("request",
+{"kind":"reuse","request":<request>})`. Its result is `{"receipt":…,
+"owner_run":…, "owner_operation":…, "established_by":{"run":…, "seq":…,
+"hash":…}}`, or the error `Rejected("idempotency_conflict", {"claim":…,
+"owner_run":…, "owner_operation":…, "claim_params_digest":…,
+"run_params_digest":…})`. It is written in the transaction of its G3 event,
+with the in-transaction forms of `Journal.dispatch` and `complete`: no
+reservation and no cost (`reserved` `{}`, `cost` `{}`), `inside` as for any
+command, and the events `command_dispatched`, (`action_confirmed` on an
+adoption), `operation_reused` or `operation_conflict`, `command_completed`. A
+recorded `reuse` is read before the claim and the gate decide anything, so a
+second arrival writes nothing, and one recorded with another request digest is
+`nondeterministic_replay`. A replay reads the receipt or the conflict from the
+command and never reads `operations`. The command is written in a run whose
+cancel was requested too, when it settles a commit made before the cancel; a
+call without an action of its own in such a run throws `Cancelled` without
+looking at the claim.
+
+The search order of a claiming call: in a replay, a batch item's
+`<node>/refused`; the `<node>/prepare` command; `<node>/reuse`; the call's own
+action (with the shared key of a map or a sub-program, whose parameter
+conflict comes first, as before); last, in a `live` run only, the claim's
+row. From `reuse` to the row the search runs in the claim's turn of the run's
+queue.
+
+### Durable order
+
+Every step is one transaction under the run's lock and fence, then the row's
+lock (`for update`); the lock order is the run's, then the row's, everywhere.
+Each step records its event, its command and its row change together: the
+claim (`operation_claimed`, the row, `action_prepared`); a take-over
+(`operation_taken_over`, the row's new owner, `action_prepared`); the owner's
+confirmation (`action_confirmed`, `operation_confirmed`, the row); another
+run's positive answer (`operation_reconciled` `applied`, the row); a negative
+answer (`operation_reconciled` and `operation_held`); a hold without a query
+(`operation_held`); a reuse, an adoption or a conflict (the `reuse` command
+and its events). A conflict is thrown after its transaction has committed. A
+worker that dies between two steps evaluates the call again on resume; the
+search order finds a step that ended the call. A hold does not end the call:
+each resume of the run, now `attention_required`, evaluates it anew.
+
+### Confirmation
+
+A claim becomes `confirmed` in one of two ways, each by an event that carries
+the receipt's digest, in the transaction of the row's update:
+
+- **By the owner:** its action is confirmed by `finishAction` (its send, its
+  own reconciliation, a recovery's query, a cancel's "too late") while the row
+  is `claimed` and owned by that action: `operation_confirmed` right after
+  `action_confirmed`, whose payload does not change.
+- **By another run:** a run asks the owner's key and gets `applied`: its
+  `operation_reconciled`.
+
+A row already `confirmed`, or owned by another key, is not touched and no
+`operation_confirmed` is written. A run that uses a receipt writes the
+confirming event's run, sequence number and chain hash as `established_by`.
+
+### Reconciliation in a 0.8 run
+
+`Runtime.reconcileAction` asks only an `unknown_outcome` action. Any other
+(`prepared`, `dispatched`, `confirmed`, `rejected`, `cancelled`,
+`would_apply`) is left as it is: no adapter is asked, nothing is written,
+`reconcile_requested` included, and the run is given back as it stands. A
+signed request reads the state under the run's lock in the transaction that
+would record the decision, and records nothing unless the action is still
+`unknown_outcome`. The answer is written only from `unknown_outcome`: an
+answer that comes after the action moved on is stale and writes nothing, and
+nothing is driven. `Runtime.cancelAction` writes its answer only from the
+state it read, and so do `Journal.commit` (`prepared`), the interpreter's
+dispatch (`dispatched`) and `wouldApply` (`prepared`). Reconciliation, cancel
+and `finishAction` of a run of 0.1 to 0.7 are as before.
+
+### Taking over
+
+A claim is taken over, whatever the parameters, when its owner's operation is
+proven not applied: the owner's action is `rejected` or `cancelled`, or it
+never reached the outbox and the owner's run has ended (`never_committed`).
+The row's `owner_run`, `owner_operation`, `params_digest` and `effect` become
+the new owner's, conditional on the owner and state it read, and the new owner
+prepares its own action, sent with its own key `Op2`.
+
+### The ownership gate
+
+A commit of an action of a claim, a recovery that would send a `dispatched`
+action again, and an `unknown_outcome` action before it stops the run, pass
+the gate under the row's lock. The row owned by the action and `claimed`:
+send as before. The row owned by the action and `confirmed` (another run's
+query confirmed it, or a late "not applied" came after): the action adopts
+the receipt and is confirmed with it, its outbox row settled in the same
+transaction, and the call records `reuse`; nothing is sent and no
+authorization is consumed. The row owned by another key: the commit is
+refused with `operation_conflict`; no outbox row and no `action_committed`.
+A receipt that does not fit the calling tool's result type holds
+(`receipt_incompatible`).
+
+### A second run
+
+A second run never sends while the owner's operation may have left the
+runtime and has not settled. It uses a receipt when the parameters are equal
+(`params_digest`) and the receipt fits: the receipt, carried as the tool
+carries its result (`{"result": receipt}` when the result type is not a
+record), is held to the calling tool's result schema.
+
+| Found | The second run | Events |
+|---|---|---|
+| no claim, no open old action | claims, prepares as before | `operation_claimed` |
+| no claim, an open old action | stops | `operation_held` (`legacy_open`) |
+| `confirmed`, equal parameters, the receipt fits | uses the receipt | `operation_reused` |
+| `confirmed`, other parameters | fails, `Rejected(idempotency_conflict)` | `operation_conflict` |
+| `confirmed`, equal parameters, the receipt does not fit | stops | `operation_held` (`receipt_incompatible`) |
+| `claimed`, the owner's outbox row there and its action unsettled, the same reconciliation contract | asks `Op1`: `applied` confirms the row and the call goes on as on a confirmed row; `not_applied` or `unknown` stops | `operation_reconciled`, then `operation_reused`, `operation_conflict` or `operation_held` |
+| the same, another contract, or one that cannot be read | stops | `operation_held` (`not_reconcilable`) |
+| a take-over holds | takes over | `operation_taken_over` |
+| `claimed`, no outbox row, the owner's run going on | stops | `operation_held` (`owner_active`) |
+
+Another run's query:
+
+- **The contract.** The run asks only when both sides agree on: the write's
+  retry class, `reconcilable` on both; the `reconcile by` tool's name, its one
+  parameter's name and the schema digest the lock pins for it; and the schema
+  its answer is held to, with whether it is carried in `result`. The owner's
+  side is read from the program the owner's run runs and the lock it was
+  packaged with, for the row's `effect`.
+- **The tool.** The run asks with its own bound tool; the answer is held to a
+  schema equal to the owner's, so it is of the owner's receipt type.
+- **The order.** (1) Under the run's lock and the row's: the row is read and
+  the key to ask, its run and its effect are kept; nothing is written. (2)
+  The request, holding no lock. (3) Under the same locks: in a run whose
+  cancel was requested nothing is written and the call is `Cancelled`; while
+  the row is still `claimed` by the key that was asked, the answer is
+  written; otherwise the answer is stale, proves nothing of any other key,
+  writes nothing, and the call is evaluated again. A run whose lease was
+  taken between (1) and (3) writes nothing.
+- **A denied query.** A query the egress proxy denied is a violation,
+  `egress_denied`, at the step `<node>#reconcile`, and the run stops; no G3
+  event, the row unchanged.
+
+A claim whose owner is another node of the same run waits for the claim's
+turn of the run's queue, then: a confirmed claim with equal parameters and a
+fitting receipt is used; a confirmed one that does not fit holds; an owner
+proven not applied is taken over; anything else is
+`Rejected(idempotency_conflict)` without a send.
+
+### Old actions
+
+A run of 0.1 to 0.7 stores no business key. While a claim has no row, a 0.8
+run looks for an action of the same effect name (`<connector>.<tool>`), in
+the same tenant, of a run without a scheme, that can still send: `dispatched`
+or `unknown_outcome` whatever its run's state, or `prepared` in a run that has
+not ended. If one is found the run stops, `operation_held` (`legacy_open`),
+naming the least such operation key; each resume checks again.
+
+### A held run
+
+`operation_held` stops the run for a person (`attention_required`) with the
+event's members as the stop's `operation_held`. `Runtime.resume` evaluates the
+call again. `mandate cancel` follows today's rule: a run with a `dispatched`
+or `unknown_outcome` action stays `attention_required` (`open_actions`), any
+other ends `cancelled`. A new business key is a new operation and is no way
+out of a hold.
+
+### Errors
+
+No new error name. The conflict of a claim is `Rejected(idempotency_conflict)`
+with the detail `{claim, owner_run, owner_operation, claim_params_digest,
+run_params_digest}`, only in a run with a scheme; the conflict within a run
+over a shared key keeps its detail byte for byte.
+
+### Export
+
+The events and digests are in the exported chain; a receipt is not exported,
+as an action's receipt is not. The export of a run that used a receipt shows
+the owner, the key asked, the confirming event and the receipt's digest; the
+export of the run that confirmed shows, at the same sequence number, the same
+chain hash and receipt digest. The confirming event is not a state event: it
+is in the unanchored tail of its run until that run's next state event, so
+`established_by` is signed evidence only where the confirming run's export
+has `anchored_through` at or past its `seq`. `verify-journal` does not read
+event types, so the format does not change.
+
+### The card
+
+A batch commit step's sentence in a card of 0.8 ends `idempotent by {key}
+across runs of 0.8. Nobody is asked about one item.` (Markdown, HTML and
+`commits[].text`). A card of 0.8 whose table of connector tools has a write
+says after the table: "Each write called with an idempotency key is
+idempotent by that key across runs of 0.8 of the same tenant and control
+plane that call the same tool on the same server with the same credential: a
+later run reuses the first result when its arguments are the same, and
+otherwise stops or fails. A run of 0.7 or earlier does not see these keys,
+and the members of a change set keep their key within their run." Cards of
+0.1 to 0.7 do not change.
+
+### Known limits
+
+- `git.open_pr` and the configuration's adapters do not claim: their durable
+  target is not where G3 can read it. Members of a change set do not claim.
+- An account is known by its credential's name; binding the same name to
+  another account is the same destination.
+- Two bindings that reach one server as two destinations can send one piece
+  of work twice: another host name or address, a path that differs in case,
+  a trailing slash (`/mcp` and `/mcp/`), or percent-encoding the URL parser
+  does not normalise, or two credential names for one account.
+- Re-pinning a schema does not split the scope: an old receipt that does not
+  fit the new result type holds the second run (`receipt_incompatible`).
+- A second run stops on the `reconcile by` tool's `null` answer. A sent
+  operation that never settles keeps its business key until its owner settles
+  it.
+- When the owner's reconciliation puts its action back to `prepared` and no
+  new commit follows (the authorization expired, a cancel, a halt, or the
+  program handled `Rejected`), the claim stays `claimed` with an outbox row;
+  no take-over holds, and a second run stays held (`not_applied`, or
+  `not_reconcilable`). No command releases it in this version.
+- A run whose reconciliation contract differs from the owner's does not ask
+  and stays held (`not_reconcilable`).
+- A worker that dies between the hold's record and the run's state asks the
+  same read-only query again on resume; the journal can show two
+  `operation_reconciled` for one query.
+- If an adapter's proof that `Op1` was not applied was wrong, `Op1` and `Op2`
+  may both be applied.
+- **Transition.** The protection holds only between runs whose main program
+  is of 0.8 or later. With a run of 0.1 to 0.7 one piece of work can be sent
+  twice when the old action settled before the 0.8 run's check, when the old
+  run prepares its action after the check or after the 0.8 run claimed, or
+  when the old action uses another effect name. The check by tenant and
+  effect name also holds a 0.8 run on an open old action of another key.
 
 ## Acceptance
 
@@ -107,3 +403,9 @@ The scaffold is accepted when:
   (the upgrade check, `runtime/test/upgrade-0_8.test.ts`, from a fixture
   recorded by the release itself). Packages of the other versions, from 0.1 to
   0.5, are not recorded.
+- a keyed write of a 0.8 run is sent once across runs as "Idempotency across
+  runs" says, on PGlite and on PostgreSQL (`runtime/test/operations.test.ts`,
+  `runtime/test/operations-ground.test.ts`), and a 0.8 run beside the runs
+  the release 1.0.0 left holds on their open actions
+  (`runtime/test/upgrade-connectors.test.ts`); the card of 0.8 says so
+  (`crates/mandate-views/tests/card_0_8.rs`).
