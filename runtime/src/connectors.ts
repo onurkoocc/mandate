@@ -548,6 +548,39 @@ export class ConnectorWrite implements ToolAdapter {
   }
 }
 
+/**
+ * Language 0.8 (spec/assurance.md "Another run's query"): what a run that asks another run's operation must share
+ * with the owner for the answer to mean the same to both, as a digest, or undefined when it cannot be read or the
+ * write is not `reconcilable`. Read from a program and its lock as stored, for the effect `<connector>.<tool>`: the
+ * write's retry class; its `reconcile by` tool's name, its one parameter's name and the schema digest the lock pins
+ * for it; and the schema its answer is held to, with whether it is carried in `result` (as `Connectors.tool` builds
+ * them). The connector's name and module are not in it: the destination names the server.
+ */
+export function reconcileContract(program: Program, lock: Lock, effect: string): string | undefined {
+  const dot = effect.indexOf(".");
+  if (dot <= 0) return undefined;
+  const name = effect.slice(0, dot);
+  const def = connectorsOf(program).find(([n]) => n === name)?.[1];
+  const module = (def as unknown as { module?: unknown } | undefined)?.module;
+  if (!def || typeof module !== "string" || !isObj(def.tools as unknown as Value)) return undefined;
+  const toolOf = (n: string): ConnectorTool | undefined => (Object.hasOwn(def.tools, n) ? def.tools[n] : undefined);
+  const write = toolOf(effect.slice(dot + 1));
+  if (!write || write.retry_class !== "reconcilable" || typeof write.reconcile_by !== "string") return undefined;
+  const by = toolOf(write.reconcile_by);
+  const param = by?.params.length === 1 ? by.params[0] : undefined;
+  if (!by || by.read_only !== true || !param) return undefined;
+  const entries = isObj((lock.connectors ?? null) as unknown as Value) ? lock.connectors! : {};
+  const binding = Object.hasOwn(entries, `${module}.${name}`) ? entries[`${module}.${name}`] : undefined;
+  const pins = binding && isObj(binding.tools as unknown as Value) ? binding.tools : {};
+  const pinned = Object.hasOwn(pins, write.reconcile_by) ? pins[write.reconcile_by] : undefined;
+  const result = carried(by.returns);
+  if (typeof pinned !== "string" || !result || !isClosed(program, result)) return undefined;
+  const wrapped = !isRecord(program, result);
+  const schema = heldSchema(program, wrapped ? { record: { [RESULT_MEMBER]: result } } : result);
+  if (!schema) return undefined;
+  return digest("request", { retry_class: "reconcilable", reconcile_by: write.reconcile_by, parameter: param.name, schema: pinned, result: schema as unknown as Value, wrapped });
+}
+
 /** The type a tool's result carries: the argument of `Untrusted<T>` or `Receipt<T>`. */
 function carried(t: TypeExpr): TypeExpr | undefined {
   if (!("ref" in t) || (t.ref !== "Untrusted" && t.ref !== "Receipt") || t.args?.length !== 1) return undefined;

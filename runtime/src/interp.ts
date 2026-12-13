@@ -70,7 +70,7 @@ import { attestationsRequired, recordProblem, type AttestationRule } from "./att
 import { ASKS_EXHAUSTED, staticPath, type AskSite, type SiteTag } from "./asks.js";
 import { reportFacts, reportValue, stageFacts } from "./attention.js";
 import { linkedSubprogram } from "./package.js";
-import { failureFacts, failureOf, forbidden, type BoundTool, type Connectors } from "./connectors.js";
+import { failureFacts, failureOf, forbidden, reconcileContract, type BoundTool, type Connectors } from "./connectors.js";
 import { criterionMethods, evidenceIdOf, needsPerson, partMethod, uncovered } from "./criteria.js";
 import { approvalProblem, type StoredDecision } from "./decisions.js";
 import { EVIDENCE_FORMAT, type EvidenceRecord, type EvidenceSigner, type TrustedKeys } from "./evidence.js";
@@ -316,7 +316,14 @@ export interface InterpOptions {
    * Language 0.8 (spec/assurance.md): the operation scheme the run row holds. A live run with one claims each keyed
    * call of a connector's write across runs. Absent for every other run, which never reads or writes a claim.
    */
-  operations?: { scheme: string };
+  operations?: {
+    scheme: string;
+    /**
+     * The reconciliation contract (connectors.ts `reconcileContract`) of an owner's effect, read from the owner
+     * run's program as it runs and the lock it was packaged with; undefined when it cannot be read.
+     */
+    contractOf: (ownerRun: string, effect: string) => Promise<string | undefined>;
+  };
 }
 
 /** The turns of the actions of one operation (`Interpreter.alone`), by what the interpreters of one run share. */
@@ -2381,11 +2388,25 @@ export class Interpreter {
         ...(Object.keys(frozen).length ? { artifacts: frozen } : {}),
       };
       if (!claim) return { tool, action: await journal.prepare(runId, fence, prepare) };
-      const step = await journal.claim(runId, fence, claim, prepare);
-      await this.o.faults.at("after_operation", { id: path, kind: step.step });
-      if ("error" in step) throw step.error;
-      if ("receipt" in step) return { tool, receipt: step.receipt };
-      return { tool, action: step.action };
+      for (;;) {
+        const step = await journal.claim(runId, fence, claim, prepare);
+        if (step.step === "ask") {
+          // Another run's query: the contracts compared and step 2, holding no lock, then step 3. An answer that
+          // wrote the row's confirmation is read from the row when the call is evaluated again; a stale one wrote
+          // nothing. Two runs that would not ask the same question, or hold the answer to the same schema, hold.
+          const theirs = await claim.contractOf(step.ask.owner_run, step.ask.effect);
+          const answer = claim.contract !== undefined && theirs === claim.contract ? await claim.ask(step.ask.owner_operation) : undefined;
+          const answered = await journal.answered(runId, fence, claim, step.ask, answer);
+          if (answered.step === "stale") continue;
+          await this.o.faults.at("after_operation", { id: path, kind: answered.step });
+          if ("error" in answered) throw answered.error;
+          continue;
+        }
+        await this.o.faults.at("after_operation", { id: path, kind: step.step });
+        if ("error" in step) throw step.error;
+        if ("receipt" in step) return { tool, receipt: step.receipt };
+        return { tool, action: step.action };
+      }
     };
     return claim && !this.o.replay ? this.alone(`claim\n${claim.key}`, search) : search();
   }
@@ -2409,6 +2430,14 @@ export class Interpreter {
       node: path,
       ...(this.o.sub ? { inside: this.o.sub.command } : {}),
       fits: (receipt) => connectors.holds(tool, receipt),
+      contract: this.o.lock ? reconcileContract(this.o.program, this.o.lock, effect) : undefined,
+      contractOf: this.o.operations!.contractOf,
+      ask: async (operation) => {
+        const r = await connectors.write(effect)!.reconcile!(operation);
+        // A query the proxy denied is a violation at the call's `#reconcile` step, and the run stops before step 3.
+        if ("unknown" in r && r.denied !== undefined) await this.connectorDenied(tool, r.denied, `${path}#reconcile`, tool.full);
+        return r;
+      },
     };
   }
 
@@ -2623,7 +2652,7 @@ export class Interpreter {
 
   /** A `read_only` run's effect: prepared and frozen, then recorded as what would apply. */
   private async wouldApply(action: ActionRow): Promise<Value> {
-    if (action.state === "prepared") await this.o.journal.finishAction(this.o.runId, this.o.fence, action.operation_key, "would_apply", { detail: { mode: "read_only" } });
+    if (action.state === "prepared") await this.o.journal.finishAction(this.o.runId, this.o.fence, action.operation_key, "would_apply", { detail: { mode: "read_only" } }, "prepared");
     return { would_apply: true, effect: action.effect, action_digest: action.action_digest, operation: action.operation_key };
   }
 
@@ -2661,9 +2690,10 @@ export class Interpreter {
     // 0.8: the action is written only from `dispatched`, the state it was read in; one that moved on is read again.
     // An unknown outcome of a claim goes through the gate's adoption branch before it stops the run.
     const record = async (state: "confirmed" | "rejected" | "unknown_outcome", data: { receipt?: Value; detail?: Value }): Promise<ActionRow | undefined> => {
-      if (await journal.finishAction(runId, fence, op, state, data, "dispatched")) {
+      const written = await journal.finishAction(runId, fence, op, state, data, "dispatched");
+      if (written) {
         // The owner's confirmation of its claim is written with its action's (journal.ts `confirmClaim`).
-        if (claim && state === "confirmed") await faults.at("after_operation", { id: action.command_id, kind: "confirm" });
+        if (written === "claim_confirmed") await faults.at("after_operation", { id: action.command_id, kind: "confirm" });
         return undefined;
       }
       return (await journal.action(op)) ?? action;

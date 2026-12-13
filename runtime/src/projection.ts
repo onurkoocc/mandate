@@ -375,6 +375,7 @@ export const PROJECTIONS: Readonly<Record<string, readonly string[] | typeof NOT
   changeset_failed: NOTHING,
   operation_scope: NOTHING,
   operation_claimed: NOTHING,
+  operation_reconciled: NOTHING,
   operation_reused: NOTHING,
   operation_conflict: NOTHING,
   operation_held: NOTHING,

@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { atLeast, attentionFacts, callableConnectors, capsOf, check, domainHash, hashProgram, isProgram06OrLater, LANGUAGE_08, link, linkedProgram, packageHash, references, SANDBOX_DENIALS_FORMAT, sandboxRequirements, workflowBounds, type AttentionFacts, type Budget07, type Def, type DenialReport, type Json, type LibrariesConfig, type Lock, type Modules, type Program, type WorkflowDef } from "@mandate/bridge";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import type { Adapters, Cost, EgressNeed, RunComponents, RunMode, ToolAdapter } from "./adapters.js";
-import { Connectors, ConnectorWrite, connectorsOf } from "./connectors.js";
+import { Connectors, ConnectorWrite, connectorsOf, reconcileContract } from "./connectors.js";
 import type { WorkspaceComponent } from "./workspace.js";
 import { ArtifactStore, MemoryBlobs, type ArtifactRef } from "./artifacts.js";
 import { ATTENTION_MEDIA_TYPE, factsAtStart, readFacts, type FactsDoor } from "./attention.js";
@@ -1302,7 +1302,7 @@ export class Runtime {
       ...(connectors ? { connectors } : {}),
       ...(attention ? { attention } : {}),
       // 0.8: a run whose row holds an operation scheme claims its keyed writes across runs (spec/assurance.md).
-      ...(typeof scheme === "string" ? { operations: { scheme } } : {}),
+      ...(typeof scheme === "string" ? { operations: { scheme, contractOf: (ownerRun: string, effect: string) => this.contractOf(ownerRun, effect) } } : {}),
     });
   }
 
@@ -1313,6 +1313,21 @@ export class Runtime {
     const pkg = buildPackage(p.program, p.lock, p.modules, p.libraries ?? []);
     if (pkg.hash !== packageHash) throw new Violation("package_hash_mismatch", `The package stored as ${packageHash} hashes to ${pkg.hash}.`);
     return pkg;
+  }
+
+  /**
+   * Language 0.8: the reconciliation contract of an owner run's effect (spec/assurance.md "Another run's query"),
+   * from the program that run runs and the lock it was packaged with. Undefined when that program cannot be loaded.
+   */
+  private async contractOf(ownerRun: string, effect: string): Promise<string | undefined> {
+    try {
+      const run = await this.journal.run(ownerRun);
+      const { program, lock } = await this.loaded(run.package_hash, run);
+      return reconcileContract(program, lock, effect);
+    } catch (e) {
+      if (e instanceof Violation) return undefined;
+      throw e;
+    }
   }
 
   private async packaged(packageHash: string): Promise<{ program: Program; modules: Modules; lock: Lock; libraries: Package["libraries"] }> {
@@ -2113,9 +2128,11 @@ export class Runtime {
     // effect is still the configuration's to cancel unless it names a tool of a connector the program holds.
     const { tool } = await this.toolOf(runId, action.effect).catch(async () => ({ tool: (await this.namesConnector(runId, action.effect).catch(() => false)) ? undefined : this.adapters.tools[action.effect] }));
     if (tool?.cancel && (action.state === "unknown_outcome" || action.state === "prepared")) {
+      // 0.8: the answer is written only from the state it was asked in; an action that moved on meanwhile keeps its own.
+      const from = (await this.journal.operationScheme(runId)) === null ? undefined : action.state;
       const r = await tool.cancel(operationKey);
-      if ("cancelled" in r) await this.journal.finishAction(runId, undefined, operationKey, "cancelled", { detail: { cancelled: r.cancelled } });
-      else if ("tooLate" in r) await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.tooLate });
+      if ("cancelled" in r) await this.journal.finishAction(runId, undefined, operationKey, "cancelled", { detail: { cancelled: r.cancelled } }, from);
+      else if ("tooLate" in r) await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.tooLate }, from);
     }
     return this.journal.run(runId);
   }
@@ -2266,16 +2283,27 @@ export class Runtime {
     if (!action || action.run_id !== runId) throw new Violation("unknown_action", `No action ${operationKey} in run ${runId}.`);
     const { tool } = await this.toolOf(runId, action.effect);
     if (!tool) throw new Violation("no_adapter", `No adapter for effect ${action.effect}.`);
+    // 0.8 (spec/assurance.md "Reconciliation"): only an action whose outcome is unknown is asked; any other is left as
+    // it is, nothing is written, and the run is given back as it stands. Its answer is written only from that state.
+    const g3 = (await this.journal.operationScheme(runId)) !== null;
+    if (g3 && action.state !== "unknown_outcome") return this.journal.run(runId);
     // A reconciliation is a person's message too: signed, it names the action and the revision it was asked on.
     const loaded = await this.loaded((await this.journal.run(runId)).package_hash);
+    let settled = false;
     if (signed !== undefined || loaded.signed) {
       await this.deciding(runId, undefined, () => this.db.tx(async (tx) => {
         const run = await this.journal.lock(tx, runId);
+        // 0.8: read again under the run's lock; an action that has settled meanwhile records no decision.
+        if (g3 && (await this.journal.actionState(tx, operationKey)) !== "unknown_outcome") {
+          settled = true;
+          return;
+        }
         this.identify(loaded, signed, action.command_id);
         const who = await this.admit(tx, loaded, { signed }, { package: run.package_hash, run: runId, revision: run.revision, command: action.command_id, subject: action.action_digest }, ["reconcile"], payloadOf.reconcile(operationKey));
         await this.journal.event(tx, runId, "reconcile_requested", { operation: operationKey, ...who.signed });
       }));
     }
+    if (settled) return this.journal.run(runId);
     // A connector's tool (0.6): its server is asked only once its schemas are the ones the lock pins, as at a resume;
     // and a request of either that the proxy denied is a violation of the run, recorded once for the action.
     const denied = async (detail: string): Promise<void> => {
@@ -2292,9 +2320,13 @@ export class Runtime {
     }
     const r = await tool.reconcile(operationKey);
     if (tool instanceof ConnectorWrite && "unknown" in r && typeof (r as { denied?: unknown }).denied === "string") await denied(`The egress proxy denied the reconciliation of ${action.effect} (${(r as { denied: string }).denied}); it was not sent upstream.`);
-    if ("applied" in r) await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.applied });
-    else if ("notApplied" in r) await this.journal.finishAction(runId, undefined, operationKey, "prepared", { detail: { not_applied: r.notApplied } });
+    const from = g3 ? "unknown_outcome" : undefined;
+    let written: Awaited<ReturnType<Journal["finishAction"]>>;
+    if ("applied" in r) written = await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.applied }, from);
+    else if ("notApplied" in r) written = await this.journal.finishAction(runId, undefined, operationKey, "prepared", { detail: { not_applied: r.notApplied } }, from);
     else return this.journal.run(runId);
+    // 0.8: an answer that came after the action moved on is stale: it wrote nothing, and nothing is driven.
+    if (!written) return this.journal.run(runId);
     // A halted scope resumes nothing (spec/boundary.md "Violations and halt"). A run the halt left for an open action
     // ends `cancelled` once none is open, as a cancelled run does; it is not driven.
     const after = await this.journal.run(runId);

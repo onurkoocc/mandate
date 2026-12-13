@@ -19,7 +19,7 @@ import type { EvidenceRecord } from "./evidence.js";
 import { num, type Db, type Row, type Tx } from "./db.js";
 import { ANCHOR_FORMAT, anchorStatement, eventHash, type AnchorSigner } from "./journal-chain.js";
 import { Attention, Cancelled, Fault, StaleFence, Violation } from "./signals.js";
-import { digest, type Obj, type Value } from "./values.js";
+import { digest, isObj, type Obj, type Value } from "./values.js";
 
 export type RunState = "accepted" | "running" | "waiting" | "cancelling" | "attention_required" | "succeeded" | "failed" | "cancelled";
 
@@ -357,13 +357,38 @@ export interface Claim {
   inside?: string;
   /** Whether a receipt is a result of the calling tool, carried back as the tool carries it (`Connectors.fits`). */
   fits: (receipt: Value) => boolean;
+  /** The calling tool's reconciliation contract (connectors.ts `reconcileContract`); none when it is not `reconcilable`. */
+  contract: string | undefined;
+  /** The same contract of an owner run's effect, read outside any transaction (its package does not change). */
+  contractOf: (ownerRun: string, effect: string) => Promise<string | undefined>;
+  /** Asks the owner's operation with the calling run's own bound tool, holding no lock (`ConnectorWrite.reconcile`). */
+  ask: (operationKey: string) => Promise<Answer>;
+}
+
+/** What another run's query of an owner's operation answered. */
+export type Answer = { applied: Value } | { notApplied: string } | { unknown: string };
+
+/** The owner's operation a query asks, as the locked read found it. */
+export interface Ask {
+  claim: string;
+  owner_run: string;
+  owner_operation: string;
+  effect: string;
 }
 
 /** What a claim's search decided, in one transaction. An `error` is thrown once that transaction has committed. */
-export type ClaimStep = { step: "claim" | "take_over"; action: ActionRow } | { step: "reuse"; receipt: Value } | { step: "conflict" | "hold"; error: Error };
+export type ClaimStep = { step: "claim" | "take_over"; action: ActionRow } | { step: "reuse"; receipt: Value } | { step: "conflict" | "hold"; error: Error } | { step: "ask"; ask: Ask };
+
+/** What a query's answer wrote: the row confirmed, a hold, or nothing, when the answer is stale. */
+export type AnswerStep = { step: "reconcile" | "stale" } | { step: "hold"; error: Error };
 
 /** What the ownership gate decided: send as before, the owner's confirmed receipt adopted, or an error to throw. */
 export type GateStep = { step: "send" } | { step: "reuse"; receipt: Value; action: ActionRow } | { step: "conflict" | "hold"; error: Error };
+
+/** The request digest of a call's `<node>/reuse` command (spec/assurance.md "Command reuse"). */
+function reuseDigest(c: Claim): string {
+  return digest("request", { kind: "reuse", request: { claim: c.key, params_digest: c.paramsDigest } });
+}
 
 export class Journal {
   constructor(
@@ -506,13 +531,13 @@ export class Journal {
     return toRun(row);
   }
 
-  /** When the run was accepted, by the runtime's clock. With an envelope's `time` it is the run's deadline. */
   /** The run's operation scheme (language 0.8), as its row holds it; `null` for a run without one. It reads `runs` only. */
   async operationScheme(runId: string): Promise<string | null> {
     const [row] = await this.db.query<Row>("select operation_scheme from runs where run_id = $1", [runId]);
     return typeof row?.["operation_scheme"] === "string" ? row["operation_scheme"] : null;
   }
 
+  /** When the run was accepted, by the runtime's clock. With an envelope's `time` it is the run's deadline. */
   async startedAt(runId: string): Promise<number> {
     const [row] = await this.db.query<Row>("select created_at from runs where run_id = $1", [runId]);
     if (!row) throw new Violation("unknown_run", `No run '${runId}'.`);
@@ -1375,7 +1400,12 @@ export class Journal {
         }
       }
       await tx.query("update authorizations set consumed_by = $2 where authorization_id = $1", [authorizationId, operationKey]);
-      await tx.query("update actions set state = 'dispatched' where operation_key = $1", [operationKey]);
+      if (scheme === null) await tx.query("update actions set state = 'dispatched' where operation_key = $1", [operationKey]);
+      else {
+        // 0.8: conditional on the state read above, under the same lock.
+        const moved = await tx.query("update actions set state = 'dispatched' where operation_key = $1 and state = 'prepared' returning operation_key", [operationKey]);
+        if (moved.length === 0) throw new Error(`The action ${operationKey} left prepared under its run's lock.`);
+      }
       await tx.query(
         "insert into outbox (operation_key, run_id, state) values ($1, $2, 'pending') on conflict (operation_key) do update set state = 'pending'",
         [operationKey, runId],
@@ -1390,7 +1420,7 @@ export class Journal {
    *
    * Language 0.8 (spec/assurance.md "Confirmation"): in a run with an operation scheme the action's claim is locked
    * first, by its owner's key, and the action is written only when it is still in the state `from` names, the one its
-   * writer read; otherwise nothing is written and the answer is `false`. An action confirmed while its claim is
+   * writer read; otherwise nothing is written and the answer is `false`. `claim_confirmed` says the action's claim was confirmed with it. An action confirmed while its claim is
    * `claimed` and its own confirms the claim too, with `operation_confirmed` right after `action_confirmed`. A run
    * without a scheme writes as before and sends no query to `operations`.
    */
@@ -1401,7 +1431,7 @@ export class Journal {
     state: Exclude<ActionState, "dispatched">,
     data: { receipt?: Value; detail?: Value },
     from?: ActionState,
-  ): Promise<boolean> {
+  ): Promise<false | "written" | "claim_confirmed"> {
     return this.db.tx(async (tx) => {
       const { scheme } = await this.locked(tx, runId, fence);
       let claim: OperationRow | undefined;
@@ -1421,8 +1451,11 @@ export class Journal {
       ]);
       await tx.query("update outbox set state = $2, attempts = attempts + 1 where operation_key = $1", [operationKey, state === "prepared" ? "pending" : "done"]);
       await this.event(tx, runId, `action_${state}`, { operation: operationKey, ...(data.detail !== undefined ? { detail: data.detail } : {}) });
-      if (state === "confirmed" && claim?.state === "claimed") await this.confirmClaim(tx, runId, claim, data.receipt ?? null);
-      return true;
+      if (state === "confirmed" && claim?.state === "claimed") {
+        await this.confirmClaim(tx, runId, claim, data.receipt ?? null);
+        return "claim_confirmed";
+      }
+      return "written";
     });
   }
 
@@ -1436,6 +1469,12 @@ export class Journal {
     const { run, scheme } = await this.locked(tx, runId, fence);
     if (scheme === null) throw new Error(`Run ${runId} has no operation scheme: it never reads or writes a claim.`);
     return run;
+  }
+
+  /** An action's state as `tx` reads it: under the run's lock, the state no other writer of the run can move. */
+  async actionState(tx: Tx, operationKey: string): Promise<ActionState | undefined> {
+    const [a] = await tx.query<Row>("select state from actions where operation_key = $1", [operationKey]);
+    return a ? (a["state"] as ActionState) : undefined;
   }
 
   /** The claim `key`, locked until the transaction ends. */
@@ -1464,6 +1503,8 @@ export class Journal {
   async claim(runId: string, fence: number, c: Claim, a: PrepareArgs): Promise<ClaimStep> {
     return this.db.tx(async (tx) => {
       const run = await this.schemed(tx, runId, fence);
+      const recorded = await this.recordedReuse(tx, run, c);
+      if (recorded) return recorded;
       if (run.cancel_requested) throw new Cancelled();
       const [inserted] = await tx.query<Row>(
         `insert into operations (claim_key, tenant, destination, params_digest, effect, owner_run, owner_operation, state)
@@ -1494,9 +1535,38 @@ export class Journal {
         if (o && TERMINAL.has(o["state"] as RunState)) return this.takeOverIn(tx, runId, row, c, a, "never_committed");
         return this.heldIn(tx, runId, row, owner.state, c, "owner_active");
       }
-      // The owner's operation may have left and has not settled. Asking the owner's key is not built at this
-      // checkpoint: the run holds, which never sends.
-      return this.heldIn(tx, runId, row, owner.state, c, "not_reconcilable");
+      // The owner's operation may have left and has not settled: it is asked by its key (spec/assurance.md "Another
+      // run's query"). Step 1 writes nothing: it names the operation to ask, its run and its effect.
+      return { step: "ask", ask: { claim: c.key, owner_run: row.owner_run, owner_operation: row.owner_operation, effect: row.effect } };
+    });
+  }
+
+  /**
+   * Step 3 of another run's query (spec/assurance.md "Another run's query"), under the same locks as step 1. In a
+   * run whose cancel was requested nothing is written and the call is `Cancelled`. The answer is written only while
+   * the row is still claimed by the operation that was asked; otherwise it is stale, proves nothing of any other
+   * key, writes nothing, and the call is evaluated again. `applied` confirms the row with `operation_reconciled`;
+   * `not_applied` and `unknown` are written with the hold. Without an answer (the two runs' contracts differ, or
+   * one cannot be read: nothing was asked) the hold is `not_reconcilable`, under the same condition.
+   */
+  async answered(runId: string, fence: number, c: Claim, ask: Ask, answer: Answer | undefined): Promise<AnswerStep> {
+    return this.db.tx(async (tx) => {
+      const run = await this.schemed(tx, runId, fence);
+      if (run.cancel_requested) throw new Cancelled();
+      const row = await this.operationFor(tx, c.key);
+      if (!row || row.state !== "claimed" || row.owner_operation !== ask.owner_operation) return { step: "stale" };
+      const asked = { claim: c.key, owner_run: row.owner_run, owner_operation: row.owner_operation };
+      if (answer === undefined) return this.heldIn(tx, runId, row, (await this.ownerAction(tx, row)).state, c, "not_reconcilable");
+      if ("applied" in answer) {
+        const receiptDigest = digest("request", answer.applied);
+        const e = await this.event(tx, runId, "operation_reconciled", { ...asked, answer: "applied", receipt_digest: receiptDigest });
+        await this.confirmRow(tx, row, answer.applied, receiptDigest, runId, e);
+        return { step: "reconcile" };
+      }
+      const owner = await this.ownerAction(tx, row);
+      const why = "notApplied" in answer ? "not_applied" : "unknown";
+      await this.event(tx, runId, "operation_reconciled", { ...asked, answer: why });
+      return this.heldIn(tx, runId, row, owner.state, c, why);
     });
   }
 
@@ -1516,6 +1586,8 @@ export class Journal {
 
   private async gateIn(tx: Tx, run: RunRow, scheme: string | null, action: ActionRow, c: Claim, adoptOnly: boolean): Promise<GateStep> {
     if (scheme === null) throw new Error(`Run ${run.run_id} has no operation scheme: it never reads or writes a claim.`);
+    const recorded = await this.recordedReuse(tx, run, c);
+    if (recorded) return "receipt" in recorded ? { ...recorded, action } : recorded;
     const row = await this.operationFor(tx, c.key);
     if (!row) throw new Error(`The action ${action.operation_key} holds no claim ${c.key}.`);
     if (row.owner_operation === action.operation_key) {
@@ -1592,6 +1664,11 @@ export class Journal {
   private async confirmClaim(tx: Tx, runId: string, row: OperationRow, receipt: Value): Promise<void> {
     const receiptDigest = digest("request", receipt);
     const e = await this.event(tx, runId, "operation_confirmed", { claim: row.claim_key, operation: row.owner_operation, receipt_digest: receiptDigest });
+    await this.confirmRow(tx, row, receipt, receiptDigest, runId, e);
+  }
+
+  /** The claim confirmed with `receipt`, by the event `e` of `runId`, only while it is claimed by its owner. */
+  private async confirmRow(tx: Tx, row: OperationRow, receipt: Value, receiptDigest: string, runId: string, e: { seq: number; hash: string | null }): Promise<void> {
     const confirmed = await tx.query(
       "update operations set state = 'confirmed', receipt = $2, receipt_digest = $3, confirmed_run = $4, confirmed_seq = $5, confirmed_hash = $6 where claim_key = $1 and state = 'claimed' and owner_operation = $7 returning claim_key",
       [row.claim_key, json(receipt), receiptDigest, runId, e.seq, e.hash, row.owner_operation],
@@ -1604,9 +1681,30 @@ export class Journal {
    * command, in this transaction: no reservation and no cost, and written in a run whose cancel was requested too
    * (a gate's branches are the outcome of a commit made before). `between` writes the events between the two.
    */
+  /**
+   * The call's `<node>/reuse`, when it is recorded and completed: what it decided, and nothing is written. Each path
+   * that reaches the claim or the gate reads it first, so a second arrival records nothing again (`dispatch`'s
+   * idempotence). One recorded with another request is `nondeterministic_replay`, as in `dispatch`.
+   */
+  private async recordedReuse(tx: Tx, run: RunRow, c: Claim): Promise<{ step: "reuse"; receipt: Value } | { step: "conflict"; error: Error } | undefined> {
+    const id = `${c.node}/reuse`;
+    const [row] = await tx.query<Row>("select * from commands where run_id = $1 and command_id = $2", [run.run_id, id]);
+    if (!row) return undefined;
+    const earlier = toCommand(row);
+    if (earlier.request_digest !== reuseDigest(c)) {
+      throw new Violation("nondeterministic_replay", `Command ${id} was recorded with a different request; the program or its inputs changed under a running workflow.`);
+    }
+    if (earlier.state === "succeeded") return { step: "reuse", receipt: isObj(earlier.result) ? ((earlier.result as Obj)["receipt"] ?? null) : null };
+    if (earlier.state === "failed") {
+      const e = (earlier.error ?? {}) as { tag?: unknown; args?: unknown };
+      return { step: "conflict", error: new Fault(e.tag as never, (Array.isArray(e.args) ? e.args : []) as never) };
+    }
+    return undefined;
+  }
+
   private async reuseCommand(tx: Tx, run: RunRow, c: Claim, outcome: { ok: Value } | { error: Value }, between: () => Promise<void>): Promise<void> {
     const id = `${c.node}/reuse`;
-    const requestDigest = digest("request", { kind: "reuse", request: { claim: c.key, params_digest: c.paramsDigest } });
+    const requestDigest = reuseDigest(c);
     // No reservation and no cost; recorded in a run whose cancel was requested too (spec/assurance.md "Command reuse").
     const done = await this.dispatchIn(tx, run, run.fence, { id, kind: "reuse", digest: requestDigest }, undefined, undefined, c.inside, true);
     if (done) throw new Error(`The command ${id} is recorded already: the search reads it before the claim.`);

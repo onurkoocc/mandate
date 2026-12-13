@@ -99,6 +99,7 @@ export const EVENT_CLASSES: Readonly<Record<string, ViewClass>> = {
   // S3, language 0.8: a write's claim across runs (spec/assurance.md).
   operation_scope: "S3",
   operation_claimed: "S3",
+  operation_reconciled: "S3",
   operation_reused: "S3",
   operation_conflict: "S3",
   operation_held: "S3",

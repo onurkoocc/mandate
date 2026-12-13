@@ -13,8 +13,10 @@ import { signDecision } from "../src/decisions.js";
 import { OPERATION_SCHEME, type RunRow } from "../src/journal.js";
 import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
-import { closeAll } from "./helpers.js";
-import { logged, match, ordersWorld, posts, POST, type OWorld } from "./operations-world.js";
+import { check } from "@mandate/bridge";
+import { buildPackage } from "../src/runtime.js";
+import { closeAll, until } from "./helpers.js";
+import { logged, match, ordersSource, ordersWorld, posts, POST, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
 
@@ -196,6 +198,13 @@ describe("a second run", () => {
     // The prepare command comes before the reuse command, and a replay reads the receipt from the command, with no row.
     const cmds = (await events(w, "C")).filter((e) => e.type === "command_dispatched").map((e) => e.data["command"] as string);
     expect(cmds.findIndex((x) => x.endsWith("/prepare"))).toBeLessThan(cmds.indexOf(id));
+    // A second arrival at the recorded reuse command, as a gate path would arrive, writes nothing and gives its receipt.
+    const again = { key: claim, tenant: "made-up", destination: "made-up", paramsDigest, effect: POST, node: id.slice(0, -"/reuse".length), fits: () => true, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
+    const n = (await events(w, "C")).length;
+    const { fence } = await w.rt.journal.run("C");
+    expect(await w.rt.journal.claim("C", fence, again, { operationKey: "made-up", commandId: "made-up", effect: POST, actionDigest: "made-up", params: [], retryClass: "reconcilable" } as never)).toEqual({ step: "reuse", receipt: a.result });
+    expect((await events(w, "C")).length).toBe(n);
+    expect((await w.rt.journal.command("C", id))!.state).toBe("succeeded");
     await w.db.query("delete from operations");
     expect(await w.rt.replayRun("C")).toEqual({ status: "complete", value: a.result });
   });
@@ -218,6 +227,14 @@ describe("a second run", () => {
     expect(posts(w.s)).toHaveLength(1);
     expect(w.s.erp.postings).toBe(1);
     expect(await w.rt.replayRun("B")).toEqual({ status: "failed", error: b.error });
+    // A second arrival at the recorded conflict writes nothing and gives the same fault.
+    const id = (await w.db.query<{ command_id: string }>("select command_id from commands where run_id = 'B' and kind = 'reuse'"))[0]!.command_id;
+    const again = { key: aClaim["claim"] as string, tenant: "made-up", destination: "made-up", paramsDigest: err.$args[1]["run_params_digest"] as string, effect: POST, node: id.slice(0, -"/reuse".length), fits: () => true, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
+    const n = (await events(w, "B")).length;
+    const step = await w.rt.journal.claim("B", (await w.rt.journal.run("B")).fence, again, {} as never);
+    expect(step.step).toBe("conflict");
+    expect((step as { error: { tag: string; args: Value[] } }).error).toMatchObject({ tag: "Rejected", args: ["idempotency_conflict", err.$args[1]] });
+    expect((await events(w, "B")).length).toBe(n);
   });
 
   it("whose claim is confirmed with a receipt the call's tool does not hold stops: operation_held (receipt_incompatible)", async () => {
@@ -367,20 +384,249 @@ describe("two runs at once", () => {
     expect(w.s.erp.postings).toBe(1);
   });
 
-  it("with the owner's write applied and not yet recorded: the second does not send; once the owner confirms, it uses the receipt", async () => {
+  it("with the owner's write applied and not yet recorded: the second asks the owner's key, confirms the claim and uses the receipt; the owner then writes no operation_confirmed", async () => {
     const w = await ordersWorld({ language: "0.8" });
     const held = w.faults.barrier("after_execute");
     const a = postOne(w, "A");
     await held.reached;
     const b = await postOne(w, "B");
-    expect(b.state).toBe("attention_required");
-    expect((b.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "dispatched" });
-    expect(posts(w.s)).toHaveLength(1);
+    expect(b.state).toBe("succeeded");
+    const ownerOp = (await actionOf(w, "A")).operation_key;
+    const reconciled = (await events(w, "B")).find((e) => e.type === "operation_reconciled")!;
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_reconciled", "operation_reused"]);
+    expect(Object.keys(reconciled.data).sort()).toEqual(["answer", "claim", "owner_operation", "owner_run", "receipt_digest"]);
+    expect(reconciled.data).toMatchObject({ owner_run: "A", owner_operation: ownerOp, answer: "applied", receipt_digest: digest("request", b.result as Value) });
+    expect((await g3(w, "B"))[2]!.data["established_by"]).toEqual({ run: "B", seq: reconciled.seq, hash: await hashOf(w, "B", reconciled.seq) });
+    expect(await rows(w)).toMatchObject([{ state: "confirmed", confirmed_run: "B", confirmed_seq: reconciled.seq }]);
     held.release();
     expect((await a).state).toBe("succeeded");
-    expect((await w.rt.resume("B")).state).toBe("succeeded");
+    expect((await g3(w, "A")).map((e) => e.type)).not.toContain("operation_confirmed");
+    expect(await rows(w)).toMatchObject([{ confirmed_run: "B", confirmed_seq: reconciled.seq }]);
     expect(posts(w.s)).toHaveLength(1);
     expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("with the owner held after its commit, before it sent: the second asks, gets not_applied and holds; the owner sends once and the second then uses its receipt", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const held = w.faults.barrier("after_commit");
+    const a = postOne(w, "A");
+    await held.reached;
+    const b = await postOne(w, "B");
+    expect(b.state).toBe("attention_required");
+    expect((await g3(w, "B")).map((e) => [e.type, e.data["answer"] ?? e.data["reason"] ?? null])).toEqual([
+      ["operation_scope", null],
+      ["operation_reconciled", "not_applied"],
+      ["operation_held", "not_applied"],
+    ]);
+    expect((b.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "dispatched", reason: "not_applied" });
+    expect(posts(w.s)).toHaveLength(0);
+    held.release();
+    expect((await a).state).toBe("succeeded");
+    const b2 = await w.rt.resume("B");
+    expect(b2.state).toBe("succeeded");
+    const confirmed = (await events(w, "A")).find((e) => e.type === "operation_confirmed")!;
+    expect((await g3(w, "B")).at(-1)!.data["established_by"]).toEqual({ run: "A", seq: confirmed.seq, hash: await hashOf(w, "A", confirmed.seq) });
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+});
+
+/** The requests of the ERP's reconcile tool: each query of an operation key. */
+const finds = (w: OWorld): Value[] => w.s.sent.filter((x) => x.tool === "find_draft_invoice").map((x) => x.arguments!);
+
+describe("another run's query", () => {
+  it("of an owner whose response was lost, with equal arguments: applied, the claim confirmed, the receipt used, one application", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    const a = await postOne(w, "A");
+    expect(a.state).toBe("attention_required");
+    expect((await actionOf(w, "A")).state).toBe("unknown_outcome");
+    const b = await postOne(w, "B");
+    expect(b.state).toBe("succeeded");
+    const ownerOp = (await actionOf(w, "A")).operation_key;
+    expect(finds(w)).toEqual([{ key: ownerOp }]);
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_reconciled", "operation_reused"]);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("of an owner whose response was lost, with other arguments: applied, then operation_conflict and the claim's conflict, thrown again by the replay", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    const b = await postOne(w, "B", match("INV-1", "PO-2"));
+    expect(b.state).toBe("failed");
+    expect(b.error).toMatchObject({ $tag: "Rejected", $args: ["idempotency_conflict", { owner_run: "A" }] });
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_reconciled", "operation_conflict"]);
+    const reuse = (await w.db.query<{ state: string }>("select state from commands where run_id = 'B' and kind = 'reuse'"))[0];
+    expect(reuse).toEqual({ state: "failed" });
+    expect(await w.rt.replayRun("B")).toEqual({ status: "failed", error: b.error });
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("A, B, C: B confirms by its query, C uses the receipt with B's event as established_by; A later adopts it, the row unchanged and nothing sent", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    const reconciled = (await events(w, "B")).find((e) => e.type === "operation_reconciled")!;
+    const c = await postOne(w, "C");
+    expect(c.state).toBe("succeeded");
+    expect(finds(w)).toHaveLength(1);
+    expect((await g3(w, "C")).map((e) => e.type)).toEqual(["operation_scope", "operation_reused"]);
+    expect((await g3(w, "C"))[1]!.data["established_by"]).toEqual({ run: "B", seq: reconciled.seq, hash: await hashOf(w, "B", reconciled.seq) });
+    // C's replay reads the receipt from its reuse command, with A still waiting for a person and no row.
+    const row = await rows(w);
+    const saved = await w.db.query("select * from operations");
+    await w.db.query("delete from operations");
+    expect(await w.rt.replayRun("C")).toEqual({ status: "complete", value: c.result });
+    expect(saved).toHaveLength(1);
+    await w.db.query("insert into operations select * from json_populate_record(null::operations, $1::json)", [JSON.stringify(saved[0])]);
+    // A, resumed, adopts the confirmed claim of its own key: no query of its own sends anything, the row is unchanged.
+    const a = await w.rt.resume("A");
+    expect(a.state).toBe("succeeded");
+    expect((await actionOf(w, "A")).state).toBe("confirmed");
+    expect((await g3(w, "A")).map((e) => e.type)).toEqual(["operation_scope", "operation_claimed", "operation_reused"]);
+    expect(await rows(w)).toEqual(row);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("whose worker died right after the confirming answer does not ask again on resume: it uses the receipt", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    w.faults.arm("after_operation", (i) => i.kind === "reconcile");
+    await crashed(postOne(w, "B"));
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_reconciled"]);
+    expect((await w.rt.resume("B")).state).toBe("succeeded");
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_reconciled", "operation_reused"]);
+    expect(finds(w)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("not applied, with a crash at the hold: the answer and the hold are there together; the resume asks once more and holds once more, after the new run_running", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const held = w.faults.barrier("after_commit");
+    const a = postOne(w, "A");
+    await held.reached;
+    w.faults.arm("after_operation", (i) => i.kind === "hold");
+    await crashed(postOne(w, "B"));
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_reconciled", "operation_held"]);
+    const before = (await events(w, "B")).length;
+    expect((await w.rt.resume("B")).state).toBe("attention_required");
+    const after = (await events(w, "B")).slice(before).map((e) => e.type);
+    expect(after.indexOf("run_running")).toBeLessThan(after.indexOf("operation_reconciled"));
+    expect(after.filter((x) => x.startsWith("operation_"))).toEqual(["operation_reconciled", "operation_held"]);
+    expect(finds(w)).toHaveLength(2);
+    expect(posts(w.s)).toHaveLength(0);
+    held.release();
+    expect((await a).state).toBe("succeeded");
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("answered after the owner lost the claim to a take-over is stale: it writes nothing, and the call holds on the new owner (owner_active)", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    let letA!: () => void;
+    let letC!: () => void;
+    const aGate = new Promise<void>((r) => (letA = r));
+    const cGate = new Promise<void>((r) => (letC = r));
+    const asked = { a: false, c: false };
+    w.s.before = async (sent, erp) => {
+      if (sent.tool === "post_draft_invoice" && !asked.a) {
+        asked.a = true;
+        await aGate;
+        erp.errorCode = -32602;
+        erp.faults.push("jsonrpc_error");
+      } else if (sent.tool === "find_draft_invoice" && !asked.c) {
+        asked.c = true;
+        await cGate;
+        // The server answers applied for the owner's key, as if it had applied it: the answer must prove nothing.
+        erp.byKey.set((sent.arguments as Obj)["key"] as string, { draft_id: "D-INV-1" } as never);
+      }
+    };
+    const a = postOne(w, "A");
+    await until(() => asked.a, "A's request");
+    const c = postOne(w, "C");
+    await until(() => asked.c, "C's query");
+    letA();
+    expect((await a).state).toBe("failed");
+    const takeOver = w.faults.barrier("after_operation", (i) => i.kind === "take_over");
+    const b = postOne(w, "B");
+    await takeOver.reached;
+    letC();
+    const cr = await c;
+    expect(cr.state).toBe("attention_required");
+    const op1 = (await actionOf(w, "A")).operation_key;
+    const op2 = (await actionOf(w, "B")).operation_key;
+    expect((cr.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "B", owner_operation: op2, reason: "owner_active" });
+    expect((await g3(w, "C")).map((e) => e.type)).toEqual(["operation_scope", "operation_held"]);
+    expect(await rows(w)).toMatchObject([{ state: "claimed", owner_operation: op2 }]);
+    expect(op1).not.toBe(op2);
+    takeOver.release();
+    expect((await b).state).toBe("succeeded");
+    expect((await w.rt.resume("C")).state).toBe("succeeded");
+    expect((await g3(w, "C")).map((e) => e.type)).not.toContain("operation_reconciled");
+    expect(posts(w.s)).toHaveLength(2);
+  });
+
+  it("while the run's cancel is requested writes nothing at step 3: the run ends cancelled", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    let letC!: () => void;
+    const cGate = new Promise<void>((r) => (letC = r));
+    let asking = false;
+    w.s.before = async (sent) => {
+      if (sent.tool !== "find_draft_invoice") return;
+      asking = true;
+      await cGate;
+    };
+    const c = postOne(w, "C");
+    await until(() => asking, "C's query");
+    await w.rt.cancelRun("C");
+    letC();
+    expect((await c).state).toBe("cancelled");
+    expect((await g3(w, "C")).map((e) => e.type)).toEqual(["operation_scope"]);
+    expect(await rows(w)).toMatchObject([{ state: "claimed" }]);
+  });
+
+  it("whose lease was taken between the read and the answer writes nothing", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    let letC!: () => void;
+    const cGate = new Promise<void>((r) => (letC = r));
+    let asking = false;
+    w.s.before = async (sent) => {
+      if (sent.tool !== "find_draft_invoice") return;
+      asking = true;
+      await cGate;
+    };
+    const c = postOne(w, "C");
+    await until(() => asking, "C's query");
+    const { fence } = await w.rt.journal.acquire("C");
+    letC();
+    // The worker that lost the lease stops without writing; the run is the new holder's.
+    await c;
+    expect((await w.rt.journal.run("C")).fence).toBe(fence);
+    expect((await g3(w, "C")).map((e) => e.type)).toEqual(["operation_scope"]);
+    expect(await rows(w)).toMatchObject([{ state: "claimed" }]);
+  });
+
+  it("is not made when the two runs' contracts differ: an idempotent write of the same tool holds not_reconcilable and asks nothing", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    const src = ordersSource("0.8").replace("    retry_class reconcilable\n    reconcile by find_draft_invoice", "    retry_class idempotent");
+    const r = check(src, "mdt");
+    const pkg = buildPackage(r.program!, w.pkg.lock, undefined, undefined);
+    const b = await w.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "B" });
+    expect(b.state).toBe("attention_required");
+    expect((b.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "unknown_outcome", reason: "not_reconcilable" });
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_held"]);
+    expect(finds(w)).toHaveLength(0);
+    expect(posts(w.s)).toHaveLength(1);
   });
 });
 
