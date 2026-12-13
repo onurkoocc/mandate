@@ -1125,7 +1125,9 @@ on does not change what that run shows, masks or counts.
   of questions the run asked, and is what a finished run's count is read
   from; `reserved` is what the run still held for questions it did not ask.
   It is only what the report shows: nothing starts or waits on it once the
-  run has ended.
+  run has ended. The text report of a run that has ended shows that part as
+  `unused n (run ended)` in place of `reserved n`; the stored value and
+  `status --json` are the same.
 - **Counting.** A question is counted when its wait opens, in the transaction
   that holds the run's lock and opens it, after the check for an existing
   row: a wait the journal already holds is not counted again, so two drivers
@@ -1364,7 +1366,8 @@ subscription.
 
 ```ts
 interface WaitItem { run; tenant; workflow; package; revision; command; kind: "input" | "decision" | "review" | "amendment";
-  asked_of: string | null; since: number; deadline: number | null; escalates_to: string | null;
+  asked_of: string | null; since: number; escalated?: { from: string; at: number };
+  deadline: number | null; escalates_to: string | null;
   on_no_answer: string; stage: string | null; subject: string; shown: Shown[] }
 listWaits(who: { role: string } | { member: string }, o?: { tenant?: string }): Promise<WaitItem[]>
 ```
@@ -1397,6 +1400,10 @@ in this run".
   no value it shows; any other is one, a member the runtime does not know
   among them. A run of 0.1 to 0.6 gives the same values unmasked, with
   `class` and `known` null.
+- `escalated` is only on a review that was escalated: when, and the role it
+  was asked of before. `since` stays when the wait was first asked, and
+  orders the list. `mandate waits`, `mandate decide` and the member's pages
+  show the escalation next to `since`.
 
 ### Card approval
 
@@ -1480,7 +1487,11 @@ and its journal `promotion_accepted`.
 `mandate promote <run> --to read_only|live --key FILE [--yes]` is guided: it
 shows the run, and for a promotion to `live` the shadow diff as counts of the
 actions that would apply, per effect, never their parameters; it asks to
-confirm unless `--yes`, signs and submits.
+confirm unless `--yes`, signs and submits. Under the shadow diff it shows,
+also as counts, the design run's simulated sends and how many of them have
+an action at the same node in the run promoted, with the same effect and
+parameters, with another, or none; these counts are no part of the value
+`shadowDiff` returns nor of the subject the promotion signs.
 
 How the runtime holds this (B6):
 

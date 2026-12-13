@@ -104,6 +104,11 @@ export interface WaitItem {
    */
   role: string | null;
   since: number;
+  /**
+   * A review escalated to another role (`review_escalated`): when, and the role it was asked of before. Only on such a
+   * wait; `since` stays when it was first asked.
+   */
+  escalated?: { from: string; at: number };
   deadline: number | null;
   escalates_to: string | null;
   on_no_answer: string;
@@ -187,6 +192,8 @@ export async function listWaits(rt: Runtime, who: { role: string } | { member: s
     const opened = events.find((e) => e.type === "wait_opened" && isObj(e.data) && e.data["command"] === row.command_id);
     const facts = ctx?.waits.get(row.command_id);
     const escalated = req["escalated"] !== undefined;
+    const raised = isObj(req["escalated"] ?? null) ? (req["escalated"] as Obj) : undefined;
+    const escalation = raised && typeof raised["from"] === "string" && typeof raised["at"] === "number" ? { escalated: { from: raised["from"], at: raised["at"] } } : {};
     for (const role of listed) {
       const cap = role === null ? DEFAULT_CAP : capOf(lock, role);
       const subject = shownBy(run, row.command_id, { kind: row.kind, result: row.result, request_digest: row.request_digest }).subject;
@@ -201,6 +208,7 @@ export async function listWaits(rt: Runtime, who: { role: string } | { member: s
         asked_of: asked,
         role,
         since: opened?.at ?? 0,
+        ...escalation,
         deadline: typeof req["deadline"] === "number" ? req["deadline"] : null,
         escalates_to: row.kind === "review" ? (typeof req["escalate_to"] === "string" && !escalated ? req["escalate_to"] : null) : (facts?.escalates_to ?? null),
         on_no_answer: facts?.on_no_answer ?? noAnswer(row.kind, req),

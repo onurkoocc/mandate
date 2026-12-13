@@ -17,7 +17,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { assertLocalOnly, checkSessionDir, cleanSession, durationMs, erpState, fill, isLoopbackAddress, LIVE, lockFrom, markSessionDir, MARKER, placeholders, postsSummary, readMarker, simulatedMatch, startWorld } from "../../scripts/lib/live-world.mjs";
-import { ANCHOR, patched } from "../../scripts/lib/live-loader.mjs";
+import { ANCHOR, patched, REPLACEMENT } from "../../scripts/lib/live-loader.mjs";
 import { serveEgress } from "../src/egress/main.js";
 
 const repo = resolve(fileURLToPath(new URL("../../", import.meta.url)));
@@ -182,6 +182,10 @@ describe("the live kit's scripted variant, as the guide runs it", () => {
         expect(diff.match(/erp\.post_draft_invoice\tonly_b/g)).toHaveLength(LIVE.PASSED.length + 1);
         const toLive = ok(await mandate(["promote", "r1", "--to", "live", "--key", ana, "--yes"]), "promote live");
         expect(toLive.out).toContain(`erp.post_draft_invoice: ${LIVE.PASSED.length + 1} would apply`);
+        // The design run's simulated posts, counted against the read_only run's: each is the same post.
+        const sends = `  simulated sends of the design run: ${LIVE.PASSED.length + 1}\n    the same node, effect and digest here: ${LIVE.PASSED.length + 1}\n    the same node, another effect or digest: 0\n    no action at that node here: 0\n`;
+        expect(toLive.out).toContain(sends);
+        expect(diff).toContain(`\ncommitted in d1: 0, in r1: 0\n${sends}`);
 
         // Step 10: the live run, its notifications and pages, the decision, the posts in the fake ERP.
         expect(ok(await run3("l1", "live"), "live run").out).toContain("run l1  MatchInvoices  waiting");
@@ -497,6 +501,11 @@ describe("the real model, and the kit's other refusals", () => {
     expect(patched("file:///x/runtime/dist/control.js", `a;${ANCHOR};b`)).toContain("globalThis.__mandateLiveAgents");
     expect(() => patched("file:///x/runtime/dist/control.js", "export {}")).toThrow(/no longer fits/);
     expect(patched("file:///x/runtime/dist/other.js", "export {}")).toBe("export {}");
+    // A URL that carries a query or a fragment (a loader that busts its cache adds one) names the same module.
+    expect(patched("file:///x/runtime/dist/control.js?v=1", ANCHOR)).toBe(REPLACEMENT);
+    expect(patched("file:///x/runtime/dist/control.js#h", ANCHOR)).toBe(REPLACEMENT);
+    expect(patched("file:///x/runtime/dist/control.js.map?v=1", ANCHOR)).toBe(ANCHOR);
+    expect(patched("file:///x/runtime/dist/control.jsx", ANCHOR)).toBe(ANCHOR);
     // It answers for the invoice it is asked about, with the order its number names, and for no other skill.
     const asked = simulatedMatch(LIVE, [{ invoice_no: LIVE.invoiceNo(6), vendor_id: LIVE.vendorOf(6), total_cents: 1 }]);
     expect(asked.ok).toMatchObject({ invoice_no: LIVE.invoiceNo(6), order: LIVE.order(6) });

@@ -63,7 +63,7 @@
 // a package of 0.1 to 0.3 takes `--by NAME` instead, as before 0.4.
 
 import { execFileSync } from "node:child_process";
-import { randomUUID, type KeyObject } from "node:crypto";
+import { createHash, randomUUID, type KeyObject } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -79,7 +79,7 @@ import { EvidenceSigner, keyIdOf, TrustedKeys } from "./evidence.js";
 import { openDb, type Db } from "./db.js";
 import { hidesFromRole, openItemLines, openItems, pass, requestLines, waitLines, waitListLine, waitsText, type PagesState, type PassResult } from "./person.js";
 import { serveUntilSignalled } from "./egress/main.js";
-import { limitDims, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
+import { limitDims, TERMINAL, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
 import { exportJournal, parseExportJson, publicKeysIn, readExport, verifyExport, type FindingCode } from "./journal-chain.js";
 import { draft, drift, scan, type RepoFacts } from "./onboard.js";
 import { otelEndpoint, otelExport, type OtelReport } from "./otel.js";
@@ -92,7 +92,7 @@ import { shownSafe, terminalDocument, terminalText } from "./terminal.js";
 import { runTests } from "./testing.js";
 import { WATCH_LIMIT, type WaitItem } from "./watch.js";
 import { auditDoc, roleDoc, runDoc, runView, shadowDiff, type ShadowRow } from "./views.js";
-import { canonical, isObj, show, type Obj, type Value } from "./values.js";
+import { canonical, digest, isObj, show, type Obj, type Value } from "./values.js";
 
 // The terminal escaping of 0.6 output lives in terminal.ts, which the commands of 0.7 that print a run use as well.
 export { shownSafe, terminalDocument, terminalText } from "./terminal.js";
@@ -106,37 +106,50 @@ interface Args {
   pairs: Record<string, Record<string, string>>;
   /** Every value a valued flag was given, in order: `--key` may be given more than once. `flags` holds the last. */
   all: Record<string, string[]>;
+  /** Every flag given, in the order given, whichever of `flags`, `modules` and `pairs` holds it. */
+  given: string[];
 }
 
 const VALUED = new Set(["--mode", "--priority", "--config", "--workflow", "--input", "--run-id", "--limit", "--revision", "--by", "--lock", "--message-id", "--format", "--name", "--target", "--agents", "--harness-tokens", "--key", "--member", "--out", "--tenant", "--reason", "--role", "--endpoint", "--run", "--libraries", "--waive", "--decline", "--interval", "--to", "--refresh"]);
 const PAIRS = new Set(["--component", "--host", "--repo"]);
 
+/**
+ * The words of a command line after the command. A flag that takes a value takes the next word, which is never a flag:
+ * a word that starts with `--` is refused as its value (`-1` is a value). Any other word that starts with `--` is a
+ * flag, `--flag=value` and `--` included; whether the command has it is checked once the command is known
+ * (`unknownFlag`).
+ */
 function parse(argv: string[]): Args {
   const positional: string[] = [];
   const flags: Record<string, string | true> = {};
   const modules: string[] = [];
   const pairs: Record<string, Record<string, string>> = {};
   const all: Record<string, string[]> = {};
+  const given: string[] = [];
+  const valueOf = (flag: string, i: number): string => {
+    const v = argv[i];
+    if (v === undefined) throw new Usage(`${flag} needs a value`);
+    if (v.startsWith("--")) throw new Usage(`${flag} needs a value, not the flag ${v}`);
+    return v;
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
+    if (a.startsWith("--")) given.push(a);
     if (a === "--module") {
-      const v = argv[++i];
-      if (v === undefined) throw new Usage("--module needs a file");
-      modules.push(v);
+      modules.push(valueOf(a, ++i));
     } else if (PAIRS.has(a)) {
-      const v = argv[++i];
-      const eq = v?.indexOf("=") ?? -1;
-      if (v === undefined || eq < 1) throw new Usage(`${a} takes name=value`);
+      const v = valueOf(a, ++i);
+      const eq = v.indexOf("=");
+      if (eq < 1) throw new Usage(`${a} takes name=value`);
       (pairs[a] ??= {})[v.slice(0, eq)] = v.slice(eq + 1);
     } else if (!a.startsWith("--")) positional.push(a);
     else if (VALUED.has(a)) {
-      const v = argv[++i];
-      if (v === undefined) throw new Usage(`${a} needs a value`);
+      const v = valueOf(a, ++i);
       flags[a] = v;
       (all[a] ??= []).push(v);
     } else flags[a] = true;
   }
-  return { positional, flags, modules, pairs, all };
+  return { positional, flags, modules, pairs, all, given };
 }
 
 class Usage extends Error {}
@@ -188,6 +201,45 @@ options: --config FILE (default ./mandate.runtime.json), --json, --message-id ID
 --libraries DIR is the directory of libraries a lock of 0.6 pins its libraries in (default: libraries.dir of the configuration)
 a decision is signed with --key; in unsigned mode (decisions.mode in the configuration) it takes --by NAME instead`;
 
+/** The flags every command takes (the `options:` line of `USAGE`). */
+const OPTIONS = ["--config", "--json", "--message-id"];
+/** The commands that take a decision, and the flags each of them takes to sign it, or to name who decides unsigned. */
+const DECIDING = new Set(["approve", "decline", "answer", "review", "cancel", "reconcile", "raise-limits", "amend"]);
+const SIGNING = ["--key", "--member", "--by", "--revision"];
+
+/**
+ * The flags each command takes: those its lines of `USAGE` show (of `halt`, `show` and `watch`, every mode's; of
+ * `journal`, per operation, as `journal export`, `journal key` and `journal verify`), `OPTIONS`, `SIGNING` for a
+ * command in `DECIDING`, and a flag a command's own branch refuses by name (`watch --audit`). The `--key`, `--member`
+ * and `--by` that `main` reads for every command on a run are a command's only where this gives them.
+ */
+export const COMMAND_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
+  const lists = new Map<string, Set<string>>();
+  for (const line of USAGE.split("\n")) {
+    const m = /^ {2}mandate ([a-z-]+)( (export|key|verify)\b)?/.exec(line);
+    if (!m) continue;
+    const cmd = m[1] === "journal" && m[3] !== undefined ? `journal ${m[3]}` : m[1]!;
+    const list = lists.get(cmd) ?? new Set([...OPTIONS, ...(DECIDING.has(cmd) ? SIGNING : [])]);
+    for (const flag of line.match(/--[a-z][a-z-]*/g) ?? []) list.add(flag);
+    lists.set(cmd, list);
+  }
+  lists.get("watch")!.add("--audit");
+  return lists;
+})();
+
+/**
+ * Refuses a flag the command does not take (`COMMAND_FLAGS`), before anything is read or done: a flag the runtime
+ * would pass over is no part of what the command does. A `journal` line with no operation, or one it does not have,
+ * is left to `journal`, which says which it has.
+ */
+function unknownFlag(cmd: string, a: Args): void {
+  const name = cmd === "journal" ? (["export", "key", "verify"].includes(a.positional[0] ?? "") ? `journal ${a.positional[0]}` : undefined) : cmd;
+  const allowed = name !== undefined ? COMMAND_FLAGS.get(name) : undefined;
+  if (!allowed) return;
+  const wrong = a.given.find((f) => !allowed.has(f));
+  if (wrong !== undefined) throw new Usage(`unknown flag ${wrong} for ${name}`);
+}
+
 export const CONTROL_COMMANDS = new Set(["run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel", "connector", "review", "tick", "promote", "waits", "watch", "decide"]);
 
 /** The commands of 0.7 that show a person what a run holds; what they print on their error path is escaped. */
@@ -206,6 +258,7 @@ export async function main(argv: string[], out: (s: string) => void = (s) => pro
     const a = parse(rest);
     const configFile = typeof a.flags["--config"] === "string" ? a.flags["--config"] : "mandate.runtime.json";
     if (!cmd || !CONTROL_COMMANDS.has(cmd)) throw new Usage(`unknown command ${cmd ?? ""}`);
+    unknownFlag(cmd, a);
     if (cmd === "test") return await test(a, out);
     if (cmd === "onboard") return onboard(a, out);
     if (cmd === "drift") return driftCommand(a, out);
@@ -394,7 +447,7 @@ export async function main(argv: string[], out: (s: string) => void = (s) => pro
       case "shadow-diff": {
         const other = a.positional[1] ?? fail("shadow-diff needs two runs");
         const d = await shadowDiff(rt, runId, other);
-        out(json ? JSON.stringify(d, null, 2) + "\n" : `${d.rows.map((r) => `${r.node}\t${r.effect}\t${r.state}`).join("\n")}\ncommitted in ${d.a.run}: ${d.a.committed}, in ${d.b.run}: ${d.b.committed}\n`);
+        out(json ? JSON.stringify(d, null, 2) + "\n" : `${d.rows.map((r) => `${r.node}\t${r.effect}\t${r.state}`).join("\n")}\ncommitted in ${d.a.run}: ${d.a.committed}, in ${d.b.run}: ${d.b.committed}\n${(await simulatedSends(rt, d)).map((l) => `${l}\n`).join("")}`);
         return 0;
       }
       case "promote":
@@ -547,7 +600,8 @@ function promotedTo(a: Args): PromotedMode {
  * `mandate promote <run> --to read_only|live --key FILE [--yes]` (0.7; spec/attention.md "Promotion"): the owner of a
  * workflow promotes it up the ladder on a run that succeeded. It shows the run, and for `live` the shadow diff of the
  * run against the `design` run it started under as counts of the actions that would apply, per effect, never their
- * parameters; it asks to confirm unless `--yes`; then it signs and submits. Everything it prints of a run passes
+ * parameters, and the design run's simulated sends as counts (`simulatedSends`); it asks to confirm unless `--yes`;
+ * then it signs and submits. Everything it prints of a run passes
  * through `terminalText`. Exit 1 when the person does not confirm.
  */
 async function promote(rt: Runtime, runId: string, to: PromotedMode, key: EvidenceSigner, member: string, yes: boolean, out: (s: string) => void, answer: () => Promise<string>): Promise<number> {
@@ -559,7 +613,7 @@ async function promote(rt: Runtime, runId: string, to: PromotedMode, key: Eviden
     `package   ${shown.package}`,
     `owner     ${terminalText(shown.role)}`,
     `promote   ${terminalText(shown.mode)} -> ${to}`,
-    ...(shown.design !== null ? shadowCounts(await shadowDiff(rt, shown.design, runId)) : []),
+    ...(shown.design !== null ? await designDiff(rt, shown.design, runId) : []),
     `a promotion to ${to} lets every later run of ${terminalText(shown.workflow)} of this package run ${to}`,
   ];
   out(lines.join("\n") + "\n");
@@ -599,6 +653,52 @@ export function shadowCounts(d: Awaited<ReturnType<typeof shadowDiff>>): string[
           return `  ${terminalText(e)}: ${c.would} would apply (${c.same} as in the design run, ${c.differs} otherwise, ${c.only_b} not in it); ${c.only_a} only in the design run`;
         })
       : ["  no action would apply"]),
+  ];
+}
+
+/** The shadow diff `mandate promote` shows against the design run: its counts per effect, then the design run's simulated sends. */
+async function designDiff(rt: Runtime, design: string, runId: string): Promise<string[]> {
+  const d = await shadowDiff(rt, design, runId);
+  return [...shadowCounts(d), ...(await simulatedSends(rt, d))];
+}
+
+/**
+ * What the simulated sends of a shadow diff's design run find in its other run, as `mandate promote` and the text of
+ * `mandate shadow-diff` show them (spec/attention.md "Promotion"); nothing when the first run is not a design run. A
+ * design run prepares no action, so the shadow diff (`shadowDiff`, which compares actions) has nothing of it: each of
+ * its `simulate` commands is compared here with the other run's action at the same node, by effect and by the
+ * digest of the positional arguments (the command's `params_digest`). A change set member's action carries its
+ * target first, which a design run does not know; its digest is taken without it. Counts only: never a parameter, a
+ * digest or a node. The counts are no part of the shadow diff's value, nor of what a promotion signs.
+ */
+export async function simulatedSends(rt: Runtime, d: Awaited<ReturnType<typeof shadowDiff>>): Promise<string[]> {
+  if (d.a.mode !== "design") return [];
+  const sends = await rt.db.query<{ command_id: string; result: Value }>("select command_id, result from commands where run_id = $1 and kind = 'simulate' order by command_id", [d.a.run]);
+  const actions = new Map((await rt.journal.actions(d.b.run)).map((x) => [x.command_id, x]));
+  const members = new Set<string>();
+  for (const c of await rt.journal.changesets(d.b.run)) {
+    for (const m of Array.isArray(c.members) ? c.members : []) if (isObj(m) && typeof m["component"] === "string") members.add(`${c.command_id}/members/${m["component"]}`);
+  }
+  let same = 0;
+  let other = 0;
+  let none = 0;
+  for (const s of sends) {
+    const node = String(s.command_id).replace(/\/simulated$/, "");
+    const x = actions.get(node);
+    if (!x) {
+      none++;
+      continue;
+    }
+    const params = members.has(node) && Array.isArray(x.params) ? x.params.slice(1) : x.params;
+    const sent = isObj(s.result) ? s.result : {};
+    if (sent["effect"] === x.effect && sent["params_digest"] === digest("request", params)) same++;
+    else other++;
+  }
+  return [
+    `  simulated sends of the design run: ${same + other + none}`,
+    `    the same node, effect and digest here: ${same}`,
+    `    the same node, another effect or digest: ${other}`,
+    `    no action at that node here: ${none}`,
   ];
 }
 
@@ -1386,13 +1486,73 @@ async function report(rt: Runtime, run: RunRow, json: boolean, config: RuntimeCo
   for (const d of budget.dimensions) {
     const money = d.dimension.startsWith("spend:");
     const f = (n: number) => (money ? `${(n / 1_000_000).toFixed(4)} ${d.dimension.slice(6)}` : String(n));
-    lines.push(`budget ${d.dimension}: limit ${f(d.limit)}, settled ${f(d.settled)}, reserved ${f(d.reserved)}, available ${f(d.available)}`);
+    // What a run that ended reserved of `asks` stays reserved, as stored (spec/attention.md "When a run ends"); it is
+    // shown as what it is: unused.
+    const held = d.dimension === "asks" && TERMINAL.has(run.state) && d.reserved > 0 ? `unused ${f(d.reserved)} (run ended)` : `reserved ${f(d.reserved)}`;
+    lines.push(`budget ${d.dimension}: limit ${f(d.limit)}, settled ${f(d.settled)}, ${held}, available ${f(d.available)}`);
   }
-  // A waiver (0.6) is not a check that passed: it is shown as what it is, beside the failed check it waives.
-  for (const e of evidence) lines.push(`evidence ${e.contract}.${e.criterion}: ${e.method === "waiver" ? "waived" : e.passed ? "met" : "not met"} (${e.method}; ${signed.get(e.evidence_id) ? "signed" : "SIGNATURE INVALID"})`);
+  lines.push(...evidenceLines(evidence, signed));
   for (const d of decisions) lines.push(`decision ${d.record.kind} by ${d.record.member}${d.record.role !== undefined ? ` as ${d.record.role}` : ""}: ${d.valid ? "signed" : "SIGNATURE INVALID"} (${d.decision_id})`);
   for (const x of actions) lines.push(`action ${x.effect}: ${x.state}${x.receipt ? ` ${shown(x.receipt)}` : ""}`);
   return lines.join("\n") + "\n";
+}
+
+/**
+ * The evidence lines of a report, in the journal's order (criterion, method, evidence id). A waiver (0.6) is not a
+ * check that passed: it is shown as what it is, beside the failed check it waives.
+ *
+ * A criterion of a contract checked more than once by one method (the items of a 0.6 batch, a loop that checks the
+ * same criterion again) has its lines tied to their items: each ends ` item <h>`, `h` the label (`itemLabels`) of
+ * the item's key `k`, the SHA-256 of what the record says it checked (`itemKey`), and the lines of each such method
+ * are ordered by `k`, then by evidence id, in the places they held. A waiver checked what the check it waives
+ * checked (`waiverRecord`), so it has that check's `h`. Every other line is as it was. Shown only: no record changes.
+ */
+function evidenceLines(evidence: EvidenceRow[], signed: Map<string, boolean>): string[] {
+  const pairOf = (e: EvidenceRow): string => JSON.stringify([e.contract, e.criterion]);
+  const groups = new Map<string, number[]>();
+  evidence.forEach((e, i) => {
+    const g = JSON.stringify([e.contract, e.criterion, e.method]);
+    groups.set(g, [...(groups.get(g) ?? []), i]);
+  });
+  const keys = evidence.map(itemKey);
+  const order = evidence.map((_, i) => i);
+  const tied = new Set<string>();
+  for (const places of groups.values()) {
+    if (places.length < 2) continue;
+    tied.add(pairOf(evidence[places[0]!]!));
+    const by = (i: number): string => `${keys[i]!} ${evidence[i]!.evidence_id}`;
+    const sorted = [...places].sort((x, y) => (by(x) < by(y) ? -1 : by(x) > by(y) ? 1 : 0));
+    places.forEach((place, j) => (order[place] = sorted[j]!));
+  }
+  const labels = new Map([...tied].map((p) => [p, itemLabels(keys.filter((_, i) => pairOf(evidence[i]!) === p))]));
+  return order.map((i) => {
+    const e = evidence[i]!;
+    const line = `evidence ${e.contract}.${e.criterion}: ${e.method === "waiver" ? "waived" : e.passed ? "met" : "not met"} (${e.method}; ${signed.get(e.evidence_id) ? "signed" : "SIGNATURE INVALID"})`;
+    const label = labels.get(pairOf(e))?.get(keys[i]!);
+    return label === undefined ? line : `${line} item ${label}`;
+  });
+}
+
+/**
+ * An evidence record's item key: the SHA-256, as 64 lower-case hex digits, of the canonical JSON of
+ * `[contract_args, value]` of its subject, both digests the record stores (`value` from 0.6 on, else null).
+ */
+function itemKey(e: EvidenceRow): string {
+  const s = isObj(e.subject) ? e.subject : {};
+  return createHash("sha256")
+    .update(canonical([s["contract_args"] ?? null, s["value"] ?? null]))
+    .digest("hex");
+}
+
+/**
+ * The labels of a criterion's items, by key: each key's first 8 digits, unless two different keys share them; then
+ * every key's first n digits, n the least above 8 that tells all of them apart.
+ */
+export function itemLabels(keys: string[]): Map<string, string> {
+  const distinct = [...new Set(keys)];
+  let n = 8;
+  while (n < 64 && new Set(distinct.map((k) => k.slice(0, n))).size < distinct.length) n++;
+  return new Map(distinct.map((k) => [k, k.slice(0, n)]));
 }
 
 function subjectLines(subject: Value, shown: (v: Value) => string = show): string[] {

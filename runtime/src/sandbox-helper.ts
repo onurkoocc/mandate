@@ -7,6 +7,8 @@
 //   cat <path>                  the file's bytes                     (cat -- path)
 //   ls <path>                   one entry per line, dirs end in "/"  (ls -1Ap -- path)
 //   grep <pattern> <path> [skip…] path:line:text, recursive, not into directories named skip; exit 1 when nothing matches
+//                               an entry it cannot read is said on stderr and passed over (exit 2 once the walk ends);
+//                               a link is followed, except to a directory already on the path it was reached by
 //   write <staged> <target>     copies a staged file to target, making directories
 //
 // The script is plain JavaScript, written by the host to a directory of its
@@ -18,8 +20,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const HELPER_SOURCE = String.raw`import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+export const HELPER_SOURCE = String.raw`import { copyFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 const [op, ...args] = process.argv.slice(2);
 const slash = (p) => p.replace(/\\/g, "/");
@@ -60,18 +62,47 @@ if (op === "cat") {
     fail(2, "grep: " + e.message);
   }
   const hits = [];
-  const visit = (p) => {
+  let failed = false;
+  // As grep -r does, an entry that cannot be read is said and the walk goes on; the exit says so at the end.
+  const unread = (p, e) => {
+    failed = true;
+    process.stderr.write("grep: " + p + ": " + reason(e) + "\n");
+  };
+  // above: the directories the walk is in, by device and inode. A link back to one of them is not entered again. Where
+  // the file system gives no inode (0, on some network shares), a directory is known by its real path instead.
+  const identity = (p, st) => {
+    if (st.ino !== 0n) return "ino " + st.dev + ":" + st.ino;
+    try {
+      return "path " + realpathSync(p);
+    } catch {
+      return "path " + resolve(p);
+    }
+  };
+  const visit = (p, above) => {
     let st;
     try {
-      st = statSync(p);
+      st = statSync(p, { bigint: true });
     } catch (e) {
-      fail(2, "grep: " + p + ": " + reason(e));
+      return unread(p, e);
     }
     if (st.isDirectory()) {
-      for (const name of readdirSync(p).sort()) if (!skip.has(name)) visit(join(p, name));
+      const id = identity(p, st);
+      if (above.includes(id)) return;
+      let names;
+      try {
+        names = readdirSync(p).sort();
+      } catch (e) {
+        return unread(p, e);
+      }
+      for (const name of names) if (!skip.has(name)) visit(join(p, name), [...above, id]);
       return;
     }
-    const bytes = readFileSync(p);
+    let bytes;
+    try {
+      bytes = readFileSync(p);
+    } catch (e) {
+      return unread(p, e);
+    }
     if (bytes.includes(0)) return;
     bytes
       .toString("utf8")
@@ -80,9 +111,9 @@ if (op === "cat") {
         if (re.test(line)) hits.push(slash(p) + ":" + (i + 1) + ":" + line);
       });
   };
-  visit(root);
-  if (!hits.length) process.exit(1);
+  visit(root, []);
   process.stdout.write(hits.map((h) => h + "\n").join(""));
+  process.exitCode = failed ? 2 : hits.length ? 0 : 1;
 } else if (op === "write") {
   const staged = args[0] || "";
   const target = args[1] || "";

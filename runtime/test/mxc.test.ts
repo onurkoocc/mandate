@@ -388,6 +388,30 @@ describe.runIf(REAL)("MxcHost with Bubblewrap on this host (G05, G07)", () => {
     expect(r.stdout).not.toContain("sk-canary");
     expect(r.stdout).not.toMatch(/CLAUDE_API_KEY|ANTHROPIC_API_KEY|GITHUB_TOKEN/);
   });
+
+  // R-3: the copies a run works in leave symbolic links out and refuse a write through one (runtime/src/paths.ts), and
+  // look at no hard link. A hard link an agent could make from the sandbox to a file it is not shown, or from a path it
+  // may only read into one it may write, would carry that file into the copy. Each attempt is printed for the record.
+  it("makes no hard link to a file it is not shown, nor from a path it may only read into one it may write (R-3)", async () => {
+    writeFileSync(join(repo, "test", "ro.txt"), "read only\n");
+    writeFileSync(join(repo, "src", "mine.txt"), "mine\n");
+    const { handle } = await sandbox(host, requirement({ read: [repo], write: [join(repo, "src")], exec: [{ command: "ln" }] }));
+    const attempt = async (name: string, from: string, to: string) => {
+      const r = await host.execute(handle, { argv: ["ln", "--", from, to] });
+      const result = { attempt: name, exitCode: r.exitCode, stderr: r.stderr.trim(), linked: existsSync(to), nlink: statSync(from).nlink };
+      console.log(`R-3 Bubblewrap: ${JSON.stringify(result)}`);
+      return result;
+    };
+    const unseen = await attempt("a file the sandbox is not shown", join(outside, "secret.txt"), join(repo, "src", "stolen.txt"));
+    const readOnly = await attempt("from a read-only path into a writable one", join(repo, "test", "ro.txt"), join(repo, "src", "ro-link.txt"));
+    const control = await attempt("within the writable path (control)", join(repo, "src", "mine.txt"), join(repo, "src", "mine-link.txt"));
+    for (const r of [unseen, readOnly]) {
+      expect(r.exitCode, r.attempt).not.toBe(0);
+      expect(r, r.attempt).toMatchObject({ linked: false, nlink: 1 });
+    }
+    // The control: ln is there and links where it may, so the two refusals are the sandbox's own.
+    expect(control).toMatchObject({ exitCode: 0, linked: true, nlink: 2 });
+  });
 });
 
 /**

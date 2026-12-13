@@ -7,6 +7,58 @@ version is not a language version: a program names its language version in
 its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 `mandate/0.7` are versioned separately, in [`spec/`](spec/).
 
+## Unreleased
+
+### Changed
+
+- `mandate promote`, and the text of `mandate shadow-diff` when its first
+  run is a `design` run, count the design run's simulated sends against the
+  other run's actions: the same node, effect and positional arguments,
+  another effect or arguments, or no action at that node. The counts are
+  shown only; the value of `shadowDiff`, `shadow-diff --json` and what a
+  promotion signs are unchanged, and a promotion signed under 1.0.0 holds.
+- The text report of a run that has ended (`status`, and the report `run`,
+  `answer`, `approve` and the other decision commands print) shows the
+  `asks` it reserved and did not use as `unused n (run ended)` in place of
+  `reserved n`. The stored reservation and `status --json` are unchanged.
+- In the text report of a run, the `evidence` lines of a criterion that one
+  method checked more than once (the items of a batch, a loop that checks
+  again) end with ` item <h>`, a digest of what the check was given, and are
+  ordered by it, so that a line can be tied to its item and two runs list
+  them alike; a waiver has the `h` of the check it waives. Every other line,
+  and `--json`, are unchanged.
+- A review escalated to another role shows when and from whom: `ListWaits`
+  items carry `escalated: {from, at}` after `since`, `mandate waits` and
+  `mandate decide` print `escalated <time> from <role>` under `since`, and
+  the member's `index.html` adds it to the Since cell. `since` is still when
+  the wait was first asked and still orders the lists; a wait that was not
+  escalated prints as before.
+- The control commands refuse a flag they do not take, with
+  `unknown flag <flag> for <command>` and exit 2, before any configuration
+  is read or anything is done: a misspelt flag, `--help`, `--dry-run`, a
+  `--flag=value` word, a lone `--`, another command's flag, and `--key`,
+  `--member` or `--by` on a command that takes no decision. Each command
+  takes the flags its usage lines show, `--config`, `--json` and
+  `--message-id`, and a command that decides also `--key`, `--member`,
+  `--by` and `--revision`; `journal` takes them per operation. A flag that
+  takes a value no longer takes a word that starts with `--` as its value
+  (`--run-id needs a value, not the flag --dry-run`); `-1` is still a value.
+  1.0.0 passed over an unknown flag and ran the command.
+
+### Fixed
+
+- A start repeated under a run id, which looked for the run before another
+  start of that id wrote it and reached its claim of the working copies only
+  after that run had ended, prepared the working copies again. It now finds
+  the run when it claims, gives the claim back and returns the run, as any
+  repeated start does.
+- The `grep` helper of the Windows sandbox went on into a link back to a
+  directory it was in until the path grew too long, ended the whole search
+  at the first entry it could not stat, and at a file or directory it could
+  not read ended with a stack trace and exit 1, the code of no match. It now
+  skips a link back into the path, reports an unreadable entry on stderr as
+  `grep: <path>: <reason>`, goes on, prints every match and exits 2.
+
 ## 1.0.0 - 2026-12-01
 
 The first public release.

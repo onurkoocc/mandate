@@ -137,10 +137,15 @@ journal chain. They are not repeated here.
   only.** The shadow diff pairs the actions that two runs recorded, node by
   node, by effect, parameters and the digests of frozen files
   (`runtime/src/views.ts`, `shadowDiff`). What a run did not record as an
-  action is not compared. In the session of 18 November the promotion screen
-  counted all six posts as not in the design run, although the design run's
-  result listed simulated posts. What you can do: read the design run's
-  result as well as the screen before you sign.
+  action is not compared, and a `design` run records none: the screen counts
+  every action of the run promoted as not in the design run. Under those
+  counts, `mandate promote` and the text of `mandate shadow-diff` show the
+  design run's simulated sends and how many of them the other run has at the
+  same node with the same effect and positional arguments, with another, or
+  not at all (a change set member's target is not compared). These lines are
+  not signed: neither the value of `shadowDiff`, nor `shadow-diff --json`,
+  nor the subject of a promotion holds them. What you can do: read these
+  lines, and the design run's result, before you sign.
 - **A promotion cannot be withdrawn.** It stops holding only with a new
   package hash, when its signer's key leaves the runtime's trusted keys, or
   when the evidence it was made on changes. A run looks for its promotion
@@ -200,8 +205,8 @@ journal chain. They are not repeated here.
   `threshold` or `top_margin`.
 - **`asks` bounds one run.** There is no limit per role, per person or
   across runs, and the budget is also one run's. A finished run keeps its own
-  `asks` reservation, so its budget report can show `reserved: 1`. It is
-  cosmetic. Reference:
+  `asks` reservation, as stored and in `status --json` (`reserved: 1`); its
+  text report shows it as `unused 1 (run ended)`. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07).
 - **A write is idempotent within a run, not across runs.** The operation key
   sent to the external system includes the run id, so a second `live` run
@@ -350,15 +355,26 @@ journal chain. They are not repeated here.
   (`unanchored_tail`), which leaves the run `verified`. Reference:
   [`spec/runtime.md`](../spec/runtime.md#repeating-a-start),
   `runtime/src/temporal/index.ts` (`TemporalDriver.start`).
-- **The Windows search helper stops on the first unreadable entry.** The
-  `grep` helper that runs inside the Windows sandbox follows links and ends
-  the whole search at the first entry it cannot read. An entry whose status
-  cannot be read, a dangling link for one, ends it with exit code 2 and a
-  message. A directory or file that has a status but cannot be listed or
-  read ends it with an uncaught error: exit code 1 and a stack trace
-  (`runtime/src/sandbox-helper.ts`, the `grep` branch). Exit code 1 is also
-  what the helper returns when nothing matched, so the status alone does not
-  tell an unreadable file from no match.
+- **The Windows search helper follows links.** The `grep` helper that runs
+  inside the Windows sandbox follows links to files and directories, and
+  skips only a link back to a directory the search is already in. Linux's
+  `grep -r` follows none, so a tree with links gives more matches on Windows
+  than on Linux. An entry the helper cannot read, a dangling link among
+  them, is reported on stderr and skipped, and the search goes on, as on
+  Linux (`runtime/src/sandbox-helper.ts`, the `grep` branch).
+- **The working copies do not look at hard links.** The copies a run works
+  in leave symbolic links and junctions out, and a write refuses a path
+  through one (`runtime/src/paths.ts`), but a hard link is a second name of
+  the same file and is not told from a plain file. A copy holds a file of
+  its own for each name, so a write to the copy does not reach the source.
+  A write to a name that is a hard link changes the file under its other
+  names too, wherever they are (`writeWithin`). A hard link from inside the
+  sandbox to a file it is not shown, or from a path it may only read into
+  one it may write, was tried with Bubblewrap and with AppContainer, and
+  both refused it (`runtime/test/mxc.test.ts`,
+  `runtime/test/mxc-windows.test.ts`; AppContainer refuses a hard link even
+  within the path it may write). The container sandbox host
+  (`runtime/src/container.ts`) was not tried.
 - **Under Temporal, a workflow that failed with `unfit_host` is driven again
   only by starting the run again.** A signal does not do it, and the expiry
   activity does not treat a halted scope as the drive activity does
@@ -367,6 +383,13 @@ journal chain. They are not repeated here.
   the runtime's key can rewrite it, and the export carries no decision or
   evidence records. Reference:
   [`spec/journal.md`](../spec/journal.md#what-it-proves-and-what-it-does-not).
+- **A report ties the checks of 0.1 to 0.5 to their items by arguments
+  only.** Where one method checked a criterion more than once, the
+  `evidence` lines of a run's report end with ` item <h>`, a digest of what
+  each check was given: the contract's arguments and, from 0.6 on, the value
+  checked. An evidence record of 0.1 to 0.5 holds no digest of the value, so
+  checks of different values with the same contract arguments show the same
+  `h` (`runtime/src/cli.ts`, `evidenceLines`).
 - **The OpenTelemetry export sends no credential.** Its one header is
   `content-type`, so a collector that wants an API key cannot be reached
   directly (`runtime/src/otel.ts`).

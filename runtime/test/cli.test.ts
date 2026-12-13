@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { CONTROL_COMMANDS, main } from "../src/cli.js";
+import { openDb } from "../src/db.js";
 
 const dir = mkdtempSync(join(tmpdir(), "mandate-cli-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -126,5 +127,123 @@ describe("the control CLI (K19)", () => {
     const handed = binary.match(/^const CONTROL = new Set\((\[[^\]]*\])\);$/m);
     expect(handed, file).not.toBeNull();
     expect((JSON.parse(handed![1]!) as string[]).sort(), file).toEqual([...CONTROL_COMMANDS].sort());
+  });
+});
+
+// ── a flag the command does not take, and a flag given where a value is (G5-b) ──
+
+describe("the flags of a command", () => {
+  /** The runs the database holds. */
+  const runs = async (): Promise<number> => {
+    const db = await openDb(`pglite:${join(dir, "db")}`);
+    try {
+      const [row] = await db.query<{ n: unknown }>("select count(*) as n from runs");
+      return Number(row!.n);
+    } finally {
+      await db.close();
+    }
+  };
+  const SHIP = [join(dir, "ship.mdt"), "--workflow", "Ship", "--input", '{"d":{"title":"flags"}}'];
+  const refused = (r: { code: number; err: string }, message: string): void => {
+    expect(r.code, r.err).toBe(2);
+    expect(r.err).toContain(`mandate: ${message}\n`);
+    expect(r.err).toContain("usage:");
+  };
+
+  it("refuses one it does not take, and starts nothing: a typo, --help, --dry-run, --passphrase, another command's", async () => {
+    const before = await runs();
+    refused(await mandate("run", ...SHIP, "--run-id", "f1", "--dry-run"), "unknown flag --dry-run for run");
+    expect(await runs()).toBe(before);
+    refused(await mandate("status", "c1", "--jsonn"), "unknown flag --jsonn for status");
+    refused(await mandate("status", "c1", "--help"), "unknown flag --help for status");
+    const key = join(dir, "flags.key");
+    refused(await mandate("key", "new", "--out", key, "--passphrase"), "unknown flag --passphrase for key");
+    expect(existsSync(key)).toBe(false);
+    refused(await mandate("halt", "--list", "--to", "live"), "unknown flag --to for halt");
+    refused(await mandate("status", "c1", "--"), "unknown flag -- for status");
+    // `--flag=value` is a flag of that name.
+    refused(await mandate("run", ...SHIP, "--run-id=abc"), "unknown flag --run-id=abc for run");
+    expect(await runs()).toBe(before);
+    // A word that does not start with `--` is no flag.
+    const short = await mandate("status", "-h");
+    expect([short.code, short.err]).toEqual([1, "mandate: unknown_run: No run -h.\n"]);
+  });
+
+  it("refuses a flag given where a value is, and takes a word that starts with one dash as a value", async () => {
+    const before = await runs();
+    refused(await mandate("run", ...SHIP, "--run-id", "--dry-run"), "--run-id needs a value, not the flag --dry-run");
+    expect(await runs()).toBe(before);
+    refused(await mandate("run", ...SHIP, "--module", "--x"), "--module needs a value, not the flag --x");
+    refused(await mandate("onboard", "--component", "--x=y"), "--component needs a value, not the flag --x=y");
+    refused(await mandate("halt", "--tenant", "t", "--reason", "--urgent"), "--reason needs a value, not the flag --urgent");
+    // (The helper ends every line with --config FILE.)
+    refused(await mandate("status", "c1", "--tenant"), "--tenant needs a value, not the flag --config");
+    const err = process.stderr.write.bind(process.stderr);
+    let said = "";
+    process.stderr.write = ((t: string) => ((said += t), true)) as typeof process.stderr.write;
+    try {
+      expect(await main(["status", "c1", "--tenant"], () => undefined, {})).toBe(2);
+    } finally {
+      process.stderr.write = err;
+    }
+    expect(said).toContain("mandate: --tenant needs a value\n");
+    // A word of the answer that starts with `--` is a flag, which answer does not take.
+    refused(await mandate("answer", "c1", "--revision", "1", "--key", join(dir, "none.key"), "yes", "--x"), "unknown flag --x for answer");
+    const minus = await mandate("run", join(dir, "ship.mdt"), "--workflow", "Ship", "--input", "-1");
+    refused(minus, "--input takes a JSON object, inline or in a file");
+    expect(await runs()).toBe(before);
+  });
+
+  it("takes --key, --member and --by only on a command that decides, and reads no key file for any other", async () => {
+    const key = join(dir, "valid.key");
+    expect((await mandate("key", "new", "--out", key)).code).toBe(0);
+    refused(await mandate("status", "c1", "--key", key), "unknown flag --key for status");
+    refused(await mandate("status", "c1", "--key", join(dir, "missing.key")), "unknown flag --key for status");
+    refused(await mandate("show", "c1", "--member", "m"), "unknown flag --member for show");
+    refused(await mandate("shadow-diff", "c1", "c2", "--key", key), "unknown flag --key for shadow-diff");
+    refused(await mandate("replay", "c1", "--by", "x"), "unknown flag --by for replay");
+    // Of the three a run's command reads, each is checked: --module, and the pairs.
+    refused(await mandate("status", "c1", "--module", "m.mdt"), "unknown flag --module for status");
+    refused(await mandate("status", "c1", "--component", "a=dir"), "unknown flag --component for status");
+    // The flags a deciding command, and promote, signs with are theirs: the next unknown flag is the one refused.
+    for (const [cmd, flags] of [
+      ["approve", ["--revision", "1", "--key", key, "--member", "m", "--by", "b"]],
+      ["cancel", ["--key", key, "--member", "m", "--by", "b", "--revision", "1"]],
+      ["promote", ["--to", "live", "--key", key, "--member", "m", "--yes"]],
+    ] as const) {
+      refused(await mandate(cmd, "c1", ...flags, "--zz"), `unknown flag --zz for ${cmd}`);
+    }
+  });
+
+  it("of journal, takes the flags of each operation, and leaves a missing or unknown one to journal", async () => {
+    refused(await mandate("journal", "export", "c1", "--key", "f"), "unknown flag --key for journal export");
+    refused(await mandate("journal", "verify", "x", "--out", "f"), "unknown flag --out for journal verify");
+    refused(await mandate("journal", "key", "--key", "f"), "unknown flag --key for journal key");
+    refused(await mandate("journal", "export", "c1", "--out", "f", "--zz"), "unknown flag --zz for journal export");
+    refused(await mandate("journal", "key", "--out", "f", "--zz"), "unknown flag --zz for journal key");
+    refused(await mandate("journal", "verify", "x", "--key", "k1", "--key", "k2", "--json", "--zz"), "unknown flag --zz for journal verify");
+    refused(await mandate("journal", "foo", "--x"), "journal takes export, key or verify");
+    refused(await mandate("journal", "--x"), "journal takes export, key or verify");
+  });
+
+  it("takes every flag its lines of the usage show, with the options every command takes", async () => {
+    const usage = (await mandate("no-such-command")).err;
+    const lines = usage.split("\n").filter((l) => l.startsWith("  mandate "));
+    expect(lines.length).toBeGreaterThan(30);
+    const valued = new Set(["--mode", "--priority", "--config", "--workflow", "--input", "--run-id", "--limit", "--revision", "--by", "--lock", "--message-id", "--format", "--name", "--target", "--agents", "--harness-tokens", "--key", "--member", "--out", "--tenant", "--reason", "--role", "--endpoint", "--run", "--libraries", "--waive", "--decline", "--interval", "--to", "--refresh", "--module"]);
+    const pairs = new Set(["--component", "--host", "--repo"]);
+    let checked = 0;
+    for (const line of lines) {
+      const words = line.trim().split(" ");
+      const cmd = words[1]!;
+      const head = cmd === "journal" ? [cmd, words[2]!] : [cmd];
+      const label = head.join(" ");
+      for (const flag of new Set([...(line.match(/--[a-z][a-z-]*/g) ?? []), "--json", "--message-id"])) {
+        const given = valued.has(flag) ? [flag, "v"] : pairs.has(flag) ? [flag, "a=b"] : [flag];
+        refused(await mandate(...head, ...given, "--zz"), `unknown flag --zz for ${label}`);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 });
