@@ -377,3 +377,113 @@ fn a_handler_still_reads_what_was_bound_before_the_handled_statement() {
     );
     assert!(found(&text).is_empty(), "{:?}", found(&text));
 }
+
+/// A module of `version` named `example.library.pickers` with `defs`.
+fn pickers(version: &str, defs: &str) -> String {
+    format!("mandate @ {version}\n\nmodule example.library.pickers @ 1.0\n\n{defs}")
+}
+
+/// A program of `version` that imports `names` of the pickers and runs
+/// `body` in its workflow.
+fn reading(version: &str, names: &str, body: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.reader @ 0.1\n\nuse std.{{model}}\nuse example.library.pickers.{{{names}}}\n\ncapability ModelStd = model.infer(tier: standard, max_class: internal)\n\nworkflow Read(i: Int) -> Int\n  caps   ModelStd\n  budget {{ time: 5m, steps: 4 }}\n{{\n{body}\n}}\n"
+    )
+}
+
+/// Each error of `text` checked with `module`: its code, its path and, for
+/// an E0120 of another module's handler, the name and where it stands.
+fn module_errors(text: &str, module: &str) -> Vec<String> {
+    checked_with(text, module)
+        .iter()
+        .filter(|d| d.severity == mandate_ir::Severity::Error)
+        .map(|d| {
+            let fact = |k: &str| {
+                d.facts
+                    .as_ref()
+                    .and_then(|f| f.get(k))
+                    .and_then(mandate_ir::JsValue::as_str)
+                    .unwrap_or("")
+                    .to_owned()
+            };
+            format!(
+                "{} at {} ({} in {} at {})",
+                d.code,
+                d.at.path.as_deref().unwrap_or(""),
+                fact("name"),
+                fact("definition"),
+                fact("at")
+            )
+        })
+        .collect()
+}
+
+/// `pick`, whose handler holds a second handled statement and its handler,
+/// which reads the name the first statement binds.
+const NESTED: &str = "contract Positive(b: Int) {\n  accept positive \"Positive\" by static b > 0\n}\n\n/// Gives back b.\npub fn pick(b: Int) -> Int ! {} {\n  let y = verify b against Positive(b)\n  on error(e) => switch b {\n    _ => {\n      let z = verify b against Positive(b)\n      on error(f) => y\n      b\n    }\n  }\n  b\n}\n";
+
+#[test]
+fn a_nested_handler_reading_the_outer_handled_name_is_e0120_where_0_8_reaches_it() {
+    let module = pickers("0.7", NESTED);
+    assert_eq!(
+        module_errors(&reading("0.8", "pick", "  pick(0)"), &module),
+        vec![
+            "MDT-E0120 at /defs/Read/body/0/value (y in pick at /defs/pick/body/1/then/cases/0/then/body/1/then)"
+                .to_owned()
+        ]
+    );
+    assert!(module_errors(&reading("0.7", "pick", "  pick(0)"), &module).is_empty());
+    assert!(errors(&module).is_empty());
+}
+
+/// `helper` reads a name nothing binds, as a symbolic argument, and `pick`'s
+/// handler calls it.
+const HELPED: &str = "/// Reads y.\npub fn helper() -> Int ! {} {\n  len(y)\n}\n\n/// Gives back b.\npub fn pick(b: Int) -> Int ! {} {\n  let y = b\n  on error(e) => helper()\n}\n";
+
+#[test]
+fn what_a_called_function_reads_is_not_the_handlers_whatever_was_typed_first() {
+    let module = pickers("0.7", HELPED);
+    // `helper` typed first from inside `pick`'s handler, then before it.
+    let first = module_errors(&reading("0.8", "pick", "  pick(i)"), &module);
+    let before = module_errors(
+        &reading("0.8", "helper, pick", "  let h = helper()\n  pick(i)"),
+        &module,
+    );
+    assert!(first.is_empty(), "{first:?}");
+    assert!(before.is_empty(), "{before:?}");
+}
+
+#[test]
+fn a_handler_calling_the_name_its_statement_binds_is_e0120_where_0_8_reaches_it() {
+    let module = pickers(
+        "0.5",
+        "/// Gives back b.\npub fn pick(b: Int) -> Int ! {} {\n  let y = b\n  on error(e) => y()\n}\n",
+    );
+    assert_eq!(
+        module_errors(&reading("0.8", "pick", "  pick(i)"), &module),
+        vec![
+            "MDT-E0120 at /defs/Read/body/0/value (y in pick at /defs/pick/body/1/then/callee)"
+                .to_owned()
+        ]
+    );
+    assert!(errors(&module).is_empty());
+}
+
+/// A workflow whose effect may end in an unknown outcome, handled by
+/// `reconcile`, which `bound` binds before it.
+fn reconciling(version: &str, bound: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule m @ 0.1\n\nuse std.{{git}}\n\ntype Issue = {{ id: Text }}\n\ncapability PR = git.pr(\"company/backend\")\n\nworkflow W(i: Issue) -> Bool\n  caps PR\n  budget {{ steps: 4 }}\n{{\n{bound}  effect git.comment(i, \"hello\") idempotent_by i.id\n  on error(UnknownOutcome) => reconcile\n  true\n}}\n"
+    )
+}
+
+#[test]
+fn an_unknown_outcome_handled_by_a_bound_reconcile_is_e0712_in_0_8_only() {
+    let bound = "  let reconcile = true\n";
+    assert_eq!(
+        errors(&reconciling("0.8", bound)),
+        vec!["MDT-E0712 at /defs/W/body/2/then".to_owned()]
+    );
+    assert!(errors(&reconciling("0.7", bound)).is_empty());
+    assert!(errors(&reconciling("0.8", "")).is_empty());
+}

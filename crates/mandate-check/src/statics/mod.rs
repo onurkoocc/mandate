@@ -53,6 +53,7 @@ use mandate_ir::{
 
 use crate::caps::{CapOptions, CapVal, callee_path};
 use crate::cost::{Budget, CostEnv, StaticCost, block_cost, micros_text};
+use crate::resolve::BUILTIN_FUNCTIONS;
 use crate::stdlib::DataClass;
 use crate::ty::{
     Level, Problem, Ty, TypeEnv, UNKNOWN, assignable, bool_ty, from_type_expr, named, peeled_type,
@@ -606,10 +607,6 @@ pub(crate) struct Checker<'a> {
     /// 0.7: what each review decides on, by its path: the bound of its
     /// items and the criteria a person may waive (`crate::asks::Detail`).
     pub(crate) reviewed: HashMap<String, (crate::attention::Count, Vec<String>)>,
-    /// 0.8: while an `on error` handler of another module's definition is
-    /// typed, each name it reads that names nothing, with its path
-    /// ([`Checker::var`]); `None` the rest of the time.
-    pub(crate) unbound_reads: Option<Vec<(String, String)>>,
 }
 
 /// 0.7: what the one pass of the static checks gives the attention facts:
@@ -854,7 +851,6 @@ impl<'a> Checker<'a> {
             origin: HashMap::new(),
             muted: 0,
             reviewed: HashMap::new(),
-            unbound_reads: None,
         }
     }
 
@@ -1266,6 +1262,11 @@ impl<'a> Checker<'a> {
             self.fn_result.insert(name.to_owned(), returned);
         }
         self.report_floor = floor;
+        // 0.8: a handler of another module's function that reads what only
+        // its handled statement binds (E0120 where the program reaches it).
+        if self.at_least(Language::V0_8) && !self.is_own(name) {
+            self.handlers_elsewhere(name, d);
+        }
         let usages = frame.usages();
         self.fn_declared(name, d, &base, &usages);
         self.fn_usage
@@ -1765,18 +1766,7 @@ impl<'a> Checker<'a> {
                     scope: Rc::clone(&before.scope),
                     ..frame.clone()
                 });
-                let elsewhere = !self.is_own(&frame.def);
-                let outer = if elsewhere {
-                    self.unbound_reads.replace(Vec::new())
-                } else {
-                    None
-                };
-                let h = self.on_error_stmt(s, &mut at, path);
-                if elsewhere {
-                    let reads = std::mem::replace(&mut self.unbound_reads, outer);
-                    self.unbound_elsewhere(s, path, reads.unwrap_or_default(), frame);
-                }
-                h
+                self.on_error_stmt(s, &mut at, path)
             }
             None => self.on_error_stmt(s, frame, path),
         };
@@ -1792,28 +1782,26 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// 0.8: E0120 for each name an `on error` handler of another module's
-    /// definition reads that names nothing in the scope the run evaluates
-    /// the handler in, and that the statement it handles binds (`reads`,
-    /// [`Checker::unbound_reads`]): the name resolution of the program does
-    /// not read another module's bodies, and the module's own checks, when
-    /// it is of 0.7 or earlier, read the handler after the statement. Reported where
-    /// the program reaches the definition ([`Checker::elsewhere`]). A
-    /// handler that is a supervision strategy by name is none of them.
-    fn unbound_elsewhere(
-        &mut self,
-        s: Stmt<'a>,
-        path: &str,
-        reads: Vec<(String, String)>,
-        frame: &Frame<'a>,
-    ) {
-        let then = sub(path, "then");
-        let strategy = typing::strategy_name(s.then_expr());
-        let mut seen: Vec<(String, String)> = Vec::new();
-        for (name, at) in reads {
-            if (at == then && strategy == Some(name.as_str()))
-                || Self::lookup(&name, &frame.scope).is_none()
-                || seen.contains(&(name.clone(), at.clone()))
+    /// 0.8: E0120 for each name an `on error` handler of `name`, a function
+    /// of another module, reads or calls that names nothing in the scope the
+    /// run evaluates the handler in, and that the statement of that handler,
+    /// or of one around it, binds (`crate::expand::handler_reads`). Found
+    /// from the function's text alone, once per name, and reported where the
+    /// program reaches the function ([`Checker::elsewhere`]): the name
+    /// resolution of the program does not read another module's bodies, and
+    /// a module of 0.7 or earlier reads the handler after the statement.
+    fn handlers_elsewhere(&mut self, name: &str, d: Definition<'a>) {
+        let params: Vec<String> = d
+            .params()
+            .iter()
+            .filter_map(|p| p.get("name").and_then(Value::as_str))
+            .map(str::to_owned)
+            .collect();
+        let base = sub(&ptr(&[&"defs", &name]), "body");
+        for (n, at) in crate::expand::handler_reads(d.body(), params, &base) {
+            if self.def(&n).is_some()
+                || BUILTIN_FUNCTIONS.contains(&n.as_str())
+                || n.starts_with(|c: char| c.is_ascii_uppercase())
             {
                 continue;
             }
@@ -1823,17 +1811,16 @@ impl<'a> Checker<'a> {
             self.report_through(
                 "E0120",
                 format!(
-                    "Unknown name '{name}': an on error handler is evaluated in the scope before the statement it handles, where nothing binds {name} (spec/assurance.md \"on error in 0.8\").{}",
+                    "Unknown name '{n}': an on error handler is evaluated in the scope before the statement it handles, where nothing binds {n} (spec/assurance.md \"on error in 0.8\").{}",
                     e.said()
                 ),
                 &e.site,
                 Some(e.facts(
                     JsObject::new()
-                        .with("name", name.as_str())
+                        .with("name", n.as_str())
                         .with("expected", "value"),
                 )),
             );
-            seen.push((name, at));
         }
     }
 
@@ -2145,27 +2132,42 @@ impl<'a> Checker<'a> {
     fn on_error_stmt(&mut self, s: Stmt<'a>, frame: &mut Frame<'a>, path: &str) -> Option<Val> {
         let then = s.then_expr();
         let pattern = s.pattern();
-        self.unknown_outcome(pattern, then, path);
         let mut names = Vec::new();
         pattern_vars(pattern, &mut names);
+        // In 0.8 a `reconcile` that the pattern or the scope binds is the
+        // binding, not the reconciliation.
+        let reconciles = self.is_strategy_here("reconcile", frame)
+            && !(self.at_least(Language::V0_8) && names.iter().any(|n| n == "reconcile"));
+        self.unknown_outcome(pattern, then, path, reconciles);
         let payload = self.opaque(named("Untrusted", vec![UNKNOWN]));
         let binds: HashMap<String, Val> = names.into_iter().map(|n| (n, payload.clone())).collect();
         let mut inner = Self::child_box(frame, binds);
         let at = sub(path, "then");
         let h = self.expr_or_unknown(then, &mut inner, &at);
-        let strategy = typing::strategy_name(then).is_some_and(|n| {
-            !self.at_least(Language::V0_8)
-                || (Self::lookup(n, &inner.scope).is_none() && self.def(n).is_none())
-        });
+        let strategy =
+            typing::strategy_name(then).is_some_and(|n| self.is_strategy_here(n, &inner));
         (!strategy).then_some(h)
     }
 
-    /// E0712: `on error(UnknownOutcome)` handled by anything but reconcile.
+    /// Whether `n`, the name of a supervision strategy written as an `on
+    /// error` handler in `frame`, is the strategy: always before 0.8; in 0.8
+    /// only when nothing binds it there, neither the scope nor a definition,
+    /// as the name resolution reads it, for the run evaluates a bound name
+    /// as the value it is bound to.
+    pub(crate) fn is_strategy_here(&self, n: &str, frame: &Frame<'a>) -> bool {
+        !self.at_least(Language::V0_8)
+            || (Self::lookup(n, &frame.scope).is_none() && self.def(n).is_none())
+    }
+
+    /// E0712: `on error(UnknownOutcome)` handled by anything but reconcile;
+    /// `reconciles` is false when `reconcile` names a binding there (0.8,
+    /// [`Checker::is_strategy_here`]).
     fn unknown_outcome(
         &mut self,
         pattern: Option<Pattern<'a>>,
         then: Option<Expr<'a>>,
         path: &str,
+        reconciles: bool,
     ) {
         if let Some(p) = pattern
             && p.kind() == Some(PatternKind::Tag)
@@ -2176,7 +2178,7 @@ impl<'a> Checker<'a> {
                 Some(ExprOp::Var) => t.name().map(str::to_owned),
                 _ => None,
             });
-            if strategy.as_deref() != Some("reconcile") {
+            if strategy.as_deref() != Some("reconcile") || !reconciles {
                 self.report(
                     "E0712",
                     "UnknownOutcome can only be handled with reconcile; restarting could repeat an external effect (§8.7, V06).",
