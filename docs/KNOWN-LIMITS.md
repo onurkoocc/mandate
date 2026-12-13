@@ -271,8 +271,12 @@ journal chain. They are not repeated here.
   `idempotent`), so that its recovery went straight to the gate. The stop is
   final in the second way only. In the first, a resume reconciles the action
   again before the gate, and an `applied` answer (the server applied the write
-  after all) confirms the action with that receipt, without the claim, and the
-  run goes on; any other answer stops it as before. What you can
+  after all) confirms the action with that receipt and the run goes on: with no
+  row that names the action as its owner the action is confirmed without a
+  claim, and a row changed from outside that kept its owner is confirmed with
+  the action. An `unknown` answer records the action `unknown_outcome` first,
+  and the run still stops, now with an action a person can reconcile; only a
+  `not_applied` answer leaves it `dispatched` and stopped as before. What you can
   do: leave the table `operations` to the runtime. Reference:
   [`spec/assurance.md`](../spec/assurance.md#errors),
   `runtime/src/journal.ts`.

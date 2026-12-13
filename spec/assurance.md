@@ -443,8 +443,12 @@ it not applied (a `reconcilable` tool), or its tool's retry class is neither
 recovery went straight to the gate. The stop is final in the second way only.
 In the first, a resume reconciles the action again before the gate, and an
 `applied` answer (the server applied the write after all) confirms the action
-with that receipt, without the claim, and the run goes on; any other answer
-stops it as before.
+with that receipt and the run goes on: with no row that names the action as
+its owner the action is confirmed without a claim, and a row changed from
+outside that kept its owner is confirmed with the action. An `unknown` answer
+records the action `unknown_outcome` first, and the run still stops, now with
+an action a person can reconcile; only a `not_applied` answer leaves it
+`dispatched` and stopped as before.
 
 ### Export
 
@@ -517,7 +521,8 @@ and the members of a change set keep their key within their run." Cards of
 - A claim row removed or changed outside the runtime stops the run of its
   open action (`bad_connector`) and the action is not sent; a `dispatched`
   one has no way on in this version, except that a resume reconciles one of a
-  `reconcilable` tool again and an `applied` answer confirms it ("Errors").
+  `reconcilable` tool again, an `applied` answer confirms it and an `unknown`
+  answer makes it `unknown_outcome` ("Errors").
 
 ## Acceptance
 
