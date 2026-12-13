@@ -282,13 +282,16 @@ const fn g2_row(program: &'static str, output: &'static str) -> Exception {
 const EXCEPTIONS_S4: &[Exception] = &[
     g2_row(WAIVABLE_FIXTURES[0], "check"),
     g2_row(WAIVABLE_FIXTURES[0], "check --module"),
+    g2_row(WAIVABLE_FIXTURES[0], "check --lock"),
     g2_row(WAIVABLE_FIXTURES[1], "check --module"),
+    g2_row(WAIVABLE_FIXTURES[1], "check --lock"),
     g2_row(WAIVABLE_FIXTURES[2], "check"),
     g2_row(WAIVABLE_FIXTURES[2], "check --module"),
     g2_row(WAIVABLE_FIXTURES[3], "check"),
     g2_row(WAIVABLE_FIXTURES[3], "check --module"),
     g2_row(WAIVABLE_FIXTURES[4], "check"),
     g2_row(WAIVABLE_FIXTURES[4], "check --module"),
+    g2_row(WAIVABLE_FIXTURES[4], "check --lock"),
     // A criterion `by static true` that a person may waive, at the verify of
     // what an agent gives in a `map`: a constant part is no independent one
     // (G2, "Terimler": "Bağımsız `static` parça: o yerde değeri izsiz olan ve

@@ -20,7 +20,9 @@ const SELF_REVIEW: &str = "conformance/E0240/program.mdt";
 /// `text`, which begins with its header `mandate @ 0.8`, with the header
 /// written as `mandate @ <version>`.
 fn as_version(text: &str, version: &str) -> String {
-    let rest = text.strip_prefix("mandate @ 0.8\n").expect("the header first");
+    let rest = text
+        .strip_prefix("mandate @ 0.8\n")
+        .expect("the header first");
     format!("mandate @ {version}\n{rest}")
 }
 
@@ -86,12 +88,12 @@ fn the_self_review_program_of_0_7_checks_with_a_warning_for_each_static_criterio
     assert_eq!(
         paths,
         [
-            "MDT-W0601 at /defs/Grounded/accept/same_task/by/static",
-            "MDT-W0601 at /defs/Grounded/accept/known_file/by/static",
-            "MDT-W0601 at /defs/Grounded/accept/known_line/by/static",
+            "MDT-W0601 at /defs/Grounded/accept/confident/by/static",
             "MDT-W0601 at /defs/Grounded/accept/evidence/by/static",
             "MDT-W0601 at /defs/Grounded/accept/graded/by/static",
-            "MDT-W0601 at /defs/Grounded/accept/confident/by/static",
+            "MDT-W0601 at /defs/Grounded/accept/known_file/by/static",
+            "MDT-W0601 at /defs/Grounded/accept/known_line/by/static",
+            "MDT-W0601 at /defs/Grounded/accept/same_task/by/static",
         ]
     );
 }
