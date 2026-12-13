@@ -1638,9 +1638,9 @@ export class Journal {
     const recorded = await this.recordedReuse(tx, run, c);
     if (recorded) return "receipt" in recorded ? { ...recorded, action } : recorded;
     const row = await this.operationFor(tx, c.key);
-    // No row under the key this drive computes: the action was claimed under another destination (its connector's
-    // endpoint or credential name is not the one it was claimed with). Nothing is sent; the run stops for a person.
-    if (!row) throw new Violation("bad_connector", `The action ${action.operation_key} holds no claim ${c.key}: its connector is not bound as it was when the action was claimed (its endpoint or credential name), so it is not sent (spec/assurance.md "Errors").`);
+    // No row under the key this drive computes. The key comes from the run's package, lock and tenant, which the run
+    // keeps, so the store was changed outside the runtime. Nothing is sent; the run stops for a person.
+    if (!row) throw new Violation("bad_connector", `The action ${action.operation_key} holds no claim ${c.key} in the store: the claim it was made under was removed or changed outside the runtime, so it is not sent (spec/assurance.md "Errors").`);
     if (row.owner_operation === action.operation_key) {
       if (row.state === "claimed") return { step: "send" };
       // Confirmed under this action's own key, by another run's query or before a late "not applied": adopted.

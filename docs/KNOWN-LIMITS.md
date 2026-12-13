@@ -238,13 +238,19 @@ journal chain. They are not repeated here.
   a change set do not claim across runs. What you can do: bind each server
   by one URL and each account by one credential name. Reference:
   [`spec/assurance.md`](../spec/assurance.md#known-limits).
-- **In 0.8 a connector rebound under an open action stops its run.** When a
-  run's action was claimed and its connector's endpoint or credential name
-  is no longer the one it was claimed under when the action is committed or
-  recovered, nothing is sent and the run stops for a person with
-  `bad_connector`; a resume stops the same way. What you can do: settle or
-  cancel the run (`mandate reconcile`, `mandate cancel`) and start the
-  work again. Reference:
+- **In 0.8 a claim changed outside the runtime stops its run.** A run's
+  claim key does not change between two drives: the endpoint and the
+  credential's name come from the run's package lock, and the configuration
+  holds only a connector's transport. When the store no longer holds the
+  claim an open action was made under (its row removed or rewritten by hand),
+  nothing is sent and the run stops for a person with `bad_connector`; a
+  resume stops the same way. A `prepared` action's run ends `cancelled` on
+  `mandate cancel`, and an `unknown_outcome` action is reconciled with
+  `mandate reconcile` as any. A `dispatched` action, stopped there after its
+  recovery found it not applied, has no way on in this version: a 0.8
+  reconciliation leaves it as it is, and `mandate cancel` keeps the run
+  `attention_required`. What you can do: leave the table `operations` to the
+  runtime. Reference:
   [`spec/assurance.md`](../spec/assurance.md#errors),
   `runtime/src/journal.ts`.
 - **In 0.8 a second run can stay held.** It stops while the first run's write

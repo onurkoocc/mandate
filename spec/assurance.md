@@ -412,12 +412,19 @@ with the detail `{claim, owner_run, owner_operation, claim_params_digest,
 run_params_digest}`, only in a run with a scheme; the conflict within a run
 over a shared key keeps its detail byte for byte.
 
-An action whose drive finds no row under the claim key it computes (the
-connector's endpoint or credential name is not the one the action was
-claimed under) is not sent: the gate stops the run for a person with the
-violation `bad_connector` (`attention_required`), nothing of the gate
-written. A resume stops the same way; `mandate cancel` follows the rule of a
-held run.
+A run cannot change the claim key of its own call: the endpoint and the
+credential's name come from its package's lock, the tool and the business
+key from its program, the tenant from its policy, and an amendment changes
+only the envelope; the configuration holds a connector's transport, which
+is not part of the destination. An action whose drive finds no row under the
+claim key it computes (the store was changed outside the runtime) is not
+sent: the gate stops the run for a person with the violation `bad_connector`
+(`attention_required`), nothing of the gate written, and a resume stops the
+same way. A `prepared` action's run then ends `cancelled` on `mandate
+cancel`; an `unknown_outcome` action is reconciled as any; a `dispatched`
+action, stopped there after its recovery found it not applied, has no way on
+in this version (a 0.8 reconciliation leaves it as it is and a cancel keeps
+the run `attention_required`).
 
 ### Export
 
@@ -480,9 +487,9 @@ and the members of a change set keep their key within their run." Cards of
   one open action of a run of 0.1 to 0.7 (`dispatched`, `unknown_outcome`,
   or `prepared` in a run that has not ended) holds every 0.8 claim of the same
   effect in the tenant, whatever its business key, until a person settles it.
-- A connector rebound between two drives of one action (another endpoint or
-  credential name) stops that action's run (`bad_connector`) and the action
-  is not sent; it is settled by a person, or cancelled.
+- A claim row removed or changed outside the runtime stops the run of its
+  open action (`bad_connector`) and the action is not sent; a `dispatched`
+  one has no way on in this version ("Errors").
 
 ## Acceptance
 

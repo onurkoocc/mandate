@@ -432,19 +432,19 @@ describe("the recovery of an owner whose claim another run confirmed", () => {
   });
 });
 
-describe("the gate of a claim whose row the next drive does not find", () => {
-  it("stops the run for a person (bad_connector) and sends nothing; a resume stops again, and mandate cancel ends it", async () => {
+describe("the gate of a claim whose row the next drive does not find, the store changed outside the runtime", () => {
+  // A run cannot reach this by itself: the claim key comes from the run's package, its lock and its tenant (see "a run's
+  // connector between two drives"). The test changes the row's key in the store.
+  it("prepared: stops the run for a person (bad_connector) and sends nothing; a resume stops again, and mandate cancel ends it", async () => {
     const w = await ordersWorld({ language: "0.8" });
     expect((await postOne(w, "A", match("INV-1"), byClerk)).state).toBe("waiting");
-    // The next drive computes another claim key than the one its action was claimed under, as it would if the bound
-    // endpoint or the credential's name had changed between the two drives: written here as the row under another key.
     await w.db.query("update operations set claim_key = 'made-up'");
     const signed = signDecision(w.alice!, await w.rt.shown("A", "wait"), { kind: "approve", member: "alice", at: new Date(w.adapters.clock.now()) });
     const a = await w.rt.decideAction("A", { sender: "alice", messageId: "m-A" }, { signed });
     const left = async () => ({ action: (await actionOf(w, "A")).state, outbox: await outbox(w, "A"), sent: posts(w.s).length, consumed: (await w.db.query<{ c: unknown }>("select consumed_by as c from authorizations where run_id = 'A'")).map((r) => r.c) });
     const stopped = { action: "prepared", outbox: [], sent: 0, consumed: [null] };
     expect([a.state, (a.attention as Obj)["violation"]]).toEqual(["attention_required", "bad_connector"]);
-    expect(String((a.attention as Obj)["message"])).toMatch(/holds no claim sha256:[0-9a-f]+: its connector is not bound as it was/);
+    expect(String((a.attention as Obj)["message"])).toMatch(/holds no claim sha256:[0-9a-f]+ in the store/);
     expect(await left()).toEqual(stopped);
     expect((await events(w, "A")).map((e) => e.type)).not.toContain("action_committed");
     const r = await w.rt.resume("A");
@@ -453,6 +453,26 @@ describe("the gate of a claim whose row the next drive does not find", () => {
     const c = await w.rt.cancelRun("A");
     expect(c.state).toBe("cancelled");
     expect(await left()).toEqual(stopped);
+  });
+
+  it("dispatched, found not applied by its recovery: stops before the send; no reconciliation or cancel moves it on", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_commit");
+    await crashed(postOne(w, "A"));
+    await w.db.query("update operations set claim_key = 'made-up'");
+    const a = await w.rt.resume("A");
+    expect([a.state, (a.attention as Obj)["violation"]]).toEqual(["attention_required", "bad_connector"]);
+    expect((await actionOf(w, "A")).state).toBe("dispatched");
+    expect(finds(w)).toHaveLength(1);
+    const n = (await events(w, "A")).length;
+    // A 0.8 reconciliation leaves a dispatched action as it is; a cancel keeps the run needing attention for it.
+    expect((await reconcile(w, "A")).state).toBe("attention_required");
+    expect((await events(w, "A")).length).toBe(n);
+    const c = await w.rt.cancelRun("A");
+    expect(c.state).toBe("attention_required");
+    expect(c.attention).toMatchObject({ open_actions: [{ effect: POST, state: "dispatched" }] });
+    expect((await actionOf(w, "A")).state).toBe("dispatched");
+    expect(posts(w.s)).toHaveLength(0);
   });
 });
 
@@ -1402,4 +1422,59 @@ describe.skipIf(!process.env["MANDATE_TEST_DATABASE_URL"])("the owner's outcome 
       });
     }
   }
+});
+
+describe("a run's connector between two drives", () => {
+  // What the configuration holds for a connector is its transport (`adapters.connectors`): how a request leaves, not
+  // where it goes. The endpoint, the credential's name and the tool come from the run's package and its lock, which a
+  // run keeps (an amendment changes the envelope only). So the next drive, in another runtime with another
+  // configuration, computes the same destination and claim key as the first.
+  const another = (w: OWorld): { rt: Runtime; fetched: string[] } => {
+    const fetched: string[] = [];
+    const t = w.s.transport;
+    const connectors = { fetch: (g: { spec: { host: string } }) => (url: string, init: RequestInit) => (fetched.push(url), t.fetch(g)(url, init)) };
+    const rt = new Runtime(w.db, { ...w.adapters, connectors } as never, w.faults, undefined, { artifacts: w.rt.artifacts, signer: w.rt.signer, decisions: { keys: new TrustedKeys([w.alice!.publicKey]) } });
+    return { rt, fetched };
+  };
+  const claimKeys = async (w: OWorld): Promise<string[]> => (await rows(w)).map((r) => String(r["claim_key"]));
+
+  it("prepared, waiting for a person: approved in another runtime with another transport, it is sent once under its claim", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    expect((await postOne(w, "A", match("INV-1"), byClerk)).state).toBe("waiting");
+    const keys = await claimKeys(w);
+    const next = another(w);
+    const signed = signDecision(w.alice!, await next.rt.shown("A", "wait"), { kind: "approve", member: "alice", at: new Date(w.adapters.clock.now()) });
+    expect((await next.rt.decideAction("A", { sender: "alice", messageId: "m-A" }, { signed })).state).toBe("succeeded");
+    expect(next.fetched.length).toBeGreaterThan(0);
+    expect(await claimKeys(w)).toEqual(keys);
+    expect(await types(w, "A")).toEqual(["operation_scope", "operation_claimed", "operation_confirmed"]);
+    expect(posts(w.s)).toHaveLength(1);
+  });
+
+  it("dispatched, its worker dead before the send: resumed in another runtime with another transport, it asks, finds nothing, and sends once", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_commit");
+    await crashed(postOne(w, "A"));
+    expect((await actionOf(w, "A")).state).toBe("dispatched");
+    const keys = await claimKeys(w);
+    const next = another(w);
+    expect((await next.rt.resume("A")).state).toBe("succeeded");
+    expect(await claimKeys(w)).toEqual(keys);
+    expect(finds(w)).toHaveLength(1);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("unknown_outcome: resumed in another runtime with another transport, it stops for a person as before, under its claim, and sends nothing", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    await unsent(w, "A");
+    const keys = await claimKeys(w);
+    const sent = posts(w.s).length;
+    const next = another(w);
+    const a = await next.rt.resume("A");
+    expect(a.state).toBe("attention_required");
+    expect(a.attention).toMatchObject({ state: "unknown_outcome" });
+    expect(await claimKeys(w)).toEqual(keys);
+    expect(posts(w.s)).toHaveLength(sent);
+  });
 });
