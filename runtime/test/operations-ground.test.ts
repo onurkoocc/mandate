@@ -144,7 +144,8 @@ describe("first task 1: the end states of 1.0.0, which G3 keeps", () => {
     w.faults.arm("after_execute", () => ++executed === 2);
     const p = postAndDelete(w, "rej-crash");
     await until(() => a.held() && reached(w, "delete_draft_invoice"), "the posting held, the deletion answered");
-    await flush();
+    await until(() => executed === 1, "the deletion's answer back");
+    for (let i = 0; i < 500 && !(await actions(w, "rej-crash")).some((r) => r.state === "rejected"); i++) await new Promise((r) => setTimeout(r, 2));
     release.resolve();
     await expect(p).rejects.toBeInstanceOf(Crash);
     expect(await actions(w, "rej-crash")).toEqual([
@@ -351,7 +352,8 @@ describe("first task 4: a connector write reaches its adapter only through dispa
   it("the runtime's code calls a tool adapter's execute in one place, dispatchAction", () => {
     const dir = here("../src");
     const calls: string[] = [];
-    for (const f of readdirSync(dir).filter((n) => n.endsWith(".ts"))) {
+    // Every file under src/, its folders (temporal/, egress/, ...) included.
+    for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" }).map((n) => n.split("\\").join("/")).filter((n) => n.endsWith(".ts"))) {
       const lines = readFileSync(join(dir, f), "utf8").split("\n");
       lines.forEach((line, i) => {
         // A sandbox host's `execute` (boundary.ts, loop.ts, onboard.ts, verifier.ts) runs a command, not a tool.
