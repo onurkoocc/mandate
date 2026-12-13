@@ -405,6 +405,19 @@ impl<'a> Gates<'_, 'a> {
         Some(n)
     }
 
+    /// The node where the ways of the construct at `path` meet again: the
+    /// end of the regions of the branches in it, which nothing fails from.
+    fn join(&mut self, path: &str) {
+        if !self.building {
+            return;
+        }
+        let n = self.g.add(sub(path, "join"));
+        for (p, g) in std::mem::take(&mut self.front) {
+            self.g.edge(p, n, g);
+        }
+        self.front = vec![(n, false)];
+    }
+
     /// Marks the node `n`, when there is one.
     fn mark(&mut self, n: Option<usize>, f: impl FnOnce(&mut super::flow::Node)) {
         if let Some(x) = n.and_then(|n| self.g.at(n)) {
@@ -791,6 +804,7 @@ impl<'a> Gates<'_, 'a> {
                 }
                 ends.append(&mut self.front);
                 self.front = ends;
+                self.join(path);
                 self.leave(c.traced);
                 (v.join(c), Vec::new())
             }
@@ -821,6 +835,7 @@ impl<'a> Gates<'_, 'a> {
                         self.g.edge(p, h, g);
                     }
                 }
+                self.join(path);
                 (v, Vec::new())
             }
             Some(StmtOp::Par) => {
@@ -839,6 +854,7 @@ impl<'a> Gates<'_, 'a> {
                     binds.push((name, t));
                 }
                 self.front = ends;
+                self.join(path);
                 self.call_spec(
                     s.supervise().map(|c| c.args()),
                     env,
@@ -937,18 +953,21 @@ impl<'a> Gates<'_, 'a> {
                 let l = self.expr_opt(e.left(), env, &sub(path, "left"));
                 // The right operand of `and`/`or` is in the region of a
                 // traced left one (`interp.ts` `binary`); an edge skips it.
-                let short = matches!(e.get("bop").and_then(Value::as_str), Some("and" | "or"));
-                let start = if short {
+                let logical = matches!(e.get("bop").and_then(Value::as_str), Some("and" | "or"));
+                let start = if logical {
                     self.branch(path, l.traced, false);
                     self.front.clone()
                 } else {
                     Vec::new()
                 };
-                let short = short && l.traced;
+                let short = logical && l.traced;
                 self.enter(short);
                 let r = self.expr_opt(e.right(), env, &sub(path, "right"));
                 self.leave(short);
                 self.front.extend(start);
+                if logical {
+                    self.join(path);
+                }
                 l.join(r)
             }
             ExprOp::Range => {
@@ -1041,6 +1060,7 @@ impl<'a> Gates<'_, 'a> {
                     ends.append(&mut self.front);
                 }
                 self.front = ends;
+                self.join(path);
                 self.leave(on.traced);
                 v.join(on)
             }
@@ -1673,6 +1693,7 @@ impl<'a> Gates<'_, 'a> {
             self.front = Vec::new();
         }
         self.front.extend(met);
+        self.join(path);
         // A model branch when `Rejected` reaches an `on error` handler: a map
         // that an item ends in is none.
         let branch =

@@ -513,6 +513,9 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/4/then/0/value {reason=branch, effect=pay, decision=/defs/Run/body/4}",
         ],
     ),
+    // A model branch whose arms hold no event is silent, though an
+    // untraced `if` with an effect follows it at once.
+    ("silent_then_if", &[]),
 ];
 
 #[test]

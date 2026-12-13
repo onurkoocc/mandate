@@ -307,7 +307,10 @@ its agent, and a criterion that calls a verifier other than `human.approve`,
   `Rejected` that reaches no handler are no model branch.
 - Its *region* is what its branch points reach before the first node every
   path from them to the exit passes (their nearest common post-dominator), or
-  all they reach when there is none.
+  all they reach when there is none. The ways of an `if`, a `switch`, an `and`
+  or `or`, a `loop`, a `par` and a `verify` meet again at a node of their own,
+  so a branch whose arms hold no event is silent though a branch with one
+  follows it at once.
 - An *event* is a question (each place of the question count), a `verify`, a
   critical effect (an exempt one too), a checked `plan` or `delegate`, and a
   call of a function that holds one. A model branch whose region holds an
