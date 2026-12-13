@@ -101,29 +101,42 @@ impl<'a> Checker<'a> {
     /// agree on it), the wider type, the higher class, resting on what
     /// either rests on, silent when either is or when the types have no
     /// common one. An unknown that is not silent (one a diagnostic stands
-    /// for, or a block that returns) adds nothing.
+    /// for, or a block that returns) adds nothing to the type. In 0.8 a side
+    /// that gives no value ([`Made::Void`]) adds nothing at all, and the
+    /// value a person saw is the join only when every other side is.
     #[inline(never)]
     pub(crate) fn join(&self, a: &Val, b: &Val) -> Val {
         let (ty, apart) = self.join_types(a, b);
-        // Seen as its type is: an unknown a diagnostic stands for adds nothing.
-        let adds_nothing = |v: &Val| matches!(v.ty, Ty::Unknown) && !v.silent;
-        let seen = if adds_nothing(a) {
-            b.seen()
-        } else if adds_nothing(b) {
-            a.seen()
-        } else {
-            a.seen() && b.seen()
+        let made = match (a.made, b.made) {
+            (Made::Void, m) | (m, Made::Void) => m,
+            (Made::Seen, Made::Seen) => Made::Seen,
+            (x, y) => Made::Level(crate::ty::weaker_level(x.level(), y.level())),
         };
         Val {
             ty,
             cls: a.cls.max(b.cls),
             waivable: a.waivable || b.waivable,
             silent: a.silent || b.silent || apart,
-            made: if seen {
-                Made::Seen
-            } else {
-                Made::Level(crate::ty::weaker_level(a.made.level(), b.made.level()))
-            },
+            made,
+        }
+    }
+
+    /// 0.8: `v`, a side of a join typed after the first `since` diagnostics,
+    /// made one that gives no value ([`Made::Void`]) when it is an unknown
+    /// that is not silent and an error was reported while it was typed: the
+    /// program does not run, and one mistake is one diagnostic. Any other
+    /// unknown is a value the run may give.
+    pub(crate) fn side(&self, v: &mut Val, since: usize) {
+        let refused = self.at_least(Language::V0_8)
+            && matches!(v.ty, Ty::Unknown)
+            && !v.silent
+            && v.made == Made::Level(Level::Verified)
+            && self.out.get(since..).is_some_and(|new| {
+                new.iter()
+                    .any(|d| d.severity == mandate_ir::Severity::Error)
+            });
+        if refused {
+            v.made = Made::Void;
         }
     }
 

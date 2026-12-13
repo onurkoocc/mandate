@@ -178,7 +178,18 @@ impl<'a> Checker<'a> {
     pub(crate) fn expr(&mut self, e: Expr<'a>, frame: &mut Frame<'a>, path: &str) -> Val {
         let v = self.expr_inner(e, frame, path);
         if self.report_floor.is_some() {
-            return self.floored(v);
+            return self.floored(e, v);
+        }
+        self.raised_by(e, v)
+    }
+
+    /// [`Checker::raised`] of `v`, the value of `e`, without the facts of 0.8
+    /// unless `e` carries them ([`carries`]). Apart from [`Checker::expr`],
+    /// so that its frame, which each level of nesting holds, stays as it was.
+    #[inline(never)]
+    fn raised_by(&self, e: Expr<'_>, mut v: Val) -> Val {
+        if !carries(e) {
+            v.made = v.made.carried();
         }
         self.raised(v)
     }
@@ -186,8 +197,8 @@ impl<'a> Checker<'a> {
     /// 0.7: [`Checker::raised`] of a value typed inside a report's field,
     /// whose level lowers the field's floor ([`Checker::report_floor`]).
     #[inline(never)]
-    fn floored(&mut self, v: Val) -> Val {
-        let v = self.raised(v);
+    fn floored(&mut self, e: Expr<'_>, v: Val) -> Val {
+        let v = self.raised_by(e, v);
         let l = self.level_of(&v);
         if let Some(f) = self.report_floor
             && crate::ty::level_rank(l) > crate::ty::level_rank(f)
@@ -1435,7 +1446,8 @@ impl<'a> Checker<'a> {
             .map(|u| (u.then(), self.verify_unmet(u, frame, path)));
         let contract = e.contract().unwrap_or_default();
         let ep = epistemic(&v.ty);
-        // 0.8: the person shown the contract's arguments saw this value.
+        // 0.8: the person shown the contract's positional arguments saw
+        // this value; a named one is not bound to a parameter at run time.
         let subject = e
             .value_expr()
             .filter(|x| x.is(ExprOp::Var))
@@ -1443,6 +1455,7 @@ impl<'a> Checker<'a> {
         let seen = self.at_least(Language::V0_8)
             && subject.is_some_and(|s| {
                 e.args()
+                    .filter(|a| a.name().is_none())
                     .filter_map(|a| a.value())
                     .any(|a| a.is(ExprOp::Var) && a.name() == Some(s))
             });
@@ -1470,7 +1483,14 @@ impl<'a> Checker<'a> {
             Some((then, h)) if self.at_least(Language::V0_6) && !unmet_keeps_verified(then) => {
                 self.join(&verified, &h)
             }
-            _ => verified,
+            // 0.8: an escalation's or a pause's answer comes back in the
+            // value's place when the contract is not met: no value a person
+            // saw approving it.
+            Some(_) => Val {
+                made: verified.made.carried(),
+                ..verified
+            },
+            None => verified,
         }
     }
 
@@ -1484,7 +1504,10 @@ impl<'a> Checker<'a> {
         );
         let mut inner = Self::child_box(frame, vars);
         let at = sub(path, "on_unmet/then");
-        self.expr_or_unknown(u.then(), &mut inner, &at)
+        let since = self.out.len();
+        let mut v = self.expr_or_unknown(u.then(), &mut inner, &at);
+        self.side(&mut v, since);
+        v
     }
 
     /// A `verify`'s arguments against its contract's parameters (E0201 and
@@ -1531,8 +1554,10 @@ impl<'a> Checker<'a> {
         // switch's value is their join. Before, the first arm's.
         let joins = self.at_least(Language::V0_6);
         for (i, c) in e.cases().enumerate() {
+            let since = self.out.len();
             let binds = self.switch_binds(c, &subj, &arm);
-            let v = self.switch_case(c, frame, binds, path, i);
+            let mut v = self.switch_case(c, frame, binds, path, i);
+            self.side(&mut v, since);
             result = match result {
                 None => Some(v),
                 Some(r) if joins => Some(self.join(&r, &v)),
@@ -1872,4 +1897,15 @@ impl<'a> Checker<'a> {
             .and_then(mandate_ir::TypeExpr::of)
             .map_or(UNKNOWN, |t| from_type_expr(t, &[]))
     }
+}
+
+/// 0.8: whether the value of `e` keeps the facts of 0.8 its form gives it
+/// ([`Made`]): a variable's read, a `verify`, a `switch` and a block (whose
+/// value is its last statement's) do; the value of every other form is made
+/// of its operands, or is new.
+fn carries(e: Expr<'_>) -> bool {
+    matches!(
+        e.op(),
+        Some(ExprOp::Var | ExprOp::Verify | ExprOp::Switch | ExprOp::Block)
+    )
 }

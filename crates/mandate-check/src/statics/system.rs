@@ -667,7 +667,12 @@ impl<'a> Checker<'a> {
                 // 0.8: a person approves a member that cannot be undone, as
                 // an effect call (E0405).
                 if irreversible && self.at_least(Language::V0_8) {
-                    self.person_approves(effect, &mp, &typed, &params, false);
+                    let positional: Vec<bool> = mem
+                        .arg_values()
+                        .iter()
+                        .map(|a| a.get("name").and_then(|n| n.as_str()).is_none())
+                        .collect();
+                    self.person_approves(effect, &mp, &typed, &positional, &params, false);
                 }
             }
             if !self.is_critical_effect(effect) {

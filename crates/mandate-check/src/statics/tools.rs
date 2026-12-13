@@ -521,7 +521,8 @@ impl<'a> Checker<'a> {
             self.waivable_args(&shown, path, args);
             let params = self.sent_params(r, write);
             let params: Vec<_> = params.iter().map(|p| self.param_type(p)).collect();
-            self.person_approves(&shown, path, args, &params, frame.approved);
+            let positional: Vec<bool> = e.args().map(|a| a.name().is_none()).collect();
+            self.person_approves(&shown, path, args, &positional, &params, frame.approved);
         }
         if placed {
             Self::use_effect(frame, Usage::new(&shown, path));

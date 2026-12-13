@@ -102,33 +102,48 @@ pub(crate) struct Val {
     pub(crate) made: Made,
 }
 
-/// How the weakest value a [`Val`] is made of is known (0.7), or, in 0.8,
-/// that the value is the one a person saw when approving it, which is
-/// known as verified. One byte, so that a `Val` takes no more room than
-/// before 0.8: under WASM it would take a word more in every frame that
-/// holds one, and the deepest programs are checked within a stated stack
-/// (`tests/statics.rs`).
+/// How the weakest value a [`Val`] is made of is known (0.7), and in 0.8
+/// two facts E0405 reads, each known as verified. One byte, so that a `Val`
+/// takes no more room than before 0.8: under WASM it would take a word more
+/// in every frame that holds one, and the deepest programs are checked
+/// within a stated stack (`tests/statics.rs`).
+///
+/// Neither fact of 0.8 is carried by anything that copies a value: the
+/// value of every expression but a variable's read, a `verify` and a
+/// `switch` drops them ([`Made::carried`], `Checker::expr`), and so does
+/// the value of every statement but a `let`, an `if` and an expression's,
+/// and a binding whose declared type is not the value's own
+/// (`Checker::declared`). Only a `verify` makes [`Made::Seen`], and only a
+/// join keeps it, when every side has it ([`Checker::join`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Made {
     /// Known at this level.
     Level(Level),
     /// 0.8: the value of `verify s against C(…)` where `s` is a variable
-    /// and one of `C`'s arguments is `s` itself, the person being shown the
-    /// contract's arguments. A binding and a read of it carry it, and a
-    /// join when every side does (an unknown a diagnostic stands for adds
-    /// nothing); nothing else made of it does (a field, an item, a variant's
-    /// payload, a function's result). E0405 reads it in 0.8
-    /// (spec/assurance.md).
+    /// and one of `C`'s positional arguments is `s` itself, the person
+    /// being shown the contract's positional arguments (a named one is not
+    /// bound to a parameter, at run time). E0405 reads it (spec/assurance.md
+    /// "E0405 in 0.8").
     Seen,
+    /// 0.8: the value of a side of a join that gives none: a block that
+    /// ends in a `return`, or a form an error refused, whose program never
+    /// runs. A join is the other side's.
+    Void,
 }
 
 impl Made {
-    /// The level: [`Level::Verified`] for a value a person saw.
+    /// The level: [`Level::Verified`] for either fact of 0.8.
     pub(crate) fn level(self) -> Level {
         match self {
             Made::Level(l) => l,
-            Made::Seen => Level::Verified,
+            Made::Seen | Made::Void => Level::Verified,
         }
+    }
+
+    /// What a value made of this one is: its level, without the facts of
+    /// 0.8.
+    pub(crate) fn carried(self) -> Made {
+        Made::Level(self.level())
     }
 }
 
@@ -1790,6 +1805,7 @@ impl<'a> Checker<'a> {
         bound: Option<&str>,
         handled: Option<&mut Handled<'a>>,
     ) {
+        let since = self.out.len();
         let h = match handled.as_deref() {
             Some(before) => {
                 let mut at = Box::new(Frame {
@@ -1800,7 +1816,8 @@ impl<'a> Checker<'a> {
             }
             None => self.on_error_stmt(s, frame, path),
         };
-        if let Some(h) = h {
+        if let Some(mut h) = h {
+            self.side(&mut h, since);
             *last = self.join(last, &h);
             if let Some(name) = bound {
                 self.rebind_after_error(name, &h, frame);
@@ -1909,10 +1926,9 @@ impl<'a> Checker<'a> {
             Some(StmtOp::Par) => self.par_stmt(s, frame, path),
             Some(StmtOp::If) => self.if_stmt(s, frame, path),
             Some(StmtOp::Loop) => self.loop_stmt(s, frame, path),
-            Some(StmtOp::Return) => {
-                self.return_stmt(s, frame, path);
-                None
-            }
+            // 0.8: a block that ends in a `return` gives the join it is a
+            // side of no value ([`Made::Void`]).
+            Some(StmtOp::Return) => self.returned(s, frame, path),
             Some(StmtOp::OnError) => {
                 self.on_error_stmt(s, frame, path);
                 None
@@ -2021,13 +2037,21 @@ impl<'a> Checker<'a> {
     }
 
     /// A `let`'s value as bound: of its declared type, when it has one, and
-    /// of the class and waivers of its value whatever the type says.
+    /// of the class and waivers of its value whatever the type says. In 0.8
+    /// the value a person saw stays so only under its own type: a binding
+    /// of another type (one the checker cannot type among them) is a value
+    /// made of it ([`Made`]).
     fn declared(&mut self, s: Stmt<'a>, v: Val, at: &str) -> Val {
         match s.type_expr() {
             Some(t) => {
                 let t = self.ty(Some(t));
                 self.expect_val(&v, &t, at);
-                Val::like(t, &v)
+                let own = v.seen() && t == v.ty;
+                let mut bound = Val::like(t, &v);
+                if own {
+                    bound.made = Made::Seen;
+                }
+                bound
             }
             None => v,
         }
@@ -2038,7 +2062,9 @@ impl<'a> Checker<'a> {
     fn if_stmt(&mut self, s: Stmt<'a>, frame: &mut Frame<'a>, path: &str) -> Option<Val> {
         self.condition(s.cond(), frame, path, "cond");
         let at = sub(path, "then");
-        let then = self.body(s.then_block(), frame, &at, false);
+        let since = self.out.len();
+        let mut then = self.body(s.then_block(), frame, &at, false);
+        self.side(&mut then, since);
         self.if_else(s, frame, path, then)
     }
 
@@ -2056,7 +2082,10 @@ impl<'a> Checker<'a> {
     ) -> Option<Val> {
         let other = s.else_block().map(|e| {
             let at = sub(path, "else");
-            self.body(e, frame, &at, false)
+            let since = self.out.len();
+            let mut v = self.body(e, frame, &at, false);
+            self.side(&mut v, since);
+            v
         });
         if !self.at_least(Language::V0_6) {
             return None;
@@ -2089,7 +2118,23 @@ impl<'a> Checker<'a> {
         }
         let at = sub(path, "body");
         let v = self.body(s.body(), frame, &at, false);
-        self.at_least(Language::V0_6).then_some(v)
+        // 0.8: no loop carries the facts of 0.8 ([`Made`]).
+        self.at_least(Language::V0_6).then(|| Val {
+            made: v.made.carried(),
+            ..v
+        })
+    }
+
+    /// A `return` statement; in 0.8 the value it gives the block it ends
+    /// ([`Made::Void`]). Apart from [`Checker::stmt`], so that a block's
+    /// frame stays as it was.
+    #[inline(never)]
+    fn returned(&mut self, s: Stmt<'a>, frame: &mut Frame<'a>, path: &str) -> Option<Val> {
+        self.return_stmt(s, frame, path);
+        self.at_least(Language::V0_8).then(|| Val {
+            made: Made::Void,
+            ..Val::unknown()
+        })
     }
 
     /// `return`: the value against the enclosing body's return type.

@@ -2300,7 +2300,8 @@ impl<'a> Checker<'a> {
         }
         if irreversible {
             let params = self.effect_params(decl, std);
-            self.person_approves(name, path, args, &params, frame.approved);
+            let positional: Vec<bool> = e.args().map(|a| a.name().is_none()).collect();
+            self.person_approves(name, path, args, &positional, &params, frame.approved);
         }
         if let Some(by) = e.idempotent_by() {
             self.expr(by, frame, &format!("{path}/idempotent_by"));
@@ -2397,8 +2398,10 @@ impl<'a> Checker<'a> {
 
     /// E0405: an irreversible effect `name` at `path`, with its arguments
     /// `args` at parameters of the types `params`, a person approves. In
-    /// 0.8 (spec/assurance.md "E0405 in 0.8") only an argument does, at a
-    /// parameter whose type is `Verified`: verified against a contract a
+    /// 0.8 (spec/assurance.md "E0405 in 0.8") only a positional argument
+    /// does (`positional`, by argument: the run binds no named one to a
+    /// parameter), at the parameter of its place among them, whose type is
+    /// `Verified`: verified against a contract a
     /// criterion of whose `accept` a person approves, resting on no waiver,
     /// and the value the person saw ([`Val::seen`]); an earlier
     /// `human.approve` does not. Before 0.8 such an argument at any
@@ -2409,14 +2412,21 @@ impl<'a> Checker<'a> {
         name: &str,
         path: &str,
         args: &[Val],
+        positional: &[bool],
         params: &[Ty],
         approved: bool,
     ) {
         let by_person = |c: &Self, a: &Val| c.approved_by_human(&a.ty) && !c.is_waivable(a);
         if self.at_least(Language::V0_8) {
-            let met = args.iter().zip(params).any(|(a, p)| {
-                epistemic(p).level == Level::Verified && a.seen() && by_person(self, a)
-            });
+            let met = args
+                .iter()
+                .zip(positional)
+                .filter(|(_, p)| **p)
+                .map(|(a, _)| a)
+                .zip(params)
+                .any(|(a, p)| {
+                    epistemic(p).level == Level::Verified && a.seen() && by_person(self, a)
+                });
             if !met {
                 self.report(
                     "E0405",
