@@ -1,0 +1,19 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0240h",
+  "kind": "compile",
+  "title": "by static false with waive by is an independent criterion: a verify of a model's output against it checks.",
+  "spec": [
+    "spec/assurance.md#a-models-output-and-critical-effects"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": true,
+    "diagnostics": []
+  }
+}

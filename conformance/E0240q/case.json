@@ -1,0 +1,28 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0240q",
+  "kind": "compile",
+  "title": "G2 runs only once every earlier check passes: a program with E0210 gets no E0240.",
+  "spec": [
+    "spec/assurance.md#a-models-output-and-critical-effects"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-E0210",
+        "path": "/defs/Run/body/2/value"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Small/accept/small/by/static"
+      }
+    ]
+  }
+}

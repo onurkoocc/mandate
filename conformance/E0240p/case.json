@@ -1,0 +1,33 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0240p",
+  "kind": "compile",
+  "title": "The coverage check of a switch over Confident patterns reads the Inferred<T> in a program of 0.8 (E0230).",
+  "spec": [
+    "spec/assurance.md#a-models-output-and-critical-effects"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0232",
+        "path": "/defs/Run/body/0/value/type"
+      },
+      {
+        "code": "MDT-E0230",
+        "path": "/defs/Run/body/1/value",
+        "facts": {
+          "missing": [
+            "Confident(Slow)"
+          ]
+        }
+      }
+    ]
+  }
+}

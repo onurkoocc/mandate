@@ -3,9 +3,11 @@
 **Status: in progress.** This page opens language 0.8. A program that begins
 `mandate @ 0.8` is read everywhere that a program of 0.7 is read, and it
 behaves as the same program does under `mandate @ 0.7` but for the rules this
-page states: today the scope of an `on error` handler
-([below](#on-error-in-08)). This version adds no construct and no diagnostic
-code yet. What 0.8 will add is added to this page, section by section, with
+page states: the scope of an `on error` handler
+([below](#on-error-in-08)), and G2: a model's own statement cannot open the
+way to a critical effect ([below](#a-models-output-and-critical-effects)),
+whose diagnostic is the one code 0.8 adds, `MDT-E0240`. This version adds no
+construct. What 0.8 will add is added to this page, section by section, with
 the part that implements it. Language 0.8 is read by the Rust compiler alone, as 0.6
 and 0.7 are (the TypeScript reference compiler, since retired, stopped at
 0.5 and does not read it: E0103), and the runtime's compiler is the Rust
@@ -151,6 +153,111 @@ message names the capability that is missing rather than the shape
 (`E0301e`). This is what the release 1.0.0
 does for a program of 0.7, and 0.8 keeps it.
 
+### A model's output and critical effects
+
+G2: in a program of 0.8 a model's own statement cannot open the way to a
+critical effect. The check runs once every check before it passes (warnings
+do not stop it), on the program the checks read (the expansion of one that
+applies a pattern), and its diagnostic is `MDT-E0240`, whose fact `reason`
+names the rule. This section states the trace and the rules that read it:
+`waivable_criterion`, `peeked_argument` and the type of `Confident(x)`. The
+rules of the gate (`ungrounded_verify`, `branch`, `loop`, `early_return`)
+are not checked yet.
+
+**The trace.** The checker walks each workflow as the run executes it and
+marks each value that reads a model's output, *traced*:
+
+- `infer`, `plan`, a `delegate` or `spawn` of a slot or of a skill without a
+  body, and a parameter whose type is or holds `Inferred<…>`, `Decision<…>`
+  or `DecisionOutcome<…>`, are traced. A value made of traced parts (a
+  record, a list, a template, a field, an operator, a call of a tool or of
+  a standard function) is traced. A literal, a definition (a constant is read
+  through its value), `time.now()`, `human.ask(…)` and `escalate human(…)`
+  are not.
+- A function, and a skill with a body, is unfolded at each call with what
+  its arguments carry; its value is what its last expression and each
+  `return` carry. The value of a branch whose condition, subject or left
+  operand is traced is traced, and so is the value of a function that
+  returns from such a branch.
+- `peek`, `quote` and `len` read their first argument alone, as the run
+  evaluates it; `len` of anything is not traced; `narrow` as an expression
+  reads none.
+- A pattern's names in a `switch` carry the subject's trace, the item of a
+  `map` carries the list's, and a `par` binds each branch to its value.
+- An `on error` handler runs in the scope of the statement it handles
+  ([above](#on-error-in-08)); the names of its pattern, and its value, are
+  traced when the handled statement read a traced value or called a model.
+  A name the handler reads that names nothing there (the handler of an older
+  module's function, which the program's check does not report on) is
+  traced: the checker does not read the unknown value it gives that name as
+  one that reads no model.
+- A value read from outside (a file, a database, a connector) with
+  arguments that are not traced is not traced.
+
+**A contract at a `verify`.** Each `verify` unfolds its contract with what
+the subject and the arguments carry, and a `require`, a `static` part of a
+criterion and the arguments of its verifier calls are read with them. A
+`static` part may also read a model of its own (`peek(infer …)`). The
+terms:
+
+- A `verify` is *traced* when its subject, an argument, a `require` or a
+  `static` part is traced there.
+- A `static` part is *independent* when it is not traced and not constant:
+  a constant part reads no parameter and no model (`true`, `1 < 2`, a named
+  constant). `by static false` is independent, though it is constant: it is
+  met by no input.
+- A criterion is *independent* when each of its `static` parts is and one of
+  its parts is not `review(…)`: a call of another verifier
+  (`test.suite(…)`, `human.approve(…)`) or a `static` part. A `require` is
+  no criterion.
+- A *person contract* has no `waive by` and an `accept` criterion with a
+  `human.approve` part.
+
+The value a `verify` gives carries what its subject carries, but for a
+`verify` of a variable, handed whole as an argument to a person contract:
+then the person approved what the variable holds, and the verified value
+carries nothing, neither a model's output nor a `peek`. A value `on unmet`
+gives, and the name it binds, are traced when the `verify` is traced or a
+criterion has a `review(…)` part.
+
+**`waivable_criterion`.** A traced `verify` whose contract has a criterion
+with `waive by` that is not independent is E0240 at the `verify`, once for
+each such criterion (facts `contract`, `criterion`): a model's own claim
+cannot pass a criterion a person may waive. The self-review program of the
+release 1.0.0, relabelled 0.8 (`E0240`), is refused so, for its
+`confident` criterion, and so is it with `and f.task == c.task` added
+(`E0240a`); with `by static false` (`E0240b`) or an independent verifier
+(`E0240c`) in that criterion it checks. A constant criterion is no
+independent one (`E0240f`), and a criterion that reads a model of its own
+makes the `verify` of a value that reads none traced (`E0240g`).
+
+**`peeked_argument`.** An argument of a critical effect (a declared
+`critical` or `irreversible` effect, a critical effect of the standard
+library, a connector's write tool) or of a critical member of a change set
+that is read with `peek` is E0240 at the argument (fact `effect`), and not
+E0210; each `peek` keeps its W0207. What `peek` reads stays so through a
+function's value, a record and a branch's value (`E0240i` to `E0240l`), and
+a variable verified whole against a person contract is no longer
+(`E0240m`).
+
+**`Confident(x)`.** In a program of 0.8 the pattern `Confident(x)` of a
+decision binds `x` as `Inferred<T>`, where 0.7 binds a plain `T`: its use
+where a plain `T` is wanted is E0210 (`E0240n`). Closed patterns such as
+`Confident(Bug)` and the coverage check of the `switch` (E0230) read the
+`Inferred<T>` as before (`E0240o`, `E0240p`).
+
+**Where and in which order.** One diagnostic is given for each place, kind
+and criterion; a place inside a function or a contract is the place in the
+definition (`/defs/f/body/…`), whichever call reaches it. They are sorted by
+the place (UTF-16), then by kind (`waivable_criterion`, then
+`peeked_argument`), then by the criterion's name. After that a place in a
+definition of another module moves to the first call in the program's own
+text that reaches the definition, with the facts `definition`, `module` and
+`at`, as E1501 does, and a place the expansion of a pattern wrote moves to
+the slot argument it came from or to `/defs/W/apply`, as E1904 does. The
+diagnostics come after those of 0.7, and a program that has an error before
+G2 gets none (`E0240q`).
+
 ## What the runtime does
 
 The runtime loads a package of language 0.8 with the rules it has for 0.7:
@@ -190,3 +297,11 @@ pattern's handler, a bound `reconcile` (E0712) and a handler of an
 older module's function, which the program's check does not report on
 (`crates/mandate-check/tests/on_error_0_8.rs`). A connector's write tool in
 a change set is held by `E0301e`.
+
+The trace of G2, `waivable_criterion`, `peeked_argument` and the type of
+`Confident(x)` are accepted when the cases `E0240` to `E0240r` give their
+stored results, when the self-review program as 0.7 gives what the release
+1.0.0 gives (it checks, with a W0601 for each of its six static criteria),
+and when `crates/mandate-check/tests/gates_0_8.rs` holds the rest: a name an
+older module's handler reads from nowhere, a definition of another module,
+and one diagnostic for each place, kind and criterion, in their order.

@@ -1,0 +1,32 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0240i",
+  "kind": "compile",
+  "title": "An argument of a critical effect read with peek is refused (peeked_argument), not E0210; the peek keeps its W0207.",
+  "spec": [
+    "spec/assurance.md#a-models-output-and-critical-effects"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0207",
+        "path": "/defs/Run/body/1/value/args/0/value/of"
+      },
+      {
+        "code": "MDT-E0240",
+        "path": "/defs/Run/body/1/value/args/0/value",
+        "facts": {
+          "reason": "peeked_argument",
+          "effect": "pay"
+        }
+      }
+    ]
+  }
+}

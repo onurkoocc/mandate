@@ -423,3 +423,14 @@ reports it; the runtime's check at load refuses such a package
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
 | MDT-E1609 | Module of a newer language | E1609, E1609a, E1609d; E1609b, E1609c, E1609e (allowed); E1603b, E1603c (E1603) | a program of 0.6 or later imports a module written in a newer language than its own (a module given to the check, a library's, or the built-in `std.patterns` 2.0.0), at the `use` (facts `module`, `module_language`, `language`), and not E1602 besides; or its lock pins a library written in a newer language, the language of its newest module, at `/libraries/<name>` (facts `library`, `version`, `library_language`, `language`). A 0.6 program whose lock pins `std.patterns` 2.0.0 and imports it has both (E1609). A 0.7 program reads a module of 0.6 (E1609b), and one whose lock pins `std.patterns` 1.0.0 reads 1.0.0, with no stage (E1609c). A program of 0.1 to 0.5 that imports a module of 0.6 or 0.7 stays E1603 (E1603b). With 0.8: a 0.7 program that imports a module of 0.8 is E1609 (E1609d), a 0.5 program that does is E1603 (E1603c), and a 0.8 program reads a module of 0.7 (E1609e); see [`assurance.md`](assurance.md#a-newer-module) |
+
+## Assurance (0.8)
+
+Specified in [`assurance.md`](assurance.md#a-models-output-and-critical-effects).
+E0240 is the one code of 0.8 (`CODES_0_8`), with hand-written conformance
+cases of `mandate/0.8`, and its fact `reason` names the rule. It is given
+only once every check before it passes, after the diagnostics of 0.7.
+
+| Code | Title | Conformance case | Notes |
+|---|---|---|---|
+| MDT-E0240 | A model's output opens the way to a critical effect | E0240, E0240a, E0240d, E0240f, E0240g, E0240i, E0240j, E0240k, E0240l; E0240b, E0240c, E0240e, E0240h, E0240m, E0240q, E0240r (allowed) | `waivable_criterion`: a `verify` that reads a model's output, through its subject, an argument, a `require` or a `static` part, against a contract with a criterion a person may waive (`waive by`) that is not independent, at the `verify`, once for each such criterion (facts `contract`, `criterion`); `peeked_argument`: an argument of a critical effect, or of a critical member of a change set, read with `peek`, at the argument (fact `effect`), not E0210. A place in another module's definition is reported at the call that reaches it (facts `definition`, `module`, `at`); a place a pattern's expansion wrote at its slot argument or `/defs/W/apply`. `ungrounded_verify`, `branch`, `loop` and `early_return` are not checked yet |

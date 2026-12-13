@@ -182,11 +182,207 @@ const ABSENT_S3: &[Absence] = &[];
 // ===== S4 =====
 // The helper functions of S4 go on the lines below this one.
 
+/// Every code of 0.8 (`CODES_0_8`) has a compile case of 0.8 that expects
+/// it (G2, "Yüzeyler"; spec/assurance.md "A model's output and critical
+/// effects").
+#[test]
+fn every_code_of_0_8_has_a_case_of_0_8_that_expects_it() {
+    let mut expected: BTreeSet<String> = BTreeSet::new();
+    for id in subdirectories("conformance").unwrap() {
+        let case = read_json(&format!("conformance/{id}/case.json")).unwrap();
+        if case.get("language").and_then(Value::as_str) != Some(Language::V0_8.as_str()) {
+            continue;
+        }
+        let diagnostics = case
+            .get("expect")
+            .and_then(|e| e.get("diagnostics"))
+            .and_then(Value::as_array)
+            .unwrap_or_default();
+        for d in diagnostics {
+            if let Some(code) = d.get("code").and_then(Value::as_str) {
+                expected.insert(code.to_owned());
+            }
+        }
+    }
+    let missing: Vec<&str> = mandate_ir::codes::CODES_0_8
+        .iter()
+        .copied()
+        .filter(|code| !expected.contains(*code))
+        .collect();
+    assert!(missing.is_empty(), "codes of 0.8 no case of 0.8 expects: {missing:?}");
+    assert!(!mandate_ir::codes::CODES_0_8.is_empty());
+}
+
+/// A check's result (an object with `ok`, `hashes` and `diagnostics`, as
+/// `CheckResult::to_js` writes it) with what G2 changes blanked: each
+/// diagnostic `MDT-E0240`, the flag `ok` and the hashes, which a program
+/// refused has not. The result is written again in one line; a text that is
+/// not such an object is left as it is.
+fn blank_g2(text: &str) -> String {
+    let Ok(parsed) = mandate_ir::parse(text) else {
+        return text.to_owned();
+    };
+    let Value::Object(mut result) = parsed.value else {
+        return text.to_owned();
+    };
+    if !result.contains_key("ok") || !result.contains_key("diagnostics") {
+        return text.to_owned();
+    }
+    result.insert("ok", "(blanked)");
+    result.remove("hashes");
+    if let Some(Value::Array(diagnostics)) = result.get_mut("diagnostics") {
+        diagnostics
+            .retain(|d| d.get("code").and_then(Value::as_str) != Some("MDT-E0240"));
+    }
+    stringify(&JsValue::from(&Value::Object(result))).unwrap_or_default()
+}
+
+/// The fixtures that apply the invoice pattern of 0.7: a criterion a person
+/// may waive compares a model's extraction (`static`), so 0.8 refuses each
+/// with `MDT-E0240` (`waivable_criterion`). The plan of step 12, G2, "Yazara
+/// bedeli": "0.8'de model çıktısını `static` ile karşılaştıran feragat
+/// edilebilir ölçütler reddedilir: fatura, toplu iş ve öz-inceleme
+/// biçimleri, `maker-checker`, `BatchWithExceptions`'ı böyle bir ölçütle
+/// uygulayan programlar."
+const WAIVABLE_FIXTURES: [&str; 5] = [
+    "fixtures/attention/batch.mdt",
+    "fixtures/attention/invoices.mdt",
+    "fixtures/attention/reports.mdt",
+    "fixtures/attention/stages.mdt",
+    "fixtures/attention/view.mdt",
+];
+
+/// The views, the comparison with itself and `sandbox`, which a program
+/// refused does not give.
+const REFUSED_OUTPUTS: [&str; 8] = [
+    "view --format json",
+    "view --format md",
+    "view --format html",
+    "view --attention --format json",
+    "view --attention --format md",
+    "view --attention --format html",
+    "view --against itself",
+    "sandbox",
+];
+
+/// A row of difference of S4 for a refused fixture's output.
+const fn g2_row(program: &'static str, output: &'static str) -> Exception {
+    Exception {
+        program,
+        output,
+        place: "the diagnostic E0240 (waivable_criterion) the program gets as 0.8, its ok and its hashes",
+        slice: "S4",
+        mask: blank_g2,
+    }
+}
+
 /// The rows of difference of slice S4.
-const EXCEPTIONS_S4: &[Exception] = &[];
+const EXCEPTIONS_S4: &[Exception] = &[
+    g2_row(WAIVABLE_FIXTURES[0], "check"),
+    g2_row(WAIVABLE_FIXTURES[0], "check --module"),
+    g2_row(WAIVABLE_FIXTURES[1], "check --module"),
+    g2_row(WAIVABLE_FIXTURES[2], "check"),
+    g2_row(WAIVABLE_FIXTURES[2], "check --module"),
+    g2_row(WAIVABLE_FIXTURES[3], "check"),
+    g2_row(WAIVABLE_FIXTURES[3], "check --module"),
+    g2_row(WAIVABLE_FIXTURES[4], "check"),
+    g2_row(WAIVABLE_FIXTURES[4], "check --module"),
+    // A criterion `by static true` that a person may waive, at the verify of
+    // what an agent gives in a `map`: a constant part is no independent one
+    // (G2, "Terimler": "Bağımsız `static` parça: o yerde değeri izsiz olan ve
+    // sabit olmayan parça"; checklist: "Sabit ölçüt: izli `verify`'da `by
+    // static 1 < 2 waive by r`: `waivable_criterion`").
+    g2_row("conformance/A05", "check"),
+];
 
 /// The rows of absence of slice S4.
-const ABSENT_S4: &[Absence] = &[];
+const ABSENT_S4: &[Absence] = &[
+    Absence {
+        program: WAIVABLE_FIXTURES[0],
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+            "view --card --format json",
+            "view --card --format md",
+            "view --card --format html",
+        ],
+        place: "a program E0240 refuses has no hash, views, card or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: WAIVABLE_FIXTURES[1],
+        outputs: &[
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+            "view --card --format json",
+            "view --card --format md",
+            "view --card --format html",
+        ],
+        place: "a program E0240 refuses has no views, card or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: WAIVABLE_FIXTURES[2],
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+        ],
+        place: "a program E0240 refuses has no hash, views or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: WAIVABLE_FIXTURES[3],
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+        ],
+        place: "a program E0240 refuses has no hash, views or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: WAIVABLE_FIXTURES[4],
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+        ],
+        place: "a program E0240 refuses has no hash, views or sandbox",
+        slice: "S4",
+    },
+];
 // ===== end of S4 =====
 
 // ===== S5 =====

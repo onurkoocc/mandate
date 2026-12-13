@@ -1,0 +1,32 @@
+// A constant criterion that a clerk may waive is not independent: a verify of a
+// model's output against it is E0240 (waivable_criterion) (spec/assurance.md
+// "A model's output and critical effects").
+
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{git, model}
+
+role clerk "Clerk"
+
+type Change = { branch: Text, risk: Int }
+
+capability PR = git.pr("example/app")
+capability M  = model.infer(tier: standard)
+
+/// Always met; a clerk may waive it.
+contract Always(c: Change) {
+  accept always "Always met"
+    by static 1 < 2
+    waive by clerk
+}
+
+workflow Run() -> Bool
+  caps   M
+  budget { time: 1h }
+{
+  let d = infer Change from "Which change?"
+  let ok = verify d against Always(d)
+  true
+}
