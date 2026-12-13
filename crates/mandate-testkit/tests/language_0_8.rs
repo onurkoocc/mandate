@@ -297,6 +297,26 @@ fn an_s4_row_hides_one_waivable_criterion_by_its_name() {
     assert_eq!(none.matches("MDT-E0240").count(), 1, "{none}");
 }
 
+/// The row of `ungrounded_verify` hides that one diagnostic of its contract:
+/// one of another contract and one of another reason stay.
+#[test]
+fn an_s4_row_hides_one_ungrounded_verify_by_its_contract() {
+    let one = |reason: &str, contract: &str| {
+        format!(r#"{{"code":"MDT-E0240","facts":{{"reason":"{reason}","contract":"{contract}"}}}}"#)
+    };
+    let result = |ds: &[&str]| format!(r#"{{"ok":false,"diagnostics":[{}]}}"#, ds.join(","));
+    let moved = one("ungrounded_verify", "Moved");
+    let other = one("ungrounded_verify", "Matched");
+    let branch = one("branch", "Moved");
+    let named = [("reason", "ungrounded_verify"), ("contract", "Moved")];
+    let blanked = blank_e0240(&result(&[&branch, &moved, &other]), &named);
+    assert_eq!(blanked.matches("MDT-E0240").count(), 2, "{blanked}");
+    assert_eq!(
+        blanked,
+        blank_e0240(&result(&[&branch, &other]), &[("contract", "none")])
+    );
+}
+
 /// A row of difference of S4 for the output `output` of `program`, which
 /// G2 refuses as 0.8 with one `MDT-E0240` (`waivable_criterion`) at the
 /// criterion `criterion` of the contract `contract`: it hides that one
