@@ -188,8 +188,8 @@ marks each value that reads a model's output, *traced*:
 - A function, and a skill with a body, is unfolded at each call with what
   its arguments carry; its value is what its last expression and each
   `return` carry. The value of a branch whose condition, subject or left
-  operand is traced is traced, as is the value of a `loop` whose `until` is, and so is the value of a function that
-  returns from such a branch.
+  operand is traced is traced, as is the value of a `loop` whose `until` is,
+  and so is the value of a function that returns from such a branch.
 - A function's, a skill's and a contract's parameters are bound as the run
   binds them: to the positional arguments alone, in order. A named argument
   binds no parameter, and a parameter with no positional argument holds
@@ -272,28 +272,31 @@ The relabelled `fixtures/attention/maker-checker.mdt` is refused so, for
 `Moved`, at its slot argument.
 
 **The graph.** The checker unfolds each workflow into one control-flow
-graph, as the run executes it (`runtime/src/interp.ts`): a function, a
-contract at a `verify` and a skill with a body at each call; an `if` and a
+graph, as the run executes it (`runtime/src/interp.ts`): a function and a
+contract at a `verify` at each call; a `delegate` or `spawn` as one node,
+since the run hands the skill to the agent (a skill with a body is read for
+what it gives, as a function is, and adds nothing to the graph); an `if` and a
 `switch` with an edge for each arm (a missing `else` from the entry to what
 follows); `and` and `or` with an edge past their right operand; a `loop`
 with its body, its `until`, a back edge and its exit; a `map` with an edge
 past its body for no item, from the end of its body back to its start, and
-an item's error (but `BudgetExceeded`) both back into the map and out as the
-map's error; a `par` from its entry to each branch and from each branch to
+from a node of the body that can fail (but by `BudgetExceeded`) back to the
+body's start, where the run goes on with the next item, and past the map, as
+the map's error; a `par` from its entry to each branch and from each branch to
 its exit; a `verify` with its `require`s and criteria in order, then the
 person's step and "met", and from each of them to "not met", then `on unmet`
 or `Rejected`. An `on error` handler gets an edge from the start of the
 statement it handles and from each of its nodes (whatever its pattern), so a
 failure with no node of its own (`?` on an `Err`) reaches it too, and from
-there to the outer
-handlers when none of its patterns is a name or `_`; its own nodes go only to
-outer handlers, and a function's outer handlers are those of its call. A
-`return` goes to what follows the call, or to the workflow's exit (from a
-`map` body or a `par` branch too, and from a contract's expression). A
-budget handler (`on budget_exceeded in W`) gets an edge from each node that
+there to the outer handlers when none of its patterns is a name or `_`; its
+own nodes go only to outer handlers, and a function's outer handlers are
+those of its call. A `return` goes to what follows the call, or to the
+workflow's exit (from a `map` body or a `par` branch too, and from a
+contract's expression). A budget handler (`on budget_exceeded in W`) gets an edge from each node that
 reserves budget (`infer`, `plan`, a `delegate` or `spawn` with the steps of
 its agent, and a criterion that calls a verifier other than `human.approve`,
-`review(…)` included) and goes back to it and to the end of the run. An error no handler catches ends the run and has no edge.
+`review(…)` included) and goes back to it and to the end of the run. An error
+no handler catches ends the run and has no edge.
 
 **The gate rule.** These are the terms:
 

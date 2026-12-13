@@ -523,6 +523,14 @@ const ROWS: &[(&str, &[&str])] = &[
     // A model branch whose arms hold no event is silent, though an
     // untraced `if` with an effect follows it at once.
     ("silent_then_if", &[]),
+    // An item's error goes on to the next item: what the body runs before
+    // a model branch is in its region (whose `return` names the reason).
+    (
+        "map_next_item",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value/body/0/value {reason=early_return, effect=pay, decision=/defs/Run/body/1/value/body/1/value}",
+        ],
+    ),
 ];
 
 #[test]

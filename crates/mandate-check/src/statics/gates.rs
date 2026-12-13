@@ -1099,6 +1099,8 @@ impl<'a> Gates<'_, 'a> {
                 }
                 self.front.extend(start);
                 let after = self.node(&sub(path, "after"), false);
+                // The run goes on with the next item (`interp.ts` `map`).
+                self.edges_to(&failing, head);
                 self.edges_to(&failing, after);
                 // The list a map gives is as long as the list it maps over.
                 body.join(over)
