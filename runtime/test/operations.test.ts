@@ -15,6 +15,7 @@ import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
 import { check, linkedProgram, type Lock } from "@mandate/bridge";
 import { reconcileContract } from "../src/connectors.js";
+import { verifyExport, type ExportedEvent, type JournalExport, type JournalReport } from "../src/journal-chain.js";
 import { buildPackage } from "../src/runtime.js";
 import { closeAll, until } from "./helpers.js";
 import { ERP_KEY, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
@@ -989,5 +990,63 @@ describe("the reconciliation contract", () => {
     // A module that names the connector otherwise, with the same contract, asks.
     const books = (s: string): string => s.replace("connector erp = mcp(", "connector books = mcp(").replaceAll("tool.call(erp, ", "tool.call(books, ").replaceAll("effect erp.", "effect books.");
     expect(contractOf(relocked(lock, () => {}, "test.orders.books"), books, "books.post_draft_invoice")).toBe(same);
+  });
+});
+
+describe("the export of runs that share a claim", () => {
+  const verified = async (w: OWorld, runId: string): Promise<{ x: JournalExport; r: JournalReport }> => {
+    const x = await w.rt.exportJournal(runId);
+    return { x, r: verifyExport(JSON.stringify(x), w.rt.trusted.publicKeys()) };
+  };
+  const at = (x: JournalExport, seq: number): ExportedEvent => x.events.find((e) => e.seq === seq)!;
+
+  it("A, B, C: B's and C's exports verify and agree on the confirming event; it is signed evidence once B's next state event anchors it", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    // B's worker dies right after its confirming answer, before any state event of B follows it.
+    w.faults.arm("after_operation", (i) => i.kind === "reconcile");
+    await crashed(postOne(w, "B"));
+    const reconciled = (await events(w, "B")).find((e) => e.type === "operation_reconciled")!;
+    const before = await verified(w, "B");
+    expect(before.r.status).toBe("verified");
+    expect(before.r.anchored_through!).toBeLessThan(reconciled.seq);
+    expect(before.r.findings).toEqual([expect.objectContaining({ code: "unanchored_tail" })]);
+    expect((await postOne(w, "C")).state).toBe("succeeded");
+    const c = await verified(w, "C");
+    expect(c.r).toMatchObject({ status: "verified", findings: [] });
+    const reused = c.x.events.find((e) => e.type === "operation_reused")!.data as Obj;
+    expect(reused["established_by"]).toEqual({ run: "B", seq: reconciled.seq, hash: at(before.x, reconciled.seq).hash });
+    expect(reused["owner_run"]).toBe("A");
+    expect(reused["owner_operation"]).toBe((before.x.events.find((e) => e.type === "operation_reconciled")!.data as Obj)["owner_operation"]);
+    expect(reused["receipt_digest"]).toBe(reconciled.data["receipt_digest"]);
+    // B resumed: its next state event anchors the confirming event, whose hash has not changed.
+    expect((await w.rt.resume("B")).state).toBe("succeeded");
+    const after = await verified(w, "B");
+    expect(after.r).toMatchObject({ status: "verified", findings: [] });
+    expect(after.r.anchored_through!).toBeGreaterThanOrEqual(reconciled.seq);
+    expect(at(after.x, reconciled.seq).hash).toBe(at(before.x, reconciled.seq).hash);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("the owner confirms, C reuses: both exports verify, show the same hash at the same seq and one receipt digest, and action_confirmed is as in 0.7", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    await postOne(w, "A");
+    expect((await postOne(w, "C")).state).toBe("succeeded");
+    const a = await verified(w, "A");
+    const c = await verified(w, "C");
+    expect(a.r).toMatchObject({ status: "verified", findings: [] });
+    expect(c.r).toMatchObject({ status: "verified", findings: [] });
+    const confirmed = a.x.events.find((e) => e.type === "operation_confirmed")!;
+    const reused = c.x.events.find((e) => e.type === "operation_reused")!.data as Obj;
+    expect(reused["established_by"]).toEqual({ run: "A", seq: confirmed.seq, hash: confirmed.hash });
+    expect(reused["receipt_digest"]).toBe((confirmed.data as Obj)["receipt_digest"]);
+    expect(a.r.anchored_through!).toBeGreaterThanOrEqual(confirmed.seq);
+    // The owner's action_confirmed, right before its operation_confirmed, has the members a 0.7 run's has.
+    const old = await ordersWorld({ language: "0.7" });
+    await postOne(old, "A");
+    const members = (x: JournalExport): string[] => Object.keys(x.events.find((e) => e.type === "action_confirmed")!.data as Obj).sort();
+    expect(members(a.x)).toEqual(members(await old.rt.exportJournal("A")));
+    expect(a.x.events[a.x.events.indexOf(confirmed) - 1]!.type).toBe("action_confirmed");
   });
 });
