@@ -463,6 +463,24 @@ journal chain. They are not repeated here.
   contract's arguments, and does not hold a change set's members.**
   `verify a against C(b)` meets it. A program of 0.8 is held to both.
   Reference: [`spec/assurance.md`](../spec/assurance.md#e0405-in-08).
+- **The run binds a contract's, an effect's and a tool's parameters
+  from positional arguments only.** A named argument, as in
+  `verify o against Approved(o: o)` or `effect shop.place_order(order: v)`,
+  is not bound: the person asked to approve the contract is shown no value
+  for that parameter. In 0.1 to 0.7 the check counts
+  `verify o against Approved(o: o)` as the approval of `o`, and the run
+  sends the effect after that approval; in 0.8 E0405 counts positional
+  arguments only, of the contract and of the effect, tool or change set
+  member alike. What you can do: give these arguments by position.
+  Reference: `runtime/src/interp.ts` (`args`),
+  [`spec/assurance.md`](../spec/assurance.md#e0405-in-08).
+- **In 0.1 to 0.7 a parameter name given twice in a JSON IR is not
+  refused.** The text syntax refuses it (E0121); an IR written by hand or by
+  a tool may hold it, and the run binds the arguments by position. A program
+  of 0.8 is refused with E0121 at the parameter, and at the `use` of a module
+  whose reached definition holds it. Reference:
+  `crates/mandate-check/src/resolve.rs` (`with_params`,
+  `reached_duplicate_params`).
 - **In 0.1 to 0.7 an `on error` handler is checked in another scope than the
   run's.** The checker reads the handler with the names the statement it
   handles binds, and a branch name after a failed `par` as the branch's
@@ -527,6 +545,26 @@ journal chain. They are not repeated here.
   What you can do: end the function with the `verify` alone, or give the
   handler a value of the declared type. Reference:
   `crates/mandate-check/src/statics/mod.rs` (`return_stmt`, `body_result`).
+- **The comparison reads a tool of an imported connector as `not critical`
+  unless a program of 0.8 marks it irreversible.** Its line of external
+  effects reads the program's own definitions, as 1.0.0 did; in 0.8 a
+  tool marked `irreversible` is read with the definitions the program
+  imports and says `irreversible; a person authorizes by default`. The
+  authority view reads every imported tool as declared. Languages 0.6 to
+  0.8. Reference: `crates/mandate-check/src/diff.rs`
+  (`semantic_diff_pinned`).
+- **The comparison reads a declared effect that is no longer irreversible
+  as `~ effect <name> changed` and `no authority added`.** The effect is no
+  longer authorized by a person by default, which is authority handed to a
+  policy. A connector's tool whose mark is taken away in 0.8 is read as
+  `is no longer irreversible`, without `no authority added`. Languages 0.1
+  to 0.8. Reference: `crates/mandate-check/src/diff.rs`
+  (`semantic_diff_pinned`).
+- **The lines of a change set's members do not say whether a member's
+  effect is irreversible.** The workflow's line of external effects does.
+  A member is a declared or a std effect, never a connector's tool, so the
+  mark of 0.8 does not reach it. Languages 0.6 to 0.8. Reference:
+  `crates/mandate-check/src/diff.rs`.
 - **A connector's write tool cannot be a member of a change set, and the
   refusal names a capability, not the shape.** A member's use is scoped by
   its component's repository, so the tool's own `tool.call` capability does

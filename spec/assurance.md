@@ -32,24 +32,33 @@ of 0.7 are one of 0.8. The gate that holds this is
 `crates/mandate-testkit/tests/language_0_8.rs`, over every program of
 `fixtures/attention/` and every compile case of 0.7 that declares 0.7 (the
 cases it leaves out it names: eight library cases, which have no program
-to relabel, and nine whose program declares another version, which is no
-program of 0.7). Its table of exceptions is empty: a slice of 0.8 that
-changes an output of a 0.8 program adds a row there, naming the output and
-the place, and a row that allows nothing is an error. The scope of `on
-error` in 0.8 changes no output of those programs and cases, so it has no
-row.
+to relabel, nine whose program declares another version, which is no
+program of 0.7, and six sub-programs and amendments whose parent is refused
+as 0.8, each named with the diagnostics its parent gets). Its table of
+exceptions holds a row for each output of a 0.8 program that 0.8 changes,
+naming the output and the place: E0405 where a program built from
+`fixtures/attention/asks.mdt` gets it ([below](#e0405-in-08)), and the note
+on tool classes on the card ([below](#a-connectors-irreversible-write-tool)).
+A row that allows nothing is an error. The scope of `on error` in 0.8
+changes no output of those programs and cases, so it has no row.
 
 - **No new word.** The list of reserved words and the contextual words do
   not change.
 - **The schema.** The IR of a 0.8 program is closed by its own schema,
   `spec/ir-0.8.schema.json`: the 0.7 schema with its `$id`, its `title`, its
   `description` and the `language` enum (`["mandate/0.8"]`) changed, and
-  nothing else. The schemas of 0.1 to 0.7, and what they accept, do not
-  change. Since 0.8 adds no member to the IR, the IR of a 0.8 program is the
-  IR of its 0.7 program but for its `language`. A member that a later
-  rule of 0.8 adds will be E0104 in the IR of an earlier program, since
-  the earlier schema closes its objects; today a program of 0.8 whose IR has
-  a member the 0.8 schema does not name is E0104, as one of 0.7 is.
+  one member added: a connector tool's `irreversible`, which is `true`
+  ([below](#a-connectors-irreversible-write-tool)). The schemas of 0.1 to
+  0.7, and what they accept, do not change. The IR of a 0.8 program that
+  marks no tool is the IR of its 0.7 program but for its `language`. The
+  member is E0104 in the IR of an earlier program, since the earlier schema
+  closes its objects, and a program of 0.8 whose IR has a member the 0.8
+  schema does not name is E0104, as one of 0.7 is. In the IR of a 0.8
+  program two parameters of one definition (a contract, a function, a
+  workflow, a connector's tool, an agent's skill, an environment's read)
+  that share a name are E0121, as they are in the text, since the run binds
+  the last of them; so are they in a definition of an imported module that
+  the program reaches, of any language, at the `use` of that module.
 - **The lock.** 0.8 has no lock format of its own. A lock names its own
   format in `lock` and is read by the schema of that format, so a program of
   0.8 is given the lock format of 0.7 (`mandate/lock/0.7`), and a lock of a
@@ -218,15 +227,27 @@ E0405 unless one of its arguments is all of these:
   count, in any version.
 - It may not rest on a waiver (E1505 says where it may).
 - It is the value the person saw: the value of `verify s against C(…)`,
-  where `s` is a variable and one of `C`'s arguments is `s` itself. The
-  person waiting on the criterion is shown every argument of the contract,
-  and the value's digest binds the effect's argument to that `verify`'s
-  subject. So `verify actual against Approved(dummy)` and `verify Order {…}
-  against Approved(Order {…})` do not count (`E0405b`).
-- A `let` and a read of a variable carry it; a join (`if`, `switch`, `on
-  unmet`, `on error`, a handled `par`) keeps it only if every side carries
-  it. A field, an item, a variant's payload, a function's result and a
-  workflow's parameter do not.
+  where `s` is a variable and one of `C`'s positional arguments is `s`
+  itself. The person waiting on the criterion is shown the contract's
+  positional arguments, the values its parameters are bound to (the run
+  binds no named argument to a parameter, so `Approved(o: o)` does not
+  count), and the value's digest binds the effect's argument to that
+  `verify`'s subject. So `verify actual against Approved(dummy)` and
+  `verify Order {…} against Approved(Order {…})` do not count (`E0405b`).
+  What the person sees of an argument is what the class ceiling of their
+  role lets them see: an argument above it is masked and approved by its
+  summary (docs/KNOWN-LIMITS.md), so "saw" is the value as shown to them.
+- A `let` of no declared type or of the value's own type, and a read of
+  a variable, carry it; a join (`if`, `switch`, `on unmet`, `on error`, a
+  handled `par`) keeps it only if every side carries it, but for a side
+  that gives no value: a block that ends in a `return`, or a form an error
+  refused, in a program that does not check. A `let` of another declared
+  type (one the checker cannot type among them), a field, an item, a
+  variant's payload, a function's result, an operator's value, a loop's
+  value and a workflow's parameter do not, nor does any value made of it.
+- Only a positional argument of the effect counts, at the parameter of its
+  place among the positional ones: the run binds no named argument of an
+  effect, a tool or a change set's member to a parameter.
 - It stands at a parameter whose declared type is `Verified`, of one
   argument (`Verified<T>`, as the standard effects take) or two. At a
   parameter of type `T` the runtime does not check the evidence again.
@@ -259,8 +280,10 @@ does for a program of 0.7, and 0.8 keeps it.
 
 ## What the runtime does
 
-The runtime loads a package of language 0.8 with the rules it has for 0.7:
-the same checks, the same card and the same approval. A package of an
+The runtime loads a package of language 0.8 with the rules it has for 0.7,
+and what 0.8 adds above: a connector's write tool marked `irreversible` is
+an irreversible effect, authorized by a person by default, and the card
+notes that a tool's class is declared. A package of an
 earlier language is loaded and run as before. A package whose language is
 unknown (`mandate/0.9`) is rejected at load. A package's modules are each
 verified under the rules of their own language, so a 0.7 package that holds
