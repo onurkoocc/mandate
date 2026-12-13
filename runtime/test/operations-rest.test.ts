@@ -9,12 +9,14 @@ import { Connectors } from "../src/connectors.js";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import type { Row } from "../src/db.js";
 import { signDecision } from "../src/decisions.js";
-import { TrustedKeys } from "../src/evidence.js";
+import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import type { RunRow } from "../src/journal.js";
 import { buildPackage, Runtime } from "../src/runtime.js";
 import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
-import { closeAll, digests, until } from "./helpers.js";
+import { closeAll, digests, until, world } from "./helpers.js";
+import { SimTool } from "../src/sim.js";
+import type { ToolAdapter } from "../src/adapters.js";
 import { ERP_KEY, ERP_URL, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
@@ -745,4 +747,64 @@ describe("the named arguments of a write's call", () => {
     expect(Object.getPrototypeOf(proto)).toBe(Object.prototype);
     expect(Object.keys(proto)).toEqual(["__proto__", "b"]);
   });
+});
+
+describe("a cancel answer through the configuration's adapter", () => {
+  const program = (language: string) => `mandate @ ${language}
+
+module test.cancel @ 0.1
+
+use std.{git}
+
+/// An issue of the tracker.
+type Issue = { id: Text }
+
+capability PR = git.pr("company/backend")
+
+workflow Follow(issue: Issue) -> Bool
+  caps    PR
+  budget  { time: 10m }
+{
+  effect git.comment(issue, "fixed")
+    idempotent_by issue.id
+  true
+}
+`;
+
+  for (const language of ["0.8", "0.7"] as const) {
+    it(`late, after a reconciliation confirmed the action: ${language === "0.8" ? "0.8 writes nothing of it" : "0.7 writes it, as 1.0.0 did"}`, async () => {
+      const tool = new SimTool("git.comment", "reconcilable").then("lose_response");
+      let asked = false;
+      let answer!: () => void;
+      const late = new Promise<void>((r) => (answer = r));
+      (tool as unknown as ToolAdapter).cancel = async () => {
+        asked = true;
+        await late;
+        return { cancelled: "made-up: never posted" };
+      };
+      const alice = EvidenceSigner.generate();
+      const w = await world(program(language), { tools: [tool], lock: { modules: {}, members: { alice: { keys: [alice.keyId] } }, roles: { owner: ["alice"] } } as never, decisions: { keys: new TrustedKeys([alice.publicKey]) } });
+      expect((await w.rt.startRun({ pkg: w.pkg, workflow: "Follow", input: { issue: { id: "BUG-7" } }, runId: "R" })).state).toBe("attention_required");
+      const [action] = await w.rt.journal.actions("R");
+      expect(action!.state).toBe("unknown_outcome");
+      const cancelling = w.rt.cancelAction("R", action!.operation_key);
+      await until(() => asked, "the cancel's question");
+      const signed = await reconciliation(w as OWorld, alice, "R", action!.operation_key);
+      expect((await w.rt.reconcileAction("R", action!.operation_key, signed)).state).toBe("succeeded");
+      const before = { events: (await w.rt.journal.events("R")).map((e) => e.type), outbox: await w.db.query("select state from outbox where run_id = 'R'") };
+      answer();
+      await cancelling;
+      const after = { events: (await w.rt.journal.events("R")).map((e) => e.type), outbox: await w.db.query("select state from outbox where run_id = 'R'") };
+      const state = (await w.rt.journal.actions("R"))[0]!.state;
+      if (language === "0.8") {
+        // The answer is written only from the state it was asked in: the confirmed action, its outbox and events stay.
+        expect(state).toBe("confirmed");
+        expect(after).toEqual(before);
+      } else {
+        // As in 1.0.0: the late answer is written over the confirmation.
+        expect(state).toBe("cancelled");
+        expect(after.events.slice(before.events.length)).toEqual(["action_cancelled"]);
+      }
+    });
+  }
 });
