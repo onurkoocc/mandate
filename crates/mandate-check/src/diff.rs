@@ -1207,8 +1207,9 @@ fn resolution_changes(
 /// class (a higher one lets more be sent to it, a lower one declassifies
 /// everything its tools return), a tool it did not have, a read-only tool
 /// that writes, and a write tool's class, retry class, `reconcile by` or
-/// `compensation` changed, and any tool's parameters or result, are
-/// governance changes (authority widened); a tool taken away, a write tool
+/// `compensation` changed, the mark `irreversible` (0.8) given or taken away,
+/// and any tool's parameters or result, are governance changes (authority
+/// widened); a tool taken away, a write tool
 /// that became read-only and another `version` are behavior changes.
 fn connector_changes(out: &mut Classified, name: &str, path: &str, b: &Value, a: &Value) {
     let gov = |out: &mut Classified, at: String, text: String| {
@@ -1260,6 +1261,7 @@ fn connector_changes(out: &mut Classified, name: &str, path: &str, b: &Value, a:
                 "retry_class",
                 "reconcile_by",
                 "compensation",
+                "irreversible",
             ]
             .iter()
             .all(|k| t.get(k).is_none())
@@ -1297,6 +1299,22 @@ fn connector_changes(out: &mut Classified, name: &str, path: &str, b: &Value, a:
                 out.beh(tp.clone(), text);
             }
         } else if ca == "write" {
+            // 0.8: the mark, the connector's own word that a write cannot be
+            // undone (spec/assurance.md).
+            let marked = |t: &Value| t.get("irreversible").is_some_and(Value::is_truthy);
+            if marked(after) && !marked(before) {
+                out.gov(
+                    GovernanceChangeKind::IrreversibleAdded,
+                    format!("{tp}/irreversible"),
+                    format!("~ connector {name}.{t} became irreversible"),
+                );
+            } else if marked(before) && !marked(after) {
+                gov(
+                    out,
+                    format!("{tp}/irreversible"),
+                    format!("~ connector {name}.{t} is no longer irreversible"),
+                );
+            }
             for k in [
                 "critical",
                 "idempotency_key",
@@ -1923,10 +1941,39 @@ pub fn semantic_diff_pinned(
         let Some(program) = Program::of(expanded.as_ref().unwrap_or(p)) else {
             return Vec::new();
         };
+        // 0.8: an effect that reads as irreversible with the definitions the
+        // program imports (an imported connector's tool marked irreversible,
+        // or an imported declared effect that is irreversible) takes that
+        // reading, as the authority view reads it, and says so. Every other
+        // effect is read as 1.0.0 read it, an imported tool as `not critical`
+        // included (docs/KNOWN-LIMITS.md).
+        let linked = modules
+            .filter(|m| {
+                !m.is_empty()
+                    && program
+                        .language()
+                        .is_some_and(|l| l.at_least(mandate_ir::Language::V0_8))
+            })
+            .map(|_| crate::modules::linked_program(program, modules));
+        let read = linked.as_ref().and_then(Program::of).unwrap_or(program);
         let mut all: Vec<String> = defs_of(program)
             .iter()
             .filter(|(_, d)| d.get("kind").and_then(Value::as_str) == Some("workflow"))
-            .flat_map(|(_, w)| workflow_effects(program, Definition::of(w).body()))
+            .flat_map(|(_, w)| {
+                let body = Definition::of(w).body();
+                let own = workflow_effects(program, body);
+                let linked = workflow_effects(read, body);
+                own.into_iter()
+                    .zip(linked)
+                    .map(|(own, linked)| {
+                        if linked.contains("(irreversible;") {
+                            linked
+                        } else {
+                            own
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
             .collect();
         for (n, w) in defs_of(program).iter() {
             if let Some(u) = w.get("unexpanded") {
@@ -1977,6 +2024,10 @@ pub fn semantic_diff_pinned(
             // `read_only` or `live` start without the owner's signature.
             // Only a lock of 0.7 gives this path.
             || g.path == "/promotion"
+            // 0.8: a connector's write tool no longer irreversible is no
+            // longer authorized by a person by default.
+            || (g.path.ends_with("/irreversible")
+                && g.text.ends_with(" is no longer irreversible"))
     }) {
         unchanged.push("no authority added".to_owned());
     }

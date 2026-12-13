@@ -1,0 +1,39 @@
+// The black box of an irreversible connector tool, in a program of 0.8
+// (spec/assurance.md "A connector's irreversible write tool"): the shop's
+// place_order is marked irreversible, and the workflow places an order no
+// person has seen. E0405 at the call, with the message of 0.8.
+
+mandate @ 0.8
+
+module example.assurance.blackbox @ 0.1
+
+use std.{tool}
+
+type Order = { sku: Text, quantity: Int }
+
+/// A shop that takes orders.
+connector shop = mcp("https://shop.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool find_order(key: Text) -> Untrusted<Option<Text>>
+    read_only
+
+  tool place_order(order: Order, key: Text) -> Receipt<Text>
+    critical
+    irreversible
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_order
+}
+
+capability Place = tool.call(shop, place_order)
+
+/// Places an order no person has seen.
+workflow Placing(x: Order, k: Text) -> Bool
+  caps   Place
+  budget { steps: 4 }
+{
+  let placed = effect shop.place_order(x) idempotent_by k
+  true
+}

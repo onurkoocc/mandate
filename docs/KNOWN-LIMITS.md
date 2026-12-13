@@ -176,11 +176,28 @@ journal chain. They are not repeated here.
   pins a library.** The request is refused by name
   (`unsupported_language`). Reference:
   [`spec/library.md`](../spec/library.md#not-in-06).
-- **A connector's write tool is never irreversible.** It is a critical
-  effect, so the rule that an irreversible effect needs a person's approval
-  (E0405) does not apply to it. The runtime's `authorize` policy decides
-  who authorizes the write. Reference:
-  [`spec/library.md`](../spec/library.md#tool-classes).
+- **A connector's write tool is irreversible only when a program of 0.8
+  marks it.** In 0.6 and 0.7 it is a critical effect, so the rule that an
+  irreversible effect needs a person's approval (E0405) does not apply to
+  it, and the runtime's `authorize` policy decides who authorizes the
+  write. In 0.8 a write tool may be marked `irreversible`. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#a-connectors-irreversible-write-tool).
+- **No switch of the command line or of `mandate.runtime.json` sets who
+  authorizes an irreversible effect.** A person of the role `owner` does by
+  default. Handing the effect to a policy needs `startRun`'s `authorize`
+  option, from a program that starts the run through the runtime's
+  interface. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#a-connectors-irreversible-write-tool).
+- **In 0.1 to 0.7 `irreversible; a person authorizes` names the default
+  authorizer.** The authority view and the comparison say it of every
+  irreversible effect; in a run given a programmatic `authorize` policy, with
+  no envelope `approve` and no environment tier `by human` for the effect, a
+  policy authorizes the action. A program of 0.8 says `a person authorizes by
+  default`. Reference: `crates/mandate-check/src/view_shared.rs`
+  (`workflow_effects`).
+- **A person sees a wait's arguments up to the class ceiling of their role.**
+  An argument above it is masked, and the person approves it by its summary.
+  Languages 0.7 and 0.8. Reference: `runtime/src/mask.ts` (`hides`).
 
 ## Questions and people
 
@@ -217,6 +234,19 @@ journal chain. They are not repeated here.
   the first one finished. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07),
   `runtime/src/interp.ts`, `crates/mandate-views/src/card_library.rs`.
+- **A tool's class is what the program declares.** That a tool is
+  `read_only` comes from its declaration alone; the descriptions an MCP
+  server gives its tools are dropped. A server that asks for the idempotency
+  key and still applies a repeated write twice is not told apart, and a
+  `non_retryable` write can end with its outcome unknown. Languages 0.6 to
+  0.8; the card of 0.8 says so after its table of connector tools.
+  Reference: `runtime/src/mcp-client.ts`, `runtime/src/connectors.ts`.
+- **A connector tool's `compensation` is offered to nobody.** The card does
+  not show it and the runtime does not read it (`compensationOf` gives only
+  a declared or `std` effect's), so "offered to a person after a partial
+  failure" in [`spec/library.md`](../spec/library.md#tool-classes) does not
+  hold for a connector's tool. Languages 0.6 to 0.8. Reference:
+  `runtime/src/interp.ts`.
 - **`mandate decide` signs a masked wait after the word `yes`.** A member can
   decide on a value that is masked from them in two cases: the parameters of
   an effect that only the runtime's configuration hands to a person, and a
@@ -421,6 +451,36 @@ journal chain. They are not repeated here.
   not changed. What you can do: do not give a parameter or a binding the name
   of a role, or write the program in 0.7. Reference:
   `crates/mandate-check/src/asks.rs` (`role_not_bound`).
+- **In 0.1 to 0.7 any `human.approve` of the same body meets E0405, one the
+  run skips too.** `let a = human.approve(…)`, `true or human.approve(…)`
+  and `false and human.approve(…)` meet it; one inside `if false { … }` does
+  not. A `human.approve` outside a criterion is not a wait: the runtime hands
+  it to a read adapter, and under `mandate run` the run stops with
+  `no_adapter`. A program of 0.8 is held to the narrower rule. Reference:
+  `crates/mandate-check/src/statics/expr.rs` (`frame.approved`),
+  [`spec/assurance.md`](../spec/assurance.md#e0405-in-08).
+- **In 0.1 to 0.7 E0405 does not ask that the verified value be among the
+  contract's arguments, and does not hold a change set's members.**
+  `verify a against C(b)` meets it. A program of 0.8 is held to both.
+  Reference: [`spec/assurance.md`](../spec/assurance.md#e0405-in-08).
+- **The run binds a contract's, an effect's and a tool's parameters
+  from positional arguments only.** A named argument, as in
+  `verify o against Approved(o: o)` or `effect shop.place_order(order: v)`,
+  is not bound: the person asked to approve the contract is shown no value
+  for that parameter. In 0.1 to 0.7 the check counts
+  `verify o against Approved(o: o)` as the approval of `o`, and the run
+  sends the effect after that approval; in 0.8 E0405 counts positional
+  arguments only, of the contract and of the effect, tool or change set
+  member alike. What you can do: give these arguments by position.
+  Reference: `runtime/src/interp.ts` (`args`),
+  [`spec/assurance.md`](../spec/assurance.md#e0405-in-08).
+- **In 0.1 to 0.7 a parameter name given twice in a JSON IR is not
+  refused.** The text syntax refuses it (E0121); an IR written by hand or by
+  a tool may hold it, and the run binds the arguments by position. A program
+  of 0.8 is refused with E0121 at the parameter, and at the `use` of a module
+  whose reached definition holds it. Reference:
+  `crates/mandate-check/src/resolve.rs` (`with_params`,
+  `reached_duplicate_params`).
 - **In 0.1 to 0.7 an `on error` handler is checked in another scope than the
   run's.** The checker reads the handler with the names the statement it
   handles binds, and a branch name after a failed `par` as the branch's
@@ -485,6 +545,27 @@ journal chain. They are not repeated here.
   What you can do: end the function with the `verify` alone, or give the
   handler a value of the declared type. Reference:
   `crates/mandate-check/src/statics/mod.rs` (`return_stmt`, `body_result`).
+- **The comparison reads a tool of an imported connector as `not critical`
+  unless a program of 0.8 marks it irreversible.** Its line of external
+  effects reads the program's own definitions, as 1.0.0 did; in 0.8 a
+  tool marked `irreversible`, or an imported declared effect that is
+  irreversible, is read with the definitions the program imports and says
+  `irreversible; a person authorizes by default`. The
+  authority view reads every imported tool as declared. Languages 0.6 to
+  0.8. Reference: `crates/mandate-check/src/diff.rs`
+  (`semantic_diff_pinned`).
+- **The comparison reads a declared effect that is no longer irreversible
+  as `~ effect <name> changed` and `no authority added`.** The effect is no
+  longer authorized by a person by default, which is authority handed to a
+  policy. A connector's tool whose mark is taken away in 0.8 is read as
+  `is no longer irreversible`, without `no authority added`. Languages 0.1
+  to 0.8. Reference: `crates/mandate-check/src/diff.rs`
+  (`semantic_diff_pinned`).
+- **The lines of a change set's members do not say whether a member's
+  effect is irreversible.** The workflow's line of external effects does.
+  A member is a declared or a std effect, never a connector's tool, so the
+  mark of 0.8 does not reach it. Languages 0.6 to 0.8. Reference:
+  `crates/mandate-check/src/diff.rs`.
 - **A connector's write tool cannot be a member of a change set, and the
   refusal names a capability, not the shape.** A member's use is scoped by
   its component's repository, so the tool's own `tool.call` capability does

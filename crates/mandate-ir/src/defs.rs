@@ -545,6 +545,13 @@ impl<'a> Tool<'a> {
         self.map.get("critical") == Some(&Value::Bool(true))
     }
 
+    /// `irreversible` (language 0.8): a write the program cannot undo, which
+    /// a person authorizes by default (spec/assurance.md).
+    #[must_use]
+    pub fn irreversible(self) -> bool {
+        self.map.get("irreversible") == Some(&Value::Bool(true))
+    }
+
     /// `idempotency_key`: the parameter the runtime sends the operation key
     /// in.
     #[must_use]
@@ -572,11 +579,13 @@ impl<'a> Tool<'a> {
     }
 
     /// Whether it declares anything of a write class: `critical`,
-    /// `idempotency_key`, `retry_class`, `reconcile_by` or `compensation`.
+    /// `idempotency_key`, `retry_class`, `reconcile_by`, `compensation` or
+    /// `irreversible`.
     #[must_use]
     pub fn declares_write(self) -> bool {
         [
             "critical",
+            "irreversible",
             "idempotency_key",
             "retry_class",
             "reconcile_by",

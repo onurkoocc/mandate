@@ -214,6 +214,8 @@ pub struct CardTool {
     pub kind: &'static str,
     /// For a write tool, its retry class.
     pub retry_class: Option<String>,
+    /// 0.8: a write tool the connector marks `irreversible`.
+    pub irreversible: bool,
     /// Who holds it: `workflow W` and `agent A`.
     pub held_by: Vec<String>,
 }
@@ -224,10 +226,17 @@ impl CardTool {
     pub fn what(&self) -> String {
         match self.kind {
             "read_only" => "read-only".to_owned(),
-            "write" => match &self.retry_class {
-                Some(r) => format!("write, critical, retry {r}"),
-                None => "write, critical".to_owned(),
-            },
+            "write" => {
+                let mark = if self.irreversible {
+                    ", irreversible"
+                } else {
+                    ""
+                };
+                match &self.retry_class {
+                    Some(r) => format!("write, critical{mark}, retry {r}"),
+                    None => format!("write, critical{mark}"),
+                }
+            }
             _ => "class not known".to_owned(),
         }
     }
@@ -246,6 +255,14 @@ impl CardTool {
                 self.retry_class
                     .as_deref()
                     .map_or(JsValue::Null, JsValue::from),
+            )
+            .with(
+                "irreversible",
+                if self.irreversible {
+                    JsValue::Bool(true)
+                } else {
+                    JsValue::Undefined
+                },
             )
             .with("held_by", texts(&self.held_by))
             .into()
@@ -352,6 +369,9 @@ pub struct CardLibrary {
     pub bounds: Vec<CardBound>,
     /// What the card cannot say, and why.
     pub unknown: Vec<String>,
+    /// 0.8: the program is of 0.8 or later, so the table of connector tools
+    /// is followed by a note on what its classes rest on. Not in the JSON.
+    pub classes_note: bool,
 }
 
 impl CardLibrary {
@@ -429,6 +449,8 @@ pub(crate) struct ToolFact {
     pub kind: &'static str,
     /// A write tool's retry class.
     pub retry_class: Option<String>,
+    /// 0.8: a write tool the connector marks `irreversible`.
+    pub irreversible: bool,
 }
 
 impl ToolFact {
@@ -441,6 +463,7 @@ impl ToolFact {
             class: self.class.clone(),
             kind: self.kind,
             retry_class: self.retry_class.clone(),
+            irreversible: self.irreversible,
             held_by: Vec::new(),
         };
         format!("{short}.{} ({})", self.tool, tool.what())
@@ -476,6 +499,7 @@ pub(crate) fn tool_facts(program: Program<'_>, caps: &[CapVal]) -> Vec<ToolFact>
                 retry_class: t
                     .filter(|t| t.is_write())
                     .and_then(|t| t.retry_class().map(str::to_owned)),
+                irreversible: t.is_some_and(|t| t.is_write() && t.irreversible()),
             });
         }
     }
@@ -517,6 +541,7 @@ fn written_tool_calls(program: Program<'_>, e: &Value, depth: u8, out: &mut Vec<
         class: None,
         kind: "unknown",
         retry_class: None,
+        irreversible: false,
     }));
 }
 
@@ -1171,6 +1196,7 @@ pub(crate) fn gather(g: &Gather<'_>) -> CardLibrary {
                     class: f.class,
                     kind: f.kind,
                     retry_class: f.retry_class,
+                    irreversible: f.irreversible,
                     held_by: vec![holder.clone()],
                 }),
             }
@@ -1214,6 +1240,10 @@ pub(crate) fn gather(g: &Gather<'_>) -> CardLibrary {
         commits,
         bounds,
         unknown,
+        classes_note: g
+            .program
+            .language()
+            .is_some_and(|l| l.at_least(Language::V0_8)),
     }
 }
 
@@ -1255,8 +1285,11 @@ impl CardLibrary {
             .collect()
     }
 
-    /// The connector tools, by connector, read and write apart.
+    /// The connector tools, by connector, read and write apart, and from 0.8
+    /// what their classes rest on.
     pub(crate) fn tool_blocks(&self) -> Vec<Block> {
+        /// 0.8: the note after the table (spec/assurance.md).
+        const CLASSES_NOTE: &str = "The classes in this table are declared by the program, not proven by the server: Mandate does not check that a read-only tool changes nothing or that a server drops a repeated write with the same idempotency key, and a non_retryable write can end with its outcome unknown.";
         if self.tools.is_empty() {
             return Vec::new();
         }
@@ -1267,9 +1300,10 @@ impl CardLibrary {
                 .iter()
                 .filter(|t| t.connector == connector && t.kind == kind)
                 .map(|t| {
+                    let mark = if t.irreversible { ", irreversible" } else { "" };
                     let class = match (&t.retry_class, kind) {
-                        (Some(r), "write") => format!("critical, retry {r}; "),
-                        (None, "write") => "critical; ".to_owned(),
+                        (Some(r), "write") => format!("critical{mark}, retry {r}; "),
+                        (None, "write") => format!("critical{mark}; "),
                         _ => String::new(),
                     };
                     format!("{} ({class}held by {})", t.tool, t.held_by.join(", "))
@@ -1312,10 +1346,15 @@ impl CardLibrary {
                 row
             })
             .collect();
-        vec![
+        let mut out = vec![
             Block::P("Connector tools the workflow and its agents may call:".to_owned()),
             Block::Table { head, rows },
-        ]
+        ];
+        // 0.8: what the classes of the table rest on (spec/assurance.md).
+        if self.classes_note {
+            out.push(Block::Note(CLASSES_NOTE.to_owned()));
+        }
+        out
     }
 
     /// How long a review waits, apart from the time budget. With `exact`

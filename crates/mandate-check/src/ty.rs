@@ -414,6 +414,47 @@ fn unalias_at(ty: &Ty, env: &dyn TypeEnv, depth: usize) -> Ty {
     }
 }
 
+/// Whether `b` is the type `a` names: the same name, arguments and fields,
+/// but for the text literals a named type keeps (`lit`), which no
+/// declaration can write, and for a local alias at an argument or a field
+/// (`Verified<Ord, C>` is `Verified<Order, C>` when `type Ord = Order`). The
+/// outer type is compared as it is written, so that an alias for the whole
+/// type is not the type. An alias that names itself has no end: past
+/// [`UNALIAS_DEPTH`] levels the answer is no.
+#[must_use]
+pub fn same_type_but_for_lit_and_alias(a: &Ty, b: &Ty, env: &dyn TypeEnv) -> bool {
+    same_type_at(a, b, env, 0)
+}
+
+fn same_type_at(a: &Ty, b: &Ty, env: &dyn TypeEnv, depth: usize) -> bool {
+    if depth > UNALIAS_DEPTH {
+        return false;
+    }
+    let inner = |x: &Ty, y: &Ty| {
+        same_type_at(
+            &unalias(x, env),
+            &unalias(y, env),
+            env,
+            depth.saturating_add(1),
+        )
+    };
+    match (a, b) {
+        (Ty::Unknown, Ty::Unknown) => true,
+        (Ty::Named(x), Ty::Named(y)) => {
+            x.name == y.name
+                && x.args.len() == y.args.len()
+                && x.args.iter().zip(&y.args).all(|(p, q)| inner(p, q))
+        }
+        (Ty::Record { fields: x }, Ty::Record { fields: y }) => {
+            x.len() == y.len()
+                && x.iter()
+                    .zip(y)
+                    .all(|((m, p), (n, q))| m == n && inner(p, q))
+        }
+        _ => false,
+    }
+}
+
 /// The fields of a type, when the checker can see them: `fieldsOf(ty, env)`.
 #[must_use]
 pub fn fields_of(ty: &Ty, env: &dyn TypeEnv) -> Option<Vec<(String, Ty)>> {

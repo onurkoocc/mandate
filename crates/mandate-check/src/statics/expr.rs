@@ -7,6 +7,7 @@
 //! `map` and `effectCall`, the system model's `changeset` and `dataRead`,
 //! and the authority's `evalCap` for `cap.narrow(…)`.
 
+use super::Made;
 use std::collections::{HashMap, HashSet};
 
 use mandate_ir::{
@@ -177,7 +178,18 @@ impl<'a> Checker<'a> {
     pub(crate) fn expr(&mut self, e: Expr<'a>, frame: &mut Frame<'a>, path: &str) -> Val {
         let v = self.expr_inner(e, frame, path);
         if self.report_floor.is_some() {
-            return self.floored(v);
+            return self.floored(e, v);
+        }
+        self.raised_by(e, v)
+    }
+
+    /// [`Checker::raised`] of `v`, the value of `e`, without the facts of 0.8
+    /// unless `e` carries them ([`carries`]). Apart from [`Checker::expr`],
+    /// so that its frame, which each level of nesting holds, stays as it was.
+    #[inline(never)]
+    fn raised_by(&self, e: Expr<'_>, mut v: Val) -> Val {
+        if !carries(e) {
+            v.made = v.made.carried();
         }
         self.raised(v)
     }
@@ -185,8 +197,8 @@ impl<'a> Checker<'a> {
     /// 0.7: [`Checker::raised`] of a value typed inside a report's field,
     /// whose level lowers the field's floor ([`Checker::report_floor`]).
     #[inline(never)]
-    fn floored(&mut self, v: Val) -> Val {
-        let v = self.raised(v);
+    fn floored(&mut self, e: Expr<'_>, v: Val) -> Val {
+        let v = self.raised_by(e, v);
         let l = self.level_of(&v);
         if let Some(f) = self.report_floor
             && crate::ty::level_rank(l) > crate::ty::level_rank(f)
@@ -268,9 +280,11 @@ impl<'a> Checker<'a> {
         // 0.7: a list is typed by its first item, and known no better than
         // its weakest (spec/attention.md "What is shown").
         if self.at_least(Language::V0_7) {
-            v.made = items
-                .iter()
-                .fold(v.made, |l, x| weaker_level(l, self.level_of(x)));
+            v.made = Made::Level(
+                items
+                    .iter()
+                    .fold(v.made.level(), |l, x| weaker_level(l, self.level_of(x))),
+            );
         }
         v
     }
@@ -290,9 +304,11 @@ impl<'a> Checker<'a> {
             cls: max_class(items.iter().map(|x| x.cls)),
             waivable: any_waivable(items),
             silent: any_silent(items),
-            made: items
-                .iter()
-                .fold(Level::Verified, |l, x| weaker_level(l, x.made)),
+            made: Made::Level(
+                items
+                    .iter()
+                    .fold(Level::Verified, |l, x| weaker_level(l, x.made.level())),
+            ),
         }
     }
 
@@ -310,7 +326,7 @@ impl<'a> Checker<'a> {
                 out.waivable = out.waivable || v.waivable;
                 out.silent = out.silent || v.silent;
                 if v0_7 {
-                    out.made = weaker_level(out.made, self.level_of(&v));
+                    out.made = Made::Level(weaker_level(out.made.level(), self.level_of(&v)));
                 }
             }
         }
@@ -469,7 +485,7 @@ impl<'a> Checker<'a> {
             cls: l.cls.max(r.cls),
             waivable: l.waivable || r.waivable,
             silent: l.silent || r.silent,
-            made: weaker_level(l.made, r.made),
+            made: Made::Level(weaker_level(l.made.level(), r.made.level())),
         }
     }
 
@@ -489,7 +505,7 @@ impl<'a> Checker<'a> {
             cls: from.cls.max(to.cls),
             waivable: from.waivable || to.waivable,
             silent: from.silent || to.silent,
-            made: weaker_level(from.made, to.made),
+            made: Made::Level(weaker_level(from.made.level(), to.made.level())),
         };
         self.untyped(UNKNOWN, &ends)
     }
@@ -741,7 +757,7 @@ impl<'a> Checker<'a> {
                 cls: base.cls,
                 waivable,
                 silent: base.silent,
-                made: base.made,
+                made: Made::Level(base.made.level()),
             },
         }
     }
@@ -873,7 +889,7 @@ impl<'a> Checker<'a> {
             cls: max_class(args.iter().map(|a| a.cls)),
             waivable: any_waivable(&args),
             silent: any_silent(&args),
-            made,
+            made: Made::Level(made),
         };
         let local = p
             .as_deref()
@@ -932,16 +948,16 @@ impl<'a> Checker<'a> {
             cls
         };
         let made = if self.at_least(Language::V0_7) {
-            weaker_level(of.made, l)
+            weaker_level(of.made.level(), l)
         } else {
-            of.made
+            of.made.level()
         };
         Val {
             ty: self.ty(d.returns()),
             cls,
             waivable: of.waivable || self.fn_waivable(p, &mut HashSet::new()),
             silent: of.silent,
-            made,
+            made: Made::Level(made),
         }
     }
 
@@ -1011,7 +1027,7 @@ impl<'a> Checker<'a> {
             // (spec/attention.md "What is shown").
             "len" => {
                 return Val {
-                    made: Level::Verified,
+                    made: Made::Level(Level::Verified),
                     ..Val::like(named0("Int"), of)
                 };
             }
@@ -1218,7 +1234,7 @@ impl<'a> Checker<'a> {
         acc.waivable = acc.waivable || v.waivable;
         acc.silent = acc.silent || v.silent;
         if self.at_least(Language::V0_7) {
-            acc.made = weaker_level(acc.made, self.level_of(&v));
+            acc.made = Made::Level(weaker_level(acc.made.level(), self.level_of(&v)));
         }
         let ep = epistemic(&v.ty);
         let level = join_level(level, ep.level);
@@ -1430,6 +1446,19 @@ impl<'a> Checker<'a> {
             .map(|u| (u.then(), self.verify_unmet(u, frame, path)));
         let contract = e.contract().unwrap_or_default();
         let ep = epistemic(&v.ty);
+        // 0.8: the person shown the contract's positional arguments saw
+        // this value; a named one is not bound to a parameter at run time.
+        let subject = e
+            .value_expr()
+            .filter(|x| x.is(ExprOp::Var))
+            .and_then(|x| x.name());
+        let seen = self.at_least(Language::V0_8)
+            && subject.is_some_and(|s| {
+                e.args()
+                    .filter(|a| a.name().is_none())
+                    .filter_map(|a| a.value())
+                    .any(|a| a.is(ExprOp::Var) && a.name() == Some(s))
+            });
         // 0.6: what was verified, for a review of a map that ends here.
         if self.at_least(Language::V0_6) {
             self.verified
@@ -1442,7 +1471,11 @@ impl<'a> Checker<'a> {
             cls: v.cls,
             waivable: self.waivable_contract(contract),
             silent: v.silent,
-            made: Level::Verified,
+            made: if seen {
+                Made::Seen
+            } else {
+                Made::Level(Level::Verified)
+            },
         };
         // 0.6: the value is the verified one or, when the contract is not
         // met, the handler's (but for the one exception).
@@ -1450,7 +1483,14 @@ impl<'a> Checker<'a> {
             Some((then, h)) if self.at_least(Language::V0_6) && !unmet_keeps_verified(then) => {
                 self.join(&verified, &h)
             }
-            _ => verified,
+            // 0.8: an escalation's or a pause's answer comes back in the
+            // value's place when the contract is not met: no value a person
+            // saw approving it.
+            Some(_) => Val {
+                made: verified.made.carried(),
+                ..verified
+            },
+            None => verified,
         }
     }
 
@@ -1464,7 +1504,10 @@ impl<'a> Checker<'a> {
         );
         let mut inner = Self::child_box(frame, vars);
         let at = sub(path, "on_unmet/then");
-        self.expr_or_unknown(u.then(), &mut inner, &at)
+        let since = self.out.len();
+        let mut v = self.expr_or_unknown(u.then(), &mut inner, &at);
+        self.side(&mut v, since);
+        v
     }
 
     /// A `verify`'s arguments against its contract's parameters (E0201 and
@@ -1511,8 +1554,10 @@ impl<'a> Checker<'a> {
         // switch's value is their join. Before, the first arm's.
         let joins = self.at_least(Language::V0_6);
         for (i, c) in e.cases().enumerate() {
+            let since = self.out.len();
             let binds = self.switch_binds(c, &subj, &arm);
-            let v = self.switch_case(c, frame, binds, path, i);
+            let mut v = self.switch_case(c, frame, binds, path, i);
+            self.side(&mut v, since);
             result = match result {
                 None => Some(v),
                 Some(r) if joins => Some(self.join(&r, &v)),
@@ -1852,4 +1897,15 @@ impl<'a> Checker<'a> {
             .and_then(mandate_ir::TypeExpr::of)
             .map_or(UNKNOWN, |t| from_type_expr(t, &[]))
     }
+}
+
+/// 0.8: whether the value of `e` keeps the facts of 0.8 its form gives it
+/// ([`Made`]): a variable's read, a `verify`, a `switch` and a block (whose
+/// value is its last statement's) do; the value of every other form is made
+/// of its operands, or is new.
+fn carries(e: Expr<'_>) -> bool {
+    matches!(
+        e.op(),
+        Some(ExprOp::Var | ExprOp::Verify | ExprOp::Switch | ExprOp::Block)
+    )
 }
