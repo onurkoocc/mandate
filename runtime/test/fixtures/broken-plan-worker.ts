@@ -1,8 +1,10 @@
 // A sub-program checker that fails on whatever it is given: it throws, and
-// nothing catches it, so its thread ends with an error.
+// nothing catches it, so its process ends with an error.
 
-import { parentPort } from "node:worker_threads";
+import { getHeapStatistics } from "node:v8";
 
-parentPort?.on("message", () => {
+process.on("message", () => {
   throw new Error("the checker broke");
 });
+
+process.send!({ heap: getHeapStatistics().heap_size_limit });

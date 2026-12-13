@@ -10,7 +10,7 @@ import * as bridge from "../src/index.js";
 import * as constants from "../src/lang/constants.js";
 import * as rust from "../src/rust.js";
 import { DOOR_BACKED, KEPT, RUST_ONLY } from "../src/doors.js";
-import { withCompiler } from "../src/mode.js";
+import { adoptCompiler, compilerForWorker, compilerIdentity, withCompiler } from "../src/mode.js";
 import { rustCall } from "../src/wasm/call.js";
 import { CompilerFailure } from "../src/wasm/errors.js";
 import { modulePath } from "../src/wasm/module.js";
@@ -90,6 +90,29 @@ needs("the facade on the Rust compiler", () => {
     );
     expect(later).toBe("sha256:wrong");
     expect(bridge.programRef(p)).toEqual(ref);
+  });
+
+  it("hands a worker process the bytes of the module that answers and of each door placed elsewhere, and what adopts them answers the same", () => {
+    const p = program();
+    const ref = bridge.programRef(p);
+    const wrong = MODULES.answering('{"ok":true,"output":{"module":"fixbug","version":"0.1.0","hash":"sha256:wrong"}}');
+    const own = compilerForWorker();
+    expect(own.module.identity).toEqual(compilerIdentity().module);
+    expect(own.module.bytes.length).toBe(own.module.identity.bytes);
+    expect(own.doors).toBeUndefined();
+    const placed = withCompiler(() => compilerForWorker(), { doors: { program_ref: wrong } });
+    expect(placed.module.bytes).toBe(own.module.bytes);
+    expect(placed.doors!["program_ref"]!.bytes).toBe(wrong);
+    const adopting = <T>(c: typeof own, fn: () => T): T =>
+      withCompiler(() => {
+        adoptCompiler(c);
+        return fn();
+      }, { doors: {} });
+    expect(adopting(placed, () => [bridge.programRef(p).hash, compilerIdentity().module])).toEqual(["sha256:wrong", own.module.identity]);
+    expect(adopting(own, () => bridge.programRef(p))).toEqual(ref);
+    expect(bridge.programRef(p)).toEqual(ref);
+    const unread = new WebAssembly.Module(wrong as Uint8Array<ArrayBuffer>);
+    expect(() => withCompiler(() => compilerForWorker(), { module: unread })).toThrow(/\(module_refused\)/);
   });
 
   it("checks the module's table of doors when it loads it: every door the facade calls, with the parameters it sends", () => {

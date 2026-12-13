@@ -182,7 +182,7 @@ export interface RuntimeOptions {
   decisions?: { mode?: "signed" | "unsigned"; keys?: TrustedKeys };
   /**
    * How a lead's sub-programs are checked (spec/envelope.md "Limits"): `checkMs`, the longest a check may take
-   * (2 s by default), and the checker, which by default runs the compiler in a worker thread of its own.
+   * (2 s by default), and the checker, which by default runs the compiler in a worker process of its own.
    */
   plan?: { checkMs?: number; checker?: ProgramChecker };
   /**
