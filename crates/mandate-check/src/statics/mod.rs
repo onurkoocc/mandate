@@ -34,11 +34,13 @@
 
 mod authority;
 mod expr;
+mod gates;
 mod review;
 mod system;
 mod tools;
 mod typing;
 
+pub(crate) use gates::gate_checks;
 pub use system::lead_classes;
 
 use std::cell::RefCell;

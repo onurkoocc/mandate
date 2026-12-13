@@ -1660,6 +1660,16 @@ impl<'a> Checker<'a> {
     ) -> HashMap<String, Val> {
         let mut binds = HashMap::new();
         let strict = self.at_least(Language::V0_6);
+        // 0.8 (spec/assurance.md, G2): `Confident(x)` binds `x` as the
+        // model's output it is, `Inferred<T>`; the cases are still checked
+        // against `T` (E0230).
+        let confident_as = |opt: &Ty| {
+            if self.at_least(Language::V0_8) {
+                named("Inferred", vec![opt.clone()])
+            } else {
+                opt.clone()
+            }
+        };
         match arm {
             Arm::None => bind_pattern(
                 c.pattern(),
@@ -1674,7 +1684,7 @@ impl<'a> Checker<'a> {
                 &subj.ty,
                 &|tag| {
                     if tag == "Confident" {
-                        vec![opt.clone()]
+                        vec![confident_as(opt)]
                     } else {
                         Vec::new()
                     }

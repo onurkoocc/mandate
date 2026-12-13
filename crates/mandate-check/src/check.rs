@@ -511,6 +511,14 @@ pub(crate) fn check_capped(
                 .map(back),
         );
     }
+    // 0.8: G2, once every check before it passes (spec/assurance.md).
+    if !has_errors(&diagnostics) {
+        diagnostics.extend(
+            gate_stage(target, &loaded.spans, target_linked)
+                .into_iter()
+                .map(back),
+        );
+    }
     let ok = !has_errors(&diagnostics);
     // The program hash covers the application, not the expansion; and the
     // expansion is given only for a program that checks, as the hash is: a
@@ -647,6 +655,17 @@ fn static_check(
         *into = typed;
     }
     found
+}
+
+/// G2 of a program of 0.8 (`crate::statics::gate_checks`), on the program
+/// the checks read. Apart from [`check`], so that its frame stays small.
+#[inline(never)]
+fn gate_stage(
+    target: Program<'_>,
+    spans: &Spans,
+    linked: &crate::modules::Linked,
+) -> Vec<Diagnostic> {
+    crate::statics::gate_checks(target, Some(spans), &linked.defs, &linked.origin)
 }
 
 /// What a check reads of the libraries (`crate::library::for_check`), and
