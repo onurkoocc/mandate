@@ -967,7 +967,7 @@ impl<'a> Gates<'_, 'a> {
     fn verifier(&mut self, by: &'a Value, env: &Env<'a>, path: &str, parts: &mut Parts) {
         if let Some(x) = by.get("static").and_then(Expr::of) {
             let t = self.expr(x, env, &sub(path, "static"));
-            let is_false = x.is(ExprOp::Bool) && x.value().and_then(Value::as_bool) == Some(false);
+            let is_false = x.is(ExprOp::Bool) && matches!(x.value(), Some(Value::Bool(false)));
             parts.traced |= t.traced;
             // A part is independent when it reads no model's output and is
             // not constant; `false` is independent although it is constant.
