@@ -18,7 +18,7 @@ import { check, linkedProgram, type Lock } from "@mandate/bridge";
 import { reconcileContract } from "../src/connectors.js";
 import { verifyExport, type ExportedEvent, type JournalExport, type JournalReport } from "../src/journal-chain.js";
 import { buildPackage } from "../src/runtime.js";
-import { closeAll, planChecker, until } from "./helpers.js";
+import { closeAll, digests, planChecker, until } from "./helpers.js";
 import { commenting, finish, planned, run as runPlan, submit } from "./planning.js";
 import { SimTool } from "../src/sim.js";
 import type { WorkerChecker } from "../src/plan.js";
@@ -1083,6 +1083,47 @@ describe("the reconciliation contract", () => {
     // A module that names the connector otherwise, with the same contract, asks.
     const books = (s: string): string => s.replace("connector erp = mcp(", "connector books = mcp(").replaceAll("tool.call(erp, ", "tool.call(books, ").replaceAll("effect erp.", "effect books.");
     expect(contractOf(relocked(lock, () => {}, "test.orders.books"), books, "books.post_draft_invoice")).toBe(same);
+  });
+
+  it("decides a second run, run against the owner: each part that differs holds it not_reconcilable and asks nothing; the same contract under another connector name asks and uses the receipt", async () => {
+    const another = (s: string): string =>
+      s.replace("    reconcile by find_draft_invoice", "    reconcile by find_draft").replace("  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n", "  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n\n  tool find_draft(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n");
+    const books = (s: string): string => s.replace("connector erp = mcp(", "connector books = mcp(").replaceAll("tool.call(erp, ", "tool.call(books, ").replaceAll("effect erp.", "effect books.");
+    type Tool = { name: string; title?: string; description?: string; inputSchema: Obj; outputSchema: Obj };
+    // What the server lists for the second run's program and lock, changed after the owner sent, and re-pinned.
+    type Variant = { name: string; edit: (s: string) => string; server?: (tools: Tool[]) => void; pins?: string[]; as?: string; asks: boolean };
+    const find = (tools: Tool[]): Tool => tools.find((x) => x.name === "find_draft_invoice")!;
+    const swap = (o: Obj, from: string, to: string): Obj => JSON.parse(JSON.stringify(o).replaceAll(`"${from}"`, `"${to}"`)) as Obj;
+    const variants: Variant[] = [
+      { name: "another retry class", edit: (s) => s.replace("    retry_class reconcilable\n    reconcile by find_draft_invoice", "    retry_class idempotent"), asks: false },
+      { name: "another reconcile by tool", edit: another, server: (tools) => void tools.push({ ...find(tools), name: "find_draft" }), pins: ["find_draft"], asks: false },
+      { name: "another pinned schema", edit: (s) => s, server: (tools) => void (find(tools).inputSchema = { ...find(tools).inputSchema, description: "The key of an operation." }), pins: ["find_draft_invoice"], asks: false },
+      { name: "another parameter name", edit: (s) => s.replace("tool find_draft_invoice(key: Text)", "tool find_draft_invoice(client_key: Text)"), server: (tools) => void (find(tools).inputSchema = swap(find(tools).inputSchema, "key", "client_key")), pins: ["find_draft_invoice"], asks: false },
+      // The same pins, the result type a record with another member: the write's and the query's alike, as E1401 asks.
+      { name: "another result type", edit: (s) => s.replace("type DraftId = { draft_id: Text }", "type DraftId = { draft: Text }").replace("old.draft_id", "old.draft"), asks: false },
+      { name: "another connector name", edit: books, as: "test.orders.books", asks: true },
+    ];
+    for (const v of variants) {
+      const w = await ordersWorld({ language: "0.8" });
+      w.s.erp.writeFaults.push("lose_response");
+      expect((await postOne(w, "A")).state).toBe("attention_required");
+      v.server?.((w.s.erp as unknown as { tools: Tool[] }).tools);
+      const listed = await digests(w.s.erp);
+      const lock = relocked(w.pkg.lock as Lock, (p) => v.pins?.forEach((n) => (p[n] = listed[n]!)), v.as);
+      if (v.pins) expect(v.pins.map((n) => listed[n]), v.name).not.toContain(undefined);
+      const r = check(v.edit(ordersSource("0.8")), "mdt");
+      expect(r.diagnostics.filter((d) => d.severity === "error"), v.name).toEqual([]);
+      const pkg = buildPackage(r.program!, lock, undefined, undefined);
+      const b = await w.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "B" });
+      const asked = w.s.sent.filter((x) => x.tool === "find_draft_invoice" || x.tool === "find_draft").length;
+      if (v.asks) {
+        expect([v.name, b.state, asked]).toEqual([v.name, "succeeded", 1]);
+        expect((await g3(w, "B")).map((e) => e.type), v.name).toEqual(["operation_scope", "operation_reconciled", "operation_reused"]);
+      } else {
+        expect([v.name, b.state, ((b.attention as Obj | null)?.["operation_held"] as Obj | undefined)?.["reason"], asked]).toEqual([v.name, "attention_required", "not_reconcilable", 0]);
+      }
+      expect(posts(w.s), v.name).toHaveLength(1);
+    }
   });
 });
 

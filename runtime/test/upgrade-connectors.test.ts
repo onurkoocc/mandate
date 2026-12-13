@@ -94,6 +94,11 @@ describe("a 0.8 run beside the runs the release 1.0.0 left", () => {
       if (!OPEN.has(c.name)) {
         expect(open).toEqual([]);
         expect(run.state).toBe("succeeded");
+        // One claim, the new run's, and one send of its own key; nothing of the old runs is sent again.
+        expect(await w.db.query("select owner_run, state from operations")).toEqual([{ owner_run: "g3", state: "confirmed" }]);
+        const sent = w.s.sent.filter((x) => x.tool === "post_draft_invoice").map((x) => x.arguments as Obj);
+        expect(sent).toHaveLength(1);
+        expect((sent[0]!["m"] as Obj)["invoice_no"]).toBe("INV-9");
         return;
       }
       expect(run.state).toBe("attention_required");
