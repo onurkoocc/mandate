@@ -513,6 +513,13 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/4/then/0/value {reason=branch, effect=pay, decision=/defs/Run/body/4}",
         ],
     ),
+    // The value of a loop whose `until` reads a model's output is traced.
+    (
+        "loop_value",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/then/0/value {reason=branch, effect=pay, decision=/defs/Run/body/2}",
+        ],
+    ),
     // A model branch whose arms hold no event is silent, though an
     // untraced `if` with an effect follows it at once.
     ("silent_then_if", &[]),

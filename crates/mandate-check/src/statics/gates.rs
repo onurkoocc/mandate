@@ -836,7 +836,8 @@ impl<'a> Gates<'_, 'a> {
                     }
                 }
                 self.join(path);
-                (v, Vec::new())
+                // Which round gives the value is what `until` decides.
+                (v.join(u), Vec::new())
             }
             Some(StmtOp::Par) => {
                 let mut binds = Vec::new();

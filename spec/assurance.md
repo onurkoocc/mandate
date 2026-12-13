@@ -188,7 +188,7 @@ marks each value that reads a model's output, *traced*:
 - A function, and a skill with a body, is unfolded at each call with what
   its arguments carry; its value is what its last expression and each
   `return` carry. The value of a branch whose condition, subject or left
-  operand is traced is traced, and so is the value of a function that
+  operand is traced is traced, as is the value of a `loop` whose `until` is, and so is the value of a function that
   returns from such a branch.
 - A function's, a skill's and a contract's parameters are bound as the run
   binds them: to the positional arguments alone, in order. A named argument
