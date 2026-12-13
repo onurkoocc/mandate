@@ -18,7 +18,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { afterAll, describe, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { EvidenceSigner } from "../src/evidence.js";
 import { closeAll } from "./helpers.js";
 import { ordersLock, ordersSource, servers } from "./operations-world.js";
@@ -32,12 +32,14 @@ const commit = process.env["MANDATE_RECORD_UPGRADE_CONNECTORS"];
 const RELEASE_TREE = "b94f7b95b6329d36971f7cc79b27d11c7c7efb0f4ecd3acbed68dc2a7858f8a9";
 
 /**
- * A digest of a commit's tree, all of it except what a recording commit may change: every entry at the top and under
- * runtime/ and bridge/ by its object hash, except runtime/test/ and the two package.json files, which are taken whole
- * but for their `test` script. Read from the commit's own tree, so a depth-1 clone can make it.
+ * The lines `releaseTree` digests: every entry at the top of the repository and under runtime/ and bridge/ by its
+ * object hash, except runtime/test/ and the two package.json files, which are taken whole but for their `test` script.
+ * Read from the commit's own tree, at the repository's root (`git ls-tree` reads paths from where it runs), so a
+ * depth-1 clone can make them.
  */
-function releaseTree(rev: string): string {
-  const git = (...a: string[]): string => execFileSync("git", a, { encoding: "utf8" });
+export function releaseEntries(rev: string): string[] {
+  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+  const git = (...a: string[]): string => execFileSync("git", a, { encoding: "utf8", cwd: root });
   const entries = (dir: string, skip: string[]): string[] => git("ls-tree", rev, ...(dir ? [dir] : [])).split("\n").filter((l) => l && !skip.includes(l.split("\t")[1]!));
   const lines = [...entries("", ["runtime", "bridge"]), ...entries("runtime/", ["runtime/test", "runtime/package.json"]), ...entries("bridge/", ["bridge/package.json"])];
   for (const p of ["runtime/package.json", "bridge/package.json"]) {
@@ -45,8 +47,33 @@ function releaseTree(rev: string): string {
     delete j.scripts["test"];
     lines.push(`${p} ${JSON.stringify(j)}`);
   }
-  return createHash("sha256").update(lines.join("\n")).digest("hex");
+  return lines;
 }
+
+/** A digest of a commit's tree, all of it except what a recording commit may change (`releaseEntries`). */
+function releaseTree(rev: string): string {
+  return createHash("sha256").update(releaseEntries(rev).join("\n")).digest("hex");
+}
+
+describe("the tree a recording commit is held to", () => {
+  it("is read at the repository's root: its top entries, runtime/ and bridge/ without runtime/test/ and the two package.json files", () => {
+    const names = releaseEntries("HEAD").map((l) => l.split("\t")[1] ?? l.split(" ")[0]);
+    for (const n of ["crates", "spec", "runtime/src", "bridge/src", "runtime/package.json", "bridge/package.json"]) expect(names).toContain(n);
+    for (const n of ["runtime", "bridge", "runtime/test", "src", "test"]) expect(names).not.toContain(n);
+  });
+
+  /** Whether this clone holds the release's commit (a depth-1 clone does not). */
+  const hasRelease = ((): boolean => {
+    try {
+      return execFileSync("git", ["cat-file", "-t", "3c4a87d"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() === "commit";
+    } catch {
+      return false;
+    }
+  })();
+  it.skipIf(!hasRelease)("gives the release 1.0.0's tree its recorded digest, run from runtime/", () => {
+    expect(releaseTree("3c4a87d")).toBe(RELEASE_TREE);
+  });
+});
 
 describe("the recording of the upgrade fixture of connector runs", () => {
   it.skipIf(commit === undefined)("prints the fixture: each case's rows, and what the code did for each stimulus", async () => {
