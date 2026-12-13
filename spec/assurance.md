@@ -298,11 +298,16 @@ confirming event's run, sequence number and chain hash as `established_by`.
 `reconcile_requested` included, and the run is given back as it stands. A
 signed request reads the state under the run's lock in the transaction that
 would record the decision, and records nothing unless the action is still
-`unknown_outcome`. The answer is written only from `unknown_outcome`: an
-answer that comes after the action moved on is stale and writes nothing, and
+`unknown_outcome`. The state and the number of answers recorded for the
+action (its outbox row's `attempts`) are read right before the adapter is
+asked, and the answer is written only while both are as read: an answer that
+comes after the action moved on, or after it left `unknown_outcome` and came
+back to it (sent again and its answer lost), is stale, writes nothing, and
 nothing is driven. `Runtime.cancelAction` writes its answer only from the
-state it read, and so do `Journal.commit` (`prepared`), the interpreter's
-dispatch (`dispatched`) and `wouldApply` (`prepared`). Reconciliation, cancel
+state and the number of answers it read, and `Journal.commit` (`prepared`),
+the interpreter's dispatch (`dispatched`) and `wouldApply` (`prepared`) only
+from the state they read, under the run's lease. In a run with a scheme every
+write of an adapter's answer names the state it was read in. Reconciliation, cancel
 and `finishAction` of a run of 0.1 to 0.7 are as before.
 
 ### Taking over

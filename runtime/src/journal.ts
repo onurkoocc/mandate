@@ -385,6 +385,9 @@ export type AnswerStep = { step: "reconcile" | "stale" } | { step: "hold"; error
 /** What the ownership gate decided: send as before, the owner's confirmed receipt adopted, or an error to throw. */
 export type GateStep = { step: "send" } | { step: "reuse"; receipt: Value; action: ActionRow } | { step: "conflict" | "hold"; error: Error };
 
+/** An action's state as its writer read it, with the answers recorded for it by then (0.8). */
+export type ActionAt = { state: ActionState; attempts?: number };
+
 /** The gate outside a commit: a step of the gate, or the action as it is now when it left the state its caller read. */
 export type OutsideGateStep = GateStep | { step: "settled"; action: ActionRow };
 
@@ -1423,7 +1426,10 @@ export class Journal {
    *
    * Language 0.8 (spec/assurance.md "Confirmation"): in a run with an operation scheme the action's claim is locked
    * first, by its owner's key, and the action is written only when it is still in the state `from` names, the one its
-   * writer read; otherwise nothing is written and the answer is `false`. `claim_confirmed` says the action's claim was confirmed with it. An action confirmed while its claim is
+   * writer read, and, when `from` gives them, after as many recorded answers (its outbox row's `attempts`) as its
+   * writer read: an action that left that state and came back to it is another visit of it. Otherwise nothing is
+   * written and the answer is `false`. `from` is required in such a run. `claim_confirmed` says the action's claim
+   * was confirmed with it. An action confirmed while its claim is
    * `claimed` and its own confirms the claim too, with `operation_confirmed` right after `action_confirmed`. A run
    * without a scheme writes as before and sends no query to `operations`.
    */
@@ -1433,18 +1439,25 @@ export class Journal {
     operationKey: string,
     state: Exclude<ActionState, "dispatched">,
     data: { receipt?: Value; detail?: Value },
-    from?: ActionState,
+    from?: ActionState | ActionAt,
   ): Promise<false | "written" | "claim_confirmed"> {
     return this.db.tx(async (tx) => {
       const { scheme } = await this.locked(tx, runId, fence);
       let claim: OperationRow | undefined;
       if (scheme !== null) {
+        if (from === undefined) throw new Error(`The action ${operationKey} of run ${runId}, a run with an operation scheme, is written only from the state its writer read.`);
         claim = await this.operationOwnedBy(tx, operationKey);
-        // The write is conditional on the state the caller read: a writer that lost the action to another writes nothing.
-        if (from !== undefined) {
-          const moved = await tx.query("update actions set state = $2 where operation_key = $1 and state = $3 returning operation_key", [operationKey, state, from]);
-          if (moved.length === 0) return false;
-        }
+        // The write is conditional on the state the caller read, and on the visit of it: a writer that lost the action
+        // to another writes nothing.
+        const at = typeof from === "string" ? { state: from } : from;
+        const moved =
+          at.attempts === undefined
+            ? await tx.query("update actions set state = $2 where operation_key = $1 and state = $3 returning operation_key", [operationKey, state, at.state])
+            : await tx.query(
+                "update actions set state = $2 where operation_key = $1 and state = $3 and coalesce((select attempts from outbox where operation_key = $1), 0) = $4 returning operation_key",
+                [operationKey, state, at.state, at.attempts],
+              );
+        if (moved.length === 0) return false;
       }
       await tx.query("update actions set state = $2, receipt = coalesce($3, receipt), detail = $4 where operation_key = $1", [
         operationKey,
@@ -1472,6 +1485,12 @@ export class Journal {
     const { run, scheme } = await this.locked(tx, runId, fence);
     if (scheme === null) throw new Error(`Run ${runId} has no operation scheme: it never reads or writes a claim.`);
     return run;
+  }
+
+  /** An action's state and the answers recorded for it (its outbox row's `attempts`, 0 without one), read together. */
+  async actionAt(operationKey: string): Promise<ActionAt | undefined> {
+    const [a] = await this.db.query<Row>("select a.state, coalesce(o.attempts, 0) as attempts from actions a left join outbox o on o.operation_key = a.operation_key where a.operation_key = $1", [operationKey]);
+    return a ? { state: a["state"] as ActionState, attempts: Number(a["attempts"]) } : undefined;
   }
 
   /** An action's state as `tx` reads it: under the run's lock, the state no other writer of the run can move. */

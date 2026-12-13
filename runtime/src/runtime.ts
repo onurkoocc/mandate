@@ -2131,8 +2131,10 @@ export class Runtime {
     // effect is still the configuration's to cancel unless it names a tool of a connector the program holds.
     const { tool } = await this.toolOf(runId, action.effect).catch(async () => ({ tool: (await this.namesConnector(runId, action.effect).catch(() => false)) ? undefined : this.adapters.tools[action.effect] }));
     if (tool?.cancel && (action.state === "unknown_outcome" || action.state === "prepared")) {
-      // 0.8: the answer is written only from the state it was asked in; an action that moved on meanwhile keeps its own.
-      const from = (await this.journal.operationScheme(runId)) === null ? undefined : action.state;
+      // 0.8: the answer is written only from the state it was asked in, and the visit of it; an action that moved on
+      // meanwhile keeps its own.
+      const from = (await this.journal.operationScheme(runId)) === null ? undefined : await this.journal.actionAt(operationKey);
+      if (from !== undefined && from.state !== "unknown_outcome" && from.state !== "prepared") return this.journal.run(runId);
       const r = await tool.cancel(operationKey);
       if ("cancelled" in r) await this.journal.finishAction(runId, undefined, operationKey, "cancelled", { detail: { cancelled: r.cancelled } }, from);
       else if ("tooLate" in r) await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.tooLate }, from);
@@ -2321,9 +2323,11 @@ export class Runtime {
         throw e;
       }
     }
+    // 0.8: the state and the visit of it the question is asked in; an answer is written only from them.
+    const from = g3 ? await this.journal.actionAt(operationKey) : undefined;
+    if (from !== undefined && from.state !== "unknown_outcome") return this.journal.run(runId);
     const r = await tool.reconcile(operationKey);
     if (tool instanceof ConnectorWrite && "unknown" in r && typeof (r as { denied?: unknown }).denied === "string") await denied(`The egress proxy denied the reconciliation of ${action.effect} (${(r as { denied: string }).denied}); it was not sent upstream.`);
-    const from = g3 ? "unknown_outcome" : undefined;
     let written: Awaited<ReturnType<Journal["finishAction"]>>;
     if ("applied" in r) written = await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.applied }, from);
     else if ("notApplied" in r) written = await this.journal.finishAction(runId, undefined, operationKey, "prepared", { detail: { not_applied: r.notApplied } }, from);

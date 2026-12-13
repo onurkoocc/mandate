@@ -1208,3 +1208,84 @@ describe("the gate outside a commit, when the action moved after its caller read
     expect((await events(w, "A")).length).toBe(n);
   });
 });
+
+describe("a late answer after a whole cycle of the action's states", () => {
+  const program = `mandate @ 0.8
+
+module test.cycle @ 0.1
+
+use std.{git}
+
+/// An issue of the tracker.
+type Issue = { id: Text }
+
+capability PR = git.pr("company/backend")
+
+workflow Follow(issue: Issue) -> Bool
+  caps    PR
+  budget  { time: 10m }
+{
+  effect git.comment(issue, "fixed")
+    idempotent_by issue.id
+  true
+}
+`;
+  /** A run whose first send timed out before it reached the system: unknown_outcome, nothing applied. */
+  const cycled = async (tool: SimTool) => {
+    const alice = EvidenceSigner.generate();
+    const w = await world(program, { tools: [tool], lock: { modules: {}, members: { alice: { keys: [alice.keyId] } }, roles: { owner: ["alice"] } } as never, decisions: { keys: new TrustedKeys([alice.publicKey]) } });
+    expect((await w.rt.startRun({ pkg: w.pkg, workflow: "Follow", input: { issue: { id: "BUG-7" } }, runId: "R" })).state).toBe("attention_required");
+    const [action] = await w.rt.journal.actions("R");
+    expect(action!.state).toBe("unknown_outcome");
+    return { w, alice, op: action!.operation_key };
+  };
+
+  it("of a reconciliation asked before another drove a resend whose answer was lost writes nothing: no third send", async () => {
+    const tool = new SimTool("git.comment", "reconcilable").then("timeout", "lose_response");
+    const reconcile0 = tool.reconcile.bind(tool);
+    let calls = 0;
+    let release!: () => void;
+    const late = new Promise<void>((r) => (release = r));
+    // The first question's answer is the one of the moment it was asked ("not applied"), held until the test lets it go.
+    tool.reconcile = async (o: string) => {
+      const answer = await reconcile0(o);
+      if (++calls === 1) await late;
+      return answer;
+    };
+    const { w, alice, op } = await cycled(tool);
+    const held = w.rt.reconcileAction("R", op, await reconciliation(w as OWorld, alice, "R", op));
+    await until(() => calls === 1, "the held question");
+    // Another reconciliation is answered "not applied": the action is sent again, and that answer is lost.
+    expect((await w.rt.reconcileAction("R", op, await reconciliation(w as OWorld, alice, "R", op))).state).toBe("attention_required");
+    expect(tool.executions).toHaveLength(2);
+    expect((await w.rt.journal.actions("R"))[0]!.state).toBe("unknown_outcome");
+    const before = (await w.rt.journal.events("R")).map((e) => e.type);
+    release();
+    await held;
+    expect(tool.executions).toHaveLength(2);
+    expect((await w.rt.journal.actions("R"))[0]!.state).toBe("unknown_outcome");
+    expect((await w.rt.journal.events("R")).map((e) => e.type)).toEqual(before);
+  });
+
+  it("of a cancel asked before a reconciliation drove a resend whose answer was lost writes nothing: the action stays unknown_outcome", async () => {
+    const tool = new SimTool("git.comment", "reconcilable").then("timeout", "lose_response");
+    let asked = false;
+    let release!: () => void;
+    const late = new Promise<void>((r) => (release = r));
+    (tool as unknown as ToolAdapter).cancel = async () => {
+      asked = true;
+      await late;
+      return { cancelled: "made-up: never posted" };
+    };
+    const { w, alice, op } = await cycled(tool);
+    const cancelling = w.rt.cancelAction("R", op);
+    await until(() => asked, "the cancel's question");
+    expect((await w.rt.reconcileAction("R", op, await reconciliation(w as OWorld, alice, "R", op))).state).toBe("attention_required");
+    expect(tool.executions).toHaveLength(2);
+    const before = (await w.rt.journal.events("R")).map((e) => e.type);
+    release();
+    await cancelling;
+    expect((await w.rt.journal.actions("R"))[0]!.state).toBe("unknown_outcome");
+    expect((await w.rt.journal.events("R")).map((e) => e.type)).toEqual(before);
+  });
+});
