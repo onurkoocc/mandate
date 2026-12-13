@@ -305,7 +305,8 @@ fn a_hash_may_differ_only_as_a_renaming() {
 #[test]
 fn a_row_allows_only_the_place_it_names_and_a_stale_row_is_found() {
     fn blank_flag(text: &str) -> String {
-        text.replace("flag=on", "flag=#").replace("flag=off", "flag=#")
+        text.replace("flag=on", "flag=#")
+            .replace("flag=off", "flag=#")
     }
     const ROWS: &[Exception] = &[
         Exception {
