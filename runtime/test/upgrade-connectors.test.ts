@@ -8,9 +8,11 @@
 import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { verifyExport } from "../src/journal-chain.js";
-import type { Lock } from "../src/runtime.js";
+import { check } from "@mandate/bridge";
+import { buildPackage, type Lock } from "../src/runtime.js";
+import type { Obj } from "../src/values.js";
 import { closeAll } from "./helpers.js";
-import { logged, ordersLock, ordersSource, servers, type OWorld } from "./operations-world.js";
+import { logged, match, ordersLock, ordersSource, servers, type OWorld } from "./operations-world.js";
 import { CASES, FORMAT, give, restored, type RecordedCase } from "./upgrade-connectors.js";
 
 afterAll(closeAll);
@@ -61,7 +63,44 @@ describe("what the release 1.0.0 did with runs of a connector write, under the c
         expect(log.filter((q) => /\boperations\b/.test(q)), `${st.kind} ${st.run}: statements on operations`).toEqual([]);
         // A stimulus adds events; it changes none of those there were.
         expect((await stored(w, st.run)).slice(0, before.length), `${st.kind} ${st.run}: the events there were`).toEqual(before);
+        // And the journal the runtime of now drove verifies: the release's anchors with its key, what was added with ours.
+        const after = verifyExport(JSON.stringify(await w.rt.exportJournal(st.run)), [recorded.runtime_key, w.rt.signer.publicKeyPem()]);
+        expect(after.status, `${st.kind} ${st.run}: the journal after the stimulus`).toBe("verified");
+        // A tail no anchor covers is allowed only where it was before, or where it starts at an event the stimulus added
+        // and no state change followed (a resume of a run that has ended takes the lease, `lease_acquired`, and does nothing more).
+        const tail = (await w.rt.journal.events(st.run)).slice(before.length).map((e) => `${e.seq} ${e.type}`);
+        const allowed = (f: { code: string; seq?: number }): boolean => f.code === "unanchored_tail" && (st.run === "dispatched" || (f.seq ?? 0) > before.length);
+        expect(after.findings.filter((f) => !allowed(f as never)), `${st.kind} ${st.run}: findings after the stimulus, tail ${tail.join(", ")}`).toEqual([]);
       }
     }, 120_000);
+  }
+});
+
+// Rule G3's check of old actions (spec/assurance.md "Old actions"): a 0.8 run that would claim the effect while an
+// action of a run without a scheme can still send stops for a person, naming the least such operation key.
+const OPEN = new Set(["unknown_outcome", "awaiting_authorization", "prepared_after_not_applied", "two_open", "dispatched"]);
+
+describe("a 0.8 run beside the runs the release 1.0.0 left", () => {
+  for (const c of CASES) {
+    const recorded = fixture.cases[c.name]!;
+    it(`${c.name}: ${OPEN.has(c.name) ? "stops with operation_held (legacy_open)" : "claims and sends"}`, async () => {
+      const w = await restored(recorded.rows, recorded.blobs, recorded.stimuli[0]!.server, trusted);
+      const r = check(ordersSource("0.8"), "mdt");
+      const pkg = buildPackage(r.program!, w.pkg.lock, undefined, undefined);
+      const open = await w.db.query<{ operation_key: string; state: string; run_id: string }>(
+        "select a.operation_key, a.state, a.run_id from actions a join runs r on r.run_id = a.run_id where a.state in ('dispatched', 'unknown_outcome') or (a.state = 'prepared' and r.state not in ('succeeded', 'failed', 'cancelled')) order by a.operation_key",
+      );
+      const run = await w.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-9") }, runId: "g3" });
+      if (!OPEN.has(c.name)) {
+        expect(open).toEqual([]);
+        expect(run.state).toBe("succeeded");
+        return;
+      }
+      expect(run.state).toBe("attention_required");
+      const held = (run.attention as Obj)["operation_held"] as Obj;
+      expect(held).toMatchObject({ reason: "legacy_open", owner_run: open[0]!.run_id, owner_operation: open[0]!.operation_key, owner_state: open[0]!.state });
+      expect(await w.db.query("select * from operations")).toEqual([]);
+      expect(w.s.sent.filter((x) => x.tool === "post_draft_invoice")).toEqual([]);
+    }, 60_000);
   }
 });

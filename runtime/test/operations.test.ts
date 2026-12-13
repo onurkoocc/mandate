@@ -16,7 +16,7 @@ import { digest, type Obj, type Value } from "../src/values.js";
 import { check } from "@mandate/bridge";
 import { buildPackage } from "../src/runtime.js";
 import { closeAll, until } from "./helpers.js";
-import { logged, match, ordersSource, ordersWorld, posts, POST, type OWorld } from "./operations-world.js";
+import { logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
 
@@ -233,7 +233,7 @@ describe("a second run", () => {
     const n = (await events(w, "B")).length;
     const step = await w.rt.journal.claim("B", (await w.rt.journal.run("B")).fence, again, {} as never);
     expect(step.step).toBe("conflict");
-    expect((step as { error: { tag: string; args: Value[] } }).error).toMatchObject({ tag: "Rejected", args: ["idempotency_conflict", err.$args[1]] });
+    expect((step as unknown as { error: { tag: string; args: Value[] } }).error).toMatchObject({ tag: "Rejected", args: ["idempotency_conflict", err.$args[1]] });
     expect((await events(w, "B")).length).toBe(n);
   });
 
@@ -302,8 +302,37 @@ describe("a second run", () => {
     expect((await g3(w, "B")).find((e) => e.type === "operation_taken_over")!.data).toMatchObject({ previous_run: "A", why: "rejected" });
     expect(posts(w.s)).toHaveLength(2);
     expect(w.s.erp.postings).toBe(1);
-    expect((await w.rt.resume("A")).state).toBe("failed");
+    // The owner's own reconciliation of its rejected action asks nothing and writes nothing (spec/assurance.md).
+    const n = (await events(w, "A")).length;
+    const op = (await actionOf(w, "A")).operation_key;
+    await w.rt.reconcileAction("A", op, await reconciliation(w, w.alice!, "A", op));
+    expect((await events(w, "A")).length).toBe(n);
+    expect(w.s.sent.filter((s) => s.tool === "find_draft_invoice")).toEqual([]);
     expect(posts(w.s)).toHaveLength(2);
+  });
+
+  it("three at once after a refused owner: one take-over, one send of the new key, one application", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.before = (sent, erp) => {
+      if (sent.tool !== "post_draft_invoice") return;
+      erp.errorCode = -32602;
+      erp.faults.push("jsonrpc_error");
+      w.s.before = undefined;
+    };
+    expect((await postOne(w, "A")).state).toBe("failed");
+    const runs = await Promise.all(["B", "C", "D"].map((id) => postOne(w, id)));
+    const takeOvers = (await Promise.all(["B", "C", "D"].map((id) => g3(w, id)))).flat().filter((e) => e.type === "operation_taken_over");
+    expect(takeOvers).toHaveLength(1);
+    expect(posts(w.s)).toHaveLength(2);
+    expect(w.s.erp.postings).toBe(1);
+    // A run that met the new owner before it sent holds (owner_active); resumed, it uses the receipt.
+    for (const r of runs) {
+      if (r.state === "succeeded") continue;
+      expect((r.attention as Obj)["operation_held"]).toMatchObject({ reason: "owner_active" });
+      expect((await w.rt.resume(r.run_id)).state).toBe("succeeded");
+    }
+    expect(posts(w.s)).toHaveLength(2);
+    expect(w.s.erp.postings).toBe(1);
   });
 
   it("whose cancel was requested ends cancelled without looking at the claim", async () => {
@@ -627,6 +656,133 @@ describe("another run's query", () => {
     expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_held"]);
     expect(finds(w)).toHaveLength(0);
     expect(posts(w.s)).toHaveLength(1);
+  });
+});
+
+describe("the check of old actions", () => {
+  it("holds a 0.8 run while a run without a scheme has an action of the effect that can still send; once that settles, the resume claims and sends", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const old = buildPackage(check(ordersSource("0.7"), "mdt").program!, w.pkg.lock, undefined, undefined);
+    w.s.erp.writeFaults.push("lose_response");
+    await w.rt.startRun({ pkg: old, workflow: "PostOne", input: { m: match("INV-1") }, runId: "old" });
+    const oldOp = (await actionOf(w, "old")).operation_key;
+    const b = await postOne(w, "B", match("INV-2"));
+    expect(b.state).toBe("attention_required");
+    expect((b.attention as Obj)["operation_held"]).toEqual({ claim: expect.any(String), owner_run: "old", owner_operation: oldOp, owner_state: "unknown_outcome", reason: "legacy_open" });
+    expect(await rows(w)).toEqual([]);
+    expect(posts(w.s)).toHaveLength(1);
+    // A resume while it is still open holds again.
+    expect((await w.rt.resume("B")).state).toBe("attention_required");
+    expect((await w.rt.reconcileAction("old", oldOp, await reconciliation(w, w.alice!, "old", oldOp))).state).toBe("succeeded");
+    expect((await w.rt.resume("B")).state).toBe("succeeded");
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_held", "operation_held", "operation_claimed", "operation_confirmed"]);
+    expect(posts(w.s)).toHaveLength(2);
+  });
+});
+
+describe("a 0.8 run's own reconciliation", () => {
+  /** A person's signed reconciliation of run `runId`'s action. */
+  const reconcile = async (w: OWorld, runId: string): Promise<RunRow> => {
+    const op = (await actionOf(w, runId)).operation_key;
+    return w.rt.reconcileAction(runId, op, await reconciliation(w, w.alice!, runId, op));
+  };
+
+  it("asks nothing and writes nothing, not even the decision, for an action that is not unknown_outcome: dispatched, confirmed, rejected, waiting for a person", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    // Dispatched, with the server's answer not yet recorded: the worker's own answer is the one written.
+    const held = w.faults.barrier("after_execute");
+    const a = postOne(w, "A");
+    await held.reached;
+    const n = (await events(w, "A")).length;
+    expect((await reconcile(w, "A")).state).toBe("running");
+    expect((await events(w, "A")).length).toBe(n);
+    expect(finds(w)).toHaveLength(0);
+    held.release();
+    expect((await a).state).toBe("succeeded");
+    expect((await actionOf(w, "A")).state).toBe("confirmed");
+    // Confirmed, in a run that has ended.
+    const m = (await events(w, "A")).length;
+    expect((await reconcile(w, "A")).state).toBe("succeeded");
+    expect((await events(w, "A")).length).toBe(m);
+    // Rejected.
+    w.s.before = (sent, erp) => {
+      if (sent.tool !== "post_draft_invoice") return;
+      erp.errorCode = -32602;
+      erp.faults.push("jsonrpc_error");
+      w.s.before = undefined;
+    };
+    expect((await postOne(w, "R", match("INV-2"))).state).toBe("failed");
+    const r = (await events(w, "R")).length;
+    expect((await reconcile(w, "R")).state).toBe("failed");
+    expect((await events(w, "R")).length).toBe(r);
+    // Prepared, waiting for a person.
+    const p = await postOne(w, "P", match("INV-3"), byClerk);
+    expect((await actionOf(w, "P")).state).toBe("prepared");
+    const q = (await events(w, "P")).length;
+    expect((await reconcile(w, "P")).state).toBe(p.state);
+    expect((await events(w, "P")).length).toBe(q);
+    expect(finds(w)).toHaveLength(0);
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("answered after the action settled another way writes nothing more than the decision: the answer is stale and nothing is driven", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    let letA!: () => void;
+    const aGate = new Promise<void>((r) => (letA = r));
+    let asking = false;
+    w.s.before = async (sent) => {
+      if (sent.tool !== "find_draft_invoice" || asking) return;
+      asking = true;
+      await aGate;
+    };
+    const r = reconcile(w, "A");
+    await until(() => asking, "A's own query");
+    // Meanwhile B confirms the claim by its query, and A, resumed, adopts it.
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    const n = (await events(w, "A")).length;
+    letA();
+    expect((await r).state).toBe("succeeded");
+    expect((await events(w, "A")).length).toBe(n);
+    expect((await events(w, "A")).filter((e) => e.type === "reconcile_requested")).toHaveLength(1);
+    expect((await actionOf(w, "A")).state).toBe("confirmed");
+    expect(w.s.erp.postings).toBe(1);
+  });
+
+  it("whose late not_applied comes after another run confirmed the claim: the commit's gate adopts the receipt, nothing is sent and no operation_confirmed is written", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    await postOne(w, "A");
+    let letA!: () => void;
+    const aGate = new Promise<void>((r) => (letA = r));
+    let asking = false;
+    w.s.before = async (sent, erp) => {
+      if (sent.tool !== "find_draft_invoice" || asking) return;
+      asking = true;
+      await aGate;
+      // The answer to A's own query comes late and says not applied.
+      erp.byKey.delete((sent.arguments as Obj)["key"] as string);
+    };
+    const r = reconcile(w, "A");
+    await until(() => asking, "A's own query");
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    const before = (await events(w, "A")).length;
+    letA();
+    const a = await r;
+    expect(a.state).toBe("succeeded");
+    const after = (await events(w, "A")).slice(before).map((e) => e.type);
+    expect(after).toContain("action_prepared");
+    expect(after).toContain("action_confirmed");
+    expect(after).toContain("operation_reused");
+    expect(after).not.toContain("operation_confirmed");
+    expect(after).not.toContain("action_committed");
+    expect(after).not.toContain("wait_opened");
+    expect(after).not.toContain("action_authorized");
+    expect((await actionOf(w, "A")).state).toBe("confirmed");
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
   });
 });
 

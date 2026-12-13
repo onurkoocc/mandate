@@ -1506,6 +1506,8 @@ export class Journal {
       const recorded = await this.recordedReuse(tx, run, c);
       if (recorded) return recorded;
       if (run.cancel_requested) throw new Cancelled();
+      const legacy = await this.legacyOpen(tx, c);
+      if (legacy) return this.heldIn(tx, runId, legacy.row, legacy.state, c, "legacy_open");
       const [inserted] = await tx.query<Row>(
         `insert into operations (claim_key, tenant, destination, params_digest, effect, owner_run, owner_operation, state)
          values ($1, $2, $3, $4, $5, $6, $7, 'claimed') on conflict (claim_key) do nothing returning claim_key`,
@@ -1568,6 +1570,26 @@ export class Journal {
       await this.event(tx, runId, "operation_reconciled", { ...asked, answer: why });
       return this.heldIn(tx, runId, row, owner.state, c, why);
     });
+  }
+
+  /**
+   * The check of old actions (spec/assurance.md "Old actions"), while the claim has no row: an action of the same
+   * effect name, in the same tenant, of a run without an operation scheme, that can still send (`dispatched` or
+   * `unknown_outcome` whatever its run's state, or `prepared` in a run that has not ended); the least operation key
+   * when there are several. Old rows hold no business key, so the check is by tenant and effect name.
+   */
+  private async legacyOpen(tx: Tx, c: Claim): Promise<{ row: OperationRow; state: string } | undefined> {
+    const [here] = await tx.query<Row>("select 1 as found from operations where claim_key = $1", [c.key]);
+    if (here) return undefined;
+    const [old] = await tx.query<Row>(
+      `select a.operation_key, a.run_id, a.state from actions a join runs r on r.run_id = a.run_id
+       where r.tenant = $1 and r.operation_scheme is null and a.effect = $2
+         and (a.state in ('dispatched', 'unknown_outcome') or (a.state = 'prepared' and not (r.state = any($3::text[]))))
+       order by a.operation_key limit 1`,
+      [c.tenant, c.effect, [...TERMINAL]],
+    );
+    if (!old) return undefined;
+    return { row: { owner_run: String(old["run_id"]), owner_operation: String(old["operation_key"]) } as OperationRow, state: String(old["state"]) };
   }
 
   /**
