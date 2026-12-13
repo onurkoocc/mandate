@@ -183,7 +183,14 @@ not see claims, and nothing of theirs changes.
 - What is claimed: in a `live` run with a scheme, a call of a connector's write
   tool with `idempotent_by`, whatever its key evaluates to: a key that is
   `null` is a key like any other, and two runs whose key is `null` claim one
-  row. `read_only` and `design` runs claim nothing.
+  row. Inside one run a `null` key is not shared as another key is: two items
+  of a batch commit step whose key is `null` are not one action under the key.
+  The second item meets its own run's claim: it uses the receipt the first
+  confirmed when its arguments are equal (`operation_reused`), and is
+  `Rejected(idempotency_conflict)` with the claim's detail when they differ
+  (`operation_conflict`); one request reaches the adapter either way, and the
+  outcome does not depend on timing, as the items run one at a time. `read_only`
+  and `design` runs claim nothing.
   `git.open_pr`, the configuration's adapters and the members of a change set
   do not claim (see "Known limits").
 

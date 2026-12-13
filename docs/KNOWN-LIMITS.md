@@ -239,6 +239,18 @@ journal chain. They are not repeated here.
   a change set do not claim across runs. What you can do: bind each server
   by one URL and each account by one credential name. Reference:
   [`spec/assurance.md`](../spec/assurance.md#known-limits).
+- **In 0.8 a key that is `null` is not shared inside one run.** Across runs
+  `null` is a key like any other. Inside one run, two items of a batch commit
+  step whose `idempotent_by` key is `null` are not one action under the key, as
+  two items with an equal key that is not `null` are. One request reaches the
+  connector. The second item uses the first item's confirmed receipt when its
+  arguments are equal, and is `Rejected(idempotency_conflict)` when they
+  differ, with the detail of the claim's conflict (`owner_run`, the two
+  parameter digests) where another key gives the older detail of the shared
+  key. The outcome is the same on every repetition. What you can do: give each item
+  a key that is not `null`. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#scope),
+  `runtime/src/interp.ts`.
 - **In 0.8 a claim changed outside the runtime stops its run.** A run's
   claim key does not change between two drives: the endpoint and the
   credential's name come from the run's package lock, and the configuration
