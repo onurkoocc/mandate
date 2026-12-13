@@ -1207,8 +1207,9 @@ fn resolution_changes(
 /// class (a higher one lets more be sent to it, a lower one declassifies
 /// everything its tools return), a tool it did not have, a read-only tool
 /// that writes, and a write tool's class, retry class, `reconcile by` or
-/// `compensation` changed, and any tool's parameters or result, are
-/// governance changes (authority widened); a tool taken away, a write tool
+/// `compensation` changed, the mark `irreversible` (0.8) given or taken away,
+/// and any tool's parameters or result, are governance changes (authority
+/// widened); a tool taken away, a write tool
 /// that became read-only and another `version` are behavior changes.
 fn connector_changes(out: &mut Classified, name: &str, path: &str, b: &Value, a: &Value) {
     let gov = |out: &mut Classified, at: String, text: String| {
@@ -1260,6 +1261,7 @@ fn connector_changes(out: &mut Classified, name: &str, path: &str, b: &Value, a:
                 "retry_class",
                 "reconcile_by",
                 "compensation",
+                "irreversible",
             ]
             .iter()
             .all(|k| t.get(k).is_none())
@@ -1297,6 +1299,22 @@ fn connector_changes(out: &mut Classified, name: &str, path: &str, b: &Value, a:
                 out.beh(tp.clone(), text);
             }
         } else if ca == "write" {
+            // 0.8: the mark, the connector's own word that a write cannot be
+            // undone (spec/assurance.md).
+            let marked = |t: &Value| t.get("irreversible").is_some_and(Value::is_truthy);
+            if marked(after) && !marked(before) {
+                out.gov(
+                    GovernanceChangeKind::IrreversibleAdded,
+                    format!("{tp}/irreversible"),
+                    format!("~ connector {name}.{t} became irreversible"),
+                );
+            } else if marked(before) && !marked(after) {
+                gov(
+                    out,
+                    format!("{tp}/irreversible"),
+                    format!("~ connector {name}.{t} is no longer irreversible"),
+                );
+            }
             for k in [
                 "critical",
                 "idempotency_key",

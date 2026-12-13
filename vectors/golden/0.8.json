@@ -25,16 +25,16 @@
     "ir --canonical": "sha256:5e08da99369cc2ba09018d5aca55aabf679a069b082bce36d86a0365b1508f13",
     "fmt": "sha256:2559bb647b66af7c3d32b9ae67fe31b74fd438983fb773264a43f3ab5c3073f8",
     "hash": "sha256:8a337d8c96bd5a436a773fc8ac73d8361244fc644e17a79420f0c502c1383ff4",
-    "view --format json": "sha256:7ef1e872c8f9e6b6cdbcf8ab76c5cccb714ac4242b2cc0066ff37a189bb32985",
-    "view --format md": "sha256:03d2a0de7703f310c50c41845191558e1d4791d0edebc5bfc9b269a103493567",
-    "view --format html": "sha256:fd29452aaa831c4d90f1d848f9d8adba8306b69b4f4cee18445da62fbfc64c85",
+    "view --format json": "sha256:429e31a0d64ca0c683580187cf7a000f2da2aefc3426e28fb3cd6715cd40dc2b",
+    "view --format md": "sha256:e8de684d87bba24c5187bb49d9aab64bc5eb03af9ddf8a86147067166c808368",
+    "view --format html": "sha256:f4119fa3265610b513c3cda074b9378657d1467298fef375adef75273e26d416",
     "view --attention --format json": "sha256:2273e0608612301a35da3e8bba9641a9b58fc37b6468ac0d05ecaa360645c1f8",
     "view --attention --format md": "sha256:127d5d4485d6bb13b3f839217aebf90c61e2d788f7d133bdf6c65a339184b28c",
     "view --attention --format html": "sha256:57dab3bb3208cf9d7bcc4756e52729a457cfabd294caa9e0eae8adc1c98ce40a",
-    "view --against itself": "sha256:f984d014e2ad1a2920411754737647e0c87470fefe48a4a7a24a6c8de4dd4fe4",
+    "view --against itself": "sha256:63fb205f7f18b8794c4b60cec97a55e6eb0b30c6ac121c5d577c2560bcbe85c9",
     "sandbox": "sha256:7becb1405760a1ba1d90d1c3388c13574c61ce085730f9888c2918006d43b591",
-    "view --card --format json": "sha256:7dc61cdc37b5a2d55287c00af43192ec98eb00a2fbd2da26bfff6bcf4f6c7214",
-    "view --card --format md": "sha256:124fe56af853383e74bd461a7cec85274928a9be2d9b16857030e8114a605702",
-    "view --card --format html": "sha256:b84b8396c3f03b4545eb2b94e63c336958d034df376a212adbe4109b74452b5f"
+    "view --card --format json": "sha256:bb8e74c1de205cea292710b03084deb2232d2689de01d928e58e8d39fd795e93",
+    "view --card --format md": "sha256:9e06e4b1a9e704b821427098534f0379a8bae74695f0419626b577d310b5499e",
+    "view --card --format html": "sha256:0527b9386db20c4c01c372bedd76e166a643d3457d327277056279b498b030b9"
   }
 }

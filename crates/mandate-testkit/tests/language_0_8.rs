@@ -298,6 +298,41 @@ fn blank_asks_case_e0405(text: &str) -> String {
     })
 }
 
+/// How the note begins that the card of 0.8 gives after its table of
+/// connector tools (G1, the card): their classes are declared, not proven.
+const CLASSES_NOTE: &str = "The classes in this table are declared by the program";
+
+/// `text`, a card in Markdown, without the note of [`CLASSES_NOTE`] and the
+/// empty line after it.
+fn blank_card_note_md(text: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut after_note = false;
+    for line in text.split_inclusive('\n') {
+        if line.starts_with("> ") && line.contains(CLASSES_NOTE) {
+            after_note = true;
+            continue;
+        }
+        if after_note && line.trim().is_empty() {
+            after_note = false;
+            continue;
+        }
+        after_note = false;
+        out.push(line);
+    }
+    out.concat()
+}
+
+/// `text`, a card in HTML, without the paragraph of [`CLASSES_NOTE`].
+fn blank_card_note_html(text: &str) -> String {
+    let open = format!("<p class=\"note\">{CLASSES_NOTE}");
+    let Some((before, rest)) = text.split_once(&open) else {
+        return text.to_owned();
+    };
+    let after = rest.split_once("</p>").map_or("", |(_, a)| a);
+    let after = after.strip_prefix('\n').unwrap_or(after);
+    format!("{before}{after}")
+}
+
 /// A row of S3 for a 0.7 case built from `fixtures/attention/asks.mdt` and
 /// checked through `check_patched`: as 0.8 it gets E0405 where the program
 /// does ([`ASKS_CASE_E0405`]), besides what the case is about.
@@ -349,6 +384,20 @@ const EXCEPTIONS_S3: &[Exception] = &[
     asks_case!("E1906p"),
     asks_case!("E1907"),
     asks_case!("E1907a"),
+    Exception {
+        program: "",
+        output: "view --card --format md",
+        place: "the note after the table of connector tools, that their classes are declared, not proven (G1, the card)",
+        slice: "S3",
+        mask: blank_card_note_md,
+    },
+    Exception {
+        program: "",
+        output: "view --card --format html",
+        place: "the note after the table of connector tools, that their classes are declared, not proven (G1, the card)",
+        slice: "S3",
+        mask: blank_card_note_html,
+    },
 ];
 
 /// The rows of absence of slice S3.
