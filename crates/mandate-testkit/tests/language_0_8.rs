@@ -259,12 +259,21 @@ fn blank_asks_e0405(text: &str) -> String {
 /// E0405 as 0.8: those of [`ASKS_E0405`], and those of a change set or a
 /// `git.merge` its patch adds or moves (E1906g adds a second change set to
 /// `Landing`, E1906i puts a statement before `Planning`'s `git.merge`).
-const ASKS_CASE_E0405: &[&str] = &[
+/// The places where E1906g, as 0.8, gets E0405: those of [`ASKS_E0405`] and
+/// the members of the second change set its patch adds to `Landing`.
+const E1906G_E0405: &[&str] = &[
     "/defs/Landing/body/3/value/members/api",
     "/defs/Landing/body/3/value/members/web",
     "/defs/Landing/body/4/value/members/api",
     "/defs/Landing/body/4/value/members/web",
     "/defs/Planning/body/5/value",
+];
+
+/// The places where E1906i, as 0.8, gets E0405: those of [`ASKS_E0405`], with
+/// `Planning`'s `git.merge` one statement later, where its patch moves it.
+const E1906I_E0405: &[&str] = &[
+    "/defs/Landing/body/3/value/members/api",
+    "/defs/Landing/body/3/value/members/web",
     "/defs/Planning/body/6/value",
 ];
 
@@ -283,67 +292,134 @@ fn edit_diagnostics(text: &str, edit: impl Fn(&mut JsValue)) -> String {
     stringify(&value).unwrap_or_default()
 }
 
-/// A case's result with each E0405 at one of [`ASKS_CASE_E0405`] taken out.
-fn blank_asks_case_e0405(text: &str) -> String {
+/// A case's result with each E0405 at one of `paths` taken out, when it
+/// has one at each of them, once; else the result as it is, which then
+/// differs from the case's.
+fn blank_case_e0405(text: &str, paths: &[&str]) -> String {
+    let at = |d: &JsValue| -> Option<String> {
+        (d.get("code").and_then(JsValue::as_str) == Some("MDT-E0405"))
+            .then(|| d.get("at").and_then(|a| a.get("path")))
+            .flatten()
+            .and_then(JsValue::as_str)
+            .map(str::to_owned)
+    };
+    let Ok(value) = mandate_testkit::parse_json(text.as_bytes()) else {
+        return text.to_owned();
+    };
+    let value = JsValue::from(&value);
+    let found: Vec<String> = value
+        .get("diagnostics")
+        .and_then(JsValue::as_array)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(at)
+        .collect();
+    let each_once = paths
+        .iter()
+        .all(|p| found.iter().filter(|f| f == p).count() == 1);
+    if !each_once {
+        return text.to_owned();
+    }
     edit_diagnostics(text, |list| {
         if let JsValue::Array(items) = list {
-            items.retain(|d| {
-                let path = d.get("at").and_then(|a| a.get("path"));
-                !(d.get("code").and_then(JsValue::as_str) == Some("MDT-E0405")
-                    && path
-                        .and_then(JsValue::as_str)
-                        .is_some_and(|p| ASKS_CASE_E0405.contains(&p)))
-            });
+            items.retain(|d| at(d).is_none_or(|p| !paths.contains(&p.as_str())));
         }
     })
 }
 
-/// How the note begins that the card of 0.8 gives after its table of
-/// connector tools (G1, the card): their classes are declared, not proven.
-const CLASSES_NOTE: &str = "The classes in this table are declared by the program";
-
-/// `text`, a card in Markdown, without the note of [`CLASSES_NOTE`] and the
-/// empty line after it.
-fn blank_card_note_md(text: &str) -> String {
-    let mut out: Vec<&str> = Vec::new();
-    let mut after_note = false;
-    for line in text.split_inclusive('\n') {
-        if line.starts_with("> ") && line.contains(CLASSES_NOTE) {
-            after_note = true;
-            continue;
-        }
-        if after_note && line.trim().is_empty() {
-            after_note = false;
-            continue;
-        }
-        after_note = false;
-        out.push(line);
-    }
-    out.concat()
+/// [`blank_case_e0405`] at the places of [`ASKS_E0405`]: a case built from
+/// `fixtures/attention/asks.mdt` whose patch adds or moves no change set and
+/// no `git.merge`.
+fn blank_asks_case_e0405(text: &str) -> String {
+    blank_case_e0405(text, ASKS_E0405)
 }
 
-/// `text`, a card in HTML, without the paragraph of [`CLASSES_NOTE`].
-fn blank_card_note_html(text: &str) -> String {
-    let open = format!("<p class=\"note\">{CLASSES_NOTE}");
-    let Some((before, rest)) = text.split_once(&open) else {
+/// [`blank_case_e0405`] at the places of [`E1906G_E0405`].
+fn blank_e1906g_e0405(text: &str) -> String {
+    blank_case_e0405(text, E1906G_E0405)
+}
+
+/// [`blank_case_e0405`] at the places of [`E1906I_E0405`].
+fn blank_e1906i_e0405(text: &str) -> String {
+    blank_case_e0405(text, E1906I_E0405)
+}
+
+/// The note the card of 0.8 gives after its table of connector tools (G1,
+/// the card): their classes are declared, not proven.
+const CLASSES_NOTE: &str = "The classes in this table are declared by the program, not proven by the server: Mandate does not check that a read-only tool changes nothing or that a server drops a repeated write with the same idempotency key, and a non_retryable write can end with its outcome unknown.";
+
+/// How [`CLASSES_NOTE`] begins: a line or paragraph that has it is that note,
+/// or another one like it.
+const CLASSES_NOTE_START: &str = "The classes in this table are declared";
+
+/// `text`, a card in Markdown, without [`CLASSES_NOTE`] and the empty line
+/// after it, when the card has it once, right after a table, and no other
+/// note like it; else the card as it is.
+fn blank_card_note_md(text: &str) -> String {
+    let note = format!("> {}\n", mandate_views::md_escape(CLASSES_NOTE));
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let like = lines
+        .iter()
+        .filter(|l| l.contains(CLASSES_NOTE_START))
+        .count();
+    let at: Vec<usize> = (0..lines.len())
+        .filter(|i| lines.get(*i) == Some(&note.as_str()))
+        .collect();
+    let [i] = at.as_slice() else {
         return text.to_owned();
     };
-    let after = rest.split_once("</p>").map_or("", |(_, a)| a);
+    let blank = |j: Option<usize>| {
+        j.and_then(|j| lines.get(j))
+            .is_some_and(|l| l.trim().is_empty())
+    };
+    let after_table = blank(i.checked_sub(1))
+        && i.checked_sub(2)
+            .and_then(|j| lines.get(j))
+            .is_some_and(|l| l.starts_with('|'));
+    if like != 1 || !after_table || !blank(i.checked_add(1)) {
+        return text.to_owned();
+    }
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != *i && Some(*j) != i.checked_add(1))
+        .map(|(_, l)| *l)
+        .collect()
+}
+
+/// `text`, a card in HTML, without the paragraph of [`CLASSES_NOTE`], when
+/// the card has it once, right after a table, and no other note like it;
+/// else the card as it is.
+fn blank_card_note_html(text: &str) -> String {
+    let paragraph = format!("<p class=\"note\">{CLASSES_NOTE}</p>");
+    if text.matches(CLASSES_NOTE_START).count() != 1 {
+        return text.to_owned();
+    }
+    let Some((before, after)) = text.split_once(&paragraph) else {
+        return text.to_owned();
+    };
+    if !before.trim_end().ends_with("</table>") {
+        return text.to_owned();
+    }
     let after = after.strip_prefix('\n').unwrap_or(after);
     format!("{before}{after}")
 }
 
 /// A row of S3 for a 0.7 case built from `fixtures/attention/asks.mdt` and
 /// checked through `check_patched`: as 0.8 it gets E0405 where the program
-/// does ([`ASKS_CASE_E0405`]), besides what the case is about.
+/// does, each once ([`ASKS_E0405`], or the places its patch gives them),
+/// besides what the case is about.
 macro_rules! asks_case {
     ($id:literal) => {
+        asks_case!($id, blank_asks_case_e0405)
+    };
+    ($id:literal, $mask:expr) => {
         Exception {
             program: concat!("conformance/", $id),
             output: "check_patched",
             place: "E0405 at the members of Landing's change sets and at the git.merge of Planning, as 0.8 (G1)",
             slice: "S3",
-            mask: blank_asks_case_e0405,
+            mask: $mask,
         }
     };
 }
@@ -372,9 +448,9 @@ const EXCEPTIONS_S3: &[Exception] = &[
     asks_case!("E1906d"),
     asks_case!("E1906e"),
     asks_case!("E1906f"),
-    asks_case!("E1906g"),
+    asks_case!("E1906g", blank_e1906g_e0405),
     asks_case!("E1906h"),
-    asks_case!("E1906i"),
+    asks_case!("E1906i", blank_e1906i_e0405),
     asks_case!("E1906j"),
     asks_case!("E1906k"),
     asks_case!("E1906l"),
@@ -999,11 +1075,19 @@ enum Kind {
     ParentRefused,
 }
 
-/// Holds an entry of [`Refused`] for the case `id`: the case's program is the
-/// entry's parent, which as 0.7 checks without errors and as 0.8 is refused
+/// Holds an entry of [`Refused`] for the case `id`, checked through `door`:
+/// a door that checks a parent first, and the case's program is the entry's
+/// parent, which as 0.7 checks without errors and as 0.8 is refused
 /// with exactly the entry's diagnostics besides what it gets as 0.7.
-fn parent_refused(id: &str, case: &Value, entry: &Refused) -> Result<(), String> {
+fn parent_refused(id: &str, case: &Value, door: &str, entry: &Refused) -> Result<(), String> {
     let at = |what: String| format!("{} (row of {}): {what}", entry.case, entry.slice);
+    // Only a case whose door needs its parent checked first: a sub-program
+    // or an amendment. A case of its own is compared, never left out.
+    if !matches!(door, "check_subprogram" | "check_amendment") {
+        return Err(at(format!(
+            "the case is checked through {door}, which needs no parent"
+        )));
+    }
     let file = case
         .get("input")
         .and_then(|i| i.get("file"))
@@ -1082,7 +1166,7 @@ fn cases_gate(allowed: &mut Allowed) {
             rust_diagnostics::result_of_text(id, &case, door, &rust_diagnostics::as_it_is)?
                 .ok_or("no result")?;
         if let Some(entry) = refused.iter().find(|r| r.case == id.as_str()) {
-            parent_refused(id, &case, entry)?;
+            parent_refused(id, &case, door, entry)?;
             kinds.insert(id.clone(), Kind::ParentRefused);
             return Ok(());
         }
