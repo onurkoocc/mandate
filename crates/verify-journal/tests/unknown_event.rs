@@ -3,7 +3,10 @@
 //! must be anchored (spec/journal.md). A later language may add event types
 //! (work plan G3 adds eight `operation_*` events); an export that holds them
 //! verifies with this verifier as it is. The runtime's verifier is held to the
-//! same by runtime/test/operations-ground.test.ts.
+//! same by runtime/test/operations-ground.test.ts, whose run's export, with an
+//! `operation_claimed` event before the run's last anchor, is
+//! `tests/data/unknown-event-anchored.json` (the runtime's public key beside it
+//! in `unknown-event-anchored.pem`).
 
 #![allow(
     clippy::unwrap_used,
@@ -99,4 +102,28 @@ fn an_export_naming_an_unknown_type_is_read_and_its_chain_judged() {
             .iter()
             .all(|f| f.code != Code::MalformedExport && f.code != Code::ExportOverLimit)
     );
+}
+
+#[test]
+fn the_runtimes_export_with_an_unknown_type_under_an_anchor_verifies() {
+    let keys = public_keys_in(
+        &mandate_testkit::read_text("crates/verify-journal/tests/data/unknown-event-anchored.pem")
+            .expect("the key"),
+    )
+    .expect("a key");
+    let bytes =
+        mandate_testkit::read_bytes("crates/verify-journal/tests/data/unknown-event-anchored.json")
+            .expect("the export");
+    let x = read_export(&bytes).expect("it reads");
+    let seq = x
+        .events
+        .iter()
+        .find(|e| e.kind == "operation_claimed")
+        .expect("the event")
+        .seq;
+    let r = verify_export(&bytes, &keys);
+    assert_eq!(r.status, Status::Verified);
+    assert!(r.findings.is_empty(), "{:?}", r.findings);
+    assert_eq!(r.unanchored, 0);
+    assert!(r.anchored_through.expect("anchored") > seq);
 }
