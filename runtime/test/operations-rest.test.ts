@@ -16,6 +16,8 @@ import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
 import { closeAll, digests, planChecker, until, world } from "./helpers.js";
 import { leadChat } from "./planning.js";
+import { acmeModules, lockFor } from "./acme.js";
+import { LAND } from "./acme-changeset.js";
 import { baseOf, type WorkerChecker } from "../src/plan.js";
 import { MxcAdapter } from "../src/sandbox.js";
 import { SimSandboxHost, SimTool, toolUse } from "../src/sim.js";
@@ -1024,5 +1026,28 @@ workflow Post() -> Receipt<DraftId>
     expect(reuse).toEqual([{ command_id: expect.stringMatching(/^\/defs\/Plan\/body\/0\/value\/program\/1\/.*\/reuse$/), inside: "/defs/Plan/body/0/value/program/1" }]);
     expect((await types(w, "P")).filter((t) => t !== "operation_scope")).toEqual(["operation_reused"]);
     expect(posts(w.s)).toHaveLength(1);
+  });
+});
+
+describe("a change set of 0.8", () => {
+  it("whose two members share the set's key claims nothing: no row, no operation event but operation_scope, each member sent with its own action and authorization", async () => {
+    const modules = acmeModules();
+    const alice = EvidenceSigner.generate();
+    const roles = Object.fromEntries(["identity_owner", "core_owner", "support_platform_owner", "search_owner", "agent_owner", "db_owner", "architect"].map((r) => [r, ["alice"]]));
+    const lock = { ...lockFor(modules), members: { alice: { keys: [alice.keyId] } }, roles } as never;
+    const src = LAND.replace("mandate @ 0.3", "mandate @ 0.8").replace("    member mcp = git.merge(m)\n", "").replace("order auth, core, mcp", "order auth, core").replace("capability Repos", 'role architect "Architect"\n\ncapability Repos');
+    const merge = new SimTool("git.merge", "reconcilable");
+    const w = await world(src, { modules, lock, tools: [merge], decisions: { keys: new TrustedKeys([alice.publicKey]) } });
+    let run = await w.rt.startRun({ pkg: w.pkg, workflow: "Land", input: { task: "add scope" }, runId: "cs" });
+    for (let n = 0; run.state === "waiting" && n < 10; n++) {
+      const signed = signDecision(alice, await w.rt.shown("cs", "wait"), { kind: "approve", member: "alice", at: new Date(w.adapters.clock.now()) });
+      run = await w.rt.decideAction("cs", { sender: "alice", messageId: `m${n}` }, { signed });
+    }
+    expect(run.state, JSON.stringify(run.error ?? run.attention ?? run.waiting)).toBe("succeeded");
+    expect(await w.db.query("select * from operations")).toEqual([]);
+    expect((await w.db.query<{ type: string }>("select type from events where type like 'operation_%'")).map((e) => e.type)).toEqual(["operation_scope"]);
+    expect(merge.executions).toHaveLength(2);
+    expect(new Set(merge.executions.map((e) => e.operationKey)).size).toBe(2);
+    expect(new Set(merge.executions.map((e) => e.authorization)).size).toBe(2);
   });
 });
