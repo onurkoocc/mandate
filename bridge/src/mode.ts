@@ -4,13 +4,13 @@
 // compiler.
 //
 // This entry gives the errors a caller tells apart (CompilerFailure and its kinds), a way for a test to run a block
-// on another module, or on another module for some doors (`withCompiler`), the hand-over of the compiled module to a
-// worker thread (`compilerForWorker`, `adoptCompiler`), and which module answers (`compilerIdentity`, for a run to
+// on another module, or on another module for some doors (`withCompiler`), the hand-over of the module to a worker
+// process (`compilerForWorker`, `adoptCompiler`), and which module answers (`compilerIdentity`, for a run to
 // record).
 
 import { currentModule, place, placed } from "./wasm/call.js";
-import { markChecked } from "./wasm/host.js";
-import { compileModuleBytes, moduleIdentity, recordIdentity, type ModuleIdentity } from "./wasm/module.js";
+import { CompilerFailure } from "./wasm/errors.js";
+import { compileModuleBytes, moduleBytes, moduleIdentity, type ModuleIdentity } from "./wasm/module.js";
 
 export type { ModuleIdentity } from "./wasm/module.js";
 
@@ -49,39 +49,47 @@ export function withCompiler<T>(fn: () => T, o: CompilerBlock = {}): T {
   return r;
 }
 
-// ── a worker thread ─────────────────────────────────────────────────────
+// ── a worker process ────────────────────────────────────────────────────
 
-/**
- * What a thread hands a worker it starts, through `workerData`, so that the worker answers as it does: the module
- * (and any placed on doors of their own), and which module it is.
- */
-export interface WorkerCompiler {
-  module?: WebAssembly.Module;
-  identity?: ModuleIdentity;
-  doors?: Record<string, WebAssembly.Module>;
+export interface HandedModule {
+  bytes: Uint8Array;
+  identity: ModuleIdentity;
 }
 
 /**
- * What to hand a worker thread now: the compiled module (a WebAssembly.Module is cloned into the worker; it is not
- * read or compiled again). Throws the CompilerFailure of a module that is missing or refused.
+ * What a process hands a worker process it starts, so that the worker answers as it does: the bytes of the module
+ * (and of any placed on doors of their own), and which module each is.
+ */
+export interface WorkerCompiler {
+  module: HandedModule;
+  doors?: Record<string, HandedModule>;
+}
+
+function handed(module: WebAssembly.Module): HandedModule {
+  const bytes = moduleBytes(module);
+  const identity = moduleIdentity(module);
+  if (!bytes || !identity) throw new CompilerFailure("module_refused", undefined, "a worker cannot be handed a module whose bytes the bridge has not read; compile it with compileModuleBytes");
+  return { bytes, identity };
+}
+
+const eachDoor = <A, B>(doors: Record<string, A>, fn: (module: A) => B): Record<string, B> => Object.fromEntries(Object.entries(doors).map(([door, module]) => [door, fn(module)]));
+
+/**
+ * What to hand a worker process now: the bytes the module was compiled from (a WebAssembly.Module does not cross to
+ * another process; the file is not read again). Throws the CompilerFailure of a module that is missing or refused.
  */
 export function compilerForWorker(): WorkerCompiler {
   const { doors } = placed();
-  const module = currentModule();
-  const identity = moduleIdentity(module);
-  return { module, ...(identity ? { identity } : {}), ...(doors ? { doors } : {}) };
+  return { module: handed(currentModule()), ...(doors ? { doors: eachDoor(doors, handed) } : {}) };
 }
 
 /**
- * In a worker: answers on the module the thread that started it handed over (`compilerForWorker`), when it handed
- * any. The modules it was handed are taken as checked: the thread that handed them read their bytes (wasm/module.ts).
+ * In a worker: answers on the module the process that started it handed over (`compilerForWorker`). The worker
+ * compiles the bytes itself, and checks them as any bytes are checked (wasm/module.ts, `compileModuleBytes`).
  */
-export function adoptCompiler(c: WorkerCompiler | undefined): void {
-  if (!c?.module) return;
-  markChecked(c.module);
-  if (c.identity) recordIdentity(c.module, c.identity);
-  for (const m of Object.values(c.doors ?? {})) markChecked(m);
-  place({ module: c.module, ...(c.doors ? { doors: c.doors } : {}) });
+export function adoptCompiler(c: WorkerCompiler): void {
+  const compile = (m: HandedModule): WebAssembly.Module => compileModuleBytes(m.bytes, "the module handed over", m.identity.from, m.identity.sha256);
+  place({ module: compile(c.module), ...(c.doors ? { doors: eachDoor(c.doors, compile) } : {}) });
 }
 
 /**
