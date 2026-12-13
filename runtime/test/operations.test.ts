@@ -7,7 +7,7 @@
 // use two connections. Sends (`posts`, what the gateway was handed) and applications (`erp.postings`, what the ERP
 // applied) are counted apart.
 
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { openDb, SCHEMA, type Row } from "../src/db.js";
 import { signDecision } from "../src/decisions.js";
@@ -18,7 +18,10 @@ import { check, linkedProgram, type Lock } from "@mandate/bridge";
 import { reconcileContract } from "../src/connectors.js";
 import { verifyExport, type ExportedEvent, type JournalExport, type JournalReport } from "../src/journal-chain.js";
 import { buildPackage } from "../src/runtime.js";
-import { closeAll, until } from "./helpers.js";
+import { closeAll, planChecker, until } from "./helpers.js";
+import { commenting, finish, planned, run as runPlan, submit } from "./planning.js";
+import { SimTool } from "../src/sim.js";
+import type { WorkerChecker } from "../src/plan.js";
 import { ERP_KEY, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
@@ -391,7 +394,7 @@ describe("a second run", () => {
 });
 
 describe("two runs at once", () => {
-  it("claim one row: one claim, one send, one application, whatever the order", async () => {
+  it("started together claim one row: one claim, one send, one application", async () => {
     const w = await ordersWorld({ language: "0.8" });
     const [a, b] = await Promise.all([postOne(w, "A"), postOne(w, "B")]);
     expect(await count(w, "select count(*) as n from operations")).toBe(1);
@@ -985,23 +988,54 @@ async function confirmDirectly(w: OWorld, receipt: Value): Promise<void> {
 }
 
 describe("a run without an operation scheme", () => {
-  it("never sends a query to operations: start, crash, resume, reconcile, cancel and replay of 0.7 runs", async () => {
-    const w = await ordersWorld({ language: "0.7" });
+  let checker: WorkerChecker;
+  beforeAll(async () => {
+    checker = await planChecker();
+  }, 60_000);
+  afterAll(async () => {
+    await checker.close();
+  });
+
+  it("never sends a query to operations: start, crash, resume, read_only, map, a wait and its tick, reconcile, cancel, halt and replay of 0.7 runs", async () => {
+    const w = await ordersWorld({ language: "0.7", approve: true });
     const { log, restore } = logged(w.db);
     await postOne(w, "ok");
     w.faults.arm("after_execute");
     await crashed(postOne(w, "crashed", match("INV-2")));
     await w.rt.resume("crashed");
+    expect((await postOne(w, "dry", match("INV-5"), { mode: "read_only" })).state).toBe("succeeded");
+    expect((await w.rt.startRun({ pkg: w.pkg, workflow: "PostAll", input: { ms: [match("INV-6"), match("INV-7")] }, runId: "map" })).state).toBe("succeeded");
     await postOne(w, "waiting", match("INV-3"), byClerk);
+    w.clock.advance(24 * 60 * 60_000);
+    await w.rt.tick("waiting");
     await w.rt.cancelRun("waiting");
-    w.s.erp.writeFaults.push("lose_response");
+    // Lost answers: one reconciled by a person (Runtime.reconcileAction), one cancelled, one left open for the halt.
+    w.s.erp.writeFaults.push("lose_response", "lose_response", "lose_response");
+    expect((await postOne(w, "reconciled", match("INV-8"))).state).toBe("attention_required");
+    const op = (await actionOf(w, "reconciled")).operation_key;
+    expect((await w.rt.reconcileAction("reconciled", op, await reconciliation(w, w.alice!, "reconciled", op))).state).toBe("succeeded");
     expect((await postOne(w, "open", match("INV-4"))).state).toBe("attention_required");
     await w.rt.cancelRun("open");
-    for (const r of ["ok", "crashed", "waiting", "open"]) await w.rt.replayRun(r);
+    expect((await postOne(w, "halted", match("INV-9"))).state).toBe("attention_required");
+    await w.rt.halt({ tenant: "default" }, { reason: "drill" });
+    for (const r of ["ok", "crashed", "dry", "map", "waiting", "reconciled", "open", "halted"]) await w.rt.replayRun(r);
     restore();
     expect(log.length).toBeGreaterThan(100);
     expect(log.filter((q) => /\boperations\b/.test(q))).toEqual([]);
     expect(await count(w, "select count(*) as n from events where type like 'operation_%'")).toBe(0);
+  });
+
+  it("never sends a query to operations from a lead's sub-program whose effect has a business key", async () => {
+    const tool = new SimTool("git.comment", "reconcilable");
+    const p = await planned(checker, [submit(1, commenting("a", "fixed")), finish("commented")], { tools: [tool] });
+    const { log, restore } = logged(p.db);
+    const r = await runPlan(p, "sub");
+    expect(r.state, JSON.stringify(r.error ?? r.attention ?? r.waiting)).toBe("succeeded");
+    expect(tool.executions).toHaveLength(1);
+    await p.rt.replayRun("sub");
+    restore();
+    expect(log.filter((q) => /\boperations\b/.test(q))).toEqual([]);
+    expect(await p.db.query("select count(*) as n from events where type like 'operation_%'").then((x) => Number((x[0] as { n: unknown }).n))).toBe(0);
   });
 });
 

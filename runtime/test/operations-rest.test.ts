@@ -447,3 +447,67 @@ describe("the gate of a claim whose row the next drive does not find", () => {
     expect(await left()).toEqual(stopped);
   });
 });
+
+describe("the owner's outcome and another run's answer, at once", () => {
+  // A is held after the server answered its write and before it records the answer; B is held after its query of A's
+  // key was answered and before it records that. Both are released together, in each order, so that A's
+  // `finishAction` and B's step 3 run at once on two connections (PostgreSQL with MANDATE_TEST_DATABASE_URL).
+  for (const outcome of ["confirmed, equal arguments", "confirmed, other arguments", "rejected"] as const) {
+    for (const first of ["A", "B"] as const) {
+      it(`${outcome}, released ${first} first: one application, the row confirmed or taken over once, and the second run ends by it`, async () => {
+        const w = await ordersWorld({ language: "0.8" });
+        // The ERP refuses A's write only.
+        if (outcome === "rejected") {
+          w.s.before = (sent, erp) => {
+            if (sent.tool !== "post_draft_invoice") return;
+            erp.errorCode = -32602;
+            erp.faults.push("jsonrpc_error");
+            w.s.before = undefined;
+          };
+        }
+        const owner = w.faults.barrier("after_execute");
+        const a = postOne(w, "A");
+        await owner.reached;
+        const asked = w.faults.barrier("after_operation", (i) => i.kind === "asked");
+        const b = postOne(w, "B", outcome === "confirmed, other arguments" ? match("INV-1", "PO-2") : match("INV-1"));
+        await asked.reached;
+        if (first === "A") {
+          owner.release();
+          asked.release();
+        } else {
+          asked.release();
+          owner.release();
+        }
+        const [ra, rb0] = await Promise.all([a, b]);
+        const rb = rb0.state === "attention_required" ? await w.rt.resume("B") : rb0;
+        const typesA = await types(w, "A");
+        const typesB = await types(w, "B");
+        const [row] = await rows(w);
+        if (outcome === "rejected") {
+          expect(ra.state).toBe("failed");
+          expect(rb.state).toBe("succeeded");
+          expect(typesB.filter((t) => t === "operation_taken_over")).toHaveLength(1);
+          expect(row).toMatchObject({ owner_run: "B", state: "confirmed" });
+          expect(posts(w.s)).toHaveLength(2);
+          expect(new Set(posts(w.s).map((p) => (p as Obj)["key"])).size).toBe(2);
+        } else {
+          expect(ra.state).toBe("succeeded");
+          expect(row).toMatchObject({ owner_run: "A", state: "confirmed" });
+          // Confirmed once: by A's own outcome or by B's answer, never both.
+          const byA = typesA.includes("operation_confirmed");
+          expect(row!["confirmed_run"]).toBe(byA ? "A" : "B");
+          if (outcome === "confirmed, equal arguments") {
+            expect(rb.state).toBe("succeeded");
+            expect(typesB.at(-1)).toBe("operation_reused");
+          } else {
+            expect(rb.state).toBe("failed");
+            expect((rb.error as { $args: Value[] }).$args[0]).toBe("idempotency_conflict");
+            expect(typesB.at(-1)).toBe("operation_conflict");
+          }
+          expect(posts(w.s)).toHaveLength(1);
+        }
+        expect(w.s.erp.postings).toBe(1);
+      });
+    }
+  }
+});
