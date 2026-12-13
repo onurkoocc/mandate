@@ -332,3 +332,20 @@ fn a_verify_in_another_modules_function_is_reported_at_the_call_that_reaches_it(
         e.message
     );
 }
+
+#[test]
+fn a_map_over_a_models_list_gives_a_list_that_reads_the_model() {
+    // How many items the map gives is the model's list's: the value of a
+    // map joins the trace of the list it maps, as `len` of that list does
+    // (on 0.8 before the join, this verify was not refused).
+    let body = "  let d = infer List<Int> from \"Which numbers?\"\n  let ones = map c in d max 4 {\n    1\n  }\n  let n = len(ones)\n  let ok = verify n against Small(n)\n  true";
+    assert_eq!(
+        found(&program("0.8", body)),
+        [
+            "MDT-E0240 at /defs/Run/body/3/value {reason=waivable_criterion, contract=Small, criterion=small}"
+        ]
+    );
+    // A map over a list that reads no model output gives one that reads none.
+    let plain = "  let ones = map c in [1, 2] max 4 {\n    1\n  }\n  let n = len(ones)\n  let ok = verify n against Small(n)\n  true";
+    assert_eq!(found(&program("0.8", plain)), Vec::<String>::new());
+}

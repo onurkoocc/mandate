@@ -661,7 +661,7 @@ impl<'a> Gates<'_, 'a> {
                 if let Some(b) = e.bind() {
                     scope.insert(b, over);
                 }
-                self.block(e.body(), &scope, &sub(path, "body"))
+                self.block(e.body(), &scope, &sub(path, "body")).join(over)
             }
             ExprOp::Call => self.call(e, env, path),
         }
