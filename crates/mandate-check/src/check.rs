@@ -19,8 +19,8 @@
 //! [`crate::doors`].
 
 use mandate_ir::{
-    Diagnostic, JsObject, JsValue, Location, Program, ProgramHashes, Spans, Value, has_errors,
-    hash_program,
+    Diagnostic, JsObject, JsValue, Language, Location, Program, ProgramHashes, Spans, Value,
+    has_errors, hash_program,
 };
 use mandate_syntax::{SourceKind, load};
 
@@ -459,6 +459,7 @@ pub(crate) fn check_capped(
                 target,
                 &loaded.spans,
                 target_linked,
+                modules,
                 opts.claim,
                 Some(&mut *typing),
             )
@@ -636,20 +637,33 @@ fn lock_stage(
 /// authority (capabilities, agents, workflows, par, delegation, map,
 /// effects, envelopes) and the system model (providers, reads, change
 /// sets). Given `shown`, what its typing gave each field of a report, and
-/// the attention bound of each workflow, are written into it (0.7).
+/// the attention bound of each workflow, are written into it (0.7). Each
+/// definition of another module is read with the language of its module
+/// (`modules`), where a rule of 0.8 follows that language.
 fn static_check(
     program: Program<'_>,
     spans: &Spans,
     linked: &crate::modules::Linked,
+    modules: Option<&Modules>,
     claim: Option<&Value>,
     shown: Option<&mut crate::statics::Typing>,
 ) -> Vec<Diagnostic> {
+    let languages: Vec<(String, Language)> = linked
+        .origin
+        .iter()
+        .filter_map(|(def, module)| {
+            let m = modules?.get(module)?;
+            let l = m.get("language").and_then(Language::from_value)?;
+            Some((def.clone(), l))
+        })
+        .collect();
     let (found, typed) = crate::statics::static_check_from(
         program,
         Some(spans),
         Some(&linked.defs),
         claim,
         &linked.origin,
+        &languages,
     );
     if let Some(into) = shown {
         *into = typed;

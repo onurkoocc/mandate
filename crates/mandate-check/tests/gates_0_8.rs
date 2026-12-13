@@ -186,6 +186,125 @@ fn a_name_an_older_modules_handler_reads_from_nowhere_is_read_as_a_models_output
     );
 }
 
+/// A program of 0.8 with the workflow body `body` (its parameter `u` reads
+/// no model): a contract a clerk approves, one a clerk may waive, one of two
+/// changes whose first a clerk may waive, a function that gives back its
+/// change, and a critical effect.
+fn binding(body: &str) -> String {
+    format!(
+        "mandate @ 0.8\n\nmodule example.assurance.binding @ 0.1\n\nuse std.{{git, human, model}}\n\nrole clerk \"Clerk\"\n\ntype Change = {{ branch: Text, risk: Int }}\n\ncapability PR = git.pr(\"example/app\")\ncapability M  = model.infer(tier: standard)\n\n/// A clerk approves the change.\ncontract Approved(c: Change) {{\n  accept approved \"A clerk approves it\"\n    by human.approve(role: clerk)\n}}\n\n/// A change is small; a clerk may waive it.\ncontract Small(c: Change) {{\n  accept small \"The change is small\"\n    by static c.risk < 3\n    waive by clerk\n}}\n\n/// The first change is small; a clerk may waive it.\ncontract Both(a: Change, b: Change) {{\n  accept small \"The first change is small\"\n    by static a.risk < 3\n    waive by clerk\n}}\n\n/// The change it is given.\nfn same(c: Change) -> Change {{\n  c\n}}\n\neffect pay(amount: Int) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\nworkflow Run(u: Change) -> Bool\n  caps   PR, M\n  budget {{ time: 1h }}\n{{\n  let d = infer Change from \"Which change?\"\n{body}\n  true\n}}\n"
+    )
+}
+
+#[test]
+fn only_a_positional_argument_hands_a_contract_its_subject_whole() {
+    // The run binds no named argument of a contract: the person is shown
+    // null, so the verified value keeps the model's output, and a criterion
+    // a clerk may waive over it is refused (`E0240s` holds the same with
+    // peek and a critical effect).
+    assert_eq!(
+        found(&binding(
+            "  let v = verify d against Approved(c: d)\n  let w = verify v against Small(v)"
+        )),
+        ["MDT-E0240 at /defs/Run/body/2/value {reason=waivable_criterion, contract=Small, criterion=small}"]
+    );
+    // By position, the person approved what `d` holds.
+    assert_eq!(
+        found(&binding(
+            "  let v = verify d against Approved(d)\n  let w = verify v against Small(v)"
+        )),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_contracts_parameters_are_its_positional_arguments_in_order() {
+    // `Both(zz: u, d)`: the run binds `a` to `d` and `b` to null; the name
+    // `zz` binds nothing (`E0240t` holds `Both(b: u, d)`).
+    assert_eq!(
+        found(&binding("  let ok = verify u against Both(zz: u, d)")),
+        ["MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Both, criterion=small}"]
+    );
+    // A traced named argument still makes the verify a traced one; with `a`
+    // bound to `u`, the criterion reads no model's output and nothing is
+    // refused: the criterion is independent there.
+    assert_eq!(
+        found(&binding("  let ok = verify u against Both(u, b: d)")),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_functions_parameters_are_its_positional_arguments() {
+    // The run binds a function's parameters to its positional arguments
+    // alone (`interp.ts` `call`): `same(c: …)` gives null back, and what
+    // `peek` read does not reach the effect through it.
+    assert_eq!(
+        found(&binding(
+            "  let y = same(c: peek(d))\n  effect pay(y.risk) idempotent_by \"made-up\""
+        )),
+        ["MDT-W0207 at /defs/Run/body/1/value/args/0/value {}"]
+    );
+    assert_eq!(
+        found(&binding(
+            "  let y = same(peek(d))\n  effect pay(y.risk) idempotent_by \"made-up\""
+        )),
+        [
+            "MDT-W0207 at /defs/Run/body/1/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/2/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ]
+    );
+}
+
+/// A module of `version` whose function binds `k` with `Confident(k)` and
+/// uses it as a plain `Mode` (as 0.7 binds it), and verifies it against a
+/// criterion a clerk may waive.
+fn pickers(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.pickers @ 1.0\n\nuse std.decision.{{Choice, threshold}}\n\nrole clerk \"Clerk\"\n\npub type Mode = Fast | Slow\n\n/// Whether a mode is wanted.\nfn wanted(m: Mode) -> Bool ! {{}} {{\n  true\n}}\n\n/// A wanted mode; a clerk may waive it.\ncontract Wanted(m: Mode) {{\n  accept wanted \"The mode is wanted\"\n    by static wanted(m)\n    waive by clerk\n}}\n\n/// Whether the model is sure of a wanted mode.\npub fn pick(d: Inferred<Decision<Mode>>) -> Bool ! {{Human}} {{\n  switch threshold(d, min_confidence: 0.85) {{\n    Confident(k) => {{\n      let ok = verify k against Wanted(k)\n      wanted(k)\n    }}\n    Uncertain    => false\n  }}\n}}\n"
+    )
+}
+
+/// A program of `version` that calls `pick` with a model's decision.
+fn picking_mode(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.chooser @ 0.1\n\nuse std.{{model}}\nuse std.decision.{{Choice}}\nuse example.library.pickers.{{pick, Mode}}\n\ncapability MD = model.infer(tier: decision)\n\nworkflow Run() -> Bool\n  caps   MD\n  budget {{ time: 1h }}\n{{\n  let d = infer Choice<Mode> from \"Which mode?\"\n  pick(d)\n}}\n"
+    )
+}
+
+#[test]
+fn confident_binds_by_the_language_of_the_source_that_holds_the_pattern() {
+    // The module of 0.7 binds `k` as a plain `Mode`, alone and under a
+    // program of 0.7 or of 0.8: no E0210 at `wanted(k)` under 0.8. The
+    // trace is not the type's: `k` carries the decision's trace under 0.8,
+    // so the criterion a clerk may waive over it is refused at the call that
+    // reaches the function.
+    let module = pickers("0.7");
+    assert_eq!(
+        shown(&check(&module, SourceKind::Mdt, &CheckOptions::default()).diagnostics),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        shown(&checked_with(&picking_mode("0.7"), &module)),
+        ["MDT-W0232 at /defs/Run/body/0/value/type {}"]
+    );
+    assert_eq!(
+        shown(&checked_with(&picking_mode("0.8"), &module)),
+        [
+            "MDT-W0232 at /defs/Run/body/0/value/type {}",
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Wanted, criterion=wanted, definition=pick, module=example.library.pickers, at=/defs/pick/body/0/value/cases/0/then/body/0/value}",
+        ]
+    );
+    // The same module written in 0.8 binds `k` as `Inferred<Mode>`.
+    assert_eq!(
+        shown(&checked_with(&picking_mode("0.8"), &pickers("0.8"))),
+        [
+            "MDT-W0232 at /defs/Run/body/0/value/type {}",
+            "MDT-E0210 at /defs/pick/body/0/value/cases/0/then/body/1/value/args/0/value {}",
+        ]
+    );
+}
+
 /// A module of 0.7 with a function that verifies its argument against a
 /// criterion a clerk may waive.
 const CHECKERS: &str = "mandate @ 0.7\n\nmodule example.library.checkers @ 1.0\n\nrole clerk \"Clerk\"\n\n/// A small number; a clerk may waive it.\ncontract Small(n: Int) {\n  accept small \"It is small\"\n    by static n < 3\n    waive by clerk\n}\n\n/// Checks n against Small.\npub fn checked(n: Int) -> Bool ! {Human} {\n  let ok = verify n against Small(n)\n  true\n}\n";
