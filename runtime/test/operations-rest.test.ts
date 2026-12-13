@@ -808,3 +808,54 @@ workflow Follow(issue: Issue) -> Bool
     });
   }
 });
+
+describe("git.open_pr in a 0.8 run", () => {
+  const opening = (language: string) => `mandate @ ${language}
+
+module test.pr @ 0.1
+
+use std.{git}
+
+type Change = { files: List<Text> }
+
+capability Pr = git.pr("example/api")
+
+contract Listed(c: Change) {
+  accept listed "The change names its files" by static true
+}
+
+workflow Opening(c: Change) -> Text
+  caps   Pr
+  budget { steps: 4 }
+{
+  let ok = verify c against Listed(c)
+  let pr = effect git.open_pr(ok) idempotent_by "pr"
+  "opened"
+}
+`;
+
+  it("claims nothing: no row, no operation event but operation_scope, each run sends as in 0.7, and a reconciliation of its confirmed action writes nothing", async () => {
+    const sent: Record<string, Value[]> = {};
+    for (const language of ["0.7", "0.8"] as const) {
+      const pr = new SimTool("git.open_pr");
+      const alice = EvidenceSigner.generate();
+      const w = await world(opening(language), { tools: [pr], lock: { modules: {}, members: { alice: { keys: [alice.keyId] } }, roles: { owner: ["alice"] } } as never, decisions: { keys: new TrustedKeys([alice.publicKey]) } });
+      for (const runId of ["A", "B"]) expect((await w.rt.startRun({ pkg: w.pkg, workflow: "Opening", input: { c: { files: ["a.ts"] } }, runId })).state).toBe("succeeded");
+      expect(await w.db.query("select * from operations")).toEqual([]);
+      const g = (await w.db.query<{ type: string }>("select type from events where type like 'operation_%' order by run_id, seq")).map((e) => e.type);
+      expect(g).toEqual(language === "0.8" ? ["operation_scope", "operation_scope"] : []);
+      sent[language] = pr.executions.map((e) => e.params);
+      expect(pr.executions).toHaveLength(2);
+      const [action] = await w.rt.journal.actions("A");
+      expect(action!.state).toBe("confirmed");
+      const n = (await w.rt.journal.events("A")).length;
+      await w.rt.reconcileAction("A", action!.operation_key, await reconciliation(w as OWorld, alice, "A", action!.operation_key)).catch(() => undefined);
+      // 0.8 asks nothing of a confirmed action and writes nothing; 0.7 asks the adapter, as 1.0.0 did.
+      if (language === "0.8") {
+        expect((await w.rt.journal.events("A")).length).toBe(n);
+        expect(pr.reconciles).toEqual([]);
+      } else expect(pr.reconciles).toEqual([action!.operation_key]);
+    }
+    expect(sent["0.8"]).toEqual(sent["0.7"]);
+  });
+});
