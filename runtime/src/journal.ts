@@ -1598,17 +1598,18 @@ export class Journal {
    * The check of old actions (spec/assurance.md "Old actions"), while the claim has no row: an action of the same
    * effect name, in the same tenant, of a run without an operation scheme, that can still send (`dispatched` or
    * `unknown_outcome` whatever its run's state, or `prepared` in a run that has not ended); the least operation key
-   * when there are several. Old rows hold no business key, so the check is by tenant and effect name.
+   * when there are several. Old rows hold no business key, so the check is by tenant and effect name. The claim's
+   * absence and the old action are decided in one statement, so in one snapshot: a claim confirmed between two reads
+   * cannot be held `legacy_open` by an old action prepared after it.
    */
   private async legacyOpen(tx: Tx, c: Claim): Promise<{ row: OperationRow; state: string } | undefined> {
-    const [here] = await tx.query<Row>("select 1 as found from operations where claim_key = $1", [c.key]);
-    if (here) return undefined;
     const [old] = await tx.query<Row>(
       `select a.operation_key, a.run_id, a.state from actions a join runs r on r.run_id = a.run_id
-       where r.tenant = $1 and r.operation_scheme is null and a.effect = $2
+       where not exists (select 1 from operations where claim_key = $4)
+         and r.tenant = $1 and r.operation_scheme is null and a.effect = $2
          and (a.state in ('dispatched', 'unknown_outcome') or (a.state = 'prepared' and not (r.state = any($3::text[]))))
        order by a.operation_key limit 1`,
-      [c.tenant, c.effect, [...TERMINAL]],
+      [c.tenant, c.effect, [...TERMINAL], c.key],
     );
     if (!old) return undefined;
     return { row: { owner_run: String(old["run_id"]), owner_operation: String(old["operation_key"]) } as OperationRow, state: String(old["state"]) };
