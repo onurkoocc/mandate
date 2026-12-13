@@ -22,7 +22,7 @@ import { closeAll, digests, planChecker, until } from "./helpers.js";
 import { commenting, finish, planned, run as runPlan, submit } from "./planning.js";
 import { SimTool } from "../src/sim.js";
 import type { WorkerChecker } from "../src/plan.js";
-import { ERP_KEY, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
+import { ERP_KEY, ERP_URL, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
 
@@ -164,6 +164,44 @@ describe("the owner", () => {
     expect(w.s.erp.postings).toBe(1);
     expect((await g3(w, "A")).map((e) => e.type)).toEqual(["operation_scope", "operation_claimed", "operation_confirmed"]);
     expect((await rows(w))[0]).toMatchObject({ state: "confirmed", owner_run: "A" });
+  });
+
+  it("runs from the package it was started with, not from the object its host still holds: a host that changes the connector's URL after the crash changes neither the claim nor the send", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_execute");
+    await crashed(postOne(w, "A"));
+    const claim = (await rows(w))[0]!["claim_key"];
+    // The same server answers at the new URL too.
+    const server = w.s.transport;
+    w.adapters.connectors = { fetch: (gateway: { spec: { host: string } }) => { const inner = server.fetch(gateway); return (url: string, init: never) => inner(url.replace(/\/mcp\/$/, "/mcp"), init); } } as never;
+    // The host changes, in the object it handed over, the connector's declaration and the lock's URL, in place.
+    const change = (v: unknown): void => {
+      if (v === null || typeof v !== "object") return;
+      const o = v as Record<string, unknown>;
+      for (const k of Object.keys(o)) {
+        if (o[k] === ERP_URL) o[k] = `${ERP_URL}/`;
+        else change(o[k]);
+      }
+    };
+    change(w.pkg.program);
+    change(w.pkg.lock);
+    expect(JSON.stringify(w.pkg)).toContain(`${ERP_URL}/`);
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+    expect((await rows(w)).map((r) => r["claim_key"])).toEqual([claim]);
+  });
+
+  it("keeps the package of a repeated start as the first start verified it: an object that no longer matches its hash is refused and replaces nothing", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_execute");
+    await crashed(postOne(w, "A"));
+    const changed = structuredClone(w.pkg);
+    (changed.lock.connectors as Record<string, { url: string }>)[ERP_KEY]!.url = `${ERP_URL}/`;
+    await expect(w.rt.startRun({ pkg: changed, workflow: "PostOne", input: { m: match("INV-1") }, runId: "A" })).rejects.toMatchObject({ code: "package_hash_mismatch" });
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
   });
 });
 

@@ -351,6 +351,9 @@ export class Runtime {
   // ── StartRun / resume ─────────────────────────────────────────────────
 
   async startRun(o: StartOptions): Promise<RunRow> {
+    // The run uses the package whose content the check below holds to its hash and the store keeps under it: a copy of
+    // the caller's, which the caller can no longer change (a host that edits its object later changes no run).
+    o = { ...o, pkg: structuredClone(o.pkg) };
     // The run id and the tenant are text columns: what is not well-formed Unicode, or holds U+0000, would be stored
     // as something else, and the run would live under a name it was not started with (spec/journal.md).
     if (o.runId !== undefined && (o.runId === "" || !storable(o.runId))) throw new Violation("invalid_run_id", "A run id is non-empty, well-formed Unicode without U+0000; this one would be stored as another, or as none.");
