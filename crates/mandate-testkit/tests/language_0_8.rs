@@ -766,6 +766,7 @@ fn a_row_allows_only_the_place_it_names_and_a_stale_row_is_found() {
     let tables = [Table {
         rows: ROWS,
         absent: &[],
+        refused: &[],
     }];
     let mut allowed = Allowed::new(&tables);
     let mut r = Renamed::default();
@@ -832,6 +833,7 @@ fn an_output_missing_on_one_side_needs_a_row_that_names_the_program_and_the_outp
     let tables = [Table {
         rows: &[],
         absent: ABSENT,
+        refused: &[],
     }];
     let names = |v: Vec<(&str, &str, &str)>| -> Vec<String> {
         v.into_iter().map(|(n, _, _)| n.to_owned()).collect()
