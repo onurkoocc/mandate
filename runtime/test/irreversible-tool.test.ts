@@ -84,7 +84,18 @@ interface ShopWorld extends World {
 }
 
 /** The program on a runtime whose ERP is the fake; Alice holds both roles, and has approved the envelope. */
-async function shop(marked = true): Promise<ShopWorld> {
+/** A contract the clerk may waive part of, beside the program's own. */
+const LOOSE = `
+/// A match the clerk approves, its total near the order's unless waived.
+contract Loose(m: Match) {
+  accept approved "The clerk approves the match" by human.approve(role: clerk)
+  accept near "The total is the order's"
+    by static m.order.total_cents >= 0
+    waive by clerk
+}
+`;
+
+async function shop(marked = true, extra = ""): Promise<ShopWorld> {
   const erp = declaredErp();
   const alice = EvidenceSigner.generate();
   // The lock binds the tools the connector declares, and no other the server lists.
@@ -96,7 +107,7 @@ async function shop(marked = true): Promise<ShopWorld> {
     members: { alice: { keys: [alice.keyId] } },
     roles: { owner: ["alice"], clerk: ["alice"] },
   } as unknown as Lock;
-  const w = await world(program(marked), { lock, decisions: { keys: new TrustedKeys([alice.publicKey]) } });
+  const w = await world(program(marked) + extra, { lock, decisions: { keys: new TrustedKeys([alice.publicKey]) } });
   const fetch: McpFetch = (url, init) => erp.fetch(url, init);
   w.adapters.connectors = { fetch: () => fetch } as never;
   await w.rt.approveEnvelope(w.pkg, signDecision(alice, shownPackage(w.pkg.hash, "owner"), { kind: "envelope", member: "alice", at: new Date(w.adapters.clock.now()) }));
@@ -160,16 +171,28 @@ describe("a connector's irreversible write tool (0.8)", () => {
     expect(w.erp.postings).toBe(0);
   });
 
-  it("is irreversible to the run, so a value that rests on a waiver never reaches it (waived_irreversible, test/review.test.ts)", async () => {
+  it("is irreversible to the run, so a value a person may waive part of never reaches it (waived_irreversible)", async () => {
     // A program that gives the tool a waivable value does not check (E1505); the run holds the same line on its own: the
-    // tool is an effect that cannot be undone, which the check of each verified argument is told (checkVerified).
+    // preparation of the marked tool refuses the value before anything is sent, and of the unmarked tool it does not.
     for (const marked of [true, false]) {
-      const w = await shop(marked);
+      const w = await shop(marked, LOOSE);
       await w.rt.startRun({ pkg: w.pkg, workflow: "PostOne", input: { m: MATCH }, runId: `o5${marked}` });
       const run = await w.rt.getRun(`o5${marked}`);
       const rt = w.rt as unknown as { loaded(hash: string, run: RunRow): Promise<unknown>; interpreter(run: RunRow, loaded: unknown, fence: number, replay: boolean, adapters: unknown, startedAt: number, earlier: unknown[]): unknown };
-      const interp = rt.interpreter(run, await rt.loaded(run.package_hash, run), run.fence, false, w.adapters, await w.rt.journal.startedAt(run.run_id), []) as { effectInfo(name: string): { irreversible: boolean } };
+      type Info = { params: unknown[]; irreversible?: boolean };
+      const interp = rt.interpreter(run, await rt.loaded(run.package_hash, run), run.fence, false, w.adapters, await w.rt.journal.startedAt(run.run_id), []) as {
+        effectInfo(name: string): Info;
+        prepareAction(name: string, info: Info, pos: unknown[], params: unknown, key: unknown, ctx: unknown, path: string): Promise<unknown>;
+      };
       expect(interp.effectInfo(POST).irreversible).toBe(marked);
+      const loose = { $verified: MATCH, $contract: "Loose", $evidence: [] };
+      const code = await interp.prepareAction(POST, interp.effectInfo(POST), [loose, "k"], {}, "k", {}, "/defs/PostOne/body/1").then(
+        () => undefined,
+        (e: unknown) => String((e as { code?: unknown }).code),
+      );
+      if (marked) expect(code).toBe("waived_irreversible");
+      else expect(code).not.toBe("waived_irreversible");
+      expect(w.erp.postings).toBe(0);
     }
   });
 });
