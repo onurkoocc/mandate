@@ -256,6 +256,35 @@ fn blank_waivable(text: &str, contract: &str, criterion: &str) -> String {
     stringify(&JsValue::from(&Value::Object(result))).unwrap_or_default()
 }
 
+/// A row of S4 hides the one diagnostic it names and nothing else: a second
+/// E0240 at the same criterion, one at another criterion and one of another
+/// reason stay, so the comparison still sees them.
+#[test]
+fn an_s4_row_hides_one_waivable_criterion_by_its_name() {
+    let one = |reason: &str, criterion: &str| {
+        format!(
+            r#"{{"code":"MDT-E0240","facts":{{"reason":"{reason}","contract":"Matched","criterion":"{criterion}"}}}}"#
+        )
+    };
+    let result = |ds: &[&str]| format!(r#"{{"ok":false,"diagnostics":[{}]}}"#, ds.join(","));
+    let vendor = one("waivable_criterion", "vendor");
+    let totals = one("waivable_criterion", "totals");
+    let branch = one("branch", "vendor");
+    let blanked = blank_waivable(
+        &result(&[&vendor, &totals, &branch, &vendor]),
+        "Matched",
+        "vendor",
+    );
+    assert_eq!(blanked.matches("MDT-E0240").count(), 3, "{blanked}");
+    assert_eq!(
+        blanked,
+        blank_waivable(&result(&[&totals, &branch, &vendor]), "Matched", "none")
+    );
+    // A text with nothing it names is changed only in its ok.
+    let none = blank_waivable(&result(&[&totals]), "Matched", "vendor");
+    assert_eq!(none.matches("MDT-E0240").count(), 1, "{none}");
+}
+
 /// A row of difference of S4 for the output `output` of `program`, which
 /// G2 refuses as 0.8 with one `MDT-E0240` (`waivable_criterion`) at the
 /// criterion `criterion` of the contract `contract`: it hides that one
