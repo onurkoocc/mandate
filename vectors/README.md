@@ -1700,8 +1700,10 @@ version text and the hashes that carry it changed. It is held by gates of its ow
 The relabelling gate holds, as rows of slice S5, the card's sentences of rule G3
 (spec/assurance.md, "Idempotency across runs"): a batch commit step's key holds " across
 runs of 0.8" where 0.7 says " within this run" (Markdown, HTML and `commits[].text`), and a
-card with a write has one paragraph after its table of connector tools. `golden/0.8.json` does
-not change: `minimal.mdt` has no write.
+card with a write has one paragraph after its table of connector tools. In `golden/0.8.json` the
+card of `shop.mdt`, which has a keyed write, has that paragraph, so its `md` and `html` digests
+are those of the card with it (the JSON card is unchanged); `minimal.mdt` has no write and its
+digests do not change.
 
 The versions the Rust compiler reads list `mandate/0.8` in E0103 (the message and
 `facts.expected`); the four stored files that print that list, `conformance/S02h/case.json`,

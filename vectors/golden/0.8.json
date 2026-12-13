@@ -34,7 +34,7 @@
     "view --against itself": "sha256:63fb205f7f18b8794c4b60cec97a55e6eb0b30c6ac121c5d577c2560bcbe85c9",
     "sandbox": "sha256:7becb1405760a1ba1d90d1c3388c13574c61ce085730f9888c2918006d43b591",
     "view --card --format json": "sha256:bb8e74c1de205cea292710b03084deb2232d2689de01d928e58e8d39fd795e93",
-    "view --card --format md": "sha256:9e06e4b1a9e704b821427098534f0379a8bae74695f0419626b577d310b5499e",
-    "view --card --format html": "sha256:0527b9386db20c4c01c372bedd76e166a643d3457d327277056279b498b030b9"
+    "view --card --format md": "sha256:a7c19e575eb58d57f526c9e04ecf8d94da14b08e10b5ee0e8168c61b61737dda",
+    "view --card --format html": "sha256:edc6a44b1950abc2a3668ba612cf5b653fa444f1274ac9b44cd9037c81cdf021"
   }
 }
