@@ -1051,3 +1051,68 @@ describe("a change set of 0.8", () => {
     expect(new Set(merge.executions.map((e) => e.authorization)).size).toBe(2);
   });
 });
+
+describe("a held run and mandate cancel, the rest", () => {
+  /** Cancels run `runId`, held for `reason` with no open action of its own: it ends cancelled, and nothing is sent. */
+  const cancelHeld = async (w: OWorld, runId: string, reason: string): Promise<void> => {
+    const held = await w.rt.journal.run(runId);
+    expect([held.state, ((held.attention as Obj | null)?.["operation_held"] as Obj | undefined)?.["reason"]]).toEqual(["attention_required", reason]);
+    const sent = posts(w.s).length;
+    expect((await w.rt.cancelRun(runId)).state).toBe("cancelled");
+    expect(posts(w.s)).toHaveLength(sent);
+  };
+
+  it("ends a second run cancelled when it holds not_applied or unknown", async () => {
+    const notApplied = await ordersWorld({ language: "0.8" });
+    notApplied.faults.arm("after_commit");
+    await crashed(postOne(notApplied, "A"));
+    await postOne(notApplied, "B");
+    await cancelHeld(notApplied, "B", "not_applied");
+
+    const unknown = await ordersWorld({ language: "0.8" });
+    await unsent(unknown, "A");
+    failFinds(unknown);
+    await postOne(unknown, "B");
+    await cancelHeld(unknown, "B", "unknown");
+  });
+
+  it("ends the owner cancelled when it holds receipt_incompatible at its gate: its action is prepared with an outbox row, and not open", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    await unsent(w, "A");
+    await w.db.query(
+      "update operations set state = 'confirmed', receipt = $1::jsonb, receipt_digest = $2, confirmed_run = 'B', confirmed_seq = 1, confirmed_hash = 'sha256:made-up'",
+      [JSON.stringify({ draft_id: 7 }), digest("request", { draft_id: 7 })],
+    );
+    const a = await reconcile(w, "A");
+    expect((a.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", reason: "receipt_incompatible" });
+    expect((await actionOf(w, "A")).state).toBe("prepared");
+    expect(await outbox(w, "A")).toEqual(["pending"]);
+    await cancelHeld(w, "A", "receipt_incompatible");
+    expect((await actionOf(w, "A")).state).toBe("prepared");
+    expect(w.s.erp.postings).toBe(0);
+  });
+});
+
+describe("the prepare command of a call that does not send", () => {
+  it("comes before its reuse command when it conflicts, and before its hold; a resume reads it and does not write it again", async () => {
+    const prepares = async (w: OWorld, runId: string): Promise<string[]> =>
+      (await events(w, runId)).filter((e) => e.type === "command_dispatched" && String(e.data["command"]).endsWith("/prepare")).map((e) => String(e.data["command"]));
+    const w = await ordersWorld({ language: "0.8" });
+    await postOne(w, "A");
+    expect((await postOne(w, "D", match("INV-1", "PO-2"))).state).toBe("failed");
+    const cmds = (await events(w, "D")).filter((e) => e.type === "command_dispatched").map((e) => String(e.data["command"]));
+    expect(cmds.findIndex((c) => c.endsWith("/prepare"))).toBeGreaterThanOrEqual(0);
+    expect(cmds.findIndex((c) => c.endsWith("/prepare"))).toBeLessThan(cmds.findIndex((c) => c.endsWith("/reuse")));
+
+    const h = await ordersWorld({ language: "0.8" });
+    await postOne(h, "A", match("INV-1"), byClerk);
+    const b = await postOne(h, "B");
+    expect((b.attention as Obj)["operation_held"]).toMatchObject({ reason: "owner_active" });
+    const held = (await events(h, "B")).find((e) => e.type === "operation_held")!;
+    const prepare = (await events(h, "B")).find((e) => e.type === "command_dispatched" && String(e.data["command"]).endsWith("/prepare"))!;
+    expect(prepare.seq).toBeLessThan(held.seq);
+    expect((await h.rt.resume("B")).state).toBe("attention_required");
+    expect(await prepares(h, "B")).toEqual([prepare.data["command"]]);
+    expect(posts(h.s)).toHaveLength(0);
+  });
+});
