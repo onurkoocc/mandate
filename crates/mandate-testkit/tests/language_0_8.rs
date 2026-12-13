@@ -1,7 +1,7 @@
 //! Language 0.8 across the compiler (spec/assurance.md "Version gating"):
-//! a 0.7 program relabelled `mandate @ 0.8` checks as it did. The scaffold of
-//! 0.8 adds no construct and no rule, so its table of exceptions
-//! ([`EXCEPTIONS`]) is empty.
+//! a 0.7 program relabelled `mandate @ 0.8` checks as it did, but for what a
+//! slice of 0.8 changes on purpose, which only the rows of the slices' tables
+//! ([`EXCEPTIONS`]) allow.
 //!
 //! - Every 0.7 program of the fixtures (`fixtures/attention/`, the programs
 //!   `vectors/golden/0.7.json` pins), its header (or its `language`)
@@ -27,7 +27,9 @@
 //! (`"library"`), which has no program to relabel, and a case of 0.7 whose
 //! program declares another version (an older one that the case shows what
 //! 0.7 changes for, or a text that does not read), which is no program of
-//! 0.7. Each list is printed and its length held.
+//! 0.7. A case whose parent, relabelled 0.8, is refused (a row of
+//! [`Refused`]) is left out by name too, once the gate has held what refuses
+//! it. Each list is printed and its length held.
 //!
 //! A program of 0.8 reads `std.patterns` 2.0.0 without a pin, as one of 0.7
 //! does, so nothing is given a relabelled program besides what it was given
@@ -133,10 +135,30 @@ struct Absence {
     slice: &'static str,
 }
 
-/// What one slice has written: its rows of difference and of absence.
+/// A compile case of 0.7 whose door (`check_subprogram`, `check_amendment`)
+/// cannot run as 0.8 because its parent, relabelled 0.8, is refused by a rule
+/// of 0.8 (plan of step 12, S3: "the new `E0405` of the programs built from
+/// `fixtures/attention/asks.mdt`"). The case is left out by name; the gate
+/// holds that its parent as 0.7 checks without errors, and that as 0.8 it
+/// gets exactly `diagnostics` besides what it gets as 0.7. An entry whose
+/// parent checks clean as 0.8, or is refused for anything else, fails.
+struct Refused {
+    /// The case, by its directory under `conformance/`.
+    case: &'static str,
+    /// The parent: the case's program, by its path in the repository.
+    parent: &'static str,
+    /// What refuses the parent as 0.8, each `code at path`.
+    diagnostics: &'static [&'static str],
+    /// The slice that owns the entry.
+    slice: &'static str,
+}
+
+/// What one slice has written: its rows of difference, of absence, and of
+/// cases whose parent is refused.
 struct Table {
     rows: &'static [Exception],
     absent: &'static [Absence],
+    refused: &'static [Refused],
 }
 
 // A row is written as one entry of its slice's table, for example (not a row
@@ -346,6 +368,37 @@ const ABSENT_S3: &[Absence] = &[Absence {
     place: "as 0.8 the program gets E0405 (G1), so it has no hash, views or sandbox",
     slice: "S3",
 }];
+
+/// What refuses `fixtures/attention/asks.mdt` as 0.8: the E0405 of
+/// [`ASKS_E0405`], each `code at path`.
+const ASKS_REFUSED: &[&str] = &[
+    "MDT-E0405 at /defs/Landing/body/3/value/members/api",
+    "MDT-E0405 at /defs/Landing/body/3/value/members/web",
+    "MDT-E0405 at /defs/Planning/body/5/value",
+];
+
+/// A case of S3 whose parent is `fixtures/attention/asks.mdt`.
+macro_rules! asks_parent {
+    ($id:literal) => {
+        Refused {
+            case: $id,
+            parent: "fixtures/attention/asks.mdt",
+            diagnostics: ASKS_REFUSED,
+            slice: "S3",
+        }
+    };
+}
+
+/// The cases of slice S3 whose parent is refused as 0.8: the sub-programs
+/// and amendments of `asks.mdt`.
+const REFUSED_S3: &[Refused] = &[
+    asks_parent!("E1706c"),
+    asks_parent!("E1706d"),
+    asks_parent!("E1706e"),
+    asks_parent!("E1709e"),
+    asks_parent!("E1709f"),
+    asks_parent!("E1709g"),
+];
 // ===== end of S3 =====
 
 // ===== S4 =====
@@ -374,14 +427,17 @@ const EXCEPTIONS: [Table; 3] = [
     Table {
         rows: EXCEPTIONS_S3,
         absent: ABSENT_S3,
+        refused: REFUSED_S3,
     },
     Table {
         rows: EXCEPTIONS_S4,
         absent: ABSENT_S4,
+        refused: &[],
     },
     Table {
         rows: EXCEPTIONS_S5,
         absent: ABSENT_S5,
+        refused: &[],
     },
 ];
 
@@ -888,6 +944,57 @@ enum Kind {
     Library,
     /// Its program declares no 0.7.
     NotOf07,
+    /// Its parent is refused as 0.8 ([`Refused`]).
+    ParentRefused,
+}
+
+/// Holds an entry of [`Refused`] for the case `id`: the case's program is the
+/// entry's parent, which as 0.7 checks without errors and as 0.8 is refused
+/// with exactly the entry's diagnostics besides what it gets as 0.7.
+fn parent_refused(id: &str, case: &Value, entry: &Refused) -> Result<(), String> {
+    let at = |what: String| format!("{} (row of {}): {what}", entry.case, entry.slice);
+    let file = case
+        .get("input")
+        .and_then(|i| i.get("file"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if file.strip_prefix("../../") != Some(entry.parent) {
+        return Err(at(format!("the parent is {file}, not {}", entry.parent)));
+    }
+    let as_0_7 = rust_diagnostics::result_of_text(id, case, "check", &rust_diagnostics::as_it_is)?
+        .ok_or("no parent as 0.7")?;
+    let as_0_8 =
+        rust_diagnostics::result_of_text(id, case, "check", &as_0_8)?.ok_or("no parent as 0.8")?;
+    if !matches!(as_0_7.get("ok"), Some(JsValue::Bool(true))) {
+        return Err(at("the parent as 0.7 is refused".to_owned()));
+    }
+    if !matches!(as_0_8.get("ok"), Some(JsValue::Bool(false))) {
+        return Err(at("the parent as 0.8 checks without errors".to_owned()));
+    }
+    let list = |v: &JsValue| -> Vec<JsValue> {
+        v.get("diagnostics")
+            .and_then(JsValue::as_array)
+            .unwrap_or_default()
+            .to_vec()
+    };
+    let said = |d: &JsValue| {
+        let code = d.get("code").and_then(JsValue::as_str).unwrap_or_default();
+        let path = d.get("at").and_then(|a| a.get("path"));
+        format!("{code} at {}", path.and_then(JsValue::as_str).unwrap_or_default())
+    };
+    let mut rest = list(&as_0_8);
+    for want in entry.diagnostics {
+        let Some(i) = rest.iter().position(|d| said(d) == *want) else {
+            return Err(at(format!("the parent as 0.8 does not get {want}")));
+        };
+        rest.remove(i);
+    }
+    let text = |v: Vec<JsValue>| stringify(&JsValue::Array(v)).unwrap_or_default();
+    compare_text(
+        &version_as_v(&text(list(&as_0_7)), 7),
+        &version_as_v(&text(rest), 8),
+    )
+    .map_err(|e| at(format!("the parent as 0.8 gets more than the row says: {e}")))
 }
 
 fn cases_gate(allowed: &mut Allowed) {
@@ -900,6 +1007,9 @@ fn cases_gate(allowed: &mut Allowed) {
             items.push((format!("conformance/{id}"), id));
         }
     }
+    // The cases whose parent is refused as 0.8, by name (plan of step 12, S3:
+    // "the new `E0405` of the programs built from fixtures/attention/asks.mdt").
+    let refused: Vec<&Refused> = EXCEPTIONS.iter().flat_map(|t| t.refused.iter()).collect();
     let n = items.len();
     let mut kinds: BTreeMap<String, Kind> = BTreeMap::new();
     let mut by_door: BTreeMap<&str, usize> = BTreeMap::new();
@@ -913,6 +1023,11 @@ fn cases_gate(allowed: &mut Allowed) {
         let as_0_7 =
             rust_diagnostics::result_of_text(id, &case, door, &rust_diagnostics::as_it_is)?
                 .ok_or("no result")?;
+        if let Some(entry) = refused.iter().find(|r| r.case == id.as_str()) {
+            parent_refused(id, &case, entry)?;
+            kinds.insert(id.clone(), Kind::ParentRefused);
+            return Ok(());
+        }
         let Some(as_0_8) = rust_diagnostics::result_of_text(id, &case, door, &as_0_8)? else {
             kinds.insert(id.clone(), Kind::NotOf07);
             return Ok(());
@@ -943,14 +1058,25 @@ fn cases_gate(allowed: &mut Allowed) {
     let compared = named(|k| matches!(k, Kind::Compared));
     let library = named(|k| matches!(k, Kind::Library));
     let not_of_0_7 = named(|k| matches!(k, Kind::NotOf07));
+    let parent_refused = named(|k| matches!(k, Kind::ParentRefused));
     println!(
-        "0.7 cases as 0.8: {n} cases; {} compared ({by_door:?}); left out, {} library cases with no program: {}; {} whose program declares no 0.7: {}",
+        "0.7 cases as 0.8: {n} cases; {} compared ({by_door:?}); left out, {} library cases with no program: {}; {} whose program declares no 0.7: {}; {} whose parent is refused as 0.8: {}",
         compared.len(),
         library.len(),
         library.join(", "),
         not_of_0_7.len(),
-        not_of_0_7.join(", ")
+        not_of_0_7.join(", "),
+        parent_refused.len(),
+        parent_refused.join(", ")
     );
+    assert_eq!(
+        compared.len() + library.len() + not_of_0_7.len() + parent_refused.len(),
+        n,
+        "every case is compared or left out by name"
+    );
+    let mut listed: Vec<&str> = refused.iter().map(|r| r.case).collect();
+    listed.sort_unstable();
+    assert_eq!(parent_refused, listed, "the rows of Refused, each a case of 0.7 that ran");
     assert_eq!(library, LIBRARY_CASES, "the library cases");
     assert_eq!(not_of_0_7, NOT_OF_0_7, "the cases of 0.7 of no 0.7 program");
     assert!(
