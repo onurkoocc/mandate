@@ -914,3 +914,46 @@ describe("the search order, the rest", () => {
     expect(posts(w.s)).toHaveLength(1);
   });
 });
+
+describe("one run, two nodes with one key, the rest", () => {
+  it("the second holds (receipt_incompatible) when the first's confirmed receipt does not fit its tool, and sends nothing", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_operation", (i) => i.kind === "confirm");
+    await crashed(w.rt.startRun({ pkg: w.pkg, workflow: "PostTwo", input: { a: match("INV-1"), b: match("INV-1") }, runId: "R" }));
+    await w.db.query(`update operations set receipt = '{"draft_id": 7}'::jsonb`);
+    const r = await w.rt.resume("R");
+    expect((r.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "R", reason: "receipt_incompatible" });
+    expect(posts(w.s)).toHaveLength(1);
+  });
+
+  it("the second takes the claim over when the program handled the first's Rejected, sends once; the replay ends partial at the first, as today", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const pkg = withWorkflow(
+      w,
+      `/// Posts a match, and posts it again when the ERP refused it.
+workflow PostAgain(m: Match) -> Receipt<DraftId>
+  caps   ErpDraft
+  budget { time: 10m }
+{
+  let first = effect erp.post_draft_invoice(m) idempotent_by m.invoice_no
+  on error(Rejected(why, detail)) => false
+  effect erp.post_draft_invoice(m) idempotent_by m.invoice_no
+}
+`,
+    );
+    w.s.before = (sent, erp) => {
+      if (sent.tool !== "post_draft_invoice") return;
+      erp.errorCode = -32602;
+      erp.faults.push("jsonrpc_error");
+      w.s.before = undefined;
+    };
+    const r = await w.rt.startRun({ pkg, workflow: "PostAgain", input: { m: match("INV-1") }, runId: "R" });
+    expect(r.state, JSON.stringify(r.error ?? r.attention)).toBe("succeeded");
+    expect(await types(w, "R")).toEqual(["operation_scope", "operation_claimed", "operation_taken_over", "operation_confirmed"]);
+    const keys = posts(w.s).map((p) => (p as Obj)["key"]);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(2);
+    expect(w.s.erp.postings).toBe(1);
+    expect((await w.rt.replayRun("R")).status).toBe("partial");
+  });
+});
