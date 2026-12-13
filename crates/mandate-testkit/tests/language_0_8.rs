@@ -385,7 +385,11 @@ impl<'a> Allowed<'a> {
         b: &'o [(String, String)],
     ) -> Result<Vec<(&'o str, &'o str, &'o str)>, String> {
         let has = |o: &[(String, String)], n: &str| o.iter().any(|(x, _)| x == n);
-        let only_8: Vec<&str> = b.iter().map(|(n, _)| n.as_str()).filter(|n| !has(a, n)).collect();
+        let only_8: Vec<&str> = b
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .filter(|n| !has(a, n))
+            .collect();
         if !only_8.is_empty() {
             return Err(format!("outputs only as 0.8: {only_8:?}"));
         }
@@ -417,12 +421,20 @@ impl<'a> Allowed<'a> {
                     return Err(format!(
                         "{}: a row of absence names {out} for {program}, which is {}",
                         row.slice,
-                        if has(b, out) { "an output as 0.8" } else { "no output of the program" }
+                        if has(b, out) {
+                            "an output as 0.8"
+                        } else {
+                            "no output of the program"
+                        }
                     ));
                 }
             }
         }
-        let names_a: Vec<&str> = a.iter().map(|(n, _)| n.as_str()).filter(|n| has(b, n)).collect();
+        let names_a: Vec<&str> = a
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .filter(|n| has(b, n))
+            .collect();
         let names_b: Vec<&str> = b.iter().map(|(n, _)| n.as_str()).collect();
         if names_a != names_b {
             return Err(format!("outputs {names_a:?} as 0.7, {names_b:?} as 0.8"));
@@ -552,7 +564,13 @@ fn a_row_allows_only_the_place_it_names_and_a_stale_row_is_found() {
     // A text that masks to itself in both, with no difference to hide, uses no row.
     assert!(
         allowed
-            .compare("r", "card", "x no such place y", "x no such place y", &mut r)
+            .compare(
+                "r",
+                "card",
+                "x no such place y",
+                "x no such place y",
+                &mut r
+            )
             .is_ok()
     );
     // The row for `q` hides nothing the first row does not hide as well, so it is stale (a row is used
@@ -622,7 +640,11 @@ fn an_output_missing_on_one_side_needs_a_row_that_names_the_program_and_the_outp
     );
     // Without a row, any absence fails; with every output there, the pairs are all of them.
     let mut allowed = Allowed::new(&[]);
-    assert!(allowed.pair("p", &as_0_7, &out(&["check", "hash"])).is_err());
+    assert!(
+        allowed
+            .pair("p", &as_0_7, &out(&["check", "hash"]))
+            .is_err()
+    );
     assert_eq!(
         names(allowed.pair("p", &as_0_7, &as_0_7).unwrap()),
         ["check", "view", "card", "hash"]
