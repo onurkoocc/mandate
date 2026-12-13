@@ -261,7 +261,8 @@ journal chain. They are not repeated here.
   holds only a connector's transport. When the store no longer holds the
   claim an open action was made under (its row removed or rewritten by hand),
   nothing is sent and the run stops for a person with `bad_connector`; a
-  resume stops the same way. A `prepared` action's run ends `cancelled` on
+  resume stops the same way unless it first reconciles a `dispatched`
+  action, as below. A `prepared` action's run ends `cancelled` on
   `mandate cancel`, and an `unknown_outcome` action is reconciled with
   `mandate reconcile` as any. A `dispatched` action, stopped there, has no way
   on through a person: a 0.8 reconciliation leaves it as it is, and `mandate
@@ -280,6 +281,11 @@ journal chain. They are not repeated here.
   do: leave the table `operations` to the runtime. Reference:
   [`spec/assurance.md`](../spec/assurance.md#errors),
   `runtime/src/journal.ts`.
+- **A package the runtime is given is plain data.** The runtime copies a
+  package before it checks it, so a package that cannot be copied (it holds a
+  function or a class instance) fails with the platform's `DataCloneError`, not
+  with the check's own answer. A package is JSON, so this stays as it is and
+  has no violation code.
 - **In 0.8 a second run can stay held.** It stops while the first run's write
   may have left and has not settled; on the `reconcile by` tool's `null`
   answer; when the two runs' reconciliation contracts differ

@@ -433,8 +433,9 @@ is not part of the destination. An action whose drive finds no row under the
 claim key it computes (the store was changed outside the runtime) is not
 sent: the gate stops the run for a person with the violation `bad_connector`
 (`attention_required`), nothing of the gate written, and a resume stops the
-same way. A `prepared` action's run then ends `cancelled` on `mandate
-cancel`; an `unknown_outcome` action is reconciled as any; a `dispatched`
+same way unless it first reconciles a `dispatched` action, as below. A
+`prepared` action's run then ends `cancelled` on `mandate cancel`; an
+`unknown_outcome` action is reconciled as any; a `dispatched`
 action, stopped there, has no way on through a person's reconciliation
 or a cancel (a 0.8 reconciliation leaves it as it is and a cancel keeps the
 run `attention_required`); it arrives there in two ways: its recovery found
