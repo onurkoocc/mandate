@@ -548,8 +548,9 @@ journal chain. They are not repeated here.
 - **The comparison reads a tool of an imported connector as `not critical`
   unless a program of 0.8 marks it irreversible.** Its line of external
   effects reads the program's own definitions, as 1.0.0 did; in 0.8 a
-  tool marked `irreversible` is read with the definitions the program
-  imports and says `irreversible; a person authorizes by default`. The
+  tool marked `irreversible`, or an imported declared effect that is
+  irreversible, is read with the definitions the program imports and says
+  `irreversible; a person authorizes by default`. The
   authority view reads every imported tool as declared. Languages 0.6 to
   0.8. Reference: `crates/mandate-check/src/diff.rs`
   (`semantic_diff_pinned`).

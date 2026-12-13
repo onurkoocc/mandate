@@ -1941,10 +1941,12 @@ pub fn semantic_diff_pinned(
         let Some(program) = Program::of(expanded.as_ref().unwrap_or(p)) else {
             return Vec::new();
         };
-        // 0.8: an imported connector's tool marked irreversible is read with
-        // the definitions the program imports, as the authority view reads
-        // it, and says so. Every other effect is read as 1.0.0 read it, an
-        // imported tool as `not critical` included (docs/KNOWN-LIMITS.md).
+        // 0.8: an effect that reads as irreversible with the definitions the
+        // program imports (an imported connector's tool marked irreversible,
+        // or an imported declared effect that is irreversible) takes that
+        // reading, as the authority view reads it, and says so. Every other
+        // effect is read as 1.0.0 read it, an imported tool as `not critical`
+        // included (docs/KNOWN-LIMITS.md).
         let linked = modules
             .filter(|m| {
                 !m.is_empty()

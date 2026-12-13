@@ -109,9 +109,10 @@ pub(crate) struct Val {
 /// within a stated stack (`tests/statics.rs`).
 ///
 /// Neither fact of 0.8 is carried by anything that copies a value: the
-/// value of every expression but a variable's read, a `verify` and a
-/// `switch` drops them ([`Made::carried`], `Checker::expr`), and so does
-/// the value of every statement but a `let`, an `if` and an expression's,
+/// value of every expression but a variable's read, a `verify`, a `switch`
+/// and a block drops them ([`Made::carried`], `Checker::expr`, `carries`),
+/// and so does the value of every statement but a `let`, an `if` and an
+/// expression's,
 /// and a binding whose declared type is not the value's own
 /// (`Checker::declared`). Only a `verify` makes [`Made::Seen`], and only a
 /// join keeps it, when every side has it ([`Checker::join`]).
