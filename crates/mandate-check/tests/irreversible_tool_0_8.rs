@@ -752,6 +752,35 @@ fn a_binding_names_the_values_own_type_through_an_alias_of_an_argument_only() {
     );
 }
 
+#[test]
+fn a_constant_is_never_the_value_a_person_saw() {
+    // `verify` of a constant is no run-time value (the runtime refuses it),
+    // and a constant is no carrier of 0.8's facts: whatever its form.
+    let order = "Verified<Order, Approved>";
+    let seen = "  let v = verify o against Approved(o)\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        "",
+        "o: Order",
+        &format!("{seen}{}", place("v")),
+    );
+    assert!(errors(&text).is_empty(), "{:?}", errors(&text));
+    let base = "\nlet O0: Order = Order { sku: \"a\", quantity: 1 }\n\n";
+    for constant in [
+        "let C = verify O0 against Approved(O0)",
+        "let C: Verified<Order, Approved> = verify O0 against Approved(O0)",
+    ] {
+        let extra = format!("{base}{constant}\n");
+        let text = shop("0.8", order, true, &extra, "o: Order", &place("C"));
+        assert_eq!(errors(&text), e0405(&[0]), "{constant}");
+        // Before 0.8 the tool is not marked and the same constant checks.
+        let text = shop("0.7", order, false, &extra, "o: Order", &place("C"));
+        assert!(errors(&text).is_empty(), "{constant}: {:?}", errors(&text));
+    }
+}
+
 /// `program` as the JSON of its IR, with the name `from` of a parameter
 /// written as `to`, loaded again.
 fn renamed(text: &str, from: &str, to: &str) -> String {

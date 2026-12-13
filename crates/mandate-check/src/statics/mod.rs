@@ -1228,16 +1228,19 @@ impl<'a> Checker<'a> {
     }
 
     /// A constant's value as it is known: of its declared type, when it has
-    /// one.
+    /// one. In 0.8 it is never the value a person saw ([`Made`]): it is
+    /// made of the expression it names, which is no `let` of its own type.
     fn const_typed(&mut self, d: Option<Definition<'a>>, v: Val, at: &str) -> Val {
-        match d.and_then(Definition::type_expr) {
+        let mut out = match d.and_then(Definition::type_expr) {
             Some(t) => {
                 let t = self.ty(Some(t));
                 self.expect_val(&v, &t, at);
                 Val::like(t, &v)
             }
             None => v,
-        }
+        };
+        out.made = out.made.carried();
+        out
     }
 
     /// `isCriticalEffect(name)`.
