@@ -8,7 +8,8 @@
 // applied) are counted apart.
 
 import { afterAll, describe, expect, it } from "vitest";
-import type { Row } from "../src/db.js";
+import { randomUUID } from "node:crypto";
+import { openDb, SCHEMA, type Row } from "../src/db.js";
 import { signDecision } from "../src/decisions.js";
 import { OPERATION_SCHEME, type RunRow } from "../src/journal.js";
 import { Crash } from "../src/signals.js";
@@ -1106,5 +1107,33 @@ describe("the export of runs that share a claim", () => {
     const members = (x: JournalExport): string[] => Object.keys(x.events.find((e) => e.type === "action_confirmed")!.data as Obj).sort();
     expect(members(a.x)).toEqual(members(await old.rt.exportJournal("A")));
     expect(a.x.events[a.x.events.indexOf(confirmed) - 1]!.type).toBe("action_confirmed");
+  });
+});
+
+describe("the store of the release 1.0.0, opened by this runtime", () => {
+  it("gains the table operations and the column runs.operation_scheme, twice without harm: old runs have none, and a half-confirmed row is refused", async () => {
+    const url = process.env["MANDATE_TEST_DATABASE_URL"];
+    const db = await openDb(url, url ? `t_${randomUUID().replaceAll("-", "")}` : undefined);
+    try {
+      // A run of 0.7 written, then the store taken back to the form of 1.0.0: no table operations, no column.
+      const w = await ordersWorld({ language: "0.7" });
+      await postOne(w, "old");
+      for (const t of ["packages", "runs"]) await db.query(`insert into ${t} select * from json_populate_recordset(null::${t}, $1::json)`, [JSON.stringify(await w.db.query(`select * from ${t}`))]);
+      await db.query("drop table operations");
+      await db.query("alter table runs drop column operation_scheme");
+      const open = async (): Promise<void> => {
+        for (const stmt of SCHEMA.split(";").map((s) => s.trim()).filter(Boolean)) await db.query(stmt);
+      };
+      await open();
+      await open();
+      expect(await db.query("select run_id, operation_scheme from runs")).toEqual([{ run_id: "old", operation_scheme: null }]);
+      expect(await db.query("select * from operations")).toEqual([]);
+      const half = "insert into operations (claim_key, tenant, destination, params_digest, effect, owner_run, owner_operation, state, receipt, receipt_digest) values ('k', 't', 'd', 'p', 'e', 'r', 'o', 'confirmed', '{}'::jsonb, 'x')";
+      await expect(db.query(half)).rejects.toThrow();
+      await expect(db.query(half.replace("'confirmed'", "'claimed'"))).rejects.toThrow();
+      expect(await db.query("select * from operations")).toEqual([]);
+    } finally {
+      await db.close();
+    }
   });
 });
