@@ -1387,9 +1387,10 @@ export class Journal {
       let claim: OperationRow | undefined;
       if (scheme !== null) {
         claim = await this.operationOwnedBy(tx, operationKey);
+        // The write is conditional on the state the caller read: a writer that lost the action to another writes nothing.
         if (from !== undefined) {
-          const [now] = await tx.query<Row>("select state from actions where operation_key = $1", [operationKey]);
-          if (now?.["state"] !== from) return false;
+          const moved = await tx.query("update actions set state = $2 where operation_key = $1 and state = $3 returning operation_key", [operationKey, state, from]);
+          if (moved.length === 0) return false;
         }
       }
       await tx.query("update actions set state = $2, receipt = coalesce($3, receipt), detail = $4 where operation_key = $1", [
@@ -1517,7 +1518,8 @@ export class Journal {
     const result = { receipt: row.receipt, owner_run: row.owner_run, owner_operation: row.owner_operation, established_by: established };
     await this.reuseCommand(tx, run, c, { ok: result }, async () => {
       if (adopt) {
-        await tx.query("update actions set state = 'confirmed', receipt = $2 where operation_key = $1 and state = $3", [adopt.operation_key, json(row.receipt), adopt.state]);
+        const adopted = await tx.query("update actions set state = 'confirmed', receipt = $2 where operation_key = $1 and state = $3 returning operation_key", [adopt.operation_key, json(row.receipt), adopt.state]);
+        if (adopted.length === 0) throw new Error(`The action ${adopt.operation_key} left ${adopt.state} under its run's lock.`);
         await this.event(tx, run.run_id, "action_confirmed", { operation: adopt.operation_key });
       }
       await this.event(tx, run.run_id, "operation_reused", { claim: c.key, owner_run: row.owner_run, owner_operation: row.owner_operation, receipt_digest: row.receipt_digest, established_by: established });
@@ -1550,7 +1552,7 @@ export class Journal {
 
   /** A take-over: the row's owner becomes this call's action, prepared in the same transaction. */
   private async takeOverIn(tx: Tx, runId: string, row: OperationRow, c: Claim, a: PrepareArgs, why: "rejected" | "cancelled" | "never_committed"): Promise<ClaimStep> {
-    await tx.query("update operations set owner_run = $2, owner_operation = $3, params_digest = $4, effect = $5 where claim_key = $1 and owner_operation = $6 and state = 'claimed'", [
+    const moved = await tx.query("update operations set owner_run = $2, owner_operation = $3, params_digest = $4, effect = $5 where claim_key = $1 and owner_operation = $6 and state = 'claimed' returning claim_key", [
       c.key,
       runId,
       a.operationKey,
@@ -1558,6 +1560,8 @@ export class Journal {
       c.effect,
       row.owner_operation,
     ]);
+    // The row is locked for this transaction, so its owner cannot have moved; were it to, nothing is written.
+    if (moved.length === 0) throw new Error(`The claim ${c.key} moved under its lock.`);
     await this.event(tx, runId, "operation_taken_over", { claim: c.key, previous_run: row.owner_run, previous_operation: row.owner_operation, why, operation: a.operationKey, params_digest: c.paramsDigest });
     return { step: "take_over", action: await this.prepareIn(tx, runId, a) };
   }
@@ -1566,10 +1570,11 @@ export class Journal {
   private async confirmClaim(tx: Tx, runId: string, row: OperationRow, receipt: Value): Promise<void> {
     const receiptDigest = digest("request", receipt);
     const e = await this.event(tx, runId, "operation_confirmed", { claim: row.claim_key, operation: row.owner_operation, receipt_digest: receiptDigest });
-    await tx.query(
-      "update operations set state = 'confirmed', receipt = $2, receipt_digest = $3, confirmed_run = $4, confirmed_seq = $5, confirmed_hash = $6 where claim_key = $1 and state = 'claimed' and owner_operation = $7",
+    const confirmed = await tx.query(
+      "update operations set state = 'confirmed', receipt = $2, receipt_digest = $3, confirmed_run = $4, confirmed_seq = $5, confirmed_hash = $6 where claim_key = $1 and state = 'claimed' and owner_operation = $7 returning claim_key",
       [row.claim_key, json(receipt), receiptDigest, runId, e.seq, e.hash, row.owner_operation],
     );
+    if (confirmed.length === 0) throw new Error(`The claim ${row.claim_key} moved under its lock.`);
   }
 
   /**
