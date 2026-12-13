@@ -912,8 +912,66 @@ describe("the ownership gate", () => {
       else {
         expect((a.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "unknown_outcome", reason: "receipt_incompatible" });
         expect((await actionOf(w, "A")).state).toBe("unknown_outcome");
+        // The owner's own action is open: mandate cancel leaves the run needing attention, for that action.
+        const cancelled = await w.rt.cancelRun("A");
+        expect(cancelled.state).toBe("attention_required");
+        expect(cancelled.attention).toMatchObject({ open_actions: [{ effect: POST, state: "unknown_outcome" }] });
+        expect(posts(w.s)).toHaveLength(sent);
       }
     }
+  });
+});
+
+describe("a held run and mandate cancel", () => {
+  /** Cancels a held second run: it has no action of its own, so it ends cancelled, and nothing is sent. */
+  const cancelHeld = async (w: OWorld, runId: string, reason: string): Promise<void> => {
+    const held = await w.rt.journal.run(runId);
+    expect([held.state, ((held.attention as Obj | null)?.["operation_held"] as Obj | undefined)?.["reason"]]).toEqual(["attention_required", reason]);
+    const sent = posts(w.s).length;
+    expect(await w.rt.journal.actions(runId)).toEqual([]);
+    expect((await w.rt.cancelRun(runId)).state).toBe("cancelled");
+    expect(posts(w.s)).toHaveLength(sent);
+  };
+
+  it("ends a second run cancelled whatever its hold: owner_active, not_reconcilable, receipt_incompatible, legacy_open", async () => {
+    const active = await ordersWorld({ language: "0.8" });
+    await postOne(active, "A", match("INV-1"), byClerk);
+    await postOne(active, "B");
+    await cancelHeld(active, "B", "owner_active");
+
+    const idempotent = await ordersWorld({ language: "0.8" });
+    idempotent.s.erp.writeFaults.push("lose_response");
+    await postOne(idempotent, "A");
+    const pkg = buildPackage(check(ordersSource("0.8").replace("    retry_class reconcilable\n    reconcile by find_draft_invoice", "    retry_class idempotent"), "mdt").program!, idempotent.pkg.lock, undefined, undefined);
+    await idempotent.rt.startRun({ pkg, workflow: "PostOne", input: { m: match("INV-1") }, runId: "B" });
+    await cancelHeld(idempotent, "B", "not_reconcilable");
+
+    const unfit = await ordersWorld({ language: "0.8" });
+    await postOne(unfit, "A");
+    await unfit.db.query(`update operations set receipt = '{"draft_id": 7}'::jsonb`);
+    await postOne(unfit, "B");
+    await cancelHeld(unfit, "B", "receipt_incompatible");
+
+    const legacy = await ordersWorld({ language: "0.8" });
+    legacy.s.erp.writeFaults.push("lose_response");
+    const old = buildPackage(check(ordersSource("0.7"), "mdt").program!, legacy.pkg.lock, undefined, undefined);
+    await legacy.rt.startRun({ pkg: old, workflow: "PostOne", input: { m: match("INV-1") }, runId: "old" });
+    await postOne(legacy, "B", match("INV-2"));
+    await cancelHeld(legacy, "B", "legacy_open");
+  });
+});
+
+describe("a read_only run, then a live run", () => {
+  it("the read_only run claims nothing; the live run claims and sends once", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    await postOne(w, "R", match("INV-1"), { mode: "read_only" });
+    expect(await rows(w)).toEqual([]);
+    expect((await g3(w, "R")).map((e) => e.type)).toEqual(["operation_scope"]);
+    expect(posts(w.s)).toHaveLength(0);
+    expect((await postOne(w, "L")).state).toBe("succeeded");
+    expect((await g3(w, "L")).map((e) => e.type)).toEqual(["operation_scope", "operation_claimed", "operation_confirmed"]);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
   });
 });
 
