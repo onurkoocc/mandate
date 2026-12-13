@@ -117,16 +117,15 @@ resolves and types the handler in that same scope:
   names its handler gives are those of the scope before the handled
   statement, for the authority it brings (E1302) and for what an argument
   of a slot used there would name (E1306).
-- A function of another module that the program reaches is typed with the
-  program's rules. A name that a handler of it reads or calls, that names
-  nothing in the scope the run evaluates that handler in, and that the
-  statement it handles, or the statement of a handler around it, binds, is
-  E0120 where the program first reaches the function, once per function and
-  name, with the facts `definition`, `module` and `at`, as the other
-  diagnostics of another module's definitions are: the module's own check,
-  of 0.7 or earlier, reads that handler after the statement. It is found
-  from the text of that function alone, so what another function reads,
-  even one the handler calls, is not the handler's.
+- A function of a module of an older language that the program reaches is
+  typed with the program's rules, its handlers in the scope the run
+  evaluates them in. A name such a handler reads or calls that names
+  nothing there is not reported by the program's check: the module's own
+  check, under its own language, judges the module. The run stops there
+  with `unbound`, so no value of that handler reaches a later statement.
+  The checker gives that name the unknown value; a handler that is that
+  name alone adds nothing to what the statement and its handlers join to
+  ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md)).
 
 So a value that reaches a later check through such a name is one the run
 can give there. A `let` or a `par` that binds a name again before a handler
@@ -187,6 +186,7 @@ The scope of `on error` is accepted when the cases `E0405d`, `E0405e` and
 binds a name of its own after the handler, gives as 0.7 what the release
 1.0.0 gives, and when the same file holds the rest of the rule as 0.8 beside
 0.7: a bound name spelled as a strategy, a constant after a failed `par`, a
-pattern's handler and a handler of another module's function
+pattern's handler, a bound `reconcile` (E0712) and a handler of an
+older module's function, which the program's check does not report on
 (`crates/mandate-check/tests/on_error_0_8.rs`). A connector's write tool in
 a change set is held by `E0301e`.

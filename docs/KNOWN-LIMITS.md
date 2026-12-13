@@ -436,13 +436,29 @@ journal chain. They are not repeated here.
   handler spelled as a supervision strategy (`restart`, `restart(max: 2)` …)
   is read as the strategy, and its value dropped, even where a binding has
   that name and the run reads the binding; so `on error(UnknownOutcome) =>
-  reconcile` is not E0712 though a binding is named `reconcile`. Languages 0.1 to 0.7 are not
-  changed. What you can do: write the program in 0.8, whose checker reads
-  the handler in the run's scope
+  reconcile` is not E0712 though a binding is named `reconcile`. Languages
+  0.1 to 0.7 are not changed. What you can do: write the program in 0.8,
+  whose checker reads the handler in the run's scope
   ([`spec/assurance.md`](../spec/assurance.md#on-error-in-08)). Reference:
   `crates/mandate-check/src/resolve.rs` (`block`),
   `crates/mandate-check/src/statics/mod.rs` (`after_error`,
   `on_error_stmt`), `crates/mandate-check/src/expand/walk.rs` (`block`).
+- **A 0.8 program does not report on the handlers of an older module's
+  function.** A function of a module of 0.7 or earlier that a 0.8 program
+  reaches is typed with the program's rules, its `on error` handlers in the
+  scope the run evaluates them in, before the statement they handle. A name
+  such a handler reads or calls that names nothing there, such as the name
+  its own handled `let` binds, is not reported by the program's check: the
+  module's own check, under its own language, judges the module, and that
+  check reads the handler after the statement. The run stops there with
+  `unbound`, so nothing the handler would compute is run. A diagnostic of
+  0.8 about a strategy's name inside such a function, E0712 for an
+  `on error(UnknownOutcome) => reconcile` where a binding is named
+  `reconcile`, is not reported either. What you can do: move the module to
+  0.8, whose own check reports both
+  ([`spec/assurance.md`](../spec/assurance.md#on-error-in-08)). Reference:
+  `crates/mandate-check/src/statics/mod.rs` (`after_error`,
+  `on_error_stmt`, `reached_elsewhere`).
 - **In 0.8 a branch name of a failed `par` that names nothing before it
   stops the run when it is read.** After the `par`'s handler the check types
   the name as the branch's value, but the run has bound nothing to it, and
