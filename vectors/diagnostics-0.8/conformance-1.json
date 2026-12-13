@@ -4,6 +4,175 @@
   "parts": 1,
   "cases": [
     {
+      "name": "E0120h",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown name 'y'.",
+            "at": {
+              "path": "/defs/Merging/body/1/then",
+              "span": [31, 18, 31, 19]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "y",
+              "expected": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0301e",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0301",
+            "severity": "error",
+            "message": "Landing uses shop.place_order(example/app), but no capability in its caps authorizes it.",
+            "at": {
+              "path": "/defs/Landing/body/1/value/members/app",
+              "span": [56, 12, 56, 43]
+            },
+            "docs": "mandate explain MDT-E0301",
+            "facts": {
+              "required": "shop.place_order",
+              "available": [
+                "Place = tool.call(shop, place_order) \u2192 tool.call(\"example.assurance.member.shop.place_order\")",
+                "Repos = component.repo(app) \u2192 git.pr(\"example/app\")"
+              ]
+            }
+          },
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Landing holds Place = tool.call(shop, place_order) \u2192 tool.call(\"example.assurance.member.shop.place_order\") but neither its body nor its delegates use it.",
+            "at": {
+              "path": "/defs/Landing/caps/0",
+              "span": [51, 17, 51, 22]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Landing holds Repos = component.repo(app) \u2192 git.pr(\"example/app\") but neither its body nor its delegates use it.",
+            "at": {
+              "path": "/defs/Landing/caps/1",
+              "span": [51, 10, 51, 15]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Planned.summarized: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Planned/accept/summarized/by/static",
+              "span": [46, 60, 46, 79]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0405d",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Automatic.listed: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Automatic/accept/listed/by/static",
+              "span": [22, 56, 22, 73]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge runs without a prior human.approve or a value verified by a contract that requires one (\u00a76.3).",
+            "at": {
+              "path": "/defs/Merging/body/3/value",
+              "span": [40, 16, 40, 57]
+            },
+            "docs": "mandate explain MDT-E0405"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0405e",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Automatic.listed: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Automatic/accept/listed/by/static",
+              "span": [22, 56, 22, 73]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge runs without a prior human.approve or a value verified by a contract that requires one (\u00a76.3).",
+            "at": {
+              "path": "/defs/Merging/body/3/value",
+              "span": [43, 16, 43, 57]
+            },
+            "docs": "mandate explain MDT-E0405"
+          }
+        ]
+      }
+    },
+    {
       "name": "E1603c",
       "kind": "compile",
       "door": "check_patched",

@@ -1,0 +1,42 @@
+// An `on error` after a `let` that binds a name again, in a program of 0.8
+// (spec/assurance.md "`on error` in 0.8"): the handler is read in the scope
+// the run evaluates it in, before the `let`, where `x` is the change verified
+// against Automatic, which no person approves. After the handler `x` is
+// either verified value, so the merge is refused with E0405. As a program of
+// 0.7 it checks: the handler is read with the `x` the `let` binds.
+
+mandate @ 0.8
+
+module example.assurance.handled @ 0.1
+
+use std.{git, human}
+
+role code_owner "Code owner"
+
+type Change = { files: List<Text>, reviewed: Bool }
+
+capability Pr = git.pr("example/app")
+
+/// A change names its files.
+contract Automatic(c: Change) {
+  accept listed "The change names its files" by static len(c.files) >= 1
+}
+
+/// A reviewed change that the code owner approves.
+contract NeedsApproval(c: Change) {
+  require c.reviewed
+  accept owned "The code owner approves the change"
+    by human.approve(role: code_owner)
+}
+
+/// Merges a change, the code owner's approval or not.
+workflow Merging(c: Change) -> Text
+  caps   Pr
+  budget { steps: 4 }
+{
+  let x = verify c against Automatic(c)
+  let x = verify c against NeedsApproval(c)
+  on error(e) => x
+  let merged = effect git.merge(x) idempotent_by "merge"
+  "merged"
+}

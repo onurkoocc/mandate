@@ -329,19 +329,31 @@ impl<'a> Checker<'a> {
         if let Some(v) = Self::lookup(name, &frame.scope) {
             return v;
         }
+        if let Some(v) = self.unscoped(name) {
+            return v;
+        }
+        if self.at_least(Language::V0_6) && self.is_module_root(e, frame) {
+            return self.null_val();
+        }
+        Val::unknown()
+    }
+
+    /// A name no scope binds, as [`Checker::var`] reads it: a constant, a
+    /// capability, and in 0.6 any other definition or a bare variant name.
+    /// `None` for a name that names none of them.
+    pub(crate) fn unscoped(&mut self, name: &str) -> Option<Val> {
         match self.def(name).and_then(|d| d.kind()) {
-            Some(DefKind::Const) => self.const_val(name),
-            Some(DefKind::Capability) => Val::public(named0("Capability")),
-            _ if !self.at_least(Language::V0_6) => Val::unknown(),
-            Some(_) => self.null_val(),
+            Some(DefKind::Const) => Some(self.const_val(name)),
+            Some(DefKind::Capability) => Some(Val::public(named0("Capability"))),
+            _ if !self.at_least(Language::V0_6) => None,
+            Some(_) => Some(self.null_val()),
             None if name.starts_with(|c: char| c.is_ascii_uppercase()) => {
-                match self.union_of_tag(name) {
+                Some(match self.union_of_tag(name) {
                     Some(t) => Val::public(named0(t)),
                     None => self.null_val(),
-                }
+                })
             }
-            None if self.is_module_root(e, frame) => self.null_val(),
-            None => Val::unknown(),
+            None => None,
         }
     }
 
@@ -1104,7 +1116,11 @@ impl<'a> Checker<'a> {
         of: &Val,
     ) -> Val {
         let method = frame.where_ == Where::Contract && path.ends_with("/call");
-        let strategy = SUPERVISION_STRATEGIES.contains(&p) && path.ends_with("/then");
+        // In 0.8 a strategy's name is one only when nothing binds it
+        // (`Checker::is_strategy_here`).
+        let strategy = SUPERVISION_STRATEGIES.contains(&p)
+            && path.ends_with("/then")
+            && self.is_strategy_here(p, frame);
         if frame.where_ == Where::Const || method || strategy {
             return self.untyped(UNKNOWN, of);
         }

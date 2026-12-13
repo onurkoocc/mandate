@@ -1,0 +1,28 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0120h",
+  "kind": "compile",
+  "title": "In a program of 0.8 an on error handler is resolved before the let it handles: the name that let binds is unknown in the handler.",
+  "spec": [
+    "spec/assurance.md#on-error-in-08"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-E0120",
+        "path": "/defs/Merging/body/1/then",
+        "facts": {
+          "name": "y",
+          "expected": "value"
+        }
+      }
+    ]
+  }
+}

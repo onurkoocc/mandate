@@ -99,6 +99,10 @@ pub(crate) struct Subst<'a> {
     captured: Vec<(String, String)>,
     /// The depth limit was reported.
     too_deep: bool,
+    /// 0.8: the program checked is of 0.8 or later: an `on error` is read
+    /// in the scope before the statement it handles, and so is the copy of
+    /// an argument there (E1306 capture).
+    handled: bool,
 }
 
 /// What one copy of an argument adds: its canonical length in bytes and
@@ -157,11 +161,12 @@ fn sub(path: &str, k: &str) -> String {
 }
 
 impl<'a> Subst<'a> {
-    /// An expansion with `bindings` and `types`.
+    /// An expansion with `bindings` and `types`; `handled` as the field says.
     pub(crate) fn new(
         bindings: &'a [Binding],
         types: &'a [(String, Value, String)],
         pattern: &'a str,
+        handled: bool,
     ) -> Subst<'a> {
         let mut measures: Vec<(String, Measure)> = Vec::new();
         for b in bindings {
@@ -183,6 +188,7 @@ impl<'a> Subst<'a> {
             stopped: false,
             captured: Vec::new(),
             too_deep: false,
+            handled,
         }
     }
 
@@ -302,20 +308,34 @@ impl<'a> Subst<'a> {
         depth: usize,
     ) -> Value {
         let mut scope = Rc::clone(scope);
+        // 0.8 only: the scope before the statement an `on error` handles,
+        // the last before it that is no `on error`. Before 0.8 the walk
+        // keeps nothing more than it did.
+        let mut before = self.handled.then(|| Rc::clone(&scope));
         let mut out = Vec::with_capacity(stmts.len());
         for (i, s) in stmts.iter().enumerate() {
             if self.stopped {
                 break;
             }
+            let op = s.get("op").and_then(StmtOp::from_value);
+            let handler = op == Some(StmtOp::OnError);
+            let around = match before.as_mut() {
+                Some(b) if handler => &*b,
+                Some(b) => {
+                    *b = Rc::clone(&scope);
+                    &scope
+                }
+                None => &scope,
+            };
             out.push(self.node(
                 s,
                 &format!("{path}/{i}"),
                 &format!("{pp}/{i}"),
-                &scope,
+                around,
                 depth.saturating_add(1),
             ));
             let mut bound: Vec<String> = Vec::new();
-            match s.get("op").and_then(StmtOp::from_value) {
+            match op {
                 Some(StmtOp::Let) => {
                     if let Some(n) = s.get("name").and_then(Value::as_str) {
                         bound.push(n.to_owned());

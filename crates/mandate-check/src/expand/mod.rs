@@ -377,6 +377,7 @@ pub fn expand(program: Program<'_>, linked: &Linked, opts: &ExpandOptions<'_>) -
             value: d.value(),
             home: program,
             linked: &linked.defs,
+            handled: handled(program),
         };
         let problems = check_pattern(&site);
         if problems.iter().any(|p| p.code.starts_with('E')) {
@@ -508,6 +509,15 @@ fn push(
         Location::path_span(path, span),
         Some(facts),
     ));
+}
+
+/// 0.8: whether `program`, the program checked, is of 0.8 or later, where
+/// an `on error` is read in the scope before the statement it handles, as
+/// the run evaluates it (spec/assurance.md "`on error` in 0.8").
+fn handled(program: Program<'_>) -> bool {
+    program
+        .language()
+        .is_some_and(|l| l.at_least(Language::V0_8))
 }
 
 /// The module whose `use` list names `name`, when a `use` of a module that
@@ -643,6 +653,7 @@ fn application<'a>(
         value,
         home,
         linked: home_linked,
+        handled: handled(program),
     };
     let pattern_base = site.base();
     // An imported pattern is checked again where it is applied, so that a
@@ -700,7 +711,7 @@ fn application<'a>(
     }
     let generics: Vec<&str> = pdef.generics().iter().filter_map(Value::as_str).collect();
     let slot_values: Vec<&Value> = pdef.slot_values().iter().collect();
-    let all = places(pdef);
+    let all = places(pdef, handled(program));
     let counted: Vec<String> = all
         .iter()
         .filter_map(|pl| match &pl.named {
@@ -898,7 +909,7 @@ fn application<'a>(
         return Err(diags);
     }
     // The expansion.
-    let mut subst = Subst::new(&read.bindings, &read.types, p);
+    let mut subst = Subst::new(&read.bindings, &read.types, p, handled(program));
     let root = Rc::new(Scope::default());
     let params: Vec<String> = pdef
         .params()
@@ -1049,6 +1060,7 @@ impl Foreign<'_> {
             value: self.value,
             home: self.program,
             linked: &self.linked.defs,
+            handled: handled(self.program),
         };
         let mut visited = std::collections::HashSet::new();
         match pattern::def_authority(&here, n, here.meaning(n), &mut visited) {
