@@ -349,3 +349,136 @@ fn a_map_over_a_models_list_gives_a_list_that_reads_the_model() {
     let plain = "  let ones = map c in [1, 2] max 4 {\n    1\n  }\n  let n = len(ones)\n  let ok = verify n against Small(n)\n  true";
     assert_eq!(found(&program("0.8", plain)), Vec::<String>::new());
 }
+
+#[test]
+fn a_0_7_program_reads_no_definition_of_a_0_8_module() {
+    // spec/assurance.md "A newer module": the 0.7 program gets E1609 at its
+    // `use` and nothing the 0.8 rules type in the module. The module's own
+    // E0210 is its own check's, under 0.8 (the command checks each module
+    // given to it first and refuses the program with that error).
+    let module = pickers("0.8");
+    assert_eq!(
+        shown(&checked_with(&picking_mode("0.7"), &module)),
+        [
+            "MDT-E1609 at /uses/0 {module=example.library.pickers, module_language=mandate/0.8, language=mandate/0.7}"
+        ]
+    );
+    assert_eq!(
+        shown(&check(&module, SourceKind::Mdt, &CheckOptions::default()).diagnostics),
+        ["MDT-E0210 at /defs/pick/body/0/value/cases/0/then/body/1/value/args/0/value {}"]
+    );
+    // A 0.8 module with no error of its own, which 0.8 refuses under a 0.8
+    // program: under a 0.7 program, E1609 alone.
+    let checkers = CHECKERS.replacen("mandate @ 0.7", "mandate @ 0.8", 1);
+    let caller = |v: &str| {
+        format!(
+            "mandate @ {v}\n\nmodule example.library.caller @ 0.1\n\nuse std.{{model}}\nuse example.library.checkers.{{checked}}\n\ncapability M = model.infer(tier: standard)\n\nworkflow Run(i: Int) -> Bool\n  caps   M\n  budget {{ time: 1h }}\n{{\n  let d = infer Int from \"How many?\"\n  checked(peek(d))\n}}\n"
+        )
+    };
+    assert_eq!(
+        shown(&check(&checkers, SourceKind::Mdt, &CheckOptions::default()).diagnostics),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        shown(&checked_with(&caller("0.7"), &checkers)),
+        [
+            "MDT-E1609 at /uses/0 {module=example.library.checkers, module_language=mandate/0.8, language=mandate/0.7}"
+        ]
+    );
+    assert_eq!(
+        shown(&checked_with(&caller("0.8"), &checkers))
+            .iter()
+            .map(|d| d.split(" {").next().unwrap_or_default().to_owned())
+            .collect::<Vec<_>>(),
+        [
+            "MDT-W0207 at /defs/Run/body/1/value/args/0/value",
+            "MDT-E0240 at /defs/Run/body/1/value",
+        ]
+    );
+}
+
+/// A library of 0.7 with a pattern whose handler gives the name its `let`
+/// binds.
+const KEPT: &str = "mandate @ 0.7\n\nmodule example.library.kept @ 1.0\n\n/// Gives back n, or what it bound when that fails.\npub pattern Kept(n: const Int) -> Int\n{\n  let y = n\n  on error(e) => y\n}\n";
+
+/// A program of `version` that applies `Kept`.
+fn keeping(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.user @ 0.1\n\nuse std.{{model}}\nuse example.library.kept.{{Kept}}\n\ncapability M = model.infer(tier: standard)\n\nworkflow Run = Kept(n: 3)\n  caps   M\n  budget {{ time: 1h }}\n"
+    )
+}
+
+#[test]
+fn a_patterns_expansion_is_typed_by_the_programs_language() {
+    // spec/assurance.md "A newer module": the expansion of a pattern of a
+    // 0.7 library is part of the program, so a 0.8 program reads its
+    // handler by the 0.8 rule (`y` is bound nowhere there), while a function
+    // of that library would be typed by 0.7.
+    assert_eq!(
+        shown(&check(KEPT, SourceKind::Mdt, &CheckOptions::default()).diagnostics),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        shown(&checked_with(&keeping("0.8"), KEPT)),
+        [
+            "MDT-E0120 at /defs/Run/apply {name=y, expected=value, pattern=Kept, pattern_path=/defs/Kept/body/1/then, expanded_path=/defs/Run/body/1/then, module=example.library.kept}"
+        ]
+    );
+    assert_eq!(
+        shown(&checked_with(&keeping("0.7"), KEPT)),
+        Vec::<String>::new()
+    );
+}
+
+/// A module of 0.7 whose function asks a clerk only when the model is
+/// unsure.
+const ASKING: &str = "mandate @ 0.7\n\nmodule example.library.asking @ 1.0\n\nuse std.{human}\nuse std.decision.{Choice, threshold}\n\nrole clerk \"Clerk\"\n\npub type Mode = Fast | Slow\n\n/// Asks a clerk only when the model is unsure.\npub fn settle(d: Inferred<Decision<Mode>>) -> Bool ! {Human} {\n  switch threshold(d, min_confidence: 0.85) {\n    Confident(k) => true\n    Uncertain    => {\n      human.ask(\"Go on?\", role: clerk)\n      true\n    }\n  }\n}\n";
+
+/// A program of `version` that hands `settle` a model's decision and then
+/// pays, which a policy authorizes. (The program names `std.human`: the
+/// body of a function of another module reads the program's standard
+/// modules, in 0.7 as in 0.8.)
+fn settling(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.payer @ 0.1\n\nuse std.{{git, human, model}}\nuse std.decision.{{Choice}}\nuse example.library.asking.{{settle, Mode}}\n\ncapability PR = git.pr(\"example/app\")\ncapability MD = model.infer(tier: decision)\n\neffect pay(amount: Int) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\nworkflow Run() -> Bool\n  caps   PR, MD\n  budget {{ time: 1h }}\n{{\n  let d = infer Choice<Mode> from \"Which mode?\"\n  let s = settle(d)\n  effect pay(1) idempotent_by \"made-up\"\n  true\n}}\n"
+    )
+}
+
+/// A 0.8 module that breaks G2 on its own: the effect after a branch whose
+/// only question is on one arm.
+const BREAKING: &str = "mandate @ 0.8\n\nmodule example.library.breaking @ 1.0\n\nuse std.{git, human, model}\nuse std.decision.{Choice, threshold}\n\nrole clerk \"Clerk\"\n\ntype Mode = Fast | Slow\n\ncapability PR = git.pr(\"example/app\")\ncapability MD = model.infer(tier: decision)\n\neffect pay(amount: Int) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\nworkflow Pay() -> Bool\n  caps   PR, MD\n  budget { time: 1h }\n{\n  let d = infer Choice<Mode> from \"Which mode?\"\n  let m = switch threshold(d, min_confidence: 0.85) {\n    Confident(k) => true\n    Uncertain    => {\n      human.ask(\"Go on?\", role: clerk)\n      true\n    }\n  }\n  effect pay(1) idempotent_by \"made-up\"\n  true\n}\n";
+
+#[test]
+fn g2_reads_a_0_7_function_a_0_8_program_calls_and_leaves_0_7_programs_alone() {
+    // The 0.8 program: the decision in the 0.7 function asks only when the
+    // model is unsure, and the effect after the call is refused.
+    assert_eq!(
+        shown(&checked_with(&settling("0.8"), ASKING)),
+        [
+            "MDT-W0232 at /defs/Run/body/0/value/type {}",
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/settle/body/0/value}",
+        ]
+    );
+    // The module alone, and under a 0.7 program, as 1.0.0 gives it.
+    assert_eq!(
+        shown(&check(ASKING, SourceKind::Mdt, &CheckOptions::default()).diagnostics),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        shown(&checked_with(&settling("0.7"), ASKING)),
+        ["MDT-W0232 at /defs/Run/body/0/value/type {}"]
+    );
+    // A 0.8 module that breaks G2 gets E0240 alone; a 0.7 program given it
+    // and not importing it is checked as without it.
+    assert_eq!(
+        shown(&check(BREAKING, SourceKind::Mdt, &CheckOptions::default()).diagnostics),
+        [
+            "MDT-W0232 at /defs/Pay/body/0/value/type {}",
+            "MDT-E0240 at /defs/Pay/body/2/value {reason=branch, effect=pay, decision=/defs/Pay/body/1/value}",
+        ]
+    );
+    assert_eq!(
+        shown(&checked_with(&picking("0.7"), BREAKING)),
+        shown(&check(&picking("0.7"), SourceKind::Mdt, &CheckOptions::default()).diagnostics)
+    );
+}

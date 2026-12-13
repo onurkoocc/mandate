@@ -905,7 +905,11 @@ impl<'a> Checker<'a> {
     /// 0.8: whether the source that holds the place `path` is of `since` or
     /// later: the language of the module a definition of another module
     /// comes from, for a place in one ([`Checker::languages`]), else the
-    /// program's. (A program never reads a module newer than itself, E1609.)
+    /// program's. A definition of a module newer than the program never
+    /// comes here: the program gets E1609 at its `use` and reads none of
+    /// the module's definitions, and a module with an error of its own is
+    /// refused by its own check, under its own language, before the program
+    /// is checked (spec/assurance.md "A newer module").
     pub(crate) fn source_at_least(&self, path: &str, since: Language) -> bool {
         let def = path
             .strip_prefix("/defs/")

@@ -92,6 +92,10 @@ A module given to the check that has an error of its own is refused with
 that error: a 0.7 program that imports a 0.8 module with an error gets the
 module's error, not E1609.
 
+A function of an older module is typed by its module's language, and a
+pattern's expansion by the program's: the expansion of a 0.7 library's
+pattern into a 0.8 program is read by the rules of 0.8.
+
 ### `on error` in 0.8
 
 An `on error` handles the first statement before it that is not an `on
