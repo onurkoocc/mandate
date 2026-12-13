@@ -508,3 +508,67 @@ fn a_program_that_uses_the_word_as_a_name_reads_the_same_in_0_7_and_0_8() {
     assert_eq!(as_0_7.replace("mandate/0.7", "mandate/0.8"), as_0_8);
     assert!(errors(&older).is_empty(), "{:?}", errors(&older));
 }
+
+/// The library `example.library.shops` of 0.8 with a `pub` workflow that
+/// places an order the owner approves, its tool marked when `marked`.
+fn shops_module(marked: bool) -> mandate_check::Modules {
+    let mark = if marked { "    irreversible\n" } else { "" };
+    let text = format!(
+        "mandate @ 0.8\n\nmodule example.library.shops @ 1.0\n\nuse std.{{human, tool}}\n\npub role owner \"Owner\"\n\npub type Order = {{ sku: Text }}\n\n/// A shop.\npub connector shop = mcp(\"https://shop.example.com/mcp\")\n  version \"1.0\"\n  class   internal\n{{\n  tool place_order(order: Verified<Order, Approved>, key: Text) -> Receipt<Text>\n    critical\n{mark}    idempotency key key\n    retry_class idempotent\n}}\n\ncapability Place = tool.call(shop, place_order)\n\n/// An order the owner approves.\ncontract Approved(o: Order) {{\n  accept approved \"The owner approves the order\" by human.approve(role: owner)\n}}\n\n/// Places an order once the owner approves it.\npub workflow Placing(o: Order) -> Bool\n  caps   Place\n  budget {{ steps: 4 }}\n{{\n  let approved = verify o against Approved(o)\n  let placed = effect shop.place_order(approved) idempotent_by o.sku\n  true\n}}\n"
+    );
+    let l = mandate_syntax::load(&text, SourceKind::Mdt);
+    assert!(
+        l.diagnostics
+            .iter()
+            .all(|d| d.severity != mandate_ir::Severity::Error),
+        "{:?}",
+        l.diagnostics
+    );
+    let mut m = mandate_check::Modules::new();
+    m.insert("example.library.shops".to_owned(), l.program.unwrap());
+    m
+}
+
+fn shops_signature(marked: bool) -> mandate_check::library::signature::Signature {
+    let m = shops_module(marked);
+    let reach = mandate_check::modules::reach_of_modules(&m);
+    mandate_check::library::signature::signature(&m, &m, &reach)
+}
+
+fn widened(old: bool, new: bool) -> Vec<String> {
+    mandate_check::library::signature::widenings(&shops_signature(old), &shops_signature(new))
+        .iter()
+        .map(|w| format!("{} {}", w.what, w.text))
+        .collect()
+}
+
+#[test]
+fn the_signature_records_the_mark_and_either_change_of_it_widens() {
+    let entry =
+        mandate_ir::stringify(&mandate_ir::JsValue::Object(shops_signature(true).to_js())).unwrap();
+    assert!(
+        entry.contains("\"write idempotent, irreversible\""),
+        "{entry}"
+    );
+    let unmarked =
+        mandate_ir::stringify(&mandate_ir::JsValue::Object(shops_signature(false).to_js()))
+            .unwrap();
+    assert!(!unmarked.contains("irreversible"), "{unmarked}");
+    // Given: the tool's class and the workflow's effect, a major version and
+    // the owner's acceptance of governance (both read these widenings).
+    assert_eq!(
+        widened(false, true),
+        [
+            "effect ~ example.library.shops.Placing: effect shop.place_order critical → irreversible",
+            "tool ~ connector example.library.shops.shop.place_order: write idempotent → write idempotent, irreversible",
+        ]
+    );
+    // Taken away: the tool's class widens too.
+    assert_eq!(
+        widened(true, false),
+        [
+            "tool ~ connector example.library.shops.shop.place_order: write idempotent, irreversible → write idempotent"
+        ]
+    );
+    assert!(widened(true, true).is_empty());
+}
