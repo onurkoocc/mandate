@@ -689,6 +689,69 @@ fn a_value_made_otherwise_than_by_a_carrier_is_not_the_value_a_person_saw() {
     }
 }
 
+#[test]
+fn a_binding_of_the_values_own_type_keeps_it_when_the_value_is_a_text_literal() {
+    // A text literal's type keeps the literal (K68), which no declared type
+    // can write: it is still the value's own type.
+    let extra = "\n/// A text the owner approves.\ncontract TextOk(t: Text) {\n  accept approved \"The owner approves the text\" by human.approve(role: owner)\n}\n";
+    let order = "Verified<Text, TextOk>";
+    let literal = "  let s = \"wire $1000\"\n";
+    let own = "  let v: Verified<Text, TextOk> = verify s against TextOk(s)\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        extra,
+        "o: Order",
+        &format!("{literal}{own}{}", place("v")),
+    );
+    assert!(errors(&text).is_empty(), "{:?}", errors(&text));
+    // Another declared type is still not the value a person saw (E0212 for
+    // its contract, as before 0.8).
+    let other = "  let v: Verified<Text> = verify s against TextOk(s)\n";
+    let text = shop(
+        "0.8",
+        order,
+        true,
+        extra,
+        "o: Order",
+        &format!("{literal}{other}{}", place("v")),
+    );
+    let mut want = vec!["MDT-E0212 at /defs/Placing/body/2/value/args/0/value".to_owned()];
+    want.extend(e0405(&[2]));
+    assert_eq!(errors(&text), want);
+}
+
+#[test]
+fn a_binding_names_the_values_own_type_through_an_alias_of_an_argument_only() {
+    let order = "Verified<Order, Approved>";
+    // An alias of an argument is the same type, in both versions.
+    let at_arg = "  let v: Verified<Ord, Approved> = verify o against Approved(o)\n";
+    for (version, marked) in [("0.8", true), ("0.7", false)] {
+        let text = shop(
+            version,
+            order,
+            marked,
+            "\ntype Ord = Order\n",
+            "o: Order",
+            &format!("{at_arg}{}", place("v")),
+        );
+        assert!(errors(&text).is_empty(), "{version}: {:?}", errors(&text));
+    }
+    // An alias of the whole type is no match in 0.7 (E0201), and stays none.
+    let whole = "  let v: ApprovedOrder = verify o against Approved(o)\n";
+    let extra = "\ntype ApprovedOrder = Verified<Order, Approved>\n";
+    let body = format!("{whole}{}", place("v"));
+    let before = errors(&shop("0.7", order, false, extra, "o: Order", &body));
+    assert!(!before.is_empty());
+    let mut want = before;
+    want.extend(e0405(&[1]));
+    assert_eq!(
+        errors(&shop("0.8", order, true, extra, "o: Order", &body)),
+        want
+    );
+}
+
 /// `program` as the JSON of its IR, with the name `from` of a parameter
 /// written as `to`, loaded again.
 fn renamed(text: &str, from: &str, to: &str) -> String {

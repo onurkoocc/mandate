@@ -56,7 +56,7 @@ use crate::cost::{Budget, CostEnv, StaticCost, block_cost, micros_text};
 use crate::stdlib::DataClass;
 use crate::ty::{
     Level, Problem, Ty, TypeEnv, UNKNOWN, assignable, bool_ty, from_type_expr, named, peeled_type,
-    ty_of, weaker_level,
+    same_type_but_for_lit_and_alias, ty_of, weaker_level,
 };
 use crate::walk::{walk_exprs, walk_stmt_exprs};
 
@@ -2047,7 +2047,7 @@ impl<'a> Checker<'a> {
             Some(t) => {
                 let t = self.ty(Some(t));
                 self.expect_val(&v, &t, at);
-                let own = v.seen() && t == v.ty;
+                let own = v.seen() && same_type_but_for_lit_and_alias(&t, &v.ty, self);
                 let mut bound = Val::like(t, &v);
                 if own {
                     bound.made = Made::Seen;
