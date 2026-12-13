@@ -14,7 +14,7 @@ import { buildPackage, Runtime } from "../src/runtime.js";
 import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
 import { closeAll, until } from "./helpers.js";
-import { match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
+import { ERP_KEY, ERP_URL, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
 
@@ -510,4 +510,62 @@ describe("the owner's outcome and another run's answer, at once", () => {
       });
     }
   }
+});
+
+/**
+ * The orders program of 0.8 packaged under another binding of the same ERP: declared and bound at `url`, its lock
+ * entry naming `credential`, and with `rename`, as the connector `ledger` of the module `test.books`. The ERP answers
+ * at whatever path the binding names (`reachAnyPath`).
+ */
+function boundAs(w: OWorld, o: { url?: string; credential?: string; rename?: boolean } = {}) {
+  let src = ordersSource("0.8", o.url ?? ERP_URL);
+  let key = ERP_KEY;
+  if (o.rename) {
+    src = src.replace("module test.orders @ 0.1", "module test.books @ 0.1").replace("connector erp =", "connector ledger =").replace(/\berp\.(?=[a-z_]+\()/g, "ledger.").replaceAll("tool.call(erp,", "tool.call(ledger,");
+    key = "test.books.ledger";
+  }
+  const lock = w.pkg.lock as unknown as { connectors: Record<string, Obj> };
+  const entry = { ...lock.connectors[ERP_KEY]!, url: o.url ?? ERP_URL, ...(o.credential ? { credential: o.credential } : {}) };
+  const r = check(src, "mdt");
+  expect(r.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.code} ${d.message}`)).toEqual([]);
+  return buildPackage(r.program!, { ...w.pkg.lock, connectors: { [key]: entry } } as never, undefined, undefined);
+}
+
+/** Every request the ERP's gateway is handed reaches the fake ERP, at whatever path its binding names. */
+function reachAnyPath(w: OWorld): void {
+  const t = w.s.transport;
+  w.adapters.connectors = { fetch: (g: { spec: { host: string } }) => (_url: string, init: RequestInit) => t.fetch(g)(ERP_URL, init) } as never;
+}
+
+describe("the destination of a claim, the rest", () => {
+  const twice = async (a: ReturnType<typeof boundAs>, b: ReturnType<typeof boundAs>, w: OWorld) => {
+    expect((await w.rt.startRun({ pkg: a, workflow: "PostOne", input: { m: match("INV-1") }, runId: "A" })).state).toBe("succeeded");
+    const r = await w.rt.startRun({ pkg: b, workflow: "PostOne", input: { m: match("INV-1") }, runId: "B" });
+    expect(r.state).toBe("succeeded");
+    return { claims: Number((await w.db.query<{ n: unknown }>("select count(*) as n from operations"))[0]!.n), sends: posts(w.s).length, reused: (await types(w, "B")).includes("operation_reused") };
+  };
+
+  it("is one for https://h and https://h/: one claim, one send; https://H is refused by the compiler, so it cannot be bound", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    reachAnyPath(w);
+    expect(await twice(boundAs(w, { url: "https://erp.acme.example" }), boundAs(w, { url: "https://erp.acme.example/" }), w)).toEqual({ claims: 1, sends: 1, reused: true });
+    const upper = check(ordersSource("0.8", "https://ERP.acme.example/mcp"), "mdt").diagnostics.filter((d) => d.severity === "error").map((d) => d.code);
+    expect(upper).toEqual(["MDT-E1402"]);
+  });
+
+  it("is two for /mcp and /mcp/, and for another credential name: two claims, two sends (a stated limit)", async () => {
+    for (const [x, y] of [[{ url: ERP_URL }, { url: `${ERP_URL}/` }], [{}, { credential: "acme_erp_two" }]] as const) {
+      const w = await ordersWorld({ language: "0.8" });
+      reachAnyPath(w);
+      expect(await twice(boundAs(w, x), boundAs(w, y), w), JSON.stringify([x, y])).toEqual({ claims: 2, sends: 2, reused: false });
+    }
+  });
+
+  it("is one for two modules whose connectors have other names and the same endpoint, credential and tool: one send", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const r = await twice(w.pkg, boundAs(w, { rename: true }), w);
+    expect(r).toEqual({ claims: 1, sends: 1, reused: true });
+    expect(await rows(w)).toMatchObject([{ effect: POST, owner_run: "A" }]);
+    expect(w.s.erp.postings).toBe(1);
+  });
 });
