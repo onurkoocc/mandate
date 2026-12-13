@@ -4,12 +4,7 @@
 //! holds across runs. The same flow as 0.7 keeps its sentences byte for byte
 //! (`card_0_7.rs`), and the card's JSON gains no member.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    missing_docs
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 use mandate_check::library::LibrarySource;
 use mandate_check::{CheckOptions, Modules};
@@ -91,7 +86,13 @@ fn the_commit_sentence_of_a_card_of_0_8_says_the_key_holds_across_runs_of_0_8() 
     assert!(json.contains(&want), "the card's commits[].text");
     assert!(to_html(&doc).contains(&want));
     // Markdown escapes the `_` of the key.
-    assert!(to_markdown(&doc).contains(&want.replace("invoice_no", "invoice\\_no").replace("post_draft_invoice", "post\\_draft\\_invoice")));
+    assert!(
+        to_markdown(&doc).contains(
+            &want
+                .replace("invoice_no", "invoice\\_no")
+                .replace("post_draft_invoice", "post\\_draft\\_invoice")
+        )
+    );
     assert!(!json.contains("within this run"));
 }
 
