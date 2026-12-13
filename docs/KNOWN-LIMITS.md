@@ -220,9 +220,11 @@ journal chain. They are not repeated here.
 - **In 0.8 a write's key holds across runs of 0.8 only.** With a run of 0.7
   or earlier one piece of work can be sent twice: when the old action
   settled before the 0.8 run looked, when the old run prepares its action
-  after the 0.8 run looked or claimed, or when it uses another effect name. A
-  0.8 run also stops on an open old action of the same effect and another
-  key. What you can do: let the runs of earlier languages over the same work
+  after the 0.8 run looked or claimed, or when it uses another effect name.
+  One open action of an earlier language (`dispatched`, `unknown_outcome`,
+  or `prepared` in a run that has not ended) holds every 0.8 claim of the
+  same effect in the tenant, whatever its business key, until a person
+  settles it. What you can do: let the runs of earlier languages over the same work
   end before 0.8 runs start. Reference:
   [`spec/assurance.md`](../spec/assurance.md#known-limits),
   `runtime/src/journal.ts`.
@@ -236,6 +238,15 @@ journal chain. They are not repeated here.
   a change set do not claim across runs. What you can do: bind each server
   by one URL and each account by one credential name. Reference:
   [`spec/assurance.md`](../spec/assurance.md#known-limits).
+- **In 0.8 a connector rebound under an open action stops its run.** When a
+  run's action was claimed and its connector's endpoint or credential name
+  is no longer the one it was claimed under when the action is committed or
+  recovered, nothing is sent and the run stops for a person with
+  `bad_connector`; a resume stops the same way. What you can do: settle or
+  cancel the run (`mandate reconcile`, `mandate cancel`) and start the
+  work again. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#errors),
+  `runtime/src/journal.ts`.
 - **In 0.8 a second run can stay held.** It stops while the first run's write
   may have left and has not settled; on the `reconcile by` tool's `null`
   answer; when the two runs' reconciliation contracts differ

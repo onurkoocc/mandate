@@ -353,7 +353,13 @@ Another run's query:
   parameter's name and the schema digest the lock pins for it; and the schema
   its answer is held to, with whether it is carried in `result`. The owner's
   side is read from the program the owner's run runs and the lock it was
-  packaged with, for the row's `effect`.
+  packaged with, for the row's `effect`. When the process has not loaded that
+  program, it is loaded on demand from the store (the package, and the running
+  program the owner's run stored), so a second run started or resumed in
+  another process, as after a restart, asks as it would in the owner's
+  process. A program that cannot be read, its package gone or refused or the
+  compiler failing on it, is a contract that cannot be read
+  (`not_reconcilable`); an error of the store itself is thrown, as elsewhere.
 - **The tool.** The run asks with its own bound tool; the answer is held to a
   schema equal to the owner's, so it is of the owner's receipt type.
 - **The order.** (1) Under the run's lock and the row's: the row is read and
@@ -398,6 +404,13 @@ No new error name. The conflict of a claim is `Rejected(idempotency_conflict)`
 with the detail `{claim, owner_run, owner_operation, claim_params_digest,
 run_params_digest}`, only in a run with a scheme; the conflict within a run
 over a shared key keeps its detail byte for byte.
+
+An action whose drive finds no row under the claim key it computes (the
+connector's endpoint or credential name is not the one the action was
+claimed under) is not sent: the gate stops the run for a person with the
+violation `bad_connector` (`attention_required`), nothing of the gate
+written. A resume stops the same way; `mandate cancel` follows the rule of a
+held run.
 
 ### Export
 
@@ -456,7 +469,13 @@ and the members of a change set keep their key within their run." Cards of
   twice when the old action settled before the 0.8 run's check, when the old
   run prepares its action after the check or after the 0.8 run claimed, or
   when the old action uses another effect name. The check by tenant and
-  effect name also holds a 0.8 run on an open old action of another key.
+  effect name also holds a 0.8 run on an open old action of another key:
+  one open action of a run of 0.1 to 0.7 (`dispatched`, `unknown_outcome`,
+  or `prepared` in a run that has not ended) holds every 0.8 claim of the same
+  effect in the tenant, whatever its business key, until a person settles it.
+- A connector rebound between two drives of one action (another endpoint or
+  credential name) stops that action's run (`bad_connector`) and the action
+  is not sent; it is settled by a person, or cancelled.
 
 ## Acceptance
 
