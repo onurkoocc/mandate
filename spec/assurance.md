@@ -184,9 +184,14 @@ marks each value that reads a model's output, *traced*:
   `return` carry. The value of a branch whose condition, subject or left
   operand is traced is traced, and so is the value of a function that
   returns from such a branch.
+- A function's, a skill's and a contract's parameters are bound as the run
+  binds them: to the positional arguments alone, in order. A named argument
+  binds no parameter, and a parameter with no positional argument holds
+  nothing.
 - `peek`, `quote` and `len` read their first argument alone, as the run
-  evaluates it; `len` of anything is not traced; `narrow` as an expression
-  reads none.
+  evaluates it, and carry what it carries: the length of a traced list is
+  traced, and the length of a list read with `peek` is read with `peek`
+  (`E0240u`, `E0240v`); `narrow` as an expression reads none.
 - A pattern's names in a `switch` carry the subject's trace, the item of a
   `map` carries the list's, and a `par` binds each branch to its value.
 - An `on error` handler runs in the scope of the statement it handles
@@ -205,8 +210,10 @@ criterion and the arguments of its verifier calls are read with them. A
 `static` part may also read a model of its own (`peek(infer …)`). The
 terms:
 
-- A `verify` is *traced* when its subject, an argument, a `require` or a
-  `static` part is traced there.
+- A `verify` is *traced* when its subject, an argument (positional or
+  named), a `require` or a `static` part is traced there. A `require` and a
+  `static` part read the parameters as the positional arguments bind them
+  (`E0240t`).
 - A `static` part is *independent* when it is not traced and not constant:
   a constant part reads no parameter and no model (`true`, `1 < 2`, a named
   constant). `by static false` is independent, though it is constant: it is
@@ -219,11 +226,14 @@ terms:
   `human.approve` part.
 
 The value a `verify` gives carries what its subject carries, but for a
-`verify` of a variable, handed whole as an argument to a person contract:
-then the person approved what the variable holds, and the verified value
-carries nothing, neither a model's output nor a `peek`. A value `on unmet`
-gives, and the name it binds, are traced when the `verify` is traced or a
-criterion has a `review(…)` part.
+`verify` of a variable, handed whole as a positional argument to a person
+contract: then the person approved what the variable holds, and the verified
+value carries nothing, neither a model's output nor a `peek`. A variable
+handed by name is not handed whole: the run binds no named argument, and the
+person is shown nothing in its place (`E0240s`); nor is a field of it, or a
+record that holds it (`E0240y`). A value `on unmet` gives, and the name it
+binds, are traced when the `verify` is traced or a criterion has a
+`review(…)` part, and they keep what they read with `peek` (`E0240y`).
 
 **`waivable_criterion`.** A traced `verify` whose contract has a criterion
 with `waive by` that is not independent is E0240 at the `verify`, once for
@@ -241,15 +251,20 @@ makes the `verify` of a value that reads none traced (`E0240g`).
 library, a connector's write tool) or of a critical member of a change set
 that is read with `peek` is E0240 at the argument (fact `effect`), and not
 E0210; each `peek` keeps its W0207. What `peek` reads stays so through a
-function's value, a record and a branch's value (`E0240i` to `E0240l`), and
-a variable verified whole against a person contract is no longer
-(`E0240m`).
+function's value, a record, a branch's value and a length (`E0240i` to
+`E0240l`, `E0240v`), to a change set's critical member (`E0240w`) and to a
+connector's write tool (`E0240x`), and a variable verified whole against a
+person contract is no longer (`E0240m`).
 
-**`Confident(x)`.** In a program of 0.8 the pattern `Confident(x)` of a
+**`Confident(x)`.** In a source of 0.8 the pattern `Confident(x)` of a
 decision binds `x` as `Inferred<T>`, where 0.7 binds a plain `T`: its use
 where a plain `T` is wanted is E0210 (`E0240n`). Closed patterns such as
 `Confident(Bug)` and the coverage check of the `switch` (E0230) read the
-`Inferred<T>` as before (`E0240o`, `E0240p`).
+`Inferred<T>` as before (`E0240o`, `E0240p`). The language of the source
+that holds the pattern decides, not the program's: a function of a module of
+0.7 that a program of 0.8 reaches binds a plain `T` as it does alone. The
+trace does not depend on it: the name carries the subject's trace whatever
+the module's language.
 
 **Where and in which order.** One diagnostic is given for each place, kind
 and criterion; a place inside a function or a contract is the place in the
@@ -304,9 +319,11 @@ older module's function, which the program's check does not report on
 a change set is held by `E0301e`.
 
 The trace of G2, `waivable_criterion`, `peeked_argument` and the type of
-`Confident(x)` are accepted when the cases `E0240` to `E0240r` give their
+`Confident(x)` are accepted when the cases `E0240` to `E0240y` give their
 stored results, when the self-review program as 0.7 gives what the release
 1.0.0 gives (it checks, with a W0601 for each of its six static criteria),
 and when `crates/mandate-check/tests/gates_0_8.rs` holds the rest: a name an
 older module's handler reads from nowhere, a definition of another module,
-and one diagnostic for each place, kind and criterion, in their order.
+one diagnostic for each place, kind and criterion, in their order, the
+parameters bound by position alone, and `Confident(x)` in a function of a
+module of 0.7 that a program of 0.8 reaches.

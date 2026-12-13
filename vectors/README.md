@@ -1668,13 +1668,13 @@ version text and the hashes that carry it changed. It is held by gates of its ow
   imports a module of 0.7) and `E1603c` (a program of 0.5 imports a module of 0.8, E1603),
   and of the rules of 0.8: `E0301e` (a connector's tool as a member of a change set,
   E0301), `E0405d` and `E0405e` (a name bound again before an `on error` handler, E0405)
-  and `E0120h` (the handled `let`'s name in its handler, E0120), and `E0240` to `E0240r`
+  and `E0120h` (the handled `let`'s name in its handler, E0120), and `E0240` to `E0240y`
   (G2: a model's output and critical effects, E0240, with the type of `Confident(x)`, E0210
   and E0230) (`conformance/README.md`, "Cases of 0.8").
 - **`golden/0.8.json`**: for the 0.8 program of `fixtures/assurance/` (`minimal.mdt`: one
   program, 17 outputs), the digest of each output text, made by the code of
   `golden/0.6.json` (`crates/mandate-testkit/tests/golden_0_8.rs`).
-- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (29 cases) and of the
+- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (36 cases) and of the
   check and `load` of every 0.8 program, in the layout of `diagnostics-0.6/`
   (`crates/mandate-testkit/tests/diagnostics_0_8.rs`; the code is shared with
   `diagnostics_0_6.rs`, `tests/rust_diagnostics/`).

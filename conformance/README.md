@@ -712,6 +712,13 @@ declares an older version, as the cases of 0.7 on newer modules do.
 | `E0240o` | Closed patterns `Confident(Fast)`, `Confident(Slow)` match the `Inferred<T>` and cover the `switch` | — |
 | `E0240p` | The coverage of a `switch` over `Confident(…)` patterns reads the `Inferred<T>` | E0230 |
 | `E0240q` | A program with an error before G2 (E0210) gets no E0240 | E0210 |
+| `E0240s` | A variable handed by name to a contract a person approves is not handed whole (the run binds no named argument): what `peek` read reaches a critical effect (`peeked_argument`) | E0240 |
+| `E0240t` | A contract's parameters are its positional arguments in order: in `Both(b: u, d)` the criterion a clerk may waive reads `d`, a model's output (`waivable_criterion`) | E0240 |
+| `E0240u` | The length of a model's list carries its trace, verified against a criterion a clerk may waive (`waivable_criterion`) | E0240 |
+| `E0240v` | The length of a list read with `peek` given to a critical effect (`peeked_argument`) | E0240 |
+| `E0240w` | A value read with `peek` reaches the critical member of a change set (`peeked_argument`, at the member's argument) | E0240 |
+| `E0240x` | A value read with `peek` given to a connector's write tool (`peeked_argument`) | E0240 |
+| `E0240y` | A field of the variable, the variable in a record, and a value `on unmet` gives are no `verify` of the variable whole (`peeked_argument`, three times) | E0240 |
 
 The 0.7 side of the three cases of `on error`, where each program checks, is
 in `crates/mandate-check/tests/on_error_0_8.rs`.
