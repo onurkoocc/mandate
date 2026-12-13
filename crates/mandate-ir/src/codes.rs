@@ -1000,10 +1000,7 @@ mod tests {
                 "{code} is listed as a code of 0.8 and is not a row of the Rust"
             );
             assert_eq!(CODES_0_8.iter().filter(|c| *c == code).count(), 1);
-            assert_eq!(
-                lookup(code).and_then(CodeRow::since),
-                Some(Language::V0_8)
-            );
+            assert_eq!(lookup(code).and_then(CodeRow::since), Some(Language::V0_8));
         }
         let tail: Vec<&str> = CODES
             .iter()

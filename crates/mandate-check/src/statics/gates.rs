@@ -238,10 +238,7 @@ fn starts_trace(c: &Checker<'_>, ty: &Ty, seen: &mut Vec<String>) -> bool {
         Ty::Unknown => false,
         Ty::Record { fields } => fields.iter().any(|(_, t)| starts_trace(c, t, seen)),
         Ty::Named(n) => {
-            if matches!(
-                n.name.as_str(),
-                "Inferred" | "Decision" | "DecisionOutcome"
-            ) {
+            if matches!(n.name.as_str(), "Inferred" | "Decision" | "DecisionOutcome") {
                 return true;
             }
             if n.args.iter().any(|t| starts_trace(c, t, seen)) {
@@ -341,9 +338,7 @@ impl<'a> Gates<'_, 'a> {
         self.frames.push(Frame::default());
         let last = self.block(body, &env, &sub(base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
-        let value = last
-            .join(frame.returned)
-            .traced_if(frame.region_return);
+        let value = last.join(frame.returned).traced_if(frame.region_return);
         let dirty = self.dirty;
         self.dirty = outer || dirty;
         self.unfolded.insert(k, Some(Unfolded { value, dirty }));
@@ -456,7 +451,10 @@ impl<'a> Gates<'_, 'a> {
                 let binds = s.name().map(|n| vec![(n, t)]).unwrap_or_default();
                 (t, binds)
             }
-            Some(StmtOp::Expr) => (self.expr_opt(s.value(), env, &sub(path, "value")), Vec::new()),
+            Some(StmtOp::Expr) => (
+                self.expr_opt(s.value(), env, &sub(path, "value")),
+                Vec::new(),
+            ),
             Some(StmtOp::Return) => {
                 let t = self.expr_opt(s.value(), env, &sub(path, "value"));
                 if let Some(f) = self.frames.last_mut() {
@@ -495,7 +493,11 @@ impl<'a> Gates<'_, 'a> {
                     v = v.join(t);
                     binds.push((name, t));
                 }
-                self.call_spec(s.supervise().map(|c| c.args()), env, &sub(path, "supervise"));
+                self.call_spec(
+                    s.supervise().map(|c| c.args()),
+                    env,
+                    &sub(path, "supervise"),
+                );
                 (v, binds)
             }
             _ => (Trace::NONE, Vec::new()),
@@ -538,7 +540,13 @@ impl<'a> Gates<'_, 'a> {
     }
 
     /// Each expression of `items`, at `…/<member>/i`.
-    fn each(&mut self, items: Option<&'a [Value]>, env: &Env<'a>, path: &str, member: &str) -> Trace {
+    fn each(
+        &mut self,
+        items: Option<&'a [Value]>,
+        env: &Env<'a>,
+        path: &str,
+        member: &str,
+    ) -> Trace {
         let mut t = Trace::NONE;
         for (i, x) in items.unwrap_or_default().iter().enumerate() {
             if let Some(e) = Expr::of(x) {
@@ -578,10 +586,8 @@ impl<'a> Gates<'_, 'a> {
                 let l = self.expr_opt(e.left(), env, &sub(path, "left"));
                 // The right operand of `and`/`or` is in the region of a
                 // traced left one (`interp.ts` `binary`).
-                let short = matches!(
-                    e.get("bop").and_then(Value::as_str),
-                    Some("and" | "or")
-                ) && l.traced;
+                let short =
+                    matches!(e.get("bop").and_then(Value::as_str), Some("and" | "or")) && l.traced;
                 self.enter(short);
                 let r = self.expr_opt(e.right(), env, &sub(path, "right"));
                 self.leave(short);
@@ -645,7 +651,11 @@ impl<'a> Gates<'_, 'a> {
             ExprOp::Map => {
                 let over = self.expr_opt(e.over(), env, &sub(path, "over"));
                 self.each(e.caps(), env, path, "caps");
-                self.call_spec(e.supervise().map(|c| c.args()), env, &sub(path, "supervise"));
+                self.call_spec(
+                    e.supervise().map(|c| c.args()),
+                    env,
+                    &sub(path, "supervise"),
+                );
                 let mut scope = env.clone();
                 if let Some(b) = e.bind() {
                     scope.insert(b, over);
@@ -794,7 +804,11 @@ impl<'a> Gates<'_, 'a> {
         let args = self.args(e.arg_values(), env, path);
         self.each(e.caps(), env, path, "caps");
         self.expr_opt(e.timeout(), env, &sub(path, "timeout"));
-        self.call_spec(e.supervise().map(|c| c.args()), env, &sub(path, "supervise"));
+        self.call_spec(
+            e.supervise().map(|c| c.args()),
+            env,
+            &sub(path, "supervise"),
+        );
         let (Some(agent), Some(skill)) = (e.agent(), e.skill()) else {
             return Trace::MODEL;
         };
@@ -811,9 +825,19 @@ impl<'a> Gates<'_, 'a> {
             return Trace::MODEL;
         };
         let returns = self.param_trace(def.returns());
-        let base = format!("{}/skills/{}", ptr(&[&"defs", &agent]), mandate_ir::ptr_token(skill));
+        let base = format!(
+            "{}/skills/{}",
+            ptr(&[&"defs", &agent]),
+            mandate_ir::ptr_token(skill)
+        );
         let args = self.by_param(def.params(), e.arg_values(), &args);
-        let v = self.unfold(format!("skill {agent}.{skill}"), def.params(), body, &base, args);
+        let v = self.unfold(
+            format!("skill {agent}.{skill}"),
+            def.params(),
+            body,
+            &base,
+            args,
+        );
         v.join(returns)
     }
 
@@ -941,13 +965,16 @@ impl<'a> Gates<'_, 'a> {
         // A person contract's successful value is a person's, when the
         // subject is a variable handed to it whole.
         let person = person && !waived_anywhere;
-        let whole = subject.filter(|x| x.is(ExprOp::Var)).and_then(Expr::name).is_some_and(|n| {
-            e.arg_values().iter().any(|a| {
-                a.get("value")
-                    .and_then(Expr::of)
-                    .is_some_and(|x| x.is(ExprOp::Var) && x.name() == Some(n))
-            })
-        });
+        let whole = subject
+            .filter(|x| x.is(ExprOp::Var))
+            .and_then(Expr::name)
+            .is_some_and(|n| {
+                e.arg_values().iter().any(|a| {
+                    a.get("value")
+                        .and_then(Expr::of)
+                        .is_some_and(|x| x.is(ExprOp::Var) && x.name() == Some(n))
+                })
+            });
         let mut value = if person && whole { Trace::NONE } else { s };
         if let Some(u) = e.on_unmet() {
             let unmet = traced || model_checked;
