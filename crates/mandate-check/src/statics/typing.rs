@@ -105,12 +105,21 @@ impl<'a> Checker<'a> {
     #[inline(never)]
     pub(crate) fn join(&self, a: &Val, b: &Val) -> Val {
         let (ty, apart) = self.join_types(a, b);
+        // Seen as its type is: an unknown a diagnostic stands for adds nothing.
+        let adds_nothing = |v: &Val| matches!(v.ty, Ty::Unknown) && !v.silent;
+        let seen = if adds_nothing(a) {
+            b.seen
+        } else if adds_nothing(b) {
+            a.seen
+        } else {
+            a.seen && b.seen
+        };
         Val {
             ty,
             cls: a.cls.max(b.cls),
             waivable: a.waivable || b.waivable,
             silent: a.silent || b.silent || apart,
-            seen: a.seen && b.seen,
+            seen,
             made: crate::ty::weaker_level(a.made, b.made),
         }
     }
