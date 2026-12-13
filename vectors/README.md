@@ -15,7 +15,8 @@ Rust compiler is not held to the TypeScript", lists what they do not reach.
 Other things here were never the TypeScript's: `golden/0.6.json` and
 `diagnostics-0.6/`, which the Rust compiler writes about language 0.6, which
 only it reads ("The gates of 0.6" below), and `golden/0.7.json`,
-`diagnostics-0.7/` and `attention-0.7/`, the same for language 0.7 ("The gates of 0.7").
+`diagnostics-0.7/` and `attention-0.7/`, the same for language 0.7 ("The gates of 0.7"), and
+`golden/0.8.json` and `diagnostics-0.8/`, the same for language 0.8 ("The gates of 0.8").
 
 This is stored test data. What the TypeScript reference compiler wrote is
 frozen: nothing writes it again, and the Rust tests named in each section read
@@ -52,7 +53,8 @@ Still written now, each by the command its section names, and checked fresh:
 - by the Rust compiler: `golden/0.6.json`, `diagnostics-0.6/` and the other
   files of language 0.6 (`MANDATE_UPDATE_0_6=1`, "The gates of 0.6"), and
   `golden/0.7.json`, `diagnostics-0.7/`, `attention-0.7/` and the other files
-  of 0.7 (`MANDATE_UPDATE_0_7=1`, "The gates of 0.7");
+  of 0.7 (`MANDATE_UPDATE_0_7=1`, "The gates of 0.7"), and `golden/0.8.json` and
+  `diagnostics-0.8/` (`MANDATE_UPDATE_0_8=1`, "The gates of 0.8");
 - from the built runtime: the digests of connector tools
   (`node scripts/tool-digest-vectors.mjs`), the one `scripts/*-vectors.mjs`
   there is; CI runs it and fails when the tree changes. `mcp/` is not
@@ -1327,7 +1329,7 @@ held by what a person writes and by what the Rust writes:
   (`compiler/test/cases.test.ts`, `diagnostic-vectors.test.ts`, `diff-vectors.test.ts`,
   until the tag `ts-reference-final`) skipped them. The cases today: `S02f` (a 0.6 program
   checks), `S02g` (an unknown field of a 0.6 program, E0104), `S02h` (an unknown
-  version, `mandate/0.8`, E0103, whose list has 0.6 and 0.7), `E0140` (a 0.5 lock that carries `libraries`),
+  version, `mandate/0.9`, E0103, whose list has 0.6, 0.7 and 0.8), `E0140` (a 0.5 lock that carries `libraries`),
   `E0140a` and `E0140b` (a 0.6 lock with a malformed library and connector), and the
   25 of the 0.6 surface (`pub`, doc lines, closed imports: `P01`, `P01a`, `P01b`,
   `E0101` to `E0101g`, `E0104d`, `E1602` to `E1602c`, `E1603`, `E1603a`, `E1604` to
@@ -1651,6 +1653,51 @@ among `opts.modules`, and `opts.claim` `{ envelope, lead }`; its paths are in th
 program it runs as (`running` of `check_subprogram`), the pattern's stages, its report
 to the role the application binds, and its question.
 
+## The gates of 0.8
+
+Language 0.8 (spec/assurance.md) is read by the Rust compiler alone, and at this
+scaffold it behaves as 0.7 does: a program that begins `mandate @ 0.8` gives what the
+same program gives under `mandate @ 0.7`, with the version text and the hashes that
+carry it changed. It is held by gates of its own beside those of 0.7:
+
+- **Conformance cases of 0.8**, `"language": "mandate/0.8"`, written by hand and
+  skipped by the TypeScript reference compiler (`RUST_ONLY_LANGUAGES` now holds
+  `mandate/0.6`, `mandate/0.7` and `mandate/0.8`): `S02m` (a 0.8 program checks), `S02n` (an
+  unknown field of a 0.8 program, E0104), `S02o` (a 0.8 program with a lock of format 0.7),
+  `E1609d` (a program of 0.7 imports a module of 0.8, E1609), `E1609e` (a program of 0.8
+  imports a module of 0.7) and `E1603c` (a program of 0.5 imports a module of 0.8, E1603)
+  (`conformance/README.md`, "Cases of 0.8").
+- **`golden/0.8.json`**: for the 0.8 program of `fixtures/assurance/` (`minimal.mdt`: one
+  program, 17 outputs), the digest of each output text, made by the code of
+  `golden/0.6.json` (`crates/mandate-testkit/tests/golden_0_8.rs`).
+- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (six cases) and of the
+  check and `load` of every 0.8 program, in the layout of `diagnostics-0.6/`
+  (`crates/mandate-testkit/tests/diagnostics_0_8.rs`; the code is shared with
+  `diagnostics_0_6.rs`, `tests/rust_diagnostics/`).
+- **`MANDATE_UPDATE_0_8=1`** writes these two, and only these two, as `MANDATE_UPDATE_0_7=1`
+  writes those of 0.7; the same run without it compares byte for byte.
+- **The relabelling gate**, `crates/mandate-testkit/tests/language_0_8.rs`: every compile case
+  of 0.7 whose program declares 0.7 (the checks `check`, `check_amendment`,
+  `check_patched` and `check_subprogram`, 134 today) and every 0.7 program of the fixtures
+  (eleven) is given again with its header `mandate/0.8`, and its result must be what it is
+  as 0.7 in everything but the version text and the digests that carry it (161 hashes
+  renamed in the fixtures). It names what it leaves out: eight library cases, of `mandate publish` and `mandate upgrade`
+  on the libraries `acme.reports` (`L10` to `L10e`) and `acme.owners` (`L11`, `L11a`), which have no program to relabel,
+  and nine whose program declares another
+  version (`A01b`, `A02b`, `E0104h`, `E0104k`, `E1603b`, `E1609`, `E1609a`, `E1911`, `E1911a`);
+  a case of 0.7 added or taken away changes those lists, and the test fails until they are edited.
+- **The upgrade check**, `runtime/test/upgrade-0_8.test.ts`: a package of 0.7 and a package of 0.6,
+  each locked, that version 1.0.0 stored with a run waiting on a question (`runtime/test/fixtures/upgrade-1.0.0.json`,
+  recorded at `3c4a87d`: the rows of the store and the bytes of the artifacts, the signed decisions, and what 1.0.0 did with the
+  answer) start, resume and replay under the code of 0.8 as they did, and give the same check output (with the lock), hashes,
+  card (Markdown and HTML, for 0.7) and package digest.
+
+The versions the Rust compiler reads list `mandate/0.8` in E0103 (the message and
+`facts.expected`); the four stored files that print that list, `conformance/S02h/case.json`,
+`vectors/diagnostics-0.6/conformance-1.json`, `vectors/mcp/apply-patch.json` and
+`vectors/mcp/limits.json`, changed by that and by nothing else (S02h's unknown version
+is now `mandate/0.9`), as did `bridge/test/facade-shape.json`'s record of `load` and `check`.
+
 ## Where the Rust compiler is not held to the TypeScript
 
 ### What "the same diagnostics" means
@@ -1698,14 +1745,14 @@ listed by name. Each list is in the test that holds the Rust to the rest, and a 
 fails when an entry of a list passes or names nothing.
 
 - **The versions only the Rust compiler reads: 17 stored results, by one rule.** The
-  Rust compiler reads languages 0.6 (spec/library.md) and 0.7 (spec/attention.md),
-  which the TypeScript never will, so what lists the versions a compiler reads has two
+  Rust compiler reads languages 0.6 (spec/library.md), 0.7 (spec/attention.md) and
+  0.8 (spec/assurance.md), which the TypeScript never will, so what lists the versions a compiler reads has three
   entries more: E0103's message (`… or "mandate/0.5" or "mandate/0.6" or
-  "mandate/0.7"`, and the parser's `'…'` form) and its `facts.expected`, and
+  "mandate/0.7" or "mandate/0.8"`, and the parser's `'…'` form) and its `facts.expected`, and
   `LANGUAGE_VERSIONS` of the `tables` door. Beside them, the door's
-  `LANGUAGE_VERSION`, the newest version, is `mandate/0.7` where the TypeScript's is
+  `LANGUAGE_VERSION`, the newest version, is `mandate/0.8` where the TypeScript's is
   `mandate/0.5`. Before any comparison with a stored result of the TypeScript,
-  `mandate-testkit`'s module `rust_only` takes `mandate/0.6` and `mandate/0.7` out of
+  `mandate-testkit`'s module `rust_only` takes `mandate/0.6`, `mandate/0.7` and `mandate/0.8` out of
   that list (`KNOWN_VERSIONS`) and gives `LANGUAGE_VERSION` the TypeScript's value
   (`NEWEST_VERSION`); nothing else is changed, and no other module changes a result
   before it is compared. Each gate that applies the rule counts the stored results it

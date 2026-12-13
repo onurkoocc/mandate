@@ -2019,7 +2019,9 @@ is a defect that a test hides: where a test pins one, the entry says so.
 
 ## Carried to 0.8
 
-Candidates for a fix, from the limits above, without a promise:
+Language 0.8 is opened on [`assurance.md`](assurance.md), which says what
+it does so far: it reads a 0.7 program under the new header and adds nothing
+else. Candidates for a fix, from the limits above, without a promise:
 
 - binding an approval and a promotion to a store;
 - replaying a `read_only` run, including a single effect's `would_apply`

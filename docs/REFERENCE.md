@@ -5,7 +5,7 @@ each language version, the repository layout, the Rust compiler, using the
 compiler, conformance, the runtime and live runs. What Mandate is, how to
 install it, its invariants and its known limits are in [`README.md`](../README.md);
 a walk through one program is in [`TUTORIAL.md`](TUTORIAL.md).
-The repository holds the reference implementation of versions 0.1 to 0.7: the
+The repository holds the reference implementation of versions 0.1 to 0.8: the
 compiler, written in Rust, which reads every version, and the runtime, which
 calls it (see [Rust](#rust) and [Using the compiler](#using-the-compiler)).
 There is one compiler. A reference compiler written in TypeScript existed until
@@ -71,7 +71,7 @@ pull request was opened, for 0.23 USD.
 
 ## Status
 
-Language versions 0.1 to 0.7 are implemented. A program names its version in
+Language versions 0.1 to 0.8 are implemented. A program names its version in
 its header (`mandate @ 0.7`), and each version is specified in the file
 named below.
 
@@ -84,6 +84,7 @@ named below.
 | 0.5 | The boundary with the outside world: `net.https` methods, the egress proxy that puts credentials into requests, isolation levels, a hash-chained journal with signed anchors, `halt`, violations, views by role and an audit view, and an OpenTelemetry export. | [`spec/boundary.md`](../spec/boundary.md), [`spec/egress.md`](../spec/egress.md), [`spec/journal.md`](../spec/journal.md) |
 | 0.6 | Libraries and connectors: `pub`, closed imports, `pattern`, `connector` and `tool.call`, `human.review`, `waive by`, libraries pinned in the lock (`mandate add`, `upgrade`, `publish`), and `std.patterns`. | [`spec/library.md`](../spec/library.md) |
 | 0.7 | Attention: `stage`, `report`, `asks` and `owner`, and `role_classes` and `promotion` in the lock. The attention view and the card, masking by data class, `WatchRun` and `ListWaits`, `mandate watch`, `decide`, `promote` and `tick`, and notifications. | [`spec/attention.md`](../spec/attention.md) |
+| 0.8 | Assurance, so far the scaffold only: a program that begins `mandate @ 0.8` is read, checked and run as the same program under 0.7. | [`spec/assurance.md`](../spec/assurance.md) |
 
 Two targets stand outside the sequence of versions: running a program's
 agents on Claude Managed Agents, and writing each agent's per-call rules for

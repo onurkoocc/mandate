@@ -1,0 +1,43 @@
+{
+  "format": "mandate/vectors/diagnostics/golden/0.1",
+  "part": 1,
+  "parts": 1,
+  "programs": [
+    {
+      "program": "fixtures/assurance/minimal.mdt",
+      "modules": [
+        "fixtures/system/acme.system.mdt",
+        "fixtures/system/repos.mdt"
+      ],
+      "lock": null,
+      "results": {
+        "check": {
+          "ok": true,
+          "hashes": {
+            "program": "sha256:c12c5bf0b03e333e8f4da96a1fd1d171ced7b32391dd8b748424ddc6a004fb01",
+            "defs": {
+              "Greet": "sha256:518e68c50ec5fb1c65f319b13fb865480823acd858953f5b6070570f4f334707",
+              "Greeter": "sha256:5eb1a233f07ac1658a4cf453590902f9313810c8c5cce84b22e8b807025ca877",
+              "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5"
+            }
+          },
+          "diagnostics": []
+        },
+        "check_module": {
+          "ok": true,
+          "hashes": {
+            "program": "sha256:c12c5bf0b03e333e8f4da96a1fd1d171ced7b32391dd8b748424ddc6a004fb01",
+            "defs": {
+              "Greet": "sha256:518e68c50ec5fb1c65f319b13fb865480823acd858953f5b6070570f4f334707",
+              "Greeter": "sha256:5eb1a233f07ac1658a4cf453590902f9313810c8c5cce84b22e8b807025ca877",
+              "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5"
+            }
+          },
+          "diagnostics": []
+        },
+        "load": []
+      },
+      "texts": {}
+    }
+  ]
+}

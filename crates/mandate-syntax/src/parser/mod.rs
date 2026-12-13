@@ -293,6 +293,14 @@ impl<'a> Parser<'a> {
         self.language.at_least(Language::V0_7)
     }
 
+    /// Whether the program reads what 0.8 adds (spec/assurance.md): it is of
+    /// language 0.8 or later. 0.8 adds no construct of its own in the
+    /// scaffold; each one is read behind this by the slice that adds it.
+    #[allow(dead_code)]
+    pub(crate) fn reads_0_8(&self) -> bool {
+        self.language.at_least(Language::V0_8)
+    }
+
     /// `MDT-E0101` at the first doc line before the current token that no
     /// definition has taken: a `///` line stands only directly before a
     /// definition (or its `pub`). Nothing in a program that does not read

@@ -12,9 +12,9 @@
 )]
 
 use mandate_ir::{
-    DefKind, ExprOp, IR_0_6_SCHEMA_TEXT, IR_0_7_SCHEMA_TEXT, IR_SCHEMA_TEXT, Language, PatternKind,
-    Program, ReadSource, StmtOp, TemplatePart, TierBy, TypeForm, Value, VerifierForm, load_json,
-    parse, ptr_token,
+    DefKind, ExprOp, IR_0_6_SCHEMA_TEXT, IR_0_7_SCHEMA_TEXT, IR_0_8_SCHEMA_TEXT, IR_SCHEMA_TEXT,
+    Language, PatternKind, Program, ReadSource, StmtOp, TemplatePart, TierBy, TypeForm, Value,
+    VerifierForm, load_json, parse, ptr_token,
 };
 
 fn schema() -> Value {
@@ -95,15 +95,18 @@ fn one_of_pointers(v: &Value, pointer: &str, out: &mut Vec<String>) {
 #[test]
 fn every_closed_set_of_the_schema_is_an_enum_with_the_same_values() {
     let schema = schema();
-    // The versions of 0.1 to 0.5, then those of the 0.6 schema and of the
-    // 0.7 schema.
+    // The versions of 0.1 to 0.5, then those of the 0.6 schema, of the 0.7
+    // schema and of the 0.8 schema.
     let schema_0_6 = parse(IR_0_6_SCHEMA_TEXT)
         .expect("the embedded 0.6 schema")
         .value;
     let schema_0_7 = parse(IR_0_7_SCHEMA_TEXT)
         .expect("the embedded 0.7 schema")
         .value;
-    let language: Vec<String> = [&schema, &schema_0_6, &schema_0_7]
+    let schema_0_8 = parse(IR_0_8_SCHEMA_TEXT)
+        .expect("the embedded 0.8 schema")
+        .value;
+    let language: Vec<String> = [&schema, &schema_0_6, &schema_0_7, &schema_0_8]
         .iter()
         .flat_map(|s| {
             at(s, "/properties/language/enum")
@@ -260,7 +263,16 @@ fn tags_convert_both_ways_and_versions_are_ordered() {
         Some(Language::V0_7),
         "the tag of 0.7"
     );
-    assert_eq!(Language::from_tag("mandate/0.8"), None);
+    // 0.8 reads everything 0.7 does.
+    assert!(Language::V0_8.at_least(Language::V0_7));
+    assert!(Language::V0_8.at_least(Language::V0_4));
+    assert!(!Language::V0_7.at_least(Language::V0_8));
+    assert_eq!(
+        Language::from_tag("mandate/0.8"),
+        Some(Language::V0_8),
+        "the tag of 0.8"
+    );
+    assert_eq!(Language::from_tag("mandate/0.9"), None);
     assert_eq!(DefKind::Role.since(), Language::V0_4);
     assert_eq!(ExprOp::Changeset.since(), Language::V0_3);
     assert_eq!(ExprOp::Int.since(), Language::V0_1);
@@ -269,7 +281,7 @@ fn tags_convert_both_ways_and_versions_are_ordered() {
     assert_eq!(StmtOp::Stage.since(), Language::V0_7);
     assert_eq!(StmtOp::Report.since(), Language::V0_7);
     assert_eq!(StmtOp::from_tag("report"), Some(StmtOp::Report));
-    assert_eq!(Language::NEWEST.to_string(), "mandate/0.7");
+    assert_eq!(Language::NEWEST.to_string(), "mandate/0.8");
     assert_eq!(Language::ALL.last(), Some(&Language::NEWEST));
     let refine = parse(r#"{"refine": {"ref": "Int"}, "where": {"op": "bool", "value": true}}"#)
         .unwrap()

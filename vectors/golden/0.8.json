@@ -1,0 +1,21 @@
+{
+  "fixtures/assurance/minimal.mdt": {
+    "check": "sha256:230fe12c0ff84bc5ff5b158f0f102a2c296f6a2a10166bea00e2df80cc466db6",
+    "check --module": "sha256:230fe12c0ff84bc5ff5b158f0f102a2c296f6a2a10166bea00e2df80cc466db6",
+    "load": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "ir --canonical": "sha256:35cf9f3677cc75f98e32dd8bb260667b922730f77482e84d0b1ea898f7b1621e",
+    "fmt": "sha256:eedf3e5f01ab3818e95d7f3bd96caf053439ae19d6ca9e1f2268732068d47b69",
+    "hash": "sha256:a4bf16315d3595c2c58643d31d31653b12939ee8e9d1cdb6766053cda320a50c",
+    "view --format json": "sha256:b339e27cb1a75400a1ec424a0df578f2c3afd9a8d3a58aad900ec9c1cb6550e1",
+    "view --format md": "sha256:f12ac64fa6c46cecdfc5ef162a7c6b7b619fc111c21d56ba2a6b7dd046aaba16",
+    "view --format html": "sha256:b9dfd1d09ed8dcbaba3283e25c5d5df493aedeb21e7de57be7498061a885540d",
+    "view --attention --format json": "sha256:a7e9b5c797f3c7da2a545a0b42bc5f774d8eaa680f324a20ea26639668e1c01c",
+    "view --attention --format md": "sha256:c62d5dfad085a4e9c20260adb6834c3e6374d420c9dbec7ac47e6b72216a53cf",
+    "view --attention --format html": "sha256:489e08947985661325ff2205d872005b6f41bb38619b6caa63dabd78b9d410ab",
+    "view --against itself": "sha256:58d70aa0fec777eb233df2366577ff689f4ee2d9315888a28a69cbe57fb0f655",
+    "sandbox": "sha256:9ba300ae5015abf0b25c4d6ab10b72499be9936e8aad1ddc6a44fa7fff2561da",
+    "view --card --format json": "sha256:a0c35b3dbd56e04e43fb9b6751bcd7fd43561a02e00c770485b198707a5200d6",
+    "view --card --format md": "sha256:5ed3cbf73115a6524f8e8434d1c75ba00e2bac7189e1dfd3b896d650c73640ed",
+    "view --card --format html": "sha256:b575740628082b5dda813b296b93744cbdd1da21b1e5425c97402502b8e0cf74"
+  }
+}

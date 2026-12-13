@@ -1,0 +1,19 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "S02m",
+  "kind": "compile",
+  "title": "A program of language 0.8 is read and checks: with none of what 0.8 adds, it is a 0.7 program under the new header.",
+  "spec": [
+    "spec/assurance.md#version-gating"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "../../fixtures/assurance/minimal.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": true,
+    "diagnostics": []
+  }
+}

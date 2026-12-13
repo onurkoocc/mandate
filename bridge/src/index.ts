@@ -28,9 +28,9 @@ export * from "./lang/ir.js";
 export * from "./lang/types.js";
 export * from "./lang/constants.js";
 export * from "./lang/helpers.js";
-// Languages 0.6 and 0.7 (library.ts): their versions, `atLeast` over them, their shapes, their locks, and the
+// Languages 0.6, 0.7 and 0.8 (library.ts): their versions, `atLeast` over them, their shapes, their locks, and the
 // Rust-only doors. The LanguageVersion and Lock of lang/, which know nothing of 0.6, are these in the bridge.
-export { atLeast, attentionFacts, BRIDGE_LANGUAGE_VERSIONS, callableConnectors, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, libraryVerify, LOCK_FORMAT_06, LOCK_FORMAT_07, toolSchemaDigest } from "./library.js";
+export { atLeast, attentionFacts, BRIDGE_LANGUAGE_VERSIONS, callableConnectors, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, LANGUAGE_08, libraryVerify, LOCK_FORMAT_06, LOCK_FORMAT_07, toolSchemaDigest } from "./library.js";
 // The file-system side of the libraries (libraries.ts) gives the entry point one name: the libraries a lock pins.
 export { pinnedLibraries } from "./libraries.js";
 export type { CallableConnector } from "./library.js";

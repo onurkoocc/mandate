@@ -78,6 +78,12 @@
 //! ([`lock_schema_0_7`], [`LOCK_0_7_SCHEMA_TEXT`]), chosen as for 0.6. Each
 //! is the schema of 0.6 with what 0.7 adds, construct by construct.
 //!
+//! Language 0.8 (spec/assurance.md) is read by this compiler alone too:
+//! [`Language::V0_8`], a program by `spec/ir-0.8.schema.json`
+//! ([`ir_schema_0_8`], [`IR_0_8_SCHEMA_TEXT`]), the schema of 0.7 with what
+//! 0.8 adds. It has no lock format of its own: a lock chooses its schema by
+//! its own `lock` field.
+//!
 //! And the ECMAScript behaviour the compiler's output depends on, so that no
 //! phase reinvents it: objects that keep their members in ECMAScript order
 //! ([`Map`], [`JsObject`]); the output value [`JsValue`] with `undefined`, and
@@ -167,10 +173,11 @@ pub use number::{is_integer, is_safe_integer, number_to_string, write_number};
 pub use program::{Definition, Import, Program};
 pub use reader::{Parsed, parse, parse_bytes};
 pub use schema::{
-    IR_0_6_SCHEMA_TEXT, IR_0_7_SCHEMA_TEXT, IR_SCHEMA_TEXT, LOCK_0_6_SCHEMA_TEXT,
-    LOCK_0_7_SCHEMA_TEXT, LOCK_SCHEMA_TEXT, Schema, SchemaError, SchemaOptions, ir_schema,
-    ir_schema_0_6, ir_schema_0_7, ir_schema_errors, ir_schema_of, lock_schema, lock_schema_0_6,
-    lock_schema_0_7, lock_schema_errors, lock_schema_of,
+    IR_0_6_SCHEMA_TEXT, IR_0_7_SCHEMA_TEXT, IR_0_8_SCHEMA_TEXT, IR_SCHEMA_TEXT,
+    LOCK_0_6_SCHEMA_TEXT, LOCK_0_7_SCHEMA_TEXT, LOCK_SCHEMA_TEXT, Schema, SchemaError,
+    SchemaOptions, ir_schema, ir_schema_0_6, ir_schema_0_7, ir_schema_0_8, ir_schema_errors,
+    ir_schema_of, lock_schema, lock_schema_0_6, lock_schema_0_7, lock_schema_errors,
+    lock_schema_of,
 };
 pub use stmt::{CallSpec, Pattern, ReportField, Stmt};
 pub use tags::{

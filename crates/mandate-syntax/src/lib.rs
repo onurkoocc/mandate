@@ -37,7 +37,9 @@
 //! read behind its header alone: so far `stage <name> "<title>"` at the
 //! start of a statement (the word `stage` and, on its line, a name and a
 //! string; anywhere else `stage` is an ordinary name), printed on a line of
-//! its own after a blank line unless it starts its block.
+//! its own after a blank line unless it starts its block. The header
+//! `mandate @ 0.8` (spec/assurance.md) is read the same way, with 0.8 in the
+//! list, and a 0.8 program reads as the same program of 0.7.
 //!
 //! What another implementation has to copy, and the vectors that hold this crate to it, are
 //! described in `vectors/README.md` ("Reading Mandate text"). In short:

@@ -7,7 +7,7 @@
 // `mandate --version` prints. The root, bridge and runtime package.json, the runtime's dependency on @mandate/bridge,
 // each crate's manifest (it must take the workspace's version), the crates of Cargo.lock and the workspaces of package-lock.json must say the same. It prints the version alone on
 // standard output when they agree (scripts/pack.mjs and the release workflow read it), and exits 1 naming each file
-// that disagrees. Language versions (mandate/0.1 to mandate/0.7) are not the product's and are not read here.
+// that disagrees. Language versions (mandate/0.1 to mandate/0.8) are not the product's and are not read here.
 // No dependency: Node's own modules.
 
 import { readdirSync, readFileSync } from "node:fs";
