@@ -3,13 +3,10 @@
 // database's rows are written out and read back. Nothing here is specific to 0.8: the fixture is recorded by the
 // release 1.0.0 (commit 3c4a87d), which has none of 0.8, and read by the code under test.
 
-import { card, cardDoc, check, hashProgram, toMarkdown, type Json, type Lock, type Program } from "@mandate/bridge";
+import { card, cardDoc, check, hashProgram, toHtml, toMarkdown, type Json, type Lock, type Program } from "@mandate/bridge";
 import type { BlobBackend } from "../src/artifacts.js";
 import type { Db } from "../src/db.js";
 import { buildPackage } from "../src/runtime.js";
-
-/** The commit the fixture is recorded from: the release 1.0.0. */
-export const RECORDED_AT = "3c4a87d";
 
 /** The workflow both programs hold: it asks one person one question, and ends with the answer. */
 export const WORKFLOW = "Ask";
@@ -63,29 +60,33 @@ export function lockOf(keyId: string): Lock {
 
 /** What is observed of a program under a lock, as text, so that two runs of the code compare byte for byte. */
 export interface Observed {
-  /** The compiler's answer to a check of the text: `ok`, the diagnostics whole, and the program's hash. */
+  /** The compiler's answer to a check of the text under the lock: `ok`, the diagnostics whole, and the program's hash. */
   check: string;
   /** The hash of the program (its IR), and of the package built from it and the lock. */
   program: string;
   package: string;
-  /** The card of the workflow in Markdown, for a program that has one (0.7); null otherwise. */
+  /** The card of the workflow in Markdown and in HTML, for a program that has one (0.7); null otherwise. */
   card: string | null;
+  cardHtml: string | null;
   /** The card's data as the compiler gives it, as JSON text; null without a card. */
   cardJson: string | null;
 }
 
 export function observed(source: string, lock: Lock): Observed {
-  const r = check(source, "mdt");
+  const language = /^mandate @ (\d+\.\d+)/.exec(source)![1]!;
+  // The check and the card are given the lock as `mandate check --lock` and `mandate view --card --lock` are: with its format named,
+  // the one of the program's language (0.6 and 0.7 each have a lock format; 0.8 has none of its own).
+  const options = { lock: { lock: `mandate/lock/${language}`, ...lock } as unknown as Lock };
+  const r = check(source, "mdt", options);
   if (!r.program) throw new Error(`the program does not read: ${JSON.stringify(r.diagnostics)}`);
   const program = r.program as Program;
   const withCard = String(program.language) === "mandate/0.7";
-  // The card is made under a lock that names its format, as `mandate view --card --lock` is given one.
-  const options = { lock: { lock: "mandate/lock/0.7", ...lock } as unknown as Lock };
   return {
     check: JSON.stringify({ ok: r.ok, diagnostics: r.diagnostics, hash: hashProgram(program as unknown as Json).program }),
     program: hashProgram(program as unknown as Json).program,
     package: buildPackage(program, lock).hash,
     card: withCard ? toMarkdown(cardDoc(program, WORKFLOW, options)!) : null,
+    cardHtml: withCard ? toHtml(cardDoc(program, WORKFLOW, options)!) : null,
     cardJson: withCard ? JSON.stringify(card(program, WORKFLOW, options)) : null,
   };
 }
