@@ -3,19 +3,22 @@
 // owner, the recovery of an action that was or was not sent, and a second run whose owner's program this process has
 // not loaded. operations.test.ts holds the core; these use the same world (operations-world.ts).
 
-import { afterAll, describe, expect, it, vi } from "vitest";
-import { check, linkedProgram } from "@mandate/bridge";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { check, linkedProgram, load } from "@mandate/bridge";
 import { Connectors } from "../src/connectors.js";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import type { Row } from "../src/db.js";
-import { signDecision } from "../src/decisions.js";
+import { shownPackage, signDecision } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import type { RunRow } from "../src/journal.js";
 import { buildPackage, Runtime } from "../src/runtime.js";
 import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
-import { closeAll, digests, until, world } from "./helpers.js";
-import { SimTool } from "../src/sim.js";
+import { closeAll, digests, planChecker, until, world } from "./helpers.js";
+import { leadChat } from "./planning.js";
+import { baseOf, type WorkerChecker } from "../src/plan.js";
+import { MxcAdapter } from "../src/sandbox.js";
+import { SimSandboxHost, SimTool, toolUse } from "../src/sim.js";
 import type { ToolAdapter } from "../src/adapters.js";
 import { ERP_KEY, ERP_URL, logged, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
@@ -955,5 +958,71 @@ workflow PostAgain(m: Match) -> Receipt<DraftId>
     expect(new Set(keys).size).toBe(2);
     expect(w.s.erp.postings).toBe(1);
     expect((await w.rt.replayRun("R")).status).toBe("partial");
+  });
+});
+
+describe("a lead's sub-program of 0.8", () => {
+  let checker: WorkerChecker;
+  beforeAll(async () => {
+    checker = await planChecker();
+  }, 60_000);
+  afterAll(async () => {
+    await checker.close();
+  });
+
+  const PLANNING = `
+capability ModelStd = model.infer(tier: standard)
+
+agent Lead {
+  role   "Posts what is left."
+  caps   ModelStd
+  budget { tokens: 60k, steps: 30 }
+  skill finish(ms: List<Match>) -> Inferred<Text> ! {Model}
+}
+
+/// A lead posts the matches, by a sub-program within the envelope.
+workflow Plan(ms: List<Match>) -> Inferred<Text>
+  envelope {
+    owner   owner
+    caps    ModelStd, ErpDraft
+    budget  { tokens: 200k, steps: 400, agents: 12 }
+  }
+{
+  plan Lead.finish(ms) within envelope
+}
+`;
+
+  const SUB = `mandate @ 0.8
+
+module test.orders.plan_1 @ 0.1
+
+use test.orders
+
+workflow Post() -> Receipt<DraftId>
+  caps   ErpDraft
+  budget { tokens: 20k, steps: 40, agents: 4, time: 10m }
+{
+  effect erp.post_draft_invoice(Match { invoice_no: "INV-1", order: Order { order_no: "PO-1", vendor_id: "V1", total_cents: 1000 } }) idempotent_by "INV-1"
+}
+`;
+
+  it("uses another run's receipt: its reuse command names the sub-program it is inside, and nothing is sent", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    expect((await postOne(w, "A")).state).toBe("succeeded");
+    const src = ordersSource("0.8").replace("use std.{tool}", "use std.{tool, model}") + PLANNING;
+    const c = check(src, "mdt");
+    expect(c.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.code} ${d.message}`)).toEqual([]);
+    const pkg = buildPackage(c.program!, w.pkg.lock, undefined, undefined);
+    const rt = new Runtime(w.db, w.adapters, w.faults, undefined, { artifacts: w.rt.artifacts, signer: w.rt.signer, decisions: { keys: new TrustedKeys([w.alice!.publicKey]) }, plan: { checker } });
+    const ops = Object.entries(load(SUB, "mdt").program!.defs).map(([name, d]) => ({ op: "add", path: `/defs/${name}`, value: d as unknown as Value }));
+    const { chat } = leadChat([[toolUse("s1", "submit_program", { base: baseOf("test.orders", 1, "mandate/0.8" as never), ops })], [toolUse("done", "finish", { result: "done" })]]);
+    w.adapters.loop = { chat, sandbox: new MxcAdapter({ host: new SimSandboxHost(), schemaVersion: "0.8.0", modelEndpoints: {}, modelsInControlPlane: true }) };
+    await rt.approveEnvelope(pkg, signDecision(w.alice!, shownPackage(pkg.hash, "owner"), { kind: "envelope", member: "alice", at: new Date(w.adapters.clock.now()) }));
+    const r = await rt.startRun({ pkg, workflow: "Plan", input: { ms: [match("INV-1")] }, runId: "P" });
+    expect(r.state, JSON.stringify(r.error ?? r.attention ?? r.waiting)).toBe("succeeded");
+    const reuse = await w.db.query<{ command_id: string; inside: string | null }>("select command_id, inside from commands where run_id = 'P' and kind = 'reuse'");
+    expect(reuse).toEqual([{ command_id: expect.stringMatching(/^\/defs\/Plan\/body\/0\/value\/program\/1\/.*\/reuse$/), inside: "/defs/Plan/body/0/value/program/1" }]);
+    expect((await types(w, "P")).filter((t) => t !== "operation_scope")).toEqual(["operation_reused"]);
+    expect(posts(w.s)).toHaveLength(1);
   });
 });
