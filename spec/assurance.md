@@ -394,7 +394,11 @@ run looks for an action of the same effect name (`<connector>.<tool>`), in
 the same tenant, of a run without a scheme, that can still send: `dispatched`
 or `unknown_outcome` whatever its run's state, or `prepared` in a run that has
 not ended. If one is found the run stops, `operation_held` (`legacy_open`),
-naming the least such operation key; each resume checks again.
+naming the least such operation key; each resume checks again. The absence
+of the row and the old action are read in one statement. Once the claim has
+a row, the check is not made: a second run of the same key, and the owner's
+own later drives, never look for old actions, whatever an old run does after
+the claim was made.
 
 ### A held run
 
@@ -428,15 +432,18 @@ the run `attention_required`).
 
 ### Export
 
-The events and digests are in the exported chain; a receipt is not exported,
-as an action's receipt is not. The export of a run that used a receipt shows
+The events and digests are in the exported chain. No G3 event carries a
+receipt, as no action event does; a receipt the workflow returns is in the
+export as any result is, in `run_succeeded`'s `result`. The export of a run that used a receipt shows
 the owner, the key asked, the confirming event and the receipt's digest; the
 export of the run that confirmed shows, at the same sequence number, the same
 chain hash and receipt digest. The confirming event is not a state event: it
 is in the unanchored tail of its run until that run's next state event, so
 `established_by` is signed evidence only where the confirming run's export
-has `anchored_through` at or past its `seq`. `verify-journal` does not read
-event types, so the format does not change.
+has `anchored_through` at or past its `seq`. `verify-journal` reads an
+event's type only to require an anchor at each state event (`run_*`); the
+G3 events are not state events, an unknown type verifies as any event, and
+the format does not change.
 
 ### The card
 

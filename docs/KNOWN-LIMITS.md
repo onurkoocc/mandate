@@ -220,7 +220,8 @@ journal chain. They are not repeated here.
 - **In 0.8 a write's key holds across runs of 0.8 only.** With a run of 0.7
   or earlier one piece of work can be sent twice: when the old action
   settled before the 0.8 run looked, when the old run prepares its action
-  after the 0.8 run looked or claimed, or when it uses another effect name.
+  after the 0.8 run looked or claimed (once a claim has a row, no run of its
+  key looks for old actions again), or when it uses another effect name.
   One open action of an earlier language (`dispatched`, `unknown_outcome`,
   or `prepared` in a run that has not ended) holds every 0.8 claim of the
   same effect in the tenant, whatever its business key, until a person
