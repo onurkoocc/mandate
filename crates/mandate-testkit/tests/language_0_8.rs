@@ -225,6 +225,20 @@ fn every_code_of_0_8_has_a_case_of_0_8_that_expects_it() {
 /// written again in one line; a text that is not such an object is left as
 /// it is.
 fn blank_waivable(text: &str, contract: &str, criterion: &str) -> String {
+    blank_e0240(
+        text,
+        &[
+            ("reason", "waivable_criterion"),
+            ("contract", contract),
+            ("criterion", criterion),
+        ],
+    )
+}
+
+/// A check's result with the first diagnostic `MDT-E0240` whose facts hold
+/// each of `facts` blanked, and no other, with its flag `ok` and its
+/// hashes, as [`blank_waivable`] does.
+fn blank_e0240(text: &str, facts: &[(&str, &str)]) -> String {
     let Ok(parsed) = mandate_ir::parse(text) else {
         return text.to_owned();
     };
@@ -245,9 +259,7 @@ fn blank_waivable(text: &str, contract: &str, criterion: &str) -> String {
         };
         let named = diagnostics.iter().position(|d| {
             d.get("code").and_then(Value::as_str) == Some("MDT-E0240")
-                && fact(d, "reason").as_deref() == Some("waivable_criterion")
-                && fact(d, "contract").as_deref() == Some(contract)
-                && fact(d, "criterion").as_deref() == Some(criterion)
+                && facts.iter().all(|(k, v)| fact(d, k).as_deref() == Some(*v))
         });
         if let Some(i) = named {
             diagnostics.remove(i);
@@ -307,6 +319,38 @@ macro_rules! g2_row {
     };
 }
 
+/// A row of difference of S4 for the output `output` of `program`, which
+/// G2 refuses as 0.8 with one `MDT-E0240` (`ungrounded_verify`) at a verify
+/// against the contract `contract`: it hides that one diagnostic, the
+/// program's `ok` and its hashes ([`blank_e0240`]).
+macro_rules! g2_ungrounded_row {
+    ($program:expr, $output:expr, $contract:literal) => {
+        Exception {
+            program: $program,
+            output: $output,
+            place: concat!(
+                "the one diagnostic E0240 (ungrounded_verify, ",
+                $contract,
+                ") the program gets as 0.8, its ok and its hashes"
+            ),
+            slice: "S4",
+            mask: |text| {
+                blank_e0240(
+                    text,
+                    &[("reason", "ungrounded_verify"), ("contract", $contract)],
+                )
+            },
+        }
+    };
+}
+
+/// The fixture that applies MakerChecker of std.patterns 2.0.0: every
+/// criterion of `Moved` reads what the checking agent gives, and when one is
+/// not met a person is asked, so the model decides whether a person is
+/// asked and 0.8 refuses it with `MDT-E0240` (`ungrounded_verify`). The
+/// plan of step 12, G2, "Yazara bedeli", names `maker-checker`.
+const UNGROUNDED_FIXTURE: &str = "fixtures/attention/maker-checker.mdt";
+
 /// The fixtures that apply the invoice pattern of 0.7: a criterion a person
 /// may waive compares a model's extraction (`static`), so 0.8 refuses each
 /// with `MDT-E0240` (`waivable_criterion`). The plan of step 12, G2, "Yazara
@@ -360,6 +404,9 @@ const EXCEPTIONS_S4: &[Exception] = &[
     // sabit olmayan parça"; checklist: "Sabit ölçüt: izli `verify`'da `by
     // static 1 < 2 waive by r`: `waivable_criterion`").
     g2_row!("conformance/A05", "check", "Fits", "same"),
+    g2_ungrounded_row!(UNGROUNDED_FIXTURE, "check", "Moved"),
+    g2_ungrounded_row!(UNGROUNDED_FIXTURE, "check --module", "Moved"),
+    g2_ungrounded_row!(UNGROUNDED_FIXTURE, "check --lock", "Moved"),
 ];
 
 /// The rows of absence of slice S4.
@@ -447,6 +494,25 @@ const ABSENT_S4: &[Absence] = &[
             REFUSED_OUTPUTS[7],
         ],
         place: "a program E0240 refuses has no hash, views or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: UNGROUNDED_FIXTURE,
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+            "view --card --format json",
+            "view --card --format md",
+            "view --card --format html",
+        ],
+        place: "a program E0240 refuses has no hash, views, card or sandbox",
         slice: "S4",
     },
 ];
