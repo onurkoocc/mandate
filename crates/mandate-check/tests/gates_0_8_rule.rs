@@ -504,6 +504,15 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // What `human.review` gives carries its items' trace: a branch on how
+    // many there are is a model's decision.
+    (
+        "review_len",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/over {}",
+            "MDT-E0240 at /defs/Run/body/4/then/0/value {reason=branch, effect=pay, decision=/defs/Run/body/4}",
+        ],
+    ),
 ];
 
 #[test]

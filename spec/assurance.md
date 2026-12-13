@@ -183,7 +183,8 @@ marks each value that reads a model's output, *traced*:
   record, a list, a template, a field, an operator, a call of a tool or of
   a standard function) is traced. A literal, a definition (a constant is read
   through its value), `time.now()`, `human.ask(…)` and `escalate human(…)`
-  are not.
+  are not. What `human.review(…)` gives carries the trace of the list it is
+  given: how many items it sorts is that list's.
 - A function, and a skill with a body, is unfolded at each call with what
   its arguments carry; its value is what its last expression and each
   `return` carry. The value of a branch whose condition, subject or left

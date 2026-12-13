@@ -1181,9 +1181,19 @@ impl<'a> Gates<'_, 'a> {
                 t
             }
             "time.now" => Trace::NONE,
-            "human.ask" | "human.review" => {
+            "human.ask" => {
                 self.args(values, env, path);
                 Trace::NONE
+            }
+            // What a review gives are its items, sorted by what a person
+            // and the criteria said: as many as the list it is given holds,
+            // so they carry its trace (G2 "Model izi").
+            "human.review" => {
+                let args = self.args(values, env, path);
+                positional(values, &args)
+                    .first()
+                    .copied()
+                    .unwrap_or_default()
             }
             "data.read" => {
                 let mut t = Trace::NONE;
