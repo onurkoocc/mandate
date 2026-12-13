@@ -1,0 +1,264 @@
+//! The unfolded control-flow graph of one workflow, for G2's gate rule
+//! (spec/assurance.md "The gate rule"): the walk of `super::gates` adds a
+//! node for each place the rule reads, in the order the run reaches it, and
+//! an edge for each way the run goes on from it ("Hesap"). The rule is then
+//! reachability: no fixed point, no order of iteration.
+//!
+//! A node may be an event (a place that asks a person, a `verify`, a
+//! critical effect, a checked `plan` or `delegate`), a `return`, a checked
+//! effect (one the rule refuses a way to) or a node that spends the budget.
+//! An edge is a gate when it leaves a place only a person's answer lets the
+//! run pass this way.
+
+use std::collections::VecDeque;
+
+use mandate_ir::compare_utf16;
+
+/// One node of the graph.
+#[derive(Default)]
+pub(super) struct Node {
+    /// Its place in the program the checks read.
+    pub(super) path: String,
+    /// The nodes the run can go on to, each with whether the edge is a gate.
+    pub(super) succ: Vec<(usize, bool)>,
+    /// A place that asks a person, a `verify`, a critical effect (exempt
+    /// too), or a checked `plan` or `delegate`.
+    pub(super) event: bool,
+    /// A place that asks a person (a kind of place of `crate::asks`).
+    pub(super) ask: bool,
+    /// A `return`.
+    pub(super) ret: bool,
+    /// The run spends budget here (a model is called).
+    pub(super) budget: bool,
+    /// A checked effect, by the effect it names.
+    pub(super) checked: Option<String>,
+}
+
+/// A model branch: its place (the decision's path), its branch points, and
+/// whether it is an `until`.
+pub(super) struct Branch {
+    pub(super) path: String,
+    pub(super) points: Vec<usize>,
+    pub(super) until: bool,
+}
+
+/// The graph of one workflow.
+#[derive(Default)]
+pub(super) struct Graph {
+    pub(super) nodes: Vec<Node>,
+    pub(super) branches: Vec<Branch>,
+}
+
+/// A checked effect a decision reaches with no gate on the way: the
+/// effect's node, the decision's path, and the reason.
+pub(super) struct Ungated {
+    pub(super) effect: usize,
+    pub(super) decision: String,
+    pub(super) reason: &'static str,
+}
+
+impl Graph {
+    /// A new node at `path`, with no edges.
+    pub(super) fn add(&mut self, path: String) -> usize {
+        self.nodes.push(Node {
+            path,
+            ..Node::default()
+        });
+        self.nodes.len().saturating_sub(1)
+    }
+
+    /// An edge from `from` to `to`, a gate when `gate` is.
+    pub(super) fn edge(&mut self, from: usize, to: usize, gate: bool) {
+        if let Some(n) = self.nodes.get_mut(from)
+            && !n.succ.contains(&(to, gate))
+        {
+            n.succ.push((to, gate));
+        }
+    }
+
+    /// The node `n`, to mark.
+    pub(super) fn at(&mut self, n: usize) -> Option<&mut Node> {
+        self.nodes.get_mut(n)
+    }
+
+    /// Each node's immediate post-dominator toward `exit` (`exit` its own),
+    /// `None` for a node from which no path reaches `exit` (an error no
+    /// handler catches ends the run, with no edge), and each node's number
+    /// in the post-order of the walk back from `exit`.
+    fn post_dominators(&self, exit: usize) -> (Vec<Option<usize>>, Vec<usize>) {
+        let n = self.nodes.len();
+        let mut preds: Vec<Vec<usize>> = vec![Vec::new(); n];
+        for (i, node) in self.nodes.iter().enumerate() {
+            for &(s, _) in &node.succ {
+                if let Some(p) = preds.get_mut(s) {
+                    p.push(i);
+                }
+            }
+        }
+        // Post-order of the depth-first walk over the reversed edges.
+        let mut number = vec![usize::MAX; n];
+        let mut order = Vec::new();
+        let mut seen = vec![false; n];
+        let mut stack: Vec<(usize, usize)> = vec![(exit, 0)];
+        if let Some(s) = seen.get_mut(exit) {
+            *s = true;
+        }
+        while let Some((v, i)) = stack.pop() {
+            let next = preds.get(v).and_then(|p| p.get(i)).copied();
+            match next {
+                Some(u) => {
+                    stack.push((v, i.saturating_add(1)));
+                    if seen.get(u) == Some(&false) {
+                        if let Some(s) = seen.get_mut(u) {
+                            *s = true;
+                        }
+                        stack.push((u, 0));
+                    }
+                }
+                None => {
+                    if let Some(x) = number.get_mut(v) {
+                        *x = order.len();
+                    }
+                    order.push(v);
+                }
+            }
+        }
+        let mut idom: Vec<Option<usize>> = vec![None; n];
+        if let Some(x) = idom.get_mut(exit) {
+            *x = Some(exit);
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for &v in order.iter().rev() {
+                if v == exit {
+                    continue;
+                }
+                let mut new: Option<usize> = None;
+                for &(s, _) in self
+                    .nodes
+                    .get(v)
+                    .map(|x| x.succ.as_slice())
+                    .unwrap_or_default()
+                {
+                    if idom.get(s).copied().flatten().is_none() {
+                        continue;
+                    }
+                    new = Some(match new {
+                        None => s,
+                        Some(m) => intersect(&idom, &number, m, s),
+                    });
+                }
+                if new.is_some() && idom.get(v).copied().flatten() != new {
+                    if let Some(x) = idom.get_mut(v) {
+                        *x = new;
+                    }
+                    changed = true;
+                }
+            }
+        }
+        (idom, number)
+    }
+
+    /// Each checked effect that a decision reaches with no gate on the way
+    /// (G2 "Kapı kuralı"), once for each branch instance that does.
+    pub(super) fn ungated(&self, exit: usize) -> Vec<Ungated> {
+        let (idom, number) = self.post_dominators(exit);
+        let mut out = Vec::new();
+        for b in &self.branches {
+            // J: the first node every path from a branch point to the exit
+            // goes through.
+            let j = b
+                .points
+                .iter()
+                .filter(|&&p| p != exit)
+                .filter_map(|&p| idom.get(p).copied().flatten())
+                .reduce(|a, c| intersect(&idom, &number, a, c));
+            let region = self.reach(&b.points, j, false);
+            let decision = region
+                .iter()
+                .enumerate()
+                .any(|(i, &r)| r && self.nodes.get(i).is_some_and(|n| n.event));
+            if !decision {
+                continue;
+            }
+            let early = region
+                .iter()
+                .enumerate()
+                .any(|(i, &r)| r && self.nodes.get(i).is_some_and(|n| n.ret));
+            let reason = if early {
+                "early_return"
+            } else if b.until {
+                "loop"
+            } else {
+                "branch"
+            };
+            for (i, &r) in self.reach(&b.points, None, true).iter().enumerate() {
+                if r && self.nodes.get(i).is_some_and(|n| n.checked.is_some()) {
+                    out.push(Ungated {
+                        effect: i,
+                        decision: b.path.clone(),
+                        reason,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// The nodes reached from `from` (by an edge, so a start is reached only
+    /// when an edge leads back to it), never entering `stop`; over edges that
+    /// are not gates only, when `ungated`.
+    fn reach(&self, from: &[usize], stop: Option<usize>, ungated: bool) -> Vec<bool> {
+        let mut seen = vec![false; self.nodes.len()];
+        let mut queue: VecDeque<usize> = from.iter().copied().collect();
+        while let Some(v) = queue.pop_front() {
+            for &(s, gate) in self
+                .nodes
+                .get(v)
+                .map(|x| x.succ.as_slice())
+                .unwrap_or_default()
+            {
+                if (ungated && gate) || Some(s) == stop {
+                    continue;
+                }
+                if seen.get(s) == Some(&false) {
+                    if let Some(x) = seen.get_mut(s) {
+                        *x = true;
+                    }
+                    queue.push_back(s);
+                }
+            }
+        }
+        seen
+    }
+}
+
+/// The nearest common post-dominator of `a` and `b`.
+fn intersect(idom: &[Option<usize>], number: &[usize], mut a: usize, mut b: usize) -> usize {
+    let num = |x: usize| number.get(x).copied().unwrap_or(usize::MAX);
+    let up = |x: usize| idom.get(x).copied().flatten().unwrap_or(x);
+    while a != b {
+        while num(a) < num(b) {
+            let n = up(a);
+            if n == a {
+                return b;
+            }
+            a = n;
+        }
+        while num(b) < num(a) {
+            let n = up(b);
+            if n == b {
+                return a;
+            }
+            b = n;
+        }
+    }
+    a
+}
+
+/// Whether the decision at `a` comes before `b` in the order a gate
+/// diagnostic names the smaller one (UTF-16).
+pub(super) fn smaller(a: &str, b: &str) -> bool {
+    compare_utf16(a, b).is_lt()
+}

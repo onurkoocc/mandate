@@ -567,7 +567,12 @@ impl<'a> Checker<'a> {
     /// `capsFor(u, caps)`: the indices of the capabilities among `caps`
     /// that authorize a usage. A usage with a scope needs a capability
     /// whose scope covers it.
-    fn caps_for(&self, effect: &str, scope: Option<&[String]>, caps: &[CapVal]) -> Vec<usize> {
+    pub(super) fn caps_for(
+        &self,
+        effect: &str,
+        scope: Option<&[String]>,
+        caps: &[CapVal],
+    ) -> Vec<usize> {
         if let Some(by) = self.tool_effect_caps(effect, scope, caps) {
             return by;
         }

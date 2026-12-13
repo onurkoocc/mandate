@@ -11,10 +11,12 @@
 //!
 //! What it carries for each value is its trace ([`Trace`]): whether a
 //! model's output can be in it, and whether it was read with `peek`. From
-//! that it gives two of the rule's reasons: `waivable_criterion` (a traced
-//! `verify` against a contract with a criterion a person may waive that is
-//! not independent) and `peeked_argument` (a value read with `peek` handed
-//! to a critical effect).
+//! that it gives `waivable_criterion` (a traced `verify` against a contract
+//! with a criterion a person may waive that is not independent) and
+//! `peeked_argument` (a value read with `peek` handed to a critical
+//! effect). The same walk builds each workflow's unfolded control-flow
+//! graph (`super::flow`), from which come `ungrounded_verify` and the gate
+//! rule's `branch`, `loop` and `early_return`.
 //!
 //! A diagnostic is reported once per place and kind, in the order of its
 //! place (UTF-16), then of its reason, then of its criterion's name; a place
@@ -25,12 +27,15 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
 use mandate_ir::{
-    DefKind, Definition, Diagnostic, Expr, ExprOp, JsObject, Language, Location, Map, Pattern,
-    PatternKind, Program, Spans, Stmt, StmtOp, Value, compare_utf16, nearest_span, ptr,
+    DefKind, Definition, Diagnostic, Envelope, Expr, ExprOp, JsObject, Language, Location, Map,
+    Pattern, PatternKind, Program, Spans, Stmt, StmtOp, Tier, TierBy, Value, compare_utf16,
+    nearest_span, ptr,
 };
 
+use super::flow::{Graph, smaller};
 use super::{Checker, canonical_parts, sub, sub_i};
-use crate::caps::callee_path;
+use crate::caps::{TOOL_WRITE_EFFECT, callee_path, caps_of};
+use crate::stdlib::STD_EFFECTS;
 use crate::ty::{Ty, ty_of};
 
 /// What a value carries for G2: whether a model's output can be in it, and
@@ -93,14 +98,29 @@ struct Frame {
     /// A `return` stands in a model branch's region: the body's value is
     /// traced (G2 "Model izi", implicit flow).
     region_return: bool,
+    /// The graph's edges its `return`s leave by: to the call's continuation,
+    /// or to the workflow's exit.
+    returns: Vec<(usize, bool)>,
 }
 
-/// What an unfolded function gives: its value, and whether its body read a
-/// traced value or called a model.
-#[derive(Clone, Copy)]
-struct Unfolded {
-    value: Trace,
-    dirty: bool,
+/// An `on error` statement or a map being walked: the nodes that can fail
+/// into its handlers (a map: back to the map), whether a handler catches
+/// every error (a pattern that is a name or `_`), so that none reaches the
+/// handlers around it, and whether it is an `on error` statement.
+struct Handlers {
+    nodes: Vec<usize>,
+    catch_all: bool,
+    on_error: bool,
+}
+
+/// A `verify` of the graph, for `ungrounded_verify`.
+struct VerifyAt {
+    path: String,
+    contract: String,
+    /// The node of "not met".
+    unmet: usize,
+    /// The nodes its `on unmet` added, when it has one.
+    on_unmet: Option<(usize, usize)>,
 }
 
 /// The kinds of diagnostic, in the order of the rule's table.
@@ -110,6 +130,10 @@ enum Kind {
     Waivable,
     /// `peeked_argument`.
     Peeked,
+    /// `ungrounded_verify`.
+    Ungrounded,
+    /// `branch`, `loop` or `early_return`.
+    Gate,
 }
 
 impl Kind {
@@ -117,6 +141,8 @@ impl Kind {
         match self {
             Kind::Waivable => "waivable_criterion",
             Kind::Peeked => "peeked_argument",
+            Kind::Ungrounded => "ungrounded_verify",
+            Kind::Gate => "branch",
         }
     }
 }
@@ -175,16 +201,27 @@ pub(crate) fn gate_checks(
     let mut gates = Gates {
         c: &checker,
         found: BTreeMap::new(),
-        unfolded: HashMap::new(),
+        walking: Vec::new(),
         consts: HashMap::new(),
         frames: Vec::new(),
         dirty: false,
+        g: Graph::default(),
+        front: Vec::new(),
+        handlers: Vec::new(),
+        no_gate: 0,
+        muted: 0,
+        building: false,
+        verifies: Vec::new(),
+        spans: HashMap::new(),
+        envelope: None,
+        gated: BTreeMap::new(),
     };
     for (name, d) in p.definitions() {
         if d.kind() == Some(DefKind::Workflow) {
             gates.workflow(name, d);
         }
     }
+    gates.report_gates();
     let found = std::mem::take(&mut gates.found);
     found
         .into_iter()
@@ -219,9 +256,10 @@ struct Gates<'c, 'a> {
     c: &'c Checker<'a>,
     /// The findings, by place, kind and criterion.
     found: BTreeMap<Key, Finding>,
-    /// Each function and skill body unfolded, by its name and what its
-    /// arguments carried; `None` while it is walked.
-    unfolded: HashMap<(String, Vec<Trace>), Option<Unfolded>>,
+    /// The function and skill bodies being unfolded, by name: a body is
+    /// unfolded at each call, with what its arguments carry, as the run
+    /// executes it there.
+    walking: Vec<String>,
     /// Each constant's value.
     consts: HashMap<String, Trace>,
     /// The bodies being walked, the innermost last.
@@ -229,6 +267,31 @@ struct Gates<'c, 'a> {
     /// Since it was last cleared, the walk read a traced value or called a
     /// model.
     dirty: bool,
+    /// The graph of the workflow being walked.
+    g: Graph,
+    /// The edges the next node is reached by.
+    front: Vec<(usize, bool)>,
+    /// The `on error` statements the walk is in, the innermost last.
+    handlers: Vec<Handlers>,
+    /// Inside an argument of a built-in call or the budget handler: a place
+    /// that asks a person there is no gate (G2 "Kapı kuralı").
+    no_gate: usize,
+    /// Inside an argument the run does not evaluate: walked for its events
+    /// only, so it reports nothing.
+    muted: usize,
+    /// The walk adds to the graph (not while it reads what a constant or an
+    /// `until` carries first, nor a skill body, which the run hands to the
+    /// agent).
+    building: bool,
+    /// The `verify`s of the graph.
+    verifies: Vec<VerifyAt>,
+    /// Each handler's first node, with the nodes the handler added.
+    spans: HashMap<usize, (usize, usize)>,
+    /// The envelope of the workflow being walked.
+    envelope: Option<Envelope<'a>>,
+    /// Each checked effect a decision reaches with no gate, by its place:
+    /// the smallest decision, its reason and the effect.
+    gated: BTreeMap<String, (String, &'static str, String)>,
 }
 
 /// Whether `ty` is, or holds, `Inferred`, `Decision` or `DecisionOutcome`,
@@ -284,6 +347,9 @@ impl<'a> Gates<'_, 'a> {
     }
 
     fn record(&mut self, path: String, kind: Kind, criterion: &str, f: Finding) {
+        if self.muted > 0 {
+            return;
+        }
         self.found
             .entry(Key {
                 path,
@@ -293,28 +359,238 @@ impl<'a> Gates<'_, 'a> {
             .or_insert(f);
     }
 
+    // ── the graph ──────────────────────────────────────────────────────
+
+    /// A node at `path`, reached by the edges of [`Gates::front`], which
+    /// then leaves by edges that are gates when `gate` is (and the walk is
+    /// not where a question is no gate). It can fail into the handlers of
+    /// the `on error` statements and maps it is in: the innermost, and
+    /// further out while none of them catches every error. `None` when the
+    /// walk does not build the graph.
+    fn node(&mut self, path: &str, gate: bool) -> Option<usize> {
+        let n = self.point(path)?;
+        for h in self.handlers.iter_mut().rev() {
+            if !h.on_error {
+                h.nodes.push(n);
+            }
+            if h.catch_all {
+                break;
+            }
+        }
+        self.front = vec![(n, gate && self.no_gate == 0)];
+        Some(n)
+    }
+
+    /// A node at `path`, reached by the edges of [`Gates::front`], that fails
+    /// into the handlers of the `on error` statements it is in (every node
+    /// of a protected statement does, G2 "Hesap") and not back to a map: a
+    /// branch point, where the run only takes one way, ends no item.
+    fn point(&mut self, path: &str) -> Option<usize> {
+        if !self.building {
+            return None;
+        }
+        let n = self.g.add(path.to_owned());
+        for (p, g) in std::mem::take(&mut self.front) {
+            self.g.edge(p, n, g);
+        }
+        for h in self.handlers.iter_mut().rev() {
+            if h.on_error {
+                h.nodes.push(n);
+            }
+            if h.catch_all {
+                break;
+            }
+        }
+        self.front = vec![(n, false)];
+        Some(n)
+    }
+
+    /// Marks the node `n`, when there is one.
+    fn mark(&mut self, n: Option<usize>, f: impl FnOnce(&mut super::flow::Node)) {
+        if let Some(x) = n.and_then(|n| self.g.at(n)) {
+            f(x);
+        }
+    }
+
+    /// A model branch at `path` when `traced`: its branch point, the node
+    /// after its condition.
+    fn branch(&mut self, path: &str, traced: bool, until: bool) {
+        if !traced {
+            return;
+        }
+        if let Some(n) = self.point(path) {
+            self.g.branches.push(super::flow::Branch {
+                path: path.to_owned(),
+                points: vec![n],
+                until,
+            });
+        }
+    }
+
+    /// The edges from every node in `from` to `to`, none a gate.
+    fn edges_to(&mut self, from: &[usize], to: Option<usize>) {
+        if let Some(t) = to {
+            for &f in from {
+                self.g.edge(f, t, false);
+            }
+        }
+    }
+
     // ── bodies ─────────────────────────────────────────────────────────
 
-    /// A workflow: its body, its `ensures` and its handlers.
+    /// A workflow: its body, its `ensures` and its handlers, and its graph
+    /// read for `ungrounded_verify` and the gate rule.
     fn workflow(&mut self, name: &'a str, d: Definition<'a>) {
         let base = ptr(&[&"defs", &name]);
         let env = self.params_env(d.params(), &[], false);
+        self.g = Graph::default();
+        self.front = Vec::new();
+        self.handlers = Vec::new();
+        self.verifies = Vec::new();
+        self.spans = HashMap::new();
+        self.envelope = d.envelope();
+        self.building = true;
+        self.node(&base, false);
         self.frames.push(Frame::default());
         self.block(d.body(), &env, &sub(&base, "body"));
+        let frame = self.frames.pop().unwrap_or_default();
+        self.front.extend(frame.returns);
+        // `ensures` runs after the body and after each `return`.
+        self.frames.push(Frame::default());
         if let Some(e) = d.ensures() {
             self.expr(e, &env, &sub(&base, "ensures"));
         }
+        let budget: Vec<usize> = self
+            .g
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.budget)
+            .map(|(i, _)| i)
+            .collect();
+        let exit = self.node(&sub(&base, "exit"), false);
         for (i, h) in d.on().iter().enumerate() {
-            if let Some(e) = h.get("then").and_then(Expr::of) {
-                self.expr(e, &env, &sub_i(&base, "on", i, "/then"));
+            let Some(e) = h.get("then").and_then(Expr::of) else {
+                continue;
+            };
+            let at = sub_i(&base, "on", i, "/then");
+            if h.get("event").and_then(Value::as_str) != Some("budget_exceeded") {
+                let was = std::mem::replace(&mut self.building, false);
+                self.expr(e, &env, &at);
+                self.building = was;
+                continue;
+            }
+            // `on budget_exceeded`: from each node that spends budget to
+            // the handler; from its end back to that node (the command is
+            // tried again) and to the end of the run. Its questions are no
+            // gate.
+            self.front = Vec::new();
+            let start = self.node(&at, false);
+            if let Some(s) = start {
+                for &b in &budget {
+                    self.g.edge(b, s, false);
+                }
+            }
+            self.no_gate = self.no_gate.saturating_add(1);
+            self.expr(e, &env, &at);
+            self.no_gate = self.no_gate.saturating_sub(1);
+            for (p, g) in std::mem::take(&mut self.front) {
+                for &b in &budget {
+                    self.g.edge(p, b, g);
+                }
+                if let Some(x) = exit {
+                    self.g.edge(p, x, g);
+                }
             }
         }
         self.frames.pop();
+        self.building = false;
+        if let Some(x) = exit {
+            self.read_graph(x);
+        }
     }
 
-    /// A body (`kind` and `name` key it) unfolded with what its arguments
-    /// carry: its value, and whether the walk read a traced value or called
-    /// a model in it.
+    /// `ungrounded_verify` and the gate rule on the graph of a workflow,
+    /// with its exit `exit`.
+    fn read_graph(&mut self, exit: usize) {
+        for v in std::mem::take(&mut self.verifies) {
+            let span =
+                |s: (usize, usize)| (s.0..s.1).any(|i| self.g.nodes.get(i).is_some_and(|n| n.ask));
+            let asks = match v.on_unmet {
+                Some(s) => span(s),
+                None => self.g.nodes.get(v.unmet).is_some_and(|n| {
+                    n.succ
+                        .iter()
+                        .any(|(h, _)| self.spans.get(h).copied().is_some_and(span))
+                }),
+            };
+            if asks {
+                let contract = v.contract;
+                self.record(
+                    v.path,
+                    Kind::Ungrounded,
+                    "",
+                    Finding {
+                        message: format!(
+                            "At this verify every criterion of {contract} reads a model's output, and when it is not met a person is asked: the model decides whether a person is asked."
+                        ),
+                        facts: JsObject::new()
+                            .with("reason", Kind::Ungrounded.reason())
+                            .with("contract", contract.as_str()),
+                    },
+                );
+            }
+        }
+        for u in self.g.ungated(exit) {
+            let Some(node) = self.g.nodes.get(u.effect) else {
+                continue;
+            };
+            let effect = node.checked.clone().unwrap_or_default();
+            let rank = |r: &str| match r {
+                "early_return" => 0,
+                "loop" => 1,
+                _ => 2,
+            };
+            match self.gated.get_mut(&node.path) {
+                Some(have)
+                    if smaller(&u.decision, &have.0)
+                        || (u.decision == have.0 && rank(u.reason) < rank(have.1)) =>
+                {
+                    *have = (u.decision, u.reason, effect);
+                }
+                Some(_) => {}
+                None => {
+                    self.gated
+                        .insert(node.path.clone(), (u.decision, u.reason, effect));
+                }
+            }
+        }
+    }
+
+    /// The gate rule's diagnostics: one for each checked effect, for the
+    /// smallest decision that reaches it with no gate.
+    fn report_gates(&mut self) {
+        for (path, (decision, reason, effect)) in std::mem::take(&mut self.gated) {
+            self.record(
+                path,
+                Kind::Gate,
+                "",
+                Finding {
+                    message: format!(
+                        "{effect} can run without a person being asked after the decision at {decision}, which reads a model's output: ask a person after that decision and before the effect, or decide on data that is not a model's."
+                    ),
+                    facts: JsObject::new()
+                        .with("reason", reason)
+                        .with("effect", effect.as_str())
+                        .with("decision", decision.as_str()),
+                },
+            );
+        }
+    }
+
+    /// A body (`key` names it) unfolded with what its arguments carry, at
+    /// this call: its value; its nodes join the graph here, and its
+    /// `return`s go on after the call.
     fn unfold(
         &mut self,
         key: String,
@@ -323,26 +599,20 @@ impl<'a> Gates<'_, 'a> {
         base: &str,
         args: Vec<Trace>,
     ) -> Trace {
-        let k = (key, args);
-        match self.unfolded.get(&k) {
-            Some(Some(u)) => {
-                self.dirty |= u.dirty;
-                return u.value;
-            }
-            // On a cycle, which no program that reaches G2 has (E0502).
-            Some(None) => return Trace::MODEL,
-            None => {}
+        // On a cycle, which no program that reaches G2 has (E0502).
+        if self.walking.contains(&key) {
+            return Trace::MODEL;
         }
-        self.unfolded.insert(k.clone(), None);
-        let env = self.params_env(params, &k.1, false);
+        self.walking.push(key);
+        let env = self.params_env(params, &args, false);
         let outer = std::mem::take(&mut self.dirty);
         self.frames.push(Frame::default());
         let last = self.block(body, &env, &sub(base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
+        self.front.extend(frame.returns);
         let value = last.join(frame.returned).traced_if(frame.region_return);
-        let dirty = self.dirty;
-        self.dirty = outer || dirty;
-        self.unfolded.insert(k, Some(Unfolded { value, dirty }));
+        self.dirty = outer || self.dirty;
+        self.walking.pop();
         value
     }
 
@@ -393,6 +663,20 @@ impl<'a> Gates<'_, 'a> {
                 .collect();
             let before = env.clone();
             let outer_dirty = std::mem::take(&mut self.dirty);
+            if !handlers.is_empty() {
+                // A handler whose pattern is a name or `_` catches every
+                // error: none goes on to the handlers around it.
+                let catch_all = handlers.iter().any(|(_, h)| {
+                    h.pattern().is_none_or(|p| {
+                        matches!(p.kind(), Some(PatternKind::Bind | PatternKind::Wild) | None)
+                    })
+                });
+                self.handlers.push(Handlers {
+                    nodes: Vec::new(),
+                    catch_all,
+                    on_error: true,
+                });
+            }
             let (value, binds) = self.stmt(s, &env, &path);
             let read = self.dirty;
             self.dirty = outer_dirty || read;
@@ -403,9 +687,14 @@ impl<'a> Gates<'_, 'a> {
             if handlers.is_empty() {
                 continue;
             }
+            let failing = self.handlers.pop().map(|h| h.nodes).unwrap_or_default();
+            let after = std::mem::take(&mut self.front);
+            let mut ends = Vec::new();
             // A handler runs in the scope before the statement, with what
             // its pattern binds; its value, and those names, are traced when
-            // the statement read a traced value or called a model.
+            // the statement read a traced value or called a model. In the
+            // graph, every node of the statement can fail into each handler,
+            // and each handler goes on after the statement.
             let mut handled = Trace::NONE;
             for (j, h) in handlers {
                 let mut scope = before.clone();
@@ -414,13 +703,26 @@ impl<'a> Gates<'_, 'a> {
                 for n in names {
                     scope.insert(n, Trace::NONE.traced_if(read));
                 }
+                let at = format!("{base}/{j}/then");
+                let entry = self.node(&format!("{base}/{j}"), false);
+                if let Some(x) = entry {
+                    for &f in &failing {
+                        self.g.edge(f, x, false);
+                    }
+                }
                 self.enter(read);
                 if let Some(e) = h.then_expr() {
-                    let t = self.expr(e, &scope, &format!("{base}/{j}/then"));
+                    let t = self.expr(e, &scope, &at);
                     handled = handled.join(t);
                 }
                 self.leave(read);
+                if let Some(x) = entry {
+                    self.spans.insert(x, (x, self.g.nodes.len()));
+                }
+                ends.extend(std::mem::take(&mut self.front));
             }
+            self.front = after;
+            self.front.extend(ends);
             handled = handled.traced_if(read);
             last = last.join(handled);
             match s.op() {
@@ -464,41 +766,85 @@ impl<'a> Gates<'_, 'a> {
                         f.region_return = true;
                     }
                 }
+                // It goes on after the call, or to the workflow's exit.
+                let n = self.node(path, false);
+                self.mark(n, |x| x.ret = true);
+                let out = std::mem::take(&mut self.front);
+                if let Some(f) = self.frames.last_mut() {
+                    f.returns.extend(out);
+                }
                 (Trace::NONE, Vec::new())
             }
             Some(StmtOp::If) => {
                 let c = self.expr_opt(s.cond(), env, &sub(path, "cond"));
+                self.branch(path, c.traced, false);
+                let start = self.front.clone();
                 self.enter(c.traced);
                 let mut v = self.block(s.then_block(), env, &sub(path, "then"));
+                let mut ends = std::mem::replace(&mut self.front, start);
                 if let Some(e) = s.else_block() {
                     v = v.join(self.block(e, env, &sub(path, "else")));
                 }
+                ends.append(&mut self.front);
+                self.front = ends;
                 self.leave(c.traced);
                 (v.join(c), Vec::new())
             }
             Some(StmtOp::Loop) => {
                 // `until` is read in the scope around the loop, so its trace
-                // is known before the body, which is in its region.
-                let u = self.expr_opt(s.until(), env, &sub(path, "until"));
+                // is known before the body, which is in its region. In the
+                // graph it comes after the body: from it back to the body's
+                // start and on after the loop, as after each round (`max_iter`).
+                let at = sub(path, "until");
+                let was = std::mem::replace(&mut self.building, false);
+                let u = self.expr_opt(s.until(), env, &at);
+                self.building = was;
+                let head = self.node(path, false);
                 self.enter(u.traced);
                 let v = self.block(s.body(), env, &sub(path, "body"));
                 self.leave(u.traced);
+                if let Some(x) = s.until() {
+                    self.expr(x, env, &at);
+                    self.branch(&at, u.traced, true);
+                    if u.traced
+                        && let Some(b) = self.g.branches.last_mut()
+                    {
+                        b.path = path.to_owned();
+                    }
+                }
+                if let Some(h) = head {
+                    for (p, g) in self.front.clone() {
+                        self.g.edge(p, h, g);
+                    }
+                }
                 (v, Vec::new())
             }
             Some(StmtOp::Par) => {
                 let mut binds = Vec::new();
                 let mut v = Trace::NONE;
+                let entry = self.node(path, false);
+                let first = self.g.nodes.len();
+                let start = self.front.clone();
+                let mut ends = Vec::new();
                 for (name, b) in s.branches() {
                     let at = format!("{path}/branches/{}", mandate_ir::ptr_token(name));
+                    self.front = start.clone();
                     let t = Expr::of(b).map_or(Trace::NONE, |e| self.expr(e, env, &at));
+                    ends.append(&mut self.front);
                     v = v.join(t);
                     binds.push((name, t));
                 }
+                self.front = ends;
                 self.call_spec(
                     s.supervise().map(|c| c.args()),
                     env,
                     &sub(path, "supervise"),
                 );
+                // `supervise restart_all` runs every branch again.
+                if self.building && s.supervise().and_then(|c| c.name()) == Some("restart_all") {
+                    let nodes: Vec<usize> = (first..self.g.nodes.len()).collect();
+                    self.edges_to(&nodes, entry);
+                }
                 (v, binds)
             }
             _ => (Trace::NONE, Vec::new()),
@@ -586,12 +932,19 @@ impl<'a> Gates<'_, 'a> {
             ExprOp::Binary => {
                 let l = self.expr_opt(e.left(), env, &sub(path, "left"));
                 // The right operand of `and`/`or` is in the region of a
-                // traced left one (`interp.ts` `binary`).
-                let short =
-                    matches!(e.get("bop").and_then(Value::as_str), Some("and" | "or")) && l.traced;
+                // traced left one (`interp.ts` `binary`); an edge skips it.
+                let short = matches!(e.get("bop").and_then(Value::as_str), Some("and" | "or"));
+                let start = if short {
+                    self.branch(path, l.traced, false);
+                    self.front.clone()
+                } else {
+                    Vec::new()
+                };
+                let short = short && l.traced;
                 self.enter(short);
                 let r = self.expr_opt(e.right(), env, &sub(path, "right"));
                 self.leave(short);
+                self.front.extend(start);
                 l.join(r)
             }
             ExprOp::Range => {
@@ -611,10 +964,24 @@ impl<'a> Gates<'_, 'a> {
             ExprOp::Infer => {
                 self.expr_opt(e.from(), env, &sub(path, "from"));
                 self.expr_opt(e.using(), env, &sub(path, "using"));
+                let n = self.node(path, false);
+                self.mark(n, |x| x.budget = true);
                 Trace::MODEL
             }
             ExprOp::Plan => {
                 self.args(e.arg_values(), env, path);
+                let mut caps = self.agent_criticals(e);
+                if let Some(env) = self.envelope {
+                    caps.extend(self.critical_caps(env.caps().unwrap_or_default()));
+                }
+                let checked = first_name(caps);
+                let n = self.node(path, false);
+                self.mark(n, |x| {
+                    x.budget = true;
+                    x.event = true;
+                    x.ask = true;
+                    x.checked = checked;
+                });
                 Trace::MODEL
             }
             ExprOp::Delegate | ExprOp::Spawn => self.delegate(e, env, path),
@@ -623,17 +990,39 @@ impl<'a> Gates<'_, 'a> {
             ExprOp::Changeset => self.changeset(e, env, path),
             ExprOp::Escalate => {
                 let to = e.to();
+                // `escalate human(…)`: its answer is a person's, and its
+                // ordinary end is a gate; its target's arguments are a
+                // built-in's, where a question is no gate.
+                let human = to.is_some_and(|x| x.is(ExprOp::Call) && super::callee_is(x, "human"));
+                self.no_gate = self.no_gate.saturating_add(1);
                 let t = self.expr_opt(to, env, &sub(path, "to"));
-                // The answer of `escalate human(…)` is a person's.
-                if to.is_some_and(|x| x.is(ExprOp::Call) && super::callee_is(x, "human")) {
-                    Trace::NONE
-                } else {
-                    t
-                }
+                self.no_gate = self.no_gate.saturating_sub(1);
+                let n = self.node(path, human);
+                self.mark(n, |x| {
+                    x.event = true;
+                    x.ask = true;
+                });
+                if human { Trace::NONE } else { t }
             }
-            ExprOp::Pause => self.expr_opt(e.then(), env, &sub(path, "then")),
+            ExprOp::Pause => {
+                let then = e.then();
+                let t = self.expr_opt(then, env, &sub(path, "then"));
+                // `pause` without `then` asks a person; its ordinary end is
+                // a gate.
+                let n = self.node(path, then.is_none());
+                if then.is_none() {
+                    self.mark(n, |x| {
+                        x.event = true;
+                        x.ask = true;
+                    });
+                }
+                t
+            }
             ExprOp::Switch => {
                 let on = self.expr_opt(e.on(), env, &sub(path, "on"));
+                self.branch(path, on.traced, false);
+                let start = self.front.clone();
+                let mut ends = Vec::new();
                 self.enter(on.traced);
                 let mut v = Trace::NONE;
                 for (i, c) in e.cases().enumerate() {
@@ -643,8 +1032,11 @@ impl<'a> Gates<'_, 'a> {
                     for n in names {
                         scope.insert(n, on);
                     }
+                    self.front = start.clone();
                     v = v.join(self.expr_opt(c.then(), &scope, &sub_i(path, "cases", i, "/then")));
+                    ends.append(&mut self.front);
                 }
+                self.front = ends;
                 self.leave(on.traced);
                 v.join(on)
             }
@@ -661,7 +1053,30 @@ impl<'a> Gates<'_, 'a> {
                 if let Some(b) = e.bind() {
                     scope.insert(b, over);
                 }
-                self.block(e.body(), &scope, &sub(path, "body")).join(over)
+                // From the map to its body and past it (no item); from the
+                // body's end to its start and past it; an item's error ends
+                // the item and comes back to the map, and is the map's error
+                // too (`interp.ts` `map`).
+                self.node(path, false);
+                let start = self.front.clone();
+                self.handlers.push(Handlers {
+                    nodes: Vec::new(),
+                    catch_all: false,
+                    on_error: false,
+                });
+                let head = self.node(&sub(path, "body"), false);
+                let body = self.block(e.body(), &scope, &sub(path, "body"));
+                let failing = self.handlers.pop().map(|h| h.nodes).unwrap_or_default();
+                if let Some(h) = head {
+                    for (p, g) in self.front.clone() {
+                        self.g.edge(p, h, g);
+                    }
+                }
+                self.front.extend(start);
+                let after = self.node(&sub(path, "after"), false);
+                self.edges_to(&failing, after);
+                // The list a map gives is as long as the list it maps over.
+                body.join(over)
             }
             ExprOp::Call => self.call(e, env, path),
         }
@@ -705,7 +1120,12 @@ impl<'a> Gates<'_, 'a> {
         self.consts.insert(name.to_owned(), Trace::MODEL);
         let at = sub(&ptr(&[&"defs", &name]), "value");
         let t = match self.c.def(name).and_then(Definition::value_expr) {
-            Some(e) => self.expr(e, &Env::new(), &at),
+            Some(e) => {
+                let was = std::mem::replace(&mut self.building, false);
+                let t = self.expr(e, &Env::new(), &at);
+                self.building = was;
+                t
+            }
             None => Trace::NONE,
         };
         self.consts.insert(name.to_owned(), t);
@@ -716,61 +1136,133 @@ impl<'a> Gates<'_, 'a> {
     /// first argument only, and give what it carries, `narrow` none; a
     /// function of the program or of a module is unfolded with its
     /// positional arguments; any other call gives what its arguments carry.
+    /// A question or a `verify` in an argument of a built-in call is an
+    /// event and no gate; one in an argument the run does not evaluate is
+    /// walked for its events alone.
     #[inline(never)]
     fn call(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let callee = e.callee().and_then(callee_path).unwrap_or_default();
-        let first = |me: &mut Self| {
-            let a = e.arg_values().first();
+        let values = e.arg_values();
+        let arg = |me: &mut Self, i: usize| {
+            let a = values.get(i);
             me.expr_opt(
                 a.and_then(|a| a.get("value")).and_then(Expr::of),
                 env,
-                &sub_i(path, "args", 0, "/value"),
+                &sub_i(path, "args", i, "/value"),
             )
         };
-        match callee.as_str() {
+        // The arguments from `from` on, which the run does not evaluate.
+        let unread = |me: &mut Self, from: usize| {
+            me.muted = me.muted.saturating_add(1);
+            for i in from..values.len() {
+                arg(me, i);
+            }
+            me.muted = me.muted.saturating_sub(1);
+        };
+        let builtin = self.is_builtin(&callee);
+        if builtin {
+            self.no_gate = self.no_gate.saturating_add(1);
+        }
+        let t = match callee.as_str() {
             "peek" => {
-                let t = first(self);
+                let t = arg(self, 0);
+                unread(self, 1);
                 Trace { peeked: true, ..t }
             }
             // A call spreads what its argument carries (G2 "Model izi"):
             // the length of a traced or peeked value is one too.
-            "quote" | "len" => first(self),
+            "quote" | "len" => {
+                let t = arg(self, 0);
+                unread(self, 1);
+                t
+            }
             "time.now" => Trace::NONE,
-            "human.ask" => {
-                self.args(e.arg_values(), env, path);
+            "human.ask" | "human.review" => {
+                self.args(values, env, path);
                 Trace::NONE
             }
             "data.read" => {
                 let mut t = Trace::NONE;
-                for (i, a) in e.arg_values().iter().enumerate() {
+                for (i, a) in values.iter().enumerate() {
                     let name = a.get("name").and_then(Value::as_str);
+                    let at = sub_i(path, "args", i, "/value");
+                    let v = self.expr_opt(a.get("value").and_then(Expr::of), env, &at);
                     if name.is_none() || name == Some("max_class") {
                         continue;
                     }
-                    let at = sub_i(path, "args", i, "/value");
-                    t = t.join(self.expr_opt(a.get("value").and_then(Expr::of), env, &at));
+                    t = t.join(v);
                 }
                 t
             }
-            p if p.ends_with(".narrow") => Trace::NONE,
+            p if p == "narrow" || p.ends_with(".narrow") => {
+                unread(self, 0);
+                Trace::NONE
+            }
             p => {
-                let args = self.args(e.arg_values(), env, path);
+                let args = self.args(values, env, path);
                 let joined = args.iter().fold(Trace::NONE, |a, b| a.join(*b));
                 match self.c.def_of(p, DefKind::Fn) {
-                    Some(d) => {
+                    Some(d) if !builtin => {
                         let base = ptr(&[&"defs", &p]);
-                        let args = positional(e.arg_values(), &args);
+                        let args = positional(values, &args);
                         self.unfold(format!("fn {p}"), d.params(), d.body(), &base, args)
                     }
                     _ => joined,
                 }
             }
+        };
+        if builtin {
+            self.no_gate = self.no_gate.saturating_sub(1);
         }
+        match callee.as_str() {
+            // A function's nodes are its body's.
+            p if !builtin && self.c.def_of(p, DefKind::Fn).is_some() => {}
+            "human.ask" => {
+                let n = self.node(path, true);
+                self.mark(n, |x| {
+                    x.event = true;
+                    x.ask = true;
+                });
+            }
+            "human.review" => {
+                let n = self.node(path, false);
+                self.mark(n, |x| {
+                    x.event = true;
+                    x.ask = true;
+                });
+            }
+            _ => {
+                self.node(path, false);
+            }
+        }
+        t
+    }
+
+    /// Whether `callee` is a built-in call whose arguments hold no gate (G2
+    /// "Kapı kuralı"): `len`, `quote`, `peek`, `narrow`, `human.*`,
+    /// `data.read` and the decision policies.
+    fn is_builtin(&self, callee: &str) -> bool {
+        if self.c.def_of(callee, DefKind::Fn).is_some() {
+            return false;
+        }
+        matches!(
+            callee,
+            "len" | "quote" | "peek" | "narrow" | "data.read" | "human"
+        ) || callee.starts_with("human.")
+            || callee.ends_with(".narrow")
+            || matches!(
+                callee.rsplit('.').next(),
+                Some("threshold" | "top_margin" | "abstain_if")
+            )
     }
 
     /// `delegate` (and `spawn`): a skill without a body is the model's
     /// (G2 "Model izi"); one with a body is unfolded as a function is, and
-    /// is the model's too when it returns `Inferred<…>`.
+    /// is the model's too when it returns `Inferred<…>`. The run hands
+    /// either to the agent, so the site is one node of the graph: it spends
+    /// budget, and a bodiless one is a checked place when what it may use
+    /// allows a critical effect; under `supervise escalate` a question
+    /// comes after it, back to it and on.
     fn delegate(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let args = self.args(e.arg_values(), env, path);
         self.each(e.caps(), env, path, "caps");
@@ -780,14 +1272,39 @@ impl<'a> Gates<'_, 'a> {
             env,
             &sub(path, "supervise"),
         );
+        let skill_def = e
+            .agent()
+            .zip(e.skill())
+            .and_then(|(a, s)| self.c.def_of(a, DefKind::Agent).and_then(|d| d.skill(s)));
+        let bodiless = skill_def.is_none_or(|s| s.get("body").and_then(Value::as_array).is_none());
+        let checked = if bodiless {
+            let mut caps = self.agent_criticals(e);
+            caps.extend(self.critical_caps(e.caps().unwrap_or_default()));
+            first_name(caps)
+        } else {
+            None
+        };
+        let n = self.node(path, false);
+        let is_checked = checked.is_some();
+        self.mark(n, |x| {
+            x.budget = true;
+            x.event = is_checked;
+            x.checked = checked;
+        });
+        if e.supervise().and_then(|s| s.name()) == Some("escalate") {
+            let q = self.node(&sub(path, "escalate"), false);
+            self.mark(q, |x| {
+                x.event = true;
+                x.ask = true;
+            });
+            if let (Some(a), Some(q)) = (n, q) {
+                self.g.edge(q, a, false);
+            }
+        }
         let (Some(agent), Some(skill)) = (e.agent(), e.skill()) else {
             return Trace::MODEL;
         };
-        let Some(s) = self
-            .c
-            .def_of(agent, DefKind::Agent)
-            .and_then(|a| a.skill(skill))
-        else {
+        let Some(s) = skill_def else {
             return Trace::MODEL;
         };
         let def = Definition::of(s);
@@ -802,6 +1319,7 @@ impl<'a> Gates<'_, 'a> {
             mandate_ir::ptr_token(skill)
         );
         let args = positional(e.arg_values(), &args);
+        let was = std::mem::replace(&mut self.building, false);
         let v = self.unfold(
             format!("skill {agent}.{skill}"),
             def.params(),
@@ -809,17 +1327,118 @@ impl<'a> Gates<'_, 'a> {
             &base,
             args,
         );
+        self.building = was;
         v.join(returns)
+    }
+
+    /// The critical effects the agent of a `delegate` or `plan` holds a
+    /// capability of, and its skill declares.
+    fn agent_criticals(&self, e: Expr<'a>) -> Vec<String> {
+        let Some(agent) = e.agent().and_then(|a| self.c.def_of(a, DefKind::Agent)) else {
+            return Vec::new();
+        };
+        let mut out = self.critical_caps(agent.caps());
+        if let Some(effects) = e
+            .skill()
+            .and_then(|s| agent.skill(s))
+            .and_then(|s| s.get("effects"))
+            .and_then(Value::as_array)
+        {
+            for x in effects {
+                let name = x
+                    .get("effect")
+                    .and_then(Value::as_str)
+                    .or_else(|| x.as_str())
+                    .unwrap_or_default();
+                if self.c.is_critical_effect(name) {
+                    out.push(name.to_owned());
+                }
+            }
+        }
+        out
+    }
+
+    /// The critical effects the capabilities `caps` allow: a write tool by
+    /// its name, `<connector>.<tool>`; a critical effect of the program or
+    /// of std that the capabilities authorize, as a body's call of it is
+    /// authorized (`Checker::caps_for`).
+    fn critical_caps(&self, caps: &'a [Value]) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut held = Vec::new();
+        for c in caps.iter().filter_map(Expr::of) {
+            for v in caps_of(self.c.defs, c, self.c.cap_opts()) {
+                if v.effect() == TOOL_WRITE_EFFECT {
+                    for item in v.scope().unwrap_or_default() {
+                        let mut parts = item.rsplitn(3, '.');
+                        let tool = parts.next().unwrap_or_default();
+                        let connector = parts.next().unwrap_or_default();
+                        out.push(format!("{connector}.{tool}"));
+                    }
+                } else {
+                    held.push(v);
+                }
+            }
+        }
+        if held.is_empty() {
+            return out;
+        }
+        let declared = self
+            .c
+            .defs
+            .iter()
+            .filter(|(_, d)| Definition::of(d).kind() == Some(DefKind::Effect))
+            .map(|(name, _)| name);
+        let std = STD_EFFECTS.iter().map(|(name, _)| *name);
+        for name in declared.chain(std) {
+            if self.c.is_critical_effect(name) && !self.c.caps_for(name, None, &held).is_empty() {
+                out.push(name.to_owned());
+            }
+        }
+        out
+    }
+
+    /// Whether the effect `name`, called with `args`, is exempt (G2
+    /// "Muaf etki çağrısı"): the workflow's envelope gives it to a person
+    /// (`approve E by r`), or the tier of an environment argument
+    /// authorizes it `by human` (`crate::asks` `effect`).
+    fn exempt(&self, name: &str, args: &[Value]) -> bool {
+        if self
+            .envelope
+            .is_some_and(|env| env.approve().any(|(k, _)| k == name))
+        {
+            return true;
+        }
+        args.iter().any(|a| {
+            a.get("value")
+                .and_then(Expr::of)
+                .filter(|v| v.is(ExprOp::Var))
+                .and_then(Expr::name)
+                .and_then(|n| self.c.def_of(n, DefKind::Environment))
+                .is_some_and(|env| {
+                    env.authorize().any(|(k, t)| {
+                        k == name && Tier::of(t).and_then(Tier::by) == Some(TierBy::Human)
+                    })
+                })
+        })
     }
 
     /// An effect: what its arguments carry (its receipt), and
     /// `peeked_argument` for each argument of a critical effect read with
-    /// `peek`.
+    /// `peek`. Every effect is an event (a critical one, or one a person
+    /// may be asked about); a critical one that is not exempt is checked.
     fn effect(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let args = self.args(e.arg_values(), env, path);
         self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
         let name = e.name().unwrap_or_default();
         self.peeked_args(name, &args, path);
+        let critical = self.c.is_critical_effect(name);
+        let checked = (critical && !self.exempt(name, e.arg_values())).then(|| name.to_owned());
+        let n = self.node(path, false);
+        self.mark(n, |x| {
+            x.event = true;
+            x.ask = true;
+            x.checked = checked;
+        });
         args.iter().fold(Trace::NONE, |a, b| a.join(*b))
     }
 
@@ -849,16 +1468,31 @@ impl<'a> Gates<'_, 'a> {
     }
 
     /// A change set: its plan and its members' arguments, each critical
-    /// member's held as an effect's are.
+    /// member's held as an effect's are. Each member is an event, and a
+    /// checked effect when critical (at `…/members/<component>`); then the
+    /// set is an event.
     fn changeset(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let mut t = self.expr_opt(e.plan(), env, &sub(path, "plan"));
         for (name, m) in e.changeset_members() {
             let at = format!("{path}/members/{}", mandate_ir::ptr_token(name));
             let args = self.args(m.arg_values(), env, &at);
-            self.peeked_args(m.effect().unwrap_or_default(), &args, &at);
+            let effect = m.effect().unwrap_or_default();
+            self.peeked_args(effect, &args, &at);
             t = args.iter().fold(t, |a, b| a.join(*b));
+            let checked = self.c.is_critical_effect(effect).then(|| effect.to_owned());
+            let n = self.node(&at, false);
+            self.mark(n, |x| {
+                x.event = true;
+                x.ask = true;
+                x.checked = checked;
+            });
         }
         self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
+        let n = self.node(path, false);
+        self.mark(n, |x| {
+            x.event = true;
+            x.ask = true;
+        });
         t
     }
 
@@ -866,6 +1500,14 @@ impl<'a> Gates<'_, 'a> {
     /// hands it, `waivable_criterion` for each criterion a person may waive
     /// that is not independent at a traced `verify`, and the value (G2
     /// "Model izi", "Terimler").
+    ///
+    /// In the graph ("Hesap"): the `verify` (an event), its `require`s and
+    /// the criteria no person answers, in order, then a person's step when a
+    /// criterion of `accept` holds `human.approve`, whose "met" is a gate
+    /// for a person contract; from each of them to "not met", and from
+    /// there to `on unmet`, or, with none, to the handlers `Rejected` fails
+    /// into. A model-checked `verify` with `on unmet`, or whose `Rejected`
+    /// reaches a handler, is a model branch at each of those nodes.
     #[inline(never)]
     fn verify(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let subject = e.value_expr();
@@ -877,7 +1519,11 @@ impl<'a> Gates<'_, 'a> {
         let mut model_checked = false;
         let mut person = false;
         let mut waived_anywhere = false;
+        let mut grounded = false;
         let mut open: Vec<&'a str> = Vec::new();
+        let v = self.node(path, false);
+        self.mark(v, |x| x.event = true);
+        let mut checks: Vec<usize> = Vec::new();
         if let Some(c) = contract {
             let base = ptr(&[&"defs", &name]);
             // The run binds a contract's parameters to its positional
@@ -886,12 +1532,14 @@ impl<'a> Gates<'_, 'a> {
             // argument is `null`.
             let cenv = self.params_env(c.params(), &positional(e.arg_values(), &args), true);
             for (i, r) in c.require().iter().enumerate() {
+                let at = sub_i(&base, "require", i, "");
                 if let Some(x) = Expr::of(r)
-                    && self.expr(x, &cenv, &sub_i(&base, "require", i, "")).traced
+                    && self.expr(x, &cenv, &at).traced
                 {
                     traced = true;
                     model_checked = true;
                 }
+                checks.extend(self.node(&at, false));
             }
             for member in ["accept", "invariant"] {
                 let Some(criteria) = c.value().get(member).and_then(Value::as_object) else {
@@ -905,8 +1553,11 @@ impl<'a> Gates<'_, 'a> {
                     }
                     traced |= parts.traced;
                     model_checked |= parts.traced || parts.review;
+                    grounded |= parts.independent();
                     if member == "accept" && parts.approve {
                         person = true;
+                    } else {
+                        checks.extend(self.node(&at, false));
                     }
                     let waivable = crit
                         .get("waive")
@@ -919,7 +1570,7 @@ impl<'a> Gates<'_, 'a> {
                 }
             }
             if traced {
-                for cname in open {
+                for &cname in &open {
                     self.record(
                         path.to_owned(),
                         Kind::Waivable,
@@ -940,7 +1591,23 @@ impl<'a> Gates<'_, 'a> {
         // A person contract's successful value is a person's, when the
         // subject is a variable handed to it whole, by position: the run
         // binds no named argument, so the person is shown `null` for one.
+        let asks_person = person;
         let person = person && !waived_anywhere;
+        if asks_person {
+            let p = self.node(&sub(path, "approve"), person);
+            self.mark(p, |x| {
+                x.event = true;
+                x.ask = true;
+            });
+            checks.extend(p);
+        }
+        let met = std::mem::take(&mut self.front);
+        let unmet = self.node(&sub(path, "on_unmet"), false);
+        if let Some(u) = unmet {
+            for &c in &checks {
+                self.g.edge(c, u, false);
+            }
+        }
         let whole = subject
             .filter(|x| x.is(ExprOp::Var))
             .and_then(Expr::name)
@@ -953,16 +1620,47 @@ impl<'a> Gates<'_, 'a> {
                 })
             });
         let mut value = if person && whole { Trace::NONE } else { s };
+        let mut span = None;
         if let Some(u) = e.on_unmet() {
-            let unmet = traced || model_checked;
+            let unmet_traced = traced || model_checked;
             let mut scope = env.clone();
             if let Some(b) = u.bind() {
-                scope.insert(b, Trace::NONE.traced_if(unmet));
+                scope.insert(b, Trace::NONE.traced_if(unmet_traced));
             }
+            let first = self.g.nodes.len();
             self.enter(model_checked);
             let t = self.expr_opt(u.then(), &scope, &sub(path, "on_unmet/then"));
             self.leave(model_checked);
-            value = value.join(t).traced_if(unmet);
+            span = Some((first, self.g.nodes.len()));
+            value = value.join(t).traced_if(unmet_traced);
+        } else {
+            // `Rejected` fails into the handlers around, when there are (an
+            // item of a map ends, and the map fails).
+            self.front = Vec::new();
+        }
+        self.front.extend(met);
+        // A model branch when `Rejected` reaches an `on error` handler: a map
+        // that an item ends in is none.
+        let branch =
+            model_checked && (e.on_unmet().is_some() || self.handlers.iter().any(|h| h.on_error));
+        if self.building && branch && !checks.is_empty() {
+            self.g.branches.push(super::flow::Branch {
+                path: path.to_owned(),
+                points: checks,
+                until: false,
+            });
+        }
+        if let Some(u) = unmet
+            && traced
+            && !grounded
+            && contract.is_some()
+        {
+            self.verifies.push(VerifyAt {
+                path: path.to_owned(),
+                contract: name.to_owned(),
+                unmet: u,
+                on_unmet: span,
+            });
         }
         value
     }
@@ -1051,4 +1749,10 @@ fn pattern_names<'a>(p: Option<Pattern<'a>>, out: &mut Vec<&'a str>) {
         }
         _ => {}
     }
+}
+
+/// The first of `names` in UTF-16 order: the effect a `plan` or `delegate`
+/// place names (G2 "Neden").
+fn first_name(names: Vec<String>) -> Option<String> {
+    names.into_iter().min_by(|a, b| compare_utf16(a, b))
 }
