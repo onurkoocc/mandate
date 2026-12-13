@@ -189,6 +189,22 @@ tool place_order(order: Verified<Order, Approved>, key: Text) -> Receipt<Text>
   `waived_irreversible`. The approval E0405 asks for is not this
   authorization: it is the wait of the argument's contract, which no
   policy takes.
+- The views show the mark. The authority view's tool reads
+  `shop.place_order (write, critical, irreversible, retry reconcilable)`,
+  and the card's cell `critical, irreversible, retry reconcilable`; the
+  card's JSON gives the tool `"irreversible": true` only when it is marked.
+  In a program of 0.8 every irreversible effect (declared, of `std` or a
+  marked tool) reads `(irreversible; a person authorizes by default)` in
+  the authority view, the program's document and the comparison, where 0.1
+  to 0.7 keep `(irreversible; a person authorizes)`. The card of 0.8 says
+  after its table of connector tools that their classes are declared by
+  the program, not proven by the server. The comparison of two programs
+  says `~ connector shop.place_order became irreversible` (a governance
+  change, `irreversible_added`) and `… is no longer irreversible` (a
+  governance change too). A library's authority signature records the
+  tool as `write reconcilable, irreversible` and the effect of a workflow
+  that calls it as irreversible, so giving or taking away the mark widens
+  the signature ([`library.md`](library.md#the-authority-signature)).
 
 ### E0405 in 0.8
 
