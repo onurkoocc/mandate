@@ -224,8 +224,9 @@ journal chain. They are not repeated here.
   key looks for old actions again), or when it uses another effect name.
   One open action of an earlier language (`dispatched`, `unknown_outcome`,
   or `prepared` in a run that has not ended) holds every 0.8 claim of the
-  same effect in the tenant, whatever its business key, until a person
-  settles it. What you can do: let the runs of earlier languages over the same work
+  same effect in the tenant that has no row yet, whatever its business key,
+  until a person settles it; a claim whose row exists is decided by its row,
+  and an open old action does not hold it. What you can do: let the runs of earlier languages over the same work
   end before 0.8 runs start. Reference:
   [`spec/assurance.md`](../spec/assurance.md#known-limits),
   `runtime/src/journal.ts`.
@@ -242,8 +243,10 @@ journal chain. They are not repeated here.
 - **In 0.8 a key that is `null` is not shared inside one run.** Across runs
   `null` is a key like any other. Inside one run, two items of a batch commit
   step whose `idempotent_by` key is `null` are not one action under the key, as
-  two items with an equal key that is not `null` are. When the first item's
-  write is confirmed, one request reaches the connector. The second item uses
+  two items with an equal key that is not `null` are. Once the first item's
+  write is confirmed, the second item adds no request to the connector (the
+  first item's own write can take more than one request, as any write does).
+  The second item uses
   the first item's confirmed receipt when its
   arguments are equal, and is `Rejected(idempotency_conflict)` when they
   differ, with the detail of the claim's conflict (`owner_run`, the two
@@ -261,11 +264,15 @@ journal chain. They are not repeated here.
   resume stops the same way. A `prepared` action's run ends `cancelled` on
   `mandate cancel`, and an `unknown_outcome` action is reconciled with
   `mandate reconcile` as any. A `dispatched` action, stopped there, has no way
-  on in this version: a 0.8 reconciliation leaves it as it is, and `mandate
+  on through a person: a 0.8 reconciliation leaves it as it is, and `mandate
   cancel` keeps the run `attention_required`. It arrives there in two ways:
   its recovery found it not applied (a `reconcilable` tool), or its tool's
   retry class is neither `non_retryable` nor `reconcilable` (for example
-  `idempotent`), so that its recovery went straight to the gate. What you can
+  `idempotent`), so that its recovery went straight to the gate. The stop is
+  final in the second way only. In the first, a resume reconciles the action
+  again before the gate, and an `applied` answer (the server applied the write
+  after all) confirms the action with that receipt, without the claim, and the
+  run goes on; any other answer stops it as before. What you can
   do: leave the table `operations` to the runtime. Reference:
   [`spec/assurance.md`](../spec/assurance.md#errors),
   `runtime/src/journal.ts`.

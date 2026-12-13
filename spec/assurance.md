@@ -188,8 +188,9 @@ not see claims, and nothing of theirs changes.
   The second item meets its own run's claim: it uses the receipt the first
   confirmed when its arguments are equal (`operation_reused`), and is
   `Rejected(idempotency_conflict)` with the claim's detail when they differ
-  (`operation_conflict`). When the first item's write was confirmed, one
-  request reaches the adapter either way. The outcome does not depend on
+  (`operation_conflict`). Once the first item's write is confirmed, the
+  second item adds no request to the adapter, either way (the first item's own
+  write can take more than one request, as any write does). The outcome does not depend on
   timing, as the items run one at a time. `read_only` and `design` runs claim
   nothing.
   `git.open_pr`, the configuration's adapters and the members of a change set
@@ -434,12 +435,16 @@ sent: the gate stops the run for a person with the violation `bad_connector`
 (`attention_required`), nothing of the gate written, and a resume stops the
 same way. A `prepared` action's run then ends `cancelled` on `mandate
 cancel`; an `unknown_outcome` action is reconciled as any; a `dispatched`
-action, stopped there, has no way on in this version (a 0.8 reconciliation
-leaves it as it is and a cancel keeps the run `attention_required`); it
-arrives there in two ways: its recovery found it not applied (a
-`reconcilable` tool), or its tool's retry class is neither `non_retryable`
-nor `reconcilable` (for example `idempotent`), so that its recovery went
-straight to the gate.
+action, stopped there, has no way on through a person's reconciliation
+or a cancel (a 0.8 reconciliation leaves it as it is and a cancel keeps the
+run `attention_required`); it arrives there in two ways: its recovery found
+it not applied (a `reconcilable` tool), or its tool's retry class is neither
+`non_retryable` nor `reconcilable` (for example `idempotent`), so that its
+recovery went straight to the gate. The stop is final in the second way only.
+In the first, a resume reconciles the action again before the gate, and an
+`applied` answer (the server applied the write after all) confirms the action
+with that receipt, without the claim, and the run goes on; any other answer
+stops it as before.
 
 ### Export
 
@@ -506,10 +511,13 @@ and the members of a change set keep their key within their run." Cards of
   effect name also holds a 0.8 run on an open old action of another key:
   one open action of a run of 0.1 to 0.7 (`dispatched`, `unknown_outcome`,
   or `prepared` in a run that has not ended) holds every 0.8 claim of the same
-  effect in the tenant, whatever its business key, until a person settles it.
+  effect in the tenant that has no row yet, whatever its business key, until a
+  person settles it; a claim whose row exists is decided by its row, and an
+  open old action does not hold it.
 - A claim row removed or changed outside the runtime stops the run of its
   open action (`bad_connector`) and the action is not sent; a `dispatched`
-  one has no way on in this version ("Errors").
+  one has no way on in this version, except that a resume reconciles one of a
+  `reconcilable` tool again and an `applied` answer confirms it ("Errors").
 
 ## Acceptance
 
