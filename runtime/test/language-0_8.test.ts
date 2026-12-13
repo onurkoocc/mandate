@@ -115,6 +115,21 @@ describe("the language versions the runtime runs, with 0.8", () => {
     expect(pkg.program.language).toBe(LANGUAGE_07);
   });
 
+  it("refuse at load a package of 0.7 that carries, without importing it, a module of 0.8 that fails its own check: load_verification_failed", () => {
+    const modules = modulesOf(TYPES_08);
+    const name = Object.keys(modules)[0]!;
+    // The module names a type that does not exist, so the compiler's check of the module alone fails; the lock pins it as it is.
+    const broken = { ...modules[name]!, defs: { ...modules[name]!.defs, Broken: { kind: "type", type: { ref: "NoSuchType" } } } } as unknown as Modules[string];
+    const carried: Modules = { [name]: broken };
+    const alone = check(JSON.stringify(broken), "json", {});
+    expect(alone.ok).toBe(false);
+    const main = checked(MINIMAL_07);
+    expect(main.language).toBe(LANGUAGE_07);
+    expect((main.uses ?? []).map((u) => u.module)).not.toContain(name);
+    const refused = refusal(buildPackage(main, lockFor(carried), carried));
+    expect(refused).toMatchObject({ code: "load_verification_failed", message: expect.stringContaining(`Module ${name} does not pass the compiler's checks`) });
+  });
+
   it("read the card of a package of 0.7 with a module of 0.8 as the main's: its version, and the same card", () => {
     const text = read("fixtures/attention/owner.mdt");
     const lock = JSON.parse(read("fixtures/attention/owner.lock.json")) as Lock;
