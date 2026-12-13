@@ -1257,7 +1257,9 @@ impl<'e, 'a> Walk<'e, 'a> {
         {
             return EffectKind {
                 critical: tool.is_write(),
-                irreversible: false,
+                // 0.8: a tool marked irreversible is authorized by a person
+                // of the role `owner` by default, as every irreversible effect.
+                irreversible: tool.irreversible(),
                 carries_files: false,
             };
         }
