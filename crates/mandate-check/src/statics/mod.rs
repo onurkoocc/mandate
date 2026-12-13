@@ -96,20 +96,48 @@ pub(crate) struct Val {
     /// a value is made of to the value, through a binding and a function's
     /// result; a verification starts it again, and a count (`len`) is the
     /// run's own. How a value is known is the weaker of this and its type's
-    /// level ([`Checker::level_of`]). Only the attention facts read it, so
-    /// no diagnostic of any language does.
-    pub(crate) made: Level,
-    /// 0.8: the value a person saw when approving it: the value of `verify
-    /// s against C(…)` where `s` is a variable and one of `C`'s arguments
-    /// is `s` itself, the person being shown the contract's arguments. It
-    /// is carried by a binding and a read of it, and by a join only when
-    /// every side carries it; nothing else made of it does (a field, an
-    /// item, a variant's payload, a function's result). E0405 reads it in
-    /// 0.8 (spec/assurance.md).
-    pub(crate) seen: bool,
+    /// level ([`Checker::level_of`], [`Made::level`]). Only the attention
+    /// facts read the level, so no diagnostic of any language does; E0405
+    /// of 0.8 reads [`Made::Seen`].
+    pub(crate) made: Made,
+}
+
+/// How the weakest value a [`Val`] is made of is known (0.7), or, in 0.8,
+/// that the value is the one a person saw when approving it, which is
+/// known as verified. One byte, so that a `Val` takes no more room than
+/// before 0.8: under WASM it would take a word more in every frame that
+/// holds one, and the deepest programs are checked within a stated stack
+/// (`tests/statics.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Made {
+    /// Known at this level.
+    Level(Level),
+    /// 0.8: the value of `verify s against C(…)` where `s` is a variable
+    /// and one of `C`'s arguments is `s` itself, the person being shown the
+    /// contract's arguments. A binding and a read of it carry it, and a
+    /// join when every side does (an unknown a diagnostic stands for adds
+    /// nothing); nothing else made of it does (a field, an item, a variant's
+    /// payload, a function's result). E0405 reads it in 0.8
+    /// (spec/assurance.md).
+    Seen,
+}
+
+impl Made {
+    /// The level: [`Level::Verified`] for a value a person saw.
+    pub(crate) fn level(self) -> Level {
+        match self {
+            Made::Level(l) => l,
+            Made::Seen => Level::Verified,
+        }
+    }
 }
 
 impl Val {
+    /// 0.8: the value a person saw when approving it ([`Made::Seen`]).
+    pub(crate) fn seen(&self) -> bool {
+        self.made == Made::Seen
+    }
+
     /// `{ ty, cls: PUBLIC }`.
     pub(crate) fn public(ty: Ty) -> Val {
         Val::new(ty, DataClass::Public)
@@ -122,8 +150,7 @@ impl Val {
             cls,
             waivable: false,
             silent: false,
-            seen: false,
-            made: Level::Verified,
+            made: Made::Level(Level::Verified),
         }
     }
 
@@ -135,8 +162,7 @@ impl Val {
             cls: from.cls,
             waivable: from.waivable,
             silent: from.silent,
-            seen: false,
-            made: from.made,
+            made: Made::Level(from.made.level()),
         }
     }
 
@@ -2469,4 +2495,22 @@ pub(crate) fn callee_is(call: Expr<'_>, path: &str) -> bool {
     call.callee()
         .and_then(callee_path)
         .is_some_and(|p| p == path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Made, Val};
+    use crate::ty::Ty;
+
+    /// A `Val` is its type and one word: what it carries besides fits in a
+    /// word, under WASM as natively, so that the deepest programs check
+    /// within the stack `tests/statics.rs` states ([`Made`]).
+    #[test]
+    fn a_val_is_its_type_and_one_word() {
+        assert_eq!(
+            std::mem::size_of::<Val>(),
+            std::mem::size_of::<Ty>() + std::mem::size_of::<usize>()
+        );
+        assert_eq!(std::mem::size_of::<Made>(), 1);
+    }
 }

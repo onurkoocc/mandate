@@ -33,6 +33,7 @@
 //!   effect, with the condition that does not hold. A program of 0.1 to 0.5
 //!   keeps E1708 as it was.
 
+use super::Made;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -707,8 +708,7 @@ impl<'a> Checker<'a> {
             cls: of.cls,
             waivable: self.waivable_contract(&src.contract),
             silent: of.silent,
-            seen: false,
-            made: of.made,
+            made: Made::Level(of.made.level()),
         }
     }
 

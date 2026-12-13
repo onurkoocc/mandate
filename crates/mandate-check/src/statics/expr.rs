@@ -7,6 +7,7 @@
 //! `map` and `effectCall`, the system model's `changeset` and `dataRead`,
 //! and the authority's `evalCap` for `cap.narrow(…)`.
 
+use super::Made;
 use std::collections::{HashMap, HashSet};
 
 use mandate_ir::{
@@ -268,9 +269,11 @@ impl<'a> Checker<'a> {
         // 0.7: a list is typed by its first item, and known no better than
         // its weakest (spec/attention.md "What is shown").
         if self.at_least(Language::V0_7) {
-            v.made = items
-                .iter()
-                .fold(v.made, |l, x| weaker_level(l, self.level_of(x)));
+            v.made = Made::Level(
+                items
+                    .iter()
+                    .fold(v.made.level(), |l, x| weaker_level(l, self.level_of(x))),
+            );
         }
         v
     }
@@ -290,10 +293,11 @@ impl<'a> Checker<'a> {
             cls: max_class(items.iter().map(|x| x.cls)),
             waivable: any_waivable(items),
             silent: any_silent(items),
-            seen: false,
-            made: items
-                .iter()
-                .fold(Level::Verified, |l, x| weaker_level(l, x.made)),
+            made: Made::Level(
+                items
+                    .iter()
+                    .fold(Level::Verified, |l, x| weaker_level(l, x.made.level())),
+            ),
         }
     }
 
@@ -311,7 +315,7 @@ impl<'a> Checker<'a> {
                 out.waivable = out.waivable || v.waivable;
                 out.silent = out.silent || v.silent;
                 if v0_7 {
-                    out.made = weaker_level(out.made, self.level_of(&v));
+                    out.made = Made::Level(weaker_level(out.made.level(), self.level_of(&v)));
                 }
             }
         }
@@ -470,8 +474,7 @@ impl<'a> Checker<'a> {
             cls: l.cls.max(r.cls),
             waivable: l.waivable || r.waivable,
             silent: l.silent || r.silent,
-            seen: false,
-            made: weaker_level(l.made, r.made),
+            made: Made::Level(weaker_level(l.made.level(), r.made.level())),
         }
     }
 
@@ -491,8 +494,7 @@ impl<'a> Checker<'a> {
             cls: from.cls.max(to.cls),
             waivable: from.waivable || to.waivable,
             silent: from.silent || to.silent,
-            seen: false,
-            made: weaker_level(from.made, to.made),
+            made: Made::Level(weaker_level(from.made.level(), to.made.level())),
         };
         self.untyped(UNKNOWN, &ends)
     }
@@ -744,8 +746,7 @@ impl<'a> Checker<'a> {
                 cls: base.cls,
                 waivable,
                 silent: base.silent,
-                seen: false,
-                made: base.made,
+                made: Made::Level(base.made.level()),
             },
         }
     }
@@ -877,8 +878,7 @@ impl<'a> Checker<'a> {
             cls: max_class(args.iter().map(|a| a.cls)),
             waivable: any_waivable(&args),
             silent: any_silent(&args),
-            made,
-            seen: false,
+            made: Made::Level(made),
         };
         let local = p
             .as_deref()
@@ -937,17 +937,16 @@ impl<'a> Checker<'a> {
             cls
         };
         let made = if self.at_least(Language::V0_7) {
-            weaker_level(of.made, l)
+            weaker_level(of.made.level(), l)
         } else {
-            of.made
+            of.made.level()
         };
         Val {
             ty: self.ty(d.returns()),
             cls,
             waivable: of.waivable || self.fn_waivable(p, &mut HashSet::new()),
             silent: of.silent,
-            made,
-            seen: false,
+            made: Made::Level(made),
         }
     }
 
@@ -1017,8 +1016,7 @@ impl<'a> Checker<'a> {
             // (spec/attention.md "What is shown").
             "len" => {
                 return Val {
-                    seen: false,
-                    made: Level::Verified,
+                    made: Made::Level(Level::Verified),
                     ..Val::like(named0("Int"), of)
                 };
             }
@@ -1225,7 +1223,7 @@ impl<'a> Checker<'a> {
         acc.waivable = acc.waivable || v.waivable;
         acc.silent = acc.silent || v.silent;
         if self.at_least(Language::V0_7) {
-            acc.made = weaker_level(acc.made, self.level_of(&v));
+            acc.made = Made::Level(weaker_level(acc.made.level(), self.level_of(&v)));
         }
         let ep = epistemic(&v.ty);
         let level = join_level(level, ep.level);
@@ -1442,11 +1440,12 @@ impl<'a> Checker<'a> {
             .value_expr()
             .filter(|x| x.is(ExprOp::Var))
             .and_then(|x| x.name());
-        let seen = subject.is_some_and(|s| {
-            e.args()
-                .filter_map(|a| a.value())
-                .any(|a| a.is(ExprOp::Var) && a.name() == Some(s))
-        });
+        let seen = self.at_least(Language::V0_8)
+            && subject.is_some_and(|s| {
+                e.args()
+                    .filter_map(|a| a.value())
+                    .any(|a| a.is(ExprOp::Var) && a.name() == Some(s))
+            });
         // 0.6: what was verified, for a review of a map that ends here.
         if self.at_least(Language::V0_6) {
             self.verified
@@ -1459,8 +1458,11 @@ impl<'a> Checker<'a> {
             cls: v.cls,
             waivable: self.waivable_contract(contract),
             silent: v.silent,
-            seen,
-            made: Level::Verified,
+            made: if seen {
+                Made::Seen
+            } else {
+                Made::Level(Level::Verified)
+            },
         };
         // 0.6: the value is the verified one or, when the contract is not
         // met, the handler's (but for the one exception).

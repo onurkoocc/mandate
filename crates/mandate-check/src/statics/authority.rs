@@ -12,6 +12,7 @@
 //! report is written in functions of its own, so that the deepest program
 //! that loads is still checked within WebAssembly's 1 MiB stack.
 
+use super::Made;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -1515,8 +1516,10 @@ impl<'a> Checker<'a> {
             cls: over.cls.max(body.cls),
             waivable: over.waivable || body.waivable,
             silent: over.silent || body.silent,
-            seen: false,
-            made: crate::ty::weaker_level(over.made, body.made),
+            made: Made::Level(crate::ty::weaker_level(
+                over.made.level(),
+                body.made.level(),
+            )),
         }
     }
 
@@ -2412,7 +2415,7 @@ impl<'a> Checker<'a> {
         let by_person = |c: &Self, a: &Val| c.approved_by_human(&a.ty) && !c.is_waivable(a);
         if self.at_least(Language::V0_8) {
             let met = args.iter().zip(params).any(|(a, p)| {
-                epistemic(p).level == Level::Verified && a.seen && by_person(self, a)
+                epistemic(p).level == Level::Verified && a.seen() && by_person(self, a)
             });
             if !met {
                 self.report(

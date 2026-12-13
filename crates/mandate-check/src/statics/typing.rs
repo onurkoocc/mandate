@@ -10,6 +10,7 @@
 //! ([`Checker::opaque`]). Before 0.6 nothing here is used: every program of
 //! 0.1 to 0.5 is typed as it always was.
 
+use super::Made;
 use std::collections::HashSet;
 
 use mandate_ir::{DefKind, Expr, ExprOp, Language, TypeExpr, TypeForm, Value};
@@ -72,8 +73,7 @@ impl<'a> Checker<'a> {
             cls: DataClass::Restricted,
             waivable: true,
             silent: true,
-            seen: false,
-            made: crate::ty::Level::Verified,
+            made: Made::Level(crate::ty::Level::Verified),
         }
     }
 
@@ -108,19 +108,22 @@ impl<'a> Checker<'a> {
         // Seen as its type is: an unknown a diagnostic stands for adds nothing.
         let adds_nothing = |v: &Val| matches!(v.ty, Ty::Unknown) && !v.silent;
         let seen = if adds_nothing(a) {
-            b.seen
+            b.seen()
         } else if adds_nothing(b) {
-            a.seen
+            a.seen()
         } else {
-            a.seen && b.seen
+            a.seen() && b.seen()
         };
         Val {
             ty,
             cls: a.cls.max(b.cls),
             waivable: a.waivable || b.waivable,
             silent: a.silent || b.silent || apart,
-            seen,
-            made: crate::ty::weaker_level(a.made, b.made),
+            made: if seen {
+                Made::Seen
+            } else {
+                Made::Level(crate::ty::weaker_level(a.made.level(), b.made.level()))
+            },
         }
     }
 

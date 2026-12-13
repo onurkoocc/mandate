@@ -1784,7 +1784,7 @@ impl<'a> Checker<'a> {
     /// wrapper deciding ([`crate::reports::known`]), and of how what it is
     /// made of is known where its type does not say so ([`Val::made`]).
     pub(crate) fn level_of(&self, v: &Val) -> Level {
-        weaker(crate::reports::known(&v.ty, self), v.made)
+        weaker(crate::reports::known(&v.ty, self), v.made.level())
     }
 
     /// A call's (or a `verify`'s, a delegation's, an effect's) arguments,
