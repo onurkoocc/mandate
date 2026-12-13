@@ -2661,7 +2661,11 @@ export class Interpreter {
     // 0.8: the action is written only from `dispatched`, the state it was read in; one that moved on is read again.
     // An unknown outcome of a claim goes through the gate's adoption branch before it stops the run.
     const record = async (state: "confirmed" | "rejected" | "unknown_outcome", data: { receipt?: Value; detail?: Value }): Promise<ActionRow | undefined> => {
-      if (await journal.finishAction(runId, fence, op, state, data, "dispatched")) return undefined;
+      if (await journal.finishAction(runId, fence, op, state, data, "dispatched")) {
+        // The owner's confirmation of its claim is written with its action's (journal.ts `confirmClaim`).
+        if (claim && state === "confirmed") await faults.at("after_operation", { id: action.command_id, kind: "confirm" });
+        return undefined;
+      }
       return (await journal.action(op)) ?? action;
     };
     const unknown = (a: ActionRow): Promise<Value> => (claim ? this.unknownOf(a, claim, node) : Promise.resolve(this.settledAction(a)));

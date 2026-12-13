@@ -134,6 +134,19 @@ describe("the owner", () => {
     expect(w.s.erp.postings).toBe(1);
   });
 
+  it("whose worker died right after its confirmation does not confirm again on resume", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.faults.arm("after_operation", (i) => i.kind === "confirm");
+    expect(await crashed(postOne(w, "A"))).toContain("after_operation");
+    expect((await rows(w))[0]).toMatchObject({ state: "confirmed", owner_run: "A" });
+    expect((await w.rt.resume("A")).state).toBe("succeeded");
+    expect((await g3(w, "A")).map((e) => e.type)).toEqual(["operation_scope", "operation_claimed", "operation_confirmed"]);
+    expect(posts(w.s)).toHaveLength(1);
+    expect(w.s.erp.postings).toBe(1);
+    const c = await w.rt.replayRun("A");
+    expect(c.status).toBe("complete");
+  });
+
   it("whose worker died after the server applied its write confirms by its own reconciliation, once", async () => {
     const w = await ordersWorld({ language: "0.8" });
     w.faults.arm("after_execute");
