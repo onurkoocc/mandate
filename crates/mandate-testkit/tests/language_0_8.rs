@@ -34,9 +34,16 @@
 //! as 0.7, and its lock is the lock it had.
 //!
 //! Each slice of 0.8 that changes something for a 0.8 program writes its
-//! exception here, as rows of its own table (see [`Exception`]), applied to
-//! both comparisons. A row that allows nothing in a whole run is an error: a
-//! stale row is a difference nobody looks at.
+//! exception here, as rows of its own tables (see [`Exception`] and
+//! [`Absence`]), applied to both comparisons. A row that hides no difference
+//! in a whole run is an error: a stale row is a difference nobody looks at
+//! (a row is used when, with every other row applied and this one not, the
+//! two texts differ; a row of absence when the outputs it names are absent as
+//! 0.8 and present as 0.7).
+//!
+//! A mask blanks what its function blanks, which can be more than the `place`
+//! the row says: nothing here finds that. A row is as narrow as its review
+//! finds it, so a row is reviewed for its mask, not for its words.
 
 #![allow(
     clippy::unwrap_used,
@@ -75,17 +82,20 @@ const NOT_OF_0_7: &[&str] = &[
 ];
 
 /// One difference between a 0.7 output and the 0.8 output of the same
-/// program that a slice of 0.8 makes on purpose. A row names the output it is
-/// in, the place in that output, and the slice that owns it, and says what to
-/// blank there; the comparison applies the mask to both texts (after the
-/// version and the hashes are read as above) and compares what is left, so a
-/// row allows a difference in the place it names and nowhere else.
+/// program that a slice of 0.8 makes on purpose. A row names the program and
+/// the output it is in, the place in that output, and the slice that owns it,
+/// and says what to blank there; the comparison applies the mask to both texts
+/// (after the version is read as above) and compares what is left, so a row
+/// allows a difference in the place its mask blanks and nowhere else.
 struct Exception {
+    /// The program it is in: a program of the fixtures by its path
+    /// (`fixtures/attention/asks.mdt`), a case of the conformance suite as
+    /// `conformance/<id>`, or `""` for every program and case.
+    program: &'static str,
     /// The output it is in. In the comparison of the fixtures that is the
     /// name of an output of `outputs::outputs_of` (`check`, `ir --canonical`,
     /// a view or a card format, ...); in the comparison of the cases it is the
-    /// case's door (`check`, `check_patched`, `check_subprogram`, ...). A row
-    /// applies wherever an output has that name, in both comparisons.
+    /// case's door (`check`, `check_patched`, `check_subprogram`, ...).
     output: &'static str,
     /// The field or place in that output, in words (it is printed when the
     /// row is stale).
@@ -97,30 +107,108 @@ struct Exception {
     mask: fn(&str) -> String,
 }
 
+impl Exception {
+    /// Whether the row is for this program and output.
+    fn applies(&self, program: &str, output: &str) -> bool {
+        self.output == output && (self.program.is_empty() || self.program == program)
+    }
+}
+
+/// Outputs that a program of the fixtures does not give as 0.8 although it
+/// gives them as 0.7, because the slice's rule refuses it (the program gets
+/// an error under 0.8, so its views and cards are not made). The row names
+/// the program and each output, not "any": an output absent on one side that
+/// no row names fails, and so does a row that names an output the 0.8 side
+/// has, or the 0.7 side has not. The diagnostics the program gets are an
+/// `Exception` on the output `check`, in the same table. Only the
+/// comparison of the fixtures has outputs that can be absent.
+struct Absence {
+    /// The program, by its path in the fixtures.
+    program: &'static str,
+    /// The outputs absent as 0.8, by their names.
+    outputs: &'static [&'static str],
+    /// Why they are absent, in words (it is printed when the row is stale).
+    place: &'static str,
+    /// The slice that owns the row.
+    slice: &'static str,
+}
+
+/// What one slice has written: its rows of difference and of absence.
+struct Table {
+    rows: &'static [Exception],
+    absent: &'static [Absence],
+}
+
 // A row is written as one entry of its slice's table, for example (not a row
 // of any slice):
 //
 //     Exception {
-//         output: "card --format json",
-//         place: "the `assurance` member of the card",
-//         slice: "S4",
-//         mask: |text| blank_member(text, "assurance"),
+//         program: "fixtures/attention/asks.mdt",
+//         output: "check",
+//         place: "the diagnostic E0405 the program gets as 0.8",
+//         slice: "S3",
+//         mask: |text| blank_diagnostic(text, "MDT-E0405"),
+//     },
+//     Absence {
+//         program: "fixtures/attention/asks.mdt",
+//         outputs: &["view --attention", "card"],
+//         place: "views and cards are not made of a program with errors",
+//         slice: "S3",
 //     },
 //
-// where `blank_member` is a function the slice adds above its table. Each
-// slice adds rows to its own table only, so that slices written in parallel
-// touch no line of one another.
+// where `blank_diagnostic` is a function the slice adds in its own block.
+//
+// Each slice writes only inside its own block below, between the lines of
+// `=====` that no slice edits, so that three slices written in parallel merge
+// without a conflict: its helper functions after the first comment line of
+// the block, its rows inside the two tables of the block.
 
-/// The rows of slice S3.
+// ===== S3 =====
+// The helper functions of S3 go on the lines below this one.
+
+/// The rows of difference of slice S3.
 const EXCEPTIONS_S3: &[Exception] = &[];
-/// The rows of slice S4.
+
+/// The rows of absence of slice S3.
+const ABSENT_S3: &[Absence] = &[];
+// ===== end of S3 =====
+
+// ===== S4 =====
+// The helper functions of S4 go on the lines below this one.
+
+/// The rows of difference of slice S4.
 const EXCEPTIONS_S4: &[Exception] = &[];
-/// The rows of slice S5.
+
+/// The rows of absence of slice S4.
+const ABSENT_S4: &[Absence] = &[];
+// ===== end of S4 =====
+
+// ===== S5 =====
+// The helper functions of S5 go on the lines below this one.
+
+/// The rows of difference of slice S5.
 const EXCEPTIONS_S5: &[Exception] = &[];
 
-/// Every table of rows, in the order of the slices: what the comparisons
-/// allow beyond the version's text and the renaming of hashes. Empty in S2.
-const EXCEPTIONS: [&[Exception]; 3] = [EXCEPTIONS_S3, EXCEPTIONS_S4, EXCEPTIONS_S5];
+/// The rows of absence of slice S5.
+const ABSENT_S5: &[Absence] = &[];
+// ===== end of S5 =====
+
+/// Every table, in the order of the slices: what the comparisons allow beyond
+/// the version's text and the renaming of hashes. Empty in S2.
+const EXCEPTIONS: [Table; 3] = [
+    Table {
+        rows: EXCEPTIONS_S3,
+        absent: ABSENT_S3,
+    },
+    Table {
+        rows: EXCEPTIONS_S4,
+        absent: ABSENT_S4,
+    },
+    Table {
+        rows: EXCEPTIONS_S5,
+        absent: ABSENT_S5,
+    },
+];
 
 /// `text` with its one header `mandate @ 0.7` (or `language` member
 /// `"mandate/0.7"`) written as 0.8: `None` when it has none (it is not a
@@ -205,46 +293,76 @@ fn version_as_v(text: &str, minor: u8) -> String {
         .replace(&format!("mandate @ 0.{minor}"), "mandate @ V")
 }
 
-/// The rows of [`EXCEPTIONS`] that apply, and which of them a comparison
-/// has used.
+/// The rows of [`EXCEPTIONS`], and which of them a comparison has used.
 struct Allowed<'a> {
     rows: Vec<&'a Exception>,
+    absent: Vec<&'a Absence>,
     used: BTreeSet<usize>,
+    used_absent: BTreeSet<usize>,
 }
 
 impl<'a> Allowed<'a> {
-    fn new(tables: &'a [&'a [Exception]]) -> Self {
+    fn new(tables: &'a [Table]) -> Self {
         Self {
-            rows: tables.iter().flat_map(|t| t.iter()).collect(),
+            rows: tables.iter().flat_map(|t| t.rows.iter()).collect(),
+            absent: tables.iter().flat_map(|t| t.absent.iter()).collect(),
             used: BTreeSet::new(),
+            used_absent: BTreeSet::new(),
         }
+    }
+
+    /// The two texts as the rows for `program` and `output` leave them,
+    /// all of them but the one at `skip`, and the rows that blanked
+    /// something in either.
+    fn masked(
+        &self,
+        program: &str,
+        output: &str,
+        a: &str,
+        b: &str,
+        skip: Option<usize>,
+    ) -> (String, String) {
+        let (mut a, mut b) = (a.to_owned(), b.to_owned());
+        for (i, row) in self.rows.iter().enumerate() {
+            if Some(i) == skip || !row.applies(program, output) {
+                continue;
+            }
+            a = (row.mask)(&a);
+            b = (row.mask)(&b);
+        }
+        (a, b)
     }
 
     /// Compares a text of 0.7 with the same output of the program relabelled
     /// 0.8: the same once the version's text is read as `V` in each, but for
-    /// hashes renamed ([`Renamed`]) and what the rows for `output` blank.
+    /// hashes renamed ([`Renamed`]) and what the rows for the program and
+    /// `output` blank. A row is used when, without it and with the other
+    /// rows, the two texts (hashes taken out) would differ.
     fn compare(
         &mut self,
+        program: &str,
         output: &str,
         a: &str,
         b: &str,
         renamed: &mut Renamed,
     ) -> Result<(), String> {
-        let mut a = version_as_v(a, 7);
-        let mut b = version_as_v(b, 8);
-        for (i, row) in self.rows.iter().enumerate() {
-            if row.output != output {
-                continue;
-            }
-            let (masked_a, masked_b) = ((row.mask)(&a), (row.mask)(&b));
-            if masked_a != a || masked_b != b {
-                self.used.insert(i);
-            }
-            a = masked_a;
-            b = masked_b;
-        }
-        let (text_a, hashes_a) = split_hashes(&a);
-        let (text_b, hashes_b) = split_hashes(&b);
+        let a = version_as_v(a, 7);
+        let b = version_as_v(b, 8);
+        let (masked_a, masked_b) = self.masked(program, output, &a, &b, None);
+        let hides: Vec<usize> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.applies(program, output))
+            .filter(|(i, _)| {
+                let (x, y) = self.masked(program, output, &a, &b, Some(*i));
+                split_hashes(&x).0 != split_hashes(&y).0
+            })
+            .map(|(i, _)| i)
+            .collect();
+        self.used.extend(hides);
+        let (text_a, hashes_a) = split_hashes(&masked_a);
+        let (text_b, hashes_b) = split_hashes(&masked_b);
         compare_text(&text_a, &text_b)?;
         for (x, y) in hashes_a.iter().zip(&hashes_b) {
             renamed.take(x, y)?;
@@ -252,14 +370,82 @@ impl<'a> Allowed<'a> {
         Ok(())
     }
 
-    /// The rows that allowed nothing in the whole run, named.
+    /// The outputs of `program` as 0.7 and as 0.8, paired by name, for the
+    /// comparison: the same names in the same order, but for the outputs an
+    /// [`Absence`] row for the program names, which the 0.8 side has not.
+    /// Anything else missing on a side, an output only the 0.8 side has, and
+    /// a row that names an output that is not absent, is an error.
+    fn pair<'o>(
+        &mut self,
+        program: &str,
+        a: &'o [(String, String)],
+        b: &'o [(String, String)],
+    ) -> Result<Vec<(&'o str, &'o str, &'o str)>, String> {
+        let has = |o: &[(String, String)], n: &str| o.iter().any(|(x, _)| x == n);
+        let only_8: Vec<&str> = b.iter().map(|(n, _)| n.as_str()).filter(|n| !has(a, n)).collect();
+        if !only_8.is_empty() {
+            return Err(format!("outputs only as 0.8: {only_8:?}"));
+        }
+        let mut unnamed: Vec<&str> = Vec::new();
+        for (name, _) in a {
+            if has(b, name) {
+                continue;
+            }
+            let rows: Vec<usize> = self
+                .absent
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.program == program && r.outputs.contains(&name.as_str()))
+                .map(|(i, _)| i)
+                .collect();
+            if rows.is_empty() {
+                unnamed.push(name);
+            }
+            self.used_absent.extend(rows);
+        }
+        if !unnamed.is_empty() {
+            return Err(format!(
+                "outputs as 0.7 that are absent as 0.8 and that no row of absence names for {program}: {unnamed:?}"
+            ));
+        }
+        for row in self.absent.iter().filter(|r| r.program == program) {
+            for out in row.outputs {
+                if has(b, out) || !has(a, out) {
+                    return Err(format!(
+                        "{}: a row of absence names {out} for {program}, which is {}",
+                        row.slice,
+                        if has(b, out) { "an output as 0.8" } else { "no output of the program" }
+                    ));
+                }
+            }
+        }
+        let names_a: Vec<&str> = a.iter().map(|(n, _)| n.as_str()).filter(|n| has(b, n)).collect();
+        let names_b: Vec<&str> = b.iter().map(|(n, _)| n.as_str()).collect();
+        if names_a != names_b {
+            return Err(format!("outputs {names_a:?} as 0.7, {names_b:?} as 0.8"));
+        }
+        Ok(a.iter()
+            .filter(|(n, _)| has(b, n))
+            .zip(b)
+            .map(|((n, x), (_, y))| (n.as_str(), x.as_str(), y.as_str()))
+            .collect())
+    }
+
+    /// The rows that hid nothing in the whole run, named.
     fn stale(&self) -> Vec<String> {
-        self.rows
+        let rows = self
+            .rows
             .iter()
             .enumerate()
             .filter(|(i, _)| !self.used.contains(i))
-            .map(|(_, r)| format!("{}: {} of `{}`", r.slice, r.place, r.output))
-            .collect()
+            .map(|(_, r)| format!("{}: {} of `{}`", r.slice, r.place, r.output));
+        let absent = self
+            .absent
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !self.used_absent.contains(i))
+            .map(|(_, r)| format!("{}: {} ({})", r.slice, r.outputs.join(", "), r.place));
+        rows.chain(absent).collect()
     }
 }
 
@@ -267,7 +453,7 @@ impl<'a> Allowed<'a> {
 fn a_hash_may_differ_only_as_a_renaming() {
     let mut r = Renamed::default();
     let mut allowed = Allowed::new(&[]);
-    let mut same = |a: &str, b: &str, r: &mut Renamed| allowed.compare("check", a, b, r);
+    let mut same = |a: &str, b: &str, r: &mut Renamed| allowed.compare("p", "check", a, b, r);
     let (a1, a2, b1, b2) = ("sha256:aa", "sha256:bb", "sha256:cc", "sha256:dd");
     assert!(same(a1, b1, &mut r).is_ok());
     assert!(same(&format!("{a1} {a1}"), &format!("{b1} {b1}"), &mut r).is_ok());
@@ -310,43 +496,144 @@ fn a_row_allows_only_the_place_it_names_and_a_stale_row_is_found() {
     }
     const ROWS: &[Exception] = &[
         Exception {
+            program: "",
             output: "card",
             place: "the flag",
             slice: "S9",
             mask: blank_flag,
         },
         Exception {
+            program: "q",
+            output: "card",
+            place: "a flag of another program",
+            slice: "S9",
+            mask: blank_flag,
+        },
+        Exception {
+            program: "",
             output: "card",
             place: "a place no output has",
             slice: "S9",
             mask: |text| text.replace("no such place", "#"),
         },
     ];
-    let tables = [ROWS];
+    let tables = [Table {
+        rows: ROWS,
+        absent: &[],
+    }];
     let mut allowed = Allowed::new(&tables);
     let mut r = Renamed::default();
     // The place the row names may differ, in the output the row names.
     assert!(
         allowed
-            .compare("card", "x flag=off y", "x flag=on y", &mut r)
+            .compare("p", "card", "x flag=off y", "x flag=on y", &mut r)
             .is_ok()
     );
     // Not in another output, and nothing else in that one.
     assert!(
         allowed
-            .compare("check", "x flag=off y", "x flag=on y", &mut r)
+            .compare("p", "check", "x flag=off y", "x flag=on y", &mut r)
             .is_err()
     );
     assert!(
         allowed
-            .compare("card", "x flag=off y", "z flag=on y", &mut r)
+            .compare("p", "card", "x flag=off y", "z flag=on y", &mut r)
             .is_err()
     );
-    // The second row allowed nothing: it is stale, the first is not.
+    // A row for a program is no row for another.
+    assert!(
+        allowed
+            .compare("q", "card", "x flag=off y", "x flag=on y", &mut r)
+            .is_ok()
+    );
+    // A text that masks to itself in both, with no difference to hide, uses no row.
+    assert!(
+        allowed
+            .compare("r", "card", "x no such place y", "x no such place y", &mut r)
+            .is_ok()
+    );
+    // The row for `q` hides nothing the first row does not hide as well, so it is stale (a row is used
+    // when, without it and with the others, the texts differ), and so is the third.
     assert_eq!(
         allowed.stale(),
-        vec!["S9: a place no output has of `card`".to_owned()]
+        vec![
+            "S9: a flag of another program of `card`".to_owned(),
+            "S9: a place no output has of `card`".to_owned()
+        ]
     );
+}
+
+#[test]
+fn an_output_missing_on_one_side_needs_a_row_that_names_the_program_and_the_output() {
+    let out = |names: &[&str]| -> Vec<(String, String)> {
+        names
+            .iter()
+            .map(|n| ((*n).to_owned(), format!("text of {n}")))
+            .collect()
+    };
+    const ABSENT: &[Absence] = &[Absence {
+        program: "p",
+        outputs: &["view", "card"],
+        place: "the program has an error as 0.8",
+        slice: "S9",
+    }];
+    let tables = [Table {
+        rows: &[],
+        absent: ABSENT,
+    }];
+    let names = |v: Vec<(&str, &str, &str)>| -> Vec<String> {
+        v.into_iter().map(|(n, _, _)| n.to_owned()).collect()
+    };
+    let as_0_7 = out(&["check", "view", "card", "hash"]);
+
+    // The row names the program and both outputs: the others are paired.
+    let mut allowed = Allowed::new(&tables);
+    let as_0_8 = out(&["check", "hash"]);
+    let paired = allowed.pair("p", &as_0_7, &as_0_8).unwrap();
+    assert_eq!(names(paired), ["check", "hash"]);
+    assert!(allowed.stale().is_empty());
+
+    // Another program has no such row.
+    let mut allowed = Allowed::new(&tables);
+    assert!(
+        allowed
+            .pair("other", &as_0_7, &out(&["check", "hash"]))
+            .is_err()
+    );
+    // An output the row does not name is not covered.
+    let mut allowed = Allowed::new(&tables);
+    assert!(allowed.pair("p", &as_0_7, &out(&["check"])).is_err());
+    // A row that names an output the 0.8 side has says what is not so.
+    let mut allowed = Allowed::new(&tables);
+    assert!(
+        allowed
+            .pair("p", &as_0_7, &out(&["check", "view", "hash"]))
+            .is_err()
+    );
+    // An output only the 0.8 side has is never allowed.
+    let mut allowed = Allowed::new(&tables);
+    assert!(
+        allowed
+            .pair("p", &as_0_7, &out(&["check", "extra", "hash"]))
+            .is_err()
+    );
+    // Without a row, any absence fails; with every output there, the pairs are all of them.
+    let mut allowed = Allowed::new(&[]);
+    assert!(allowed.pair("p", &as_0_7, &out(&["check", "hash"])).is_err());
+    assert_eq!(
+        names(allowed.pair("p", &as_0_7, &as_0_7).unwrap()),
+        ["check", "view", "card", "hash"]
+    );
+    // A different order of the outputs that are there is a difference.
+    assert!(
+        allowed
+            .pair("p", &as_0_7, &out(&["hash", "check", "view", "card"]))
+            .is_err()
+    );
+    // A row nothing is absent for is stale.
+    let mut allowed = Allowed::new(&tables);
+    assert!(allowed.pair("q", &as_0_7, &as_0_7).is_ok());
+    assert_eq!(allowed.stale().len(), 1);
 }
 
 fn fixtures_gate(allowed: &mut Allowed) {
@@ -361,18 +648,10 @@ fn fixtures_gate(allowed: &mut Allowed) {
         let rewritten = as_0_8(&text, kind)?.ok_or("no header of 0.7")?;
         let as_0_7 = outputs::outputs_of(p)?;
         let as_0_8 = outputs::outputs_of_text(p, &rewritten)?;
-        let names = |o: &[(String, String)]| o.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
-        if names(&as_0_7) != names(&as_0_8) {
-            return Err(format!(
-                "outputs {:?} as 0.7, {:?} as 0.8",
-                names(&as_0_7),
-                names(&as_0_8)
-            ));
-        }
         let mut renamed = Renamed::default();
-        for ((name, a), (_, b)) in as_0_7.iter().zip(&as_0_8) {
+        for (name, a, b) in allowed.pair(p, &as_0_7, &as_0_8)? {
             allowed
-                .compare(name, a, b, &mut renamed)
+                .compare(p, name, a, b, &mut renamed)
                 .map_err(|e| format!("{name}: {e}"))?;
         }
         // The version is in the program, its IR and its hash.
@@ -435,7 +714,13 @@ fn cases_gate(allowed: &mut Allowed) {
         };
         let text = |v: &JsValue| stringify(v).unwrap_or_default();
         let mut renamed = Renamed::default();
-        allowed.compare(door, &text(&as_0_7), &text(&as_0_8), &mut renamed)?;
+        allowed.compare(
+            &format!("conformance/{id}"),
+            door,
+            &text(&as_0_7),
+            &text(&as_0_8),
+            &mut renamed,
+        )?;
         kinds.insert(id.clone(), Kind::Compared);
         *by_door.entry(door).or_default() += 1;
         Ok(())
