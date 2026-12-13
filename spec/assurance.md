@@ -33,11 +33,16 @@ of 0.7 are one of 0.8. The gate that holds this is
 `fixtures/attention/` and every compile case of 0.7 that declares 0.7 (the
 cases it leaves out it names: eight library cases, which have no program
 to relabel, and nine whose program declares another version, which is no
-program of 0.7). Its table of exceptions is empty: a slice of 0.8 that
-changes an output of a 0.8 program adds a row there, naming the output and
-the place, and a row that allows nothing is an error. The scope of `on
-error` in 0.8 changes no output of those programs and cases, so it has no
-row.
+program of 0.7). A slice of 0.8 that changes an output of a 0.8 program
+adds a row to its table of exceptions, naming the output and the place, and
+a row that allows nothing is an error. The scope of `on error` in 0.8
+changes no output of those programs and cases, so it has no row. G2 refuses
+five of the fixtures (`batch`, `invoices`, `reports`, `stages`, `view`:
+each verifies a model's output against a criterion a person may waive that
+compares it), the cases of 0.7 that check three of them (`A01`, `A02`,
+`E1609c`) and the case `A05` (a constant criterion a person may waive):
+their rows allow the diagnostic E0240, `ok` and the hashes of their checks,
+and the outputs a program refused does not give.
 
 - **No new word.** The list of reserved words and the contextual words do
   not change.

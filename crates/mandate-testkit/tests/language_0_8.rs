@@ -292,6 +292,10 @@ const EXCEPTIONS_S4: &[Exception] = &[
     g2_row(WAIVABLE_FIXTURES[4], "check"),
     g2_row(WAIVABLE_FIXTURES[4], "check --module"),
     g2_row(WAIVABLE_FIXTURES[4], "check --lock"),
+    // The cases of 0.7 whose program is one of those fixtures.
+    g2_row("conformance/A01", "check"),
+    g2_row("conformance/A02", "check"),
+    g2_row("conformance/E1609c", "check"),
     // A criterion `by static true` that a person may waive, at the verify of
     // what an agent gives in a `map`: a constant part is no independent one
     // (G2, "Terimler": "Bağımsız `static` parça: o yerde değeri izsiz olan ve
