@@ -1347,6 +1347,71 @@
       }
     },
     {
+      "name": "E0240z",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:e63ffe050de418b6c55124b46d477deb67ccb33ef0a370aa27c4d705561f165d",
+          "defs": {
+            "Build": "sha256:a0ea0eede1544e32a0cacad2c55267450b93e5c947d668c989056d066b182420",
+            "CodeReview": "sha256:11282da36c76cb4f3d63c1d07d18f99cfd4cb2394c405100684854cd3efc9549",
+            "Explorer": "sha256:118478f404432dd2e1686054bd558cacad78042b7558dcbeee99a15901368f75",
+            "Finding": "sha256:62a96be7f06a4f204445b53bd9d72f05e7a9066257433ea8a6f0261402a6c586",
+            "FixAccepted": "sha256:1cb92f61244bb2dee3c9dcfdd08acbce666436be62f9fd8cb7ffc6dcbf4af5a2",
+            "FixBug": "sha256:24de82dfbdb91bd1f889a89b7cbb4fa1e5278c036a10628431376070103971e3",
+            "FixPlan": "sha256:99d5d870d3aa9d8e2065f1af956d2f944ffc329cad7ba36cd4f7718ac66dce33",
+            "Implementer": "sha256:a2965615ea878193f1b75abf58bda3595cfc6b03dc0a71a1aca4d52ceda1162e",
+            "Issue": "sha256:740c1baf804b121df7bc315ce73b33b9a2182adcc0b2e8275e8dc457bfb4b553",
+            "ModelEco": "sha256:2d4d6899544cc15f682869228b64935f2d1c156b8df301389c71867842df7d8b",
+            "ModelStd": "sha256:7b28dc917bc9a3bae546dd33515cda318ecddfa7a980a0a12cb798afa37da6c0",
+            "PR": "sha256:ba138fb1a7341c9feef7889db903af40d3a0fb38334f90493ee0e4e7803bc66a",
+            "Patch": "sha256:06f354cb234f8fb0a46bb2c92b6540aeb80a682efd4b5df3776b445d35e248f1",
+            "Planner": "sha256:d250beeb6c178f9da933082b8ae7cd51ddb6b4293784bce6c7aa5df7fd9e2170",
+            "PullRequest": "sha256:d5a8b55d92ba24e684aeed04391e993db5df3168e0c5e2819689c38e80f3e01e",
+            "PullRequestDraft": "sha256:81359fa5bc804ef7c5d130efb3159eff7dc20c999e0fab2382739303bbd96902",
+            "RepoRead": "sha256:7ac4901aa5f1fc871b4b5dfb3c6cf4502ff09885a49602bb2e93480ec9440042",
+            "Reviewer": "sha256:6547ae251a6da829131d3fa4c9abcea88784665dd6d79a661e8203dd574beb2c",
+            "SrcWrite": "sha256:bd3c3e017fde40c81ca14947c2856417c6ccb21e0053f5e51d0985dd0cb2aeae",
+            "TestSet": "sha256:06f354cb234f8fb0a46bb2c92b6540aeb80a682efd4b5df3776b445d35e248f1",
+            "TestWrite": "sha256:a21f1a0c18478eb42b37f9635b32e67b1cba27369b2d92b6a26a2c1551f4da73",
+            "TestWriter": "sha256:e5737e7e65236c95c7b0c323835839e95fa4a482cf26d81795ec9b4f585513a9",
+            "code_owner": "sha256:c83927557daf440c7d3127055e2cc0ec1c0c8f95a0f61edcd467f07de2678f75"
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "FixAccepted.no_blocking_review: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/FixAccepted/accept/no_blocking_review/by/all/0/static",
+              "span": [42, 15, 42, 37]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "FixAccepted.scope_respected: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/FixAccepted/accept/scope_respected/by/static",
+              "span": [38, 15, 38, 43]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
       "name": "E0301e",
       "kind": "compile",
       "door": "check",

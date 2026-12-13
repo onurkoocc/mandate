@@ -1,12 +1,12 @@
 {
   "format": "mandate/vectors/diagnostics/summary/0.1",
-  "conformance_cases": 36,
+  "conformance_cases": 37,
   "conformance_by_door": {
-    "check": 33,
+    "check": 34,
     "check_patched": 3
   },
   "golden_results": 3,
-  "diagnostics": 81,
+  "diagnostics": 83,
   "by_code": {
     "MDT-E0104": 1,
     "MDT-E0120": 1,
@@ -20,6 +20,6 @@
     "MDT-W0207": 12,
     "MDT-W0232": 3,
     "MDT-W0310": 4,
-    "MDT-W0601": 34
+    "MDT-W0601": 36
   }
 }

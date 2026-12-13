@@ -719,6 +719,7 @@ declares an older version, as the cases of 0.7 on newer modules do.
 | `E0240w` | A value read with `peek` reaches the critical member of a change set (`peeked_argument`, at the member's argument) | E0240 |
 | `E0240x` | A value read with `peek` given to a connector's write tool (`peeked_argument`) | E0240 |
 | `E0240y` | A field of the variable, the variable in a record, and a value `on unmet` gives are no `verify` of the variable whole (`peeked_argument`, three times) | E0240 |
+| `E0240z` | The bug-fix workflow of `fixtures/fixbug/` standing alone in 0.8 (its imported types and its role written in it): G2 refuses nothing, and its two static criteria are W0601 | W0601 |
 
 The 0.7 side of the three cases of `on error`, where each program checks, is
 in `crates/mandate-check/tests/on_error_0_8.rs`.
