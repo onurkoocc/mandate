@@ -151,12 +151,18 @@ struct Table {
 //     },
 //     Absence {
 //         program: "fixtures/attention/asks.mdt",
-//         outputs: &["view --attention", "card"],
-//         place: "views and cards are not made of a program with errors",
+//         outputs: &["hash", "view --format json", "view --card --format md"],
+//         place: "a program with an error has no hash, views or card",
 //         slice: "S3",
 //     },
 //
 // where `blank_diagnostic` is a function the slice adds in its own block.
+// `output` and `outputs` hold exact names of `outputs::outputs_of`
+// (`tests/outputs/mod.rs`). Every output that carries a difference needs a
+// row of its own: `check`, `check --module` and `check --lock` each print a
+// program's diagnostics. Every absent output is named: `hash`, `sandbox`,
+// `view --against itself` and each format of `view`, `view --attention` and
+// `view --card`; the example names three of them.
 //
 // Each slice writes only inside its own block below, between the lines of
 // `=====` that no slice edits, so that three slices written in parallel merge
@@ -686,7 +692,12 @@ fn fixtures_gate(allowed: &mut Allowed) {
         if first(&as_0_8, "ir --canonical").is_some_and(|t| !t.contains("\"mandate/0.8\"")) {
             return Err("the IR of 0.8 does not say mandate/0.8".to_owned());
         }
-        if first(&as_0_7, "hash").is_some() && renamed.renamed() == 0 {
+        // A program that gets an error only as 0.8 has no hash on that side (a
+        // row of absence names it), and then nothing is renamed.
+        if first(&as_0_7, "hash").is_some()
+            && first(&as_0_8, "hash").is_some()
+            && renamed.renamed() == 0
+        {
             return Err("0.7 and 0.8 hash the same".to_owned());
         }
         renamed_total += renamed.renamed();
