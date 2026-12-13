@@ -385,6 +385,58 @@ fn a_functions_result_meets_e0405_in_0_8_whatever_its_final_returns_handler_give
     assert_eq!(errors(&text), e0405(&[1]));
 }
 
+/// `Placing`, whose order `v` is verified at its `let` and given, on an
+/// error, what `handler` gives, then placed.
+fn handled(handler: &str) -> String {
+    let body = format!(
+        "  let restart = verify o against Approved(o)\n  let v = verify o against Approved(o)\n  on error(e) => {handler}\n{}",
+        place("v")
+    );
+    shop(
+        "0.8",
+        "Verified<Order, Approved>",
+        true,
+        "",
+        "o: Order",
+        &body,
+    )
+}
+
+#[test]
+fn a_handler_whose_unknown_an_error_stands_for_costs_no_second_e0405() {
+    // `restart(max: 1)` calls the value `restart` (E0120): the handler's
+    // value is an unknown that error stands for, which adds nothing to the
+    // join, so `v` is still the value the person saw.
+    assert_eq!(
+        errors(&handled("restart(max: 1)")),
+        ["MDT-E0120 at /defs/Placing/body/2/then/callee"]
+    );
+    // The same handler giving the earlier verified value, which no error
+    // stands for: the join is of two values a person saw.
+    assert!(errors(&handled("restart")).is_empty());
+}
+
+#[test]
+fn a_handler_whose_unknown_no_diagnostic_stands_for_is_e0405() {
+    // The fault's payload is a value the checker cannot type and did not
+    // refuse (silent): it takes away that `v` is the value the person saw.
+    let found = errors(&handled("e"));
+    assert!(
+        found.contains(&"MDT-E0405 at /defs/Placing/body/3/value".to_owned()),
+        "{found:?}"
+    );
+    // A diagnostic stands for an unknown only where the checker refused the
+    // form (an error); `silent` is set by the form, never by a warning.
+    let text = handled("restart(max: 1)");
+    let refused: Vec<_> = check(&text, SourceKind::Mdt, &CheckOptions::default())
+        .diagnostics
+        .into_iter()
+        .filter(|d| d.code == "MDT-E0120")
+        .collect();
+    assert_eq!(refused.len(), 1);
+    assert!(refused.iter().all(|d| d.severity == mandate_ir::Severity::Error));
+}
+
 /// A module of 0.7 whose `pick` gives back `b` or, from its handler, the
 /// name its handled `let` binds, which names nothing where the run reads it.
 const PICKERS: &str = "mandate @ 0.7\n\nmodule example.library.pickers @ 1.0\n\n/// Gives back b.\npub fn pick(b: Int) -> Int ! {} {\n  let y = b\n  on error(e) => y\n}\n";
