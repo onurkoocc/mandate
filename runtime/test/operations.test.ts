@@ -201,6 +201,27 @@ describe("the owner", () => {
     });
   }
 
+  it("reads the options of a start as the caller gave them: a setting the options object has from its prototype still holds", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    class Given {
+      pkg = w.pkg;
+      workflow = "PostOne";
+      input = { m: match("INV-1") };
+      runId = "A";
+      get mode(): "read_only" {
+        return "read_only";
+      }
+      get tenant(): string {
+        return "acme";
+      }
+    }
+    const a = await w.rt.startRun(new Given());
+    expect(a.state).toBe("succeeded");
+    expect(a.manifest).toMatchObject({ mode: "read_only", tenant: "acme" });
+    expect(posts(w.s)).toHaveLength(0);
+    expect(await rows(w)).toEqual([]);
+  });
+
   it("stores the package an envelope approval verified: an edit of the object right after the call stores no bytes under a hash they do not match", async () => {
     const w = await ordersWorld({ language: "0.8" });
     const before = JSON.stringify(w.pkg.lock);

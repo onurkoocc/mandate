@@ -357,20 +357,20 @@ export class Runtime {
     if (o.tenant !== undefined && !storable(o.tenant)) throw new Violation("invalid_tenant", "A tenant is well-formed Unicode without U+0000; this one would be stored as another.");
     // The run uses the package whose content the check below holds to its hash and the store keeps under it: a copy of
     // the caller's, which the caller can no longer change (a host that edits its object later changes no run).
-    o = { ...o, pkg: structuredClone(o.pkg) };
+    const pkg = structuredClone(o.pkg);
     // What a run of the package runs: its program linked, or (0.6) the running program its check gave (expanded, and
     // linked through what each library reaches), which the run stores at its start.
-    const verified = verifyPackage(o.pkg, this.load);
-    if (this.decisionMode === "unsigned" && isSigned04(o.pkg.program, o.pkg.modules)) {
+    const verified = verifyPackage(pkg, this.load);
+    if (this.decisionMode === "unsigned" && isSigned04(pkg.program, pkg.modules)) {
       throw new Violation("signed_decisions_required", "A mandate/0.4 package does not run in unsigned mode: its decisions are signed records (spec/envelope.md). Take decisions.mode out of the runtime configuration.");
     }
     // A host below the lock's least versions starts nothing of the package: no workspace, no run, no event (unfit_host).
     // With a scheduler this process only records the run and starts its workflow; the worker that takes the run
     // checks its own host when it resumes it.
-    if (!this.driver) await checkFitness(o.pkg.lock, this.hostProbe);
+    if (!this.driver) await checkFitness(pkg.lock, this.hostProbe);
     // A run starts a workflow of the package's own program, as the running program holds it (its expansion, when it
     // applies a pattern): never one the program only imports.
-    const wf = Object.hasOwn(o.pkg.program.defs, o.workflow) && Object.hasOwn(verified.running.defs, o.workflow) ? verified.running.defs[o.workflow] : undefined;
+    const wf = Object.hasOwn(pkg.program.defs, o.workflow) && Object.hasOwn(verified.running.defs, o.workflow) ? verified.running.defs[o.workflow] : undefined;
     if (!wf || wf.kind !== "workflow") throw new Violation("unknown_workflow", `No workflow '${o.workflow}'.`);
     // 0.7: the attention facts of the workflow, asked of the compiler with what the check at load was given, which the
     // run stores and reads from then on (spec/attention.md "The stored facts"). None given refuses the start.
@@ -380,7 +380,7 @@ export class Runtime {
     // 0.7: an authorization the runtime's configuration hands to another role than the program names is held to that
     // role's cap, as E1909 holds the role the program names: one that would ask it to decide on data above its cap
     // refuses the start before anything is written (spec/attention.md "Effects and the runtime's configuration").
-    const below = facts ? authorizerBelowClass(facts.facts, o.authorize, o.pkg.lock, wf.envelope?.approve) : undefined;
+    const below = facts ? authorizerBelowClass(facts.facts, o.authorize, pkg.lock, wf.envelope?.approve) : undefined;
     if (below) {
       throw new Violation(
         "authorizer_below_class",
@@ -392,7 +392,7 @@ export class Runtime {
     const input = isObj(o.input ?? null) ? (o.input as Obj) : {};
     // 0.6: what a run is started with holds none of the members the runtime's own values are known by, at any depth,
     // as a person's answer holds none: a Verified value is made by a verify of the run, never handed in.
-    const given = isPackage06OrLater(o.pkg) ? givenValueProblem(input) : undefined;
+    const given = isPackage06OrLater(pkg) ? givenValueProblem(input) : undefined;
     if (given) throw new Violation(given.reason, `The input of ${o.workflow} is not taken. ${given.message}`);
     for (const p of wf.params) {
       if (!Object.hasOwn(input, p.name)) continue;
@@ -403,13 +403,13 @@ export class Runtime {
     // control plane's gateways on, or a package whose sandboxes reach hosts, a proxy that does not answer, or lacks a
     // gateway's credential or one the lock binds, starts nothing either.
     // A stored running program holds every definition it sees, the agents of its libraries among them.
-    const need = egressNeed(o.pkg, verified.stored ? { program: verified.stored, modules: {} } : { program: o.pkg.program, modules: verified.modules });
+    const need = egressNeed(pkg, verified.stored ? { program: verified.stored, modules: {} } : { program: pkg.program, modules: verified.modules });
     if (need.credentials.length && !this.adapters.egress) {
       throw new Violation("no_egress_proxy", `The package's lock binds ${need.credentials.map((c) => `${c.credential} to ${c.agent}'s requests to ${c.host}`).join(", ")}; a credential is put in only by the egress proxy, and this runtime's configuration names none (egress.admin).`);
     }
     // 0.6: the connectors the package can call, bound by its lock. A run that reaches their servers (`read_only`,
     // `live`) starts only where their requests have a way out, and the proxy is asked for their credentials too.
-    const connectors = isPackage06OrLater(o.pkg) ? this.connectorsFor(linked, o.pkg.lock, this.adapters, { hash: o.pkg.hash, program: o.pkg.program, modules: verified.modules }) : undefined;
+    const connectors = isPackage06OrLater(pkg) ? this.connectorsFor(linked, pkg.lock, this.adapters, { hash: pkg.hash, program: pkg.program, modules: verified.modules }) : undefined;
     // Every declared tool is bound now, in every mode: one that cannot be (`bad_connector`) starts nothing.
     connectors?.bindAll();
     // 0.7: a package whose connectors none can be called binds none, and needs no way out for them.
@@ -421,22 +421,22 @@ export class Runtime {
       need.connectors = reaches.credentials();
     }
     // A batch commit step is authorized by policy, never by a person: a policy that hands a person an effect a map's body commits starts nothing.
-    if (isPackage06OrLater(o.pkg)) refusePersonInMap(wf, o.authorize);
+    if (isPackage06OrLater(pkg)) refusePersonInMap(wf, o.authorize);
     await this.adapters.egress?.ready(need);
     await this.validateBindings(linked, o.workflow);
-    await this.validateExecutor(o.pkg);
+    await this.validateExecutor(pkg);
     // A workflow with an envelope starts only once a member of its owner role approved this package (H03); so does,
     // in any mode, a workflow of 0.7 with an `owner` (spec/attention.md "Card approval").
-    const owner = workflowOwner(wf) ?? workflowOwner(o.pkg.program.defs[o.workflow]);
-    const approval = wf.envelope || owner !== undefined ? await this.envelopeApproval(o.pkg, o.workflow, wf.envelope ? wf.envelope.owner : owner) : undefined;
-    const approved = approval ? { package: o.pkg.hash, member: approval.record.member, role: approval.record.role ?? null, key: approval.record.key, decision: approval.decision_id } : undefined;
+    const owner = workflowOwner(wf) ?? workflowOwner(pkg.program.defs[o.workflow]);
+    const approval = wf.envelope || owner !== undefined ? await this.envelopeApproval(pkg, o.workflow, wf.envelope ? wf.envelope.owner : owner) : undefined;
+    const approved = approval ? { package: pkg.hash, member: approval.record.member, role: approval.record.role ?? null, key: approval.record.key, decision: approval.decision_id } : undefined;
     // 0.7: with `promotion: "required"` in the lock, a run of `read_only` or `live` starts only under a promotion
     // that holds (spec/attention.md "Promotion"); the card is approved first.
-    const promoted = await this.promotionAtStart(o.pkg, o.workflow, o.mode ?? "live", owner);
+    const promoted = await this.promotionAtStart(pkg, o.workflow, o.mode ?? "live", owner);
     // 0.6: what the run runs, so that a remote agent or a component a library or an expansion brings is seen; before
     // 0.6, the program as packaged, as it was.
-    const seen = isPackage06OrLater(o.pkg) ? verified.running : undefined;
-    const lowered = this.remoteGuarantees(seen ?? o.pkg.program);
+    const seen = isPackage06OrLater(pkg) ? verified.running : undefined;
+    const lowered = this.remoteGuarantees(seen ?? pkg.program);
     const runId = o.runId ?? randomUUID();
     const limits = { ...minLimits(costDims(workflowBounds(wf).budget), costDims(o.limits)), ...(asks ? { [ASKS]: asks.limit } : {}) };
     const policy: Policy = { tenant: o.tenant ?? "default", ...(o.authorize ? { authorize: o.authorize } : {}), ...(o.authorizationTtlMs ? { authorizationTtlMs: o.authorizationTtlMs } : {}), ...(o.priority ? { priority: o.priority } : {}) };
@@ -447,7 +447,7 @@ export class Runtime {
     const manifestOf = (components: RunComponents): Value =>
       ({
         format: RUN_MANIFEST_FORMAT,
-        package: o.pkg.hash,
+        package: pkg.hash,
         workflow: o.workflow,
         tenant: policy.tenant,
         input: digest("request", o.input),
@@ -474,17 +474,17 @@ export class Runtime {
     // refused (`run_id_taken`) and the run is left as it is.
     const again = { runId, manifestOf, policy: policy as unknown as Value, limits };
     if (o.runId !== undefined) {
-      const known = await this.startAgain(o.pkg, again);
+      const known = await this.startAgain(pkg, again);
       if (known) return known;
     }
     // The components the program works on start from one base commit each, recorded in the run's manifest (B3).
     let prepared: Prepared;
     try {
-      prepared = await this.prepareWorkspace(runId, o.pkg, seen);
+      prepared = await this.prepareWorkspace(runId, pkg, seen);
     } catch (e) {
       // Another start of this run id wrote the run since this one looked: this one repeats it. (A refused claim took
       // nothing: the transaction it was refused in is rolled back.)
-      const known = o.runId !== undefined && e instanceof Violation && e.code === "workspace_busy" ? await this.startAgain(o.pkg, again) : undefined;
+      const known = o.runId !== undefined && e instanceof Violation && e.code === "workspace_busy" ? await this.startAgain(pkg, again) : undefined;
       if (known) return known;
       throw e;
     }
@@ -515,8 +515,8 @@ export class Runtime {
         if (halt) throw haltedRefusal(halt, `Run ${runId} does not start`);
         // The working copies' claims are still this run id's, and stay so while the run is written.
         await prepared.hold(tx);
-        await this.keep(tx, o.pkg);
-        await this.journal.createRun(tx, start, { runId, tenant: policy.tenant, packageHash: o.pkg.hash, workflow: o.workflow, input: o.input, policy: policy as unknown as Value, limits, manifest, manifestHash, ...(asks ? { asksReserved: asks.reserved } : {}), ...(atLeast(o.pkg.program.language, LANGUAGE_08) ? { operationScheme: OPERATION_SCHEME } : {}) });
+        await this.keep(tx, pkg);
+        await this.journal.createRun(tx, start, { runId, tenant: policy.tenant, packageHash: pkg.hash, workflow: o.workflow, input: o.input, policy: policy as unknown as Value, limits, manifest, manifestHash, ...(asks ? { asksReserved: asks.reserved } : {}), ...(atLeast(pkg.program.language, LANGUAGE_08) ? { operationScheme: OPERATION_SCHEME } : {}) });
         // The running program the run runs from here on, its resumes and its replays: never one made again (spec/library.md).
         if (expanded) await this.artifacts.put({ tenant: policy.tenant, runId }, canonical(expanded.program as unknown as Value), EXPANDED_MEDIA_TYPE, tx);
         // 0.7: the attention facts the run shows from here on, in its resumes and its replays: never asked again.
@@ -532,12 +532,12 @@ export class Runtime {
       // Another start of this run id created the run first: this start repeats it. So it does when its claims were taken
       // over or are gone (`hold`) and a run of its id now exists, one that may have ended and given its claims back.
       if (o.runId !== undefined && (isUniqueViolation(e) || (e instanceof Violation && e.code === "workspace_busy"))) {
-        const known = await this.startAgain(o.pkg, again);
+        const known = await this.startAgain(pkg, again);
         if (known) return known;
       }
       throw e;
     }
-    this.packages.set(o.pkg.hash, o.pkg);
+    this.packages.set(pkg.hash, pkg);
     return this.drive(runId, true);
   }
 
