@@ -36,8 +36,6 @@ mod pattern;
 mod subst;
 mod walk;
 
-pub(crate) use walk::handler_reads;
-
 use std::collections::HashMap;
 use std::rc::Rc;
 

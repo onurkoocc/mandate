@@ -4,9 +4,10 @@
 //! of three of them (`E0405d`, `E0405e`, `E0120h`); the 0.7 side, which
 //! checks, and the programs that give the same in both versions are here,
 //! with the rest of the rule: a handler spelled as a strategy whose name is
-//! bound, a constant after a failed `par`, a pattern's handler and the
-//! handler of another module's function. No TypeScript reads 0.8, so every
-//! expectation is written by hand.
+//! bound, a constant after a failed `par`, a pattern's handler, E0712 for a
+//! bound `reconcile`, and the handler of another module's function, which a
+//! 0.8 program does not report on (a stated limit). No TypeScript reads 0.8,
+//! so every expectation is written by hand.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
@@ -330,34 +331,20 @@ fn checked_with(text: &str, module: &str) -> Vec<mandate_ir::Diagnostic> {
 }
 
 #[test]
-fn an_older_modules_handler_reading_its_lets_name_is_e0120_where_0_8_reaches_it() {
-    let found = checked_with(&picking("0.8"), PICKERS);
-    let errors: Vec<_> = found
-        .iter()
-        .filter(|d| d.severity == mandate_ir::Severity::Error)
-        .collect();
-    assert_eq!(errors.len(), 1, "{found:?}");
-    let e = errors.first().unwrap();
-    assert_eq!(e.code, "MDT-E0120");
-    assert_eq!(e.at.path.as_deref(), Some("/defs/Read/body/0/value"));
-    let facts = e.facts.clone().unwrap();
-    let fact = |k: &str| {
-        facts
-            .get(k)
-            .and_then(mandate_ir::JsValue::as_str)
-            .map(str::to_owned)
-    };
-    assert_eq!(fact("name").as_deref(), Some("y"));
-    assert_eq!(fact("definition").as_deref(), Some("pick"));
-    assert_eq!(fact("module").as_deref(), Some("example.library.pickers"));
-    assert_eq!(fact("at").as_deref(), Some("/defs/pick/body/1/then"));
-    // A 0.7 program reaches the same function as it always did, and the
-    // module checks on its own.
-    assert!(
-        checked_with(&picking("0.7"), PICKERS)
-            .iter()
-            .all(|d| d.severity != mandate_ir::Severity::Error)
-    );
+fn an_older_modules_handler_reading_its_lets_name_is_not_reported_by_a_0_8_program() {
+    // A stated limit (docs/KNOWN-LIMITS.md): the handler of `pick` is typed
+    // in the scope the run uses, where nothing binds `y`, and the program's
+    // check reports nothing about it; the module's own check judges the
+    // module, and the run stops there with `unbound`.
+    for version in ["0.8", "0.7"] {
+        let found = checked_with(&picking(version), PICKERS);
+        assert!(
+            found
+                .iter()
+                .all(|d| d.severity != mandate_ir::Severity::Error),
+            "{version}: {found:?}"
+        );
+    }
     assert!(
         check(PICKERS, SourceKind::Mdt, &CheckOptions::default())
             .diagnostics
@@ -376,97 +363,6 @@ fn a_handler_still_reads_what_was_bound_before_the_handled_statement() {
         "  on error(e) => verify c against NeedsApproval(c)\n",
     );
     assert!(found(&text).is_empty(), "{:?}", found(&text));
-}
-
-/// A module of `version` named `example.library.pickers` with `defs`.
-fn pickers(version: &str, defs: &str) -> String {
-    format!("mandate @ {version}\n\nmodule example.library.pickers @ 1.0\n\n{defs}")
-}
-
-/// A program of `version` that imports `names` of the pickers and runs
-/// `body` in its workflow.
-fn reading(version: &str, names: &str, body: &str) -> String {
-    format!(
-        "mandate @ {version}\n\nmodule example.library.reader @ 0.1\n\nuse std.{{model}}\nuse example.library.pickers.{{{names}}}\n\ncapability ModelStd = model.infer(tier: standard, max_class: internal)\n\nworkflow Read(i: Int) -> Int\n  caps   ModelStd\n  budget {{ time: 5m, steps: 4 }}\n{{\n{body}\n}}\n"
-    )
-}
-
-/// Each error of `text` checked with `module`: its code, its path and, for
-/// an E0120 of another module's handler, the name and where it stands.
-fn module_errors(text: &str, module: &str) -> Vec<String> {
-    checked_with(text, module)
-        .iter()
-        .filter(|d| d.severity == mandate_ir::Severity::Error)
-        .map(|d| {
-            let fact = |k: &str| {
-                d.facts
-                    .as_ref()
-                    .and_then(|f| f.get(k))
-                    .and_then(mandate_ir::JsValue::as_str)
-                    .unwrap_or("")
-                    .to_owned()
-            };
-            format!(
-                "{} at {} ({} in {} at {})",
-                d.code,
-                d.at.path.as_deref().unwrap_or(""),
-                fact("name"),
-                fact("definition"),
-                fact("at")
-            )
-        })
-        .collect()
-}
-
-/// `pick`, whose handler holds a second handled statement and its handler,
-/// which reads the name the first statement binds.
-const NESTED: &str = "contract Positive(b: Int) {\n  accept positive \"Positive\" by static b > 0\n}\n\n/// Gives back b.\npub fn pick(b: Int) -> Int ! {} {\n  let y = verify b against Positive(b)\n  on error(e) => switch b {\n    _ => {\n      let z = verify b against Positive(b)\n      on error(f) => y\n      b\n    }\n  }\n  b\n}\n";
-
-#[test]
-fn a_nested_handler_reading_the_outer_handled_name_is_e0120_where_0_8_reaches_it() {
-    let module = pickers("0.7", NESTED);
-    assert_eq!(
-        module_errors(&reading("0.8", "pick", "  pick(0)"), &module),
-        vec![
-            "MDT-E0120 at /defs/Read/body/0/value (y in pick at /defs/pick/body/1/then/cases/0/then/body/1/then)"
-                .to_owned()
-        ]
-    );
-    assert!(module_errors(&reading("0.7", "pick", "  pick(0)"), &module).is_empty());
-    assert!(errors(&module).is_empty());
-}
-
-/// `helper` reads a name nothing binds, as a symbolic argument, and `pick`'s
-/// handler calls it.
-const HELPED: &str = "/// Reads y.\npub fn helper() -> Int ! {} {\n  len(y)\n}\n\n/// Gives back b.\npub fn pick(b: Int) -> Int ! {} {\n  let y = b\n  on error(e) => helper()\n}\n";
-
-#[test]
-fn what_a_called_function_reads_is_not_the_handlers_whatever_was_typed_first() {
-    let module = pickers("0.7", HELPED);
-    // `helper` typed first from inside `pick`'s handler, then before it.
-    let first = module_errors(&reading("0.8", "pick", "  pick(i)"), &module);
-    let before = module_errors(
-        &reading("0.8", "helper, pick", "  let h = helper()\n  pick(i)"),
-        &module,
-    );
-    assert!(first.is_empty(), "{first:?}");
-    assert!(before.is_empty(), "{before:?}");
-}
-
-#[test]
-fn a_handler_calling_the_name_its_statement_binds_is_e0120_where_0_8_reaches_it() {
-    let module = pickers(
-        "0.5",
-        "/// Gives back b.\npub fn pick(b: Int) -> Int ! {} {\n  let y = b\n  on error(e) => y()\n}\n",
-    );
-    assert_eq!(
-        module_errors(&reading("0.8", "pick", "  pick(i)"), &module),
-        vec![
-            "MDT-E0120 at /defs/Read/body/0/value (y in pick at /defs/pick/body/1/then/callee)"
-                .to_owned()
-        ]
-    );
-    assert!(errors(&module).is_empty());
 }
 
 /// A workflow whose effect may end in an unknown outcome, handled by

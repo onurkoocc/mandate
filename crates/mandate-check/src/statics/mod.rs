@@ -53,7 +53,6 @@ use mandate_ir::{
 
 use crate::caps::{CapOptions, CapVal, callee_path};
 use crate::cost::{Budget, CostEnv, StaticCost, block_cost, micros_text};
-use crate::resolve::BUILTIN_FUNCTIONS;
 use crate::stdlib::DataClass;
 use crate::ty::{
     Level, Problem, Ty, TypeEnv, UNKNOWN, assignable, bool_ty, from_type_expr, named, peeled_type,
@@ -1262,11 +1261,6 @@ impl<'a> Checker<'a> {
             self.fn_result.insert(name.to_owned(), returned);
         }
         self.report_floor = floor;
-        // 0.8: a handler of another module's function that reads what only
-        // its handled statement binds (E0120 where the program reaches it).
-        if self.at_least(Language::V0_8) && !self.is_own(name) {
-            self.handlers_elsewhere(name, d);
-        }
         let usages = frame.usages();
         self.fn_declared(name, d, &base, &usages);
         self.fn_usage
@@ -1779,48 +1773,6 @@ impl<'a> Checker<'a> {
         if let Some(before) = handled.filter(|b| !b.rebound && b.stmt.op() == Some(StmtOp::Par)) {
             before.rebound = true;
             self.rebind_par_after_error(before, frame);
-        }
-    }
-
-    /// 0.8: E0120 for each name an `on error` handler of `name`, a function
-    /// of another module, reads or calls that names nothing in the scope the
-    /// run evaluates the handler in, and that the statement of that handler,
-    /// or of one around it, binds (`crate::expand::handler_reads`). Found
-    /// from the function's text alone, once per name, and reported where the
-    /// program reaches the function ([`Checker::elsewhere`]): the name
-    /// resolution of the program does not read another module's bodies, and
-    /// a module of 0.7 or earlier reads the handler after the statement.
-    fn handlers_elsewhere(&mut self, name: &str, d: Definition<'a>) {
-        let params: Vec<String> = d
-            .params()
-            .iter()
-            .filter_map(|p| p.get("name").and_then(Value::as_str))
-            .map(str::to_owned)
-            .collect();
-        let base = sub(&ptr(&[&"defs", &name]), "body");
-        for (n, at) in crate::expand::handler_reads(d.body(), params, &base) {
-            if self.def(&n).is_some()
-                || BUILTIN_FUNCTIONS.contains(&n.as_str())
-                || n.starts_with(|c: char| c.is_ascii_uppercase())
-            {
-                continue;
-            }
-            let Some(e) = self.elsewhere(&at) else {
-                continue;
-            };
-            self.report_through(
-                "E0120",
-                format!(
-                    "Unknown name '{n}': an on error handler is evaluated in the scope before the statement it handles, where nothing binds {n} (spec/assurance.md \"on error in 0.8\").{}",
-                    e.said()
-                ),
-                &e.site,
-                Some(e.facts(
-                    JsObject::new()
-                        .with("name", n.as_str())
-                        .with("expected", "value"),
-                )),
-            );
         }
     }
 

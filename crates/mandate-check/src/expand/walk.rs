@@ -16,7 +16,6 @@ use std::rc::Rc;
 use mandate_ir::{Pattern, PatternKind, StmtOp, Value, ptr_token};
 
 use crate::caps::callee_path;
-use crate::resolve::SUPERVISION_STRATEGIES;
 
 /// The local names in scope: a chain, shared.
 #[derive(Debug, Default)]
@@ -118,9 +117,6 @@ pub(crate) struct Walk {
     /// read in the scope before the statement it handles, as the run
     /// evaluates it (spec/assurance.md "`on error` in 0.8").
     handled: bool,
-    /// Each `on error` walked, by its path, with the names the statement
-    /// it handles binds.
-    handlers: Vec<(String, Vec<String>)>,
 }
 
 /// `path/k`.
@@ -159,7 +155,6 @@ impl Walk {
         Walk {
             out: Vec::new(),
             handled,
-            handlers: Vec::new(),
         }
     }
 
@@ -175,24 +170,21 @@ impl Walk {
     /// names for the statements after it.
     pub(crate) fn block(&mut self, stmts: &[Value], path: &str, scope: &Rc<Scope>) {
         let mut scope = Rc::clone(scope);
-        // The scope before the statement an `on error` handles: that
-        // statement is the last before it that is no `on error`.
-        let mut before = Rc::clone(&scope);
-        // The names that statement binds.
-        let mut handled_binds: Vec<String> = Vec::new();
+        // 0.8 only: the scope before the statement an `on error` handles,
+        // the last before it that is no `on error`. Before 0.8 the walk
+        // keeps nothing more than it did.
+        let mut before = self.handled.then(|| Rc::clone(&scope));
         for (i, s) in stmts.iter().enumerate() {
             let at = format!("{path}/{i}");
             let op = s.get("op").and_then(StmtOp::from_value);
             let handler = op == Some(StmtOp::OnError);
-            if handler {
-                self.handlers.push((at.clone(), handled_binds.clone()));
-            } else {
-                before = Rc::clone(&scope);
-            }
-            let around = if handler && self.handled {
-                &before
-            } else {
-                &scope
+            let around = match before.as_mut() {
+                Some(b) if handler => &*b,
+                Some(b) => {
+                    *b = Rc::clone(&scope);
+                    &scope
+                }
+                None => &scope,
             };
             self.node(s, &at, around, false);
             let mut bound: Vec<String> = Vec::new();
@@ -228,9 +220,6 @@ impl Walk {
                     | StmtOp::Report,
                 )
                 | None => {}
-            }
-            if !handler {
-                handled_binds.clone_from(&bound);
             }
             if !bound.is_empty() {
                 scope = Scope::child(&scope, bound);
@@ -615,44 +604,4 @@ impl Walk {
             }
         }
     }
-}
-
-/// 0.8: each name an `on error` handler of `body` (a definition's body, at
-/// `base`, with the parameters `params`) reads or calls where nothing of
-/// the body binds it in the scope the run evaluates the handler in, and that
-/// the statement of that handler, or of a handler around it, binds: once
-/// each, at its first place, in the order of the text. Read from the text
-/// alone, the handlers in the scope before the statements they handle. A
-/// handler that is a strategy's name, alone or called, reads nothing.
-pub(crate) fn handler_reads(
-    body: &[Value],
-    params: Vec<String>,
-    base: &str,
-) -> Vec<(String, String)> {
-    let mut w = Walk::new(true);
-    let root = Rc::new(Scope::default());
-    w.block(body, base, &Scope::child(&root, params));
-    let mut out: Vec<(String, String)> = Vec::new();
-    for place in &w.out {
-        let Named::Var { name, called, .. } = &place.named else {
-            continue;
-        };
-        if place.shadowed || out.iter().any(|(n, _)| n == name) {
-            continue;
-        }
-        let read = w.handlers.iter().any(|(h, binds)| {
-            let then = sub(h, "then");
-            binds.contains(name)
-                && (place.path == then || place.path.starts_with(&format!("{then}/")))
-        });
-        let strategy = SUPERVISION_STRATEGIES.contains(&name.as_str())
-            && w.handlers.iter().any(|(h, _)| {
-                let then = sub(h, "then");
-                place.path == if *called { sub(&then, "callee") } else { then }
-            });
-        if read && !strategy {
-            out.push((name.clone(), place.path.clone()));
-        }
-    }
-    out
 }

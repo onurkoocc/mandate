@@ -308,9 +308,10 @@ impl<'a> Subst<'a> {
         depth: usize,
     ) -> Value {
         let mut scope = Rc::clone(scope);
-        // The scope before the statement an `on error` handles: that
-        // statement is the last before it that is no `on error`.
-        let mut before = Rc::clone(&scope);
+        // 0.8 only: the scope before the statement an `on error` handles,
+        // the last before it that is no `on error`. Before 0.8 the walk
+        // keeps nothing more than it did.
+        let mut before = self.handled.then(|| Rc::clone(&scope));
         let mut out = Vec::with_capacity(stmts.len());
         for (i, s) in stmts.iter().enumerate() {
             if self.stopped {
@@ -318,13 +319,13 @@ impl<'a> Subst<'a> {
             }
             let op = s.get("op").and_then(StmtOp::from_value);
             let handler = op == Some(StmtOp::OnError);
-            if !handler {
-                before = Rc::clone(&scope);
-            }
-            let around = if handler && self.handled {
-                &before
-            } else {
-                &scope
+            let around = match before.as_mut() {
+                Some(b) if handler => &*b,
+                Some(b) => {
+                    *b = Rc::clone(&scope);
+                    &scope
+                }
+                None => &scope,
             };
             out.push(self.node(
                 s,
