@@ -209,6 +209,9 @@ impl<'a> Parser<'a> {
                 "retry_class" => "retry_class",
                 "reconcile" => "reconcile_by",
                 "compensation" => "compensation",
+                // 0.8: a write the program cannot undo; before 0.8 the word
+                // stays where a member is expected, as it always did.
+                "irreversible" if self.reads_0_8() => "irreversible",
                 _ => break,
             };
             if tool.has(member) {
@@ -219,7 +222,7 @@ impl<'a> Parser<'a> {
             }
             self.bump();
             match member {
-                "read_only" | "critical" => tool.set(member, true),
+                "read_only" | "critical" | "irreversible" => tool.set(member, true),
                 "idempotency_key" => {
                     self.expect_w("key")?;
                     let key = self.ident("a parameter name")?;
