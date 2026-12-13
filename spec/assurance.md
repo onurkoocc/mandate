@@ -105,7 +105,8 @@ resolves and types the handler in that same scope:
   2)`, `reconcile` …) is one only when nothing binds its name in that scope:
   no `let`, parameter, pattern or definition. A name that is bound is the
   value the run reads under it, and a call of it is E0120, a call of
-  nothing the program can call.
+  nothing the program can call. So `on error(UnknownOutcome) => reconcile`
+  where a binding is named `reconcile` is E0712.
 - After the handlers, the name of a `let` is the join of the statement's
   value and the handlers' values, as in 0.6 and 0.7. A `par` that fails
   binds none of its names, whatever its handler is, a strategy included: so
@@ -117,11 +118,15 @@ resolves and types the handler in that same scope:
   statement, for the authority it brings (E1302) and for what an argument
   of a slot used there would name (E1306).
 - A function of another module that the program reaches is typed with the
-  program's rules. A name its handler reads that the handled statement
-  binds, and that names nothing before it, is E0120 where the program
-  reaches the function, with the facts `definition`, `module` and `at`, as
-  the other diagnostics of another module's definitions are: the module's
-  own check, of 0.7 or earlier, reads that handler after the statement.
+  program's rules. A name that a handler of it reads or calls, that names
+  nothing in the scope the run evaluates that handler in, and that the
+  statement it handles, or the statement of a handler around it, binds, is
+  E0120 where the program first reaches the function, once per function and
+  name, with the facts `definition`, `module` and `at`, as the other
+  diagnostics of another module's definitions are: the module's own check,
+  of 0.7 or earlier, reads that handler after the statement. It is found
+  from the text of that function alone, so what another function reads,
+  even one the handler calls, is not the handler's.
 
 So a value that reaches a later check through such a name is one the run
 can give there. A `let` or a `par` that binds a name again before a handler

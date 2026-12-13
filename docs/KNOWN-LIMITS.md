@@ -435,7 +435,8 @@ journal chain. They are not repeated here.
   the handled `let` binds, though the run reads the handler before it. A
   handler spelled as a supervision strategy (`restart`, `restart(max: 2)` …)
   is read as the strategy, and its value dropped, even where a binding has
-  that name and the run reads the binding. Languages 0.1 to 0.7 are not
+  that name and the run reads the binding; so `on error(UnknownOutcome) =>
+  reconcile` is not E0712 though a binding is named `reconcile`. Languages 0.1 to 0.7 are not
   changed. What you can do: write the program in 0.8, whose checker reads
   the handler in the run's scope
   ([`spec/assurance.md`](../spec/assurance.md#on-error-in-08)). Reference:
