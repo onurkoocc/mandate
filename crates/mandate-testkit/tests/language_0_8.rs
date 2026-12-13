@@ -204,12 +204,14 @@ const ASKS_E0405: &[&str] = &[
     "/defs/Planning/body/5/value",
 ];
 
-/// `text`, a check's result as JSON, with each E0405 at one of `paths` taken
-/// out, and with what an error changes besides: `ok` and the hashes, which a
-/// program with an error does not have. An item of the list of diagnostics
-/// loses its comma, on both sides alike.
+/// `text`, a check's result as JSON, with one E0405 at each of `paths` taken
+/// out (a second one at a path stays, so it is a difference), and with what
+/// an error changes besides: `ok` and the hashes, which a program with an
+/// error does not have. An item of the list of diagnostics loses its comma,
+/// on both sides alike.
 fn blank_e0405(text: &str, paths: &[&str]) -> String {
     let mut out: Vec<String> = Vec::new();
+    let mut left: Vec<&str> = paths.to_vec();
     let mut item: Vec<&str> = Vec::new();
     let mut in_hashes = false;
     let mut in_item = false;
@@ -231,11 +233,13 @@ fn blank_e0405(text: &str, paths: &[&str]) -> String {
             if line == "    }" || line == "    }," {
                 in_item = false;
                 let whole = item.join("\n");
-                let taken = whole.contains("\"code\": \"MDT-E0405\"")
-                    && paths
-                        .iter()
-                        .any(|p| whole.contains(&format!("\"path\": \"{p}\"")));
-                if !taken {
+                let at = left.iter().position(|p| {
+                    whole.contains("\"code\": \"MDT-E0405\"")
+                        && whole.contains(&format!("\"path\": \"{p}\""))
+                });
+                if let Some(k) = at {
+                    left.remove(k);
+                } else {
                     out.push(whole.trim_end_matches(',').to_owned());
                 }
             }
@@ -352,9 +356,13 @@ const CLASSES_NOTE: &str = "The classes in this table are declared by the progra
 /// or another one like it.
 const CLASSES_NOTE_START: &str = "The classes in this table are declared";
 
+/// The heads the table of connector tools begins with, in order (the card's
+/// `tool_blocks`); a column `Not known` may follow.
+const TOOL_TABLE_HEADS: [&str; 4] = ["Connector", "Data class", "Reads (read-only)", "Writes"];
+
 /// `text`, a card in Markdown, without [`CLASSES_NOTE`] and the empty line
-/// after it, when the card has it once, right after a table, and no other
-/// note like it; else the card as it is.
+/// after it, when the card has it once, right after the table of connector
+/// tools, and no other note like it; else the card as it is.
 fn blank_card_note_md(text: &str) -> String {
     let note = format!("> {}\n", mandate_views::md_escape(CLASSES_NOTE));
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
@@ -372,10 +380,23 @@ fn blank_card_note_md(text: &str) -> String {
         j.and_then(|j| lines.get(j))
             .is_some_and(|l| l.trim().is_empty())
     };
+    let heads: Vec<String> = TOOL_TABLE_HEADS
+        .iter()
+        .map(|h| mandate_views::md_escape(h))
+        .collect();
+    let head_line = format!("| {}", heads.join(" | "));
+    // The table the note follows: its lines, back to its first, the heads.
+    let mut first = i.checked_sub(2);
+    while let Some(j) = first
+        && let Some(prev) = j.checked_sub(1)
+        && lines.get(prev).is_some_and(|l| l.starts_with('|'))
+    {
+        first = Some(prev);
+    }
     let after_table = blank(i.checked_sub(1))
-        && i.checked_sub(2)
+        && first
             .and_then(|j| lines.get(j))
-            .is_some_and(|l| l.starts_with('|'));
+            .is_some_and(|l| l.starts_with(&head_line));
     if like != 1 || !after_table || !blank(i.checked_add(1)) {
         return text.to_owned();
     }
@@ -388,8 +409,8 @@ fn blank_card_note_md(text: &str) -> String {
 }
 
 /// `text`, a card in HTML, without the paragraph of [`CLASSES_NOTE`], when
-/// the card has it once, right after a table, and no other note like it;
-/// else the card as it is.
+/// the card has it once, right after the table of connector tools, and no
+/// other note like it; else the card as it is.
 fn blank_card_note_html(text: &str) -> String {
     let paragraph = format!("<p class=\"note\">{CLASSES_NOTE}</p>");
     if text.matches(CLASSES_NOTE_START).count() != 1 {
@@ -398,7 +419,16 @@ fn blank_card_note_html(text: &str) -> String {
     let Some((before, after)) = text.split_once(&paragraph) else {
         return text.to_owned();
     };
-    if !before.trim_end().ends_with("</table>") {
+    let heads: String = TOOL_TABLE_HEADS
+        .iter()
+        .map(|h| format!("<th>{h}</th>"))
+        .collect();
+    let head = format!("<table><thead><tr>{heads}");
+    let table = before
+        .trim_end()
+        .strip_suffix("</table>")
+        .and_then(|b| b.rfind("<table>").and_then(|k| b.get(k..)));
+    if !table.is_some_and(|t| t.starts_with(&head)) {
         return text.to_owned();
     }
     let after = after.strip_prefix('\n').unwrap_or(after);
