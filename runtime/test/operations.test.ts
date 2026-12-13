@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { openDb, SCHEMA, type Row } from "../src/db.js";
-import { signDecision } from "../src/decisions.js";
+import { shownPackage, signDecision } from "../src/decisions.js";
 import { OPERATION_SCHEME, type RunRow } from "../src/journal.js";
 import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
@@ -200,6 +200,17 @@ describe("the owner", () => {
       expect((await rows(w)).map((r) => r["claim_key"])).toEqual([claim]);
     });
   }
+
+  it("stores the package an envelope approval verified: an edit of the object right after the call stores no bytes under a hash they do not match", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    const before = JSON.stringify(w.pkg.lock);
+    const signed = signDecision(w.alice!, shownPackage(w.pkg.hash, "owner"), { kind: "envelope", member: "alice", at: new Date(w.adapters.clock.now()) });
+    const approving = w.rt.approveEnvelope(w.pkg, signed);
+    moveUrl(w.pkg.lock);
+    await approving;
+    const [stored] = await w.db.query<{ lock: unknown }>("select lock from packages where package_hash = $1", [w.pkg.hash]);
+    expect(stored!.lock).toEqual(JSON.parse(before));
+  });
 
   it("keeps the package of a repeated start as the first start verified it: an object that no longer matches its hash is refused and replaces nothing", async () => {
     const w = await ordersWorld({ language: "0.8" });
