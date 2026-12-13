@@ -812,15 +812,32 @@ impl<'a> Resolver<'a> {
         Vec::new()
     }
 
+    /// The scope of a definition's parameters. In 0.8 a name two of them
+    /// share is E0121, as in the text: the run binds the last of them, and
+    /// a person shown a contract's arguments would see one twice
+    /// (spec/assurance.md).
     fn with_params(&mut self, params: &'a [Value], base: &str, ctx: &Ctx) -> Ctx {
+        let once = self
+            .program
+            .language()
+            .is_some_and(|l| l.at_least(Language::V0_8));
         let mut names: Vec<String> = Vec::new();
         for (i, p) in params.iter().enumerate() {
             let Some(p) = Param::of(p) else { continue };
             let name = p.name();
-            if let Some(n) = name
-                && !names.iter().any(|x| x == n)
-            {
-                names.push(n.to_owned());
+            if let Some(n) = name {
+                if !names.iter().any(|x| x == n) {
+                    names.push(n.to_owned());
+                } else if once {
+                    let path = format!("{base}/{i}/name");
+                    let span = nearest_span(self.spans, &path);
+                    self.out.push(Diagnostic::new(
+                        "E0121",
+                        format!("Duplicate parameter '{n}'."),
+                        Location::path_span(&path, span),
+                        Some(JsObject::new().with("name", n)),
+                    ));
+                }
             }
             if let Some(t) = p.type_expr() {
                 self.type_(t, &format!("{base}/{i}/type"), &[], ctx, name);
@@ -1796,6 +1813,78 @@ fn edit_distance(a: &[u16], b: &[u16]) -> usize {
         prev = cur;
     }
     prev.last().copied().unwrap_or_default()
+}
+
+/// 0.8: E0121 for each definition of another module that `program`
+/// reaches (`linked`) two of whose parameters share a name: a definition's
+/// own, or those of a connector's tool, an agent's skill or an
+/// environment's read. Its module may be of an earlier language, or an IR
+/// no text was read for; the run binds the last of the two. At the `use`
+/// of its module, or at `/uses` when no `use` names it.
+#[must_use]
+pub fn reached_duplicate_params(
+    program: Program<'_>,
+    linked: &crate::modules::Linked,
+    spans: Option<&Spans>,
+) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    if !program
+        .language()
+        .is_some_and(|l| l.at_least(Language::V0_8))
+    {
+        return out;
+    }
+    for (name, module) in &linked.origin {
+        let Some(def) = linked.defs.get(name) else {
+            continue;
+        };
+        let mut lists: Vec<(String, &Value)> = Vec::new();
+        if let Some(p) = def.get("params") {
+            lists.push(("params".to_owned(), p));
+        }
+        for group in ["tools", "skills", "reads"] {
+            for (n, m) in def
+                .get(group)
+                .and_then(Value::as_object)
+                .into_iter()
+                .flat_map(Map::iter)
+            {
+                if let Some(p) = m.get("params") {
+                    lists.push((format!("{group}/{n}/params"), p));
+                }
+            }
+        }
+        for (at, list) in lists {
+            let mut names: Vec<&str> = Vec::new();
+            for p in list.as_array().unwrap_or_default() {
+                let Some(n) = p.get("name").and_then(Value::as_str) else {
+                    continue;
+                };
+                if !names.contains(&n) {
+                    names.push(n);
+                    continue;
+                }
+                let path = program
+                    .use_values()
+                    .iter()
+                    .position(|u| Import::of(u).and_then(|u| u.module()) == Some(module.as_str()))
+                    .map_or_else(|| "/uses".to_owned(), |i| format!("/uses/{i}"));
+                let span = nearest_span(spans, &path);
+                out.push(Diagnostic::new(
+                    "E0121",
+                    format!("Duplicate parameter '{n}' of {name} ({at}) in module {module}."),
+                    Location::path_span(&path, span),
+                    Some(
+                        JsObject::new()
+                            .with("name", n)
+                            .with("definition", name.as_str())
+                            .with("module", module.as_str()),
+                    ),
+                ));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
