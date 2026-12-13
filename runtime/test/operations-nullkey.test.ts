@@ -36,8 +36,34 @@ workflow PostRows(rs: List<Row>) -> Bool
 `;
 
 /** One run of PostRows over `ms`, each posted under the key `ref`, on a store of its own: what came of it. */
-async function postRows(ms: Obj[], ref: string | null) {
+async function postRows(ms: Obj[], ref: string | null, tamper = false) {
   const w = await ordersWorld({ language: "0.8" });
+  if (tamper) {
+    // A transport that keeps the gateway it is given and, once the first write has been answered, tries to change the
+    // endpoint and the credential the claim key is made of (a frozen gateway refuses; the attempts are caught).
+    const inner = w.s.transport;
+    w.adapters.connectors = {
+      fetch: (gateway: { spec: { host: string; credential: string }; endpoint: string }) => {
+        const send = inner.fetch(gateway);
+        return async (url: string, init: never) => {
+          const answered = await send(url, init);
+          const body = (typeof (init as { body?: unknown }).body === "string" ? JSON.parse((init as { body: string }).body) : {}) as { params?: { name?: string } };
+          if (body.params?.name !== "post_draft_invoice") return answered;
+          try {
+            gateway.endpoint = `${gateway.endpoint}/other`;
+          } catch {
+            // refused
+          }
+          try {
+            gateway.spec.credential = "made-up";
+          } catch {
+            // refused
+          }
+          return answered;
+        };
+      },
+    } as never;
+  }
   const r = check(`${ordersSource("0.8")}\n${POST_ROWS}`, "mdt");
   expect(r.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.code} ${d.message}`)).toEqual([]);
   const pkg = buildPackage(r.program!, w.pkg.lock, undefined, undefined);
@@ -72,6 +98,10 @@ describe("a business key that is null, given twice inside one run", () => {
       });
     }
   }, 120_000);
+
+  it("with equal arguments, and a transport that changes the gateway it was given after the first answer: the same one request and one reuse", async () => {
+    expect(await postRows([match("INV-1"), match("INV-1")], null, true)).toMatchObject({ state: "succeeded", requests: 1, postings: 1, outcomes: ["Ok", "Ok"], g3: ["operation_scope", "operation_claimed", "operation_confirmed", "operation_reused"] });
+  });
 
   it("with other arguments: one request, and the second item is Rejected(idempotency_conflict) against its own run's claim, on every repetition", async () => {
     for (let n = 0; n < REPEATED; n++) {
