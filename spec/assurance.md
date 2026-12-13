@@ -188,9 +188,10 @@ not see claims, and nothing of theirs changes.
   The second item meets its own run's claim: it uses the receipt the first
   confirmed when its arguments are equal (`operation_reused`), and is
   `Rejected(idempotency_conflict)` with the claim's detail when they differ
-  (`operation_conflict`); one request reaches the adapter either way, and the
-  outcome does not depend on timing, as the items run one at a time. `read_only`
-  and `design` runs claim nothing.
+  (`operation_conflict`). When the first item's write was confirmed, one
+  request reaches the adapter either way. The outcome does not depend on
+  timing, as the items run one at a time. `read_only` and `design` runs claim
+  nothing.
   `git.open_pr`, the configuration's adapters and the members of a change set
   do not claim (see "Known limits").
 

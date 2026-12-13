@@ -242,8 +242,9 @@ journal chain. They are not repeated here.
 - **In 0.8 a key that is `null` is not shared inside one run.** Across runs
   `null` is a key like any other. Inside one run, two items of a batch commit
   step whose `idempotent_by` key is `null` are not one action under the key, as
-  two items with an equal key that is not `null` are. One request reaches the
-  connector. The second item uses the first item's confirmed receipt when its
+  two items with an equal key that is not `null` are. When the first item's
+  write is confirmed, one request reaches the connector. The second item uses
+  the first item's confirmed receipt when its
   arguments are equal, and is `Rejected(idempotency_conflict)` when they
   differ, with the detail of the claim's conflict (`owner_run`, the two
   parameter digests) where another key gives the older detail of the shared
