@@ -233,6 +233,69 @@ fn blank_asks_e0405(text: &str) -> String {
     blank_e0405(text, ASKS_E0405)
 }
 
+/// The places where a case built from `fixtures/attention/asks.mdt` gets
+/// E0405 as 0.8: those of [`ASKS_E0405`], and those of a change set or a
+/// `git.merge` its patch adds or moves (E1906g adds a second change set to
+/// `Landing`, E1906i puts a statement before `Planning`'s `git.merge`).
+const ASKS_CASE_E0405: &[&str] = &[
+    "/defs/Landing/body/3/value/members/api",
+    "/defs/Landing/body/3/value/members/web",
+    "/defs/Landing/body/4/value/members/api",
+    "/defs/Landing/body/4/value/members/web",
+    "/defs/Planning/body/5/value",
+    "/defs/Planning/body/6/value",
+];
+
+/// `text`, a case's result as compact JSON, with `edit` applied to its list
+/// of diagnostics; a text that is not JSON is left as it is.
+fn edit_diagnostics(text: &str, edit: impl Fn(&mut JsValue)) -> String {
+    let Ok(value) = mandate_testkit::parse_json(text.as_bytes()) else {
+        return text.to_owned();
+    };
+    let mut value = JsValue::from(&value);
+    if let JsValue::Object(o) = &mut value
+        && let Some(list) = o.get_mut("diagnostics")
+    {
+        edit(list);
+    }
+    stringify(&value).unwrap_or_default()
+}
+
+/// A case's result with each E0405 at one of [`ASKS_CASE_E0405`] taken out.
+fn blank_asks_case_e0405(text: &str) -> String {
+    edit_diagnostics(text, |list| {
+        if let JsValue::Array(items) = list {
+            items.retain(|d| {
+                let path = d.get("at").and_then(|a| a.get("path"));
+                !(d.get("code").and_then(JsValue::as_str) == Some("MDT-E0405")
+                    && path
+                        .and_then(JsValue::as_str)
+                        .is_some_and(|p| ASKS_CASE_E0405.contains(&p)))
+            });
+        }
+    })
+}
+
+/// A case's result with its whole list of diagnostics blanked.
+fn blank_all_diagnostics(text: &str) -> String {
+    edit_diagnostics(text, |list| *list = JsValue::from("#"))
+}
+
+/// A row of S3 for a 0.7 case built from `fixtures/attention/asks.mdt` and
+/// checked through `check_patched`: as 0.8 it gets E0405 where the program
+/// does ([`ASKS_CASE_E0405`]), besides what the case is about.
+macro_rules! asks_case {
+    ($id:literal) => {
+        Exception {
+            program: concat!("conformance/", $id),
+            output: "check_patched",
+            place: "E0405 at the members of Landing's change sets and at the git.merge of Planning, as 0.8 (G1)",
+            slice: "S3",
+            mask: blank_asks_case_e0405,
+        }
+    };
+}
+
 /// The rows of difference of slice S3.
 const EXCEPTIONS_S3: &[Exception] = &[
     Exception {
@@ -248,6 +311,33 @@ const EXCEPTIONS_S3: &[Exception] = &[
         place: "E0405 at the members of Landing and at the git.merge of Planning, as 0.8 (G1), and ok and the hashes it takes away",
         slice: "S3",
         mask: blank_asks_e0405,
+    },
+    asks_case!("E1501c"),
+    asks_case!("E1906"),
+    asks_case!("E1906a"),
+    asks_case!("E1906b"),
+    asks_case!("E1906c"),
+    asks_case!("E1906d"),
+    asks_case!("E1906e"),
+    asks_case!("E1906f"),
+    asks_case!("E1906g"),
+    asks_case!("E1906h"),
+    asks_case!("E1906i"),
+    asks_case!("E1906j"),
+    asks_case!("E1906k"),
+    asks_case!("E1906l"),
+    asks_case!("E1906m"),
+    asks_case!("E1906n"),
+    asks_case!("E1906o"),
+    asks_case!("E1906p"),
+    asks_case!("E1907"),
+    asks_case!("E1907a"),
+    Exception {
+        program: "conformance/E0104p",
+        output: "check_patched",
+        place: "the whole list of diagnostics: as 0.7 the mark irreversible is refused (E0104); as 0.8 it is a member of the tool, and the program gets what a marked tool gets (E1708, E1505, E0405)",
+        slice: "S3",
+        mask: blank_all_diagnostics,
     },
 ];
 
