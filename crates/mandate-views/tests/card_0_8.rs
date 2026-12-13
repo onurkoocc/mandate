@@ -4,7 +4,13 @@
 //! holds across runs. The same flow as 0.7 keeps its sentences byte for byte
 //! (`card_0_7.rs`), and the card's JSON gains no member.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    missing_docs
+)]
 
 use mandate_check::library::LibrarySource;
 use mandate_check::{CheckOptions, Modules};
