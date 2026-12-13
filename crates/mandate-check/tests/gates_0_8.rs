@@ -17,10 +17,11 @@ use mandate_testkit::read_text;
 /// `b3132a5`, its two `use local.review…` lines written out).
 const SELF_REVIEW: &str = "conformance/E0240/program.mdt";
 
-/// `text` with its header `mandate @ 0.8` written as `mandate @ <version>`.
+/// `text`, which begins with its header `mandate @ 0.8`, with the header
+/// written as `mandate @ <version>`.
 fn as_version(text: &str, version: &str) -> String {
-    assert_eq!(text.matches("\nmandate @ 0.8\n").count(), 1, "one header");
-    text.replace("\nmandate @ 0.8\n", &format!("\nmandate @ {version}\n"))
+    let rest = text.strip_prefix("mandate @ 0.8\n").expect("the header first");
+    format!("mandate @ {version}\n{rest}")
 }
 
 /// `code at path {facts}` of each diagnostic but W0601 and W0310, with the
@@ -150,7 +151,7 @@ const ZEROS: &str = "mandate @ 0.7\n\nmodule example.library.pickers @ 1.0\n\n//
 /// criterion a clerk may waive.
 fn picking(version: &str) -> String {
     format!(
-        "mandate @ {version}\n\nmodule example.library.reader @ 0.1\n\nuse example.library.pickers.{{pick}}\n\nrole clerk \"Clerk\"\n\n/// A small number; a clerk may waive it.\ncontract Small(n: Int) {{\n  accept small \"It is small\"\n    by static n < 3\n    waive by clerk\n}}\n\nworkflow Read(i: Int) -> Bool\n  budget {{ time: 5m, steps: 4 }}\n{{\n  let n = pick(i)\n  let ok = verify n against Small(n)\n  true\n}}\n"
+        "mandate @ {version}\n\nmodule example.library.reader @ 0.1\n\nuse std.{{model}}\nuse example.library.pickers.{{pick}}\n\nrole clerk \"Clerk\"\n\n/// A small number; a clerk may waive it.\ncontract Small(n: Int) {{\n  accept small \"It is small\"\n    by static n < 3\n    waive by clerk\n}}\n\ncapability ModelStd = model.infer(tier: standard, max_class: internal)\n\nworkflow Read(i: Int) -> Bool\n  caps   ModelStd\n  budget {{ time: 5m, steps: 4 }}\n{{\n  let n = pick(i)\n  let ok = verify n against Small(n)\n  true\n}}\n"
     )
 }
 
@@ -163,7 +164,9 @@ fn a_name_an_older_modules_handler_reads_from_nowhere_is_read_as_a_models_output
     // criterion a clerk may waive is refused.
     assert_eq!(
         shown(&checked_with(&picking("0.8"), PICKERS)),
-        ["MDT-E0240 at /defs/Read/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}"]
+        [
+            "MDT-E0240 at /defs/Read/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}"
+        ]
     );
     // A handler that gives a constant: nothing.
     assert_eq!(
@@ -183,7 +186,7 @@ fn a_name_an_older_modules_handler_reads_from_nowhere_is_read_as_a_models_output
 
 /// A module of 0.7 with a function that verifies its argument against a
 /// criterion a clerk may waive.
-const CHECKERS: &str = "mandate @ 0.7\n\nmodule example.library.checkers @ 1.0\n\nrole clerk \"Clerk\"\n\n/// A small number; a clerk may waive it.\ncontract Small(n: Int) {\n  accept small \"It is small\"\n    by static n < 3\n    waive by clerk\n}\n\n/// Checks n against Small.\npub fn checked(n: Int) -> Bool {\n  let ok = verify n against Small(n)\n  true\n}\n";
+const CHECKERS: &str = "mandate @ 0.7\n\nmodule example.library.checkers @ 1.0\n\nrole clerk \"Clerk\"\n\n/// A small number; a clerk may waive it.\ncontract Small(n: Int) {\n  accept small \"It is small\"\n    by static n < 3\n    waive by clerk\n}\n\n/// Checks n against Small.\npub fn checked(n: Int) -> Bool ! {Human} {\n  let ok = verify n against Small(n)\n  true\n}\n";
 
 #[test]
 fn a_verify_in_another_modules_function_is_reported_at_the_call_that_reaches_it() {

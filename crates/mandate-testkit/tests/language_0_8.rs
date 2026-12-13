@@ -209,7 +209,10 @@ fn every_code_of_0_8_has_a_case_of_0_8_that_expects_it() {
         .copied()
         .filter(|code| !expected.contains(*code))
         .collect();
-    assert!(missing.is_empty(), "codes of 0.8 no case of 0.8 expects: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "codes of 0.8 no case of 0.8 expects: {missing:?}"
+    );
     assert!(!mandate_ir::codes::CODES_0_8.is_empty());
 }
 
@@ -231,8 +234,7 @@ fn blank_g2(text: &str) -> String {
     result.insert("ok", "(blanked)");
     result.remove("hashes");
     if let Some(Value::Array(diagnostics)) = result.get_mut("diagnostics") {
-        diagnostics
-            .retain(|d| d.get("code").and_then(Value::as_str) != Some("MDT-E0240"));
+        diagnostics.retain(|d| d.get("code").and_then(Value::as_str) != Some("MDT-E0240"));
     }
     stringify(&JsValue::from(&Value::Object(result))).unwrap_or_default()
 }
