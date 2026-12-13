@@ -166,7 +166,7 @@ tool place_order(order: Verified<Order, Approved>, key: Text) -> Receipt<Text>
 - In the IR the tool has `"irreversible": true` only when it is written
   ([`ir-0.8.schema.json`](ir-0.8.schema.json), `$defs.Tool`). The schemas of
   0.6 and 0.7 have no such member: a tool that carries it in an IR of 0.6
-  or 0.7 is E0104 (`E0104p`).
+  or 0.7 is E0104.
 - The mark does not imply `critical`: the tool declares `critical`, its
   idempotency key and its retry class itself. The mark is of the write
   class, so a tool written with `irreversible` alone is E1401 `missing`

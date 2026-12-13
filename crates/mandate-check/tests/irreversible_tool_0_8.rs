@@ -283,6 +283,42 @@ fn the_mark_is_in_the_ir_only_when_written_and_survives_a_round_trip() {
     assert_eq!(tool(&unmarked, "place_order").get("irreversible"), None);
 }
 
+/// The member `key` of the object `v`, to change in place.
+fn member<'v>(v: &'v mut mandate_ir::Value, key: &str) -> Option<&'v mut mandate_ir::Value> {
+    match v {
+        mandate_ir::Value::Object(m) => m.get_mut(key),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_mark_in_an_ir_of_0_6_or_0_7_is_e0104_at_the_member() {
+    // The schemas of 0.6 and 0.7 have no such member (a case of conformance
+    // would be a case of 0.7, which the record of the facade counts).
+    for version in ["0.6", "0.7"] {
+        let mut p = ir(&shop(version, "Order", false, "", "o: Order", ""));
+        let tool = member(&mut p, "defs")
+            .and_then(|d| member(d, "shop"))
+            .and_then(|c| member(c, "tools"))
+            .and_then(|ts| member(ts, "place_order"))
+            .unwrap();
+        if let mandate_ir::Value::Object(t) = tool {
+            t.insert("irreversible", true);
+        }
+        let text = mandate_ir::stringify(&mandate_ir::JsValue::from(&p)).unwrap();
+        let found: Vec<String> = check(&text, SourceKind::Json, &CheckOptions::default())
+            .diagnostics
+            .iter()
+            .map(|d| format!("{} at {}", d.code, d.at.path.as_deref().unwrap_or("")))
+            .collect();
+        assert_eq!(
+            found,
+            ["MDT-E0104 at /defs/shop/tools/place_order/irreversible"],
+            "{version}"
+        );
+    }
+}
+
 /// A connector of 0.8 whose tools use `irreversible` as a name everywhere a
 /// name is read.
 const NAMES: &str = "mandate @ 0.8\n\nmodule m @ 0.1\n\ntype Order = { sku: Text }\n\n/// A shop.\nconnector shop = mcp(\"https://shop.example.com/mcp\")\n  version \"1.0\"\n  class   internal\n{\n  tool irreversible(irreversible: Order, key: Text) -> Receipt<Text>\n    critical\n    idempotency key key\n    retry_class idempotent\n\n  tool place_order(order: Order, key: Text) -> Receipt<Text>\n    critical\n    idempotency key key\n    retry_class idempotent\n    compensation irreversible\n}\n\n/// Gives back a number.\nfn f(n: Int) -> Int ! {} {\n  let irreversible = n\n  irreversible\n}\n";

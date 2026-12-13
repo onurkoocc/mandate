@@ -276,11 +276,6 @@ fn blank_asks_case_e0405(text: &str) -> String {
     })
 }
 
-/// A case's result with its whole list of diagnostics blanked.
-fn blank_all_diagnostics(text: &str) -> String {
-    edit_diagnostics(text, |list| *list = JsValue::from("#"))
-}
-
 /// A row of S3 for a 0.7 case built from `fixtures/attention/asks.mdt` and
 /// checked through `check_patched`: as 0.8 it gets E0405 where the program
 /// does ([`ASKS_CASE_E0405`]), besides what the case is about.
@@ -332,13 +327,6 @@ const EXCEPTIONS_S3: &[Exception] = &[
     asks_case!("E1906p"),
     asks_case!("E1907"),
     asks_case!("E1907a"),
-    Exception {
-        program: "conformance/E0104p",
-        output: "check_patched",
-        place: "the whole list of diagnostics: as 0.7 the mark irreversible is refused (E0104); as 0.8 it is a member of the tool, and the program gets what a marked tool gets (E1708, E1505, E0405)",
-        slice: "S3",
-        mask: blank_all_diagnostics,
-    },
 ];
 
 /// The rows of absence of slice S3.

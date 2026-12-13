@@ -695,7 +695,6 @@ declares an older version, as the cases of 0.7 on newer modules do.
 | `E0405b` | The order verified with the approval of another value (`verify o against Approved(d)`) | E0405 |
 | `E0405c` | The members of a change set: the member whose change is verified against a contract no person approves is refused at `…/members/api`, the one its owner approved is not | E0405 |
 | `E0101j` | The mark `irreversible` given twice for a tool | E0101 |
-| `E0104p` | A tool marked `irreversible` in an IR of 0.7, whose schema has no such member (a mutation of `fixtures/attention/batch.mdt`) | E0104 |
 | `E1401c` | A tool marked both `read_only` and `irreversible` (a mutation of `fixtures/assurance/shop.mdt`) | E1401 |
 | `E1401d` | A tool written with `irreversible` alone: `critical`, the idempotency key and `retry_class` are missing | E1401 |
 | `E1505n` | A value that may rest on a waiver given to the marked tool: E1505 at the argument, and E0405 at the call | E1505, E0405 |

@@ -16,7 +16,7 @@ Two codes of the numbering are not used and have no row: E0110, and E0601, which
 | MDT-E0101 | Syntax error | 0.8: E0101j | — |
 | MDT-E0102 | Duplicate JSON key | S01 | — |
 | MDT-E0103 | Unsupported language version | S02 | — |
-| MDT-E0104 | IR schema violation | S02, S02n; 0.8: E0104p | unknown fields are errors, in a 0.8 program too (S02n; its schema is `spec/ir-0.8.schema.json`, see [`assurance.md`](assurance.md#version-gating)); in 0.6 a value that matches more than one form the schema allows is too (`keyword: "oneOf"`: a delegation with both a slot and an `Agent.skill`, E0104e; a slot argument with both a value and a type, E0104f) |
+| MDT-E0104 | IR schema violation | S02, S02n | unknown fields are errors, in a 0.8 program too (S02n; its schema is `spec/ir-0.8.schema.json`, see [`assurance.md`](assurance.md#version-gating)); in 0.6 a value that matches more than one form the schema allows is too (`keyword: "oneOf"`: a delegation with both a slot and an `Agent.skill`, E0104e; a slot argument with both a value and a type, E0104f) |
 | MDT-E0105 | Resource limit exceeded | P04 | limits from §3.4, including 1000 expanded nodes per workflow; in 0.6 the expansion of a pattern counts, and nests and copies no more than the reader allows (P04, "Patterns (0.6)" below) |
 | MDT-E0106 | Number not representable | S11 | — |
 | MDT-E0107 | Invalid Unicode | S11 | — |
