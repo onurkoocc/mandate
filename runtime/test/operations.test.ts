@@ -1137,3 +1137,16 @@ describe("the store of the release 1.0.0, opened by this runtime", () => {
     }
   });
 });
+
+describe("the destination of a claim", () => {
+  it("is per tenant: the same business key in another tenant is another claim, and is sent", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    expect((await postOne(w, "A", match("INV-1"), { tenant: "acme" })).state).toBe("succeeded");
+    expect((await postOne(w, "B", match("INV-1"), { tenant: "globex" })).state).toBe("succeeded");
+    const claims = await rows(w);
+    expect(claims.map((r) => [r["tenant"], r["owner_run"], r["state"]]).sort()).toEqual([["acme", "A", "confirmed"], ["globex", "B", "confirmed"]]);
+    expect(claims[0]!["destination"]).toBe(claims[1]!["destination"]);
+    expect((await g3(w, "B")).map((e) => e.type)).toEqual(["operation_scope", "operation_claimed", "operation_confirmed"]);
+    expect(posts(w.s)).toHaveLength(2);
+  });
+});
