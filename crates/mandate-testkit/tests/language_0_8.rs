@@ -208,7 +208,10 @@ const ASKS_E0405: &[&str] = &[
 /// out (a second one at a path stays, so it is a difference), and with what
 /// an error changes besides: `ok` and the hashes, which a program with an
 /// error does not have. An item of the list of diagnostics loses its comma,
-/// on both sides alike.
+/// on both sides alike (the side of 0.7 has none to take out). When some of
+/// the paths have an E0405 and others have none the result is `text` as it
+/// is, which then differs from the program's of 0.7: a row whose place has
+/// moved or gone is found, not hidden.
 fn blank_e0405(text: &str, paths: &[&str]) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut left: Vec<&str> = paths.to_vec();
@@ -251,12 +254,53 @@ fn blank_e0405(text: &str, paths: &[&str]) -> String {
             out.push(line.to_owned());
         }
     }
+    if !left.is_empty() && left.len() != paths.len() {
+        return text.to_owned();
+    }
     out.join("\n")
 }
 
 /// [`blank_e0405`] at the places of [`ASKS_E0405`].
 fn blank_asks_e0405(text: &str) -> String {
     blank_e0405(text, ASKS_E0405)
+}
+
+#[test]
+fn the_check_mask_takes_out_each_named_e0405_once_and_keeps_the_text_when_one_is_missing() {
+    let item = |path: &str, last: bool| {
+        format!(
+            "    {{\n      \"code\": \"MDT-E0405\",\n      \"path\": \"{path}\"\n    }}{}\n",
+            if last { "" } else { "," }
+        )
+    };
+    let result = |paths: &[&str]| {
+        let items: String = paths
+            .iter()
+            .enumerate()
+            .map(|(i, p)| item(p, i + 1 == paths.len()))
+            .collect();
+        format!("{{\n  \"ok\": false,\n  \"diagnostics\": [\n{items}  ]\n}}")
+    };
+    let both = result(&["/a", "/b"]);
+    // Each named place has one: both are taken out, with `ok`.
+    assert_eq!(
+        blank_e0405(&both, &["/a", "/b"]),
+        "{\n  \"ok\": #,\n  \"diagnostics\": []\n}"
+    );
+    // A named place the result has no E0405 at, beside one it has: the text
+    // as it is.
+    assert_eq!(blank_e0405(&both, &["/a", "/c"]), both);
+    // None of them (the program of 0.7): `ok` and the commas alone are taken
+    // out, as on the other side, and a row that then hides nothing is found
+    // as a stale row.
+    let (a, b) = (item("/a", true), item("/b", true));
+    assert_eq!(
+        blank_e0405(&both, &["/c", "/d"]),
+        format!("{{\n  \"ok\": #,\n  \"diagnostics\": [\n{a}{b}  ]\n}}")
+    );
+    // One E0405 does not stand for two named places.
+    let once = result(&["/a"]);
+    assert_eq!(blank_e0405(&once, &["/a", "/a"]), once);
 }
 
 /// The places where a case built from `fixtures/attention/asks.mdt` gets

@@ -54,11 +54,12 @@ changes no output of those programs and cases, so it has no row.
   member is E0104 in the IR of an earlier program, since the earlier schema
   closes its objects, and a program of 0.8 whose IR has a member the 0.8
   schema does not name is E0104, as one of 0.7 is. In the IR of a 0.8
-  program two parameters of one definition (a contract, a function, a
-  workflow, a connector's tool, an agent's skill, an environment's read)
-  that share a name are E0121, as they are in the text, since the run binds
-  the last of them; so are they in a definition of an imported module that
-  the program reaches, of any language, at the `use` of that module.
+  program two parameters of one definition (a contract, a function, an
+  effect, an extern, a workflow, a pattern, a connector's tool, an agent's
+  skill, an environment's read) that share a name are E0121, as they are
+  in the text, since the run binds the last of them; so are they in a
+  definition of an imported module that the program reaches, of any
+  language, at the `use` of that module.
 - **The lock.** 0.8 has no lock format of its own. A lock names its own
   format in `lock` and is read by the schema of that format, so a program of
   0.8 is given the lock format of 0.7 (`mandate/lock/0.7`), and a lock of a
