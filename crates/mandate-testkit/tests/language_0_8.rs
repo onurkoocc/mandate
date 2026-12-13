@@ -211,7 +211,11 @@ const ASKS_E0405: &[&str] = &[
 /// on both sides alike (the side of 0.7 has none to take out). When some of
 /// the paths have an E0405 and others have none the result is `text` as it
 /// is, which then differs from the program's of 0.7: a row whose place has
-/// moved or gone is found, not hidden.
+/// moved or gone is found, not hidden. When none of the paths has one it
+/// still blanks `ok` and the hashes, as it must for the side of 0.7, so a
+/// row that uses it relies on the row of the absent outputs (`ABSENT_S3`) to
+/// hold the 0.8 side: a future row without one could hide a change of `ok`
+/// or of a hash.
 fn blank_e0405(text: &str, paths: &[&str]) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut left: Vec<&str> = paths.to_vec();
