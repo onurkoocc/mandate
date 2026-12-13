@@ -266,7 +266,8 @@ impl<'a> Gates<'_, 'a> {
         }
     }
 
-    /// The scope of a body with `params` given `args` (by position), each
+    /// The scope of a body with `params` given `args` (what its positional
+    /// arguments carry, in order; a parameter with none is `null`), each
     /// joined with what its type starts.
     fn params_env(&self, params: &'a [Value], args: &[Trace], contract: bool) -> Env<'a> {
         let mut env = Env::new();
@@ -712,9 +713,9 @@ impl<'a> Gates<'_, 'a> {
     }
 
     /// A call (`interp.ts` `call`): `peek`, `quote` and `len` read their
-    /// first argument only, `narrow` none; a function of the program or of
-    /// a module is unfolded with its arguments; any other call gives what
-    /// its arguments carry.
+    /// first argument only, and give what it carries, `narrow` none; a
+    /// function of the program or of a module is unfolded with its
+    /// positional arguments; any other call gives what its arguments carry.
     #[inline(never)]
     fn call(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let callee = e.callee().and_then(callee_path).unwrap_or_default();
@@ -731,13 +732,9 @@ impl<'a> Gates<'_, 'a> {
                 let t = first(self);
                 Trace { peeked: true, ..t }
             }
-            "quote" => first(self),
-            // A count is the run's own (G2 "Kapı kuralı": the length of a
-            // traced list is no model branch).
-            "len" => Trace {
-                param: first(self).param,
-                ..Trace::NONE
-            },
+            // A call spreads what its argument carries (G2 "Model izi"):
+            // the length of a traced or peeked value is one too.
+            "quote" | "len" => first(self),
             "time.now" => Trace::NONE,
             "human.ask" => {
                 self.args(e.arg_values(), env, path);
@@ -762,39 +759,13 @@ impl<'a> Gates<'_, 'a> {
                 match self.c.def_of(p, DefKind::Fn) {
                     Some(d) => {
                         let base = ptr(&[&"defs", &p]);
-                        let args = self.by_param(d.params(), e.arg_values(), &args);
+                        let args = positional(e.arg_values(), &args);
                         self.unfold(format!("fn {p}"), d.params(), d.body(), &base, args)
                     }
                     _ => joined,
                 }
             }
         }
-    }
-
-    /// What each parameter of `params` is handed by a call's arguments
-    /// (`values`, carrying `args`), by name or by position.
-    fn by_param(&self, params: &'a [Value], values: &'a [Value], args: &[Trace]) -> Vec<Trace> {
-        let names: Vec<&str> = params
-            .iter()
-            .filter_map(mandate_ir::Param::of)
-            .map(|p| p.name().unwrap_or_default())
-            .collect();
-        let mut out = vec![Trace::NONE; names.len()];
-        let mut next = 0usize;
-        for (a, t) in values.iter().zip(args) {
-            let i = match a.get("name").and_then(Value::as_str) {
-                Some(n) => names.iter().position(|x| *x == n),
-                None => {
-                    let i = next;
-                    next = next.saturating_add(1);
-                    Some(i)
-                }
-            };
-            if let Some(slot) = i.and_then(|i| out.get_mut(i)) {
-                *slot = slot.join(*t);
-            }
-        }
-        out
     }
 
     /// `delegate` (and `spawn`): a skill without a body is the model's
@@ -830,7 +801,7 @@ impl<'a> Gates<'_, 'a> {
             ptr(&[&"defs", &agent]),
             mandate_ir::ptr_token(skill)
         );
-        let args = self.by_param(def.params(), e.arg_values(), &args);
+        let args = positional(e.arg_values(), &args);
         let v = self.unfold(
             format!("skill {agent}.{skill}"),
             def.params(),
@@ -909,7 +880,11 @@ impl<'a> Gates<'_, 'a> {
         let mut open: Vec<&'a str> = Vec::new();
         if let Some(c) = contract {
             let base = ptr(&[&"defs", &name]);
-            let cenv = self.params_env(c.params(), &args, true);
+            // The run binds a contract's parameters to its positional
+            // arguments alone, in order (`interp.ts` `verify`); a named
+            // argument binds none, and a parameter with no positional
+            // argument is `null`.
+            let cenv = self.params_env(c.params(), &positional(e.arg_values(), &args), true);
             for (i, r) in c.require().iter().enumerate() {
                 if let Some(x) = Expr::of(r)
                     && self.expr(x, &cenv, &sub_i(&base, "require", i, "")).traced
@@ -963,16 +938,18 @@ impl<'a> Gates<'_, 'a> {
             }
         }
         // A person contract's successful value is a person's, when the
-        // subject is a variable handed to it whole.
+        // subject is a variable handed to it whole, by position: the run
+        // binds no named argument, so the person is shown `null` for one.
         let person = person && !waived_anywhere;
         let whole = subject
             .filter(|x| x.is(ExprOp::Var))
             .and_then(Expr::name)
             .is_some_and(|n| {
                 e.arg_values().iter().any(|a| {
-                    a.get("value")
-                        .and_then(Expr::of)
-                        .is_some_and(|x| x.is(ExprOp::Var) && x.name() == Some(n))
+                    is_positional(a)
+                        && a.get("value")
+                            .and_then(Expr::of)
+                            .is_some_and(|x| x.is(ExprOp::Var) && x.name() == Some(n))
                 })
             });
         let mut value = if person && whole { Trace::NONE } else { s };
@@ -1041,6 +1018,25 @@ impl Parts {
     fn independent(&self) -> bool {
         !self.dependent && self.other
     }
+}
+
+/// Whether the argument `a` is given by position (it has no `name`), as
+/// the run reads it (`interp.ts` `args`: `a.name === undefined`).
+fn is_positional(a: &Value) -> bool {
+    a.get("name").is_none()
+}
+
+/// What the positional arguments among `values` (carrying `args`) carry, in
+/// order: what the run binds a function's, a skill's or a contract's
+/// parameters to, one by one (`interp.ts` `call`, `delegate`, `verify`). A
+/// named argument binds no parameter there.
+fn positional(values: &[Value], args: &[Trace]) -> Vec<Trace> {
+    values
+        .iter()
+        .zip(args)
+        .filter(|(a, _)| is_positional(a))
+        .map(|(_, t)| *t)
+        .collect()
 }
 
 /// The names `p` binds.

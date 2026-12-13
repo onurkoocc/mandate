@@ -1,0 +1,48 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0240y",
+  "kind": "compile",
+  "title": "A field of the variable, the variable in a record, and a value on unmet gives are no verify of the variable whole: what peek read reaches each critical effect (peeked_argument).",
+  "spec": [
+    "spec/assurance.md#a-models-output-and-critical-effects"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0207",
+        "path": "/defs/Run/body/1/value"
+      },
+      {
+        "code": "MDT-E0240",
+        "path": "/defs/Run/body/3/value/args/0/value",
+        "facts": {
+          "reason": "peeked_argument",
+          "effect": "pay"
+        }
+      },
+      {
+        "code": "MDT-E0240",
+        "path": "/defs/Run/body/5/value/args/0/value",
+        "facts": {
+          "reason": "peeked_argument",
+          "effect": "pay"
+        }
+      },
+      {
+        "code": "MDT-E0240",
+        "path": "/defs/Run/body/7/value/args/0/value",
+        "facts": {
+          "reason": "peeked_argument",
+          "effect": "pay"
+        }
+      }
+    ]
+  }
+}

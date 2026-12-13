@@ -1,0 +1,45 @@
+// A value read with peek, verified against a contract no person approves,
+// reaches the critical member of a change set: E0240 (peeked_argument) at the
+// member's argument (spec/assurance.md "A model's output and critical
+// effects").
+
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{component, git, model}
+
+role architect "Architect"
+
+component app {
+  repo  "example/app"
+  root  "/work/app"
+  lang  ts
+  owner role "architect"
+}
+
+capability Repos = component.repo(app)
+capability M     = model.infer(tier: standard)
+
+type Plan = { summary: Text }
+
+/// A plan says what changes.
+contract PlanAccepted(plan: Plan) {
+  accept summarized "The plan says what changes"
+    by static plan.summary != ""
+}
+
+workflow Land() -> Bool
+  caps   Repos, M
+  budget { time: 1h }
+{
+  let d = infer Plan from "Which plan?"
+  let x = peek(d)
+  let plan = verify x against PlanAccepted(x)
+  changeset(plan) {
+    member app = git.merge(plan)
+    order app
+    approve role "architect"
+  } idempotent_by "made-up"
+  true
+}
