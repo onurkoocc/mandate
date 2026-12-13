@@ -21,7 +21,7 @@ Two codes of the numbering are not used and have no row: E0110, and E0601, which
 | MDT-E0106 | Number not representable | S11 | — |
 | MDT-E0107 | Invalid Unicode | S11 | — |
 | MDT-E0108 | Malformed JSON | E0108 | — |
-| MDT-E0120 | Unresolved name | S03 | carries a repair when one close name exists |
+| MDT-E0120 | Unresolved name | S03; 0.8: E0120h | carries a repair when one close name exists; in 0.8 an `on error` handler is resolved in the scope of the statement it handles, so a name that statement binds is unknown in the handler unless it was bound before (E0120h, see [`assurance.md`](assurance.md#on-error-in-08)) |
 | MDT-E0121 | Duplicate name | — | — |
 | MDT-E0130 | Stale base | S12 | — |
 | MDT-E0131 | Patch cannot be applied | — | — |
@@ -52,7 +52,7 @@ These run after name resolution (`mandate check`). Warnings (`W…`) never make 
 | MDT-W0232 | Choice without an out-of-scope option | — | — |
 | MDT-E0233 | Too many Choice options | E0233 | — |
 | MDT-W0207 | peek on model output | — | — |
-| MDT-E0301 | Capability not in scope | — | — |
+| MDT-E0301 | Capability not in scope | 0.8: E0301e | — |
 | MDT-E0305 | Capability widened | — | — |
 | MDT-W0310 | Unused capability | — | an envelope's capability is used by a delegation inside a function the body calls |
 | MDT-W0311 | Policy and real use disagree (learning mode) | — | — |
@@ -60,7 +60,7 @@ These run after name resolution (`mandate check`). Warnings (`W…`) never make 
 | MDT-E0401 | Undeclared effect | — | — |
 | MDT-E0402 | Unknown effect | — | — |
 | MDT-E0403 | Missing idempotency | — | — |
-| MDT-E0405 | Irreversible effect without human approval | — | — |
+| MDT-E0405 | Irreversible effect without human approval | 0.8: E0405d, E0405e | in 0.8 a name an `on error` handler gives, and a branch name after a failed `par`, is typed as the run binds it, so a value verified against a contract no person approves reaches the effect through a name bound again before the handler (E0405d, E0405e, see [`assurance.md`](assurance.md#on-error-in-08)) |
 | MDT-E0408 | External write outside a workflow | S07 | — |
 | MDT-E0501 | Child budgets exceed the parent | E0501a, E0501b | an envelope's budget is compared in `steps` and `agents` too, and so is a map's `budget` with its body |
 | MDT-E0502 | Unbounded loop or recursion | S04, S06; 0.7: S04b | in 0.7 also a cycle that goes through a contract: a `verify` runs its contract's `require`, criteria and verifiers' arguments, which may call a function that verifies against it again (S04b, E1907b); in 0.7 a cycle in another module's definitions is reported where the program reaches it, the call or the `verify` of its own text, with `definition`, `module` and `at`, the path in that definition (S04c) |

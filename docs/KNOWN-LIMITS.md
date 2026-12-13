@@ -410,6 +410,33 @@ journal chain. They are not repeated here.
   not changed. What you can do: do not give a parameter or a binding the name
   of a role, or write the program in 0.7. Reference:
   `crates/mandate-check/src/asks.rs` (`role_not_bound`).
+- **In 0.1 to 0.7 an `on error` handler is checked in another scope than the
+  run's.** The checker reads the handler with the names the statement it
+  handles binds, and a branch name after a failed `par` as the branch's
+  value; the run evaluates the handler in the scope before that statement
+  and binds no name of a failed `par`. A `let` or a `par` that binds a name
+  again before a handler can so lend a later check a value the run does not
+  give there, and a parameter of type `Verified<T>` can receive a value
+  verified against another contract than the one the check saw. Languages
+  0.1 to 0.7 are not changed. What you can do: write the program in 0.8,
+  whose checker reads the handler in the run's scope
+  ([`spec/assurance.md`](../spec/assurance.md#on-error-in-08)). Reference:
+  `crates/mandate-check/src/resolve.rs` (`block`),
+  `crates/mandate-check/src/statics/mod.rs` (`after_error`).
+- **In 0.8 a branch name of a failed `par` that had no binding before it
+  stops the run when it is read.** After the `par`'s handler the check types
+  the name as the branch's value, but the run has bound nothing to it, and
+  reading it stops the run with `unbound`. What you can do: bind the name
+  before the `par`, or do not read it after a handler that lets the run go
+  on. Reference: [`spec/assurance.md`](../spec/assurance.md#on-error-in-08).
+- **A connector's write tool cannot be a member of a change set, and the
+  refusal names a capability, not the shape.** A member's use is scoped by
+  its component's repository, so the tool's own `tool.call` capability does
+  not cover it, and the check gives E0301 at the member, saying no
+  capability authorizes the tool there. Languages 0.6 to 0.8. What you can
+  do: call the tool as an `effect` in the workflow's body. Reference:
+  `crates/mandate-check/src/statics/system.rs` (`changeset`), case
+  `conformance/E0301e`.
 - **`by static a and b` applies `static` to `a` only.** The parser reads `b`
   as a verifier call. Write `by static (a and b)` or
   `by static a and static b`. Reference:

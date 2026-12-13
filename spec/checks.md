@@ -169,6 +169,10 @@ reserves again: `restart(max: n)` counts the delegate's budget `n + 1`
 times, and `degrade(to: F)` adds `F`'s budget. `escalate` counts once: a
 retry is a person's decision, and the run's ledger still bounds it.
 
+In a program of 0.8 an `on error` handler is resolved and typed in the scope
+the run evaluates it in, before the statement it handles: see
+[`assurance.md`](assurance.md#on-error-in-08).
+
 ## System model
 
 A 0.3 module may describe a system: components, interfaces, environments.

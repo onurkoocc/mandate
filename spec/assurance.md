@@ -1,11 +1,12 @@
 # Assurance (0.8)
 
-**Status: the scaffold only.** This page opens language 0.8. At this point a
-program that begins `mandate @ 0.8` is read everywhere that a program of 0.7
-is read, and it behaves exactly as the same program does under
-`mandate @ 0.7`: this version adds no construct, no rule and no diagnostic.
-What 0.8 will add is added to this page, section by section, with the part
-that implements it. Language 0.8 is read by the Rust compiler alone, as 0.6
+**Status: in progress.** This page opens language 0.8. A program that begins
+`mandate @ 0.8` is read everywhere that a program of 0.7 is read, and it
+behaves as the same program does under `mandate @ 0.7` but for the rules this
+page states: today the scope of an `on error` handler
+([below](#on-error-in-08)). This version adds no construct and no diagnostic
+code yet. What 0.8 will add is added to this page, section by section, with
+the part that implements it. Language 0.8 is read by the Rust compiler alone, as 0.6
 and 0.7 are (the TypeScript reference compiler, since retired, stopped at
 0.5 and does not read it: E0103), and the runtime's compiler is the Rust
 compiler's module and no other ([`library.md`](library.md#the-bridge)).
@@ -19,7 +20,7 @@ holds for a 0.7 one, the lock format included, and is not repeated here.
 
 A file names the version first: `mandate @ 0.8`. Every rule of 0.7 holds
 for a 0.8 program, and a 0.7 program relabelled `mandate @ 0.8` checks as it
-did: the same diagnostics, whole (code, message, span, facts), and the same
+did, but where a rule of this page says otherwise: the same diagnostics, whole (code, message, span, facts), and the same
 `load`, IR, formatted text, views, document, card, comparison with itself,
 `sandbox` and sub-programs. What may differ is the version's text
 (`mandate/0.8` for `mandate/0.7`, `mandate @ 0.8` for `mandate @ 0.7`) and
@@ -32,7 +33,9 @@ cases it leaves out it names: eight library cases, which have no program
 to relabel, and nine whose program declares another version, which is no
 program of 0.7). Its table of exceptions is empty: a slice of 0.8 that
 changes an output of a 0.8 program adds a row there, naming the output and
-the place, and a row that allows nothing is an error.
+the place, and a row that allows nothing is an error. The scope of `on
+error` in 0.8 changes no output of those programs and cases, so it has no
+row.
 
 - **No new word.** The list of reserved words and the contextual words do
   not change.
@@ -78,6 +81,45 @@ the modules of every earlier language. So:
 - a 0.5 program that imports a 0.8 module is E1603 (`E1603c`);
 - a 0.8 program that imports a 0.7 module checks (`E1609e`).
 
+### `on error` in 0.8
+
+An `on error` handles the first statement before it that is not an `on
+error` ([`core.md`](core.md), §8.7), and the run evaluates its handler in
+the scope that statement ran in: without the names the statement binds, for
+the statement failed before binding them. In a program of 0.8 the checker
+resolves and types the handler in that same scope:
+
+- In the handler, the name a handled `let` binds and each branch name of a
+  handled `par` are their bindings from before that statement. A name with
+  no binding before it is unknown there: E0120 at the handler (`E0120h`).
+- After the handlers, the name of a `let` is the join of the statement's
+  value and the handlers' values, as in 0.6 and 0.7. A `par` that fails
+  binds none of its names, so after its handlers each branch name is the
+  join of the branch's value and the name's binding from before the `par`,
+  or the branch's value when the name had none.
+
+So a value that reaches a later check through such a name is one the run
+can give there. A `let` or a `par` that binds a name again before a handler
+that gives that name lends the handler nothing: with `x` first verified
+against a contract no person approves and then bound again to a value
+verified against one a person approves, the `x` after the handler is either
+value, and an irreversible effect given it is E0405 (`E0405d` for a `let`,
+`E0405e` for a `par`).
+
+The runtime does not change, and neither does the scope in a program of 0.1
+to 0.7, where the checker reads the handler with the names the handled
+statement binds and a name after a failed `par` as the branch's value
+([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md)).
+
+### A connector's tool in a change set
+
+A connector's tool is never a member of a change set. A member's use is
+scoped by its component's repository, so a capability `tool.call(c, t)`
+that the workflow holds does not cover the tool there, and the member is
+E0301 at `…/members/<component>`, whose message names the capability that
+is missing rather than the shape (`E0301e`). This is what the release 1.0.0
+does for a program of 0.7, and 0.8 keeps it.
+
 ## What the runtime does
 
 The runtime loads a package of language 0.8 with the rules it has for 0.7:
@@ -107,3 +149,9 @@ The scaffold is accepted when:
   (the upgrade check, `runtime/test/upgrade-0_8.test.ts`, from a fixture
   recorded by the release itself). Packages of the other versions, from 0.1 to
   0.5, are not recorded.
+
+The scope of `on error` is accepted when the cases `E0405d`, `E0405e` and
+`E0120h` give their stored results, and each of their programs, and one that
+binds a name of its own after the handler, gives as 0.7 what the release
+1.0.0 gives (`crates/mandate-check/tests/on_error_0_8.rs`). A connector's tool
+in a change set is held by `E0301e`.

@@ -668,9 +668,10 @@ are. A case of it says `"language": "mandate/0.8"`, is written by a person and
 compared whole, and is skipped by the facade record of the bridge
 (`bridge/test/facade-calls.ts`), which holds what the TypeScript reference
 compiler answered. The Rust compiler writes their whole results in
-`vectors/diagnostics-0.8/`. The scaffold adds no code and no rule: these cases
-show that a 0.8 program is read as a 0.7 one, and what the version changes for
-a program that meets it. The relabelling gate
+`vectors/diagnostics-0.8/`. The scaffold adds no code and no rule: its cases,
+the first table, show that a 0.8 program is read as a 0.7 one, and what the
+version changes for a program that meets it. The second table holds the cases
+of the rules 0.8 adds. The relabelling gate
 (`crates/mandate-testkit/tests/language_0_8.rs`) runs every case of 0.7 under
 the header of 0.8 besides.
 
@@ -685,6 +686,16 @@ the header of 0.8 besides.
 
 Of these, `E1609d`, `E1609e` and `E1603c` are cases of 0.8 whose program
 declares an older version, as the cases of 0.7 on newer modules do.
+
+| Case | Claim | Code |
+|---|---|---|
+| `E0301e` | A connector's tool as a member of a change set is refused, as in 0.7: the tool's own capability does not cover a member, whose use is scoped by its component's repository (`spec/assurance.md`, "A connector's tool in a change set") | E0301 |
+| `E0405d` | An `on error` handler after a `let` that binds a name again reads the name's earlier binding, verified against a contract no person approves, which then reaches `git.merge` (`spec/assurance.md`, "`on error` in 0.8") | E0405 |
+| `E0405e` | A `par` that fails binds none of its names: after its handler a branch's name is the branch's value or its earlier binding, which then reaches `git.merge` | E0405 |
+| `E0120h` | The name the `let` an `on error` handles binds is unknown in the handler | E0120 |
+
+The 0.7 side of the three cases of `on error`, where each program checks, is
+in `crates/mandate-check/tests/on_error_0_8.rs`.
 
 ## What the Rust crates run
 
