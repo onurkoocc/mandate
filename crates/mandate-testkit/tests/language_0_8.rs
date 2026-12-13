@@ -217,11 +217,14 @@ fn every_code_of_0_8_has_a_case_of_0_8_that_expects_it() {
 }
 
 /// A check's result (an object with `ok`, `hashes` and `diagnostics`, as
-/// `CheckResult::to_js` writes it) with what G2 changes blanked: each
-/// diagnostic `MDT-E0240`, the flag `ok` and the hashes, which a program
-/// refused has not. The result is written again in one line; a text that is
-/// not such an object is left as it is.
-fn blank_g2(text: &str) -> String {
+/// `CheckResult::to_js` writes it) with what G2's `waivable_criterion`
+/// changes blanked: the first diagnostic `MDT-E0240` whose facts are
+/// `reason` `waivable_criterion`, `contract` and `criterion`, and no other
+/// (a second one, or one of another reason or criterion, stays), the flag
+/// `ok` and the hashes, which a program refused has not. The result is
+/// written again in one line; a text that is not such an object is left as
+/// it is.
+fn blank_waivable(text: &str, contract: &str, criterion: &str) -> String {
     let Ok(parsed) = mandate_ir::parse(text) else {
         return text.to_owned();
     };
@@ -234,9 +237,45 @@ fn blank_g2(text: &str) -> String {
     result.insert("ok", "(blanked)");
     result.remove("hashes");
     if let Some(Value::Array(diagnostics)) = result.get_mut("diagnostics") {
-        diagnostics.retain(|d| d.get("code").and_then(Value::as_str) != Some("MDT-E0240"));
+        let fact = |d: &Value, k: &str| {
+            d.get("facts")
+                .and_then(|f| f.get(k))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
+        let named = diagnostics.iter().position(|d| {
+            d.get("code").and_then(Value::as_str) == Some("MDT-E0240")
+                && fact(d, "reason").as_deref() == Some("waivable_criterion")
+                && fact(d, "contract").as_deref() == Some(contract)
+                && fact(d, "criterion").as_deref() == Some(criterion)
+        });
+        if let Some(i) = named {
+            diagnostics.remove(i);
+        }
     }
     stringify(&JsValue::from(&Value::Object(result))).unwrap_or_default()
+}
+
+/// A row of difference of S4 for the output `output` of `program`, which
+/// G2 refuses as 0.8 with one `MDT-E0240` (`waivable_criterion`) at the
+/// criterion `criterion` of the contract `contract`: it hides that one
+/// diagnostic, the program's `ok` and its hashes ([`blank_waivable`]).
+macro_rules! g2_row {
+    ($program:expr, $output:expr, $contract:literal, $criterion:literal) => {
+        Exception {
+            program: $program,
+            output: $output,
+            place: concat!(
+                "the one diagnostic E0240 (waivable_criterion, ",
+                $contract,
+                ".",
+                $criterion,
+                ") the program gets as 0.8, its ok and its hashes"
+            ),
+            slice: "S4",
+            mask: |text| blank_waivable(text, $contract, $criterion),
+        }
+    };
 }
 
 /// The fixtures that apply the invoice pattern of 0.7: a criterion a person
@@ -267,41 +306,31 @@ const REFUSED_OUTPUTS: [&str; 8] = [
     "sandbox",
 ];
 
-/// A row of difference of S4 for a refused fixture's output.
-const fn g2_row(program: &'static str, output: &'static str) -> Exception {
-    Exception {
-        program,
-        output,
-        place: "the diagnostic E0240 (waivable_criterion) the program gets as 0.8, its ok and its hashes",
-        slice: "S4",
-        mask: blank_g2,
-    }
-}
-
 /// The rows of difference of slice S4.
 const EXCEPTIONS_S4: &[Exception] = &[
-    g2_row(WAIVABLE_FIXTURES[0], "check"),
-    g2_row(WAIVABLE_FIXTURES[0], "check --module"),
-    g2_row(WAIVABLE_FIXTURES[0], "check --lock"),
-    g2_row(WAIVABLE_FIXTURES[1], "check --module"),
-    g2_row(WAIVABLE_FIXTURES[1], "check --lock"),
-    g2_row(WAIVABLE_FIXTURES[2], "check"),
-    g2_row(WAIVABLE_FIXTURES[2], "check --module"),
-    g2_row(WAIVABLE_FIXTURES[3], "check"),
-    g2_row(WAIVABLE_FIXTURES[3], "check --module"),
-    g2_row(WAIVABLE_FIXTURES[4], "check"),
-    g2_row(WAIVABLE_FIXTURES[4], "check --module"),
-    g2_row(WAIVABLE_FIXTURES[4], "check --lock"),
-    // The cases of 0.7 whose program is one of those fixtures.
-    g2_row("conformance/A01", "check"),
-    g2_row("conformance/A02", "check"),
-    g2_row("conformance/E1609c", "check"),
+    g2_row!(WAIVABLE_FIXTURES[0], "check", "Matched", "vendor"),
+    g2_row!(WAIVABLE_FIXTURES[0], "check --module", "Matched", "vendor"),
+    g2_row!(WAIVABLE_FIXTURES[0], "check --lock", "Matched", "vendor"),
+    g2_row!(WAIVABLE_FIXTURES[1], "check --module", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[1], "check --lock", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[2], "check", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[2], "check --module", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[3], "check", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[3], "check --module", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[4], "check", "Fits", "same"),
+    g2_row!(WAIVABLE_FIXTURES[4], "check --module", "Fits", "same"),
+    g2_row!(WAIVABLE_FIXTURES[4], "check --lock", "Fits", "same"),
+    // The cases of 0.7 whose program is one of those fixtures: A01 is
+    // stages.mdt, A02 reports.mdt, E1609c batch.mdt.
+    g2_row!("conformance/A01", "check", "Matched", "totals"),
+    g2_row!("conformance/A02", "check", "Matched", "totals"),
+    g2_row!("conformance/E1609c", "check", "Matched", "vendor"),
     // A criterion `by static true` that a person may waive, at the verify of
     // what an agent gives in a `map`: a constant part is no independent one
     // (G2, "Terimler": "Bağımsız `static` parça: o yerde değeri izsiz olan ve
     // sabit olmayan parça"; checklist: "Sabit ölçüt: izli `verify`'da `by
     // static 1 < 2 waive by r`: `waivable_criterion`").
-    g2_row("conformance/A05", "check"),
+    g2_row!("conformance/A05", "check", "Fits", "same"),
 ];
 
 /// The rows of absence of slice S4.
