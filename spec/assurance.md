@@ -169,9 +169,10 @@ critical effect. The check runs once every check before it passes (warnings
 do not stop it), on the program the checks read (the expansion of one that
 applies a pattern), and its diagnostic is `MDT-E0240`, whose fact `reason`
 names the rule. This section states the trace and the rules that read it:
-`waivable_criterion`, `peeked_argument` and the type of `Confident(x)`. The
-rules of the gate (`ungrounded_verify`, `branch`, `loop`, `early_return`)
-are not checked yet.
+`waivable_criterion`, `peeked_argument`, the type of `Confident(x)`,
+`ungrounded_verify` and the gate rule (`branch`, `loop`, `early_return`).
+What the rule leaves out is in
+[`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md#a-models-decision-and-critical-effects-08).
 
 **The trace.** The checker walks each workflow as the run executes it and
 marks each value that reads a model's output, *traced*:
@@ -197,7 +198,9 @@ marks each value that reads a model's output, *traced*:
   traced, and the length of a list read with `peek` is read with `peek`
   (`E0240u`, `E0240v`); `narrow` as an expression reads none.
 - A pattern's names in a `switch` carry the subject's trace, the item of a
-  `map` carries the list's, and a `par` binds each branch to its value.
+  `map` carries the list's, the value of a `map` carries the list's too (how
+  many items it gives is the list's), and a `par` binds each branch to its
+  value.
 - An `on error` handler runs in the scope of the statement it handles
   ([above](#on-error-in-08)); the names of its pattern, and its value, are
   traced when the handled statement read a traced value or called a model.
@@ -260,6 +263,79 @@ function's value, a record, a branch's value and a length (`E0240i` to
 connector's write tool (`E0240x`), and a variable verified whole against a
 person contract is no longer (`E0240m`).
 
+**`ungrounded_verify`.** A traced `verify` whose contract has no independent
+criterion there, and which asks a person when it is not met (its `on unmet`,
+or the handler its `Rejected` goes to, holds a question), is E0240 at the
+`verify` (fact `contract`): the model decides whether a person is asked.
+The relabelled `fixtures/attention/maker-checker.mdt` is refused so, for
+`Moved`, at its slot argument.
+
+**The graph.** The checker unfolds each workflow into one control-flow
+graph, as the run executes it (`runtime/src/interp.ts`): a function, a
+contract at a `verify` and a skill with a body at each call; an `if` and a
+`switch` with an edge for each arm (a missing `else` from the entry to what
+follows); `and` and `or` with an edge past their right operand; a `loop`
+with its body, its `until`, a back edge and its exit; a `map` with an edge
+past its body for no item, from the end of its body back to its start, and
+an item's error (but `BudgetExceeded`) both back into the map and out as the
+map's error; a `par` from its entry to each branch and from each branch to
+its exit; a `verify` with its `require`s and criteria in order, then the
+person's step and "met", and from each of them to "not met", then `on unmet`
+or `Rejected`. An `on error` handler gets an edge from each node of the
+statement it handles (whatever its pattern), and from there to the outer
+handlers when none of its patterns is a name or `_`; its own nodes go only to
+outer handlers, and a function's outer handlers are those of its call. A
+`return` goes to what follows the call, or to the workflow's exit (from a
+`map` body or a `par` branch too, and from a contract's expression). A
+budget handler (`on budget_exceeded in W`) gets an edge from each node that
+reserves budget (`infer`, `plan`, `delegate`) and goes back to it and to the
+end of the run. An error no handler catches ends the run and has no edge.
+
+**The gate rule.** These are the terms:
+
+- A *model branch* is an `if` whose condition is traced, a `switch` whose
+  subject is (a result of `threshold` or `top_margin` included), an `and` or
+  `or` whose left operand is, a `loop` whose `until` is, and a model-checked
+  `verify` (a `require` or a criterion of it reads a model's output, or a
+  criterion has a `review(…)` part) that has an
+  `on unmet` or whose `Rejected` reaches an `on error` handler. The length of
+  a traced list, whether an error happens, the budget handler and a
+  `Rejected` that reaches no handler are no model branch.
+- Its *region* is what its branch points reach before the first node every
+  path from them to the exit passes (their nearest common post-dominator), or
+  all they reach when there is none.
+- An *event* is a question (each place of the question count), a `verify`, a
+  critical effect (an exempt one too), a checked `plan` or `delegate`, and a
+  call of a function that holds one. A model branch whose region holds an
+  event is a *decision*; one whose region holds none only chooses a value,
+  which is traced.
+- A *gate* is the normal end of `human.ask`, of `escalate human(…)` and of a
+  `pause` with no `then`, and the "met" edge of a `verify` against a person
+  contract. `human.review`, the authorization of an effect, of a change set
+  and of a governance file, a `human.approve` call alone, an `escalate` whose
+  target is not `human(…)`, `supervise escalate`, the budget handler's
+  questions, an independent verifier, and a question or `verify` in an
+  argument of `len`, `quote`, `peek`, `narrow`, `human.*`, `escalate
+  human(…)`, `data.read` or a decision primitive are no gate (they are
+  events).
+- A *checked effect* is a critical effect call that neither the envelope nor
+  an environment exempts, a critical member of a change set, and a `plan` or
+  a `delegate` to an agent or a skill with no body whose capabilities allow a
+  critical effect (the first such effect by name).
+
+A checked effect that a decision reaches by a path of the graph that passes
+no gate is E0240 at the effect (facts `effect`, `decision`, the IR path of
+the decision's construct). A question before the decision does not count; a
+path to the effect in a later round of a loop is a path. The checker does
+not relate conditions that read no model: a program that asks in both arms
+of the same untraced condition is refused too. The `reason` is
+`early_return` when the decision's region holds a `return`, else `loop`
+when the decision is an `until`, else `branch`. One diagnostic is given for
+each effect, for the decision whose path is the smallest (UTF-16) among
+those that reach it; the decision's path is not moved to the program's own
+text. The shapes of the step are held, one program each, by
+`crates/mandate-check/tests/gates_0_8_rule.rs`.
+
 **`Confident(x)`.** In a source of 0.8 the pattern `Confident(x)` of a
 decision binds `x` as `Inferred<T>`, where 0.7 binds a plain `T`: its use
 where a plain `T` is wanted is E0210 (`E0240n`). Closed patterns such as
@@ -273,12 +349,13 @@ the module's language.
 **Where and in which order.** One diagnostic is given for each place, kind
 and criterion; a place inside a function or a contract is the place in the
 definition (`/defs/f/body/…`), whichever call reaches it. They are sorted by
-the place (UTF-16), then by kind (`waivable_criterion`, then
-`peeked_argument`), then by the criterion's name. After that a place in a
-definition of another module moves to the first call in the program's own
-text that reaches the definition, with the facts `definition`, `module` and
-`at`, as E1501 does, and a place the expansion of a pattern wrote moves to
-the slot argument it came from or to `/defs/W/apply`, as E1904 does. The
+the place (UTF-16), then by kind (`waivable_criterion`, `peeked_argument`,
+`ungrounded_verify`, then the gate rule), then by the criterion's name.
+After that a place in a definition of another module moves to the first
+call in the program's own text that reaches the definition, with the facts
+`definition`, `module` and `at`, as E1501 does, and a place the expansion of
+a pattern wrote moves to the slot argument it came from or to
+`/defs/W/apply`, as E1904 does. The
 diagnostics come after those of 0.7, and a program that has an error before
 G2 gets none (`E0240q`).
 
@@ -322,12 +399,15 @@ older module's function, which the program's check does not report on
 (`crates/mandate-check/tests/on_error_0_8.rs`). A connector's write tool in
 a change set is held by `E0301e`.
 
-The trace of G2, `waivable_criterion`, `peeked_argument` and the type of
-`Confident(x)` are accepted when the cases `E0240` to `E0240y` give their
-stored results, when the self-review program as 0.7 gives what the release
-1.0.0 gives (it checks, with a W0601 for each of its six static criteria),
-and when `crates/mandate-check/tests/gates_0_8.rs` holds the rest: a name an
-older module's handler reads from nowhere, a definition of another module,
-one diagnostic for each place, kind and criterion, in their order, the
-parameters bound by position alone, and `Confident(x)` in a function of a
-module of 0.7 that a program of 0.8 reaches.
+G2 is accepted when the cases `E0240` to `E0240z` give their stored
+results (`E0240z` is the bug-fix workflow of `fixtures/fixbug/` standing
+alone in 0.8, which G2 does not refuse), when the self-review program as 0.7
+gives what the release 1.0.0 gives (it checks, with a W0601 for each of its
+six static criteria), and when two files hold the rest:
+`crates/mandate-check/tests/gates_0_8.rs` (a name an older module's handler
+reads from nowhere, a definition of another module, one diagnostic for each
+place, kind and criterion, in their order, the parameters bound by position
+alone, `Confident(x)` in a function of a module of 0.7 that a program of 0.8
+reaches, the value of a `map`, and modules of other languages) and
+`crates/mandate-check/tests/gates_0_8_rule.rs` (the gate rule, one program
+for each shape, and each of them relabelled 0.7 with no E0240).

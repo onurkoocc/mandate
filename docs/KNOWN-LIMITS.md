@@ -196,7 +196,10 @@ journal chain. They are not repeated here.
   `decide`). The card and the attention view state the most questions a role
   can be asked. They do not mark which of them the model's report can skip.
   What you can do: put an independent criterion (a test, a `static` check, a
-  verifier) beside a decision that matters.
+  verifier) beside a decision that matters. This holds for languages 0.1 to
+  0.7, whose programs give what the release 1.0.0 gives. In 0.8 the check
+  refuses a critical effect such a decision reaches without a person being
+  asked (E0240), within the limits of the next section.
 - **`abstain_if` passes the check and fails at run time.** The compiler
   accepts it as a decision policy
   ([`spec/core.md`](../spec/core.md#23-decisions)). The runtime does not
@@ -242,6 +245,47 @@ journal chain. They are not repeated here.
   `id`. A webhook credential goes in a header; a secret carried in the URL
   path, as some chat services' incoming webhooks use, is not supported.
   Reference: [`spec/attention.md`](../spec/attention.md#notifications).
+
+## A model's decision and critical effects (0.8)
+
+In a program of 0.8 a critical effect that a model's decision reaches
+without a person being asked is refused (E0240,
+[`spec/assurance.md`](../spec/assurance.md#a-models-output-and-critical-effects)).
+The rule has these limits.
+
+- **A flow with no critical effect.** It may ask a person only when the model
+  is unsure. Three shapes are outside the rule: a branch on a model's
+  decision that skips a question in a flow with no critical effect, a
+  question in a loop whose `until` the model decides, and a model's output
+  handed to a function whose question it decides.
+- **An error is no branch.** An agent that fails on purpose to reach a
+  handler's question, or succeeds to avoid it, is outside the rule; the edges
+  of a caught error are still paths. So is the effect on later choices of the
+  time (`time.now`) and the budget an agent spends.
+- **A check that ends the run.** A `verify` whose `Rejected` no handler
+  catches is no decision. A model's output can pass a criterion that cannot
+  be waived, whose failure ends the run, on its way to a critical effect; the
+  criterion is the author's guard.
+- **An exempt effect.** When a G3 receipt is used, an exempt effect gets
+  neither a question nor a new action in this run.
+- **What is asked.** The compiler proves that a person answered at the gate,
+  not what the question was about.
+- **The length of a list.** A model can drop the question of `human.review`
+  by giving an empty list, or items that a criterion that cannot be waived
+  refuses. A later critical effect that does not depend on the items is
+  outside the rule. The `review(…)` part of an independent criterion chooses
+  which of the items the independent part passed are shown; it can only add
+  a question.
+- **A sub-program a model writes.** It is checked when it is accepted but is
+  not made to hold a question; the envelope's `approve` and `asks` rules
+  hold.
+- **Outside state.** A value written to a file, a database or a connector
+  and read back with arguments that read no model is not traced.
+- **What a verifier checks.** The compiler proves that a criterion calls a
+  verifier other than `review`, not that the verifier checks the right fact.
+- **Languages 0.1 to 0.7.** A program with a header of 0.7 or earlier gives
+  what the release 1.0.0 gives; "A model's own confidence can skip a
+  question" above stays a limit there.
 
 ## Data classes
 
