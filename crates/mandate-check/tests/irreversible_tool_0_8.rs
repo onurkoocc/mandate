@@ -387,7 +387,9 @@ const SHOPS: &str = "mandate @ 0.8\n\nmodule example.library.shops @ 1.0\n\npub 
 
 #[test]
 fn a_program_of_0_7_that_imports_the_marked_tools_module_is_e1609() {
-    let p = mandate_syntax::load(SHOPS, SourceKind::Mdt).program.unwrap();
+    let p = mandate_syntax::load(SHOPS, SourceKind::Mdt)
+        .program
+        .unwrap();
     let mut m = mandate_check::Modules::new();
     m.insert("example.library.shops".to_owned(), p);
     let opts = CheckOptions {

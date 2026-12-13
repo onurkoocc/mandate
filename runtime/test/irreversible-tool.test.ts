@@ -87,9 +87,12 @@ interface ShopWorld extends World {
 async function shop(marked = true): Promise<ShopWorld> {
   const erp = declaredErp();
   const alice = EvidenceSigner.generate();
+  // The lock binds the tools the connector declares, and no other the server lists.
+  const listed = await digests(erp);
+  const tools = Object.fromEntries(["find_draft_invoice", "post_draft_invoice"].map((t) => [t, listed[t]!]));
   const lock = {
     modules: {},
-    connectors: { "acme.shop.erp": { credential: "acme_erp", url: "https://erp.acme.example/mcp", tools: await digests(erp) } },
+    connectors: { "acme.shop.erp": { credential: "acme_erp", url: "https://erp.acme.example/mcp", tools } },
     members: { alice: { keys: [alice.keyId] } },
     roles: { owner: ["alice"], clerk: ["alice"] },
   } as unknown as Lock;

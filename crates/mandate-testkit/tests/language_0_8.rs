@@ -217,6 +217,10 @@ fn blank_e0405(text: &str, paths: &[&str]) -> String {
                     out.push(whole.trim_end_matches(',').to_owned());
                 }
             }
+        } else if line == "  ]" && out.last().is_some_and(|l| l == "  \"diagnostics\": [") {
+            // Every item was taken out: the list is printed empty.
+            out.pop();
+            out.push("  \"diagnostics\": []".to_owned());
         } else {
             out.push(line.to_owned());
         }
