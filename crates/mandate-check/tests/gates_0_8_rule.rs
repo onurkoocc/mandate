@@ -494,6 +494,16 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/on/0/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // An effect asks a person only when one authorizes it: an `on unmet`
+    // that runs an effect no one authorizes asks no one, and such an effect
+    // is no gate.
+    ("unmet_note", &[]),
+    (
+        "note_no_gate",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
 ];
 
 #[test]

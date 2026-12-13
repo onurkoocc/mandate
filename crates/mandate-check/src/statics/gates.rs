@@ -1426,21 +1426,36 @@ impl<'a> Gates<'_, 'a> {
         })
     }
 
+    /// Whether the effect `name` is irreversible: a declared one marked so,
+    /// or one of the standard library (a connector's tool is not).
+    fn irreversible(&self, name: &str) -> bool {
+        match self.c.def_of(name, DefKind::Effect) {
+            Some(d) => d.value().get("irreversible").is_some_and(Value::is_truthy),
+            None => crate::stdlib::std_effect(name).is_some_and(|s| s.irreversible),
+        }
+    }
+
     /// An effect: what its arguments carry (its receipt), and
     /// `peeked_argument` for each argument of a critical effect read with
-    /// `peek`. Every effect is an event (a critical one, or one a person
-    /// may be asked about); a critical one that is not exempt is checked.
+    /// `peek`. A critical effect is an event, and checked when it is not
+    /// exempt; an effect is a question place, and an event, when a person
+    /// authorizes it (`asks.rs` `effect`: the envelope's `approve`, a
+    /// `by human` tier, an irreversible effect), but in a map's body,
+    /// where a critical effect is a batch step that asks no one.
     fn effect(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let args = self.args(e.arg_values(), env, path);
         self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
         let name = e.name().unwrap_or_default();
         self.peeked_args(name, &args, path);
         let critical = self.c.is_critical_effect(name);
-        let checked = (critical && !self.exempt(name, e.arg_values())).then(|| name.to_owned());
+        let exempt = self.exempt(name, e.arg_values());
+        let checked = (critical && !exempt).then(|| name.to_owned());
+        let batch = critical && self.handlers.iter().any(|h| !h.on_error);
+        let asks = !batch && (exempt || self.irreversible(name));
         let n = self.node(path, false);
         self.mark(n, |x| {
-            x.event = true;
-            x.ask = true;
+            x.event = critical || asks;
+            x.ask = asks;
             x.checked = checked;
         });
         args.iter().fold(Trace::NONE, |a, b| a.join(*b))
