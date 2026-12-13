@@ -1,0 +1,25 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0405",
+  "kind": "compile",
+  "title": "A connector's write tool marked irreversible is an effect that cannot be undone: an order no person has seen, given to it, is refused with the message of 0.8.",
+  "spec": [
+    "spec/assurance.md#a-connectors-irreversible-write-tool",
+    "spec/assurance.md#e0405-in-08"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-E0405",
+        "path": "/defs/Placing/body/0/value"
+      }
+    ]
+  }
+}

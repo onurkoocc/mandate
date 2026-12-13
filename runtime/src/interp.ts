@@ -2156,12 +2156,12 @@ export class Interpreter {
   // ── external effects: prepare → authorize → commit (§8.8) ─────────────
 
   private effectInfo(name: string): { critical: boolean; irreversible: boolean; params: TypeExpr[]; retryClass?: string } {
-    // 0.6: a connector's write tool is the critical effect `<connector>.<tool>`, never irreversible; the program
-    // does not pass its idempotency key, so that parameter is none of the effect's.
+    // 0.6: a connector's write tool is the critical effect `<connector>.<tool>`, irreversible only when marked so (0.8);
+    // the program does not pass its idempotency key, so that parameter is none of the effect's.
     const tool = this.connectorWrite(name);
     if (tool) {
       const key = tool.def.idempotency_key;
-      return { critical: true, irreversible: false, params: tool.def.params.filter((p) => p.name !== key).map((p) => p.type), ...(tool.def.retry_class ? { retryClass: tool.def.retry_class } : {}) };
+      return { critical: true, irreversible: tool.def.irreversible === true, params: tool.def.params.filter((p) => p.name !== key).map((p) => p.type), ...(tool.def.retry_class ? { retryClass: tool.def.retry_class } : {}) };
     }
     const d = this.def(name);
     if (d?.kind === "effect") {

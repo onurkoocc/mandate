@@ -76,7 +76,9 @@ uses `Model`.
   contract (E0408).
 - Irreversible effects need an earlier `human.approve` in the same body, or
   an argument verified by a contract with a `human.approve` criterion
-  (E0405).
+  (E0405). In a program of 0.8 the rule is narrower and holds a connector's
+  write tool marked `irreversible` too: see
+  [`assurance.md`](assurance.md#e0405-in-08).
 
 E0406 and E0407 belong to the prepare → authorize → commit expansion and
 arrive with the runtime.

@@ -67,7 +67,9 @@ fn the_embedded_schema_of_0_8_is_the_file_in_spec_and_prepares() {
     ir_schema_0_8().expect("the 0.8 IR schema");
 }
 
-/// The 0.8 IR schema is the 0.7 one under the new version, and nothing else.
+/// The 0.8 IR schema is the 0.7 one under the new version, with the mark
+/// `irreversible` of a connector's tool (spec/assurance.md, "A connector's
+/// irreversible write tool"), and nothing else.
 #[test]
 fn the_0_8_ir_schema_differs_from_the_0_7_one_only_where_listed() {
     let (old, new) = (json(IR_0_7_SCHEMA_TEXT), json(IR_0_8_SCHEMA_TEXT));
@@ -77,6 +79,7 @@ fn the_0_8_ir_schema_differs_from_the_0_7_one_only_where_listed() {
     assert_eq!(
         changed,
         [
+            "/$defs/Tool/properties/irreversible",
             "/$id",
             "/description",
             "/properties/language/enum",
@@ -97,6 +100,15 @@ fn the_0_8_ir_schema_differs_from_the_0_7_one_only_where_listed() {
             .map(canonicalize)
             .as_deref(),
         Some(r#"{"enum":["mandate/0.8"]}"#)
+    );
+    assert_eq!(
+        new.get("$defs")
+            .and_then(|d| d.get("Tool"))
+            .and_then(|t| t.get("properties"))
+            .and_then(|p| p.get("irreversible"))
+            .map(canonicalize)
+            .as_deref(),
+        Some(r#"{"const":true}"#)
     );
 }
 

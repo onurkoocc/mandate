@@ -683,7 +683,8 @@ modules, the compiler computes an authority signature
 - **a workflow** (its expansion, when it applies a pattern): the
   capabilities its `caps` or its envelope's stand for; the effects its
   body runs, each with how it is authorized (not critical, critical, or
-  irreversible; a connector's write tool is critical); its static budget,
+  irreversible; a connector's write tool is critical, and irreversible when
+  it is marked so in 0.8); its static budget,
   as an upper bound per dimension; the roles it waits for (a review's
   `role` and `escalate_to`, an escalation's, an approval's, an envelope's
   owner and approvals); and the highest data class a model in it may
@@ -694,7 +695,9 @@ modules, the compiler computes an authority signature
   slots (`max_items ×` the budget of `work`, …), and any other shape is
   another formula;
 - **a connector:** its server's URL, its class, and each tool with its
-  class: `read_only`, or its write class and retry class.
+  class: `read_only`, or its write class and retry class, followed in 0.8
+  by `irreversible` when the tool is marked so (`write reconcilable,
+  irreversible`).
 
 A signature widens when the new version of a definition needs an effect,
 a kind or a scope the old one's did not cover; has a higher bound in a
@@ -704,9 +707,10 @@ class; has a critical effect the old one did not, or makes one
 irreversible; or is another pattern shape or another kind of definition.
 A connector's widens when it has another URL or a higher class, a write
 tool it did not have, a tool that was read-only and writes, or a write
-tool with another retry class. A `pub` workflow, pattern, connector or
-agent that the old version did not have widens the signature too. A
-`doc` line is no part of any of these.
+tool with another retry class, or (0.8) a write tool marked `irreversible`
+that was not, or no longer marked that was. A `pub` workflow, pattern,
+connector or agent that the old version did not have widens the signature
+too. A `doc` line is no part of any of these.
 
 ### Versions
 
@@ -977,7 +981,8 @@ neither (E1401).
   parameter, whose `reconcile by` is missing, given with another class, or
   names no fitting read-only tool, or whose `compensation` names no write
   tool of the connector, is E1401. A connector's tool is never
-  irreversible in 0.6.
+  irreversible in 0.6. In 0.8 a write tool may be marked `irreversible`:
+  see [`assurance.md`](assurance.md#a-connectors-irreversible-write-tool).
 
 A write tool's parameter may be `Verified<T>` with one argument: a value
 verified against any contract (R4 still holds, it is verified). A
@@ -1571,7 +1576,9 @@ A critical effect in a map body is allowed when all of these hold, and
 E1708 otherwise, at the effect, with the map and the condition in its
 facts:
 
-- the effect is not irreversible;
+- the effect is not irreversible (in 0.8 a connector's write tool marked
+  `irreversible` is:
+  [`assurance.md`](assurance.md#a-connectors-irreversible-write-tool));
 - the workflow's envelope, when it has one, does not name the effect under
   `approve`;
 - no environment tier of the program's system model asks a person for it

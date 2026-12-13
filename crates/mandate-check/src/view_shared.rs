@@ -460,19 +460,24 @@ pub fn effect_info(program: Program<'_>, name: &str) -> EffectInfo {
     }
     let s = std_effect(name);
     // 0.6: a write tool of a connector the program names (`c.t`, which only a
-    // program of 0.6 has defined) is its own critical effect, never
-    // irreversible (spec/library.md "Tool classes").
-    let write_tool = s.is_none()
-        && name.split_once('.').is_some_and(|(c, t)| {
+    // program of 0.6 or later has defined) is its own critical effect,
+    // irreversible only when it is marked so, which only 0.8 can write
+    // (spec/library.md "Tool classes", spec/assurance.md).
+    let write_tool = s
+        .is_none()
+        .then(|| name.split_once('.'))
+        .flatten()
+        .and_then(|(c, t)| {
             defs_of(program)
                 .get(c)
                 .and_then(ConnectorDef::of)
                 .and_then(|conn| conn.tool(t))
-                .is_some_and(|tool| tool.is_write())
-        });
+        })
+        .filter(|tool| tool.is_write());
     EffectInfo {
-        critical: write_tool || s.is_some_and(|s| s.critical),
-        irreversible: s.is_some_and(|s| s.irreversible),
+        critical: write_tool.is_some() || s.is_some_and(|s| s.critical),
+        irreversible: write_tool.is_some_and(|tool| tool.irreversible())
+            || s.is_some_and(|s| s.irreversible),
     }
 }
 
@@ -1069,7 +1074,15 @@ pub fn workflow_effects(program: Program<'_>, body: &[Value]) -> Vec<String> {
                     && let Some(name) = map.get("name").and_then(Value::as_str)
                 {
                     let info = effect_info(program, name);
-                    let how = if info.irreversible {
+                    // 0.8: a person authorizes by default; a run's
+                    // `authorize` can hand the effect to a policy
+                    // (spec/assurance.md). Before 0.8 the words stay.
+                    let from_0_8 = program
+                        .language()
+                        .is_some_and(|l| l.at_least(mandate_ir::Language::V0_8));
+                    let how = if info.irreversible && from_0_8 {
+                        "irreversible; a person authorizes by default"
+                    } else if info.irreversible {
                         "irreversible; a person authorizes"
                     } else if info.critical {
                         "critical; policy authorizes"

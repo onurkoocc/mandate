@@ -3,7 +3,8 @@
 // scoped by its component's repository, so the tool's own capability,
 // `tool.call(shop, place_order)`, which the workflow holds, does not cover
 // it, and the member is refused with E0301 at the change set's member, as
-// the release 1.0.0 refuses it in 0.7.
+// the release 1.0.0 refuses it in 0.7. The tool marked irreversible,
+// ship_order, is refused the same way at its member.
 
 mandate @ 0.8
 
@@ -23,6 +24,13 @@ component app {
   owner role "architect"
 }
 
+component web {
+  repo  "example/web"
+  root  "/work/web"
+  lang  ts
+  owner role "architect"
+}
+
 /// A shop that takes orders.
 connector shop = mcp("https://shop.example.com/mcp")
   version "1.0"
@@ -36,25 +44,34 @@ connector shop = mcp("https://shop.example.com/mcp")
     idempotency key key
     retry_class reconcilable
     reconcile by find_order
+
+  tool ship_order(order: Order, key: Text) -> Receipt<Text>
+    critical
+    irreversible
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_order
 }
 
-capability Repos = component.repo(app)
+capability Repos = component.repo(app, web)
 capability Place = tool.call(shop, place_order)
+capability Ship  = tool.call(shop, ship_order)
 
 /// A plan says what changes.
 contract Planned(p: Plan) {
   accept summarized "The plan says what changes" by static len(p.summary) >= 1
 }
 
-/// Lands a plan whose one member places an order.
+/// Lands a plan whose members place an order and ship one.
 workflow Landing(task: Text, o: Order) -> Text
-  caps   Repos, Place
+  caps   Repos, Place, Ship
   budget { steps: 4 }
 {
   let plan = verify Plan { summary: task } against Planned(Plan { summary: task })
   let landed = changeset(plan) {
     member app = shop.place_order(o, task)
-    order app
+    member web = shop.ship_order(o, task)
+    order app, web
     approve role "architect"
   } idempotent_by task
   "landed"

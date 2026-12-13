@@ -1,7 +1,7 @@
 //! Language 0.8 across the compiler (spec/assurance.md "Version gating"):
-//! a 0.7 program relabelled `mandate @ 0.8` checks as it did. The scaffold of
-//! 0.8 adds no construct and no rule, so its table of exceptions
-//! ([`EXCEPTIONS`]) is empty.
+//! a 0.7 program relabelled `mandate @ 0.8` checks as it did, but for what a
+//! slice of 0.8 changes on purpose, which only the rows of the slices' tables
+//! ([`EXCEPTIONS`]) allow.
 //!
 //! - Every 0.7 program of the fixtures (`fixtures/attention/`, the programs
 //!   `vectors/golden/0.7.json` pins), its header (or its `language`)
@@ -27,7 +27,9 @@
 //! (`"library"`), which has no program to relabel, and a case of 0.7 whose
 //! program declares another version (an older one that the case shows what
 //! 0.7 changes for, or a text that does not read), which is no program of
-//! 0.7. Each list is printed and its length held.
+//! 0.7. A case whose parent, relabelled 0.8, is refused (a row of
+//! [`Refused`]) is left out by name too, once the gate has held what refuses
+//! it. Each list is printed and its length held.
 //!
 //! A program of 0.8 reads `std.patterns` 2.0.0 without a pin, as one of 0.7
 //! does, so nothing is given a relabelled program besides what it was given
@@ -133,10 +135,30 @@ struct Absence {
     slice: &'static str,
 }
 
-/// What one slice has written: its rows of difference and of absence.
+/// A compile case of 0.7 whose door (`check_subprogram`, `check_amendment`)
+/// cannot run as 0.8 because its parent, relabelled 0.8, is refused by a rule
+/// of 0.8 (plan of step 12, S3: "the new `E0405` of the programs built from
+/// `fixtures/attention/asks.mdt`"). The case is left out by name; the gate
+/// holds that its parent as 0.7 checks without errors, and that as 0.8 it
+/// gets exactly `diagnostics` besides what it gets as 0.7. An entry whose
+/// parent checks clean as 0.8, or is refused for anything else, fails.
+struct Refused {
+    /// The case, by its directory under `conformance/`.
+    case: &'static str,
+    /// The parent: the case's program, by its path in the repository.
+    parent: &'static str,
+    /// What refuses the parent as 0.8, each `code at path`.
+    diagnostics: &'static [&'static str],
+    /// The slice that owns the entry.
+    slice: &'static str,
+}
+
+/// What one slice has written: its rows of difference, of absence, and of
+/// cases whose parent is refused.
 struct Table {
     rows: &'static [Exception],
     absent: &'static [Absence],
+    refused: &'static [Refused],
 }
 
 // A row is written as one entry of its slice's table, for example (not a row
@@ -172,11 +194,414 @@ struct Table {
 // ===== S3 =====
 // The helper functions of S3 go on the lines below this one.
 
+/// The places where a program built from `fixtures/attention/asks.mdt` gets
+/// E0405 as 0.8 (G1, "E0405 in 0.8"): the members of `Landing`'s change set,
+/// whose changes are verified against `Listed`, which no person approves, and
+/// `Planning`'s `git.merge`, whose verified value is no variable.
+const ASKS_E0405: &[&str] = &[
+    "/defs/Landing/body/3/value/members/api",
+    "/defs/Landing/body/3/value/members/web",
+    "/defs/Planning/body/5/value",
+];
+
+/// `text`, a check's result as JSON, with one E0405 at each of `paths` taken
+/// out (a second one at a path stays, so it is a difference), and with what
+/// an error changes besides: `ok` and the hashes, which a program with an
+/// error does not have. An item of the list of diagnostics loses its comma,
+/// on both sides alike (the side of 0.7 has none to take out). When some of
+/// the paths have an E0405 and others have none the result is `text` as it
+/// is, which then differs from the program's of 0.7: a row whose place has
+/// moved or gone is found, not hidden. When none of the paths has one it
+/// still blanks `ok` and the hashes, as it must for the side of 0.7, so a
+/// row that uses it relies on the row of the absent outputs (`ABSENT_S3`) to
+/// hold the 0.8 side: a future row without one could hide a change of `ok`
+/// or of a hash.
+fn blank_e0405(text: &str, paths: &[&str]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut left: Vec<&str> = paths.to_vec();
+    let mut item: Vec<&str> = Vec::new();
+    let mut in_hashes = false;
+    let mut in_item = false;
+    for line in text.lines() {
+        if in_hashes {
+            in_hashes = line != "  },";
+            continue;
+        }
+        if line == "  \"hashes\": {" {
+            in_hashes = true;
+        } else if line.starts_with("  \"ok\": ") {
+            out.push("  \"ok\": #,".to_owned());
+        } else if line == "    {" {
+            in_item = true;
+            item.clear();
+            item.push(line);
+        } else if in_item {
+            item.push(line);
+            if line == "    }" || line == "    }," {
+                in_item = false;
+                let whole = item.join("\n");
+                let at = left.iter().position(|p| {
+                    whole.contains("\"code\": \"MDT-E0405\"")
+                        && whole.contains(&format!("\"path\": \"{p}\""))
+                });
+                if let Some(k) = at {
+                    left.remove(k);
+                } else {
+                    out.push(whole.trim_end_matches(',').to_owned());
+                }
+            }
+        } else if line == "  ]" && out.last().is_some_and(|l| l == "  \"diagnostics\": [") {
+            // Every item was taken out: the list is printed empty.
+            out.pop();
+            out.push("  \"diagnostics\": []".to_owned());
+        } else {
+            out.push(line.to_owned());
+        }
+    }
+    if !left.is_empty() && left.len() != paths.len() {
+        return text.to_owned();
+    }
+    out.join("\n")
+}
+
+/// [`blank_e0405`] at the places of [`ASKS_E0405`].
+fn blank_asks_e0405(text: &str) -> String {
+    blank_e0405(text, ASKS_E0405)
+}
+
+#[test]
+fn the_check_mask_takes_out_each_named_e0405_once_and_keeps_the_text_when_one_is_missing() {
+    let item = |path: &str, last: bool| {
+        format!(
+            "    {{\n      \"code\": \"MDT-E0405\",\n      \"path\": \"{path}\"\n    }}{}\n",
+            if last { "" } else { "," }
+        )
+    };
+    let result = |paths: &[&str]| {
+        let items: String = paths
+            .iter()
+            .enumerate()
+            .map(|(i, p)| item(p, i + 1 == paths.len()))
+            .collect();
+        format!("{{\n  \"ok\": false,\n  \"diagnostics\": [\n{items}  ]\n}}")
+    };
+    let both = result(&["/a", "/b"]);
+    // Each named place has one: both are taken out, with `ok`.
+    assert_eq!(
+        blank_e0405(&both, &["/a", "/b"]),
+        "{\n  \"ok\": #,\n  \"diagnostics\": []\n}"
+    );
+    // A named place the result has no E0405 at, beside one it has: the text
+    // as it is.
+    assert_eq!(blank_e0405(&both, &["/a", "/c"]), both);
+    // None of them (the program of 0.7): `ok` and the commas alone are taken
+    // out, as on the other side, and a row that then hides nothing is found
+    // as a stale row.
+    let (a, b) = (item("/a", true), item("/b", true));
+    assert_eq!(
+        blank_e0405(&both, &["/c", "/d"]),
+        format!("{{\n  \"ok\": #,\n  \"diagnostics\": [\n{a}{b}  ]\n}}")
+    );
+    // One E0405 does not stand for two named places.
+    let once = result(&["/a"]);
+    assert_eq!(blank_e0405(&once, &["/a", "/a"]), once);
+}
+
+/// The places where a case built from `fixtures/attention/asks.mdt` gets
+/// E0405 as 0.8: those of [`ASKS_E0405`], and those of a change set or a
+/// `git.merge` its patch adds or moves (E1906g adds a second change set to
+/// `Landing`, E1906i puts a statement before `Planning`'s `git.merge`).
+/// The places where E1906g, as 0.8, gets E0405: those of [`ASKS_E0405`] and
+/// the members of the second change set its patch adds to `Landing`.
+const E1906G_E0405: &[&str] = &[
+    "/defs/Landing/body/3/value/members/api",
+    "/defs/Landing/body/3/value/members/web",
+    "/defs/Landing/body/4/value/members/api",
+    "/defs/Landing/body/4/value/members/web",
+    "/defs/Planning/body/5/value",
+];
+
+/// The places where E1906i, as 0.8, gets E0405: those of [`ASKS_E0405`], with
+/// `Planning`'s `git.merge` one statement later, where its patch moves it.
+const E1906I_E0405: &[&str] = &[
+    "/defs/Landing/body/3/value/members/api",
+    "/defs/Landing/body/3/value/members/web",
+    "/defs/Planning/body/6/value",
+];
+
+/// `text`, a case's result as compact JSON, with `edit` applied to its list
+/// of diagnostics; a text that is not JSON is left as it is.
+fn edit_diagnostics(text: &str, edit: impl Fn(&mut JsValue)) -> String {
+    let Ok(value) = mandate_testkit::parse_json(text.as_bytes()) else {
+        return text.to_owned();
+    };
+    let mut value = JsValue::from(&value);
+    if let JsValue::Object(o) = &mut value
+        && let Some(list) = o.get_mut("diagnostics")
+    {
+        edit(list);
+    }
+    stringify(&value).unwrap_or_default()
+}
+
+/// A case's result with each E0405 at one of `paths` taken out, when it
+/// has one at each of them, once; else the result as it is, which then
+/// differs from the case's.
+fn blank_case_e0405(text: &str, paths: &[&str]) -> String {
+    let at = |d: &JsValue| -> Option<String> {
+        (d.get("code").and_then(JsValue::as_str) == Some("MDT-E0405"))
+            .then(|| d.get("at").and_then(|a| a.get("path")))
+            .flatten()
+            .and_then(JsValue::as_str)
+            .map(str::to_owned)
+    };
+    let Ok(value) = mandate_testkit::parse_json(text.as_bytes()) else {
+        return text.to_owned();
+    };
+    let value = JsValue::from(&value);
+    let found: Vec<String> = value
+        .get("diagnostics")
+        .and_then(JsValue::as_array)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(at)
+        .collect();
+    let each_once = paths
+        .iter()
+        .all(|p| found.iter().filter(|f| f == p).count() == 1);
+    if !each_once {
+        return text.to_owned();
+    }
+    edit_diagnostics(text, |list| {
+        if let JsValue::Array(items) = list {
+            items.retain(|d| at(d).is_none_or(|p| !paths.contains(&p.as_str())));
+        }
+    })
+}
+
+/// [`blank_case_e0405`] at the places of [`ASKS_E0405`]: a case built from
+/// `fixtures/attention/asks.mdt` whose patch adds or moves no change set and
+/// no `git.merge`.
+fn blank_asks_case_e0405(text: &str) -> String {
+    blank_case_e0405(text, ASKS_E0405)
+}
+
+/// [`blank_case_e0405`] at the places of [`E1906G_E0405`].
+fn blank_e1906g_e0405(text: &str) -> String {
+    blank_case_e0405(text, E1906G_E0405)
+}
+
+/// [`blank_case_e0405`] at the places of [`E1906I_E0405`].
+fn blank_e1906i_e0405(text: &str) -> String {
+    blank_case_e0405(text, E1906I_E0405)
+}
+
+/// The note the card of 0.8 gives after its table of connector tools (G1,
+/// the card): their classes are declared, not proven.
+const CLASSES_NOTE: &str = "The classes in this table are declared by the program, not proven by the server: Mandate does not check that a read-only tool changes nothing or that a server drops a repeated write with the same idempotency key, and a non_retryable write can end with its outcome unknown.";
+
+/// How [`CLASSES_NOTE`] begins: a line or paragraph that has it is that note,
+/// or another one like it.
+const CLASSES_NOTE_START: &str = "The classes in this table are declared";
+
+/// The heads the table of connector tools begins with, in order (the card's
+/// `tool_blocks`); a column `Not known` may follow.
+const TOOL_TABLE_HEADS: [&str; 4] = ["Connector", "Data class", "Reads (read-only)", "Writes"];
+
+/// `text`, a card in Markdown, without [`CLASSES_NOTE`] and the empty line
+/// after it, when the card has it once, right after the table of connector
+/// tools, and no other note like it; else the card as it is.
+fn blank_card_note_md(text: &str) -> String {
+    let note = format!("> {}\n", mandate_views::md_escape(CLASSES_NOTE));
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let like = lines
+        .iter()
+        .filter(|l| l.contains(CLASSES_NOTE_START))
+        .count();
+    let at: Vec<usize> = (0..lines.len())
+        .filter(|i| lines.get(*i) == Some(&note.as_str()))
+        .collect();
+    let [i] = at.as_slice() else {
+        return text.to_owned();
+    };
+    let blank = |j: Option<usize>| {
+        j.and_then(|j| lines.get(j))
+            .is_some_and(|l| l.trim().is_empty())
+    };
+    let heads: Vec<String> = TOOL_TABLE_HEADS
+        .iter()
+        .map(|h| mandate_views::md_escape(h))
+        .collect();
+    let head_line = format!("| {}", heads.join(" | "));
+    // The table the note follows: its lines, back to its first, the heads.
+    let mut first = i.checked_sub(2);
+    while let Some(j) = first
+        && let Some(prev) = j.checked_sub(1)
+        && lines.get(prev).is_some_and(|l| l.starts_with('|'))
+    {
+        first = Some(prev);
+    }
+    let after_table = blank(i.checked_sub(1))
+        && first
+            .and_then(|j| lines.get(j))
+            .is_some_and(|l| l.starts_with(&head_line));
+    if like != 1 || !after_table || !blank(i.checked_add(1)) {
+        return text.to_owned();
+    }
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != *i && Some(*j) != i.checked_add(1))
+        .map(|(_, l)| *l)
+        .collect()
+}
+
+/// `text`, a card in HTML, without the paragraph of [`CLASSES_NOTE`], when
+/// the card has it once, right after the table of connector tools, and no
+/// other note like it; else the card as it is.
+fn blank_card_note_html(text: &str) -> String {
+    let paragraph = format!("<p class=\"note\">{CLASSES_NOTE}</p>");
+    if text.matches(CLASSES_NOTE_START).count() != 1 {
+        return text.to_owned();
+    }
+    let Some((before, after)) = text.split_once(&paragraph) else {
+        return text.to_owned();
+    };
+    let heads: String = TOOL_TABLE_HEADS
+        .iter()
+        .map(|h| format!("<th>{h}</th>"))
+        .collect();
+    let head = format!("<table><thead><tr>{heads}");
+    let table = before
+        .trim_end()
+        .strip_suffix("</table>")
+        .and_then(|b| b.rfind("<table>").and_then(|k| b.get(k..)));
+    if !table.is_some_and(|t| t.starts_with(&head)) {
+        return text.to_owned();
+    }
+    let after = after.strip_prefix('\n').unwrap_or(after);
+    format!("{before}{after}")
+}
+
+/// A row of S3 for a 0.7 case built from `fixtures/attention/asks.mdt` and
+/// checked through `check_patched`: as 0.8 it gets E0405 where the program
+/// does, each once ([`ASKS_E0405`], or the places its patch gives them),
+/// besides what the case is about.
+macro_rules! asks_case {
+    ($id:literal) => {
+        asks_case!($id, blank_asks_case_e0405)
+    };
+    ($id:literal, $mask:expr) => {
+        Exception {
+            program: concat!("conformance/", $id),
+            output: "check_patched",
+            place: "E0405 at the members of Landing's change sets and at the git.merge of Planning, as 0.8 (G1)",
+            slice: "S3",
+            mask: $mask,
+        }
+    };
+}
+
 /// The rows of difference of slice S3.
-const EXCEPTIONS_S3: &[Exception] = &[];
+const EXCEPTIONS_S3: &[Exception] = &[
+    Exception {
+        program: "fixtures/attention/asks.mdt",
+        output: "check",
+        place: "E0405 at the members of Landing and at the git.merge of Planning, as 0.8 (G1), and ok and the hashes it takes away",
+        slice: "S3",
+        mask: blank_asks_e0405,
+    },
+    Exception {
+        program: "fixtures/attention/asks.mdt",
+        output: "check --module",
+        place: "E0405 at the members of Landing and at the git.merge of Planning, as 0.8 (G1), and ok and the hashes it takes away",
+        slice: "S3",
+        mask: blank_asks_e0405,
+    },
+    asks_case!("E1501c"),
+    asks_case!("E1906"),
+    asks_case!("E1906a"),
+    asks_case!("E1906b"),
+    asks_case!("E1906c"),
+    asks_case!("E1906d"),
+    asks_case!("E1906e"),
+    asks_case!("E1906f"),
+    asks_case!("E1906g", blank_e1906g_e0405),
+    asks_case!("E1906h"),
+    asks_case!("E1906i", blank_e1906i_e0405),
+    asks_case!("E1906j"),
+    asks_case!("E1906k"),
+    asks_case!("E1906l"),
+    asks_case!("E1906m"),
+    asks_case!("E1906n"),
+    asks_case!("E1906o"),
+    asks_case!("E1906p"),
+    asks_case!("E1907"),
+    asks_case!("E1907a"),
+    Exception {
+        program: "",
+        output: "view --card --format md",
+        place: "the note after the table of connector tools, that their classes are declared, not proven (G1, the card)",
+        slice: "S3",
+        mask: blank_card_note_md,
+    },
+    Exception {
+        program: "",
+        output: "view --card --format html",
+        place: "the note after the table of connector tools, that their classes are declared, not proven (G1, the card)",
+        slice: "S3",
+        mask: blank_card_note_html,
+    },
+];
 
 /// The rows of absence of slice S3.
-const ABSENT_S3: &[Absence] = &[];
+const ABSENT_S3: &[Absence] = &[Absence {
+    program: "fixtures/attention/asks.mdt",
+    outputs: &[
+        "hash",
+        "view --format json",
+        "view --format md",
+        "view --format html",
+        "view --attention --format json",
+        "view --attention --format md",
+        "view --attention --format html",
+        "view --against itself",
+        "sandbox",
+    ],
+    place: "as 0.8 the program gets E0405 (G1), so it has no hash, views or sandbox",
+    slice: "S3",
+}];
+
+/// What refuses `fixtures/attention/asks.mdt` as 0.8: the E0405 of
+/// [`ASKS_E0405`], each `code at path`.
+const ASKS_REFUSED: &[&str] = &[
+    "MDT-E0405 at /defs/Landing/body/3/value/members/api",
+    "MDT-E0405 at /defs/Landing/body/3/value/members/web",
+    "MDT-E0405 at /defs/Planning/body/5/value",
+];
+
+/// A case of S3 whose parent is `fixtures/attention/asks.mdt`.
+macro_rules! asks_parent {
+    ($id:literal) => {
+        Refused {
+            case: $id,
+            parent: "fixtures/attention/asks.mdt",
+            diagnostics: ASKS_REFUSED,
+            slice: "S3",
+        }
+    };
+}
+
+/// The cases of slice S3 whose parent is refused as 0.8: the sub-programs
+/// and amendments of `asks.mdt`.
+const REFUSED_S3: &[Refused] = &[
+    asks_parent!("E1706c"),
+    asks_parent!("E1706d"),
+    asks_parent!("E1706e"),
+    asks_parent!("E1709e"),
+    asks_parent!("E1709f"),
+    asks_parent!("E1709g"),
+];
 // ===== end of S3 =====
 
 // ===== S4 =====
@@ -255,14 +680,17 @@ const EXCEPTIONS: [Table; 3] = [
     Table {
         rows: EXCEPTIONS_S3,
         absent: ABSENT_S3,
+        refused: REFUSED_S3,
     },
     Table {
         rows: EXCEPTIONS_S4,
         absent: ABSENT_S4,
+        refused: &[],
     },
     Table {
         rows: EXCEPTIONS_S5,
         absent: ABSENT_S5,
+        refused: &[],
     },
 ];
 
@@ -591,6 +1019,7 @@ fn a_row_allows_only_the_place_it_names_and_a_stale_row_is_found() {
     let tables = [Table {
         rows: ROWS,
         absent: &[],
+        refused: &[],
     }];
     let mut allowed = Allowed::new(&tables);
     let mut r = Renamed::default();
@@ -657,6 +1086,7 @@ fn an_output_missing_on_one_side_needs_a_row_that_names_the_program_and_the_outp
     let tables = [Table {
         rows: &[],
         absent: ABSENT,
+        refused: &[],
     }];
     let names = |v: Vec<(&str, &str, &str)>| -> Vec<String> {
         v.into_iter().map(|(n, _, _)| n.to_owned()).collect()
@@ -769,6 +1199,72 @@ enum Kind {
     Library,
     /// Its program declares no 0.7.
     NotOf07,
+    /// Its parent is refused as 0.8 ([`Refused`]).
+    ParentRefused,
+}
+
+/// Holds an entry of [`Refused`] for the case `id`, checked through `door`:
+/// a door that checks a parent first, and the case's program is the entry's
+/// parent, which as 0.7 checks without errors and as 0.8 is refused
+/// with exactly the entry's diagnostics besides what it gets as 0.7.
+fn parent_refused(id: &str, case: &Value, door: &str, entry: &Refused) -> Result<(), String> {
+    let at = |what: String| format!("{} (row of {}): {what}", entry.case, entry.slice);
+    // Only a case whose door needs its parent checked first: a sub-program
+    // or an amendment. A case of its own is compared, never left out.
+    if !matches!(door, "check_subprogram" | "check_amendment") {
+        return Err(at(format!(
+            "the case is checked through {door}, which needs no parent"
+        )));
+    }
+    let file = case
+        .get("input")
+        .and_then(|i| i.get("file"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if file.strip_prefix("../../") != Some(entry.parent) {
+        return Err(at(format!("the parent is {file}, not {}", entry.parent)));
+    }
+    let as_0_7 = rust_diagnostics::result_of_text(id, case, "check", &rust_diagnostics::as_it_is)?
+        .ok_or("no parent as 0.7")?;
+    let as_0_8 =
+        rust_diagnostics::result_of_text(id, case, "check", &as_0_8)?.ok_or("no parent as 0.8")?;
+    if !matches!(as_0_7.get("ok"), Some(JsValue::Bool(true))) {
+        return Err(at("the parent as 0.7 is refused".to_owned()));
+    }
+    if !matches!(as_0_8.get("ok"), Some(JsValue::Bool(false))) {
+        return Err(at("the parent as 0.8 checks without errors".to_owned()));
+    }
+    let list = |v: &JsValue| -> Vec<JsValue> {
+        v.get("diagnostics")
+            .and_then(JsValue::as_array)
+            .unwrap_or_default()
+            .to_vec()
+    };
+    let said = |d: &JsValue| {
+        let code = d.get("code").and_then(JsValue::as_str).unwrap_or_default();
+        let path = d.get("at").and_then(|a| a.get("path"));
+        format!(
+            "{code} at {}",
+            path.and_then(JsValue::as_str).unwrap_or_default()
+        )
+    };
+    let mut rest = list(&as_0_8);
+    for want in entry.diagnostics {
+        let Some(i) = rest.iter().position(|d| said(d) == *want) else {
+            return Err(at(format!("the parent as 0.8 does not get {want}")));
+        };
+        rest.remove(i);
+    }
+    let text = |v: Vec<JsValue>| stringify(&JsValue::Array(v)).unwrap_or_default();
+    compare_text(
+        &version_as_v(&text(list(&as_0_7)), 7),
+        &version_as_v(&text(rest), 8),
+    )
+    .map_err(|e| {
+        at(format!(
+            "the parent as 0.8 gets more than the row says: {e}"
+        ))
+    })
 }
 
 fn cases_gate(allowed: &mut Allowed) {
@@ -781,6 +1277,9 @@ fn cases_gate(allowed: &mut Allowed) {
             items.push((format!("conformance/{id}"), id));
         }
     }
+    // The cases whose parent is refused as 0.8, by name (plan of step 12, S3:
+    // "the new `E0405` of the programs built from fixtures/attention/asks.mdt").
+    let refused: Vec<&Refused> = EXCEPTIONS.iter().flat_map(|t| t.refused.iter()).collect();
     let n = items.len();
     let mut kinds: BTreeMap<String, Kind> = BTreeMap::new();
     let mut by_door: BTreeMap<&str, usize> = BTreeMap::new();
@@ -794,6 +1293,11 @@ fn cases_gate(allowed: &mut Allowed) {
         let as_0_7 =
             rust_diagnostics::result_of_text(id, &case, door, &rust_diagnostics::as_it_is)?
                 .ok_or("no result")?;
+        if let Some(entry) = refused.iter().find(|r| r.case == id.as_str()) {
+            parent_refused(id, &case, door, entry)?;
+            kinds.insert(id.clone(), Kind::ParentRefused);
+            return Ok(());
+        }
         let Some(as_0_8) = rust_diagnostics::result_of_text(id, &case, door, &as_0_8)? else {
             kinds.insert(id.clone(), Kind::NotOf07);
             return Ok(());
@@ -824,13 +1328,27 @@ fn cases_gate(allowed: &mut Allowed) {
     let compared = named(|k| matches!(k, Kind::Compared));
     let library = named(|k| matches!(k, Kind::Library));
     let not_of_0_7 = named(|k| matches!(k, Kind::NotOf07));
+    let parent_refused = named(|k| matches!(k, Kind::ParentRefused));
     println!(
-        "0.7 cases as 0.8: {n} cases; {} compared ({by_door:?}); left out, {} library cases with no program: {}; {} whose program declares no 0.7: {}",
+        "0.7 cases as 0.8: {n} cases; {} compared ({by_door:?}); left out, {} library cases with no program: {}; {} whose program declares no 0.7: {}; {} whose parent is refused as 0.8: {}",
         compared.len(),
         library.len(),
         library.join(", "),
         not_of_0_7.len(),
-        not_of_0_7.join(", ")
+        not_of_0_7.join(", "),
+        parent_refused.len(),
+        parent_refused.join(", ")
+    );
+    assert_eq!(
+        compared.len() + library.len() + not_of_0_7.len() + parent_refused.len(),
+        n,
+        "every case is compared or left out by name"
+    );
+    let mut listed: Vec<&str> = refused.iter().map(|r| r.case).collect();
+    listed.sort_unstable();
+    assert_eq!(
+        parent_refused, listed,
+        "the rows of Refused, each a case of 0.7 that ran"
     );
     assert_eq!(library, LIBRARY_CASES, "the library cases");
     assert_eq!(not_of_0_7, NOT_OF_0_7, "the cases of 0.7 of no 0.7 program");

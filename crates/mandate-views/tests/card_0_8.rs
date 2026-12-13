@@ -65,7 +65,9 @@ fn invoices_card(language: &str) -> (Doc, String) {
     (doc, stringify(&js).unwrap())
 }
 
-/// The block after the table of connector tools, if any.
+/// The block after the table of connector tools, if any, past the note on what
+/// the classes of the table rest on that a card of 0.8 has right after it
+/// (rule G1).
 fn after_tools(doc: &Doc) -> Option<&Block> {
     let at = doc
         .blocks
@@ -73,7 +75,12 @@ fn after_tools(doc: &Doc) -> Option<&Block> {
         .position(|b| matches!(b, Block::P(p) if p == TOOLS))
         .expect("a table of connector tools");
     assert!(matches!(doc.blocks.get(at + 1), Some(Block::Table { .. })));
-    doc.blocks.get(at + 2)
+    match doc.blocks.get(at + 2) {
+        Some(Block::Note(n)) if n.starts_with("The classes in this table are declared") => {
+            doc.blocks.get(at + 3)
+        }
+        other => other,
+    }
 }
 
 const COMMIT: &str = "Each accepted item is posted as its own action by erp.post_draft_invoice (a critical write tool, retry class reconcilable), authorized by policy, idempotent by invoice_no";

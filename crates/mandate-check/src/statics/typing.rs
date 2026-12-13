@@ -10,6 +10,7 @@
 //! ([`Checker::opaque`]). Before 0.6 nothing here is used: every program of
 //! 0.1 to 0.5 is typed as it always was.
 
+use super::Made;
 use std::collections::HashSet;
 
 use mandate_ir::{DefKind, Expr, ExprOp, Language, TypeExpr, TypeForm, Value};
@@ -72,7 +73,7 @@ impl<'a> Checker<'a> {
             cls: DataClass::Restricted,
             waivable: true,
             silent: true,
-            made: crate::ty::Level::Verified,
+            made: Made::Level(crate::ty::Level::Verified),
         }
     }
 
@@ -100,16 +101,42 @@ impl<'a> Checker<'a> {
     /// agree on it), the wider type, the higher class, resting on what
     /// either rests on, silent when either is or when the types have no
     /// common one. An unknown that is not silent (one a diagnostic stands
-    /// for, or a block that returns) adds nothing.
+    /// for, or a block that returns) adds nothing to the type. In 0.8 a side
+    /// that gives no value ([`Made::Void`]) adds nothing at all, and the
+    /// value a person saw is the join only when every other side is.
     #[inline(never)]
     pub(crate) fn join(&self, a: &Val, b: &Val) -> Val {
         let (ty, apart) = self.join_types(a, b);
+        let made = match (a.made, b.made) {
+            (Made::Void, m) | (m, Made::Void) => m,
+            (Made::Seen, Made::Seen) => Made::Seen,
+            (x, y) => Made::Level(crate::ty::weaker_level(x.level(), y.level())),
+        };
         Val {
             ty,
             cls: a.cls.max(b.cls),
             waivable: a.waivable || b.waivable,
             silent: a.silent || b.silent || apart,
-            made: crate::ty::weaker_level(a.made, b.made),
+            made,
+        }
+    }
+
+    /// 0.8: `v`, a side of a join typed after the first `since` diagnostics,
+    /// made one that gives no value ([`Made::Void`]) when it is an unknown
+    /// that is not silent and an error was reported while it was typed: the
+    /// program does not run, and one mistake is one diagnostic. Any other
+    /// unknown is a value the run may give.
+    pub(crate) fn side(&self, v: &mut Val, since: usize) {
+        let refused = self.at_least(Language::V0_8)
+            && matches!(v.ty, Ty::Unknown)
+            && !v.silent
+            && v.made == Made::Level(Level::Verified)
+            && self.out.get(since..).is_some_and(|new| {
+                new.iter()
+                    .any(|d| d.severity == mandate_ir::Severity::Error)
+            });
+        if refused {
+            v.made = Made::Void;
         }
     }
 
