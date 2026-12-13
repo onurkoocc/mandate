@@ -753,6 +753,47 @@ fn a_binding_names_the_values_own_type_through_an_alias_of_an_argument_only() {
 }
 
 #[test]
+fn an_alias_that_names_itself_ends_the_comparison_of_a_binding_with_diagnostics() {
+    // `type A = List<A>` has no end: the comparison of the declared type
+    // with the value's gives up (no match, so no approval carried) instead
+    // of following it forever.
+    let extra = "\ntype A = List<A>\n\n/// A value the owner approves.\ncontract Seen(a: enum { X }) {\n  accept approved \"The owner approves it\" by human.approve(role: owner)\n}\n\n/// Another contract of the same kind.\ncontract Other(a: enum { X }) {\n  accept approved \"The owner approves it\" by human.approve(role: owner)\n}\n";
+    let order = "Verified<enum { X }, Seen>";
+    let body = format!(
+        "  let v: Verified<A, Other> = verify x against Seen(x)\n{}",
+        place("v")
+    );
+    let params = "o: Order, x: A";
+    let before = errors(&shop("0.7", order, false, extra, params, &body));
+    assert_eq!(
+        before,
+        [
+            "MDT-E0212 at /defs/Placing/body/0/value",
+            "MDT-E0212 at /defs/Placing/body/1/value/args/0/value"
+        ]
+    );
+    let mut want = before;
+    want.extend(e0405(&[1]));
+    assert_eq!(
+        errors(&shop("0.8", order, true, extra, params, &body)),
+        want
+    );
+    // A chain of aliases that ends is followed to its end.
+    let chain = "  let v: Verified<O1, Approved> = verify o against Approved(o)\n";
+    for (version, marked) in [("0.8", true), ("0.7", false)] {
+        let text = shop(
+            version,
+            "Verified<Order, Approved>",
+            marked,
+            "\ntype O2 = Order\n\ntype O1 = O2\n",
+            "o: Order",
+            &format!("{chain}{}", place("v")),
+        );
+        assert!(errors(&text).is_empty(), "{version}: {:?}", errors(&text));
+    }
+}
+
+#[test]
 fn a_constant_is_never_the_value_a_person_saw() {
     // `verify` of a constant is no run-time value (the runtime refuses it),
     // and a constant is no carrier of 0.8's facts: whatever its form.
