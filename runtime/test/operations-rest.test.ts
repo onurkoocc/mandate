@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { check, linkedProgram, load } from "@mandate/bridge";
 import { Connectors } from "../src/connectors.js";
 import { CompilerFailure } from "@mandate/bridge/mode";
-import type { Row } from "../src/db.js";
+import type { Row, Tx } from "../src/db.js";
 import { shownPackage, signDecision } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import type { RunRow } from "../src/journal.js";
@@ -1288,4 +1288,118 @@ workflow Follow(issue: Issue) -> Bool
     expect((await w.rt.journal.actions("R"))[0]!.state).toBe("unknown_outcome");
     expect((await w.rt.journal.events("R")).map((e) => e.type)).toEqual(before);
   });
+});
+
+/**
+ * Holds one statement of a transaction until `go` resolves: the first statement whose text contains `marker`, or,
+ * with `after`, the statement that follows it in the same transaction (so that what `marker` locked stays locked).
+ * `reached` is set when it is held. Only one statement is held. On PostgreSQL each transaction has its own connection.
+ */
+function holdStatement(w: OWorld, marker: string, go: Promise<void>, after = false): { reached: () => boolean; restore: () => void } {
+  let reached = false;
+  let armed = true;
+  const tx0 = w.db.tx.bind(w.db);
+  const spy = vi.spyOn(w.db, "tx").mockImplementation(((fn: (tx: Tx) => Promise<unknown>) =>
+    tx0((tx) => {
+      let seen = false;
+      return fn({
+        query: async (sql: string, params?: unknown[]) => {
+          if (armed && (after ? seen : sql.includes(marker))) {
+            armed = false;
+            reached = true;
+            await go;
+          }
+          if (sql.includes(marker)) seen = true;
+          return tx.query(sql, params);
+        },
+      } as Tx);
+    })) as never);
+  return { reached: () => reached, restore: () => spy.mockRestore() };
+}
+
+/** Transactions of this test's schema waiting for a row of `operations` another holds (PostgreSQL's tuple locks). */
+async function waitingOnOperations(w: OWorld): Promise<number> {
+  const [r] = await w.db.query<{ n: unknown }>(
+    `select count(*) as n from pg_locks l join pg_class c on c.oid = l.relation join pg_namespace s on s.oid = c.relnamespace
+     where l.locktype = 'tuple' and c.relname = 'operations' and s.nspname = current_schema()`,
+  );
+  return Number(r!.n);
+}
+
+describe.skipIf(!process.env["MANDATE_TEST_DATABASE_URL"])("the check of old actions, on PostgreSQL", () => {
+  it("decides that the claim is absent and that an old action is open in one snapshot: a claim confirmed meanwhile is used, not held legacy_open", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    let go!: () => void;
+    const held = holdStatement(w, "operation_scheme is null", new Promise<void>((r) => (go = r)));
+    // A's claim step is held at the check of old actions, its transaction open.
+    const a = postOne(w, "A");
+    await until(held.reached, "A at the check of old actions");
+    held.restore();
+    // B claims, sends and confirms; then a run of 0.7 prepares the same effect and waits for a person.
+    expect((await postOne(w, "B")).state).toBe("succeeded");
+    const old = buildPackage(check(ordersSource("0.7"), "mdt").program!, w.pkg.lock, undefined, undefined);
+    expect((await w.rt.startRun({ pkg: old, workflow: "PostOne", input: { m: match("INV-2") }, runId: "old", ...byClerk })).state).toBe("waiting");
+    go();
+    const r = await a;
+    expect(r.state, JSON.stringify(r.attention)).toBe("succeeded");
+    expect(await types(w, "A")).toEqual(["operation_scope", "operation_reused"]);
+    expect(posts(w.s)).toHaveLength(1);
+  });
+});
+
+describe.skipIf(!process.env["MANDATE_TEST_DATABASE_URL"])("the owner's outcome and another run's answer, on PostgreSQL, one holding the row's lock", () => {
+  for (const outcome of ["confirmed", "rejected"] as const) {
+    for (const first of ["A", "B"] as const) {
+      it(`${outcome}: ${first} holds the row's lock and the other waits on it; released, one application, and the second run ends by it`, async () => {
+        const w = await ordersWorld({ language: "0.8" });
+        if (outcome === "rejected") {
+          w.s.before = (sent, erp) => {
+            if (sent.tool !== "post_draft_invoice") return;
+            erp.errorCode = -32602;
+            erp.faults.push("jsonrpc_error");
+            w.s.before = undefined;
+          };
+        }
+        const owner = w.faults.barrier("after_execute");
+        const a = postOne(w, "A");
+        await owner.reached;
+        const asked = w.faults.barrier("after_operation", (i) => i.kind === "asked");
+        const b = postOne(w, "B");
+        await asked.reached;
+        // The holder: A's finishAction after it locked the row by its owner's key, or B's step 3 after it locked it by
+        // the claim's key. The other is released into the lock.
+        let go!: () => void;
+        const held = holdStatement(w, first === "A" ? "where owner_operation = $1 for update" : "where claim_key = $1 for update", new Promise<void>((r) => (go = r)), true);
+        (first === "A" ? owner : asked).release();
+        await until(held.reached, `${first} holding the row's lock`);
+        held.restore();
+        expect(await waitingOnOperations(w)).toBe(0);
+        (first === "A" ? asked : owner).release();
+        for (let i = 0; (await waitingOnOperations(w)) !== 1; i++) {
+          if (i > 500) throw new Error("timed out waiting for the other to wait on the row's lock");
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        go();
+        const [ra, rb0] = await Promise.all([a, b]);
+        const rb = rb0.state === "attention_required" ? await w.rt.resume("B") : rb0;
+        const [row] = await rows(w);
+        if (outcome === "rejected") {
+          expect(ra.state).toBe("failed");
+          expect(rb.state).toBe("succeeded");
+          expect((await types(w, "B")).filter((t) => t === "operation_taken_over")).toHaveLength(1);
+          expect(row).toMatchObject({ owner_run: "B", state: "confirmed" });
+          expect(posts(w.s)).toHaveLength(2);
+        } else {
+          expect(ra.state).toBe("succeeded");
+          expect(rb.state).toBe("succeeded");
+          // The holder confirms the row; the waiter finds it confirmed: A writes no operation_confirmed when B did.
+          expect(row).toMatchObject({ owner_run: "A", state: "confirmed", confirmed_run: first });
+          expect((await types(w, "A")).includes("operation_confirmed")).toBe(first === "A");
+          expect((await types(w, "B")).at(-1)).toBe("operation_reused");
+          expect(posts(w.s)).toHaveLength(1);
+        }
+        expect(w.s.erp.postings).toBe(1);
+      });
+    }
+  }
 });
