@@ -428,18 +428,46 @@ journal chain. They are not repeated here.
   and binds no name of a failed `par`. A `let` or a `par` that binds a name
   again before a handler can so lend a later check a value the run does not
   give there, and a parameter of type `Verified<T>` can receive a value
-  verified against another contract than the one the check saw. Languages
-  0.1 to 0.7 are not changed. What you can do: write the program in 0.8,
-  whose checker reads the handler in the run's scope
+  verified against another contract than the one the check saw. The same
+  scope reads the handler of a pattern: in 0.6 and 0.7 a pattern whose
+  handler names a role that its handled `let` binds as a variable is not
+  E1302, and an argument of a slot used in that handler is E1306 for a name
+  the handled `let` binds, though the run reads the handler before it. A
+  handler spelled as a supervision strategy (`restart`, `restart(max: 2)` …)
+  is read as the strategy, and its value dropped, even where a binding has
+  that name and the run reads the binding. Languages 0.1 to 0.7 are not
+  changed. What you can do: write the program in 0.8, whose checker reads
+  the handler in the run's scope
   ([`spec/assurance.md`](../spec/assurance.md#on-error-in-08)). Reference:
   `crates/mandate-check/src/resolve.rs` (`block`),
-  `crates/mandate-check/src/statics/mod.rs` (`after_error`).
-- **In 0.8 a branch name of a failed `par` that had no binding before it
+  `crates/mandate-check/src/statics/mod.rs` (`after_error`,
+  `on_error_stmt`), `crates/mandate-check/src/expand/walk.rs` (`block`).
+- **In 0.8 a branch name of a failed `par` that names nothing before it
   stops the run when it is read.** After the `par`'s handler the check types
   the name as the branch's value, but the run has bound nothing to it, and
-  reading it stops the run with `unbound`. What you can do: bind the name
+  reading it stops the run with `unbound`. A name that a binding of the body
+  or a definition of the module (such as a constant) has before the `par` is
+  read as that, and the check joins it in. What you can do: bind the name
   before the `par`, or do not read it after a handler that lets the run go
   on. Reference: [`spec/assurance.md`](../spec/assurance.md#on-error-in-08).
+- **An unknown name in an argument of a call of anything but a function of
+  the program is not refused.** The name resolution reads the arguments of
+  a built-in (`len`, `quote`, `peek` …), of a standard function and of a
+  connector's tool symbolically, in every language, so `len(nope)` checks
+  (seen in 0.7 and 0.8), in a body as in an `on error` handler, and the run
+  stops with `unbound` when it reads the name. What you can do: name the value in
+  a `let` before the call. Reference: `crates/mandate-check/src/resolve.rs`
+  (`expr`, the arm of `call`).
+- **A function's handler after a final `return` is not checked against the
+  function's return type.** In `return verify c against NeedsApproval(c)`
+  followed by `on error(e) => verify c against Automatic(c)`, in a function
+  declared `-> Verified<Change, NeedsApproval>`, the check reads the
+  function's value as declared, while the run gives the handler's value when
+  the statement fails: a caller can so pass a value verified against
+  `Automatic` to an irreversible effect without E0405. Seen in 0.7 and 0.8.
+  What you can do: end the function with the `verify` alone, or give the
+  handler a value of the declared type. Reference:
+  `crates/mandate-check/src/statics/mod.rs` (`return_stmt`, `body_result`).
 - **A connector's write tool cannot be a member of a change set, and the
   refusal names a capability, not the shape.** A member's use is scoped by
   its component's repository, so the tool's own `tool.call` capability does

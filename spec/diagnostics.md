@@ -21,7 +21,7 @@ Two codes of the numbering are not used and have no row: E0110, and E0601, which
 | MDT-E0106 | Number not representable | S11 | — |
 | MDT-E0107 | Invalid Unicode | S11 | — |
 | MDT-E0108 | Malformed JSON | E0108 | — |
-| MDT-E0120 | Unresolved name | S03; 0.8: E0120h | carries a repair when one close name exists; in 0.8 an `on error` handler is resolved in the scope of the statement it handles, so a name that statement binds is unknown in the handler unless it was bound before (E0120h, see [`assurance.md`](assurance.md#on-error-in-08)) |
+| MDT-E0120 | Unresolved name | S03; 0.8: E0120h | carries a repair when one close name exists |
 | MDT-E0121 | Duplicate name | — | — |
 | MDT-E0130 | Stale base | S12 | — |
 | MDT-E0131 | Patch cannot be applied | — | — |

@@ -81,6 +81,10 @@ the modules of every earlier language. So:
 - a 0.5 program that imports a 0.8 module is E1603 (`E1603c`);
 - a 0.8 program that imports a 0.7 module checks (`E1609e`).
 
+A module given to the check that has an error of its own is refused with
+that error: a 0.7 program that imports a 0.8 module with an error gets the
+module's error, not E1609.
+
 ### `on error` in 0.8
 
 An `on error` handles the first statement before it that is not an `on
@@ -90,13 +94,34 @@ the statement failed before binding them. In a program of 0.8 the checker
 resolves and types the handler in that same scope:
 
 - In the handler, the name a handled `let` binds and each branch name of a
-  handled `par` are their bindings from before that statement. A name with
-  no binding before it is unknown there: E0120 at the handler (`E0120h`).
+  handled `par` are what the run reads under that name before the
+  statement: a binding of the body, or a definition of the module, such as
+  a constant. A name that names nothing there is unknown: E0120 at the
+  handler (`E0120h`), where the name resolution reads names. It does not
+  read them in an argument of a call of anything but a function of the
+  program, such as `len(y)`, in any language, so a handler `len(y)` is not
+  refused ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md)).
+- A handler written as a supervision strategy (`restart`, `restart(max:
+  2)`, `reconcile` …) is one only when nothing binds its name in that scope:
+  no `let`, parameter, pattern or definition. A name that is bound is the
+  value the run reads under it, and a call of it is E0120, a call of
+  nothing the program can call.
 - After the handlers, the name of a `let` is the join of the statement's
   value and the handlers' values, as in 0.6 and 0.7. A `par` that fails
-  binds none of its names, so after its handlers each branch name is the
-  join of the branch's value and the name's binding from before the `par`,
-  or the branch's value when the name had none.
+  binds none of its names, whatever its handler is, a strategy included: so
+  after its handlers each branch name is the join of the branch's value and
+  what the run reads under the name before the `par`, or the branch's value
+  when the name names nothing there.
+- A pattern is read the same way where the program checked is of 0.8: the
+  names its handler gives are those of the scope before the handled
+  statement, for the authority it brings (E1302) and for what an argument
+  of a slot used there would name (E1306).
+- A function of another module that the program reaches is typed with the
+  program's rules. A name its handler reads that the handled statement
+  binds, and that names nothing before it, is E0120 where the program
+  reaches the function, with the facts `definition`, `module` and `at`, as
+  the other diagnostics of another module's definitions are: the module's
+  own check, of 0.7 or earlier, reads that handler after the statement.
 
 So a value that reaches a later check through such a name is one the run
 can give there. A `let` or a `par` that binds a name again before a handler
@@ -106,18 +131,20 @@ verified against one a person approves, the `x` after the handler is either
 value, and an irreversible effect given it is E0405 (`E0405d` for a `let`,
 `E0405e` for a `par`).
 
-The runtime does not change, and neither does the scope in a program of 0.1
+The runtime does not change, and neither do the checks of a program of 0.1
 to 0.7, where the checker reads the handler with the names the handled
-statement binds and a name after a failed `par` as the branch's value
+statement binds, a name after a failed `par` as the branch's value, and a
+handler spelled as a strategy as one whatever binds its name
 ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md)).
 
 ### A connector's tool in a change set
 
-A connector's tool is never a member of a change set. A member's use is
-scoped by its component's repository, so a capability `tool.call(c, t)`
-that the workflow holds does not cover the tool there, and the member is
-E0301 at `…/members/<component>`, whose message names the capability that
-is missing rather than the shape (`E0301e`). This is what the release 1.0.0
+A connector's write tool is never a member of a change set (a read tool is
+E1104 there). A member's use is scoped by its component's repository, so a
+capability `tool.call(c, t)` that the workflow holds does not cover the
+tool there, and the member is E0301 at `…/members/<component>`, whose
+message names the capability that is missing rather than the shape
+(`E0301e`). This is what the release 1.0.0
 does for a program of 0.7, and 0.8 keeps it.
 
 ## What the runtime does
@@ -153,5 +180,8 @@ The scaffold is accepted when:
 The scope of `on error` is accepted when the cases `E0405d`, `E0405e` and
 `E0120h` give their stored results, and each of their programs, and one that
 binds a name of its own after the handler, gives as 0.7 what the release
-1.0.0 gives (`crates/mandate-check/tests/on_error_0_8.rs`). A connector's tool
-in a change set is held by `E0301e`.
+1.0.0 gives, and when the same file holds the rest of the rule as 0.8 beside
+0.7: a bound name spelled as a strategy, a constant after a failed `par`, a
+pattern's handler and a handler of another module's function
+(`crates/mandate-check/tests/on_error_0_8.rs`). A connector's write tool in
+a change set is held by `E0301e`.
