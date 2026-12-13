@@ -4,7 +4,8 @@
 // not loaded. operations.test.ts holds the core; these use the same world (operations-world.ts).
 
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { check } from "@mandate/bridge";
+import { check, linkedProgram } from "@mandate/bridge";
+import { Connectors } from "../src/connectors.js";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import type { Row } from "../src/db.js";
 import { signDecision } from "../src/decisions.js";
@@ -13,7 +14,7 @@ import type { RunRow } from "../src/journal.js";
 import { buildPackage, Runtime } from "../src/runtime.js";
 import { Crash } from "../src/signals.js";
 import { digest, type Obj, type Value } from "../src/values.js";
-import { closeAll, until } from "./helpers.js";
+import { closeAll, digests, until } from "./helpers.js";
 import { ERP_KEY, ERP_URL, match, ordersSource, ordersWorld, posts, POST, reconciliation, type OWorld } from "./operations-world.js";
 
 afterAll(closeAll);
@@ -567,5 +568,181 @@ describe("the destination of a claim, the rest", () => {
     expect(r).toEqual({ claims: 1, sends: 1, reused: true });
     expect(await rows(w)).toMatchObject([{ effect: POST, owner_run: "A" }]);
     expect(w.s.erp.postings).toBe(1);
+  });
+});
+
+// ── Tools of the test world with a scalar result ─────────────────────────────────────────────────────────────────
+
+/** Declarations of the ERP's note tools, put into the connector: a write with a scalar receipt, and one whose receipt is `null`. */
+const NOTE_TOOLS = (o: { reversed?: boolean; noteType?: string } = {}): string => `
+  tool find_note(key: Text) -> Untrusted<Option<${o.noteType ?? "Text"}>>
+    read_only
+
+  tool post_note(${o.reversed ? "b: Text, a: Text" : "a: Text, b: Text"}, key: Text) -> Receipt<${o.noteType ?? "Text"}>
+    critical
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_note
+
+  tool post_mark(a: Text, key: Text) -> Receipt<Option<Text>>
+    critical
+    idempotency key key
+    retry_class idempotent
+`;
+
+const NOTE_FLOWS = (noteType = "Text"): string => `
+capability ErpNote = tool.call(erp, post_note)
+capability ErpMark = tool.call(erp, post_mark)
+
+/// Posts a note of two words, keyed by the first.
+workflow Note(a: Text, b: Text) -> Receipt<${noteType}>
+  caps   ErpNote
+  budget { time: 10m }
+{
+  effect erp.post_note(a, b) idempotent_by a
+}
+
+/// Marks a word, keyed by it.
+workflow Mark(a: Text) -> Receipt<Option<Text>>
+  caps   ErpMark
+  budget { time: 10m }
+{
+  effect erp.post_mark(a) idempotent_by a
+}
+`;
+
+const wrapped = (schema: Obj): Obj => ({ type: "object", properties: { result: schema }, required: ["result"], additionalProperties: false });
+
+/** Adds the note tools to the fake ERP: `post_note` answers the note `N-<a>-<b>` (as `noteSchema` says it is), `post_mark` answers null. */
+function noteTools(erp: OWorld["s"]["erp"], noteSchema: Obj = { type: "string" }): void {
+  const notes = new Map<string, string>();
+  const str = { type: "string" };
+  erp.tool({ name: "find_note", title: "Find a note", description: "Finds the note a key posted.", inputSchema: { type: "object", properties: { key: str }, required: ["key"], additionalProperties: false }, outputSchema: wrapped({ anyOf: [noteSchema, { type: "null" }] }), annotations: { readOnlyHint: true }, write: false, run: (args) => ({ structured: { result: notes.get(String(args["key"])) ?? null }, text: "note" }) });
+  erp.tool({
+    name: "post_note",
+    title: "Post a note",
+    description: "Posts a note.",
+    inputSchema: { type: "object", properties: { a: str, b: str, key: str }, required: ["a", "b", "key"], additionalProperties: false },
+    outputSchema: wrapped(noteSchema),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    write: true,
+    run: (args) => {
+      const key = String(args["key"]);
+      if (!notes.has(key)) notes.set(key, `N-${String(args["a"])}-${String(args["b"])}`);
+      return { structured: { result: notes.get(key)! }, text: "posted" };
+    },
+  });
+  erp.tool({ name: "post_mark", title: "Mark a word", description: "Marks a word.", inputSchema: { type: "object", properties: { a: str, key: str }, required: ["a", "key"], additionalProperties: false }, outputSchema: wrapped({ anyOf: [str, { type: "null" }] }), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }, write: true, run: () => ({ structured: { result: null }, text: "marked" }) });
+}
+
+/** The orders program of 0.8 with the note tools and flows, packaged under a lock that pins the ERP's tools as it lists them now. */
+async function notePkg(w: OWorld, o: { reversed?: boolean; noteType?: string } = {}) {
+  const src = ordersSource("0.8").replace("\n}\n\ncapability ErpDraft", `${NOTE_TOOLS(o)}}\n\ncapability ErpDraft`) + NOTE_FLOWS(o.noteType);
+  const r = check(src, "mdt");
+  expect(r.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.code} ${d.message}`)).toEqual([]);
+  const listed = await digests(w.s.erp);
+  const lock = w.pkg.lock as unknown as { connectors: Record<string, { tools: Record<string, string> }> };
+  const entry = lock.connectors[ERP_KEY]!;
+  const tools = { ...entry.tools, find_note: listed["find_note"]!, post_note: listed["post_note"]!, post_mark: listed["post_mark"]! };
+  return buildPackage(r.program!, { ...w.pkg.lock, connectors: { [ERP_KEY]: { ...entry, tools } } } as never, undefined, undefined);
+}
+
+const notes = (w: OWorld): Value[] => w.s.sent.filter((x) => x.tool === "post_note").map((x) => x.arguments!);
+
+describe("a receipt that is not a record", () => {
+  it("a scalar result, carried in result: confirmed, and used by a second run", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    noteTools(w.s.erp);
+    const pkg = await notePkg(w);
+    const a = await w.rt.startRun({ pkg, workflow: "Note", input: { a: "x", b: "y" }, runId: "A" });
+    expect([a.state, a.result]).toEqual(["succeeded", "N-x-y"]);
+    expect(await rows(w)).toMatchObject([{ state: "confirmed", receipt: "N-x-y" }]);
+    const b = await w.rt.startRun({ pkg, workflow: "Note", input: { a: "x", b: "y" }, runId: "B" });
+    expect([b.state, b.result]).toEqual(["succeeded", "N-x-y"]);
+    expect((await types(w, "B")).at(-1)).toBe("operation_reused");
+    expect(notes(w)).toHaveLength(1);
+  });
+
+  it("a JSON null: confirmed with it, and used by a second run", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    noteTools(w.s.erp);
+    const pkg = await notePkg(w);
+    const a = await w.rt.startRun({ pkg, workflow: "Mark", input: { a: "x" }, runId: "A" });
+    expect([a.state, a.result]).toEqual(["succeeded", null]);
+    expect(await rows(w)).toMatchObject([{ state: "confirmed", receipt: null, receipt_digest: digest("request", null) }]);
+    const b = await w.rt.startRun({ pkg, workflow: "Mark", input: { a: "x" }, runId: "B" });
+    expect([b.state, b.result]).toEqual(["succeeded", null]);
+    expect((await types(w, "B")).at(-1)).toBe("operation_reused");
+    expect(w.s.sent.filter((x) => x.tool === "post_mark")).toHaveLength(1);
+  });
+});
+
+describe("equal parameters", () => {
+  it("are equal by name: two declarations of one tool with two Text parameters in reverse order give other params_digest, and a conflict", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    noteTools(w.s.erp);
+    const a = await w.rt.startRun({ pkg: await notePkg(w), workflow: "Note", input: { a: "x", b: "y" }, runId: "A" });
+    expect(a.state).toBe("succeeded");
+    const b = await w.rt.startRun({ pkg: await notePkg(w, { reversed: true }), workflow: "Note", input: { a: "x", b: "y" }, runId: "B" });
+    expect(b.state).toBe("failed");
+    expect((b.error as { $args: Value[] }).$args[0]).toBe("idempotency_conflict");
+    const detail = (b.error as { $args: [string, Obj] }).$args[1];
+    expect(detail["claim_params_digest"]).not.toEqual(detail["run_params_digest"]);
+    expect((await types(w, "B")).at(-1)).toBe("operation_conflict");
+    expect(notes(w)).toEqual([{ a: "x", b: "y", key: expect.any(String) }]);
+  });
+});
+
+describe("a re-pinned schema", () => {
+  it("whose result no longer holds the old receipt holds the second run (receipt_incompatible), scalar and record alike, and sends nothing", async () => {
+    // Scalar: the note was Text, and is pinned again as Int.
+    const w = await ordersWorld({ language: "0.8" });
+    noteTools(w.s.erp);
+    expect((await w.rt.startRun({ pkg: await notePkg(w), workflow: "Note", input: { a: "x", b: "y" }, runId: "A" })).state).toBe("succeeded");
+    for (const name of ["find_note", "post_note"]) {
+      const t = (w.s.erp as unknown as { tools: Array<{ name: string; outputSchema: Obj }> }).tools.find((x) => x.name === name)!;
+      t.outputSchema = name === "post_note" ? wrapped({ type: "integer" }) : wrapped({ anyOf: [{ type: "integer" }, { type: "null" }] });
+    }
+    const b = await w.rt.startRun({ pkg: await notePkg(w, { noteType: "Int" }), workflow: "Note", input: { a: "x", b: "y" }, runId: "B" });
+    expect((b.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", reason: "receipt_incompatible" });
+    expect(notes(w)).toHaveLength(1);
+
+    // Record: the draft's id was Text, and is pinned again as Int.
+    const v = await ordersWorld({ language: "0.8" });
+    expect((await postOne(v, "A")).state).toBe("succeeded");
+    const tools = (v.s.erp as unknown as { tools: Array<{ name: string; outputSchema: Obj }> }).tools;
+    tools.find((x) => x.name === "post_draft_invoice")!.outputSchema = { type: "object", properties: { draft_id: { type: "integer" } }, required: ["draft_id"], additionalProperties: false };
+    tools.find((x) => x.name === "find_draft_invoice")!.outputSchema = wrapped({ anyOf: [{ type: "object", properties: { draft_id: { type: "integer" } }, required: ["draft_id"], additionalProperties: false }, { type: "null" }] });
+    const listed = await digests(v.s.erp);
+    const lock = v.pkg.lock as unknown as { connectors: Record<string, { tools: Record<string, string> }> };
+    const entry = lock.connectors[ERP_KEY]!;
+    const src = ordersSource("0.8").replace("type DraftId = { draft_id: Text }", "type DraftId = { draft_id: Int }");
+    const repinned = buildPackage(check(src, "mdt").program!, { ...v.pkg.lock, connectors: { [ERP_KEY]: { ...entry, tools: { ...entry.tools, post_draft_invoice: listed["post_draft_invoice"]!, find_draft_invoice: listed["find_draft_invoice"]! } } } } as never, undefined, undefined);
+    const c = await v.rt.startRun({ pkg: repinned, workflow: "PostOne", input: { m: match("INV-1") }, runId: "C" });
+    expect((c.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", reason: "receipt_incompatible" });
+    expect(posts(v.s)).toHaveLength(1);
+  });
+});
+
+describe("the named arguments of a write's call", () => {
+  it("are every parameter but the key, by name, in a call without the key; undefined when the values do not match in number", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    noteTools(w.s.erp);
+    const of = async (reversed: boolean) => {
+      const pkg = await notePkg(w, { reversed });
+      const c = new Connectors({ program: linkedProgram(pkg.program, {}), lock: pkg.lock });
+      return { c, tool: c.tool("erp", "post_note") };
+    };
+    const { c, tool } = await of(false);
+    expect(c.named(tool, ["x", "y"])).toEqual({ a: "x", b: "y" });
+    expect(Object.keys(c.named(tool, ["x", "y"])!)).not.toContain("key");
+    expect(c.named(tool, ["x"])).toBeUndefined();
+    expect(c.named(tool, ["x", "y", "z"])).toBeUndefined();
+    const r = await of(true);
+    expect(r.c.named(r.tool, ["x", "y"])).toEqual({ b: "x", a: "y" });
+    // A parameter named __proto__ is a member of its own and sets no prototype (as args defines it).
+    const proto = c.named({ ...tool, def: { ...tool.def, params: [{ name: "__proto__" }, ...tool.def.params.slice(1)] } } as never, ["x", "y"])!;
+    expect(Object.getPrototypeOf(proto)).toBe(Object.prototype);
+    expect(Object.keys(proto)).toEqual(["__proto__", "b"]);
   });
 });
