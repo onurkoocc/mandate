@@ -1,25 +1,25 @@
 {
   "format": "mandate/vectors/diagnostics/summary/0.1",
-  "conformance_cases": 29,
+  "conformance_cases": 36,
   "conformance_by_door": {
-    "check": 26,
+    "check": 33,
     "check_patched": 3
   },
   "golden_results": 3,
-  "diagnostics": 64,
+  "diagnostics": 81,
   "by_code": {
     "MDT-E0104": 1,
     "MDT-E0120": 1,
     "MDT-E0210": 2,
     "MDT-E0230": 1,
-    "MDT-E0240": 9,
+    "MDT-E0240": 18,
     "MDT-E0301": 1,
     "MDT-E0405": 2,
     "MDT-E1603": 1,
     "MDT-E1609": 1,
-    "MDT-W0207": 7,
+    "MDT-W0207": 12,
     "MDT-W0232": 3,
     "MDT-W0310": 4,
-    "MDT-W0601": 31
+    "MDT-W0601": 34
   }
 }

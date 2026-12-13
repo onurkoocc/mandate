@@ -1020,6 +1020,333 @@
       }
     },
     {
+      "name": "E0240s",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [36, 11, 36, 18]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/3/value/args/0/value",
+              "span": [38, 14, 38, 20]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240t",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Both.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Both/accept/small/by/static",
+              "span": [22, 15, 22, 25]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Both.small can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [31, 12, 31, 42]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Both",
+              "criterion": "small"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240u",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Few.few: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Few/accept/few/by/static",
+              "span": [21, 15, 21, 21]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Few.few can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/Run/body/2/value",
+              "span": [31, 12, 31, 35]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Few",
+              "criterion": "few"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240v",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value/args/0/value",
+              "span": [26, 18, 26, 26]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [26, 14, 26, 27]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240w",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Land/body/1/value",
+              "span": [37, 11, 37, 18]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "PlanAccepted.summarized: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/PlanAccepted/accept/summarized/by/static",
+              "span": [29, 15, 29, 33]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of git.merge is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Land/body/3/value/members/app/args/0/value",
+              "span": [40, 28, 40, 32]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "git.merge"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240x",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value/of",
+              "span": [35, 19, 35, 26]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of shop.pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [35, 19, 35, 31]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "shop.pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240y",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [49, 11, 49, 18]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/3/value/args/0/value",
+              "span": [51, 14, 51, 20]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/5/value/args/0/value",
+              "span": [53, 14, 53, 20]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/7/value/args/0/value",
+              "span": [56, 14, 56, 20]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "E0301e",
       "kind": "compile",
       "door": "check",
