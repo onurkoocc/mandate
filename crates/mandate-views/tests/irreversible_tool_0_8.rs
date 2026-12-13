@@ -310,3 +310,32 @@ fn owner_row() -> String {
         md_escape("Authorize the effect shop.place_order")
     )
 }
+
+#[test]
+fn the_diff_reads_an_imported_marked_tool_as_irreversible_and_a_mark_taken_away_as_authority() {
+    let m = imported();
+    let flows = m.get("example.library.flows").unwrap().clone();
+    let same = to_markdown(&mandate_views::diff_doc_with(
+        &flows,
+        &flows,
+        None,
+        Some(&m),
+    ));
+    let line = same
+        .lines()
+        .find(|l| l.contains("external effects unchanged"))
+        .unwrap_or_else(|| panic!("{same}"));
+    assert!(
+        line.contains(&md_escape(
+            "shop.place_order (irreversible; a person authorizes by default)"
+        )),
+        "{line}"
+    );
+    // The mark taken away hands the tool from a person to a policy: that is
+    // not "no authority added". The mark given takes authority away.
+    let (marked, unmarked) = (shop("0.8", true), shop("0.8", false));
+    let taken = diff_text(&marked, &unmarked);
+    assert!(!taken.contains("no authority added"), "{taken}");
+    let added = diff_text(&unmarked, &marked);
+    assert!(added.contains("no authority added"), "{added}");
+}

@@ -1941,10 +1941,37 @@ pub fn semantic_diff_pinned(
         let Some(program) = Program::of(expanded.as_ref().unwrap_or(p)) else {
             return Vec::new();
         };
+        // 0.8: an imported connector's tool marked irreversible is read with
+        // the definitions the program imports, as the authority view reads
+        // it, and says so. Every other effect is read as 1.0.0 read it, an
+        // imported tool as `not critical` included (docs/KNOWN-LIMITS.md).
+        let linked = modules
+            .filter(|m| {
+                !m.is_empty()
+                    && program
+                        .language()
+                        .is_some_and(|l| l.at_least(mandate_ir::Language::V0_8))
+            })
+            .map(|_| crate::modules::linked_program(program, modules));
+        let read = linked.as_ref().and_then(Program::of).unwrap_or(program);
         let mut all: Vec<String> = defs_of(program)
             .iter()
             .filter(|(_, d)| d.get("kind").and_then(Value::as_str) == Some("workflow"))
-            .flat_map(|(_, w)| workflow_effects(program, Definition::of(w).body()))
+            .flat_map(|(_, w)| {
+                let body = Definition::of(w).body();
+                let own = workflow_effects(program, body);
+                let linked = workflow_effects(read, body);
+                own.into_iter()
+                    .zip(linked)
+                    .map(|(own, linked)| {
+                        if linked.contains("(irreversible;") {
+                            linked
+                        } else {
+                            own
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
             .collect();
         for (n, w) in defs_of(program).iter() {
             if let Some(u) = w.get("unexpanded") {
@@ -1995,6 +2022,10 @@ pub fn semantic_diff_pinned(
             // `read_only` or `live` start without the owner's signature.
             // Only a lock of 0.7 gives this path.
             || g.path == "/promotion"
+            // 0.8: a connector's write tool no longer irreversible is no
+            // longer authorized by a person by default.
+            || (g.path.ends_with("/irreversible")
+                && g.text.ends_with(" is no longer irreversible"))
     }) {
         unchanged.push("no authority added".to_owned());
     }
