@@ -206,7 +206,9 @@ fn only_a_positional_argument_hands_a_contract_its_subject_whole() {
         found(&binding(
             "  let v = verify d against Approved(c: d)\n  let w = verify v against Small(v)"
         )),
-        ["MDT-E0240 at /defs/Run/body/2/value {reason=waivable_criterion, contract=Small, criterion=small}"]
+        [
+            "MDT-E0240 at /defs/Run/body/2/value {reason=waivable_criterion, contract=Small, criterion=small}"
+        ]
     );
     // By position, the person approved what `d` holds.
     assert_eq!(
@@ -223,7 +225,9 @@ fn a_contracts_parameters_are_its_positional_arguments_in_order() {
     // `zz` binds nothing (`E0240t` holds `Both(b: u, d)`).
     assert_eq!(
         found(&binding("  let ok = verify u against Both(zz: u, d)")),
-        ["MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Both, criterion=small}"]
+        [
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Both, criterion=small}"
+        ]
     );
     // A traced named argument still makes the verify a traced one; with `a`
     // bound to `u`, the criterion reads no model's output and nothing is
