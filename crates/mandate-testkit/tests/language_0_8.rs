@@ -172,11 +172,98 @@ struct Table {
 // ===== S3 =====
 // The helper functions of S3 go on the lines below this one.
 
+/// The places where a program built from `fixtures/attention/asks.mdt` gets
+/// E0405 as 0.8 (G1, "E0405 in 0.8"): the members of `Landing`'s change set,
+/// whose changes are verified against `Listed`, which no person approves, and
+/// `Planning`'s `git.merge`, whose verified value is no variable.
+const ASKS_E0405: &[&str] = &[
+    "/defs/Landing/body/3/value/members/api",
+    "/defs/Landing/body/3/value/members/web",
+    "/defs/Planning/body/5/value",
+];
+
+/// `text`, a check's result as JSON, with each E0405 at one of `paths` taken
+/// out, and with what an error changes besides: `ok` and the hashes, which a
+/// program with an error does not have. An item of the list of diagnostics
+/// loses its comma, on both sides alike.
+fn blank_e0405(text: &str, paths: &[&str]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut item: Vec<&str> = Vec::new();
+    let mut in_hashes = false;
+    let mut in_item = false;
+    for line in text.lines() {
+        if in_hashes {
+            in_hashes = line != "  },";
+            continue;
+        }
+        if line == "  \"hashes\": {" {
+            in_hashes = true;
+        } else if line.starts_with("  \"ok\": ") {
+            out.push("  \"ok\": #,".to_owned());
+        } else if line == "    {" {
+            in_item = true;
+            item.clear();
+            item.push(line);
+        } else if in_item {
+            item.push(line);
+            if line == "    }" || line == "    }," {
+                in_item = false;
+                let whole = item.join("\n");
+                let taken = whole.contains("\"code\": \"MDT-E0405\"")
+                    && paths
+                        .iter()
+                        .any(|p| whole.contains(&format!("\"path\": \"{p}\"")));
+                if !taken {
+                    out.push(whole.trim_end_matches(',').to_owned());
+                }
+            }
+        } else {
+            out.push(line.to_owned());
+        }
+    }
+    out.join("\n")
+}
+
+/// [`blank_e0405`] at the places of [`ASKS_E0405`].
+fn blank_asks_e0405(text: &str) -> String {
+    blank_e0405(text, ASKS_E0405)
+}
+
 /// The rows of difference of slice S3.
-const EXCEPTIONS_S3: &[Exception] = &[];
+const EXCEPTIONS_S3: &[Exception] = &[
+    Exception {
+        program: "fixtures/attention/asks.mdt",
+        output: "check",
+        place: "E0405 at the members of Landing and at the git.merge of Planning, as 0.8 (G1), and ok and the hashes it takes away",
+        slice: "S3",
+        mask: blank_asks_e0405,
+    },
+    Exception {
+        program: "fixtures/attention/asks.mdt",
+        output: "check --module",
+        place: "E0405 at the members of Landing and at the git.merge of Planning, as 0.8 (G1), and ok and the hashes it takes away",
+        slice: "S3",
+        mask: blank_asks_e0405,
+    },
+];
 
 /// The rows of absence of slice S3.
-const ABSENT_S3: &[Absence] = &[];
+const ABSENT_S3: &[Absence] = &[Absence {
+    program: "fixtures/attention/asks.mdt",
+    outputs: &[
+        "hash",
+        "view --format json",
+        "view --format md",
+        "view --format html",
+        "view --attention --format json",
+        "view --attention --format md",
+        "view --attention --format html",
+        "view --against itself",
+        "sandbox",
+    ],
+    place: "as 0.8 the program gets E0405 (G1), so it has no hash, views or sandbox",
+    slice: "S3",
+}];
 // ===== end of S3 =====
 
 // ===== S4 =====

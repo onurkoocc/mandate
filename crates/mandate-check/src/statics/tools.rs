@@ -491,12 +491,13 @@ impl<'a> Checker<'a> {
         } else {
             !self.outside_workflow(r, frame, path)
         };
+        // 0.8: a write tool marked `irreversible` (spec/assurance.md).
+        let irreversible = write && r.tool.irreversible();
         if write {
-            // A connector's tool is never irreversible: in a map's body it is
-            // a batch commit step, under its conditions (a program of 0.6
-            // alone has connectors).
+            // In a map's body a write tool is a batch commit step, under its
+            // conditions, and one marked `irreversible` none (E1708).
             if frame.in_map.is_some() {
-                self.commit_step(e, frame, path, &shown, false);
+                self.commit_step(e, frame, path, &shown, irreversible);
             }
             if e.idempotent_by().is_none() {
                 self.report(
@@ -513,6 +514,15 @@ impl<'a> Checker<'a> {
             self.expr(by, frame, &sub(path, "idempotent_by"));
         }
         self.tool_args(r, path, args, write);
+        if irreversible {
+            // What a waiver may rest on never reaches it (E1505), and a
+            // person approves it (E0405), as a declared irreversible
+            // effect's.
+            self.waivable_args(&shown, path, args);
+            let params = self.sent_params(r, write);
+            let params: Vec<_> = params.iter().map(|p| self.param_type(p)).collect();
+            self.person_approves(&shown, path, args, &params, frame.approved);
+        }
         if placed {
             Self::use_effect(frame, Usage::new(&shown, path));
         }
@@ -534,6 +544,21 @@ impl<'a> Checker<'a> {
         Val::new(ty, cls)
     }
 
+    /// The parameters a program passes a tool: all of them but, for a write
+    /// tool, its idempotency key, which the runtime passes.
+    fn sent_params(&self, r: &ToolRef<'a>, write: bool) -> Vec<&'a Value> {
+        let key = if write {
+            r.tool.idempotency_key()
+        } else {
+            None
+        };
+        r.tool
+            .params()
+            .iter()
+            .filter(|p| key.is_none() || p.get("name").and_then(Value::as_str) != key)
+            .collect()
+    }
+
     /// A tool's arguments: their count (E0201), each against its parameter,
     /// and each held to the connector's class (E0220, at the argument; in a
     /// sub-program, as for a model, E1706 when the lead's class is above
@@ -545,12 +570,7 @@ impl<'a> Checker<'a> {
         } else {
             None
         };
-        let params: Vec<&'a Value> = r
-            .tool
-            .params()
-            .iter()
-            .filter(|p| key.is_none() || p.get("name").and_then(Value::as_str) != key)
-            .collect();
+        let params = self.sent_params(r, write);
         let shown = r.shown();
         if args.len() != params.len() {
             let but = key.map_or_else(String::new, |k| {

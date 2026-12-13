@@ -1,0 +1,35 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0104p",
+  "kind": "compile",
+  "title": "A connector's tool marked irreversible is refused by the schema of 0.7, which has no such member (a mutation: the mark).",
+  "spec": [
+    "spec/assurance.md#a-connectors-irreversible-write-tool",
+    "spec/library.md#tool-classes"
+  ],
+  "language": "mandate/0.7",
+  "input": {
+    "file": "../../fixtures/attention/batch.mdt",
+    "kind": "mdt"
+  },
+  "patch": [
+    {
+      "op": "add",
+      "path": "/defs/erp/tools/post_draft/irreversible",
+      "value": true
+    }
+  ],
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-E0104",
+        "path": "/defs/erp/tools/post_draft/irreversible",
+        "facts": {
+          "keyword": "additionalProperties"
+        }
+      }
+    ]
+  }
+}

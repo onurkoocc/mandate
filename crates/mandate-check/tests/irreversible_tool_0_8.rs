@@ -1,0 +1,416 @@
+//! A connector's write tool marked `irreversible`, and E0405 in language 0.8
+//! (spec/assurance.md "A connector's irreversible write tool", "E0405 in
+//! 0.8"): what a conformance case cannot say alone, the same program as 0.8
+//! and as 0.7 side by side. No TypeScript reads 0.8, so every expectation is
+//! written by hand.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+use mandate_check::{CheckOptions, check};
+use mandate_ir::canonicalize;
+use mandate_syntax::{SourceKind, parse_mdt, print_program};
+
+/// The 0.8 message of E0405.
+const MESSAGE_0_8: &str = "needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3).";
+
+/// A program of `version` with the connector `shop`, whose `place_order`
+/// takes an order of type `order` and is marked `irreversible` when `marked`,
+/// the irreversible effect `ship`, four contracts on an order, `extra`
+/// definitions, and the workflow `Placing(params)` whose body is `body`.
+fn shop(version: &str, order: &str, marked: bool, extra: &str, params: &str, body: &str) -> String {
+    let mark = if marked { "    irreversible\n" } else { "" };
+    format!(
+        "mandate @ {version}
+
+module example.assurance.shop @ 0.1
+
+use std.{{git, human, tool}}
+
+role owner \"Owner\"
+
+type Order = {{ sku: Text, quantity: Int }}
+
+capability Pr = git.pr(\"example/app\")
+capability Place = tool.call(shop, place_order)
+
+/// A shop that takes orders.
+connector shop = mcp(\"https://shop.example.com/mcp\")
+  version \"1.0\"
+  class   internal
+{{
+  tool find_order(key: Text) -> Untrusted<Option<Text>>
+    read_only
+
+  tool place_order(order: {order}, key: Text) -> Receipt<Text>
+    critical
+{mark}    idempotency key key
+    retry_class reconcilable
+    reconcile by find_order
+}}
+
+effect ship(o: Verified<Order>) -> Receipt<Text>
+  requires caps git.pr(\"example/app\")
+  critical
+  irreversible
+  idempotency required
+
+/// An order the owner approves.
+contract Approved(o: Order) {{
+  accept approved \"The owner approves the order\" by human.approve(role: owner)
+}}
+
+/// An order of at least one item.
+contract Counted(o: Order) {{
+  accept counted \"The order has an item\" by static o.quantity >= 1
+}}
+
+/// An order of at least one item, which the owner keeps.
+contract Kept(o: Order) {{
+  accept counted \"The order has an item\" by static o.quantity >= 1
+  invariant kept \"The owner keeps it\" by human.approve(role: owner)
+}}
+
+/// An order the owner approves, of one item or more unless waived.
+contract Waivable(o: Order) {{
+  accept approved \"The owner approves the order\" by human.approve(role: owner)
+  accept counted \"The order has an item\"
+    by static o.quantity >= 1
+    waive by owner
+}}
+{extra}
+/// Places an order.
+workflow Placing({params}) -> Bool
+  caps   Pr, Place
+  budget {{ steps: 8 }}
+{{
+{body}  true
+}}
+"
+    )
+}
+
+/// `code at path` of each error of `text`.
+fn errors(text: &str) -> Vec<String> {
+    check(text, SourceKind::Mdt, &CheckOptions::default())
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == mandate_ir::Severity::Error)
+        .map(|d| format!("{} at {}", d.code, d.at.path.as_deref().unwrap_or("")))
+        .collect()
+}
+
+/// `E0405 at /defs/Placing/body/<i>/value` for each `i`.
+fn e0405(at: &[usize]) -> Vec<String> {
+    at.iter()
+        .map(|i| format!("MDT-E0405 at /defs/Placing/body/{i}/value"))
+        .collect()
+}
+
+/// A call of the marked tool with `x`.
+fn place(x: &str) -> String {
+    format!("  let r = effect shop.place_order({x}) idempotent_by o.sku\n")
+}
+
+#[test]
+fn an_unverified_order_to_the_marked_tool_is_e0405_with_the_0_8_message() {
+    let text = shop("0.8", "Order", true, "", "o: Order", &place("o"));
+    let found = check(&text, SourceKind::Mdt, &CheckOptions::default()).diagnostics;
+    let e: Vec<_> = found
+        .iter()
+        .filter(|d| d.severity == mandate_ir::Severity::Error)
+        .collect();
+    assert_eq!(e.len(), 1, "{found:?}");
+    let d = e.first().unwrap();
+    assert_eq!(d.code, "MDT-E0405");
+    assert_eq!(d.at.path.as_deref(), Some("/defs/Placing/body/0/value"));
+    assert_eq!(
+        d.message,
+        format!("Irreversible effect shop.place_order {MESSAGE_0_8}")
+    );
+}
+
+#[test]
+fn the_order_the_owner_saw_meets_e0405_at_a_verified_parameter() {
+    let seen = format!("  let v = verify o against Approved(o)\n{}", place("v"));
+    for order in ["Verified<Order, Approved>", "Verified<Order>"] {
+        let text = shop("0.8", order, true, "", "o: Order", &seen);
+        assert!(errors(&text).is_empty(), "{order}: {:?}", errors(&text));
+    }
+    // At a parameter of type `Order` the runtime checks no evidence.
+    let text = shop("0.8", "Order", true, "", "o: Order", &seen);
+    assert_eq!(errors(&text), e0405(&[1]));
+}
+
+#[test]
+fn the_approval_of_another_value_is_e0405_in_0_8() {
+    let effects = format!(
+        "{}  let s = effect ship(v) idempotent_by o.sku\n  let m = effect git.merge(v) idempotent_by o.sku\n",
+        place("v")
+    );
+    for verified in [
+        "  let v = verify o against Approved(d)\n",
+        "  let v = verify Order { sku: o.sku, quantity: 1 } against Approved(Order { sku: o.sku, quantity: 1 })\n",
+    ] {
+        let body = format!("{verified}{effects}");
+        let text = shop(
+            "0.8",
+            "Verified<Order>",
+            true,
+            "",
+            "o: Order, d: Order",
+            &body,
+        );
+        assert_eq!(errors(&text), e0405(&[1, 2, 3]), "{verified}");
+        // In 0.7 the same value meets it.
+        let body = format!("{verified}  let m = effect git.merge(v) idempotent_by o.sku\n");
+        let text = shop(
+            "0.7",
+            "Verified<Order>",
+            false,
+            "",
+            "o: Order, d: Order",
+            &body,
+        );
+        assert!(errors(&text).is_empty(), "{verified}: {:?}", errors(&text));
+    }
+}
+
+#[test]
+fn the_seen_value_is_carried_by_a_binding_a_read_and_a_join_of_it_alone() {
+    let order = "Verified<Order, Approved>";
+    let verified =
+        "  let v = verify o against Approved(o)\n  let w = verify o against Approved(d)\n";
+    let extra = "\ntype Mode = Strict | Loose\n\ntype Holder = { order: Verified<Order, Approved> }\n\n/// The order, as it was given.\nfn same(o: Verified<Order, Approved>) -> Verified<Order, Approved> ! {} {\n  o\n}\n";
+    let params = "o: Order, d: Order, m: Mode";
+    let clean = [
+        "  let u = v\n",
+        "  let u = switch m {\n    Strict => v\n    Loose => v\n  }\n",
+        "  let u = switch m {\n    _ => {\n      if o.quantity > 1 {\n        v\n      } else {\n        v\n      }\n    }\n  }\n",
+    ];
+    for how in clean {
+        let body = format!("{verified}{how}{}", place("u"));
+        let text = shop("0.8", order, true, extra, params, &body);
+        assert!(errors(&text).is_empty(), "{how}: {:?}", errors(&text));
+    }
+    let refused = [
+        "  let u = switch m {\n    Strict => v\n    Loose => w\n  }\n",
+        "  let u = switch m {\n    _ => {\n      if o.quantity > 1 {\n        v\n      } else {\n        w\n      }\n    }\n  }\n",
+        "  let u = verify o against Approved(o) on unmet(c) => w\n",
+        "  let u = Holder { order: v }.order\n",
+        "  let u = same(v)\n",
+    ];
+    for how in refused {
+        let body = format!("{verified}{how}{}", place("u"));
+        let text = shop("0.8", order, true, extra, params, &body);
+        assert_eq!(errors(&text), e0405(&[3]), "{how}");
+    }
+}
+
+#[test]
+fn a_person_in_an_invariant_alone_meets_e0405_in_no_version() {
+    let body = "  let v = verify o against Kept(o)\n  let s = effect ship(v) idempotent_by o.sku\n";
+    for version in ["0.8", "0.7"] {
+        let text = shop(version, "Verified<Order>", false, "", "o: Order", body);
+        assert_eq!(errors(&text), e0405(&[1]), "{version}");
+    }
+}
+
+#[test]
+fn an_earlier_human_approve_meets_e0405_before_0_8_only() {
+    for approve in [
+        "  let a = human.approve(role: owner)\n",
+        "  let a = true or human.approve(role: owner)\n",
+        "  let a = false and human.approve(role: owner)\n",
+    ] {
+        let counted = format!("{approve}  let c = verify o against Counted(o)\n");
+        let body = format!(
+            "{counted}{}  let s = effect ship(c) idempotent_by o.sku\n  let m = effect git.merge(c) idempotent_by o.sku\n",
+            place("c")
+        );
+        let text = shop("0.8", "Verified<Order>", true, "", "o: Order", &body);
+        assert_eq!(errors(&text), e0405(&[2, 3, 4]), "{approve}");
+        let body = format!(
+            "{counted}  let s = effect ship(c) idempotent_by o.sku\n  let m = effect git.merge(c) idempotent_by o.sku\n"
+        );
+        let text = shop("0.7", "Verified<Order>", false, "", "o: Order", &body);
+        assert!(errors(&text).is_empty(), "{approve}: {:?}", errors(&text));
+    }
+}
+
+#[test]
+fn a_waivable_order_to_the_marked_tool_is_e1505_and_e0405() {
+    let body = format!("  let v = verify o against Waivable(o)\n{}", place("v"));
+    let text = shop("0.8", "Verified<Order>", true, "", "o: Order", &body);
+    assert_eq!(
+        errors(&text),
+        [
+            "MDT-E1505 at /defs/Placing/body/1/value/args/0/value",
+            "MDT-E0405 at /defs/Placing/body/1/value"
+        ]
+    );
+}
+
+/// The IR of `text`, which parses.
+fn ir(text: &str) -> mandate_ir::Value {
+    parse_mdt(text).program.unwrap()
+}
+
+/// The tool `t` of the connector `shop` in `program`.
+fn tool<'v>(program: &'v mandate_ir::Value, t: &str) -> &'v mandate_ir::Value {
+    program
+        .get("defs")
+        .and_then(|d| d.get("shop"))
+        .and_then(|c| c.get("tools"))
+        .and_then(|ts| ts.get(t))
+        .unwrap()
+}
+
+#[test]
+fn the_mark_is_in_the_ir_only_when_written_and_survives_a_round_trip() {
+    let marked = shop("0.8", "Order", true, "", "o: Order", "");
+    let p = ir(&marked);
+    assert_eq!(
+        tool(&p, "place_order").get("irreversible"),
+        Some(&mandate_ir::Value::Bool(true))
+    );
+    let printed = print_program(&p).unwrap();
+    assert!(
+        printed.contains("    critical\n    irreversible\n"),
+        "{printed}"
+    );
+    assert_eq!(canonicalize(&ir(&printed)), canonicalize(&p));
+    let unmarked = ir(&shop("0.8", "Order", false, "", "o: Order", ""));
+    assert_eq!(tool(&unmarked, "place_order").get("irreversible"), None);
+}
+
+/// A connector of 0.8 whose tools use `irreversible` as a name everywhere a
+/// name is read.
+const NAMES: &str = "mandate @ 0.8\n\nmodule m @ 0.1\n\ntype Order = { sku: Text }\n\n/// A shop.\nconnector shop = mcp(\"https://shop.example.com/mcp\")\n  version \"1.0\"\n  class   internal\n{\n  tool irreversible(irreversible: Order, key: Text) -> Receipt<Text>\n    critical\n    idempotency key key\n    retry_class idempotent\n\n  tool place_order(order: Order, key: Text) -> Receipt<Text>\n    critical\n    idempotency key key\n    retry_class idempotent\n    compensation irreversible\n}\n\n/// Gives back a number.\nfn f(n: Int) -> Int ! {} {\n  let irreversible = n\n  irreversible\n}\n";
+
+#[test]
+fn irreversible_stays_a_name_where_a_name_is_read() {
+    let p = ir(NAMES);
+    let named = tool(&p, "irreversible");
+    assert_eq!(named.get("irreversible"), None);
+    assert_eq!(
+        tool(&p, "place_order").get("compensation"),
+        Some(&mandate_ir::Value::String("irreversible".to_owned()))
+    );
+    assert_eq!(tool(&p, "place_order").get("irreversible"), None);
+    assert!(errors(NAMES).is_empty(), "{:?}", errors(NAMES));
+}
+
+#[test]
+fn the_mark_beside_a_compensation_checks_and_keeps_both() {
+    let with = |c: &str| {
+        shop("0.8", "Order", true, "", "o: Order", "").replace(
+            "    reconcile by find_order\n",
+            &format!("    reconcile by find_order\n    compensation {c}\n"),
+        )
+    };
+    let text = with("cancel_order").replace(
+        "  tool find_order(",
+        "  tool cancel_order(order: Order, key: Text) -> Receipt<Text>\n    critical\n    idempotency key key\n    retry_class idempotent\n\n  tool find_order(",
+    );
+    assert!(errors(&text).is_empty(), "{:?}", errors(&text));
+    let p = ir(&text);
+    let t = tool(&p, "place_order");
+    assert_eq!(t.get("irreversible"), Some(&mandate_ir::Value::Bool(true)));
+    assert_eq!(
+        t.get("compensation"),
+        Some(&mandate_ir::Value::String("cancel_order".to_owned()))
+    );
+    assert_eq!(
+        canonicalize(&ir(&print_program(&p).unwrap())),
+        canonicalize(&p)
+    );
+    // A compensation that is no write tool of the connector.
+    assert_eq!(
+        errors(&with("find_order")),
+        ["MDT-E1401 at /defs/shop/tools/place_order/compensation"]
+    );
+}
+
+#[test]
+fn a_functions_result_meets_e0405_in_0_8_whatever_its_final_returns_handler_gives() {
+    // The handler of a final `return` is not checked against the function's
+    // result (docs/KNOWN-LIMITS.md); a function's result carries no person's
+    // sight of a value, so it is no way around E0405.
+    let extra = "\n/// The order the owner approved, or one merely counted.\nfn pick(o: Order) -> Verified<Order, Approved> ! {} {\n  let v = verify o against Approved(o)\n  return v\n  on error(e) => verify o against Counted(o)\n}\n";
+    let body = format!("  let p = pick(o)\n{}", place("p"));
+    let text = shop(
+        "0.8",
+        "Verified<Order, Approved>",
+        true,
+        extra,
+        "o: Order",
+        &body,
+    );
+    assert_eq!(errors(&text), e0405(&[1]));
+}
+
+/// A module of 0.7 whose `pick` gives back `b` or, from its handler, the
+/// name its handled `let` binds, which names nothing where the run reads it.
+const PICKERS: &str = "mandate @ 0.7\n\nmodule example.library.pickers @ 1.0\n\n/// Gives back b.\npub fn pick(b: Int) -> Int ! {} {\n  let y = b\n  on error(e) => y\n}\n";
+
+#[test]
+fn an_older_modules_function_result_meets_no_e0405_in_0_8() {
+    // In 0.8 the handler of `pick` is typed in the scope the run uses, where
+    // `y` is the unknown value, and no check reports it (a stated limit);
+    // the result of `pick` is a function's result, which never meets E0405,
+    // so the program is refused and the run never reaches the effect.
+    let p = mandate_syntax::load(PICKERS, SourceKind::Mdt)
+        .program
+        .unwrap();
+    let mut m = mandate_check::Modules::new();
+    m.insert("example.library.pickers".to_owned(), p);
+    let opts = CheckOptions {
+        modules: Some(&m),
+        ..CheckOptions::default()
+    };
+    let body = format!("  let p = pick(o.quantity)\n{}", place("p"));
+    let text = shop("0.8", "Int", true, "", "o: Order", &body).replace(
+        "use std.{git, human, tool}\n",
+        "use std.{git, human, tool}\nuse example.library.pickers.{pick}\n",
+    );
+    let found: Vec<String> = check(&text, SourceKind::Mdt, &opts)
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == mandate_ir::Severity::Error)
+        .map(|d| format!("{} at {}", d.code, d.at.path.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(found, e0405(&[1]));
+}
+
+/// A library module of 0.8 whose connector's write tool is marked.
+const SHOPS: &str = "mandate @ 0.8\n\nmodule example.library.shops @ 1.0\n\npub type Order = { sku: Text }\n\n/// A shop.\npub connector shop = mcp(\"https://shop.example.com/mcp\")\n  version \"1.0\"\n  class   internal\n{\n  tool place_order(order: Order, key: Text) -> Receipt<Text>\n    critical\n    irreversible\n    idempotency key key\n    retry_class idempotent\n}\n";
+
+#[test]
+fn a_program_of_0_7_that_imports_the_marked_tools_module_is_e1609() {
+    let p = mandate_syntax::load(SHOPS, SourceKind::Mdt).program.unwrap();
+    let mut m = mandate_check::Modules::new();
+    m.insert("example.library.shops".to_owned(), p);
+    let opts = CheckOptions {
+        modules: Some(&m),
+        ..CheckOptions::default()
+    };
+    let text = "mandate @ 0.7\n\nmodule example.main @ 0.1\n\nuse example.library.shops.{shop, Order}\n\n/// Gives back a number.\nfn f(n: Int) -> Int ! {} {\n  n\n}\n";
+    let found: Vec<String> = check(text, SourceKind::Mdt, &opts)
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == mandate_ir::Severity::Error)
+        .map(|d| format!("{} at {}", d.code, d.at.path.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(found, ["MDT-E1609 at /uses/0"]);
+}
+
+#[test]
+fn a_program_that_uses_the_word_as_a_name_reads_the_same_in_0_7_and_0_8() {
+    // The IR of the names program as 0.7 is its IR as 0.8, but for the
+    // version: the word is a name in both, and adds no member.
+    let older = NAMES.replacen("mandate @ 0.8", "mandate @ 0.7", 1);
+    let as_0_7 = canonicalize(&ir(&older));
+    let as_0_8 = canonicalize(&ir(NAMES));
+    assert_eq!(as_0_7.replace("mandate/0.7", "mandate/0.8"), as_0_8);
+    assert!(errors(&older).is_empty(), "{:?}", errors(&older));
+}

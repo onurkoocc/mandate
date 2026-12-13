@@ -4,8 +4,10 @@
 `mandate @ 0.8` is read everywhere that a program of 0.7 is read, and it
 behaves as the same program does under `mandate @ 0.7` but for the rules this
 page states: today the scope of an `on error` handler
-([below](#on-error-in-08)). This version adds no construct and no diagnostic
-code yet. What 0.8 will add is added to this page, section by section, with
+([below](#on-error-in-08)), a connector's write tool marked `irreversible`
+([below](#a-connectors-irreversible-write-tool)) and what E0405 asks of an
+irreversible effect ([below](#e0405-in-08)). This version adds no diagnostic
+code. What 0.8 will add is added to this page, section by section, with
 the part that implements it. Language 0.8 is read by the Rust compiler alone, as 0.6
 and 0.7 are (the TypeScript reference compiler, since retired, stopped at
 0.5 and does not read it: E0103), and the runtime's compiler is the Rust
@@ -140,6 +142,94 @@ to 0.7, where the checker reads the handler with the names the handled
 statement binds, a name after a failed `par` as the branch's value, and a
 handler spelled as a strategy as one whatever binds its name
 ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md)).
+
+### A connector's irreversible write tool
+
+In a program of 0.8 a connector's write tool may be marked `irreversible`:
+a write the program cannot undo, such as an order placed or a payment made.
+
+```
+tool place_order(order: Verified<Order, Approved>, key: Text) -> Receipt<Text>
+  critical
+  irreversible
+  idempotency key key
+  retry_class reconcilable
+  reconcile by find_order
+```
+
+- The word is read only where a member of a tool stands, and only in a
+  program of 0.8 or later. Everywhere a name is read (a key, `reconcile by`,
+  `compensation`, a `let`, a parameter, a tool's name) it stays a name, and
+  the list of reserved words does not change. In a program of 0.1 to 0.7 it
+  is the E0101 it was, byte for byte. The formatter prints the flags in the
+  order `read_only`, `critical`, `irreversible`.
+- In the IR the tool has `"irreversible": true` only when it is written
+  ([`ir-0.8.schema.json`](ir-0.8.schema.json), `$defs.Tool`). The schemas of
+  0.6 and 0.7 have no such member: a tool that carries it in an IR of 0.6
+  or 0.7 is E0104 (`E0104p`).
+- The mark does not imply `critical`: the tool declares `critical`, its
+  idempotency key and its retry class itself. The mark is of the write
+  class, so a tool written with `irreversible` alone is E1401 `missing`
+  (`critical, idempotency key, retry_class`, `E1401d`), and one written with
+  `read_only` as well is E1401 `both` (`E1401c`). Given twice it is E0101
+  (`E0101j`). A `compensation` beside it means what it means on any write
+  tool ([`library.md`](library.md#tool-classes)).
+- The tool is an irreversible effect, as a declared `irreversible` effect
+  and `git.merge`, `deploy` and `migrate` are: an argument that may rest on a
+  waiver is E1505 (`E1505n`); a call in a map's body is E1708 with the
+  condition `irreversible` (`E1708p`), never a batch commit step; and the
+  call is held to E0405 as 0.8 states it ([below](#e0405-in-08), `E0405`).
+- The runtime reads the mark (`effectInfo`). The action's default
+  authorizer is a person of the role `owner`, as for every irreversible
+  effect; an envelope's `approve E by r` and an environment's tier `by
+  human` take precedence over the default and over a policy. A program that
+  starts the run through the runtime's interface may hand the effect to a
+  policy with `startRun`'s `authorize`, as it may a declared irreversible
+  effect. A value that rests on a waiver is refused there,
+  `waived_irreversible`. The approval E0405 asks for is not this
+  authorization: it is the wait of the argument's contract, which no
+  policy takes.
+
+### E0405 in 0.8
+
+In a program of 0.8 or later every irreversible effect (a declared
+`irreversible` effect, `git.merge`, `deploy`, `migrate`, a connector's tool
+marked `irreversible`), whether called or a member of a change set, is
+E0405 unless one of its arguments is all of these:
+
+- Its type is `Verified<T, C>`, and an `accept` criterion of `C` is decided
+  `by human.approve(…)`. A `human.approve` in an `invariant` alone does not
+  count, in any version.
+- It may not rest on a waiver (E1505 says where it may).
+- It is the value the person saw: the value of `verify s against C(…)`,
+  where `s` is a variable and one of `C`'s arguments is `s` itself. The
+  person waiting on the criterion is shown every argument of the contract,
+  and the value's digest binds the effect's argument to that `verify`'s
+  subject. So `verify actual against Approved(dummy)` and `verify Order {…}
+  against Approved(Order {…})` do not count (`E0405b`).
+- A `let` and a read of a variable carry it; a join (`if`, `switch`, `on
+  unmet`, `on error`, a handled `par`) keeps it only if every side carries
+  it. A field, an item, a variant's payload, a function's result and a
+  workflow's parameter do not.
+- It stands at a parameter whose declared type is `Verified`, of one
+  argument (`Verified<T>`, as the standard effects take) or two. At a
+  parameter of type `T` the runtime does not check the evidence again.
+
+An earlier `human.approve` in the body does not count: `let a =
+human.approve(role: r)`, `true or human.approve(…)` and `false and
+human.approve(…)` before the effect leave it E0405 (`E0405a`). Each member
+of a change set that cannot be undone is held to the rule with its own
+arguments, at `…/members/<component>` (`E0405c`). The message names the
+rule:
+
+```
+Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3).
+```
+
+A program of 0.1 to 0.7 keeps the rule and the message it had: any
+`human.approve` in the same frame meets it, and so does a value verified
+against a contract a person approves, whatever its subject; a member of a
+change set is not held to it ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md)).
 
 ### A connector's tool in a change set
 

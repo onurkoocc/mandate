@@ -38,6 +38,48 @@
         "load": []
       },
       "texts": {}
+    },
+    {
+      "program": "fixtures/assurance/shop.mdt",
+      "modules": [
+        "fixtures/system/acme.system.mdt",
+        "fixtures/system/repos.mdt"
+      ],
+      "lock": null,
+      "results": {
+        "check": {
+          "ok": true,
+          "hashes": {
+            "program": "sha256:57f8dc752672b48e26dcb59089535665ece51c9ff9339085cbda5a99318481e6",
+            "defs": {
+              "Approved": "sha256:002f22b7709b2c380d0e8817c0f728bf09c922b04ccfe6640a17c8afb07fd9a4",
+              "Order": "sha256:280e0a4e71165266eaf4a75ea094dbed270d9f7413dc96e056adb468fb079333",
+              "Place": "sha256:ac4dfe741494c353ed9d4abf6f9ee5d82382189bb19688fdd2714bff19b1a0f6",
+              "Placing": "sha256:5cc90b46fc51b2bff072cc70d5464022d83613ba2c03a489dab2d4886a0e0b1f",
+              "owner": "sha256:46b05def5b4ae2f3365e3d29e50c0276c10477f5a849dba274676e451494b516",
+              "shop": "sha256:af562e29be0b0085bf8862477fa6f01ddafed4c524844205a9ccda46c82a2af9"
+            }
+          },
+          "diagnostics": []
+        },
+        "check_module": {
+          "ok": true,
+          "hashes": {
+            "program": "sha256:57f8dc752672b48e26dcb59089535665ece51c9ff9339085cbda5a99318481e6",
+            "defs": {
+              "Approved": "sha256:002f22b7709b2c380d0e8817c0f728bf09c922b04ccfe6640a17c8afb07fd9a4",
+              "Order": "sha256:280e0a4e71165266eaf4a75ea094dbed270d9f7413dc96e056adb468fb079333",
+              "Place": "sha256:ac4dfe741494c353ed9d4abf6f9ee5d82382189bb19688fdd2714bff19b1a0f6",
+              "Placing": "sha256:5cc90b46fc51b2bff072cc70d5464022d83613ba2c03a489dab2d4886a0e0b1f",
+              "owner": "sha256:46b05def5b4ae2f3365e3d29e50c0276c10477f5a849dba274676e451494b516",
+              "shop": "sha256:af562e29be0b0085bf8862477fa6f01ddafed4c524844205a9ccda46c82a2af9"
+            }
+          },
+          "diagnostics": []
+        },
+        "load": []
+      },
+      "texts": {}
     }
   ]
 }

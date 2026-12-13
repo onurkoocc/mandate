@@ -290,6 +290,7 @@ impl<'a> Checker<'a> {
             cls: max_class(items.iter().map(|x| x.cls)),
             waivable: any_waivable(items),
             silent: any_silent(items),
+            seen: false,
             made: items
                 .iter()
                 .fold(Level::Verified, |l, x| weaker_level(l, x.made)),
@@ -469,6 +470,7 @@ impl<'a> Checker<'a> {
             cls: l.cls.max(r.cls),
             waivable: l.waivable || r.waivable,
             silent: l.silent || r.silent,
+            seen: false,
             made: weaker_level(l.made, r.made),
         }
     }
@@ -489,6 +491,7 @@ impl<'a> Checker<'a> {
             cls: from.cls.max(to.cls),
             waivable: from.waivable || to.waivable,
             silent: from.silent || to.silent,
+            seen: false,
             made: weaker_level(from.made, to.made),
         };
         self.untyped(UNKNOWN, &ends)
@@ -741,6 +744,7 @@ impl<'a> Checker<'a> {
                 cls: base.cls,
                 waivable,
                 silent: base.silent,
+                seen: false,
                 made: base.made,
             },
         }
@@ -874,6 +878,7 @@ impl<'a> Checker<'a> {
             waivable: any_waivable(&args),
             silent: any_silent(&args),
             made,
+            seen: false,
         };
         let local = p
             .as_deref()
@@ -942,6 +947,7 @@ impl<'a> Checker<'a> {
             waivable: of.waivable || self.fn_waivable(p, &mut HashSet::new()),
             silent: of.silent,
             made,
+            seen: false,
         }
     }
 
@@ -1011,6 +1017,7 @@ impl<'a> Checker<'a> {
             // (spec/attention.md "What is shown").
             "len" => {
                 return Val {
+                    seen: false,
                     made: Level::Verified,
                     ..Val::like(named0("Int"), of)
                 };
@@ -1430,6 +1437,16 @@ impl<'a> Checker<'a> {
             .map(|u| (u.then(), self.verify_unmet(u, frame, path)));
         let contract = e.contract().unwrap_or_default();
         let ep = epistemic(&v.ty);
+        // 0.8: the person shown the contract's arguments saw this value.
+        let subject = e
+            .value_expr()
+            .filter(|x| x.is(ExprOp::Var))
+            .and_then(|x| x.name());
+        let seen = subject.is_some_and(|s| {
+            e.args()
+                .filter_map(|a| a.value())
+                .any(|a| a.is(ExprOp::Var) && a.name() == Some(s))
+        });
         // 0.6: what was verified, for a review of a map that ends here.
         if self.at_least(Language::V0_6) {
             self.verified
@@ -1442,6 +1459,7 @@ impl<'a> Checker<'a> {
             cls: v.cls,
             waivable: self.waivable_contract(contract),
             silent: v.silent,
+            seen,
             made: Level::Verified,
         };
         // 0.6: the value is the verified one or, when the contract is not

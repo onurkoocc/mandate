@@ -570,10 +570,11 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether `effect` cannot be undone: a declared effect marked
-    /// `irreversible`, or such a std effect. A connector's tool never is.
+    /// `irreversible`, or such a std effect, or (0.8) a connector's write
+    /// tool marked `irreversible`.
     pub(crate) fn is_irreversible(&self, effect: &str) -> bool {
-        if self.connector_tool(effect).is_some() {
-            return false;
+        if let Some(r) = self.connector_tool(effect) {
+            return r.tool.irreversible();
         }
         match self.def_of(effect, DefKind::Effect) {
             Some(d) => super::truthy(d.value().get("irreversible")),
@@ -706,6 +707,7 @@ impl<'a> Checker<'a> {
             cls: of.cls,
             waivable: self.waivable_contract(&src.contract),
             silent: of.silent,
+            seen: false,
             made: of.made,
         }
     }

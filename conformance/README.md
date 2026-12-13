@@ -689,7 +689,17 @@ declares an older version, as the cases of 0.7 on newer modules do.
 
 | Case | Claim | Code |
 |---|---|---|
-| `E0301e` | A connector's tool as a member of a change set is refused, as in 0.7: the tool's own capability does not cover a member, whose use is scoped by its component's repository (`spec/assurance.md`, "A connector's tool in a change set") | E0301 |
+| `E0301e` | A connector's tool as a member of a change set, marked `irreversible` or not, is refused, as in 0.7: the tool's own capability does not cover a member, whose use is scoped by its component's repository (`spec/assurance.md`, "A connector's tool in a change set") | E0301 |
+| `E0405` | A connector's write tool marked `irreversible` given an order no person has seen, with the message of 0.8 (`spec/assurance.md`, "A connector's irreversible write tool", "E0405 in 0.8") | E0405 |
+| `E0405a` | `true or human.approve(…)` before the marked tool, whose order is verified against a contract no person approves: an earlier `human.approve` does not count in 0.8 | E0405 |
+| `E0405b` | The order verified with the approval of another value (`verify o against Approved(d)`) | E0405 |
+| `E0405c` | The members of a change set: the member whose change is verified against a contract no person approves is refused at `…/members/api`, the one its owner approved is not | E0405 |
+| `E0101j` | The mark `irreversible` given twice for a tool | E0101 |
+| `E0104p` | A tool marked `irreversible` in an IR of 0.7, whose schema has no such member (a mutation of `fixtures/attention/batch.mdt`) | E0104 |
+| `E1401c` | A tool marked both `read_only` and `irreversible` (a mutation of `fixtures/assurance/shop.mdt`) | E1401 |
+| `E1401d` | A tool written with `irreversible` alone: `critical`, the idempotency key and `retry_class` are missing | E1401 |
+| `E1505n` | A value that may rest on a waiver given to the marked tool: E1505 at the argument, and E0405 at the call | E1505, E0405 |
+| `E1708p` | The marked tool called in a map's body: no batch commit step (`condition: irreversible`) | E1708, E0405 |
 | `E0405d` | An `on error` handler after a `let` that binds a name again reads the name's earlier binding, verified against a contract no person approves, which then reaches `git.merge` (`spec/assurance.md`, "`on error` in 0.8") | E0405 |
 | `E0405e` | A `par` that fails binds none of its names: after its handler a branch's name is the branch's value or its earlier binding, which then reaches `git.merge` | E0405 |
 | `E0120h` | The name the `let` an `on error` handles binds is unknown in the handler | E0120 |

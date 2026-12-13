@@ -1515,6 +1515,7 @@ impl<'a> Checker<'a> {
             cls: over.cls.max(body.cls),
             waivable: over.waivable || body.waivable,
             silent: over.silent || body.silent,
+            seen: false,
             made: crate::ty::weaker_level(over.made, body.made),
         }
     }
@@ -2294,20 +2295,9 @@ impl<'a> Checker<'a> {
         if irreversible && self.at_least(Language::V0_6) {
             self.waivable_args(name, path, args);
         }
-        if irreversible
-            && !frame.approved
-            && !args
-                .iter()
-                .any(|a| self.approved_by_human(&a.ty) && !self.is_waivable(a))
-        {
-            self.report(
-                "E0405",
-                format!(
-                    "Irreversible effect {name} runs without a prior human.approve or a value verified by a contract that requires one (§6.3)."
-                ),
-                path,
-                None,
-            );
+        if irreversible {
+            let params = self.effect_params(decl, std);
+            self.person_approves(name, path, args, &params, frame.approved);
         }
         if let Some(by) = e.idempotent_by() {
             self.expr(by, frame, &format!("{path}/idempotent_by"));
@@ -2385,6 +2375,66 @@ impl<'a> Checker<'a> {
             if let Some(a) = args.get(i) {
                 self.expect_val(a, t, &format!("{path}/args/{i}/value"));
             }
+        }
+    }
+
+    /// The types of an effect's parameters: a declared effect's or a std
+    /// one's.
+    fn effect_params(
+        &self,
+        decl: Option<Definition<'a>>,
+        std: Option<&'static crate::stdlib::StdEffect>,
+    ) -> Vec<Ty> {
+        match (decl, std) {
+            (Some(d), _) => d.params().iter().map(|p| self.param_type(p)).collect(),
+            (None, Some(s)) => s.params.iter().map(super::expr::std_ty).collect(),
+            (None, None) => Vec::new(),
+        }
+    }
+
+    /// E0405: an irreversible effect `name` at `path`, with its arguments
+    /// `args` at parameters of the types `params`, a person approves. In
+    /// 0.8 (spec/assurance.md "E0405 in 0.8") only an argument does, at a
+    /// parameter whose type is `Verified`: verified against a contract a
+    /// criterion of whose `accept` a person approves, resting on no waiver,
+    /// and the value the person saw ([`Val::seen`]); an earlier
+    /// `human.approve` does not. Before 0.8 such an argument at any
+    /// parameter does, and so does `approved`, a `human.approve` earlier in
+    /// the body.
+    pub(crate) fn person_approves(
+        &mut self,
+        name: &str,
+        path: &str,
+        args: &[Val],
+        params: &[Ty],
+        approved: bool,
+    ) {
+        let by_person = |c: &Self, a: &Val| c.approved_by_human(&a.ty) && !c.is_waivable(a);
+        if self.at_least(Language::V0_8) {
+            let met = args.iter().zip(params).any(|(a, p)| {
+                epistemic(p).level == Level::Verified && a.seen && by_person(self, a)
+            });
+            if !met {
+                self.report(
+                    "E0405",
+                    format!(
+                        "Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3)."
+                    ),
+                    path,
+                    None,
+                );
+            }
+            return;
+        }
+        if !approved && !args.iter().any(|a| by_person(self, a)) {
+            self.report(
+                "E0405",
+                format!(
+                    "Irreversible effect {name} runs without a prior human.approve or a value verified by a contract that requires one (§6.3)."
+                ),
+                path,
+                None,
+            );
         }
     }
 

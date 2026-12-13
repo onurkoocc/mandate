@@ -99,6 +99,14 @@ pub(crate) struct Val {
     /// level ([`Checker::level_of`]). Only the attention facts read it, so
     /// no diagnostic of any language does.
     pub(crate) made: Level,
+    /// 0.8: the value a person saw when approving it: the value of `verify
+    /// s against C(…)` where `s` is a variable and one of `C`'s arguments
+    /// is `s` itself, the person being shown the contract's arguments. It
+    /// is carried by a binding and a read of it, and by a join only when
+    /// every side carries it; nothing else made of it does (a field, an
+    /// item, a variant's payload, a function's result). E0405 reads it in
+    /// 0.8 (spec/assurance.md).
+    pub(crate) seen: bool,
 }
 
 impl Val {
@@ -114,6 +122,7 @@ impl Val {
             cls,
             waivable: false,
             silent: false,
+            seen: false,
             made: Level::Verified,
         }
     }
@@ -126,6 +135,7 @@ impl Val {
             cls: from.cls,
             waivable: from.waivable,
             silent: from.silent,
+            seen: false,
             made: from.made,
         }
     }
