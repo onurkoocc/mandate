@@ -192,8 +192,58 @@ const ABSENT_S4: &[Absence] = &[];
 // ===== S5 =====
 // The helper functions of S5 go on the lines below this one.
 
+/// The end of the sentence of a batch commit step, after its key, in a card
+/// of 0.7 (`within`) and of 0.8 (`across`): rule G3 changes its scope.
+const S5_COMMIT_WITHIN: &str = " within this run. Nobody is asked about one item.";
+const S5_COMMIT_ACROSS: &str = " across runs of 0.8. Nobody is asked about one item.";
+
+/// The paragraph a card of 0.8 with a write tool has after its table of
+/// connector tools (rule G3, `card_library.rs` `ACROSS_RUNS`).
+const S5_ACROSS_RUNS: &str = "Each write called with an idempotency key is idempotent by that key across runs of 0.8 of the same tenant and control plane that call the same tool on the same server with the same credential: a later run reuses the first result when its arguments are the same, and otherwise stops or fails. A run of 0.7 or earlier does not see these keys, and the members of a change set keep their key within their run.";
+
+/// The scope of the batch commit step's sentence, blanked on either side.
+fn s5_commit_scope(text: &str) -> String {
+    let blank = " <scope of the key>. Nobody is asked about one item.";
+    text.replace(S5_COMMIT_WITHIN, blank)
+        .replace(S5_COMMIT_ACROSS, blank)
+}
+
+/// The scope of the sentence, and the paragraph after the tool table taken
+/// out with the empty line that follows it in Markdown.
+fn s5_card_md(text: &str) -> String {
+    s5_commit_scope(&text.replace(&format!("{S5_ACROSS_RUNS}\n\n"), ""))
+}
+
+/// The scope of the sentence, and the paragraph after the tool table taken
+/// out with its line in HTML.
+fn s5_card_html(text: &str) -> String {
+    s5_commit_scope(&text.replace(&format!("<p>{S5_ACROSS_RUNS}</p>\n"), ""))
+}
+
 /// The rows of difference of slice S5.
-const EXCEPTIONS_S5: &[Exception] = &[];
+const EXCEPTIONS_S5: &[Exception] = &[
+    Exception {
+        program: "",
+        output: "view --card --format md",
+        place: "the scope of a batch commit step's key (across runs of 0.8) and the paragraph after the connector tools",
+        slice: "S5",
+        mask: s5_card_md,
+    },
+    Exception {
+        program: "",
+        output: "view --card --format html",
+        place: "the scope of a batch commit step's key (across runs of 0.8) and the paragraph after the connector tools",
+        slice: "S5",
+        mask: s5_card_html,
+    },
+    Exception {
+        program: "",
+        output: "view --card --format json",
+        place: "the scope of a batch commit step's key in commits[].text (across runs of 0.8)",
+        slice: "S5",
+        mask: s5_commit_scope,
+    },
+];
 
 /// The rows of absence of slice S5.
 const ABSENT_S5: &[Absence] = &[];
