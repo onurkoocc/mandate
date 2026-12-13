@@ -244,7 +244,11 @@ fn a_branch_name_read_in_the_handler_of_its_par_with_no_earlier_binding_is_e0120
 /// `checker` as `checker`.
 fn owner(version: &str, body: &str, checker: &str) -> String {
     let text = program("fixtures/attention/owner.mdt");
-    let text = with(&text, "\nmandate @ 0.7\n", &format!("\nmandate @ {version}\n"));
+    let text = with(
+        &text,
+        "\nmandate @ 0.7\n",
+        &format!("\nmandate @ {version}\n"),
+    );
     let (head, rest) = text
         .split_once("  stage write \"Write the line\"\n  let line = delegate work(")
         .unwrap();
@@ -308,8 +312,14 @@ fn picking(version: &str) -> String {
 
 /// The diagnostics of `text` checked with the module `module`.
 fn checked_with(text: &str, module: &str) -> Vec<mandate_ir::Diagnostic> {
-    let p = mandate_syntax::load(module, SourceKind::Mdt).program.unwrap();
-    let name = p.get("module").and_then(mandate_ir::Value::as_str).unwrap().to_owned();
+    let p = mandate_syntax::load(module, SourceKind::Mdt)
+        .program
+        .unwrap();
+    let name = p
+        .get("module")
+        .and_then(mandate_ir::Value::as_str)
+        .unwrap()
+        .to_owned();
     let mut m = mandate_check::Modules::new();
     m.insert(name, p);
     let opts = CheckOptions {
@@ -320,7 +330,7 @@ fn checked_with(text: &str, module: &str) -> Vec<mandate_ir::Diagnostic> {
 }
 
 #[test]
-fn a_handler_of_an_older_module_reading_what_its_let_binds_is_e0120_where_a_0_8_program_reaches_it() {
+fn an_older_modules_handler_reading_its_lets_name_is_e0120_where_0_8_reaches_it() {
     let found = checked_with(&picking("0.8"), PICKERS);
     let errors: Vec<_> = found
         .iter()
