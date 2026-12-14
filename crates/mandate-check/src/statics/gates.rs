@@ -2097,27 +2097,22 @@ impl<'a> Gates<'_, 'a> {
                 let at = format!("{base}/{}/{}/by", k.member, mandate_ir::ptr_token(k.name));
                 let mut parts = Parts::default();
                 if let Some(by) = k.by {
-                    self.verifier(by, &cenv, &at, &mut parts);
+                    self.verifier(by, &cenv, &at, path, &mut parts);
                 }
                 traced |= parts.traced;
                 model_checked |= parts.traced || parts.review;
                 grounded |= parts.independent();
-                if k.rank == HUMAN_RANK {
-                    // A person is asked (G2 "Olay"); the "met" of the last
-                    // is a gate for a person contract.
-                    let met = person && Some(i) == last_person;
-                    let p = self.node(&sub(path, "approve"), met);
-                    self.mark(p, |x| {
-                        x.event = true;
-                        x.ask = true;
-                        x.budget = parts.calls;
-                    });
-                    checks.extend(p);
+                // The criterion's end, once each of its parts ran (`interp.ts`
+                // `criterion` runs them all): from there to "not met". The
+                // "met" of the last criterion a person answers is a gate for a
+                // person contract: every person's part of it approved.
+                let met = person && k.rank == HUMAN_RANK && Some(i) == last_person;
+                let end = if k.rank == HUMAN_RANK {
+                    sub(path, "approve")
                 } else {
-                    let n = self.node(&at, false);
-                    self.mark(n, |x| x.budget = parts.calls);
-                    checks.extend(n);
-                }
+                    at
+                };
+                checks.extend(self.node(&end, met));
                 if k.waivable && !parts.independent() {
                     open.push((k.written, k.name));
                 }
@@ -2212,8 +2207,23 @@ impl<'a> Gates<'_, 'a> {
         value
     }
 
-    /// The parts of a criterion's verifier (`by`, at `path`), unfolded.
-    fn verifier(&mut self, by: &'a Value, env: &Env<'a>, path: &str, parts: &mut Parts) {
+    /// The parts of a criterion's verifier (`by`, at `path`) of the `verify`
+    /// at `site`, unfolded in the order the run runs them (`interp.ts`
+    /// `criterion`, 1877), each at its own point of the graph: a `static`
+    /// part as its expression; a person's part as a question (G2 "Olay");
+    /// any other part as its arguments, then a node that reserves budget
+    /// before the verifier is called (`command`, 1238–1240: the journal's
+    /// `dispatch` raises `BudgetExceeded` when the reservation does not fit,
+    /// `journal.ts` `reserve`), so the budget handler is reached from there,
+    /// before the parts after it.
+    fn verifier(
+        &mut self,
+        by: &'a Value,
+        env: &Env<'a>,
+        path: &str,
+        site: &str,
+        parts: &mut Parts,
+    ) {
         if let Some(x) = by.get("static").and_then(Expr::of) {
             let t = self.expr(x, env, &sub(path, "static"));
             let is_false = x.is(ExprOp::Bool) && matches!(x.value(), Some(Value::Bool(false)));
@@ -2235,23 +2245,26 @@ impl<'a> Gates<'_, 'a> {
                 self.unevaluated(|me| me.expr(x, env, &at));
                 String::new()
             };
-            match callee.as_str() {
-                "review" => {
-                    parts.review = true;
-                    parts.calls = true;
-                }
-                "human.approve" => {
-                    parts.approve = true;
-                    parts.other = true;
-                }
-                _ => {
-                    parts.other = true;
-                    parts.calls = true;
-                }
+            if callee == "human.approve" {
+                parts.approve = true;
+                parts.other = true;
+                let q = self.node(&sub(site, "approve"), false);
+                self.mark(q, |x| {
+                    x.event = true;
+                    x.ask = true;
+                });
+                return;
             }
+            if callee == "review" {
+                parts.review = true;
+            } else {
+                parts.other = true;
+            }
+            let n = self.node(&at, false);
+            self.mark(n, |x| x.budget = true);
         } else if let Some(all) = by.get("all").and_then(Value::as_array) {
             for (i, v) in all.iter().enumerate() {
-                self.verifier(v, env, &sub_i(path, "all", i, ""), parts);
+                self.verifier(v, env, &sub_i(path, "all", i, ""), site, parts);
             }
         }
     }
@@ -2314,9 +2327,6 @@ struct Parts {
     approve: bool,
     /// A part is not `review(…)`.
     other: bool,
-    /// A part calls a verifier other than `human.approve`, whose call
-    /// reserves budget (`interp.ts` `criterion`: `verifier.upperBound`).
-    calls: bool,
 }
 
 impl Parts {

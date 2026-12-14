@@ -866,6 +866,15 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
         ],
     ),
+    // Each verifier part reserves budget when the run comes to it, before the
+    // parts after it: the budget handler that pays is reached at the review,
+    // before the question of the static part after it.
+    (
+        "budget_verify_part",
+        &[
+            "MDT-E0240 at /defs/Run/on/0/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
 ];
 
 #[test]
