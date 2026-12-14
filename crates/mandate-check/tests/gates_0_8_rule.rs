@@ -571,6 +571,19 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/1/value/on_unmet/then/body/0/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // The end of a budget handler goes back only to the node it was entered
+    // from: no way leads from a node in a model branch through the handler
+    // to one before the branch, and on to an effect that ran before it.
+    ("budget_before", &[]),
+    // A node that reserves budget in one arm of a model branch reaches a
+    // pausing handler (an event): a critical effect after the branch is
+    // still reached with no gate.
+    (
+        "budget_after",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
 ];
 
 #[test]

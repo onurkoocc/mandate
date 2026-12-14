@@ -38,6 +38,11 @@ use crate::caps::{TOOL_WRITE_EFFECT, callee_path, caps_of};
 use crate::stdlib::STD_EFFECTS;
 use crate::ty::{Ty, ty_of};
 
+/// How many nodes that reserve budget get a copy of their workflow's budget
+/// handler each (spec/assurance.md "The graph"); past it one copy serves
+/// them all.
+const BUDGET_COPIES: usize = 64;
+
 /// What a value carries for G2: whether a model's output can be in it, and
 /// whether it was read with `peek`; and, for a contract's own expressions,
 /// whether it reads a parameter of the contract (a part that reads none is
@@ -493,33 +498,57 @@ impl<'a> Gates<'_, 'a> {
                 self.building = was;
                 continue;
             }
-            // `on budget_exceeded`: from each node that spends budget to
-            // the handler; from its end back to that node (the command is
-            // tried again) and to the end of the run. Its questions are no
-            // gate.
+            self.budget_handler(&budget, exit, &at, &|me: &mut Self| {
+                me.expr(e, &env, &at);
+            });
+        }
+        self.frames.pop();
+        self.building = false;
+        if let Some(x) = exit {
+            self.read_graph(x);
+        }
+    }
+
+    /// A budget handler at `at`, which `walk` adds to the graph: from each
+    /// node of `budget` (those that reserve budget) to the handler, and from
+    /// its end back to that node (the command is tried again) and to the
+    /// run's end `exit`. Its questions are no gate. Each node gets a copy of
+    /// its own, so no way leads through the handler from one node to
+    /// another; past [`BUDGET_COPIES`] nodes one copy serves them all, which
+    /// has every way the copies have and more, so it refuses more and never
+    /// less.
+    fn budget_handler(
+        &mut self,
+        budget: &[usize],
+        exit: Option<usize>,
+        at: &str,
+        walk: &dyn Fn(&mut Self),
+    ) {
+        // With no such node the handler is still read, for what it holds.
+        let copies: Vec<&[usize]> = if budget.is_empty() || budget.len() > BUDGET_COPIES {
+            vec![budget]
+        } else {
+            budget.chunks(1).collect()
+        };
+        for from in copies {
             self.front = Vec::new();
-            let start = self.node(&at, false);
+            let start = self.node(at, false);
             if let Some(s) = start {
-                for &b in &budget {
+                for &b in from {
                     self.g.edge(b, s, false);
                 }
             }
             self.no_gate = self.no_gate.saturating_add(1);
-            self.expr(e, &env, &at);
+            walk(self);
             self.no_gate = self.no_gate.saturating_sub(1);
             for (p, g) in std::mem::take(&mut self.front) {
-                for &b in &budget {
+                for &b in from {
                     self.g.edge(p, b, g);
                 }
                 if let Some(x) = exit {
                     self.g.edge(p, x, g);
                 }
             }
-        }
-        self.frames.pop();
-        self.building = false;
-        if let Some(x) = exit {
-            self.read_graph(x);
         }
     }
 

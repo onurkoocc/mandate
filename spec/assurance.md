@@ -292,11 +292,14 @@ there to the outer handlers when none of its patterns is a name or `_`; its
 own nodes go only to outer handlers, and a function's outer handlers are
 those of its call. A `return` goes to what follows the call, or to the
 workflow's exit (from a `map` body or a `par` branch too, and from a
-contract's expression). A budget handler (`on budget_exceeded in W`) gets an edge from each node that
-reserves budget (`infer`, `plan`, a `delegate` or `spawn` with the steps of
-its agent, and a criterion that calls a verifier other than `human.approve`,
-`review(…)` included) and goes back to it and to the end of the run. An error
-no handler catches ends the run and has no edge.
+contract's expression). A budget handler (`on budget_exceeded in W`) gets an
+edge from each node that reserves budget (`infer`, `plan`, a `delegate` or
+`spawn` with the steps of its agent, and a criterion that calls a verifier
+other than `human.approve`, `review(…)` included) and goes back to that node alone and to the end of the
+run: each such node has a copy of the handler of its own, so no way leads
+through the handler from one of them to another (past 64 of them in a
+workflow, one copy serves them all, which refuses more and never less). An
+error no handler catches ends the run and has no edge.
 
 **The gate rule.** These are the terms:
 
