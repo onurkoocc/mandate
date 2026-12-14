@@ -664,6 +664,25 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
         ],
     ),
+    // The gate is where a person's answer is taken: the parts of a criterion
+    // run in their order, each whether or not one before it was met, so a
+    // model's branch (`b or …`) or review after the approval decides after
+    // the person, and the "met" of the `verify` is no gate. With the
+    // approval last it is.
+    (
+        "criteria_approve_first",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/C/accept/a/by/all/1/static}",
+        ],
+    ),
+    ("criteria_approve_last", &[]),
+    (
+        "criteria_approve_review",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=branch, effect=pay, decision=/defs/Run/body/0/value}",
+        ],
+    ),
+    ("criteria_review_approve", &[]),
     // 6: a union whose variant holds `Inferred<…>` is traced.
     (
         "union_payload",

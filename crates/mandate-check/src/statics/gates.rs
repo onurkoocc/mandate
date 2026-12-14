@@ -2166,6 +2166,10 @@ impl<'a> Gates<'_, 'a> {
                     .then_with(|| compare_utf16(a.name, b.name))
             });
             let last_person = criteria.iter().rposition(|k| k.rank == HUMAN_RANK);
+            // Whether this `verify` is a model branch when a criterion reads
+            // a model's output or has a `review(…)` part (G2 "Kapı kuralı").
+            let may_branch =
+                e.on_unmet().is_some() || self.handlers.iter().any(|h| h.on_error);
             for (i, k) in criteria.iter().enumerate() {
                 let at = format!("{base}/{}/{}/by", k.member, mandate_ir::ptr_token(k.name));
                 let mut parts = Parts::default();
@@ -2177,10 +2181,23 @@ impl<'a> Gates<'_, 'a> {
                 model_checked |= parts.traced || parts.review;
                 grounded |= parts.independent();
                 // The criterion's end, once each of its parts ran (`interp.ts`
-                // `criterion` runs them all): from there to "not met". The
-                // "met" of the last criterion a person answers is a gate for a
-                // person contract: every person's part of it approved.
-                let met = person && k.rank == HUMAN_RANK && Some(i) == last_person;
+                // `criterion` runs them all, in their order, 1877): from there
+                // to "not met". The gate is where a person's answer is taken:
+                // the "met" of the last criterion a person answers is a gate
+                // for a person contract when nothing the run evaluates after
+                // its last person's part (the parts after it; no criterion
+                // runs after it, nor anything else of the `verify` that
+                // decides) is a model branch: no branch on a model's output
+                // there, and no part that reads one or is `review(…)` when
+                // that makes the `verify` itself one.
+                let decided_after = parts
+                    .after_person
+                    .is_some_and(|b| self.g.branches.len() > b)
+                    || (parts.model_after_person && may_branch);
+                let met = person
+                    && k.rank == HUMAN_RANK
+                    && Some(i) == last_person
+                    && !decided_after;
                 let end = if k.rank == HUMAN_RANK {
                     sub(path, "approve")
                 } else {
@@ -2310,6 +2327,7 @@ impl<'a> Gates<'_, 'a> {
             let t = self.expr(x, env, &sub(path, "static"));
             let is_false = x.is(ExprOp::Bool) && matches!(x.value(), Some(Value::Bool(false)));
             parts.traced |= t.traced;
+            parts.model_after_person |= parts.after_person.is_some() && t.traced;
             parts.read = parts.read.join(t);
             // A part is independent when it reads no model's output and is
             // not constant; `false` is independent although it is constant.
@@ -2337,10 +2355,15 @@ impl<'a> Gates<'_, 'a> {
                     x.event = true;
                     x.ask = true;
                 });
+                // What the run evaluates of the criterion from here on comes
+                // after this person's answer.
+                parts.after_person = Some(self.g.branches.len());
+                parts.model_after_person = false;
                 return;
             }
             if callee == "review" {
                 parts.review = true;
+                parts.model_after_person |= parts.after_person.is_some();
             } else {
                 parts.other = true;
             }
@@ -2413,6 +2436,12 @@ struct Parts {
     other: bool,
     /// What its `static` parts and its verifier calls' arguments read.
     read: Trace,
+    /// How many model branches the graph had when its last person's part
+    /// (`human.approve`) so far was asked.
+    after_person: Option<usize>,
+    /// A part after its last person's part so far reads a model's output
+    /// (a `static` part) or is `review(…)`.
+    model_after_person: bool,
 }
 
 impl Parts {
