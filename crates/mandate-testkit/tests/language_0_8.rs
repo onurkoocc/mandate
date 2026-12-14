@@ -796,6 +796,17 @@ macro_rules! g2_ungrounded_row {
 /// plan of step 12, G2, "Yazara bedeli", names `maker-checker`.
 const UNGROUNDED_FIXTURE: &str = "fixtures/attention/maker-checker.mdt";
 
+/// The programs of 0.7 the gate of the fixtures relabels besides those of
+/// `fixtures/attention/`. The three fixtures with a connector's tools
+/// (`batch`, `reports`, `stages`) are refused as 0.8 by G2 (`MDT-E0240`,
+/// the rows above), so they have no card, and the rows of S3 and S5 on a
+/// connector's tools on the card would allow nothing. This one has a read
+/// tool and a keyed write committed in a batch commit step and reads no
+/// model's output, so 0.8 accepts it and its card shows those rows. It is
+/// kept beside this test, not among the fixtures, so that no stored vector of
+/// 0.7 changes.
+const MORE_PROGRAMS_S4: &[&str] = &["crates/mandate-testkit/tests/language_0_8/connector.mdt"];
+
 /// The fixtures that apply the invoice pattern of 0.7: a criterion a person
 /// may waive compares a model's extraction (`static`), so 0.8 refuses each
 /// with `MDT-E0240` (`waivable_criterion`). The plan of step 12, G2, "Yazara
@@ -1497,7 +1508,8 @@ fn an_output_missing_on_one_side_needs_a_row_that_names_the_program_and_the_outp
 }
 
 fn fixtures_gate(allowed: &mut Allowed) {
-    let programs = programs_0_7().expect("the 0.7 programs");
+    let mut programs = programs_0_7().expect("the 0.7 programs");
+    programs.extend(MORE_PROGRAMS_S4.iter().map(|p| (*p).to_owned()));
     let n = programs.len();
     let mut renamed_total: usize = 0;
     let mut problems: Vec<String> = Vec::new();

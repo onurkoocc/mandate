@@ -53,6 +53,11 @@ waive that compares it), the cases of 0.7 that check three of them (`A01`, `A02`
 `E1609c`) and the case `A05` (a constant criterion a person may waive):
 their rows allow the diagnostic E0240, `ok` and the hashes of their checks,
 and the outputs a program refused does not give.
+The gate also relabels one program of its own,
+`crates/mandate-testkit/tests/language_0_8/connector.mdt`: a connector with a
+read tool and a keyed write committed in a batch commit step, and no model,
+which 0.8 accepts, so that the rows on a connector's tools on the card are
+seen while G2 refuses the three fixtures that have such tools.
 
 - **No new word.** The list of reserved words and the contextual words do
   not change.
