@@ -448,6 +448,15 @@ const ROWS: &[(&str, &[&str])] = &[
         ],
     ),
     ("deleg_body", &[]),
+    // Which agent's value `r` is depends on whether `Picker` failed, which
+    // what its body read decides.
+    (
+        "deleg_degrade_peek",
+        &[
+            "MDT-W0207 at /defs/Picker/skills/pick/body/0/value {}",
+            "MDT-E0240 at /defs/Run/body/1/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
     // 1836: a program with E0210 gets no E0240.
     ("x_e0210", &["MDT-E0210 at /defs/Run/body/2/cond {}"]),
     // 1837: a verify with no on unmet and no handler ends the run.

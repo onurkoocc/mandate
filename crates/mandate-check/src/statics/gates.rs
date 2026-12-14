@@ -1917,6 +1917,14 @@ impl<'a> Gates<'_, 'a> {
                 ..read
             });
             value = value.join(v).join(returns);
+            // Under `degrade` whether the value is this agent's or the
+            // fallback's is whether this one failed: what its body read.
+            if agents.len() > 1 {
+                value = value.join(Trace {
+                    param: false,
+                    ..read
+                });
+            }
         }
         value
     }
