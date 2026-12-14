@@ -477,14 +477,7 @@ The relabelled `fixtures/attention/maker-checker.mdt` is refused so, for
 
 **The graph.** The checker unfolds each workflow into one control-flow
 graph, as the run executes it (`runtime/src/interp.ts`): a function and a
-contract at a `verify` at each call (inside the unfolding of one `verify`'s
-contract, a function's body at a call, or a nested `verify`'s contract at
-its place, that the walk meets again with what the arguments carry and the
-state around it the same is joined to the graph once more by the nodes it
-had: the ways before its second place enter them, and the ways after it
-leave from where they ended, so a way may enter at one place and leave at
-the other; that only adds ways, and refuses more, never less); a
-`delegate` or `spawn` as one node,
+contract at a `verify` at each call; a `delegate` or `spawn` as one node,
 since the run hands the skill to the agent (a skill with a body is read for
 what it gives, as a function is, and adds nothing to the graph); an `if` and a
 `switch` with an edge for each arm (a missing `else` from the entry to what

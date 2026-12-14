@@ -436,20 +436,14 @@ The rule has these limits.
   C(b) on unmet(o) => switch true { _ => { return 1 } }; 0 }`, with `C`'s
   only criterion `by static true`, the `verify` is always met, yet
   `effect pay(choose(peek(x)))` is refused (`peeked_argument`).
-- **A contract met twice in one `verify`.** Inside the unfolding of one
-  `verify`'s contract, a function's body or a nested `verify`'s contract
-  that the walk meets again in the same state joins the graph by the nodes
-  it had the first time, so a chain of contracts that each verify the one
-  before twice is walked once for each place, not 2^n times. A way may then
-  enter those nodes at one place and leave
-  them at the other, past what lies between: in a contract
-  `Checked(b: Bool)` with `require verify b against Low2(b)`, then
-  `require verify b against Gate(b)` (a clerk's `human.approve`), then
-  `accept again "again" by static verify b against Low2(b)`, where `Low2`
-  requires `verify b against Low(b)`, a way skips the clerk's approval, and
-  a critical effect after `verify flag against Checked(flag)` that follows a
-  model's decision is refused (`branch`); with a contract other than `Low2`
-  in the second place it checks. This only adds ways.
+- **The check of 0.8 takes time that doubles with each level of contracts
+  that verify twice against the one below.** A contract whose `require` and
+  whose criterion each `verify` against the previous contract (`C1` against
+  `C0`, `C2` against `C1`, and so on) is unfolded once for each way to reach
+  it, so the check of a chain of them takes about 0.1 s at 12 levels, 1.2 s
+  at 16 and 18 s at 20 on a development build; the same program as 0.7
+  takes milliseconds. The check never passes such a program wrongly: it is
+  slow.
 - **IR the checker cannot read.** In IR a person wrote, a parameter with no
   type or a type form the checker does not know, and an expression or a
   statement of a kind it does not know, is read as a model's output.
