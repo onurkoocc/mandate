@@ -436,7 +436,10 @@ edge from each node that reserves budget (`infer`, `plan`, a `delegate` or
 other than `human.approve`, `review(…)` included) and goes back to that node alone and to the end of the
 run: each such node has a copy of the handler of its own, so no way leads
 through the handler from one of them to another (past 64 of them in a
-workflow, one copy serves them all, which refuses more and never less). An
+workflow, one copy serves them all, which refuses more and never less). A
+workflow with no budget handler pauses when its budget runs out and asks
+whether to go on, so it is read as one whose handler holds a single `pause`,
+with the same edges. An
 error no handler catches ends the run and has no edge.
 
 **The gate rule.** These are the terms:
@@ -455,7 +458,8 @@ error no handler catches ends the run and has no edge.
   or `or`, a `loop`, a `par` and a `verify` meet again at a node of their own,
   so a branch whose arms hold no event is silent though a branch with one
   follows it at once.
-- An *event* is a question (each place of the question count), a `verify`, a
+- An *event* is a question (each place of the question count, and the pause
+  of a workflow with no budget handler), a `verify`, a
   critical effect (an exempt one too), a checked `plan` or `delegate`, and a
   call of a function that holds one. An effect is a place of the question
   count when a person authorizes it or the owner is asked about a

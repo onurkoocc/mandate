@@ -589,6 +589,20 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // A workflow with no budget handler pauses when its budget runs out and
+    // asks whether to go on: it is read as one whose handler holds a single
+    // pause (an event, no gate). `budget_none` is `budget_after` without its
+    // handler and gives what `budget_after` gives (the test below holds the
+    // two the same).
+    (
+        "budget_none",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // With no handler, a node that reserves budget only before the decision
+    // reaches the pause and comes back to itself alone: nothing.
+    ("budget_none_before", &[]),
 ];
 
 #[test]
@@ -627,4 +641,26 @@ fn no_program_gets_e0240_as_0_7() {
             "{name}: {got:#?}"
         );
     }
+}
+
+/// No budget handler is read as a handler that holds a single `pause`: each
+/// program with a workflow `Run` and no budget handler gets the same with
+/// `on budget_exceeded in Run => pause` (`budget_none` is such a program).
+#[test]
+fn no_budget_handler_is_a_pausing_one() {
+    let mut n = 0;
+    for (name, _) in ROWS {
+        let text = program(name);
+        if text.contains("on budget_exceeded") || !text.contains("workflow Run(") {
+            continue;
+        }
+        let paused = text.replacen(
+            "workflow Run(",
+            "on budget_exceeded in Run => pause\n\nworkflow Run(",
+            1,
+        );
+        assert_eq!(found(&paused), found(&text), "{name}");
+        n += 1;
+    }
+    assert!(n > 1, "{n} programs");
 }

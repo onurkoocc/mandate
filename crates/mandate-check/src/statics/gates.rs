@@ -487,6 +487,22 @@ impl<'a> Gates<'_, 'a> {
             .map(|(i, _)| i)
             .collect();
         let exit = self.node(&sub(&base, "exit"), false);
+        // A workflow with no budget handler pauses when its budget runs out
+        // and asks a person whether to go on: it is read as one whose handler
+        // holds a single `pause`, a question that is no gate.
+        let handled = d
+            .on()
+            .iter()
+            .any(|h| h.get("event").and_then(Value::as_str) == Some("budget_exceeded"));
+        if !handled {
+            self.budget_handler(&budget, exit, &base, &|me: &mut Self| {
+                let n = me.node(&base, false);
+                me.mark(n, |x| {
+                    x.event = true;
+                    x.ask = true;
+                });
+            });
+        }
         for (i, h) in d.on().iter().enumerate() {
             let Some(e) = h.get("then").and_then(Expr::of) else {
                 continue;
