@@ -474,25 +474,29 @@ The rule has these limits.
   the `return` is read as reading no parameter of the outer contract, so a
   `waive by` on the criterion that calls `f(c)` is refused at a traced
   `verify`.
-- **A workflow whose check of 0.8 passes 200000 steps is refused with
+- **A workflow whose check of 0.8 passes 500000 steps is refused with
   `MDT-E0105`.** The check unfolds a function or a contract once for each
   way to reach it, so its work doubles with each level of contracts that
   verify twice against the one below: a contract whose `require` and whose
   criterion each `verify` against the previous contract (`C1` against `C0`,
-  `C2` against `C1`, and so on). It counts its steps over each workflow
-  (each node of the workflow's graph it reaches, each body it unfolds, each
-  visit of a node as it reads the graph; spec/assurance.md, "The bound") and
-  stops at the limit, so such a chain is refused at 12 levels in a
-  workflow that also branches on a decision (the row `chain_over`) and at
-  13 in one that does nothing but verify, and the check of it ends at once,
-  however deep it goes; below the limit the check
-  takes at most about 0.4 s on a development build. The largest program
-  of the repository not written for the bound takes 2224 steps (the row
-  `until_nested` of `crates/mandate-check/tests/gates_0_8_rule.rs`), a
-  ninetieth of the limit. A refused program may be one the rule would pass:
-  verify a contract once and hand on its value rather than verifying it
-  again in each contract above, keep such chains short, or split the
-  workflow. The same program as 0.7 has no such bound.
+  `C2` against `C1`, and so on). With no bound the gate check of such a
+  chain took 0.09 s at 12 levels, 1.5 s at 16 and 6.1 s at 18 on a
+  development build. It counts a step for each piece of its work
+  (spec/assurance.md, "The bound") and stops at the limit, so the chain is
+  refused at 13 levels in a workflow that does nothing but verify, and at 12
+  still checks (the test `a_chain_past_the_limit_stops_at_once` of
+  `crates/mandate-check/tests/gates_0_8_rule.rs`). A chain of 30 or 60
+  levels ends at once: the whole check takes about 0.3 s. The longest gate
+  check under the limit we built, a chain of 8 contracts whose first reads
+  a list of 3768 items, takes 0.16 s. The largest program of the repository
+  not written for the bound takes 3992 steps (the row `until_nested`), a
+  hundred and twenty-fifth of the limit. A refused program may be one the
+  rule would pass: verify a contract once and hand on its value rather than
+  verifying it again in each contract above, keep such chains short, or
+  split the workflow. The same program as 0.7 has no such bound.
+  `mandate explain E0105` prints the text of the released code, which names
+  the limits of 0.1 and not this one: that text is frozen, and the owner
+  decides whether it stays so.
 - **IR the checker cannot read.** In IR a person wrote, a parameter with no
   type or a type form the checker does not know, and an expression or a
   statement of a kind it does not know, is read as a model's output.

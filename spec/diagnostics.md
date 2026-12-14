@@ -17,7 +17,7 @@ Two codes of the numbering are not used and have no row: E0110, and E0601, which
 | MDT-E0102 | Duplicate JSON key | S01 | — |
 | MDT-E0103 | Unsupported language version | S02 | — |
 | MDT-E0104 | IR schema violation | S02, S02n | unknown fields are errors, in a 0.8 program too (S02n; its schema is `spec/ir-0.8.schema.json`, see [`assurance.md`](assurance.md#version-gating)); in 0.6 a value that matches more than one form the schema allows is too (`keyword: "oneOf"`: a delegation with both a slot and an `Agent.skill`, E0104e; a slot argument with both a value and a type, E0104f) |
-| MDT-E0105 | Resource limit exceeded | P04 | limits from §3.4, including 1000 expanded nodes per workflow; in 0.6 the expansion of a pattern counts, and nests and copies no more than the reader allows (P04, "Patterns (0.6)" below); in 0.8 the gate check of a workflow takes at most 200000 steps ("Assurance (0.8)" below) |
+| MDT-E0105 | Resource limit exceeded | P04 | limits from §3.4, including 1000 expanded nodes per workflow; in 0.6 the expansion of a pattern counts, and nests and copies no more than the reader allows (P04, "Patterns (0.6)" below); in 0.8 the gate check of a workflow takes at most 500000 steps ("Assurance (0.8)" below) |
 | MDT-E0106 | Number not representable | S11 | — |
 | MDT-E0107 | Invalid Unicode | S11 | — |
 | MDT-E0108 | Malformed JSON | E0108 | — |
@@ -432,14 +432,16 @@ cases of `mandate/0.8`, and its fact `reason` names the rule. It is given
 only once every check before it passes, after the diagnostics of 0.7.
 
 Language 0.8 extends one code. E0105: the check that gives E0240 counts its
-steps over each workflow (each node of the workflow's graph it reaches,
-each body it unfolds, each visit of a node as it reads the graph) and stops
-at 200000; a workflow that passes the limit is E0105 at `/defs/<W>`
+steps over each workflow, a step for each piece of its work (each
+expression and node the walk reaches, each body it unfolds, each edge it
+adds, each scope and front it copies, each visit of a node and of an edge
+as it reads the graph, and the rest that "The bound" lists) and stops at
+500000; a workflow that passes the limit is E0105 at `/defs/<W>`
 (fact `limit`), with no E0240 of that workflow, before the E0240s of the
 program (see [`assurance.md`](assurance.md#a-models-output-and-critical-effects),
 "The bound"). The rows of `crates/mandate-check/tests/gates_0_8_rule.rs`
-hold it (`chain_over`, `chain_under`); a program of 0.1 to 0.7 has no such
-bound.
+hold it (`chain_over`, `chain_under`, and the tests after them); a
+program of 0.1 to 0.7 has no such bound.
 
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|

@@ -550,26 +550,66 @@ error no handler catches ends the run and has no edge.
 
 **The bound.** Since a function and a contract are unfolded once for each
 way to reach them, the work of the check can double with each level of
-contracts that verify twice against the one below. So the check of one
-workflow takes at most 200000 steps (`GATE_NODES` in
-`crates/mandate-ir/src/limits.rs`), counted, never timed, so that a program
-gets the same answer on every machine. A step is each node of the graph the
-walk reaches, whether it adds the node to the graph or reads past it (the
-value of a constant, the body of a skill, a handler other than the budget
-handler), each function or skill body it unfolds, and, as the graph is
-read, each visit of a node (to find the post-dominators and each branch's
-region and ways). A constant's value is walked once in a program and
-counted in the first workflow that reads it. A workflow whose check passes
-the limit is E0105 at `/defs/<W>`, with the message "`W` unfolds to more
-than 200000 nodes in the gate check; the 0.8 limit is 200000." and the
-fact `limit`; nothing in it depends on how far past the limit the check
-went. The walk of that workflow stops at the step that passes the limit,
-and no E0240 of that workflow is given, whatever was found before the stop:
-the program is refused by the E0105. The other workflows are checked as
-they would be without it. The E0105s of G2 come before its E0240s, in the
-order of the workflows. The chain of contracts above passes the limit at
-12 levels in a workflow that also branches on a decision, and at 13 in one
-that does nothing but verify.
+contracts that verify twice against the one below, and a part of a body is
+walked again each time the body is. So the check of one workflow takes at
+most 500000 steps (`GATE_STEPS` in `crates/mandate-ir/src/limits.rs`),
+counted, never timed, so that a program gets the same answer on every
+machine. Each piece of work the check does takes steps in proportion to it,
+so that its work is at most a fixed amount for each step. The walk takes a
+step for:
+
+- each expression it enters, and each place of an expression it reads
+  that holds none; each statement of a block; each handler of the
+  workflow;
+- each node of the graph it reaches, whether it adds the node to the graph
+  or reads past it (the value of a constant, the body of a skill, a handler
+  other than the budget handler); each edge it adds to the graph;
+- each function or skill body it unfolds, and one more for each body it is
+  already inside;
+- each name of a scope it copies; each edge of a front of ways (the edges
+  the next node is reached by) it copies, and each edge of the two fronts
+  it merges;
+- each `on error` statement and map around a node that the node can fail
+  into, and each one around a `verify` or an effect, looked at; each
+  condition and each contract around a `return`;
+- each parameter of a body, and each type form and type name its type is
+  read through; each pattern of a `switch` arm or an `on error` handler;
+- at a `verify`, each criterion of the contract and each part of its
+  verifier; at a change set, each name of its order and each member; at a
+  `delegate` or a `plan`, each agent, each effect its skill declares, each
+  capability and each value and scope item it gives, and, for each effect
+  of the program and of std, one for each capability held and one more;
+  each capability of a `with caps` and each argument it is given;
+- for a name nothing binds, each module the program uses;
+- each 64 bytes of a place or a name it builds, copies or looks up: the
+  place of an expression, a statement or a node, the name of a variable, a
+  callee, an effect, a contract, a criterion, an agent or a skill, the name
+  of a body it compares with those it is inside.
+
+Reading the graph takes a step for each node and each edge as the edges
+are turned round; for each visit of a node in the walk back from the exit;
+for each node and each edge in each round that finds the post-dominators,
+and for each climb toward a common post-dominator; for each point of a
+branch; each time a branch's ways are followed, for each start, each node
+reached and each edge looked at; for each effect a branch reaches with no
+gate, and each 64 bytes of the branch's place; and, for `ungrounded_verify`,
+for each `verify`, each edge out of its "not met" and each node of a
+handler looked at.
+
+A constant's value is walked when a workflow first reads it and counted in
+that workflow; a later workflow reads what it gives without walking it
+again. A workflow that passes the limit leaves nothing of what it read, so
+the next workflow that reads the constant walks it and counts it. A
+workflow whose check passes the limit is E0105 at `/defs/<W>`, with the
+message "`W` takes more than 500000 steps in the gate check; the 0.8 limit
+is 500000." and the fact `limit`; nothing in it depends on how far past the
+limit the check went. The walk of that workflow stops at the step that
+passes the limit, and no E0240 of that workflow is given, whatever was
+found before the stop: the program is refused by the E0105. The other
+workflows are checked as they would be without it. The E0105s of G2 come
+before its E0240s, in the order of the workflows. The chain of contracts
+above, in a workflow that does nothing but verify, passes the limit at
+13 levels.
 
 **The gate rule.** These are the terms:
 
