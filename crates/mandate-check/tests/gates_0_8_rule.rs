@@ -707,6 +707,48 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // The arguments of a `narrow` in a `map`'s or `delegate`'s `with caps` are
+    // evaluated by the run when one is not a text literal (`capsAt`): a
+    // decision made there reaches the effects after it. As an expression,
+    // `narrow` is not evaluated and its arguments decide nothing.
+    (
+        "narrow_map",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value/caps/0/args/0/value}",
+        ],
+    ),
+    (
+        "narrow_map_fn",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/which/body/0}",
+        ],
+    ),
+    (
+        "narrow_ret",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "narrow_delegate",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=branch, effect=git.close_pr, decision=/defs/Run/body/1/value/caps/0/args/0/value}",
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value/caps/0/args/0/value}",
+        ],
+    ),
+    ("narrow_text", &[]),
+    // Forty `quote` parts in a prompt: the fronts of the walk are sets, so the
+    // work is linear (it doubled at each part).
+    ("quote_parts", &[]),
+    // A `verify` in an argument the run does not evaluate is still read for
+    // `ungrounded_verify`.
+    (
+        "unread_verify",
+        &[
+            "MDT-W0207 at /defs/Ready/accept/ready/by/static {}",
+            "MDT-E0240 at /defs/Run/body/1/value/args/1/value {reason=ungrounded_verify, contract=Ready}",
+        ],
+    ),
 ];
 
 #[test]
