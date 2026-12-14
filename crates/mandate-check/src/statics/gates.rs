@@ -9,6 +9,23 @@
 //! what the `verify` hands it, a handler in the scope the run gives it
 //! (spec/assurance.md "`on error` in 0.8").
 //!
+//! Each place where the walk enters a part of an expression is of one of
+//! three classes, by what the run does there (`runtime/src/interp.ts`):
+//!
+//! - (a) the run always evaluates it when it comes there: walked as
+//!   evaluated. Each such place has a case of its own, which names the
+//!   line of the run that evaluates it.
+//! - (b) no run ever evaluates it: walked for its events only
+//!   ([`Gates::unevaluated`]).
+//! - (c) the run evaluates it in some runs only, or the walk cannot tell:
+//!   walked as evaluated, and the ways go on past it too ([`Gates::maybe`]).
+//!   A question there is on no way that every run takes, so it is never the
+//!   gate that clears an effect; a branch, a `return` and an event there
+//!   still count.
+//!
+//! A place with no case of its own is of class (c): what the walk does not
+//! know is never read as a gate, nor as a way that ends.
+//!
 //! What it carries for each value is its trace ([`Trace`]): whether a
 //! model's output can be in it, and whether it was read with `peek`. From
 //! that it gives `waivable_criterion` (a traced `verify` against a contract
@@ -36,7 +53,7 @@ use super::flow::{Graph, smaller};
 use super::{Checker, canonical_parts, sub, sub_i};
 use crate::asks::effect_ask;
 use crate::caps::{TOOL_WRITE_EFFECT, callee_path, caps_of};
-use crate::stdlib::STD_EFFECTS;
+use crate::stdlib::{STD_EFFECTS, is_decision_policy, std_fn};
 use crate::ty::{Ty, ty_of};
 
 /// How many nodes that reserve budget get a copy of their workflow's budget
@@ -154,6 +171,18 @@ impl Kind {
             Kind::Gate => "branch",
         }
     }
+}
+
+/// What a call that is no function of the program is, as the run resolves
+/// it (`interp.ts` `call`).
+#[derive(Clone, Copy)]
+enum Resolved<'s> {
+    /// A connector's tool, `<connector>.<tool>(…)`.
+    Tool,
+    /// `<expr>.narrow(…)`, a capability.
+    Narrow,
+    /// A call by its callee's name.
+    Named(&'s str),
 }
 
 /// One diagnostic, before it is reported: its place (in the program the
@@ -763,8 +792,22 @@ impl<'a> Gates<'_, 'a> {
         t
     }
 
-    /// `f` walked where the run does not evaluate it (an argument it does
-    /// not read at that place, a `supervise` strategy's arguments): what
+    /// `f` walked where the run evaluates it in some runs only, or where the
+    /// walk cannot tell whether it does (class (c) of the module's doc): as
+    /// evaluated, and the ways go on both through it and past it. So what
+    /// asks a person there is never on every way and clears no effect, while
+    /// a branch there decides, a `return` there returns and an event there is
+    /// one. It only adds ways to the graph: no way the graph had is lost.
+    fn maybe<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let front = self.front.clone();
+        let t = f(self);
+        add_front(&mut self.front, front);
+        t
+    }
+
+    /// `f` walked where the run does not evaluate it (class (b) of the
+    /// module's doc: an argument it does not read at that place, a
+    /// `supervise` strategy's arguments, a capability it reads as written): what
     /// asks a person there is an event and no gate (G2 "Kapı kuralı"), a
     /// branch there decides nothing, and a `return` in it does not return.
     /// The ways go on both through it and past it. What is reported of a
@@ -1081,14 +1124,15 @@ impl<'a> Gates<'_, 'a> {
         }
     }
 
-    /// One capability of a `with caps` (`interp.ts` `capsAt`): `c.narrow(…)`
-    /// with an argument that is not a text literal is evaluated there, `c`
-    /// first, then its arguments in turn, as the arguments of a built-in
-    /// (no question in them is a gate). The run reads `c` statically when
-    /// it stands for several capabilities; the walk takes the reading that
-    /// evaluates, which refuses more. Any other capability is an
-    /// expression, and `narrow` as an expression evaluates none of its
-    /// arguments ([`Gates::call`]).
+    /// One capability of a `with caps` (`interp.ts` `capsAt`, 915–940).
+    /// `c.narrow(…)` with an argument that is not a text literal: `c` as the
+    /// run reads it there (this function again, 917), then its arguments in
+    /// turn, each of class (c) ([`Gates::maybe`]): the run evaluates them
+    /// only when `c` comes out as exactly one capability (920), which the
+    /// walk does not decide, and stops at an argument whose value it refuses
+    /// (935). As the arguments of a built-in, no question in them is a gate.
+    /// Any other capability the run reads as written (`capsOf`, 916) and
+    /// never evaluates: class (b) ([`Gates::unevaluated`]).
     fn cap_at(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) {
         let callee = e
             .callee()
@@ -1102,14 +1146,17 @@ impl<'a> Gates<'_, 'a> {
                     .is_some_and(|x| x.is(ExprOp::Text))
             });
         if !read {
-            self.expr(e, env, path);
+            self.unevaluated(|me| me.expr(e, env, path));
             return;
         }
         if let Some(of) = callee.and_then(Expr::operand) {
             self.cap_at(of, env, &sub(path, "callee/of"));
         }
         self.no_gate = self.no_gate.saturating_add(1);
-        self.args(values, env, path);
+        for (i, a) in values.iter().enumerate() {
+            let at = sub_i(path, "args", i, "/value");
+            self.maybe(|me| me.expr_opt(a.get("value").and_then(Expr::of), env, &at));
+        }
         self.no_gate = self.no_gate.saturating_sub(1);
     }
 
@@ -1402,16 +1449,19 @@ impl<'a> Gates<'_, 'a> {
         t
     }
 
-    /// A call (`interp.ts` `call`): `peek`, `quote` and `len` read their
-    /// first argument only, and give what it carries, `narrow` as an expression none; a
-    /// function of the program or of a module is unfolded with its
-    /// positional arguments; any other call gives what its arguments carry.
-    /// A question or a `verify` in an argument of a built-in call is an
-    /// event and no gate; one in an argument the run does not evaluate is
-    /// walked for its events alone.
+    /// A call (`interp.ts` `call`, 1044–1088), in the order the run resolves
+    /// it: a function of the program, unfolded with its positional
+    /// arguments; a connector's tool; the built-ins, each with what the run
+    /// evaluates of it; `<expr>.narrow(…)`, a capability, of which the run
+    /// evaluates nothing. `peek`, `quote` and `len` give what their first
+    /// argument carries, any other call what its arguments carry. A question
+    /// or a `verify` in an argument of a built-in call is an event and no
+    /// gate; one in an argument the run does not evaluate is walked for its
+    /// events alone; a call no case names is of class (c).
     #[inline(never)]
     fn call(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
-        let callee = e.callee().and_then(callee_path).unwrap_or_default();
+        let callee_expr = e.callee();
+        let callee = callee_expr.and_then(callee_path).unwrap_or_default();
         let values = e.arg_values();
         let arg = |me: &mut Self, i: usize| {
             let a = values.get(i);
@@ -1441,7 +1491,121 @@ impl<'a> Gates<'_, 'a> {
         if builtin {
             self.no_gate = self.no_gate.saturating_add(1);
         }
-        let t = match callee.as_str() {
+        // `<connector>.<tool>(…)`, when no variable has the connector's
+        // name, is resolved before any built-in (`interp.ts` `call`, 1060).
+        let tool = callee_expr
+            .filter(|c| c.is(ExprOp::Field))
+            .and_then(Expr::operand)
+            .filter(|o| o.is(ExprOp::Var))
+            .and_then(Expr::name)
+            .is_some_and(|c| !env.contains_key(c) && self.c.connector_def(c).is_some());
+        // `<expr>.narrow(…)`, whatever `<expr>` is (`interp.ts` `call`, 1086).
+        let narrow = callee_expr.is_some_and(|c| c.is(ExprOp::Field) && c.name() == Some("narrow"));
+        let resolved = if tool {
+            Resolved::Tool
+        } else if narrow {
+            Resolved::Narrow
+        } else {
+            Resolved::Named(callee.as_str())
+        };
+        let t = match resolved {
+            // The run evaluates a tool's arguments in turn (`toolRead`,
+            // 1135). One with the name of a built-in or of `narrow` the run
+            // reads as the tool only when it holds the connector, which the
+            // walk does not know: class (c).
+            Resolved::Tool if narrow || builtin || self.built_in_name(&callee) => {
+                self.maybe_each(values, env, path)
+            }
+            Resolved::Tool => {
+                let args = self.args(values, env, path);
+                args.iter().fold(Trace::NONE, |a, b| a.join(*b))
+            }
+            // `narrow` as an expression is a capability: the run evaluates
+            // neither `<expr>` nor an argument (1086). `with caps` reads its
+            // arguments ([`Gates::cap_at`]).
+            Resolved::Narrow => {
+                self.unevaluated(|me| {
+                    if let Some(of) = callee_expr.and_then(Expr::operand) {
+                        me.expr(of, env, &sub(path, "callee/of"));
+                    }
+                });
+                unread(self, 0);
+                Trace::NONE
+            }
+            Resolved::Named(name) => self.named_call(name, e, env, path),
+        };
+        if builtin {
+            self.no_gate = self.no_gate.saturating_sub(1);
+        }
+        match resolved {
+            Resolved::Named("human.ask") => {
+                let n = self.node(path, true);
+                self.mark(n, |x| {
+                    x.event = true;
+                    x.ask = true;
+                });
+            }
+            Resolved::Named("human.review") => {
+                let n = self.node(path, false);
+                self.mark(n, |x| {
+                    x.event = true;
+                    x.ask = true;
+                });
+            }
+            // A bare approval is read from the host, not asked: an event,
+            // never a gate (G2 "Olay").
+            Resolved::Named("human.approve") => {
+                let n = self.node(path, false);
+                self.mark(n, |x| x.event = true);
+            }
+            _ => {
+                self.node(path, false);
+            }
+        }
+        t
+    }
+
+    /// Each argument of a call at `path`, of class (c): what they carry,
+    /// as a value that reads no parameter for sure.
+    fn maybe_each(&mut self, values: &'a [Value], env: &Env<'a>, path: &str) -> Trace {
+        let mut t = Trace::NONE;
+        for (i, a) in values.iter().enumerate() {
+            let at = sub_i(path, "args", i, "/value");
+            t = t.join(self.maybe(|me| me.expr_opt(a.get("value").and_then(Expr::of), env, &at)));
+        }
+        Trace { param: false, ..t }
+    }
+
+    /// Whether `callee` names a built-in the run resolves by its name
+    /// (`interp.ts` `call`, 1065–1085).
+    fn built_in_name(&self, callee: &str) -> bool {
+        matches!(callee, "human.review" | "quote" | "peek" | "len" | "human.ask" | "time.now" | "data.read")
+            || is_decision_policy(callee)
+            || std_fn(callee).is_some()
+    }
+
+    /// A call resolved by its callee's name (`interp.ts` `call`, 1065–1087),
+    /// with what the run evaluates of it.
+    fn named_call(&mut self, callee: &str, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
+        let values = e.arg_values();
+        let arg = |me: &mut Self, i: usize| {
+            let a = values.get(i);
+            me.expr_opt(
+                a.and_then(|a| a.get("value")).and_then(Expr::of),
+                env,
+                &sub_i(path, "args", i, "/value"),
+            )
+        };
+        // The arguments from `from` on, which the run does not evaluate.
+        let unread = |me: &mut Self, from: usize| {
+            me.unevaluated(|me| {
+                for i in from..values.len() {
+                    arg(me, i);
+                }
+            });
+        };
+        match callee {
+            // 1066: the first argument alone.
             "peek" => {
                 let t = arg(self, 0);
                 unread(self, 1);
@@ -1454,75 +1618,77 @@ impl<'a> Gates<'_, 'a> {
                 unread(self, 1);
                 t
             }
-            "time.now" => Trace::NONE,
+            // 1080: no argument.
+            "time.now" => {
+                unread(self, 0);
+                Trace::NONE
+            }
+            // 1076: every argument, in turn.
             "human.ask" => {
                 self.args(values, env, path);
                 Trace::NONE
             }
             // What a review gives are its items, sorted by what a person
             // and the criteria said: as many as the list it is given holds,
-            // so they carry its trace (G2 "Model izi").
+            // so they carry its trace (G2 "Model izi"). The run evaluates
+            // the first argument and `deadline`, and reads `role` and
+            // `escalate_to` as written (`review`, 2068, 2080, 2086).
             "human.review" => {
-                let args = self.args(values, env, path);
+                let args: Vec<Trace> = values
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| {
+                        let name = a.get("name").and_then(Value::as_str);
+                        if i == 0 || name == Some("deadline") {
+                            arg(self, i)
+                        } else {
+                            self.unevaluated(|me| arg(me, i));
+                            Trace::NONE
+                        }
+                    })
+                    .collect();
                 positional(values, &args)
                     .first()
                     .copied()
                     .unwrap_or_default()
             }
+            // The run reads the first argument and `max_class` as written,
+            // and evaluates each other named argument in turn and no other
+            // (`dataRead`, 1096–1106).
             "data.read" => {
                 let mut t = Trace::NONE;
                 for (i, a) in values.iter().enumerate() {
                     let name = a.get("name").and_then(Value::as_str);
-                    let at = sub_i(path, "args", i, "/value");
-                    let v = self.expr_opt(a.get("value").and_then(Expr::of), env, &at);
-                    if name.is_none() || name == Some("max_class") {
+                    if i == 0 || name.is_none() || name == Some("max_class") {
+                        self.unevaluated(|me| arg(me, i));
                         continue;
                     }
-                    t = t.join(v);
+                    t = t.join(arg(self, i));
                 }
                 t
             }
-            // `narrow` as an expression is a capability, none of its
-            // arguments evaluated (`interp.ts` `call`); `with caps` reads its
-            // arguments ([`Gates::cap_at`]).
-            p if p == "narrow" || p.ends_with(".narrow") => {
+            // A plain `narrow(…)` that is no function of the program: the
+            // run calls nothing (1087).
+            "narrow" => {
                 unread(self, 0);
                 Trace::NONE
             }
-            _ => {
+            // 1071–1073, 1082–1084: every argument, in turn.
+            p if is_decision_policy(p) || std_fn(p).is_some() => {
                 let args = self.args(values, env, path);
                 args.iter().fold(Trace::NONE, |a, b| a.join(*b))
             }
-        };
-        if builtin {
-            self.no_gate = self.no_gate.saturating_sub(1);
-        }
-        match callee.as_str() {
-            "human.ask" => {
-                let n = self.node(path, true);
-                self.mark(n, |x| {
-                    x.event = true;
-                    x.ask = true;
-                });
-            }
-            "human.review" => {
-                let n = self.node(path, false);
-                self.mark(n, |x| {
-                    x.event = true;
-                    x.ask = true;
-                });
-            }
-            // A bare approval is read from the host, not asked: an event,
-            // never a gate (G2 "Olay").
-            "human.approve" => {
-                let n = self.node(path, false);
-                self.mark(n, |x| x.event = true);
-            }
+            // Any other call the run cannot make (1087), or the walk does
+            // not know: class (c), the callee too when it is no name.
             _ => {
-                self.node(path, false);
+                if callee.is_empty()
+                    && let Some(c) = e.callee()
+                {
+                    self.maybe(|me| me.expr(c, env, &sub(path, "callee")));
+                }
+                self.maybe_each(values, env, path)
             }
         }
-        t
     }
 
     /// Whether `callee` is a built-in call whose arguments hold no gate (G2
