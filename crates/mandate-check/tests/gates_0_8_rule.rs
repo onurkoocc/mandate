@@ -892,6 +892,24 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
         ],
     ),
+    // In `ensures`, `result` is the workflow's result, whatever its
+    // parameters are named: one named `result` is hidden, and a literal
+    // result reads no model.
+    (
+        "ensures_result_param",
+        &[
+            "MDT-W0207 at /defs/Run/body/0/value {}",
+            "MDT-E0240 at /defs/checked/body/0/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
+    (
+        "ensures_peek",
+        &[
+            "MDT-W0207 at /defs/Run/body/0/value {}",
+            "MDT-E0240 at /defs/checked/body/0/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
+    ("ensures_literal", &[]),
 ];
 
 #[test]

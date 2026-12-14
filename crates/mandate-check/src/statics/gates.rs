@@ -534,13 +534,24 @@ impl<'a> Gates<'_, 'a> {
         self.building = true;
         self.node(&base, false);
         self.frames.push(Frame::default());
-        self.block(d.body(), &env, &sub(&base, "body"));
+        let last = self.block(d.body(), &env, &sub(&base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
         add_front(&mut self.front, frame.returns);
-        // `ensures` runs after the body and after each `return`.
+        // `ensures` runs after the body and after each `return`, with
+        // `result` bound to the workflow's result in a scope of its own, which
+        // hides a parameter of that name (`interp.ts` `runWorkflow`, 436):
+        // what the body's last expression and each `return` carry.
+        let mut ensures_env = env.clone();
+        ensures_env.insert(
+            "result",
+            Trace {
+                param: false,
+                ..last.join(frame.returned).join(frame.region_return)
+            },
+        );
         self.frames.push(Frame::default());
         if let Some(e) = d.ensures() {
-            self.expr(e, &env, &sub(&base, "ensures"));
+            self.expr(e, &ensures_env, &sub(&base, "ensures"));
         }
         let budget: Vec<usize> = self
             .g
