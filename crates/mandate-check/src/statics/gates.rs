@@ -1481,7 +1481,10 @@ impl<'a> Gates<'_, 'a> {
                     on_error: false,
                 });
                 let head = self.node(&sub(path, "body"), false);
+                let outer_dirty = std::mem::take(&mut self.dirty);
                 let body = self.block(e.body(), &scope, &sub(path, "body"));
+                let read = self.dirty;
+                self.dirty = outer_dirty.join(read);
                 let failing = self.handlers.pop().map(|h| h.nodes).unwrap_or_default();
                 if let Some(h) = head {
                     for (p, g) in self.front.clone() {
@@ -1494,11 +1497,14 @@ impl<'a> Gates<'_, 'a> {
                 self.edges_to(&failing, head);
                 self.edges_to(&failing, after);
                 // The list a map gives is as long as the list it maps over.
-                // Its body may run for no item: a parameter it reads is not
-                // read for sure.
+                // Each item is `Ok` with the body's value or `Failed` with
+                // what failed it (`interp.ts` `map`, 839–848, 875): which
+                // of them depends on what the body read, so the list carries
+                // that too, `peek` included. Its body may run for no item: a
+                // parameter it reads is not read for sure.
                 Trace {
                     param: false,
-                    ..body
+                    ..body.join(read)
                 }
                 .join(over)
             }

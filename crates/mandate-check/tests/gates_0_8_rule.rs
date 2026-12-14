@@ -395,6 +395,25 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/3/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // Each item of a map is `Ok` or `Failed` by whether its body failed,
+    // which what the body read decides: the list carries it, `peek`
+    // included. In `map_outcome` the model's `m` decides which items of
+    // `rs` are `Ok`, and the second map branches on that before a checked
+    // delegate. In `map_outcome_peek` the length of `rs` is read with
+    // `peek` though it is the list's: the rule refuses more than it needs.
+    (
+        "map_outcome",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value/body/0/value/cases/0/then/body/0/value {reason=branch, effect=git.close_pr, decision=/defs/Run/body/2/value/body/0/value}",
+        ],
+    ),
+    (
+        "map_outcome_peek",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/body/0/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/2/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
     // 1835: a bodiless delegate to an agent with write capabilities (the first critical effect by name); a read-only agent.
     (
         "deleg",
