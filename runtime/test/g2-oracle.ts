@@ -29,7 +29,7 @@ import { staticPath } from "../src/asks.js";
 import { payloadOf, shownPackage, signDecision, type DecisionKind } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import { Interpreter } from "../src/interp.js";
-import type { RunRow } from "../src/journal.js";
+import type { Limits, RunRow } from "../src/journal.js";
 import { schemaErrors, typeSchema } from "../src/schema.js";
 import { workflowOwner } from "../src/runtime.js";
 import { SimAgents, SimModel, SimTool, SimVerifier } from "../src/sim.js";
@@ -42,6 +42,11 @@ const GATES = new URL("../../crates/mandate-check/tests/gates/", import.meta.url
 export interface Seed {
   name: string;
   text: string;
+}
+
+/** The prelude every row program starts with. */
+export function prelude(): string {
+  return readFileSync(new URL("prelude.mdt", GATES), "utf8");
 }
 
 /** The row programs of the rule, by name: the prelude, a blank line, the row (gates_0_8_rule.rs `program`). */
@@ -154,27 +159,30 @@ function fitting(p: Program, t: TypeExpr, v: Variant, misfits?: string[]): Value
 class ModelAgents extends SimAgents {
   constructor(
     private readonly program: () => Program,
-    private readonly v: () => Variant,
-    private readonly misfits: string[],
+    private readonly cur: Current,
   ) {
     super();
   }
   override async run(req: DelegateRequest): Promise<Outcome> {
     this.calls.push(req);
+    this.cur.reached.delegate++;
+    if (this.cur.schedule.toolsFail) return { error: { tag: "AgentFailed", args: ["the schedule fails every delegation"] }, cost: { steps: 1 } };
     const a = this.program().defs[req.agent];
     const skill = a?.kind === "agent" ? a.skills[req.skill] : undefined;
-    return { ok: skill ? fitting(this.program(), skill.returns, this.v(), this.misfits) : null, cost: { steps: 1 } };
+    return { ok: skill ? fitting(this.program(), skill.returns, this.cur.v, this.cur.misfits) : null, cost: { steps: 1 } };
   }
 }
 
 /** A verifier whose model checks (`review`) are unmet in variant 0 and met in 1; every other check is met. */
 class ModelVerifier extends SimVerifier {
-  constructor(private readonly v: () => Variant) {
+  constructor(private readonly cur: Current) {
     super();
   }
   override async check(req: VerifyRequest): Promise<CheckResult> {
     const r = await super.check(req);
-    return req.method === "review" ? { ...r, passed: this.v() === 1 } : r;
+    if (req.method === "review") return { ...r, passed: this.cur.v === 1 };
+    this.cur.reached.verifier++;
+    return this.cur.schedule.verifierFails ? { ...r, passed: false } : r;
   }
 }
 
@@ -253,6 +261,21 @@ function gatingContracts(p: Program): Set<string> {
     const order = all.sort(([a, x], [b, y]) => rank(x.by) - rank(y.by) || (a < b ? -1 : a > b ? 1 : 0)).flatMap(([, k]) => parts(k.by));
     const last = order.map(isApproval).lastIndexOf(true);
     if (order.slice(last + 1).every(settled)) out.add(name);
+  }
+  return out;
+}
+
+/**
+ * The contracts with an independent criterion (spec "A contract at a verify"): one with a part that is a call of a
+ * verifier other than `review(…)` (`test.*`, `human.approve`). A `static` part is not counted: whether it reads a
+ * model's output needs the trace, so a criterion of `static` parts alone is read as not independent (stricter).
+ */
+function groundedContracts(p: Program): Set<string> {
+  const out = new Set<string>();
+  const isCall = (v: Verifier): boolean => "call" in v && !(v.call.op === "call" && calleePath(v.call.callee) === "review");
+  for (const [name, d] of Object.entries(p.defs)) {
+    if (d.kind !== "contract") continue;
+    if ([...Object.values(d.accept), ...Object.values(d.invariant ?? {})].some((k) => parts(k.by).some(isCall))) out.add(name);
   }
   return out;
 }
@@ -369,6 +392,8 @@ export interface Event {
   subject?: string;
   /** A checked effect happens here: what it is. */
   checked?: string;
+  /** For a verify: its contract has an independent criterion (`groundedContracts`). */
+  grounded?: true;
   /** For the report. */
   note?: string;
 }
@@ -376,19 +401,55 @@ export interface Event {
 /** What the two runs of a pair share: everything but what a model gives. */
 export interface Schedule {
   name: string;
-  /** What a person answers to each question. */
-  answer: Value;
-  /** Whether a person approves each decision (and declines each open item of a review). */
+  /** What a person answers to the n-th question of a run that asks for a value (from 0). */
+  answer: (n: number) => Value;
+  /** Whether a person approves each decision (a declined review declines each open item; one approved waives them). */
   approve: boolean;
+  /** The caller's limits (`startRun`'s `limits`): a few tokens run the budget out. */
+  limits?: Limits;
+  /** Every tool refuses what it is asked to prepare, and every delegation fails. */
+  toolsFail?: true;
+  /** Every check of a verifier fails, but a model's review, which stays what the model gives. */
+  verifierFails?: true;
+  /** What a base run must reach for the schedule to change anything: one that reaches none of it runs as base. */
+  reaches: Array<keyof Reached>;
 }
 
-export const BASE: Schedule = { name: "base", answer: "yes", approve: true };
+/** What a run reached of what a schedule changes. */
+export interface Reached {
+  question: number;
+  input: number;
+  decision: number;
+  tool: number;
+  delegate: number;
+  verifier: number;
+  infer: number;
+}
+
+const yes = (): Value => "yes";
+
+export const BASE: Schedule = { name: "base", answer: yes, approve: true, reaches: [] };
+
+/** The schedules a pair runs under (stage B): the base, and one change each. */
+export const SCHEDULES: Schedule[] = [
+  BASE,
+  { name: "decline", answer: yes, approve: false, reaches: ["decision"] },
+  // No schedule fails a question: the runtime refuses to start a run whose questions are bounded above its `asks`
+  // limit (spec/attention.md "`asks` at run time"), and a question with no deadline does not fail otherwise.
+  { name: "tools_fail", answer: yes, approve: true, toolsFail: true, reaches: ["tool", "delegate"] },
+  { name: "verifier_fails", answer: yes, approve: true, verifierFails: true, reaches: ["verifier"] },
+  // A model's call reserves 1000 tokens and costs 100: the first fits, the second does not.
+  { name: "tight_budget", answer: yes, approve: true, limits: { tokens: 1050 }, reaches: ["infer"] },
+  // A person answers "no" first and "yes" after, so that a loop a person ends runs a second round.
+  { name: "second_answer", answer: (n) => (n % 2 === 0 ? "no" : "yes"), approve: true, reaches: ["input"] },
+];
 
 export interface Run {
   events: Event[];
   state: string;
   error?: Value;
   misfits: string[];
+  reached: Reached;
   ms: number;
 }
 
@@ -427,8 +488,26 @@ function effectsOf(p: Program): string[] {
 /** The most effects a run prepares: past it each is refused, so that a loop a model never ends ends (a fault after the parting). */
 const EFFECTS_CAP = 12;
 
+/** What the adapters of a program's runs read of the run going on: its variant and its schedule. */
+interface Current {
+  v: Variant;
+  schedule: Schedule;
+  misfits: string[];
+  reached: Reached;
+}
+
+const nothingReached = (): Reached => ({ question: 0, input: 0, decision: 0, tool: 0, delegate: 0, verifier: 0, infer: 0 });
+
 class CappedTool extends SimTool {
+  constructor(
+    name: string,
+    private readonly cur: Current,
+  ) {
+    super(name, "idempotent");
+  }
   override async prepare(params: Value): Promise<{ prepared: true } | { rejected: string }> {
+    this.cur.reached.tool++;
+    if (this.cur.schedule.toolsFail) return { rejected: "the schedule fails every tool" };
     if (this.prepares.length >= EFFECTS_CAP) return { rejected: "the test caps a run's effects" };
     return super.prepare(params);
   }
@@ -436,15 +515,27 @@ class CappedTool extends SimTool {
 
 let runs = 0;
 
-/** Runs `workflow` of `text` twice under `schedule`, once with each variant of what a model gives, on one runtime. */
-export async function runPair(text: string, workflow: string, schedule: Schedule = BASE): Promise<[Run, Run]> {
+/** The pairs of a program: for each schedule run, its two runs; a schedule the base runs never reach is left out. */
+export interface Pairs {
+  workflow: string;
+  pairs: Array<{ schedule: string; runs: [Run, Run] }>;
+}
+
+/**
+ * Runs `workflow` of `text` as a pair under each schedule, on one runtime: under the base first, then under each other
+ * schedule whose change a base run reached (`reaches`).
+ */
+export async function runPairs(text: string, workflow: string, schedules: Schedule[] = [BASE]): Promise<Pairs> {
   const pre = check(text, "mdt").program!;
-  if (Object.values(pre.defs).some((d) => (d.kind as string) === "connector")) throw new NotRun("it declares a connector, which stage A configures no server for");
-  const cur = { v: 0 as Variant, misfits: [] as string[] };
+  if (Object.values(pre.defs).some((d) => (d.kind as string) === "connector")) throw new NotRun("it declares a connector, which the test configures no server for");
+  const cur: Current = { v: 0, schedule: BASE, misfits: [], reached: nothingReached() };
   let program!: Program;
-  const model = new SimModel((req) => ({ ok: fitting(program, req.type as TypeExpr, cur.v, cur.misfits), cost: { tokens: 100 } }));
-  const agents = new ModelAgents(() => program, () => cur.v, cur.misfits);
-  const verifier = new ModelVerifier(() => cur.v);
+  const model = new SimModel((req) => {
+    cur.reached.infer++;
+    return { ok: fitting(program, req.type as TypeExpr, cur.v, cur.misfits), cost: { tokens: 100 } };
+  });
+  const agents = new ModelAgents(() => program, cur);
+  const verifier = new ModelVerifier(cur);
   const w: World = await world(text, { lock: lockFor(text, pre) as never, decisions: { keys: new TrustedKeys([ALICE.publicKey, BOB.publicKey]) }, model, agents, verifier });
   program = w.pkg.program;
   const wf = program.defs[workflow];
@@ -452,42 +543,72 @@ export async function runPair(text: string, workflow: string, schedule: Schedule
   // A workflow with an envelope, or (0.7) an owner, starts once its owner approved the package.
   const owner = workflowOwner(wf);
   if (owner !== undefined) await w.rt.approveEnvelope(w.pkg, signDecision(ALICE, shownPackage(w.pkg.hash, owner), { kind: "envelope", member: "alice", at: new Date(w.adapters.clock.now()) }));
-  const out: Run[] = [];
-  for (const v of [0, 1] as const) {
-    const t0 = performance.now();
-    cur.v = v;
-    cur.misfits.length = 0;
-    for (const n of effectsOf(program)) w.adapters.tools[n] = new CappedTool(n, "idempotent");
-    const input = Object.fromEntries(wf.params.map((p) => [p.name, fitting(program, p.type, holdsModel(program, p.type) ? v : 0, cur.misfits)]));
-    const runId = `g2-${++runs}-${v}`;
-    // The last journal event of the run written so far, which places the end of a verify among them.
-    let seen = 0;
-    const journal = w.rt.journal;
-    const event = journal.event.bind(journal);
-    journal.event = async (...a: Parameters<typeof event>) => {
-      const r = await event(...a);
-      if (a[1] === runId) seen = Math.max(seen, r.seq);
-      return r;
-    };
-    recording = { ends: new Map(), seen: () => seen };
-    let run: RunRow;
-    try {
-      run = await drive(w, await w.rt.startRun({ pkg: w.pkg, workflow, input, runId }), schedule);
-    } finally {
-      journal.event = event;
+  const out: Pairs = { workflow, pairs: [] };
+  const base = { ...nothingReached() };
+  for (const schedule of [BASE, ...schedules.filter((s) => s !== BASE)]) {
+    if (schedule !== BASE && !schedule.reaches.some((k) => base[k] > 0)) continue;
+    const pair: Run[] = [];
+    for (const v of [0, 1] as const) {
+      const t0 = performance.now();
+      cur.v = v;
+      cur.schedule = schedule;
+      cur.misfits = [];
+      cur.reached = nothingReached();
+      for (const n of effectsOf(program)) w.adapters.tools[n] = new CappedTool(n, cur);
+      const input = Object.fromEntries(wf.params.map((p) => [p.name, fitting(program, p.type, holdsModel(program, p.type) ? v : 0, cur.misfits)]));
+      const runId = `g2-${++runs}-${schedule.name}-${v}`;
+      // The last journal event of the run written so far, which places the end of a verify among them.
+      let seen = 0;
+      const journal = w.rt.journal;
+      const event = journal.event.bind(journal);
+      journal.event = async (...a: Parameters<typeof event>) => {
+        const r = await event(...a);
+        if (a[1] === runId) seen = Math.max(seen, r.seq);
+        return r;
+      };
+      recording = { ends: new Map(), seen: () => seen };
+      let run: RunRow | undefined;
+      try {
+        const started = await w.rt.startRun({ pkg: w.pkg, workflow, input, runId, ...(schedule.limits ? { limits: schedule.limits } : {}) }).catch((e: unknown) => {
+          // A schedule the runtime refuses to start a run under is not run; the base must start.
+          if (schedule === BASE) throw e;
+          return undefined;
+        });
+        if (started) run = await drive(w, started, schedule, cur.reached);
+      } finally {
+        journal.event = event;
+      }
+      if (!run) {
+        recording = undefined;
+        break;
+      }
+      if (run.state === "waiting" || run.state === "attention_required") await w.rt.cancelRun(runId).catch(() => undefined);
+      const ends = [...recording.ends.values()];
+      recording = undefined;
+      const raw = await journal.events(runId);
+      const waiting = run.state === "waiting" && isObj(run.waiting) ? ` ${String(run.waiting["kind"])}` : "";
+      if (schedule === BASE) for (const k of Object.keys(base) as Array<keyof Reached>) base[k] += cur.reached[k];
+      pair.push({
+        events: journalEvents(program, workflow, raw, ends, run),
+        state: run.state + waiting,
+        ...(run.state === "failed" ? { error: run.error } : {}),
+        misfits: [...cur.misfits],
+        reached: { ...cur.reached },
+        ms: performance.now() - t0,
+      });
     }
-    if (run.state === "waiting" || run.state === "attention_required") await w.rt.cancelRun(runId).catch(() => undefined);
-    const ends = [...recording.ends.values()];
-    recording = undefined;
-    const raw = await journal.events(runId);
-    const waiting = run.state === "waiting" && isObj(run.waiting) ? ` ${String(run.waiting["kind"])}` : "";
-    out.push({ events: journalEvents(program, workflow, raw, ends, run), state: run.state + waiting, ...(run.state === "failed" ? { error: run.error } : {}), misfits: [...cur.misfits], ms: performance.now() - t0 });
+    if (pair.length === 2) out.pairs.push({ schedule: schedule.name, runs: [pair[0]!, pair[1]!] });
   }
-  return [out[0]!, out[1]!];
+  return out;
+}
+
+/** Runs `workflow` of `text` twice under `schedule`, once with each variant of what a model gives (stage A's call). */
+export async function runPair(text: string, workflow: string): Promise<[Run, Run]> {
+  return (await runPairs(text, workflow, [BASE])).pairs[0]!.runs;
 }
 
 /** A person answers every wait as the schedule says; at most 40 of them. */
-async function drive(w: World, start: RunRow, schedule: Schedule): Promise<RunRow> {
+async function drive(w: World, start: RunRow, schedule: Schedule, reached: Reached): Promise<RunRow> {
   let run = start;
   for (let n = 0; run.state === "waiting" && n < 40; n++) {
     const wt = isObj(run.waiting) ? run.waiting : {};
@@ -498,13 +619,19 @@ async function drive(w: World, start: RunRow, schedule: Schedule): Promise<RunRo
       const [member, key] = typeof req["distinct_from"] === "string" ? ["bob", BOB] : ["alice", ALICE];
       return signDecision(key, shown, { kind, member, ...(payload !== undefined ? { payload } : {}), at: new Date(w.adapters.clock.now()) });
     };
-    if (wt["kind"] === "decision") run = await w.rt.decideAction(run.run_id, msg, { signed: await sign(schedule.approve ? "approve" : "decline") });
-    else if (wt["kind"] === "input") run = await w.rt.submitInput(run.run_id, msg, { value: schedule.answer, signed: await sign("answer", payloadOf.answer(schedule.answer)) });
-    else if (wt["kind"] === "review") {
-      // A review's open items: each declined (a person waives nothing on the base schedule).
+    reached.question++;
+    if (wt["kind"] === "decision") {
+      reached.decision++;
+      run = await w.rt.decideAction(run.run_id, msg, { signed: await sign(schedule.approve ? "approve" : "decline") });
+    } else if (wt["kind"] === "input") {
+      const answer = schedule.answer(reached.input++);
+      run = await w.rt.submitInput(run.run_id, msg, { value: answer, signed: await sign("answer", payloadOf.answer(answer)) });
+    } else if (wt["kind"] === "review") {
+      // A review's open items: each declined (a person waives nothing on the base schedule), or each waived when the schedule declines.
+      reached.decision++;
       const q = isObj(req["question"] ?? null) ? (req["question"] as Obj) : {};
       const open = (Array.isArray(q["items"]) ? q["items"] : []).map((i) => Number((i as Obj)["index"]));
-      const d = { waive: [] as number[], decline: open };
+      const d = schedule.approve ? { waive: [] as number[], decline: open } : { waive: open, decline: [] as number[] };
       run = await w.rt.decideReview(run.run_id, msg, { signed: await sign("review", payloadOf.review(d)), ...d });
     } else break;
   }
@@ -520,6 +647,7 @@ function journalEvents(p: Program, workflow: string, raw: Array<{ seq: number; t
   // An effect the envelope gives to a person (`approve E by r`) is no checked effect (spec "The gate rule").
   const exempt = new Set(wf?.kind === "workflow" ? Object.keys(wf.envelope?.approve ?? {}) : []);
   const gating = gatingContracts(p);
+  const grounded = groundedContracts(p);
   const crit = criticalCaps(p);
   const out: Event[] = [];
   const opened = new Map<string, { index: number; kind: string; gate: boolean }>();
@@ -529,8 +657,21 @@ function journalEvents(p: Program, workflow: string, raw: Array<{ seq: number; t
   const faulted = new Set<number>();
   const verifyEnds = (seq: number): void => {
     for (const e of byAfter.get(seq) ?? []) {
-      if (e.fault) faulted.add(out.length);
-      out.push({ kind: "verify", place: staticPath(e.path), outcome: e.met ? "met" : "unmet", note: e.contract, ...(e.met && gating.has(e.contract) ? { gate: "verify" as const } : {}) });
+      // An unmet verify ended when its `on unmet` did: it decided before what that did.
+      const place = staticPath(e.path);
+      let k = out.length;
+      if (!e.met) while (k > 0 && out[k - 1]!.place.startsWith(`${place}/on_unmet/`)) k--;
+      out.splice(k, 0, { kind: "verify", place, outcome: e.met ? "met" : "unmet", note: e.contract, ...(e.met && gating.has(e.contract) ? { gate: "verify" as const } : {}), ...(grounded.has(e.contract) ? { grounded: true } : {}) });
+      if (k < out.length - 1) {
+        // What pointed at the events it moved past points one further.
+        for (const x of out) if (x.opened !== undefined && x.opened >= k) x.opened++;
+        for (const o of opened.values()) if (o.index >= k) o.index++;
+        for (const i of [...faulted].filter((i) => i >= k).sort((x, y) => y - x)) {
+          faulted.delete(i);
+          faulted.add(i + 1);
+        }
+      }
+      if (e.fault) faulted.add(k);
     }
   };
   verifyEnds(0);
@@ -576,7 +717,10 @@ function journalEvents(p: Program, workflow: string, raw: Array<{ seq: number; t
         const name = String(d["effect"] ?? "");
         const place = staticPath((prepare ?? "").replace(/\/prepare$/, ""));
         prepare = undefined;
+        // Every declared or standard effect is an event: a critical one, and a place of the question count (spec "The
+        // gate rule"), which a person authorizes under some configuration though a policy does here.
         if (criticalEffect(p, name)) out.push({ kind: "effect", place, note: exempt.has(name) ? `${name}, exempt by the envelope` : name, ...(exempt.has(name) ? {} : { checked: `effect ${name}` }) });
+        else out.push({ kind: "effect", place, note: `${name}, a place of the question count` });
         break;
       }
       case "budget_exceeded":
@@ -615,6 +759,8 @@ export interface Assessed {
   error?: true;
   /** Before they part, a person approved a different value in each run: from there they differ in a person's decision too. */
   approvedApart?: string;
+  /** `ungrounded_verify` (`ungrounded`): the place of a verify whose outcome alone decided whether a person is asked. */
+  ungrounded?: string;
 }
 
 /**
@@ -644,12 +790,31 @@ export function assess(a: Event[], b: Event[]): Assessed {
   // The runs part where one of them fails: at its end, or at a verify whose `Rejected` ends it (no outcome compared).
   const failsAt = (e: Event | undefined) => (e?.kind === "end" && e.outcome === "failed") || (e?.kind === "verify" && e.outcome === undefined);
   const apart = a.slice(0, p).findIndex((e, i) => e.subject !== undefined && e.subject !== b[i]?.subject);
+  const u = ungrounded(a, b, p);
   return {
+    ...(u ? { ungrounded: u } : {}),
     parted,
     breaches,
     ...(failsAt(a[p]) || failsAt(b[p]) ? { error: true as const } : {}),
     ...(apart >= 0 ? { approvedApart: `${a[apart]!.place} (${apart})` } : {}),
   };
+}
+
+/**
+ * The assertion of `ungrounded_verify` (spec "`ungrounded_verify`"): where the runs part just after a verify at one
+ * place that was met in one run and not in the other, and the run where it was not met asks a person there (its
+ * `on unmet` or the handler its `Rejected` reaches holds a question, or an effect, a place of the question count), the
+ * verify's contract must have an independent
+ * criterion: else the model decided whether a person is asked. Gives the verify's place, or undefined.
+ */
+export function ungrounded(a: Event[], b: Event[], p: number): string | undefined {
+  const va = a[p - 1];
+  const vb = b[p - 1];
+  if (p < 1 || va?.kind !== "verify" || vb?.kind !== "verify" || va.place !== vb.place || va.outcome === vb.outcome) return undefined;
+  const unmet = va.outcome === "met" ? b : vb.outcome === "met" ? a : undefined;
+  const asks = (e: Event | undefined) => e !== undefined && (e.kind.startsWith("ask:") || (e.kind === "effect" && !e.checked));
+  if (!unmet || !asks(unmet[p]) || va.grounded) return undefined;
+  return `${va.place} (${va.note ?? "?"})`;
 }
 
 /** A pair's events side by side, for a report. */
