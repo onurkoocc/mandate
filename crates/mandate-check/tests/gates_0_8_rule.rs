@@ -858,6 +858,14 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}",
         ],
     ),
+    // A verifier that is no call gets no argument (`interp.ts` `criterion`):
+    // the question in `D(ask_then_true())` is never asked, and clears nothing.
+    (
+        "verifier_verify",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
+        ],
+    ),
 ];
 
 #[test]

@@ -2223,8 +2223,18 @@ impl<'a> Gates<'_, 'a> {
             parts.dependent |= !is_false && (t.traced || !t.param);
             parts.other = true;
         } else if let Some(x) = by.get("call").and_then(Expr::of) {
-            let callee = x.callee().and_then(callee_path).unwrap_or_default();
-            self.args(x.arg_values(), env, &sub(path, "call"));
+            // The run evaluates the arguments of a verifier that is a call,
+            // and of any other verifier nothing: it hands the verifier no
+            // argument (`interp.ts` `criterion`, 1903–1904), so that is a
+            // place it never evaluates.
+            let at = sub(path, "call");
+            let callee = if x.is(ExprOp::Call) {
+                self.args(x.arg_values(), env, &at);
+                x.callee().and_then(callee_path).unwrap_or_default()
+            } else {
+                self.unevaluated(|me| me.expr(x, env, &at));
+                String::new()
+            };
             match callee.as_str() {
                 "review" => {
                     parts.review = true;
