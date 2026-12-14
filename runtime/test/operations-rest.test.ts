@@ -1055,7 +1055,13 @@ describe("a change set of 0.8", () => {
     const alice = EvidenceSigner.generate();
     const roles = Object.fromEntries(["identity_owner", "core_owner", "support_platform_owner", "search_owner", "agent_owner", "db_owner", "architect"].map((r) => [r, ["alice"]]));
     const lock = { ...lockFor(modules), members: { alice: { keys: [alice.keyId] } }, roles } as never;
-    const src = LAND.replace("mandate @ 0.3", "mandate @ 0.8").replace("    member mcp = git.merge(m)\n", "").replace("order auth, core, mcp", "order auth, core").replace("capability Repos", 'role architect "Architect"\n\ncapability Repos');
+    const src = LAND.replace("mandate @ 0.3", "mandate @ 0.8").replace("    member mcp = git.merge(m)\n", "").replace("order auth, core, mcp", "order auth, core").replace("capability Repos", 'role architect "Architect"\n\ncapability Repos')
+      // E0405 in 0.8: a member that cannot be undone takes the value of a `verify` of a variable, against a contract that
+      // names the variable and whose criterion an architect approves.
+      .replace("use std.{component, git}", "use std.{component, git, human}")
+      .replace("workflow Land", 'contract ChangeApproved(change: Change) {\n  accept approved "An architect approves the change" by human.approve(role: architect)\n}\n\nworkflow Land')
+      .replace('let a = verify Change { files: ["src/token.ts"] } against ChangeAccepted(Change { files: ["src/token.ts"] })', 'let ca = Change { files: ["src/token.ts"] }\n  let a = verify ca against ChangeApproved(ca)')
+      .replace('let c = verify Change { files: ["src/main/java/Api.java"] } against ChangeAccepted(Change { files: ["src/main/java/Api.java"] })', 'let cc = Change { files: ["src/main/java/Api.java"] }\n  let c = verify cc against ChangeApproved(cc)');
     const merge = new SimTool("git.merge", "reconcilable");
     const w = await world(src, { modules, lock, tools: [merge], decisions: { keys: new TrustedKeys([alice.publicKey]) } });
     let run = await w.rt.startRun({ pkg: w.pkg, workflow: "Land", input: { task: "add scope" }, runId: "cs" });
