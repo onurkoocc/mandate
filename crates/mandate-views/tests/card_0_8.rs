@@ -1,8 +1,10 @@
 //! The card of a program of 0.8 (rule G3, spec/assurance.md "Card"): a batch
 //! commit step's key holds across runs of 0.8, and a card whose table of
 //! connector tools has a write says, after the table, what a write's key
-//! holds across runs. The same flow as 0.7 keeps its sentences byte for byte
-//! (`card_0_7.rs`), and the card's JSON gains no member.
+//! holds across runs. The invoice flow of 0.7, relabelled 0.8 with one
+//! criterion `by static false` (rule G2 refuses the one of 0.7 there), keeps
+//! the sentences of its 0.7 card byte for byte (`card_0_7.rs`), and the
+//! card's JSON gains no member.
 
 #![allow(
     clippy::unwrap_used,

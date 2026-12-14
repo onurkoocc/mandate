@@ -317,7 +317,8 @@ marks each value that reads a model's output, *traced*:
 
 - `infer`, `plan`, a `delegate` or `spawn` of a slot or of a skill without a
   body, and a parameter whose type is or holds `Inferred<…>`, `Decision<…>`
-  or `DecisionOutcome<…>`, are traced. A value made of traced parts (a
+  or `DecisionOutcome<…>` (in a field, a type argument, a refinement or a
+  variant's payload of a union), are traced. A value made of traced parts (a
   record, a list, a template, a field, an operator, a call of a tool or of
   a standard function) is traced. A literal, a definition (a constant is read
   through its value), `time.now()`, `human.ask(…)` and `escalate human(…)`
@@ -327,15 +328,26 @@ marks each value that reads a model's output, *traced*:
   its arguments carry; its value is what its last expression and each
   `return` carry. The value of a branch whose condition, subject or left
   operand is traced is traced, as is the value of a `loop` whose `until` is,
-  and so is the value of a function that returns from such a branch.
+  and a function that returns from such a branch, or from a `loop`'s body,
+  carries what its condition carries, `peek` included.
 - A function's, a skill's and a contract's parameters are bound as the run
   binds them: to the positional arguments alone, in order. A named argument
   binds no parameter, and a parameter with no positional argument holds
   nothing.
-- `peek`, `quote` and `len` read their first argument alone, as the run
-  evaluates it, and carry what it carries: the length of a traced list is
-  traced, and the length of a list read with `peek` is read with `peek`
-  (`E0240u`, `E0240v`); `narrow` as an expression reads none.
+- A call of a name that a function of the program has calls that function,
+  as the run does, whatever built-in has the name. `peek`, `quote` and
+  `len` read their first argument alone, as the run evaluates it, and carry
+  what it carries: the length of a traced list is traced, and the length of
+  a list read with `peek` is read with `peek` (`E0240u`, `E0240v`);
+  `narrow` as an expression reads none. In a prompt, `quote(x, …)` is the
+  data `x`, whatever the program names `quote`.
+- What the run does not evaluate is walked for its events alone: a question
+  there is an event and no gate, a branch there decides nothing, nothing
+  there is reported, and a `return` there does not return; the ways go on
+  both through it and past it. That is the arguments of `peek`, `quote`
+  and `len` but the first, those of `narrow`, those of `escalate human(…)`
+  but its message, and the arguments of a `supervise` strategy, which the
+  run reads by name alone.
 - A pattern's names in a `switch` carry the subject's trace, the item of a
   `map` carries the list's, the value of a `map` carries the list's too (how
   many items it gives is the list's), and a `par` binds each branch to its
@@ -421,9 +433,20 @@ past its body for no item, from the end of its body back to its start, and
 from a node of the body that can fail (but by `BudgetExceeded`) back to the
 body's start, where the run goes on with the next item, and past the map, as
 the map's error; a `par` from its entry to each branch and from each branch to
-its exit; a `verify` with its `require`s and criteria in order, then the
-person's step and "met", and from each of them to "not met", then `on unmet`
-or `Rejected`. An `on error` handler gets an edge from the start of the
+its exit; a record's fields in the order of their names; a change set's plan, its
+key, its members' arguments in the order it commits them, then each member
+and the set; a `map`'s `with caps` once for each item, before the items,
+with an edge past them for no item; a `delegate`'s arguments, timeout and
+capabilities in that order; a
+`verify` with its `require`s, then its criteria in the order the run takes
+them: by method (a `static` part, a `test.*` verifier, another verifier,
+`human.approve`; a criterion of several parts goes with the last of them),
+then by name (UTF-16), `accept` and `invariant` together. Each criterion is
+a node, and from each of them and each `require` an edge goes to "not met",
+then `on unmet` or `Rejected`: a criterion a person answers is asked only
+when every one before it was met, so those before it are a way past its
+question. A criterion a person answers is a question, and the "met" of the
+last of them is a gate for a person contract. An `on error` handler gets an edge from the start of the
 statement it handles and from each of its nodes (whatever its pattern), so a
 failure with no node of its own (`?` on an `Err`) reaches it too, and from
 there to the outer handlers when none of its patterns is a name or `_`; its
