@@ -1234,7 +1234,11 @@ impl<'a> Gates<'_, 'a> {
                 }
                 // The right operand of `and`/`or` may be skipped: a parameter
                 // it reads is not read for sure.
-                l.join(if logical { Trace { param: false, ..r } } else { r })
+                l.join(if logical {
+                    Trace { param: false, ..r }
+                } else {
+                    r
+                })
             }
             ExprOp::Range => {
                 let f = self.expr_opt(e.from(), env, &sub(path, "from"));
@@ -1593,8 +1597,10 @@ impl<'a> Gates<'_, 'a> {
     /// Whether `callee` names a built-in the run resolves by its name
     /// (`interp.ts` `call`, 1065–1085).
     fn built_in_name(&self, callee: &str) -> bool {
-        matches!(callee, "human.review" | "quote" | "peek" | "len" | "human.ask" | "time.now" | "data.read")
-            || is_decision_policy(callee)
+        matches!(
+            callee,
+            "human.review" | "quote" | "peek" | "len" | "human.ask" | "time.now" | "data.read"
+        ) || is_decision_policy(callee)
             || std_fn(callee).is_some()
     }
 
