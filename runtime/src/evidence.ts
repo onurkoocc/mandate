@@ -77,6 +77,16 @@ export class EvidenceSigner {
     return new EvidenceSigner(generateKeyPairSync("ed25519").privateKey);
   }
 
+  /**
+   * A new key and the same key as `key new` writes it, unencrypted PKCS#8 PEM: for `mandate init`, which makes the key
+   * in memory so that its id is known before any file is written, and writes the file itself. The signer holds no way
+   * to give the key out; only this call does, once, to its caller.
+   */
+  static generateWithPem(): { signer: EvidenceSigner; pem: string } {
+    const privateKey = generateKeyPairSync("ed25519").privateKey;
+    return { signer: new EvidenceSigner(privateKey), pem: privateKey.export({ type: "pkcs8", format: "pem" }) as string };
+  }
+
   static fromPem(pem: string): EvidenceSigner {
     const key = createPrivateKey(pem);
     if (key.asymmetricKeyType !== "ed25519") throw new Error(`An evidence key must be ed25519, not ${key.asymmetricKeyType}.`);

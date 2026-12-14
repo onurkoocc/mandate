@@ -398,6 +398,7 @@ describe("the commands, as tests/cli.rs says them in the open", () => {
     "  publish <source dir> [--libraries <dir>] [--config <file>] [--json]",
     "  mcp [--module <file>]…   (an MCP server on stdio)",
     "  --version",
+    "  init [--dir DIR] [--member NAME]",
     "  run | status | approve | decline | answer | cancel | raise-limits | replay | artifact | show | denials | rotate-key   (see `mandate status`)",
     "  reconcile <run> <operation> [--key FILE] | shadow-diff <run> <other run>",
     "  key new [--out FILE] | decision <run> <digest> | verify-decision <record.json> --key <public key.pem> [--lock FILE]",
