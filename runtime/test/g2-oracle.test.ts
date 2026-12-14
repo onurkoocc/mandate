@@ -6,7 +6,8 @@
 //   gate between (`assess`), and no verify whose contract has no independent criterion may decide by its outcome
 //   alone whether a person is asked (`ungrounded`). An accepted program that breaches is a finding for the checker:
 //   it is listed in `FINDINGS` with its reason, so that the test stays runnable, and a listed one that holds fails.
-// - With G2_STRENGTH set: a program the checker refuses (a row, or a mutant refused for a gate) is run relabelled 0.7,
+//   A row runs under every schedule; a kept mutant, within CI's time, under the base schedule alone.
+// - With G2_STRENGTH set (every accepted program then runs under every schedule): a program the checker refuses (a row, or a mutant refused for a gate) is run relabelled 0.7,
 //   which has no G2 and runs the same (gates_0_8_rule.rs `no_program_gets_e0240_as_0_7`), and its pairs are read:
 //   how many breach is the strength of the test, and of the rows readers found the rule wrongly accepted (`HOLES`),
 //   the recall. Nothing is asserted of them; the notes give the numbers and the reason of each miss.
@@ -34,7 +35,7 @@ import { writeFileSync } from "node:fs";
 import { afterAll, describe, expect, inject, it } from "vitest";
 import { note, REPORT_KEY } from "../../bridge/test/compiler-setup.js";
 import { mutants } from "./g2-mutants.js";
-import { assess, judge, NotRun, observeVerify, prelude, relabelTo, runPairs, SCHEDULES, seeds, shown, type Run } from "./g2-oracle.js";
+import { assess, BASE, judge, NotRun, observeVerify, prelude, relabelTo, runPairs, SCHEDULES, seeds, shown, type Run } from "./g2-oracle.js";
 import { closeAll } from "./helpers.js";
 
 afterAll(closeAll);
@@ -115,10 +116,10 @@ function outcomeOf(a: Run, b: Run): Omit<PairRow, "schedule"> {
 }
 
 /** Runs a program's pairs under every schedule and reads them; a program that does not run is reported as such. */
-async function pairs(name: string, text: string, group: Row["group"], reasons: string[]): Promise<Row> {
+async function pairs(name: string, text: string, group: Row["group"], reasons: string[], schedules = SCHEDULES): Promise<Row> {
   let got;
   try {
-    got = await runPairs(text, workflowOf(text), SCHEDULES);
+    got = await runPairs(text, workflowOf(text), schedules);
   } catch (e) {
     if (!(e instanceof NotRun) && !(e instanceof Error && "code" in e)) throw e;
     const row: Row = { name, group, reasons, outcome: "not run", base: "not run", pairs: [], why: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
@@ -152,7 +153,8 @@ const refused = strength ? programs.filter((s) => !s.j.accepted && s.j.reasons.l
 
 describe("G2 against the interpreter: a model's answers alone never reach a checked effect ungated", () => {
   it.each(accepted.map((s) => [s.name, s] as const))("%s: accepted, and its pairs hold under every schedule", async (_, s) => {
-    const row = await pairs(s.name, s.text, "accepted", []);
+    // Within CI's time a kept mutant runs under the base schedule alone; with G2_STRENGTH under every schedule.
+    const row = await pairs(s.name, s.text, "accepted", [], isMutant(s) && !strength ? [BASE] : SCHEDULES);
     const bad = row.pairs.filter((p) => p.outcome === "breach" || p.outcome === "ungrounded");
     const found = bad.map((p) => `${p.schedule}: ${p.outcome} ${p.breaches?.join("; ") ?? p.ungrounded ?? ""}\n${p.pair}`).join("\n");
     if (FINDINGS[s.name] !== undefined) expect(bad.length, `${s.name} is listed as a finding (${FINDINGS[s.name]}) but holds`).toBeGreaterThan(0);

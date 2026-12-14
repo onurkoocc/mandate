@@ -9,8 +9,8 @@
 // - `wrap_len`, `wrap_peek`: the first `human.ask(…)` becomes an argument of `len` (`len("x", …)`) or of `peek`
 //   (`peek(d, …)`, where the row binds `d` to a model's output);
 // - `wrap_quote`: the first `human.ask(…)` that stands alone as a statement moves into `quote(…)` in a prompt;
-// - `effect_fn`, `effect_par`, `effect_loop`: the first `effect pay(…)` statement moves into a function, into a
-//   branch of a `par` (through that function), or into the body of a loop of two rounds.
+// - `effect_par`, `effect_loop`: the first `effect pay(…)` statement moves into a branch of a `par`, or into the
+//   body of a loop of two rounds. An effect does not move into a function: outside a workflow it is E0408.
 
 import type { Seed } from "./g2-oracle.js";
 
@@ -23,8 +23,6 @@ export interface Mutant {
 }
 
 type Mutator = (lines: string[]) => string[] | undefined;
-
-const PAY_FN = ["fn g2_pay() -> Bool ! {Tool} {", '  effect pay(1) idempotent_by "k"', "  true", "}", ""];
 
 /** The index of the first line of the row's text (after the prelude and its blank line). */
 function rowStart(lines: string[], preludeLines: number): number {
@@ -41,12 +39,6 @@ function askIn(line: string): { from: number; to: number } | undefined {
     else if (line[i] === ")" && --depth === 0) return { from, to: i + 1 };
   }
   return undefined;
-}
-
-/** Puts `fn` lines before the row's first workflow. */
-function withFn(lines: string[], start: number, fn: string[]): string[] {
-  const w = lines.findIndex((l, i) => i >= start && l.startsWith("workflow "));
-  return w < 0 ? lines : [...lines.slice(0, w), ...fn, ...lines.slice(w)];
 }
 
 const MUTATORS: Record<string, (start: number) => Mutator> = {
@@ -94,27 +86,24 @@ const MUTATORS: Record<string, (start: number) => Mutator> = {
       const l = lines[i]!;
       if (!at || l.slice(0, at.from).trim() !== "" || l.slice(at.to).trim() !== "") continue;
       const ind = l.slice(0, at.from);
+      // A prompt's interpolation holds no string literal: the question's text goes through a name.
+      const call = l.slice(at.from, at.to);
+      const texts = [...call.matchAll(/"[^"]*"/g)];
+      if (texts.length > 1) continue;
+      const named = texts.length ? call.replace(texts[0]![0], "g2q") : call;
       const out = [...lines];
-      out.splice(i, 1, `${ind}let g2y = infer Bool from prompt"""`, `${ind}  Go on?`, `${ind}  {quote(${l.slice(at.from, at.to)})}`, `${ind}"""`);
+      out.splice(i, 1, ...(texts.length ? [`${ind}let g2q = ${texts[0]![0]}`] : []), `${ind}let g2y = infer Bool from prompt"""`, `${ind}  Go on?`, `${ind}  {quote(${named})}`, `${ind}"""`);
       return out;
     }
     return undefined;
-  },
-  effect_fn: (start) => (lines) => {
-    const i = lines.findIndex((l, k) => k >= start && /^\s+effect pay\(1\) idempotent_by "k"\s*$/.test(l));
-    if (i < 0) return undefined;
-    const ind = /^\s*/.exec(lines[i]!)![0];
-    const out = [...lines];
-    out[i] = `${ind}let g2p = g2_pay()`;
-    return withFn(out, start, PAY_FN);
   },
   effect_par: (start) => (lines) => {
     const i = lines.findIndex((l, k) => k >= start && /^\s+effect pay\(1\) idempotent_by "k"\s*$/.test(l));
     if (i < 0) return undefined;
     const ind = /^\s*/.exec(lines[i]!)![0];
     const out = [...lines];
-    out.splice(i, 1, `${ind}par {`, `${ind}  g2a = g2_pay()`, `${ind}  g2b = true`, `${ind}}`);
-    return withFn(out, start, PAY_FN);
+    out.splice(i, 1, `${ind}par {`, `${ind}  g2a = effect pay(1) idempotent_by "k"`, `${ind}  g2b = true`, `${ind}}`);
+    return out;
   },
   effect_loop: (start) => (lines) => {
     const i = lines.findIndex((l, k) => k >= start && /^\s+effect pay\(1\) idempotent_by "k"\s*$/.test(l));

@@ -779,11 +779,16 @@ export function assess(a: Event[], b: Event[]): Assessed {
   if (parted === undefined) return { parted, breaches: [] };
   const p = parted;
   const breaches: Breach[] = [];
+  // Where the runs part just after one verify that ended otherwise in each, the verify decided: its "met" edge leaves
+  // the decision, and is a gate when its contract makes it one (a verify's outcome is not compared, `keyOf`).
+  const va = a[p - 1];
+  const vb = b[p - 1];
+  const decided = p > 0 && va?.kind === "verify" && vb?.kind === "verify" && va.place === vb.place && va.outcome !== vb.outcome ? p - 1 : p;
   for (const [run, events] of [[0, a], [1, b]] as const) {
     for (let j = p; j < events.length; j++) {
       const e = events[j]!;
       if (!e.checked) continue;
-      const gated = events.slice(p, j).some((g) => g.gate === "verify" || (g.gate === "answer" && (g.opened ?? -1) >= p));
+      const gated = events.slice(decided, j).some((g) => g.gate === "verify" || (g.gate === "answer" && (g.opened ?? -1) >= p));
       if (!gated) breaches.push({ run, at: j, effect: `${e.checked} at ${e.place}` });
     }
   }
