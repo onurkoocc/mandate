@@ -1248,15 +1248,15 @@
           {
             "code": "MDT-E0240",
             "severity": "error",
-            "message": "An argument of git.merge is read with peek: a critical effect takes only verified values.",
+            "message": "An argument of git.open_pr is read with peek: a critical effect takes only verified values.",
             "at": {
               "path": "/defs/Land/body/3/value/members/app/args/0/value",
-              "span": [40, 28, 40, 32]
+              "span": [40, 30, 40, 34]
             },
             "docs": "mandate explain MDT-E0240",
             "facts": {
               "reason": "peeked_argument",
-              "effect": "git.merge"
+              "effect": "git.open_pr"
             }
           }
         ]
