@@ -980,3 +980,56 @@ fn no_budget_handler_is_a_pausing_one() {
     }
     assert!(n > 1, "{n} programs");
 }
+
+/// Programs written as IR, which `mandate check x.json` reads by the same
+/// [`check`]: a form the source never writes is anywhere the schema allows
+/// it. Each is `union_payload` with its union `U` written inline where the
+/// source names it, in the workflow's parameter (`union_param`) or in a
+/// record's field (`union_field`), and `U` not defined: the parameter holds
+/// a model's output, and the branch on it decides.
+const IR_ROWS: &[(&str, &[&str])] = &[
+    (
+        "union_param",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=branch, effect=pay, decision=/defs/Run/body/0/value}",
+        ],
+    ),
+    (
+        "union_field",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=branch, effect=pay, decision=/defs/Run/body/0/value}",
+        ],
+    ),
+];
+
+const IR_DIR: &str = "crates/mandate-check/tests/gates_ir";
+
+/// The diagnostics of the IR `text` but W0232, W0310 and W0601.
+fn found_ir(text: &str) -> Vec<String> {
+    check(text, SourceKind::Json, &CheckOptions::default())
+        .diagnostics
+        .iter()
+        .filter(|d| !["MDT-W0232", "MDT-W0310", "MDT-W0601"].contains(&d.code.as_str()))
+        .map(shown)
+        .collect()
+}
+
+#[test]
+fn each_ir_program_gets_what_its_row_names() {
+    let mut on_disk = files(IR_DIR).unwrap();
+    on_disk.sort();
+    let mut rows: Vec<String> = IR_ROWS.iter().map(|(n, _)| format!("{n}.json")).collect();
+    rows.sort();
+    assert_eq!(on_disk, rows);
+    for (name, want) in IR_ROWS {
+        let text = read_text(&format!("{IR_DIR}/{name}.json")).unwrap();
+        assert_eq!(found_ir(&text), *want, "{name}");
+        // As 0.7 the same IR gets no E0240.
+        let old = text.replacen("\"mandate/0.8\"", "\"mandate/0.7\"", 1);
+        assert_ne!(old, text, "{name}");
+        assert!(
+            found_ir(&old).iter().all(|d| !d.starts_with("MDT-E0240")),
+            "{name}"
+        );
+    }
+}
