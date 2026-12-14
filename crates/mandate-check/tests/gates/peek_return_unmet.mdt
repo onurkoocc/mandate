@@ -1,0 +1,19 @@
+/// The flag holds.
+contract C(b: Bool) {
+  accept c "c" by static b
+}
+
+/// Returns from the verify's handler, which the run enters by what the
+/// verify reads.
+fn choose(b: Bool) -> Int {
+  let v = verify b against C(b) on unmet(o) => switch true { _ => { return 1 } }
+  0
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  effect pay(choose(peek(infer Bool from "Go?"))) idempotent_by "k"
+  true
+}

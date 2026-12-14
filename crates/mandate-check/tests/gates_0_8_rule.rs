@@ -875,6 +875,23 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/on/0/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // Whether the run enters a verify's `on unmet`, or the `on error` its
+    // `Rejected` fails into, depends on what the verify reads: a `return`
+    // there carries its `peek`, whatever the handler branches on.
+    (
+        "peek_return_unmet",
+        &[
+            "MDT-W0207 at /defs/Run/body/0/value/args/0/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
+    (
+        "peek_return_error",
+        &[
+            "MDT-W0207 at /defs/Run/body/0/value/args/0/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
 ];
 
 #[test]

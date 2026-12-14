@@ -255,7 +255,7 @@ pub(crate) fn gate_checks(
         walking: Vec::new(),
         consts: HashMap::new(),
         frames: Vec::new(),
-        dirty: false,
+        dirty: Trace::NONE,
         g: Graph::default(),
         front: Vec::new(),
         handlers: Vec::new(),
@@ -315,9 +315,10 @@ struct Gates<'c, 'a> {
     consts: HashMap<String, Trace>,
     /// The bodies being walked, the innermost last.
     frames: Vec<Frame>,
-    /// Since it was last cleared, the walk read a traced value or called a
-    /// model.
-    dirty: bool,
+    /// What the walk read since it was last cleared: a traced value (or a
+    /// model's call), a value read with `peek`. What a statement read
+    /// decides whether it fails into its handlers.
+    dirty: Trace,
     /// The graph of the workflow being walked.
     g: Graph,
     /// The edges the next node is reached by.
@@ -738,7 +739,7 @@ impl<'a> Gates<'_, 'a> {
             param: last.param && !frame.return_unread,
             ..last.join(frame.returned).join(frame.region_return)
         };
-        self.dirty = outer || self.dirty;
+        self.dirty = outer.join(self.dirty);
         self.walking.pop();
         value
     }
@@ -898,7 +899,7 @@ impl<'a> Gates<'_, 'a> {
             }
             let (value, binds) = self.stmt(s, &env, &path);
             let read = self.dirty;
-            self.dirty = outer_dirty || read;
+            self.dirty = outer_dirty.join(read);
             last = value;
             for &(n, t) in &binds {
                 env.insert(n, t);
@@ -923,7 +924,7 @@ impl<'a> Gates<'_, 'a> {
                 let mut names = Vec::new();
                 pattern_names(h.pattern(), &mut names);
                 for n in names {
-                    scope.insert(n, Trace::NONE.traced_if(read));
+                    scope.insert(n, read);
                 }
                 let at = format!("{base}/{j}/then");
                 let entry = self.node(&format!("{base}/{j}"), false);
@@ -932,7 +933,7 @@ impl<'a> Gates<'_, 'a> {
                         self.g.edge(f, x, false);
                     }
                 }
-                self.enter(Trace::NONE.traced_if(read));
+                self.enter(read);
                 let t = h.then_expr().map(|e| self.expr(e, &scope, &at));
                 every &= t.is_some_and(|t| t.param);
                 handled = handled.join(t.unwrap_or_default());
@@ -946,7 +947,7 @@ impl<'a> Gates<'_, 'a> {
             add_front(&mut self.front, ends);
             handled = Trace {
                 param: every,
-                ..handled.traced_if(read)
+                ..handled.join(read)
             };
             last = either(last, handled);
             match s.op() {
@@ -1105,8 +1106,8 @@ impl<'a> Gates<'_, 'a> {
     /// read one.
     fn expr(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let t = self.expr_inner(e, env, path);
-        if t.traced {
-            self.dirty = true;
+        if t.traced || t.peeked {
+            self.dirty = self.dirty.join(Trace { param: false, ..t });
         }
         t
     }
@@ -2035,6 +2036,9 @@ impl<'a> Gates<'_, 'a> {
         let name = e.contract().unwrap_or_default();
         let contract = self.c.def_of(name, DefKind::Contract);
         let mut traced = s.traced || args.iter().any(|a| a.traced);
+        // What the `verify` reads, which decides whether it is met: its
+        // subject, its arguments, its `require`s and its criteria's parts.
+        let mut read = args.iter().fold(s, |a, b| a.join(*b));
         let mut model_checked = false;
         let mut person = false;
         let mut grounded = false;
@@ -2051,11 +2055,13 @@ impl<'a> Gates<'_, 'a> {
             let cenv = self.params_env(c.params(), &positional(e.arg_values(), &args), true);
             for (i, r) in c.require().iter().enumerate() {
                 let at = sub_i(&base, "require", i, "");
-                if let Some(x) = Expr::of(r)
-                    && self.expr(x, &cenv, &at).traced
-                {
-                    traced = true;
-                    model_checked = true;
+                if let Some(x) = Expr::of(r) {
+                    let t = self.expr(x, &cenv, &at);
+                    read = read.join(t);
+                    if t.traced {
+                        traced = true;
+                        model_checked = true;
+                    }
                 }
                 checks.extend(self.node(&at, false));
             }
@@ -2100,6 +2106,7 @@ impl<'a> Gates<'_, 'a> {
                     self.verifier(by, &cenv, &at, path, &mut parts);
                 }
                 traced |= parts.traced;
+                read = read.join(parts.read);
                 model_checked |= parts.traced || parts.review;
                 grounded |= parts.independent();
                 // The criterion's end, once each of its parts ran (`interp.ts`
@@ -2162,12 +2169,20 @@ impl<'a> Gates<'_, 'a> {
         let mut span = None;
         if let Some(u) = e.on_unmet() {
             let unmet_traced = traced || model_checked;
+            // Whether the run enters the handler depends on what the `verify`
+            // reads, as a branch on it does: the name it binds, and a
+            // `return` in it, carry that, `peek` included.
+            let entered = Trace {
+                traced: unmet_traced,
+                peeked: read.peeked,
+                param: false,
+            };
             let mut scope = env.clone();
             if let Some(b) = u.bind() {
-                scope.insert(b, Trace::NONE.traced_if(unmet_traced));
+                scope.insert(b, entered);
             }
             let first = self.g.nodes.len();
-            self.enter(Trace::NONE.traced_if(model_checked));
+            self.enter(entered);
             let t = self.expr_opt(u.then(), &scope, &sub(path, "on_unmet/then"));
             self.leave();
             span = Some((first, self.g.nodes.len()));
@@ -2228,6 +2243,7 @@ impl<'a> Gates<'_, 'a> {
             let t = self.expr(x, env, &sub(path, "static"));
             let is_false = x.is(ExprOp::Bool) && matches!(x.value(), Some(Value::Bool(false)));
             parts.traced |= t.traced;
+            parts.read = parts.read.join(t);
             // A part is independent when it reads no model's output and is
             // not constant; `false` is independent although it is constant.
             parts.dependent |= !is_false && (t.traced || !t.param);
@@ -2239,7 +2255,8 @@ impl<'a> Gates<'_, 'a> {
             // place it never evaluates.
             let at = sub(path, "call");
             let callee = if x.is(ExprOp::Call) {
-                self.args(x.arg_values(), env, &at);
+                let args = self.args(x.arg_values(), env, &at);
+                parts.read = args.iter().fold(parts.read, |a, b| a.join(*b));
                 x.callee().and_then(callee_path).unwrap_or_default()
             } else {
                 self.unevaluated(|me| me.expr(x, env, &at));
@@ -2327,6 +2344,8 @@ struct Parts {
     approve: bool,
     /// A part is not `review(…)`.
     other: bool,
+    /// What its `static` parts and its verifier calls' arguments read.
+    read: Trace,
 }
 
 impl Parts {
