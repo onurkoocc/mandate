@@ -922,6 +922,31 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
         ],
     ),
+    // So does a value that leaves such a place: the value `on unmet` gives
+    // when it ends, a name a handled `par` binds (its branch's value or the
+    // one before it), and what a handler of a `delegate` gives when the
+    // skill's body read the value.
+    (
+        "peek_unmet_value",
+        &[
+            "MDT-W0207 at /defs/Run/body/0/value/args/0/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
+    (
+        "peek_par_handled",
+        &[
+            "MDT-W0207 at /defs/Run/body/0/value/args/0/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
+    (
+        "peek_skill_handled",
+        &[
+            "MDT-W0207 at /defs/Picker/skills/pick/body/0/value {}",
+            "MDT-E0240 at /defs/Run/body/2/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
     (
         "peek_return_error",
         &[

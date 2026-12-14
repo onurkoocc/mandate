@@ -97,14 +97,6 @@ impl Trace {
             param: self.param || other.param,
         }
     }
-
-    /// `self`, traced when `on` is.
-    fn traced_if(self, on: bool) -> Trace {
-        Trace {
-            traced: self.traced || on,
-            ..self
-        }
-    }
 }
 
 /// The variables in scope, by name.
@@ -971,11 +963,17 @@ impl<'a> Gates<'_, 'a> {
                     }
                 }
                 // After a handled `par`, each branch name is its branch's
-                // value or what the name read before the `par`.
+                // value or what the name read before the `par`: which of them,
+                // the run decides by whether the `par` failed, which depends
+                // on what it read.
                 Some(StmtOp::Par) => {
+                    let entered = Trace {
+                        param: false,
+                        ..read
+                    };
                     for &(n, t) in &binds {
                         let earlier = before.get(n).copied().unwrap_or_default();
-                        env.insert(n, either(t, earlier));
+                        env.insert(n, either(t, earlier).join(entered));
                     }
                 }
                 _ => {}
@@ -1866,15 +1864,20 @@ impl<'a> Gates<'_, 'a> {
                 mandate_ir::ptr_token(skill)
             );
             let given = args.clone();
-            let v = self.read_ahead(|me| {
-                me.unfold(
+            // What the body reads decides whether the skill fails, and so
+            // whether an `on error` of the statement is entered: the
+            // statement reads it too.
+            let (v, read) = self.read_ahead(|me| {
+                let v = me.unfold(
                     format!("skill {agent}.{skill}"),
                     def.params(),
                     body,
                     &base,
                     given,
-                )
+                );
+                (v, me.dirty)
             });
+            self.dirty = self.dirty.join(Trace { param: false, ..read });
             value = value.join(v).join(returns);
         }
         value
@@ -2168,8 +2171,7 @@ impl<'a> Gates<'_, 'a> {
             let last_person = criteria.iter().rposition(|k| k.rank == HUMAN_RANK);
             // Whether this `verify` is a model branch when a criterion reads
             // a model's output or has a `review(…)` part (G2 "Kapı kuralı").
-            let may_branch =
-                e.on_unmet().is_some() || self.handlers.iter().any(|h| h.on_error);
+            let may_branch = e.on_unmet().is_some() || self.handlers.iter().any(|h| h.on_error);
             for (i, k) in criteria.iter().enumerate() {
                 let at = format!("{base}/{}/{}/by", k.member, mandate_ir::ptr_token(k.name));
                 let mut parts = Parts::default();
@@ -2194,10 +2196,8 @@ impl<'a> Gates<'_, 'a> {
                     .after_person
                     .is_some_and(|b| self.g.branches.len() > b)
                     || (parts.model_after_person && may_branch);
-                let met = person
-                    && k.rank == HUMAN_RANK
-                    && Some(i) == last_person
-                    && !decided_after;
+                let met =
+                    person && k.rank == HUMAN_RANK && Some(i) == last_person && !decided_after;
                 let end = if k.rank == HUMAN_RANK {
                     sub(path, "approve")
                 } else {
@@ -2272,7 +2272,9 @@ impl<'a> Gates<'_, 'a> {
             span = Some((first, self.g.nodes.len()));
             // The value is the subject's when it is met, and the handler's
             // when not: a parameter is read for sure when both read one.
-            value = either(value, t).traced_if(unmet_traced);
+            // Which of them it is depends on what the `verify` reads, so it
+            // carries that, `peek` included, as a branch's value does.
+            value = either(value, t).join(entered);
         } else {
             // `Rejected` fails into the handlers around, when there are (an
             // item of a map ends, and the map fails).
