@@ -315,7 +315,8 @@ struct Gates<'c, 'a> {
     /// that asks a person there is no gate (G2 "Kapı kuralı").
     no_gate: usize,
     /// Inside an argument the run does not evaluate: walked for its events
-    /// only, so it reports nothing.
+    /// and for what is reported of a place, so a branch there decides
+    /// nothing and a `return` there does not return.
     muted: usize,
     /// The walk adds to the graph (not while it reads what a constant or an
     /// `until` carries first, nor a skill body, which the run hands to the
@@ -404,9 +405,6 @@ impl<'a> Gates<'_, 'a> {
     }
 
     fn record(&mut self, path: String, kind: Kind, criterion: &str, f: Finding) {
-        if self.muted > 0 {
-            return;
-        }
         self.found
             .entry(Key {
                 path,
@@ -811,9 +809,10 @@ impl<'a> Gates<'_, 'a> {
     /// asks a person there is an event and no gate (G2 "Kapı kuralı"), a
     /// branch there decides nothing, and a `return` in it does not return.
     /// The ways go on both through it and past it. What is reported of a
-    /// place, not of a way, still is: a checked effect there is one, and a
+    /// place, not of a way, still is: a checked effect there is one, a
     /// `verify` there is read for `waivable_criterion` and
-    /// `ungrounded_verify`, which refuses more than the run needs.
+    /// `ungrounded_verify`, and an argument read with `peek` there for
+    /// `peeked_argument`, which refuses more than the run needs.
     fn unevaluated<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         let front = self.front.clone();
         let frame = self.frame_state();
@@ -989,9 +988,14 @@ impl<'a> Gates<'_, 'a> {
                 self.enter(c);
                 let mut v = self.block(s.then_block(), env, &sub(path, "then"));
                 let mut ends = std::mem::replace(&mut self.front, start);
+                // A parameter is read for sure when both ways read one.
+                let mut both = false;
                 if let Some(e) = s.else_block() {
-                    v = v.join(self.block(e, env, &sub(path, "else")));
+                    let other = self.block(e, env, &sub(path, "else"));
+                    both = v.param && other.param;
+                    v = v.join(other);
                 }
+                v.param = both;
                 add_front(&mut ends, std::mem::take(&mut self.front));
                 self.front = ends;
                 self.join(path);
@@ -1228,7 +1232,9 @@ impl<'a> Gates<'_, 'a> {
                 if logical {
                     self.join(path);
                 }
-                l.join(r)
+                // The right operand of `and`/`or` may be skipped: a parameter
+                // it reads is not read for sure.
+                l.join(if logical { Trace { param: false, ..r } } else { r })
             }
             ExprOp::Range => {
                 let f = self.expr_opt(e.from(), env, &sub(path, "from"));
@@ -1332,6 +1338,8 @@ impl<'a> Gates<'_, 'a> {
                 let mut ends = Vec::new();
                 self.enter(on);
                 let mut v = Trace::NONE;
+                // A parameter is read for sure when every arm reads one.
+                let mut every = true;
                 for (i, c) in e.cases().enumerate() {
                     let mut scope = env.clone();
                     let mut names = Vec::new();
@@ -1340,13 +1348,19 @@ impl<'a> Gates<'_, 'a> {
                         scope.insert(n, on);
                     }
                     self.front = start.clone();
-                    v = v.join(self.expr_opt(c.then(), &scope, &sub_i(path, "cases", i, "/then")));
+                    let arm = self.expr_opt(c.then(), &scope, &sub_i(path, "cases", i, "/then"));
+                    every &= arm.param;
+                    v = v.join(arm);
                     add_front(&mut ends, std::mem::take(&mut self.front));
                 }
                 self.front = ends;
                 self.join(path);
                 self.leave();
-                v.join(on)
+                Trace {
+                    param: v.param && every,
+                    ..v
+                }
+                .join(on)
             }
             ExprOp::Block => self.block(e.body(), env, &sub(path, "body")),
             ExprOp::Map => {
