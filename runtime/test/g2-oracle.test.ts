@@ -23,6 +23,10 @@
 // - the paths the checker over-approximates: a `par`'s branches and a handler's edges are alternatives in its graph,
 //   while a run takes them all, so a refusal for such a path has no pair that shows it;
 // - a program that declares a connector, for which the test configures no server;
+// - a question that fails: the runtime refuses to start a run whose questions are bounded above its `asks` limit,
+//   and a question with no deadline fails no other way, so the handlers of `human.ask`'s error never run;
+// - a verify whose subject is a model's output but whose criteria read none of it: its outcome is the same in both
+//   runs, so `ungrounded_verify` of such a verify has no pair that shows it;
 // - a schedule a base run never reaches (a run with no tool is not run with failing tools), and the model's values
 //   beyond the two variants (`modelValue`).
 //
