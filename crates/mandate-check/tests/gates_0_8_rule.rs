@@ -744,6 +744,27 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // A question in an argument of `quote` in a prompt, or of a criterion's
+    // `human.approve` (an `invariant` alone, or after an `accept`), is
+    // asked, and is no gate: those are arguments of a built-in.
+    (
+        "prompt_quote_ask",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "approve_arg_ask",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "approve_arg_ask_accept",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
     (
         "invariant_ask",
         &[

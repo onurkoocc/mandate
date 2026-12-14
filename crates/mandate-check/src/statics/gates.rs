@@ -1256,7 +1256,8 @@ impl<'a> Gates<'_, 'a> {
                     let at = sub_i(path, "parts", i, "/expr");
                     // In a prompt, `quote(x, …)` is the data `x`, whatever
                     // the program names `quote`: the run evaluates `x` alone
-                    // and calls nothing (`interp.ts` `prompt`).
+                    // and calls nothing (`interp.ts` `prompt`). An argument
+                    // of `quote` holds no gate.
                     let quoted = prompt
                         && x.is(ExprOp::Call)
                         && x.callee().and_then(callee_path).as_deref() == Some("quote");
@@ -1266,7 +1267,9 @@ impl<'a> Gates<'_, 'a> {
                             .first()
                             .and_then(|a| a.get("value"))
                             .and_then(Expr::of);
+                        self.no_gate = self.no_gate.saturating_add(1);
                         t = t.join(self.expr_opt(first, env, &sub_i(&at, "args", 0, "/value")));
+                        self.no_gate = self.no_gate.saturating_sub(1);
                         self.unevaluated(|me| {
                             for (j, a) in values.iter().enumerate().skip(1) {
                                 let v = a.get("value").and_then(Expr::of);
@@ -1800,18 +1803,7 @@ impl<'a> Gates<'_, 'a> {
     /// "Kapı kuralı"): `len`, `quote`, `peek`, `narrow`, `human.*`,
     /// `data.read` and the decision policies.
     fn is_builtin(&self, callee: &str) -> bool {
-        if self.local_fn(callee).is_some() {
-            return false;
-        }
-        matches!(
-            callee,
-            "len" | "quote" | "peek" | "narrow" | "data.read" | "human"
-        ) || callee.starts_with("human.")
-            || callee.ends_with(".narrow")
-            || matches!(
-                callee.rsplit('.').next(),
-                Some("threshold" | "top_margin" | "abstain_if")
-            )
+        self.local_fn(callee).is_none() && gateless(callee)
     }
 
     /// `delegate` (and `spawn`): a skill without a body is the model's
@@ -2376,11 +2368,18 @@ impl<'a> Gates<'_, 'a> {
             // and of any other verifier nothing: it hands the verifier no
             // argument (`interp.ts` `criterion`, 1903–1904), so that is a
             // place it never evaluates.
+            // The run calls no function of the program here: an argument of
+            // a verifier named as a built-in whose arguments hold no gate
+            // (`human.approve`) holds none.
             let at = sub(path, "call");
             let callee = if x.is(ExprOp::Call) {
+                let callee = x.callee().and_then(callee_path).unwrap_or_default();
+                let quiet = usize::from(gateless(&callee));
+                self.no_gate = self.no_gate.saturating_add(quiet);
                 let args = self.args(x.arg_values(), env, &at);
+                self.no_gate = self.no_gate.saturating_sub(quiet);
                 parts.read = args.iter().fold(parts.read, |a, b| a.join(*b));
-                x.callee().and_then(callee_path).unwrap_or_default()
+                callee
             } else {
                 self.unevaluated(|me| me.expr(x, env, &at));
                 String::new()
@@ -2413,6 +2412,21 @@ impl<'a> Gates<'_, 'a> {
             }
         }
     }
+}
+
+/// Whether `callee` is, by its name, a built-in whose arguments hold no
+/// gate (G2 "Kapı kuralı"): `len`, `quote`, `peek`, `narrow`, `human.*`,
+/// `data.read` and the decision policies.
+fn gateless(callee: &str) -> bool {
+    matches!(
+        callee,
+        "len" | "quote" | "peek" | "narrow" | "data.read" | "human"
+    ) || callee.starts_with("human.")
+        || callee.ends_with(".narrow")
+        || matches!(
+            callee.rsplit('.').next(),
+            Some("threshold" | "top_margin" | "abstain_if")
+        )
 }
 
 /// Where a criterion a person answers runs in a `verify` (`interp.ts`
