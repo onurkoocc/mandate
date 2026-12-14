@@ -37,7 +37,7 @@ workflow Land() -> Bool
   let x = peek(d)
   let plan = verify x against PlanAccepted(x)
   changeset(plan) {
-    member app = git.merge(plan)
+    member app = git.open_pr(plan)
     order app
     approve role "architect"
   } idempotent_by "made-up"

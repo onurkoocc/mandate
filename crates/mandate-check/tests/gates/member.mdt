@@ -37,7 +37,7 @@ workflow Run(flag: Bool) -> Bool
   let p0 = Plan { summary: "s" }
   let plan = verify p0 against PlanAccepted(p0)
   changeset(plan) {
-    member app = git.merge(plan)
+    member app = git.open_pr(plan)
     order app
     approve role "clerk"
   } idempotent_by "made-up"

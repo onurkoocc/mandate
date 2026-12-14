@@ -443,10 +443,15 @@ const ROWS: &[(&str, &[&str])] = &[
     (
         "member",
         &[
-            "MDT-E0240 at /defs/Run/body/4/value/members/app {reason=branch, effect=git.merge, decision=/defs/Run/body/1/value}",
+            "MDT-E0240 at /defs/Run/body/4/value/members/app {reason=branch, effect=git.open_pr, decision=/defs/Run/body/1/value}",
         ],
     ),
     ("member_p", &[]),
+    // An irreversible member whose argument a person approved passes both
+    // rules: the verification E0405 asks for (by human.approve, of the value
+    // the person saw) is itself the gate G2 asks for between the decision and
+    // the member.
+    ("member_merge", &[]),
     (
         "narrow_q",
         &[

@@ -28,7 +28,7 @@
         "path": "/defs/Land/body/3/value/members/app/args/0/value",
         "facts": {
           "reason": "peeked_argument",
-          "effect": "git.merge"
+          "effect": "git.open_pr"
         }
       }
     ]
