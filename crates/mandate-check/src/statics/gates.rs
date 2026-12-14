@@ -495,7 +495,7 @@ impl<'a> Gates<'_, 'a> {
         self.frames.push(Frame::default());
         self.block(d.body(), &env, &sub(&base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
-        self.front.extend(frame.returns);
+        add_front(&mut self.front, frame.returns);
         // `ensures` runs after the body and after each `return`.
         self.frames.push(Frame::default());
         if let Some(e) = d.ensures() {
@@ -690,7 +690,7 @@ impl<'a> Gates<'_, 'a> {
         self.frames.push(Frame::default());
         let last = self.block(body, &env, &sub(base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
-        self.front.extend(frame.returns);
+        add_front(&mut self.front, frame.returns);
         let value = last.join(frame.returned).join(frame.region_return);
         self.dirty = outer || self.dirty;
         self.walking.pop();
@@ -764,10 +764,13 @@ impl<'a> Gates<'_, 'a> {
     }
 
     /// `f` walked where the run does not evaluate it (an argument it does
-    /// not read, a `supervise` strategy's arguments): what asks a person
-    /// there is an event and no gate (G2 "Kapı kuralı"), it decides nothing,
-    /// reports nothing, and a `return` in it does not return. The ways go
-    /// on both through it and past it.
+    /// not read at that place, a `supervise` strategy's arguments): what
+    /// asks a person there is an event and no gate (G2 "Kapı kuralı"), a
+    /// branch there decides nothing, and a `return` in it does not return.
+    /// The ways go on both through it and past it. What is reported of a
+    /// place, not of a way, still is: a checked effect there is one, and a
+    /// `verify` there is read for `waivable_criterion` and
+    /// `ungrounded_verify`, which refuses more than the run needs.
     fn unevaluated<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         let front = self.front.clone();
         let frame = self.frame_state();
@@ -779,8 +782,8 @@ impl<'a> Gates<'_, 'a> {
         self.muted = self.muted.saturating_sub(1);
         self.dirty = dirty;
         let returned = self.restore_frame(frame);
-        self.front.extend(returned);
-        self.front.extend(front);
+        add_front(&mut self.front, returned);
+        add_front(&mut self.front, front);
         t
     }
 
@@ -877,10 +880,10 @@ impl<'a> Gates<'_, 'a> {
                 if let Some(x) = entry {
                     self.spans.insert(x, (x, self.g.nodes.len()));
                 }
-                ends.extend(std::mem::take(&mut self.front));
+                add_front(&mut ends, std::mem::take(&mut self.front));
             }
             self.front = after;
-            self.front.extend(ends);
+            add_front(&mut self.front, ends);
             handled = handled.traced_if(read);
             last = last.join(handled);
             match s.op() {
@@ -932,7 +935,7 @@ impl<'a> Gates<'_, 'a> {
                 self.mark(n, |x| x.ret = returns);
                 let out = std::mem::take(&mut self.front);
                 if let Some(f) = self.frames.last_mut() {
-                    f.returns.extend(out);
+                    add_front(&mut f.returns, out);
                 }
                 (Trace::NONE, Vec::new())
             }
@@ -946,7 +949,7 @@ impl<'a> Gates<'_, 'a> {
                 if let Some(e) = s.else_block() {
                     v = v.join(self.block(e, env, &sub(path, "else")));
                 }
-                ends.append(&mut self.front);
+                add_front(&mut ends, std::mem::take(&mut self.front));
                 self.front = ends;
                 self.join(path);
                 self.leave();
@@ -993,7 +996,7 @@ impl<'a> Gates<'_, 'a> {
                     let at = format!("{path}/branches/{}", mandate_ir::ptr_token(name));
                     self.front = start.clone();
                     let t = Expr::of(b).map_or(Trace::NONE, |e| self.expr(e, env, &at));
-                    ends.append(&mut self.front);
+                    add_front(&mut ends, std::mem::take(&mut self.front));
                     v = v.join(t);
                     binds.push((name, t));
                 }
@@ -1068,6 +1071,46 @@ impl<'a> Gates<'_, 'a> {
         t
     }
 
+    /// The capabilities of a `map` or a `delegate`, `with caps`, as the run
+    /// reads them (`interp.ts` `capsAt`).
+    fn caps(&mut self, items: Option<&'a [Value]>, env: &Env<'a>, path: &str) {
+        for (i, x) in items.unwrap_or_default().iter().enumerate() {
+            if let Some(e) = Expr::of(x) {
+                self.cap_at(e, env, &sub_i(path, "caps", i, ""));
+            }
+        }
+    }
+
+    /// One capability of a `with caps` (`interp.ts` `capsAt`): `c.narrow(…)`
+    /// with an argument that is not a text literal is evaluated there, `c`
+    /// first, then its arguments in turn, as the arguments of a built-in
+    /// (no question in them is a gate). The run reads `c` statically when
+    /// it stands for several capabilities; the walk takes the reading that
+    /// evaluates, which refuses more. Any other capability is an
+    /// expression, and `narrow` as an expression evaluates none of its
+    /// arguments ([`Gates::call`]).
+    fn cap_at(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) {
+        let callee = e.callee().filter(|c| c.is(ExprOp::Field) && c.name() == Some("narrow"));
+        let values = e.arg_values();
+        let read = e.is(ExprOp::Call)
+            && callee.is_some()
+            && !values.iter().all(|a| {
+                a.get("value")
+                    .and_then(Expr::of)
+                    .is_some_and(|x| x.is(ExprOp::Text))
+            });
+        if !read {
+            self.expr(e, env, path);
+            return;
+        }
+        if let Some(of) = callee.and_then(Expr::operand) {
+            self.cap_at(of, env, &sub(path, "callee/of"));
+        }
+        self.no_gate = self.no_gate.saturating_add(1);
+        self.args(values, env, path);
+        self.no_gate = self.no_gate.saturating_sub(1);
+    }
+
     #[inline(never)]
     fn expr_inner(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let Some(op) = e.op() else {
@@ -1132,7 +1175,7 @@ impl<'a> Gates<'_, 'a> {
                 self.enter(if logical { l } else { Trace::NONE });
                 let r = self.expr_opt(e.right(), env, &sub(path, "right"));
                 self.leave();
-                self.front.extend(start);
+                add_front(&mut self.front, start);
                 if logical {
                     self.join(path);
                 }
@@ -1249,7 +1292,7 @@ impl<'a> Gates<'_, 'a> {
                     }
                     self.front = start.clone();
                     v = v.join(self.expr_opt(c.then(), &scope, &sub_i(path, "cases", i, "/then")));
-                    ends.append(&mut self.front);
+                    add_front(&mut ends, std::mem::take(&mut self.front));
                 }
                 self.front = ends;
                 self.join(path);
@@ -1268,12 +1311,12 @@ impl<'a> Gates<'_, 'a> {
                     if let Some(b) = e.bind() {
                         scope.insert(b, over);
                     }
-                    self.each(e.caps(), &scope, path, "caps");
+                    self.caps(e.caps(), &scope, path);
                     if let Some(h) = head {
                         for (p, g) in self.front.clone() {
                             self.g.edge(p, h, g);
                         }
-                        self.front.push((h, false));
+                        add_front(&mut self.front, [(h, false)]);
                     }
                 }
                 self.supervise(e.supervise().map(|c| c.args()), env, path);
@@ -1300,7 +1343,7 @@ impl<'a> Gates<'_, 'a> {
                         self.g.edge(p, h, g);
                     }
                 }
-                self.front.extend(start);
+                add_front(&mut self.front, start);
                 let after = self.node(&sub(path, "after"), false);
                 // The run goes on with the next item (`interp.ts` `map`).
                 self.edges_to(&failing, head);
@@ -1358,7 +1401,7 @@ impl<'a> Gates<'_, 'a> {
     }
 
     /// A call (`interp.ts` `call`): `peek`, `quote` and `len` read their
-    /// first argument only, and give what it carries, `narrow` none; a
+    /// first argument only, and give what it carries, `narrow` as an expression none; a
     /// function of the program or of a module is unfolded with its
     /// positional arguments; any other call gives what its arguments carry.
     /// A question or a `verify` in an argument of a built-in call is an
@@ -1437,6 +1480,9 @@ impl<'a> Gates<'_, 'a> {
                 }
                 t
             }
+            // `narrow` as an expression is a capability, none of its
+            // arguments evaluated (`interp.ts` `call`); `with caps` reads its
+            // arguments ([`Gates::cap_at`]).
             p if p == "narrow" || p.ends_with(".narrow") => {
                 unread(self, 0);
                 Trace::NONE
@@ -1507,7 +1553,7 @@ impl<'a> Gates<'_, 'a> {
         // `delegate`).
         let args = self.args(e.arg_values(), env, path);
         self.expr_opt(e.timeout(), env, &sub(path, "timeout"));
-        self.each(e.caps(), env, path, "caps");
+        self.caps(e.caps(), env, path);
         self.supervise(e.supervise().map(|c| c.args()), env, path);
         let skill_def = e
             .agent()
@@ -1910,7 +1956,7 @@ impl<'a> Gates<'_, 'a> {
             // item of a map ends, and the map fails).
             self.front = Vec::new();
         }
-        self.front.extend(met);
+        add_front(&mut self.front, met);
         self.join(path);
         // A model branch when `Rejected` reaches an `on error` handler: a map
         // that an item ends in is none.
@@ -2040,6 +2086,18 @@ impl Parts {
     /// independent and a part is not `review(…)`.
     fn independent(&self) -> bool {
         !self.dependent && self.other
+    }
+}
+
+/// Adds the edges of `more` to the front `to`, each once: a front is a set
+/// of edges, and two ways that add no node between where they part and where
+/// they meet would otherwise hand on the same edges twice, which doubles
+/// with each such construct after it.
+fn add_front(to: &mut Vec<(usize, bool)>, more: impl IntoIterator<Item = (usize, bool)>) {
+    for e in more {
+        if !to.contains(&e) {
+            to.push(e);
+        }
     }
 }
 
