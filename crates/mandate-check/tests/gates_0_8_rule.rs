@@ -403,6 +403,14 @@ const ROWS: &[(&str, &[&str])] = &[
         ],
     ),
     ("deleg_read", &[]),
+    // A `par` with no branch runs none and goes on (the parser and the
+    // schema take it): what follows it is reached.
+    (
+        "par_empty",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
     // Under `supervise degrade(to: F)` the run hands the skill to `F` once
     // the first attempt fails: `Backup`'s bodiless skill with write
     // capabilities is checked although `Buyer`'s has a body, and what
@@ -1110,11 +1118,19 @@ fn no_budget_handler_is_a_pausing_one() {
 
 /// Programs written as IR, which `mandate check x.json` reads by the same
 /// [`check`]: a form the source never writes is anywhere the schema allows
-/// it. Each is `union_payload` with its union `U` written inline where the
+/// it. Two are `union_payload` with its union `U` written inline where the
 /// source names it, in the workflow's parameter (`union_param`) or in a
 /// record's field (`union_field`), and `U` not defined: the parameter holds
-/// a model's output, and the branch on it decides.
+/// a model's output, and the branch on it decides. `par_empty` is `merge`
+/// with `{"op":"par","branches":{}}` before the effect, which the run runs
+/// past.
 const IR_ROWS: &[(&str, &[&str])] = &[
+    (
+        "par_empty",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
     (
         "union_param",
         &[

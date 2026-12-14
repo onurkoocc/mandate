@@ -1083,6 +1083,7 @@ impl<'a> Gates<'_, 'a> {
                 let first = self.g.nodes.len();
                 let start = self.front.clone();
                 let mut ends = Vec::new();
+                let mut any = false;
                 for (name, b) in s.branches() {
                     let at = format!("{path}/branches/{}", mandate_ir::ptr_token(name));
                     self.front = start.clone();
@@ -1090,8 +1091,11 @@ impl<'a> Gates<'_, 'a> {
                     add_front(&mut ends, std::mem::take(&mut self.front));
                     v = v.join(t);
                     binds.push((name, t));
+                    any = true;
                 }
-                self.front = ends;
+                // With no branch the run runs none and goes on (`interp.ts`
+                // `par`, 621–640): the way goes on from the entry.
+                self.front = if any { ends } else { start };
                 self.join(path);
                 // The run reads the strategy's name alone, never its
                 // arguments (`interp.ts` `par`).
