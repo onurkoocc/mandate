@@ -803,6 +803,31 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/2/value {reason=waivable_criterion, contract=Small, criterion=small}",
         ],
     ),
+    // What is reported of a place is reported where the run does not
+    // evaluate it too: a criterion a person may waive, a peeked argument.
+    (
+        "unread_waivable",
+        &[
+            "MDT-W0207 at /defs/Ready/accept/ready/by/static {}",
+            "MDT-E0240 at /defs/Run/body/1/value/args/1/value {reason=waivable_criterion, contract=Ready, criterion=ready}",
+            "MDT-E0240 at /defs/Run/body/1/value/args/1/value {reason=ungrounded_verify, contract=Ready}",
+        ],
+    ),
+    (
+        "unread_peek",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/args/1/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/1/value/args/1/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
+    // A parameter read in the right operand of `or` alone is not read for
+    // sure: the criterion is constant, and no independent one.
+    (
+        "param_or",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
 ];
 
 #[test]

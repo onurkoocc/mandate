@@ -1,0 +1,15 @@
+/// A change is small, or the criterion says so anyway; a clerk may waive it.
+contract Small(c: Change, most: Int) {
+  accept small "The change is small"
+    by static (true or c.risk < most)
+    waive by clerk
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let x = infer Change from "Which change?"
+  let ok = verify x against Small(Change { branch: "main", risk: 1 }, 3)
+  true
+}
