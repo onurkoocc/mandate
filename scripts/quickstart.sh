@@ -44,9 +44,10 @@ prefix="$work/global"
 
 # One reading of the clock, in nanoseconds. Shell arithmetic is done in the shell's intmax_t, 64 bits in dash and in
 # bash, which holds 9223372036854775807: a reading of at most 19 digits that does not start with 9 (a reading of date +%s%N
-# starts with 9 from the year 2255) fits, and so does the difference of two readings, but the sum of three differences need
-# not: it is taken only when each difference is under the limit (see the end of the script). Leading zeros are taken off,
-# so that no reading is read as octal.
+# starts with 9 from the year 2255) fits, and so does the difference of two readings, but the sum of three of them need
+# not. So an end reading below its start, and an interval of 3000000000000000000 ns (about 95 years) or more, are a broken
+# clock (exit 2, see the end of the script); below that bound each interval is under 3e18 and the sum under 9e18, which
+# fits, so no wrapped number is ever printed. Leading zeros are taken off, so that no reading is read as octal.
 clock() {
   reading="$(sh -c "${QUICKSTART_CLOCK:-date +%s%N}")" || { echo "quickstart: the clock (${QUICKSTART_CLOCK:-date +%s%N}) failed" >&2; exit 2; }
   case "$reading" in
@@ -157,13 +158,13 @@ fi
 install_ns=$((install_end - install_start))
 first_ns=$((first_end - first_start))
 verify_ns=$((verify_end - verify_start))
-limit_ns=300000000000
-# Each interval fits (the difference of two readings of at most 19 digits that do not start with 9), the sum of three
-# might not: an interval at or over the limit ends the script before they are added, and the total is not printed.
-if [ "$install_ns" -ge "$limit_ns" ] || [ "$first_ns" -ge "$limit_ns" ] || [ "$verify_ns" -ge "$limit_ns" ]; then
-  echo "quickstart: install $(seconds "$install_ns") s, first signed run $(seconds "$first_ns") s, verification $(seconds "$verify_ns") s; one of them alone is at or over the limit of 300 s (exclusive), and the total is not added" >&2
-  exit 1
+# An interval of 3e18 ns or more is no time anyone measured: the clock's readings cannot be used.
+broken_ns=3000000000000000000
+if [ "$install_ns" -ge "$broken_ns" ] || [ "$first_ns" -ge "$broken_ns" ] || [ "$verify_ns" -ge "$broken_ns" ]; then
+  echo "quickstart: the clock's readings cannot be used: an interval of 3000000000000000000 ns (about 95 years) or more" >&2
+  exit 2
 fi
+limit_ns=300000000000
 total_ns=$((install_ns + first_ns + verify_ns))
 if [ -n "$verifier" ]; then sep=","; else sep=";"; fi
 echo "quickstart: install $(seconds "$install_ns") s, first signed run $(seconds "$first_ns") s, verification $(seconds "$verify_ns") s, total $(seconds "$total_ns") s (limit 300 s, exclusive)$sep $condition"
