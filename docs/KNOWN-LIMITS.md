@@ -176,11 +176,28 @@ journal chain. They are not repeated here.
   pins a library.** The request is refused by name
   (`unsupported_language`). Reference:
   [`spec/library.md`](../spec/library.md#not-in-06).
-- **A connector's write tool is never irreversible.** It is a critical
-  effect, so the rule that an irreversible effect needs a person's approval
-  (E0405) does not apply to it. The runtime's `authorize` policy decides
-  who authorizes the write. Reference:
-  [`spec/library.md`](../spec/library.md#tool-classes).
+- **A connector's write tool is irreversible only when a program of 0.8
+  marks it.** In 0.6 and 0.7 it is a critical effect, so the rule that an
+  irreversible effect needs a person's approval (E0405) does not apply to
+  it, and the runtime's `authorize` policy decides who authorizes the
+  write. In 0.8 a write tool may be marked `irreversible`. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#a-connectors-irreversible-write-tool).
+- **No switch of the command line or of `mandate.runtime.json` sets who
+  authorizes an irreversible effect.** A person of the role `owner` does by
+  default. Handing the effect to a policy needs `startRun`'s `authorize`
+  option, from a program that starts the run through the runtime's
+  interface. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#a-connectors-irreversible-write-tool).
+- **In 0.1 to 0.7 `irreversible; a person authorizes` names the default
+  authorizer.** The authority view and the comparison say it of every
+  irreversible effect; in a run given a programmatic `authorize` policy, with
+  no envelope `approve` and no environment tier `by human` for the effect, a
+  policy authorizes the action. A program of 0.8 says `a person authorizes by
+  default`. Reference: `crates/mandate-check/src/view_shared.rs`
+  (`workflow_effects`).
+- **A person sees a wait's arguments up to the class ceiling of their role.**
+  An argument above it is masked, and the person approves it by its summary.
+  Languages 0.7 and 0.8. Reference: `runtime/src/mask.ts` (`hides`).
 
 ## Questions and people
 
@@ -217,9 +234,103 @@ journal chain. They are not repeated here.
   card of a 0.7 package says so ("idempotent by `<key>` within this run");
   the card of a 0.6 package says "idempotent by `<key>`" with no scope, and
   does not say it. What you can do: do not start a second live run over work
-  the first one finished. Reference:
+  the first one finished, or write the program in 0.8. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07),
   `runtime/src/interp.ts`, `crates/mandate-views/src/card_library.rs`.
+- **In 0.8 a write's key holds across runs of 0.8 only.** With a run of 0.7
+  or earlier one piece of work can be sent twice: when the old action
+  settled before the 0.8 run looked, when the old run prepares its action
+  after the 0.8 run looked or claimed (once a claim has a row, no run of its
+  key looks for old actions again), or when it uses another effect name.
+  One open action of an earlier language (`dispatched`, `unknown_outcome`,
+  or `prepared` in a run that has not ended) holds every 0.8 claim of the
+  same effect in the tenant that has no row yet, whatever its business key,
+  until a person settles it; a claim whose row exists is decided by its row,
+  and an open old action does not hold it. What you can do: let the runs of earlier languages over the same work
+  end before 0.8 runs start. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits),
+  `runtime/src/journal.ts`.
+- **In 0.8 two bindings of one server are two destinations.** A destination
+  is the endpoint the lock binds, the credential's name and the tool: another
+  host name or address for the same server, a path that differs in case, a
+  trailing slash (`/mcp` and `/mcp/`), percent-encoding the URL parser does
+  not normalise, or two credential names for one account let one piece of
+  work be sent twice. A credential name bound to another account is the same
+  destination. `git.open_pr`, the configuration's adapters and the members of
+  a change set do not claim across runs. What you can do: bind each server
+  by one URL and each account by one credential name. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits).
+- **In 0.8 a key that is `null` is not shared inside one run.** Across runs
+  `null` is a key like any other. Inside one run, two items of a batch commit
+  step whose `idempotent_by` key is `null` are not one action under the key, as
+  two items with an equal key that is not `null` are. Once the first item's
+  write is confirmed, the second item adds no request to the connector (the
+  first item's own write can take more than one request, as any write does).
+  The second item uses
+  the first item's confirmed receipt when its
+  arguments are equal, and is `Rejected(idempotency_conflict)` when they
+  differ, with the detail of the claim's conflict (`owner_run`, the two
+  parameter digests) where another key gives the older detail of the shared
+  key. The outcome is the same on every repetition. What you can do: give each item
+  a key that is not `null`. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#scope),
+  `runtime/src/interp.ts`.
+- **In 0.8 a claim changed outside the runtime stops its run.** A run's
+  claim key does not change between two drives: the endpoint and the
+  credential's name come from the run's package lock, and the configuration
+  holds only a connector's transport. When the store no longer holds the
+  claim an open action was made under (its row removed or rewritten by hand),
+  nothing is sent and the run stops for a person with `bad_connector`; a
+  resume stops the same way unless it first reconciles a `dispatched`
+  action, as below. A `prepared` action's run ends `cancelled` on
+  `mandate cancel`, and an `unknown_outcome` action is reconciled with
+  `mandate reconcile` as any. A `dispatched` action, stopped there, has no way
+  on through a person: a 0.8 reconciliation leaves it as it is, and `mandate
+  cancel` keeps the run `attention_required`. It arrives there in two ways:
+  its recovery found it not applied (a `reconcilable` tool), or its tool's
+  retry class is neither `non_retryable` nor `reconcilable` (for example
+  `idempotent`), so that its recovery went straight to the gate. The stop is
+  final in the second way only. In the first, a resume reconciles the action
+  again before the gate, and an `applied` answer (the server applied the write
+  after all) confirms the action with that receipt and the run goes on: with no
+  row that names the action as its owner the action is confirmed without a
+  claim, and a row changed from outside that kept its owner is confirmed with
+  the action. An `unknown` answer records the action `unknown_outcome` first,
+  and the run still stops, now with an action a person can reconcile; only a
+  `not_applied` answer leaves it `dispatched` and stopped as before. What you can
+  do: leave the table `operations` to the runtime. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#errors),
+  `runtime/src/journal.ts`.
+- **A package the runtime is given is plain data.** The runtime copies a
+  package before it checks it, so a package that holds what cannot be copied (a
+  function or a symbol) fails with the platform's `DataCloneError`, not with
+  the check's own answer. A package is JSON, so this stays as it is and
+  has no violation code.
+- **In 0.8 a second run can stay held.** It stops while the first run's write
+  may have left and has not settled; on the `reconcile by` tool's `null`
+  answer; when the two runs' reconciliation contracts differ
+  (`not_reconcilable`); on an old receipt that no longer fits a re-pinned
+  result type (`receipt_incompatible`); and when the first run's action went
+  back to `prepared` and was never committed again: no take-over holds and no
+  command releases the claim in this version. A worker that dies between
+  the hold and the run's state asks the same read-only query again on
+  resume. If an adapter's proof that the first operation was not applied was
+  wrong, both may be applied. What you can do: settle the first run
+  (`mandate reconcile`, `mandate cancel`) and resume the second. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits).
+- **A tool's class is what the program declares.** That a tool is
+  `read_only` comes from its declaration alone; the descriptions an MCP
+  server gives its tools are dropped. A server that asks for the idempotency
+  key and still applies a repeated write twice is not told apart, and a
+  `non_retryable` write can end with its outcome unknown. Languages 0.6 to
+  0.8; the card of 0.8 says so after its table of connector tools.
+  Reference: `runtime/src/mcp-client.ts`, `runtime/src/connectors.ts`.
+- **A connector tool's `compensation` is offered to nobody.** The card does
+  not show it and the runtime does not read it (`compensationOf` gives only
+  a declared or `std` effect's), so "offered to a person after a partial
+  failure" in [`spec/library.md`](../spec/library.md#tool-classes) does not
+  hold for a connector's tool. Languages 0.6 to 0.8. Reference:
+  `runtime/src/interp.ts`.
 - **`mandate decide` signs a masked wait after the word `yes`.** A member can
   decide on a value that is masked from them in two cases: the parameters of
   an effect that only the runtime's configuration hands to a person, and a
@@ -465,6 +576,36 @@ The rule has these limits.
   not changed. What you can do: do not give a parameter or a binding the name
   of a role, or write the program in 0.7. Reference:
   `crates/mandate-check/src/asks.rs` (`role_not_bound`).
+- **In 0.1 to 0.7 any `human.approve` of the same body meets E0405, one the
+  run skips too.** `let a = human.approve(…)`, `true or human.approve(…)`
+  and `false and human.approve(…)` meet it; one inside `if false { … }` does
+  not. A `human.approve` outside a criterion is not a wait: the runtime hands
+  it to a read adapter, and under `mandate run` the run stops with
+  `no_adapter`. A program of 0.8 is held to the narrower rule. Reference:
+  `crates/mandate-check/src/statics/expr.rs` (`frame.approved`),
+  [`spec/assurance.md`](../spec/assurance.md#e0405-in-08).
+- **In 0.1 to 0.7 E0405 does not ask that the verified value be among the
+  contract's arguments, and does not hold a change set's members.**
+  `verify a against C(b)` meets it. A program of 0.8 is held to both.
+  Reference: [`spec/assurance.md`](../spec/assurance.md#e0405-in-08).
+- **The run binds a contract's, an effect's and a tool's parameters
+  from positional arguments only.** A named argument, as in
+  `verify o against Approved(o: o)` or `effect shop.place_order(order: v)`,
+  is not bound: the person asked to approve the contract is shown no value
+  for that parameter. In 0.1 to 0.7 the check counts
+  `verify o against Approved(o: o)` as the approval of `o`, and the run
+  sends the effect after that approval; in 0.8 E0405 counts positional
+  arguments only, of the contract and of the effect, tool or change set
+  member alike. What you can do: give these arguments by position.
+  Reference: `runtime/src/interp.ts` (`args`),
+  [`spec/assurance.md`](../spec/assurance.md#e0405-in-08).
+- **In 0.1 to 0.7 a parameter name given twice in a JSON IR is not
+  refused.** The text syntax refuses it (E0121); an IR written by hand or by
+  a tool may hold it, and the run binds the arguments by position. A program
+  of 0.8 is refused with E0121 at the parameter, and at the `use` of a module
+  whose reached definition holds it. Reference:
+  `crates/mandate-check/src/resolve.rs` (`with_params`,
+  `reached_duplicate_params`).
 - **In 0.1 to 0.7 an `on error` handler is checked in another scope than the
   run's.** The checker reads the handler with the names the statement it
   handles binds, and a branch name after a failed `par` as the branch's
@@ -529,6 +670,27 @@ The rule has these limits.
   What you can do: end the function with the `verify` alone, or give the
   handler a value of the declared type. Reference:
   `crates/mandate-check/src/statics/mod.rs` (`return_stmt`, `body_result`).
+- **The comparison reads a tool of an imported connector as `not critical`
+  unless a program of 0.8 marks it irreversible.** Its line of external
+  effects reads the program's own definitions, as 1.0.0 did; in 0.8 a
+  tool marked `irreversible`, or an imported declared effect that is
+  irreversible, is read with the definitions the program imports and says
+  `irreversible; a person authorizes by default`. The
+  authority view reads every imported tool as declared. Languages 0.6 to
+  0.8. Reference: `crates/mandate-check/src/diff.rs`
+  (`semantic_diff_pinned`).
+- **The comparison reads a declared effect that is no longer irreversible
+  as `~ effect <name> changed` and `no authority added`.** The effect is no
+  longer authorized by a person by default, which is authority handed to a
+  policy. A connector's tool whose mark is taken away in 0.8 is read as
+  `is no longer irreversible`, without `no authority added`. Languages 0.1
+  to 0.8. Reference: `crates/mandate-check/src/diff.rs`
+  (`semantic_diff_pinned`).
+- **The lines of a change set's members do not say whether a member's
+  effect is irreversible.** The workflow's line of external effects does.
+  A member is a declared or a std effect, never a connector's tool, so the
+  mark of 0.8 does not reach it. Languages 0.6 to 0.8. Reference:
+  `crates/mandate-check/src/diff.rs`.
 - **A connector's write tool cannot be a member of a change set, and the
   refusal names a capability, not the shape.** A member's use is scoped by
   its component's repository, so the tool's own `tool.call` capability does

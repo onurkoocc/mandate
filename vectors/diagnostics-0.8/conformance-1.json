@@ -4,6 +4,32 @@
   "parts": 1,
   "cases": [
     {
+      "name": "E0101j",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "inline": true,
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0101",
+            "severity": "error",
+            "message": "'irreversible' is given twice for the tool place_order.",
+            "at": {
+              "span": [15, 5, 15, 17]
+            },
+            "docs": "mandate explain MDT-E0101"
+          }
+        ]
+      }
+    },
+    {
       "name": "E0120h",
       "kind": "compile",
       "door": "check",
@@ -1431,14 +1457,33 @@
             "message": "Landing uses shop.place_order(example/app), but no capability in its caps authorizes it.",
             "at": {
               "path": "/defs/Landing/body/1/value/members/app",
-              "span": [56, 12, 56, 43]
+              "span": [72, 12, 72, 43]
             },
             "docs": "mandate explain MDT-E0301",
             "facts": {
               "required": "shop.place_order",
               "available": [
                 "Place = tool.call(shop, place_order) \u2192 tool.call(\"example.assurance.member.shop.place_order\")",
-                "Repos = component.repo(app) \u2192 git.pr(\"example/app\")"
+                "Repos = component.repo(app, web) \u2192 git.pr(\"example/app\", \"example/web\")",
+                "Ship = tool.call(shop, ship_order) \u2192 tool.call(\"example.assurance.member.shop.ship_order\")"
+              ]
+            }
+          },
+          {
+            "code": "MDT-E0301",
+            "severity": "error",
+            "message": "Landing uses shop.ship_order(example/web), but no capability in its caps authorizes it.",
+            "at": {
+              "path": "/defs/Landing/body/1/value/members/web",
+              "span": [73, 12, 73, 42]
+            },
+            "docs": "mandate explain MDT-E0301",
+            "facts": {
+              "required": "shop.ship_order",
+              "available": [
+                "Place = tool.call(shop, place_order) \u2192 tool.call(\"example.assurance.member.shop.place_order\")",
+                "Repos = component.repo(app, web) \u2192 git.pr(\"example/app\", \"example/web\")",
+                "Ship = tool.call(shop, ship_order) \u2192 tool.call(\"example.assurance.member.shop.ship_order\")"
               ]
             }
           },
@@ -1448,17 +1493,27 @@
             "message": "Landing holds Place = tool.call(shop, place_order) \u2192 tool.call(\"example.assurance.member.shop.place_order\") but neither its body nor its delegates use it.",
             "at": {
               "path": "/defs/Landing/caps/0",
-              "span": [51, 17, 51, 22]
+              "span": [67, 17, 67, 22]
             },
             "docs": "mandate explain MDT-W0310"
           },
           {
             "code": "MDT-W0310",
             "severity": "warning",
-            "message": "Landing holds Repos = component.repo(app) \u2192 git.pr(\"example/app\") but neither its body nor its delegates use it.",
+            "message": "Landing holds Repos = component.repo(app, web) \u2192 git.pr(\"example/app\", \"example/web\") but neither its body nor its delegates use it.",
             "at": {
               "path": "/defs/Landing/caps/1",
-              "span": [51, 10, 51, 15]
+              "span": [67, 10, 67, 15]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Landing holds Ship = tool.call(shop, ship_order) \u2192 tool.call(\"example.assurance.member.shop.ship_order\") but neither its body nor its delegates use it.",
+            "at": {
+              "path": "/defs/Landing/caps/2",
+              "span": [67, 24, 67, 28]
             },
             "docs": "mandate explain MDT-W0310"
           },
@@ -1468,7 +1523,145 @@
             "message": "Planned.summarized: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Planned/accept/summarized/by/static",
-              "span": [46, 60, 46, 79]
+              "span": [62, 60, 62, 79]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0405",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "at": {
+              "path": "/defs/Placing/body/0/value",
+              "span": [37, 16, 37, 58]
+            },
+            "docs": "mandate explain MDT-E0405"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0405a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Counted.counted: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Counted/accept/counted/by/static",
+              "span": [38, 52, 38, 67]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "at": {
+              "path": "/defs/Placing/body/2/value",
+              "span": [48, 16, 48, 62]
+            },
+            "docs": "mandate explain MDT-E0405"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0405b",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "at": {
+              "path": "/defs/Placing/body/1/value",
+              "span": [45, 16, 45, 62]
+            },
+            "docs": "mandate explain MDT-E0405"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0405c",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "at": {
+              "path": "/defs/Landing/body/3/value/members/api",
+              "span": [61, 12, 61, 35]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Listed.listed: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Listed/accept/listed/by/static",
+              "span": [39, 56, 39, 73]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Planned.summarized: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Planned/accept/summarized/by/static",
+              "span": [49, 60, 49, 79]
             },
             "docs": "mandate explain MDT-W0601"
           }
@@ -1502,7 +1695,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect git.merge runs without a prior human.approve or a value verified by a contract that requires one (\u00a76.3).",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
             "at": {
               "path": "/defs/Merging/body/3/value",
               "span": [40, 16, 40, 57]
@@ -1539,12 +1732,129 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect git.merge runs without a prior human.approve or a value verified by a contract that requires one (\u00a76.3).",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
             "at": {
               "path": "/defs/Merging/body/3/value",
               "span": [43, 16, 43, 57]
             },
             "docs": "mandate explain MDT-E0405"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1401c",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../../fixtures/assurance/shop.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1401",
+            "severity": "error",
+            "message": "Tool shop.place_order is read_only and of a write class; a tool is read_only, or critical with an idempotency key and a retry class (spec/library.md \"Tool classes\").",
+            "at": {
+              "path": "/defs/shop/tools/place_order",
+              "span": [1, 503, 1, 825]
+            },
+            "docs": "mandate explain MDT-E1401",
+            "facts": {
+              "connector": "shop",
+              "tool": "place_order",
+              "problem": "both"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1401d",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "inline": true,
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1401",
+            "severity": "error",
+            "message": "Write tool shop.place_order does not declare critical, idempotency key, retry_class; a write tool is critical, with an idempotency key and a retry class (spec/library.md \"Tool classes\").",
+            "at": {
+              "path": "/defs/shop/tools/place_order",
+              "span": [12, 3, 13, 17]
+            },
+            "docs": "mandate explain MDT-E1401",
+            "facts": {
+              "connector": "shop",
+              "tool": "place_order",
+              "problem": "missing"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1505n",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on its verification against Waivable, which a person may waive (waive by), so it never reaches the irreversible effect shop.place_order: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Placing/body/1/value/args/0/value",
+              "span": [48, 40, 48, 41]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "shop.place_order",
+              "contract": "Waivable"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "at": {
+              "path": "/defs/Placing/body/1/value",
+              "span": [48, 16, 48, 62]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Waivable.counted: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Waivable/accept/counted/by/static",
+              "span": [38, 15, 38, 30]
+            },
+            "docs": "mandate explain MDT-W0601"
           }
         ]
       }
@@ -1647,6 +1957,59 @@
           }
         },
         "diagnostics": []
+      }
+    },
+    {
+      "name": "E1708p",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Counted.counted: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Counted/accept/counted/by/static",
+              "span": [38, 52, 38, 67]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1708",
+            "severity": "error",
+            "message": "The critical effect shop.place_order runs inside a map's body, and it cannot be undone. In a map's body a critical effect is a batch commit step only when it is not irreversible, no envelope or environment hands it to a person, its idempotent_by key reads the item, and the map runs its items one at a time and is in no other map; else run it after the map (spec/library.md \"The batch commit step\").",
+            "at": {
+              "path": "/defs/PlaceAll/body/0/value/body/1/value",
+              "span": [51, 5, 51, 51]
+            },
+            "docs": "mandate explain MDT-E1708",
+            "facts": {
+              "map": "/defs/PlaceAll/body/0/value",
+              "kind": "critical_effect",
+              "what": "shop.place_order",
+              "condition": "irreversible"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "at": {
+              "path": "/defs/PlaceAll/body/0/value/body/1/value",
+              "span": [51, 5, 51, 51]
+            },
+            "docs": "mandate explain MDT-E0405"
+          }
+        ]
       }
     },
     {

@@ -1,0 +1,25 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0405b",
+  "kind": "compile",
+  "title": "In a program of 0.8 the approval of another value does not stand for the approval of the one given: the owner approved d, and o reaches the irreversible tool.",
+  "spec": [
+    "spec/assurance.md#a-connectors-irreversible-write-tool",
+    "spec/assurance.md#e0405-in-08"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-E0405",
+        "path": "/defs/Placing/body/1/value"
+      }
+    ]
+  }
+}

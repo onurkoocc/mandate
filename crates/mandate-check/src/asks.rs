@@ -1365,7 +1365,9 @@ fn effect_kind<'a>(
     {
         return EffectKind {
             critical: tool.is_write(),
-            irreversible: false,
+            // 0.8: a tool marked irreversible is authorized by a person
+            // of the role `owner` by default, as every irreversible effect.
+            irreversible: tool.irreversible(),
             carries_files: false,
         };
     }
@@ -1846,7 +1848,7 @@ impl<'a> Checker<'a> {
     /// wrapper deciding ([`crate::reports::known`]), and of how what it is
     /// made of is known where its type does not say so ([`Val::made`]).
     pub(crate) fn level_of(&self, v: &Val) -> Level {
-        weaker(crate::reports::known(&v.ty, self), v.made)
+        weaker(crate::reports::known(&v.ty, self), v.made.level())
     }
 
     /// A call's (or a `verify`'s, a delegation's, an effect's) arguments,

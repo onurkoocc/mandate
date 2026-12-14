@@ -287,6 +287,12 @@ died after commit. The adapter's retry class then decides what happens:
 An `unknown_outcome` is never retried blindly. The run needs attention
 until `ReconcileAction` resolves it (R04, R05).
 
+In a run whose main program is of 0.8 or later, a keyed write is also
+claimed across runs, and a commit, a send again and an `unknown_outcome`
+pass an ownership gate first; `ReconcileAction` and `CancelAction` write
+their answer only from the state they read
+([`assurance.md`](assurance.md#idempotency-across-runs-rule-g3)).
+
 Two more operations of the adapter contract (§16.1) are optional on an
 adapter:
 

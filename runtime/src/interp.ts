@@ -70,7 +70,7 @@ import { attestationsRequired, recordProblem, type AttestationRule } from "./att
 import { ASKS_EXHAUSTED, staticPath, type AskSite, type SiteTag } from "./asks.js";
 import { reportFacts, reportValue, stageFacts } from "./attention.js";
 import { linkedSubprogram } from "./package.js";
-import { failureFacts, failureOf, forbidden, type BoundTool, type Connectors } from "./connectors.js";
+import { failureFacts, failureOf, forbidden, reconcileContract, type BoundTool, type Connectors } from "./connectors.js";
 import { criterionMethods, evidenceIdOf, needsPerson, partMethod, uncovered } from "./criteria.js";
 import { approvalProblem, type StoredDecision } from "./decisions.js";
 import { EVIDENCE_FORMAT, type EvidenceRecord, type EvidenceSigner, type TrustedKeys } from "./evidence.js";
@@ -82,7 +82,7 @@ import { MAX_TOOL_OUTPUT } from "./tools.js";
 import { PLAN_TOOLS, planBrief, Planner, programsInFlight, Shared, type PlanHost, type ProgramChecker } from "./plan.js";
 import { asVerdict, classify, decisionProblem, givenValueProblem, outcomeProblem, questionDigest, questionOf, REVIEW, reviewValue, subjectValue, valueDigest, VERDICT, VERIFY, verifyRecord, WAIVER, waiverFacts, waiverProblem, waiversOf, WHOLE, type Outcome as ReviewOutcome, type Question, type Split, type Verdict, type WaiverFacts } from "./review.js";
 import { schemaErrors, typeSchema } from "./schema.js";
-import type { ActionRow, Admission, CommandRow, Journal, ReportFieldEvent, ViolationKind } from "./journal.js";
+import type { ActionRow, Admission, Claim, CommandRow, Journal, ReportFieldEvent, ViolationKind } from "./journal.js";
 import { Attention, Cancelled, Fault, Suspend, Violation } from "./signals.js";
 import {
   canonical,
@@ -312,6 +312,18 @@ export interface InterpOptions {
    * run of 0.1 to 0.6, which has no stage and no report.
    */
   attention?: AttentionFacts;
+  /**
+   * Language 0.8 (spec/assurance.md): the operation scheme the run row holds. A live run with one claims each keyed
+   * call of a connector's write across runs. Absent for every other run, which never reads or writes a claim.
+   */
+  operations?: {
+    scheme: string;
+    /**
+     * The reconciliation contract (connectors.ts `reconcileContract`) of an owner's effect, read from the owner
+     * run's program as it runs and the lock it was packaged with; undefined when it cannot be read.
+     */
+    contractOf: (ownerRun: string, effect: string) => Promise<string | undefined>;
+  };
 }
 
 /** The turns of the actions of one operation (`Interpreter.alone`), by what the interpreters of one run share. */
@@ -2144,12 +2156,12 @@ export class Interpreter {
   // ── external effects: prepare → authorize → commit (§8.8) ─────────────
 
   private effectInfo(name: string): { critical: boolean; irreversible: boolean; params: TypeExpr[]; retryClass?: string } {
-    // 0.6: a connector's write tool is the critical effect `<connector>.<tool>`, never irreversible; the program
-    // does not pass its idempotency key, so that parameter is none of the effect's.
+    // 0.6: a connector's write tool is the critical effect `<connector>.<tool>`, irreversible only when marked so (0.8);
+    // the program does not pass its idempotency key, so that parameter is none of the effect's.
     const tool = this.connectorWrite(name);
     if (tool) {
       const key = tool.def.idempotency_key;
-      return { critical: true, irreversible: false, params: tool.def.params.filter((p) => p.name !== key).map((p) => p.type), ...(tool.def.retry_class ? { retryClass: tool.def.retry_class } : {}) };
+      return { critical: true, irreversible: tool.def.irreversible === true, params: tool.def.params.filter((p) => p.name !== key).map((p) => p.type), ...(tool.def.retry_class ? { retryClass: tool.def.retry_class } : {}) };
     }
     const d = this.def(name);
     if (d?.kind === "effect") {
@@ -2213,7 +2225,10 @@ export class Interpreter {
       const refused = await this.o.journal.command(this.o.runId, `${path}/refused`);
       if (refused) return replayed(refused, `${path}/refused`);
     }
-    const p = await this.prepareAction(e.name, info, pos, plain(pos), key, ctx, path, {}, undefined, batch);
+    // 0.8: a keyed call of a connector's write in a live run is claimed across runs (spec/assurance.md): a call that
+    // carries `idempotent_by`, whatever its value; a key that evaluates to null is a key like any other.
+    const claim = write && e.idempotent_by && mode === "live" && this.o.operations ? this.claimOf(write, e.name, plain(pos), key, path) : undefined;
+    const p = await this.prepareAction(e.name, info, pos, plain(pos), key, ctx, path, {}, undefined, batch, claim);
     if (!p.action) return p.receipt;
     // A read_only run goes as far as prepare: the action is frozen and recorded as what would apply, never committed.
     if (mode === "read_only") return this.wouldApply(p.action);
@@ -2224,12 +2239,18 @@ export class Interpreter {
       if (action.state === "prepared") {
         const authId = await this.authorization(e.name, info, action, path, undefined, this.environmentTier(e.name, e.args), this.governanceOf(action), batch, { ctx, site: this.site(ctx, path) });
         const before = action.state;
-        action = await journal.commit(runId, fence, action.operation_key, authId);
+        if (claim) {
+          // 0.8: the ownership gate, in the commit's transaction.
+          const c = await journal.commitClaimed(runId, fence, action.operation_key, authId, claim);
+          if (c.gate.step !== "send") return this.gated(c.gate, path);
+          action = c.action;
+        } else action = await journal.commit(runId, fence, action.operation_key, authId);
         // A commit that found the action already committed by another (never in one worker's turn) did not commit it.
         justCommitted = batch === undefined || (before === "prepared" && action.state === "dispatched");
-        this.o.faults.check("after_commit", { id: path, kind: "effect" });
+        await this.o.faults.at("after_commit", { id: path, kind: "effect" });
       }
-      if (action.state === "dispatched") return this.dispatchAction(p.tool, action, justCommitted, write, path);
+      if (action.state === "dispatched") return this.dispatchAction(p.tool, action, justCommitted, write, path, claim);
+      if (claim && action.state === "unknown_outcome") return this.unknownOf(action, claim, path);
       return this.settledAction(action);
     };
     // The items of a batch commit step that share a key share an action: each takes its turn, and reads it as it is then.
@@ -2258,6 +2279,8 @@ export class Interpreter {
     component?: string,
     /** The map whose batch commit step this is (0.6): the map names the action, with the effect and the key. */
     batch?: string,
+    /** 0.8: the call's claim across runs, when it makes one. */
+    claim?: Claim,
   ): Promise<{ tool: ToolAdapter; action: ActionRow; receipt?: undefined } | { tool: ToolAdapter; action?: undefined; receipt: Value }> {
     // INV-13: a parameter declared Verified<T, C> must carry evidence for C at run time too.
     if (!isProgram06OrLater(this.o.program)) {
@@ -2338,20 +2361,25 @@ export class Interpreter {
       : digest("operation", { tenant: this.o.policy.tenant, run: this.o.runId, node: path, action: actionDigest });
     const { journal, runId, fence } = this.o;
 
-    const action = await journal.action(operationKey);
-    // The key names one action. The same key over other parameters is not that action and not a new one.
-    if (shared && action && (action.effect !== name || canonical(action.params) !== canonical(params))) {
-      throw new Fault("Rejected", ["idempotency_conflict", { effect: name, operation: operationKey, command: action.command_id }]);
-    }
-    if (this.o.replay) {
-      if (action?.state === "confirmed") return { tool, receipt: action.receipt };
-      throw new ReplayEnd(path, "no_result");
-    }
-    if (ctx.siblings?.failed && (!action || action.state === "prepared")) throw new SiblingStopped();
-    if (action) return { tool, action };
-    return {
-      tool,
-      action: await journal.prepare(runId, fence, {
+    // The search, after the `prepare` command: 0.8's recorded `reuse`, then the call's own action, then, for a claim
+    // in a live run only, the claim's row. From `reuse` to the row it runs in the claim's turn (spec/assurance.md).
+    const search = async (): Promise<{ tool: ToolAdapter; action: ActionRow; receipt?: undefined } | { tool: ToolAdapter; action?: undefined; receipt: Value }> => {
+      if (claim) {
+        const reused = await this.reused(claim);
+        if (reused) return { tool, receipt: reused.receipt };
+      }
+      const action = await journal.action(operationKey);
+      // The key names one action. The same key over other parameters is not that action and not a new one.
+      if (shared && action && (action.effect !== name || canonical(action.params) !== canonical(params))) {
+        throw new Fault("Rejected", ["idempotency_conflict", { effect: name, operation: operationKey, command: action.command_id }]);
+      }
+      if (this.o.replay) {
+        if (action?.state === "confirmed") return { tool, receipt: action.receipt };
+        throw new ReplayEnd(path, "no_result");
+      }
+      if (ctx.siblings?.failed && (!action || action.state === "prepared")) throw new SiblingStopped();
+      if (action) return { tool, action };
+      const prepare = {
         operationKey,
         commandId: path,
         effect: name,
@@ -2359,8 +2387,88 @@ export class Interpreter {
         params,
         retryClass: info.retryClass ?? contract.retryClass,
         ...(Object.keys(frozen).length ? { artifacts: frozen } : {}),
-      }),
+      };
+      if (!claim) return { tool, action: await journal.prepare(runId, fence, prepare) };
+      for (;;) {
+        const step = await journal.claim(runId, fence, claim, prepare);
+        if (step.step === "ask") {
+          // Another run's query: the contracts compared and step 2, holding no lock, then step 3. An answer that
+          // wrote the row's confirmation is read from the row when the call is evaluated again; a stale one wrote
+          // nothing. Two runs that would not ask the same question, or hold the answer to the same schema, hold.
+          const theirs = await claim.contractOf(step.ask.owner_run, step.ask.effect);
+          const answer = claim.contract !== undefined && theirs === claim.contract ? await claim.ask(step.ask.owner_operation) : undefined;
+          if (answer !== undefined) await this.o.faults.at("after_operation", { id: path, kind: "asked" });
+          const answered = await journal.answered(runId, fence, claim, step.ask, answer);
+          if (answered.step === "stale") continue;
+          await this.o.faults.at("after_operation", { id: path, kind: answered.step });
+          if ("error" in answered) throw answered.error;
+          continue;
+        }
+        await this.o.faults.at("after_operation", { id: path, kind: step.step });
+        if ("error" in step) throw step.error;
+        if ("receipt" in step) return { tool, receipt: step.receipt };
+        return { tool, action: step.action };
+      }
     };
+    return claim && !this.o.replay ? this.alone(`claim\n${claim.key}`, search) : search();
+  }
+
+  /**
+   * 0.8: the claim a keyed call of a connector's write makes (spec/assurance.md "Wire format"): its key by the scheme,
+   * the tenant, the destination and the business key, and the digest of its named arguments at that destination.
+   */
+  private claimOf(tool: BoundTool, effect: string, params: Value, key: Value, path: string): Claim {
+    const connectors = this.o.connectors!;
+    const scheme = this.o.operations!.scheme;
+    const tenant = this.o.policy.tenant;
+    const destination = connectors.destination(tool);
+    const named = Array.isArray(params) ? connectors.named(tool, params) : undefined;
+    return {
+      key: digest("operation", { scheme, tenant, destination, key }),
+      tenant,
+      destination,
+      paramsDigest: digest("request", { destination, arguments: named ?? null }),
+      effect,
+      node: path,
+      ...(this.o.sub ? { inside: this.o.sub.command } : {}),
+      fits: (receipt) => connectors.holds(tool, receipt),
+      contract: this.o.lock ? reconcileContract(this.o.program, this.o.lock, effect) : undefined,
+      contractOf: this.o.operations!.contractOf,
+      ask: async (operation) => {
+        const r = await connectors.write(effect)!.reconcile!(operation);
+        // A query the proxy denied is a violation at the call's `#reconcile` step, and the run stops before step 3.
+        if ("unknown" in r && r.denied !== undefined) await this.connectorDenied(tool, r.denied, `${path}#reconcile`, tool.full);
+        return r;
+      },
+    };
+  }
+
+  /** 0.8: the call's recorded `<node>/reuse`: its receipt, or its conflict thrown again; none when there is none. */
+  private async reused(claim: Claim): Promise<{ receipt: Value } | undefined> {
+    const id = `${claim.node}/reuse`;
+    const row = await this.o.journal.command(this.o.runId, id);
+    if (!row) return undefined;
+    const want = digest("request", { kind: "reuse", request: { claim: claim.key, params_digest: claim.paramsDigest } });
+    if (!this.o.replay && row.request_digest !== want) {
+      throw new Violation("nondeterministic_replay", `Command ${id} was recorded with a different request; the program or its inputs changed under a running workflow.`);
+    }
+    const result = replayed(row, id);
+    return { receipt: isObj(result) ? (result["receipt"] ?? null) : null };
+  }
+
+  /** 0.8: what a gate that did not send decided, once its transaction has committed. */
+  private async gated(gate: { step: "reuse"; receipt: Value } | { step: "conflict" | "hold"; error: Error }, path: string): Promise<Value> {
+    await this.o.faults.at("after_operation", { id: path, kind: gate.step });
+    if ("error" in gate) throw gate.error;
+    return gate.receipt;
+  }
+
+  /** 0.8: an `unknown_outcome` action of a claim, after the gate's adoption branch, which is its only one here. */
+  private async unknownOf(action: ActionRow, claim: Claim, path: string): Promise<Value> {
+    const gate = await this.o.journal.gate(this.o.runId, this.o.fence, action.operation_key, claim, true, "unknown_outcome");
+    if (gate.step === "settled") return this.settledAction(gate.action);
+    if (gate.step !== "send") return this.gated(gate, path);
+    return this.settledAction(action);
   }
 
   // ── change sets (0.3) ────────────────────────────────
@@ -2547,7 +2655,7 @@ export class Interpreter {
 
   /** A `read_only` run's effect: prepared and frozen, then recorded as what would apply. */
   private async wouldApply(action: ActionRow): Promise<Value> {
-    if (action.state === "prepared") await this.o.journal.finishAction(this.o.runId, this.o.fence, action.operation_key, "would_apply", { detail: { mode: "read_only" } });
+    if (action.state === "prepared") await this.o.journal.finishAction(this.o.runId, this.o.fence, action.operation_key, "would_apply", { detail: { mode: "read_only" } }, "prepared");
     return { would_apply: true, effect: action.effect, action_digest: action.action_digest, operation: action.operation_key };
   }
 
@@ -2578,9 +2686,22 @@ export class Interpreter {
    * (§8.9): idempotent adapters get the same operation key again, reconcilable
    * ones are asked first, non-retryable ones become unknown_outcome.
    */
-  private async dispatchAction(tool: ToolAdapter, action: ActionRow, fresh: boolean, connector?: BoundTool, at?: string): Promise<Value> {
+  private async dispatchAction(tool: ToolAdapter, action: ActionRow, fresh: boolean, connector?: BoundTool, at?: string, claim?: Claim): Promise<Value> {
     const { journal, runId, fence, faults } = this.o;
     const op = action.operation_key;
+    const node = at ?? action.command_id;
+    // 0.8: the action is written only from `dispatched`, the state it was read in; one that moved on is read again.
+    // An unknown outcome of a claim goes through the gate's adoption branch before it stops the run.
+    const record = async (state: "confirmed" | "rejected" | "unknown_outcome", data: { receipt?: Value; detail?: Value }): Promise<ActionRow | undefined> => {
+      const written = await journal.finishAction(runId, fence, op, state, data, "dispatched");
+      if (written) {
+        // The owner's confirmation of its claim is written with its action's (journal.ts `confirmClaim`).
+        if (written === "claim_confirmed") await faults.at("after_operation", { id: action.command_id, kind: "confirm" });
+        return undefined;
+      }
+      return (await journal.action(op)) ?? action;
+    };
+    const unknown = (a: ActionRow): Promise<Value> => (claim ? this.unknownOf(a, claim, node) : Promise.resolve(this.settledAction(a)));
     // A connector's request the proxy denied (0.6) leaves the action `unknown_outcome`, never `rejected`, since a
     // request the same operation sent before may have reached the server; it is a violation, and the run stops.
     const denied = async (reason: string | undefined): Promise<void> => {
@@ -2588,20 +2709,29 @@ export class Interpreter {
     };
     if (!fresh) {
       if (action.retry_class === "non_retryable") {
-        await journal.finishAction(runId, fence, op, "unknown_outcome", { detail: "dispatched before a crash; not retryable" });
-        return this.settledAction({ ...action, state: "unknown_outcome" });
+        const moved = await record("unknown_outcome", { detail: "dispatched before a crash; not retryable" });
+        if (moved) return this.settledAction(moved);
+        return unknown({ ...action, state: "unknown_outcome" });
       }
       if (action.retry_class === "reconcilable") {
         const r = await tool.reconcile(op);
         if ("applied" in r) {
-          await journal.finishAction(runId, fence, op, "confirmed", { receipt: r.applied });
+          const moved = await record("confirmed", { receipt: r.applied });
+          if (moved) return this.settledAction(moved);
           return r.applied;
         }
         if ("unknown" in r) {
-          await journal.finishAction(runId, fence, op, "unknown_outcome", { detail: r.unknown });
+          const moved = await record("unknown_outcome", { detail: r.unknown });
+          if (moved) return this.settledAction(moved);
           await denied(r.denied);
-          return this.settledAction({ ...action, state: "unknown_outcome" });
+          return unknown({ ...action, state: "unknown_outcome" });
         }
+      }
+      // 0.8: the ownership gate before a recovery sends again, in a transaction of its own.
+      if (claim) {
+        const gate = await journal.gate(runId, fence, op, claim, false, "dispatched");
+        if (gate.step === "settled") return this.settledAction(gate.action);
+        if (gate.step !== "send") return this.gated(gate, node);
       }
     }
     const auth = await this.authRow(action);
@@ -2610,18 +2740,21 @@ export class Interpreter {
     // A connector's adapter is told whether the operation was sent before: by a worker that died, or before a
     // reconciliation that found it not applied. Only a first request's refusal proves the operation did nothing.
     const res = connector ? await tool.execute(prepared, auth, op, { before: !fresh || (await this.sentBefore(op)) }) : await tool.execute(prepared, auth, op);
-    faults.check("after_execute", { id: action.command_id, kind: "effect" });
+    await faults.at("after_execute", { id: action.command_id, kind: "effect" });
     if ("confirmed" in res) {
-      await journal.finishAction(runId, fence, op, "confirmed", { receipt: res.confirmed });
+      const moved = await record("confirmed", { receipt: res.confirmed });
+      if (moved) return this.settledAction(moved);
       return res.confirmed;
     }
     if ("rejected" in res) {
-      await journal.finishAction(runId, fence, op, "rejected", { detail: res.rejected });
+      const moved = await record("rejected", { detail: res.rejected });
+      if (moved) return this.settledAction(moved);
       throw new Fault("Rejected", [res.rejected]);
     }
-    await journal.finishAction(runId, fence, op, "unknown_outcome", { detail: res.unknown });
+    const moved = await record("unknown_outcome", { detail: res.unknown });
+    if (moved) return this.settledAction(moved);
     await denied(res.denied);
-    return this.settledAction({ ...action, state: "unknown_outcome" });
+    return unknown({ ...action, state: "unknown_outcome" });
   }
 
   /** Whether an operation's action was sent and answered for before: its outbox record counts each answer recorded. */

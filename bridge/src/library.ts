@@ -106,6 +106,8 @@ export interface ConnectorTool {
   returns: TypeExpr;
   read_only?: true;
   critical?: true;
+  /** 0.8: a write the program cannot undo; a person authorizes it by default (spec/assurance.md). */
+  irreversible?: true;
   idempotency_key?: string;
   retry_class?: "read_only" | "idempotent" | "reconcilable" | "non_retryable";
   reconcile_by?: string;

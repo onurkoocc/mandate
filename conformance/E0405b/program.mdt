@@ -1,0 +1,47 @@
+// The approval of another value, in a program of 0.8 (spec/assurance.md
+// "E0405 in 0.8"): the owner approves `d`, and the order verified with that
+// approval is `o`, which the owner never saw. E0405 at the call of the shop's
+// irreversible place_order.
+
+mandate @ 0.8
+
+module example.assurance.other @ 0.1
+
+use std.{human, tool}
+
+role owner "Owner"
+
+type Order = { sku: Text, quantity: Int }
+
+/// A shop that takes orders.
+connector shop = mcp("https://shop.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool find_order(key: Text) -> Untrusted<Option<Text>>
+    read_only
+
+  tool place_order(order: Verified<Order, Approved>, key: Text) -> Receipt<Text>
+    critical
+    irreversible
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_order
+}
+
+capability Place = tool.call(shop, place_order)
+
+/// An order the owner approves.
+contract Approved(o: Order) {
+  accept approved "The owner approves the order" by human.approve(role: owner)
+}
+
+/// Places an order on the approval of another.
+workflow Placing(o: Order, d: Order) -> Bool
+  caps   Place
+  budget { steps: 4 }
+{
+  let v = verify o against Approved(d)
+  let placed = effect shop.place_order(v) idempotent_by o.sku
+  true
+}

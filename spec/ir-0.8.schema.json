@@ -2405,6 +2405,9 @@
         "critical": {
           "const": true
         },
+        "irreversible": {
+          "const": true
+        },
         "idempotency_key": {
           "$ref": "#/$defs/Name"
         },

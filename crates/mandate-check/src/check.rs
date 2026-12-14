@@ -359,6 +359,11 @@ pub(crate) fn check_capped(
         Some(&loaded.spans),
         Some(&linked.defs),
     ));
+    diagnostics.extend(crate::resolve::reached_duplicate_params(
+        program,
+        &linked,
+        Some(&loaded.spans),
+    ));
     // A role is a name too, from 0.4: where one is named, it is a role
     // definition (E1501, E1503).
     diagnostics.extend(role_checks(
