@@ -394,17 +394,32 @@ The rule has these limits.
   and read back with arguments that read no model is not traced.
 - **What a verifier checks.** The compiler proves that a criterion calls a
   verifier other than `review`, not that the verifier checks the right fact.
-- **What the run does not evaluate refuses more than it needs.** An
-  argument the run never evaluates (of `peek`, `quote` or `len` but the
-  first, of `narrow` as an expression, of `escalate human(…)` but its
-  message, of a `supervise` strategy) is still read for what is reported
-  of a place. A critical effect there is a checked effect, and a `verify`
-  there gets `waivable_criterion` or `ungrounded_verify`
-  (`len("x", verify x against C(x) on unmet(o) => fix(x))`), though the run
-  neither runs nor verifies it. A capability `with caps` that narrows one
-  standing for several capabilities is read as evaluating its arguments,
-  as it does when it stands for one. Each refuses a program the run could
-  not have misled; none lets one through.
+- **What the run does not evaluate refuses more than it needs.** The
+  compiler reads each place by what the run does there: what it always
+  evaluates, what it never evaluates, and what it evaluates in some runs
+  only or the compiler cannot tell. A place of the second kind (an
+  argument of `peek`, `quote` or `len` but the first, of `narrow` as an
+  expression, of `escalate human(…)` but its message, of a `supervise`
+  strategy, a capability of a `with caps` read as written) is still read
+  for what is reported of a place. A critical effect there is a checked
+  effect, a `verify` there gets `waivable_criterion` or `ungrounded_verify`
+  (`len("x", verify x against C(x) on unmet(o) => fix(x))`), and a value
+  read with `peek` there `peeked_argument`, though the run neither runs
+  nor verifies it.
+- **What the run may skip refuses more than it needs.** A place of the
+  third kind is read both as evaluated and as skipped: a question there is
+  never a gate, while a branch there decides and a `return` there may
+  return. So no question inside a `with caps` is a gate: in
+  `delegate A.s(x) with caps PR.narrow(f(t))` a question that `f` asks
+  clears no critical effect after the delegation, though the run asks it
+  whenever `PR` is one capability. A call the compiler has no rule for is
+  read the same way. A contract's parameter read there, or on one arm of a
+  `switch`, one way of an `if` or the right operand of `and` or `or`, does
+  not make a criterion independent: `by static ok or c.risk < 3`, with
+  `ok` a constant, is constant for it, though `c.risk` is read whenever
+  `ok` is false. Each of these only adds ways, events and reports
+  to what the rule reads, so each refuses a program the run could not have
+  misled, and none of them passes one.
 - **Languages 0.1 to 0.7.** A program with a header of 0.7 or earlier gives
   what the release 1.0.0 gives; "A model's own confidence can skip a
   question" above stays a limit there.

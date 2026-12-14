@@ -795,7 +795,7 @@ const ROWS: &[(&str, &[&str])] = &[
         ],
     ),
     // A connector's tool named `narrow` is a tool call, as the run resolves
-    // it: its value carries what its argument carries.
+    // it before `narrow`: its value carries what its argument carries.
     (
         "tool_narrow",
         &[

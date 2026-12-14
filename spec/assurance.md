@@ -338,22 +338,45 @@ marks each value that reads a model's output, *traced*:
   as the run does, whatever built-in has the name. `peek`, `quote` and
   `len` read their first argument alone, as the run evaluates it, and carry
   what it carries: the length of a traced list is traced, and the length of
-  a list read with `peek` is read with `peek` (`E0240u`, `E0240v`);
-  `narrow` as an expression reads none. A capability of a `map`'s or a
+  a list read with `peek` is read with `peek` (`E0240u`, `E0240v`). A call
+  `c.t(…)` where `c` names a connector and no variable is a call of its
+  tool, as the run resolves it before any built-in, and carries what its
+  arguments carry; when `t` is also `narrow` or a built-in's name, its
+  arguments are a place the run may not evaluate (below). Any other call
+  `e.narrow(…)`, whatever `e` is, is a capability, of which the run
+  evaluates neither `e` nor an argument. A capability of a `map`'s or a
   `delegate`'s `with caps` that narrows with an argument other than a text
-  literal reads what it narrows, then its arguments in turn, as the run
-  does there. In a prompt, `quote(x, …)` is the data `x`, whatever the
-  program names `quote`.
-- What the run does not evaluate is not walked as evaluated: a question
-  there is an event and no gate, a branch there decides nothing, and a
-  `return` there does not return; the ways go on both through it and past
-  it. That is the arguments of `peek`, `quote` and `len` but the first,
-  those of `narrow` as an expression, those of `escalate human(…)` but its
-  message, and the arguments of a `supervise` strategy, which the run reads
-  by name alone. What is reported of a place is still reported from there:
-  a critical effect there is checked, a `verify` there is read for
-  `waivable_criterion` and `ungrounded_verify`, and the rules of the first
-  step hold there.
+  literal reads what it
+  narrows as the run reads a capability there, then each of its arguments
+  in turn as a place the run may not evaluate (below): the run evaluates
+  them only when what it narrows comes out as exactly one capability, and
+  stops at a value it refuses. Any other capability of a `with caps` the
+  run reads as written, and evaluates none of it. In a prompt, `quote(x,
+  …)` is the data `x`, whatever the program names `quote`.
+- Each place the walk enters is read by what the run does there, in one of
+  three ways. What the run always evaluates when it comes there is walked
+  as evaluated. What the run never evaluates is walked for its events
+  only: a question there is an event and no gate, a branch there decides
+  nothing, and a `return` there does not return; the ways go on both
+  through it and past it. That is the arguments of `peek`, `quote` and
+  `len` but the first, of `narrow` as an expression and what it narrows, of
+  `escalate human(…)` but its message; the arguments of
+  `data.read` and `human.review` that the run reads as written; a
+  capability of a `with caps` that the run reads as written; and the
+  arguments of a `supervise` strategy, which the run reads by name alone.
+  What the run evaluates in some runs only, or what the compiler cannot
+  tell it evaluates, is walked as evaluated, and the ways go on past it
+  too: a question there is on no way every run takes, so it is never a
+  gate, while a branch there decides, a `return` there returns and an
+  event there is one. That is the right operand of `and` and `or`, each
+  argument of a narrowing capability of a `with caps`, and every place the
+  compiler has no rule of its own for, such as the arguments of a call the
+  run cannot make. So no question inside a `with caps` is a gate. What is
+  reported of a place is reported from there in each of the three: a
+  critical effect there is checked, a `verify` there is read for
+  `waivable_criterion` and `ungrounded_verify`, an argument read with
+  `peek` there for `peeked_argument`, and the rules of the first step hold
+  there.
 - A pattern's names in a `switch` carry the subject's trace, the item of a
   `map` carries the list's, the value of a `map` carries the list's too (how
   many items it gives is the list's), and a `par` binds each branch to its
@@ -381,7 +404,11 @@ terms:
 - A `static` part is *independent* when it is not traced and not constant:
   a constant part reads no parameter and no model (`true`, `1 < 2`, a named
   constant). `by static false` is independent, though it is constant: it is
-  met by no input.
+  met by no input. A part reads a parameter only when it reads it on every
+  way the run may take through it: one read in the right operand of `and`
+  or `or`, on one arm of a `switch` or one way of an `if` alone, or where
+  the run may not evaluate (below), is not counted, so `by static true or
+  c.risk < 3` is constant.
 - A criterion is *independent* when each of its `static` parts is and one of
   its parts is not `review(…)`: a call of another verifier
   (`test.suite(…)`, `human.approve(…)`) or a `static` part. A `require` is
@@ -443,7 +470,9 @@ its exit; a record's fields in the order of their names; a change set's plan, it
 key, its members' arguments in the order it commits them, then each member
 and the set; a `map`'s `with caps` once for each item, before the items,
 with an edge past them for no item; a `delegate`'s arguments, timeout and
-capabilities in that order; a
+capabilities in that order; each argument of a narrowing capability of a
+`with caps`, and each place the walk has no rule of its own for, with an
+edge past it ([above](#a-models-output-and-critical-effects)); a
 `verify` with its `require`s, then its criteria in the order the run takes
 them: by method (a `static` part, a `test.*` verifier, another verifier,
 `human.approve`; a criterion of several parts goes with the last of them),
@@ -504,8 +533,8 @@ error no handler catches ends the run and has no edge.
   target is not `human(…)`, `supervise escalate`, the budget handler's
   questions, an independent verifier, and a question or `verify` in an
   argument of `len`, `quote`, `peek`, `narrow`, `human.*`, `escalate
-  human(…)`, `data.read` or a decision primitive are no gate (they are
-  events).
+  human(…)`, `data.read` or a decision primitive, or anywhere in a `with
+  caps`, are no gate (they are events).
 - A *checked effect* is a critical effect call that neither the envelope nor
   an environment exempts, a critical member of a change set, and a `plan` or
   a `delegate` to an agent or a skill with no body whose capabilities allow a
