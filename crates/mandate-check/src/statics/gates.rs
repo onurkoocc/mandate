@@ -45,7 +45,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use mandate_ir::{
     DefKind, Definition, Diagnostic, Envelope, Expr, ExprOp, JsObject, Language, Location, Map,
-    Pattern, PatternKind, Program, Spans, Stmt, StmtOp, TypeForm, Value, compare_utf16,
+    Pattern, PatternKind, Program, Spans, Stmt, StmtOp, TypeExpr, TypeForm, Value, compare_utf16,
     nearest_span, ptr,
 };
 
@@ -54,7 +54,6 @@ use super::{Checker, canonical_parts, sub, sub_i};
 use crate::asks::effect_ask;
 use crate::caps::{TOOL_WRITE_EFFECT, callee_path, caps_of};
 use crate::stdlib::{STD_EFFECTS, is_decision_policy, std_fn};
-use crate::ty::{Ty, ty_of};
 
 /// How many nodes that reserve budget get a copy of their workflow's budget
 /// handler each (spec/assurance.md "The graph"); past it one copy serves
@@ -347,54 +346,57 @@ struct Gates<'c, 'a> {
     gated: BTreeMap<String, (String, &'static str, String)>,
 }
 
-/// Whether `ty` is, or holds, `Inferred`, `Decision` or `DecisionOutcome`,
-/// through the type definitions it names (each once).
-fn starts_trace(c: &Checker<'_>, ty: &Ty, seen: &mut Vec<String>) -> bool {
-    match ty {
-        Ty::Unknown => false,
-        Ty::Record { fields } => fields.iter().any(|(_, t)| starts_trace(c, t, seen)),
-        Ty::Named(n) => {
-            if matches!(n.name.as_str(), "Inferred" | "Decision" | "DecisionOutcome") {
+/// Whether the type `t`, as written, is or holds `Inferred`, `Decision` or
+/// `DecisionOutcome`: in a reference's arguments, a record's fields, a
+/// union's variants' fields or a refinement, and through the type
+/// definitions it names (each once). The IR a program is checked from may
+/// be written by a person (`mandate check x.json`), so any form the schema
+/// allows can be anywhere, a union written inline in a parameter's type or
+/// a record's field among them (finding A6 of the step's reading); a form,
+/// or a part of one, the checker cannot read is traced.
+fn type_starts_trace(c: &Checker<'_>, t: TypeExpr<'_>, seen: &mut Vec<String>) -> bool {
+    let part = |v: &Value, seen: &mut Vec<String>| {
+        TypeExpr::of(v).is_none_or(|t| type_starts_trace(c, t, seen))
+    };
+    match t.form() {
+        Some(TypeForm::Ref) => {
+            // `?` is a type the compiler did not know.
+            let name = t.ref_name().unwrap_or("?");
+            if matches!(name, "Inferred" | "Decision" | "DecisionOutcome" | "?") {
                 return true;
             }
-            if n.args.iter().any(|t| starts_trace(c, t, seen)) {
+            if t.args().unwrap_or_default().iter().any(|a| part(a, seen)) {
                 return true;
             }
-            if seen.contains(&n.name) {
+            if seen.iter().any(|s| s == name) {
                 return false;
             }
-            seen.push(n.name.clone());
-            c.def_of(&n.name, DefKind::Type)
+            seen.push(name.to_owned());
+            c.def_of(name, DefKind::Type)
                 .and_then(Definition::type_expr)
-                .is_some_and(|t| type_starts_trace(c, t, seen))
+                .is_some_and(|d| type_starts_trace(c, d, seen))
         }
-    }
-}
-
-/// [`starts_trace`] of a type as written, whatever its form: a union's
-/// variants' fields are read too, where [`Ty`] knows none (finding 6 of
-/// the step's reading: `type U = Has(v: Inferred<Bool>) | Empty`).
-fn type_starts_trace(c: &Checker<'_>, t: mandate_ir::TypeExpr<'_>, seen: &mut Vec<String>) -> bool {
-    match t.form() {
-        Some(TypeForm::Ref | TypeForm::Record) => starts_trace(c, &ty_of(Some(t)), seen),
-        Some(TypeForm::Union) => t
-            .union()
-            .iter()
-            .filter_map(mandate_ir::Variant::of)
-            .flat_map(|v| v.fields().iter().filter_map(mandate_ir::Param::of))
-            .any(|p| p.type_expr().is_some_and(|t| type_starts_trace(c, t, seen))),
-        Some(TypeForm::Refine) => t.refine().is_some_and(|r| type_starts_trace(c, r, seen)),
+        Some(TypeForm::Record) => t.record().any(|(_, v)| part(v, seen)),
+        Some(TypeForm::Union) => t.union().iter().any(|v| {
+            mandate_ir::Variant::of(v).is_none_or(|v| {
+                v.fields().iter().any(|f| {
+                    mandate_ir::Param::of(f)
+                        .and_then(mandate_ir::Param::type_expr)
+                        .is_none_or(|t| type_starts_trace(c, t, seen))
+                })
+            })
+        }),
+        Some(TypeForm::Refine) => t.refine().is_none_or(|r| type_starts_trace(c, r, seen)),
         Some(TypeForm::Enum) => false,
-        // A form the checker cannot read: the value is traced.
         None => true,
     }
 }
 
 impl<'a> Gates<'_, 'a> {
     /// What a parameter of type `t` starts with: a model's output when its
-    /// type holds one.
-    fn param_trace(&self, t: Option<mandate_ir::TypeExpr<'_>>) -> Trace {
-        if starts_trace(self.c, &ty_of(t), &mut Vec::new()) {
+    /// type holds one, or when it has no type the checker can read.
+    fn param_trace(&self, t: Option<TypeExpr<'_>>) -> Trace {
+        if t.is_none_or(|t| type_starts_trace(self.c, t, &mut Vec::new())) {
             Trace::MODEL
         } else {
             Trace::NONE
@@ -1103,7 +1105,9 @@ impl<'a> Gates<'_, 'a> {
                 }
                 (v, binds)
             }
-            _ => (Trace::NONE, Vec::new()),
+            Some(_) => (Trace::NONE, Vec::new()),
+            // A kind of statement the checker does not know: traced.
+            None => (Trace::MODEL, Vec::new()),
         }
     }
 
@@ -1210,8 +1214,10 @@ impl<'a> Gates<'_, 'a> {
 
     #[inline(never)]
     fn expr_inner(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
+        // A kind of expression the checker does not know (IR a person wrote):
+        // its value is traced, as nothing shows it is not.
         let Some(op) = e.op() else {
-            return Trace::NONE;
+            return Trace::MODEL;
         };
         match op {
             ExprOp::Int
@@ -1833,7 +1839,10 @@ impl<'a> Gates<'_, 'a> {
         let Some(body) = body else {
             return Trace::MODEL;
         };
-        let returns = self.param_trace(def.returns());
+        // A skill that declares no result gives what its body gives.
+        let returns = def
+            .returns()
+            .map_or(Trace::NONE, |t| self.param_trace(Some(t)));
         let base = format!(
             "{}/skills/{}",
             ptr(&[&"defs", &agent]),
