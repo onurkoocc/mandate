@@ -400,7 +400,8 @@ The rule has these limits.
   only or the compiler cannot tell. A place of the second kind (an
   argument of `peek`, `quote` or `len` but the first, of `narrow` as an
   expression, of `escalate human(…)` but its message, of a `supervise`
-  strategy, a capability of a `with caps` read as written) is still read
+  strategy, a capability of a `with caps` read as written, a criterion's
+  verifier that is not a call, such as `by verify b against D(f(b))`) is still read
   for what is reported of a place. A critical effect there is a checked
   effect, a `verify` there gets `waivable_criterion` or `ungrounded_verify`
   (`len("x", verify x against C(x) on unmet(o) => fix(x))`), and a value
@@ -417,9 +418,41 @@ The rule has these limits.
   `switch`, one way of an `if` or the right operand of `and` or `or`, does
   not make a criterion independent: `by static ok or c.risk < 3`, with
   `ok` a constant, is constant for it, though `c.risk` is read whenever
-  `ok` is false. Each of these only adds ways, events and reports
+  `ok` is false. So is a parameter read only in a function's last
+  expression when the function may `return` a value that reads none, in a
+  `map`'s body, in a `loop` that may run no round, in an `on error`
+  handler or in an `on unmet`: `by static under(limit)`, with
+  `fn under(n: Int) -> Bool { if n > 5 { return false } n < 3 }`, is
+  constant for the rule though `under` reads `n` on every way, so a
+  `waive by` on that criterion is refused at a traced `verify`. Each of
+  these only adds ways, events and reports
   to what the rule reads, so each refuses a program the run could not have
   misled, and none of them passes one.
+- **A handler's `return` carries what its statement read.** Whether the run
+  enters an `on unmet`, or the `on error` handler a statement fails into,
+  depends on what the `verify` or the statement read, so a `return` there
+  carries it, `peek` included, though the run may never enter the handler
+  for that reason: in `fn choose(b: Bool) -> Int { let v = verify b against
+  C(b) on unmet(o) => switch true { _ => { return 1 } }; 0 }`, with `C`'s
+  only criterion `by static true`, the `verify` is always met, yet
+  `effect pay(choose(peek(x)))` is refused (`peeked_argument`).
+- **A contract met twice in one `verify`.** Inside the unfolding of one
+  `verify`'s contract, a function's body or a nested `verify`'s contract
+  that the walk meets again in the same state joins the graph by the nodes
+  it had the first time, so a chain of contracts that each verify the one
+  before twice is walked once for each place, not 2^n times. A way may then
+  enter those nodes at one place and leave
+  them at the other, past what lies between: in a contract
+  `Checked(b: Bool)` with `require verify b against Low2(b)`, then
+  `require verify b against Gate(b)` (a clerk's `human.approve`), then
+  `accept again "again" by static verify b against Low2(b)`, where `Low2`
+  requires `verify b against Low(b)`, a way skips the clerk's approval, and
+  a critical effect after `verify flag against Checked(flag)` that follows a
+  model's decision is refused (`branch`); with a contract other than `Low2`
+  in the second place it checks. This only adds ways.
+- **IR the checker cannot read.** In IR a person wrote, a parameter with no
+  type or a type form the checker does not know, and an expression or a
+  statement of a kind it does not know, is read as a model's output.
 - **Languages 0.1 to 0.7.** A program with a header of 0.7 or earlier gives
   what the release 1.0.0 gives; "A model's own confidence can skip a
   question" above stays a limit there.

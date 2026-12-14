@@ -925,6 +925,25 @@ const ROWS: &[(&str, &[&str])] = &[
         ],
     ),
     ("shared_cross_p", &[]),
+    // Two more programs the rule refuses that the run could not be misled
+    // by (docs/KNOWN-LIMITS.md): a criterion that reads its parameter on
+    // every way, through a function that returns a literal on one, is
+    // constant for the rule; and a `return` in an `on unmet` the run never
+    // enters (the criterion is `static true`) carries the `peek` the
+    // `verify` reads.
+    (
+        "over_return_unread",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Limited, criterion=small}",
+        ],
+    ),
+    (
+        "over_never_unmet",
+        &[
+            "MDT-W0207 at /defs/Run/body/0/value/args/0/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
 ];
 
 #[test]

@@ -318,7 +318,11 @@ marks each value that reads a model's output, *traced*:
 - `infer`, `plan`, a `delegate` or `spawn` of a slot or of a skill without a
   body, and a parameter whose type is or holds `Inferred<…>`, `Decision<…>`
   or `DecisionOutcome<…>` (in a field, a type argument, a refinement or a
-  variant's payload of a union), are traced. A value made of traced parts (a
+  variant's payload of a union, in any form the IR allows, a union written
+  inline in the parameter's type or in a field included), are traced. So is
+  a parameter with no type, or with a type form the checker cannot read, and
+  an expression or statement of a kind it does not know (IR a person wrote):
+  nothing shows that it reads no model. A value made of traced parts (a
   record, a list, a template, a field, an operator, a call of a tool or of
   a standard function) is traced. A literal, a definition (a constant is read
   through its value), `time.now()`, `human.ask(…)` and `escalate human(…)`
@@ -329,7 +333,10 @@ marks each value that reads a model's output, *traced*:
   `return` carry. The value of a branch whose condition, subject or left
   operand is traced is traced, as is the value of a `loop` whose `until` is,
   and a function that returns from such a branch, or from a `loop`'s body,
-  carries what its condition carries, `peek` included.
+  carries what its condition carries, `peek` included. A workflow's
+  `ensures` reads `result` as the workflow's result, what its body's last
+  expression and each `return` carry, in a scope of its own: a parameter
+  named `result` is hidden there.
 - A function's, a skill's and a contract's parameters are bound as the run
   binds them: to the positional arguments alone, in order. A named argument
   binds no parameter, and a parameter with no positional argument holds
@@ -383,7 +390,10 @@ marks each value that reads a model's output, *traced*:
   value.
 - An `on error` handler runs in the scope of the statement it handles
   ([above](#on-error-in-08)); the names of its pattern, and its value, are
-  traced when the handled statement read a traced value or called a model.
+  traced when the handled statement read a traced value or called a model,
+  and read with `peek` when it read a value read with `peek`; whether the
+  run enters the handler depends on what the statement read, so a `return`
+  in it carries that, as a `return` from a branch does.
   A name the handler reads that names nothing there (the handler of an older
   module's function, which the program's check does not report on) is
   traced: the checker does not read the unknown value it gives that name as
@@ -394,8 +404,10 @@ marks each value that reads a model's output, *traced*:
 **A contract at a `verify`.** Each `verify` unfolds its contract with what
 the subject and the arguments carry, and a `require`, a `static` part of a
 criterion and the arguments of its verifier calls are read with them. A
-`static` part may also read a model of its own (`peek(infer …)`). The
-terms:
+verifier that is not a call, such as a `verify` (`by verify b against
+D(…)`), the run hands no argument and does not evaluate: it is a place the
+run never evaluates (above). A `static` part may also read a model of its
+own (`peek(infer …)`). The terms:
 
 - A `verify` is *traced* when its subject, an argument (positional or
   named), a `require` or a `static` part is traced there. A `require` and a
@@ -408,7 +420,12 @@ terms:
   way the run may take through it: one read in the right operand of `and`
   or `or`, on one arm of a `switch` or one way of an `if` alone, or where
   the run may not evaluate (below), is not counted, so `by static true or
-  c.risk < 3` is constant.
+  c.risk < 3` is constant. Nor is one read only in a function's last
+  expression when the function may `return` a value that reads none before
+  it, in a `map`'s body (a map of no item gives no value of it), in a
+  `loop` that may run no round (`max 0`), in an `on error` handler when the
+  statement it handles reads none, or in an `on unmet` when the subject
+  reads none.
 - A criterion is *independent* when each of its `static` parts is and one of
   its parts is not `review(…)`: a call of another verifier
   (`test.suite(…)`, `human.approve(…)`) or a `static` part. A `require` is
@@ -425,6 +442,10 @@ person is shown nothing in its place (`E0240s`); nor is a field of it, or a
 record that holds it (`E0240y`). A value `on unmet` gives, and the name it
 binds, are traced when the `verify` is traced or a criterion has a
 `review(…)` part, and they keep what they read with `peek` (`E0240y`).
+Whether the run enters `on unmet`, or the `on error` handler its `Rejected`
+reaches, depends on what the `verify` reads (its subject, its arguments,
+its `require`s and its criteria's parts): the name `on unmet` binds, and a
+`return` in either, carry that, `peek` included.
 
 **`waivable_criterion`.** A traced `verify` whose contract has a criterion
 with `waive by` that is not independent is E0240 at the `verify`, once for
@@ -456,7 +477,14 @@ The relabelled `fixtures/attention/maker-checker.mdt` is refused so, for
 
 **The graph.** The checker unfolds each workflow into one control-flow
 graph, as the run executes it (`runtime/src/interp.ts`): a function and a
-contract at a `verify` at each call; a `delegate` or `spawn` as one node,
+contract at a `verify` at each call (inside the unfolding of one `verify`'s
+contract, a function's body at a call, or a nested `verify`'s contract at
+its place, that the walk meets again with what the arguments carry and the
+state around it the same is joined to the graph once more by the nodes it
+had: the ways before its second place enter them, and the ways after it
+leave from where they ended, so a way may enter at one place and leave at
+the other; that only adds ways, and refuses more, never less); a
+`delegate` or `spawn` as one node,
 since the run hands the skill to the agent (a skill with a body is read for
 what it gives, as a function is, and adds nothing to the graph); an `if` and a
 `switch` with an edge for each arm (a missing `else` from the entry to what
@@ -476,8 +504,12 @@ edge past it ([above](#a-models-output-and-critical-effects)); a
 `verify` with its `require`s, then its criteria in the order the run takes
 them: by method (a `static` part, a `test.*` verifier, another verifier,
 `human.approve`; a criterion of several parts goes with the last of them),
-then by name (UTF-16), `accept` and `invariant` together. Each criterion is
-a node, and from each of them and each `require` an edge goes to "not met",
+then by name (UTF-16), `accept` and `invariant` together. The parts of a
+criterion run in their order, each of them whether or not one before it
+was met, each at its own place: a `static` part as its expression, a call
+of a verifier other than `human.approve` as its arguments and then the
+place where it reserves budget, before the parts after it. Each criterion's
+end is a node, and from each of them and each `require` an edge goes to "not met",
 then `on unmet` or `Rejected`: a criterion a person answers is asked only
 when every one before it was met, so those before it are a way past its
 question. A criterion a person answers is a question, and the "met" of the
@@ -490,8 +522,8 @@ those of its call. A `return` goes to what follows the call, or to the
 workflow's exit (from a `map` body or a `par` branch too, and from a
 contract's expression). A budget handler (`on budget_exceeded in W`) gets an
 edge from each node that reserves budget (`infer`, `plan`, a `delegate` or
-`spawn` with the steps of its agent, and a criterion that calls a verifier
-other than `human.approve`, `review(…)` included) and goes back to that node alone and to the end of the
+`spawn` with the steps of its agent, and each call of a verifier other than
+`human.approve` in a criterion, `review(…)` included, at its own place) and goes back to that node alone and to the end of the
 run: each such node has a copy of the handler of its own, so no way leads
 through the handler from one of them to another (past 64 of them in a
 workflow, one copy serves them all, which refuses more and never less). A
