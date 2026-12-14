@@ -330,8 +330,9 @@ marks each value that reads a model's output, *traced*:
   given: how many items it sorts is that list's.
 - A `delegate` under `supervise degrade(to: F)` hands the skill to `F` when
   the agent it names fails (on some runs only): its value carries what the
-  skill of each of the two agents gives, and it is traced when either has
-  no body.
+  skill of each of the two agents gives, and what the named agent's skill
+  reads, which decides whether it fails (`peek` included); it is traced
+  when either has no body.
 - A function, and a skill with a body, is unfolded at each call with what
   its arguments carry; its value is what its last expression and each
   `return` carry. The value of a branch whose condition, subject or left
@@ -391,7 +392,9 @@ marks each value that reads a model's output, *traced*:
   there.
 - A pattern's names in a `switch` carry the subject's trace, the item of a
   `map` carries the list's, the value of a `map` carries the list's too (how
-  many items it gives is the list's), and a `par` binds each branch to its
+  many items it gives is the list's) and what its body read (each item is
+  `Ok` or `Failed` by whether the body failed, which that decides; `peek`
+  included), and a `par` binds each branch to its
   value. After a `par` an `on error` handles, a branch's name is its
   branch's value or the one it had before, and which of them depends on
   what the `par` read: it carries that too, `peek` included.

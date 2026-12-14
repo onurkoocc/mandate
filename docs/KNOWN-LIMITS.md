@@ -439,7 +439,12 @@ The rule has these limits.
   after a `par` an `on error` handles, and the value of a `delegate`'s
   handler when the skill's body read the value: `let v = verify 1 against
   C(peek(x)) on unmet(o) => 1` gives `1` either way, yet `v` is read with
-  `peek`.
+  `peek`. The list a `map` gives carries what its body read, since each
+  item is `Ok` or `Failed` by whether the body failed: with `let rs = map
+  it in xs max 4 { verify it against C(peek(m)) }`, `effect pay(len(rs))`
+  is refused (`peeked_argument`), though the length is `xs`'s. Under
+  `supervise degrade(to: F)` the value carries what the named agent's skill
+  read, even when nothing it read can make it fail.
 - **A person's approval is no gate when a model's part follows it.** The
   parts of a criterion run in their order, so in `accept a "a" by
   human.approve(role: clerk) and static (b or ask())` the person is asked
