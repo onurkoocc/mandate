@@ -9,6 +9,11 @@
 //! effect (one the rule refuses a way to) or a node that spends the budget.
 //! An edge is a gate when it leaves a place only a person's answer lets the
 //! run pass this way.
+//!
+//! Reading the graph takes steps of the gate check's bound
+//! (`mandate_ir::limits::GATE_NODES`, [`Steps`]): each visit of a node, as
+//! the post-dominators are found and as a branch's ways are followed. When
+//! the steps run out the graph is not read, and the workflow is E0105.
 
 use std::collections::VecDeque;
 
@@ -40,6 +45,20 @@ pub(super) struct Branch {
     pub(super) path: String,
     pub(super) points: Vec<usize>,
     pub(super) until: bool,
+}
+
+/// What is left of the steps of the gate check as the graph is read.
+pub(super) struct Steps {
+    /// The steps left.
+    pub(super) left: usize,
+}
+
+impl Steps {
+    /// One step: `None` once no step is left.
+    fn take(&mut self) -> Option<()> {
+        self.left = self.left.checked_sub(1)?;
+        Some(())
+    }
 }
 
 /// The graph of one workflow.
@@ -85,10 +104,16 @@ impl Graph {
     /// `None` for a node from which no path reaches `exit` (an error no
     /// handler catches ends the run, with no edge), and each node's number
     /// in the post-order of the walk back from `exit`.
-    fn post_dominators(&self, exit: usize) -> (Vec<Option<usize>>, Vec<usize>) {
+    /// `None` when the steps run out.
+    fn post_dominators(
+        &self,
+        exit: usize,
+        steps: &mut Steps,
+    ) -> Option<(Vec<Option<usize>>, Vec<usize>)> {
         let n = self.nodes.len();
         let mut preds: Vec<Vec<usize>> = vec![Vec::new(); n];
         for (i, node) in self.nodes.iter().enumerate() {
+            steps.take()?;
             for &(s, _) in &node.succ {
                 if let Some(p) = preds.get_mut(s) {
                     p.push(i);
@@ -104,6 +129,7 @@ impl Graph {
             *s = true;
         }
         while let Some((v, i)) = stack.pop() {
+            steps.take()?;
             let next = preds.get(v).and_then(|p| p.get(i)).copied();
             match next {
                 Some(u) => {
@@ -131,6 +157,7 @@ impl Graph {
         while changed {
             changed = false;
             for &v in order.iter().rev() {
+                steps.take()?;
                 if v == exit {
                     continue;
                 }
@@ -146,7 +173,7 @@ impl Graph {
                     }
                     new = Some(match new {
                         None => s,
-                        Some(m) => intersect(&idom, &number, m, s),
+                        Some(m) => intersect(&idom, &number, m, s, steps)?,
                     });
                 }
                 if new.is_some() && idom.get(v).copied().flatten() != new {
@@ -157,24 +184,31 @@ impl Graph {
                 }
             }
         }
-        (idom, number)
+        Some((idom, number))
     }
 
     /// Each checked effect that a decision reaches with no gate on the way
-    /// (G2 "Kapı kuralı"), once for each branch instance that does.
-    pub(super) fn ungated(&self, exit: usize) -> Vec<Ungated> {
-        let (idom, number) = self.post_dominators(exit);
+    /// (G2 "Kapı kuralı"), once for each branch instance that does; `None`
+    /// when the steps run out.
+    pub(super) fn ungated(&self, exit: usize, steps: &mut Steps) -> Option<Vec<Ungated>> {
+        let (idom, number) = self.post_dominators(exit, steps)?;
         let mut out = Vec::new();
         for b in &self.branches {
             // J: the first node every path from a branch point to the exit
             // goes through.
-            let j = b
+            let mut j = None;
+            for p in b
                 .points
                 .iter()
                 .filter(|&&p| p != exit)
                 .filter_map(|&p| idom.get(p).copied().flatten())
-                .reduce(|a, c| intersect(&idom, &number, a, c));
-            let region = self.reach(&b.points, j, false);
+            {
+                j = Some(match j {
+                    None => p,
+                    Some(a) => intersect(&idom, &number, a, p, steps)?,
+                });
+            }
+            let region = self.reach(&b.points, j, false, steps)?;
             let decision = region
                 .iter()
                 .enumerate()
@@ -193,7 +227,7 @@ impl Graph {
             } else {
                 "branch"
             };
-            for (i, &r) in self.reach(&b.points, None, true).iter().enumerate() {
+            for (i, &r) in self.reach(&b.points, None, true, steps)?.iter().enumerate() {
                 if r && self.nodes.get(i).is_some_and(|n| n.checked.is_some()) {
                     out.push(Ungated {
                         effect: i,
@@ -203,16 +237,23 @@ impl Graph {
                 }
             }
         }
-        out
+        Some(out)
     }
 
     /// The nodes reached from `from` (by an edge, so a start is reached only
     /// when an edge leads back to it), never entering `stop`; over edges that
-    /// are not gates only, when `ungated`.
-    fn reach(&self, from: &[usize], stop: Option<usize>, ungated: bool) -> Vec<bool> {
+    /// are not gates only, when `ungated`; `None` when the steps run out.
+    fn reach(
+        &self,
+        from: &[usize],
+        stop: Option<usize>,
+        ungated: bool,
+        steps: &mut Steps,
+    ) -> Option<Vec<bool>> {
         let mut seen = vec![false; self.nodes.len()];
         let mut queue: VecDeque<usize> = from.iter().copied().collect();
         while let Some(v) = queue.pop_front() {
+            steps.take()?;
             for &(s, gate) in self
                 .nodes
                 .get(v)
@@ -230,31 +271,41 @@ impl Graph {
                 }
             }
         }
-        seen
+        Some(seen)
     }
 }
 
-/// The nearest common post-dominator of `a` and `b`.
-fn intersect(idom: &[Option<usize>], number: &[usize], mut a: usize, mut b: usize) -> usize {
+/// The nearest common post-dominator of `a` and `b`; `None` when the
+/// steps run out.
+fn intersect(
+    idom: &[Option<usize>],
+    number: &[usize],
+    mut a: usize,
+    mut b: usize,
+    steps: &mut Steps,
+) -> Option<usize> {
     let num = |x: usize| number.get(x).copied().unwrap_or(usize::MAX);
     let up = |x: usize| idom.get(x).copied().flatten().unwrap_or(x);
     while a != b {
+        steps.take()?;
         while num(a) < num(b) {
+            steps.take()?;
             let n = up(a);
             if n == a {
-                return b;
+                return Some(b);
             }
             a = n;
         }
         while num(b) < num(a) {
+            steps.take()?;
             let n = up(b);
             if n == b {
-                return a;
+                return Some(a);
             }
             b = n;
         }
     }
-    a
+    Some(a)
 }
 
 /// Whether the decision at `a` comes before `b` in the order a gate

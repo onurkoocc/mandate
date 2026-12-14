@@ -7,7 +7,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+use std::time::{Duration, Instant};
+
 use mandate_check::{CheckOptions, check};
+use mandate_ir::limits::GATE_NODES;
 use mandate_ir::{Diagnostic, JsValue};
 use mandate_syntax::SourceKind;
 use mandate_testkit::{files, read_text};
@@ -1104,7 +1107,31 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/C1/accept/c1/by/static}",
         ],
     ),
+    // The bound of the gate check (spec/assurance.md "The bound"): a chain
+    // of contracts each of which verifies the one below twice, the known
+    // limit's, unfolds each contract once for each way to reach it. At 30
+    // levels the walk passes the limit and stops: the workflow is one E0105
+    // and nothing else of G2, the decision's E0240 included.
+    ("chain_over", &[CHAIN_OVER]),
+    // At six levels it stays under the limit and gives what it gives with
+    // no bound: the decision reaches the effect past the merge.
+    (
+        "chain_under",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
 ];
+
+/// The one diagnostic of a workflow `Run` whose gate check passes
+/// [`GATE_NODES`]: no fact of it says how far past.
+const CHAIN_OVER: &str = "MDT-E0105 at /defs/Run {limit=Number(200000.0)}";
+
+/// Whether `d`, as [`shown`], is the E0105 of the gate check's bound, which
+/// 0.7 never gives.
+fn gate_bound(d: &str) -> bool {
+    d == CHAIN_OVER
+}
 
 #[test]
 fn each_program_gets_what_its_row_names() {
@@ -1131,10 +1158,10 @@ fn every_file_has_a_row() {
     assert_eq!(on_disk, rows);
 }
 
-/// Language 0.7 has no G2: the same programs, relabelled 0.7, get no E0240,
-/// and what else 0.8 gives them is what 0.7 gives; a row with no other
-/// diagnostic (each graph case of the step plan's checklist among them) is
-/// clean as 0.7.
+/// Language 0.7 has no G2: the same programs, relabelled 0.7, get no E0240
+/// and no E0105 of its bound, and what else 0.8 gives them is what 0.7
+/// gives; a row with no other diagnostic (each graph case of the step plan's
+/// checklist among them) is clean as 0.7.
 #[test]
 fn no_program_gets_e0240_as_0_7() {
     let mut wrong = Vec::new();
@@ -1143,7 +1170,7 @@ fn no_program_gets_e0240_as_0_7() {
         let got = found(&text);
         let rest: Vec<String> = want
             .iter()
-            .filter(|d| !d.starts_with("MDT-E0240"))
+            .filter(|d| !d.starts_with("MDT-E0240") && !gate_bound(d))
             .map(|d| (*d).to_owned())
             .collect();
         if got != rest {
@@ -1151,6 +1178,67 @@ fn no_program_gets_e0240_as_0_7() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The chain of [`ROWS`]' `chain_over`, `levels` deep, with one capability
+/// for a prelude (so that 60 levels stay within 64 definitions), built by
+/// repetition.
+fn chain(levels: usize, header: &str) -> String {
+    let mut text = format!(
+        "{header}\n\nmodule example.chain @ 0.1\n\nuse std.{{git}}\n\ncapability PR = git.pr(\"example/app\")\n\n"
+    );
+    text.push_str("contract C0(b: Bool) {\n  accept ok \"ok\" by static b\n}\n\n");
+    for k in 1..=levels {
+        let below = k.saturating_sub(1);
+        text.push_str(&format!(
+            "contract C{k}(b: Bool) {{\n  require verify b against C{below}(b)\n  accept ok \"ok\" by static verify b against C{below}(b)\n}}\n\n"
+        ));
+    }
+    text.push_str(&format!(
+        "workflow Run(flag: Bool) -> Bool\n  caps   PR\n  budget {{ time: 1h }}\n{{\n  let v = verify flag against C{levels}(flag)\n  true\n}}\n"
+    ));
+    text
+}
+
+/// The errors of `text`.
+fn errors(text: &str) -> Vec<String> {
+    check(text, SourceKind::Mdt, &CheckOptions::default())
+        .diagnostics
+        .iter()
+        .filter(|d| d.code.starts_with("MDT-E"))
+        .map(shown)
+        .collect()
+}
+
+/// The walk stops at the limit: a chain of 30 levels and one of 60, whose
+/// unfolding would double 30 times more, each end at once with one E0105
+/// (the known limit took 18 s at 20 levels before the bound). The time
+/// allowed is far above what either takes, so that a loaded machine does not
+/// fail it, and far below what an unfolding to its end would take. As 0.7
+/// the same programs get no error. This chain, whose workflow does nothing
+/// but verify, passes the limit at 13 levels (docs/KNOWN-LIMITS.md): 12
+/// still check.
+#[test]
+fn a_chain_past_the_limit_stops_at_once() {
+    assert_eq!(errors(&chain(12, "mandate @ 0.8")), Vec::<String>::new());
+    assert_eq!(errors(&chain(13, "mandate @ 0.8")), [CHAIN_OVER]);
+    assert!(
+        CHAIN_OVER.contains(&format!("limit=Number({GATE_NODES}.0)")),
+        "{CHAIN_OVER}"
+    );
+    for levels in [30, 60] {
+        let start = Instant::now();
+        let got = errors(&chain(levels, "mandate @ 0.8"));
+        let took = start.elapsed();
+        assert_eq!(got, [CHAIN_OVER], "{levels} levels");
+        assert!(took < Duration::from_secs(10), "{levels} levels: {took:?}");
+        println!("{levels} levels: {took:?}");
+        assert_eq!(
+            errors(&chain(levels, "mandate @ 0.7")),
+            Vec::<String>::new(),
+            "{levels} levels as 0.7"
+        );
+    }
 }
 
 /// No budget handler is read as a handler that holds a single `pause`: each

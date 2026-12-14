@@ -39,6 +39,11 @@
 //! place (UTF-16), then of its reason, then of its criterion's name; a place
 //! in a definition of another module is reported where the program reaches
 //! it, as E1501 is.
+//!
+//! The check of a workflow takes at most [`mandate_ir::limits::GATE_NODES`]
+//! steps (spec/assurance.md "The bound"), counted by [`Gates::step`] and,
+//! as the graph is read, by `super::flow::Steps`: a workflow that passes
+//! it is E0105, with no E0240 of it.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -46,10 +51,10 @@ use std::collections::{BTreeMap, HashMap};
 use mandate_ir::{
     DefKind, Definition, Diagnostic, Envelope, Expr, ExprOp, JsObject, Language, Location, Map,
     Pattern, PatternKind, Program, Spans, Stmt, StmtOp, TypeExpr, TypeForm, Value, compare_utf16,
-    nearest_span, ptr,
+    limits, nearest_span, ptr,
 };
 
-use super::flow::{Graph, smaller};
+use super::flow::{Graph, Steps, smaller};
 use super::{Checker, canonical_parts, sub, sub_i};
 use crate::asks::effect_ask;
 use crate::caps::{TOOL_WRITE_EFFECT, callee_path, caps_of};
@@ -59,6 +64,13 @@ use crate::stdlib::{STD_EFFECTS, is_decision_policy, std_fn};
 /// handler each (spec/assurance.md "The graph"); past it one copy serves
 /// them all.
 const BUDGET_COPIES: usize = 64;
+
+#[cfg(test)]
+thread_local! {
+    /// The most steps the walk of one workflow took on this thread since the
+    /// test last reset it.
+    static MOST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 /// What a value carries for G2: whether a model's output can be in it, and
 /// whether it was read with `peek`; and, for a contract's own expressions,
@@ -193,6 +205,7 @@ enum Resolved<'s> {
 
 /// One diagnostic, before it is reported: its place (in the program the
 /// checks read), its kind and what it names.
+#[derive(Clone)]
 struct Finding {
     message: String,
     facts: JsObject,
@@ -200,7 +213,7 @@ struct Finding {
 
 /// The key a finding is kept and ordered by: its place, its kind and its
 /// criterion (empty for a kind without one).
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct Key {
     path: String,
     kind: Kind,
@@ -260,6 +273,9 @@ pub(crate) fn gate_checks(
         spans: HashMap::new(),
         envelope: None,
         gated: BTreeMap::new(),
+        steps: 0,
+        stopped: false,
+        over: Vec::new(),
     };
     for (name, d) in p.definitions() {
         if d.kind() == Some(DefKind::Workflow) {
@@ -268,9 +284,14 @@ pub(crate) fn gate_checks(
     }
     gates.report_gates();
     let found = std::mem::take(&mut gates.found);
-    found
-        .into_iter()
-        .map(|(key, f)| checker.placed(&key.path, f))
+    let over = std::mem::take(&mut gates.over);
+    over.iter()
+        .map(|name| checker.over_limit(name))
+        .chain(
+            found
+                .into_iter()
+                .map(|(key, f)| checker.placed(&key.path, f)),
+        )
         .collect()
 }
 
@@ -292,6 +313,22 @@ impl Checker<'_> {
             message,
             Location::path_span(&at, span),
             Some(facts),
+        )
+    }
+
+    /// The workflow `name`, whose walk passed [`limits::GATE_NODES`]:
+    /// E0105 where E0105 of its expanded nodes is (spec/assurance.md "The
+    /// bound").
+    fn over_limit(&self, name: &str) -> Diagnostic {
+        let at = ptr(&[&"defs", &name]);
+        let limit = limits::GATE_NODES;
+        Diagnostic::new(
+            "E0105",
+            format!(
+                "{name} unfolds to more than {limit} nodes in the gate check; the 0.8 limit is {limit}."
+            ),
+            Location::path_span(&at, nearest_span(self.spans, &at)),
+            Some(JsObject::new().with("limit", limit)),
         )
     }
 }
@@ -343,6 +380,15 @@ struct Gates<'c, 'a> {
     /// Each checked effect a decision reaches with no gate, by its place:
     /// the smallest decision, its reason and the effect.
     gated: BTreeMap<String, (String, &'static str, String)>,
+    /// The steps the walk of the workflow being walked took
+    /// ([`limits::GATE_NODES`]): each node it reaches, whether it adds it
+    /// to the graph or not, and each body it unfolds.
+    steps: usize,
+    /// The walk of the workflow being walked passed the limit: it walks
+    /// nothing more.
+    stopped: bool,
+    /// The workflows whose walk passed the limit, in the order walked.
+    over: Vec<&'a str>,
 }
 
 /// Whether the type `t`, as written, is or holds `Inferred`, `Decision` or
@@ -456,7 +502,7 @@ impl<'a> Gates<'_, 'a> {
     /// of a protected statement does, G2 "Hesap") and not back to a map: a
     /// branch point, where the run only takes one way, ends no item.
     fn point(&mut self, path: &str) -> Option<usize> {
-        if !self.building {
+        if !self.step() || !self.building {
             return None;
         }
         let n = self.g.add(path.to_owned());
@@ -478,7 +524,7 @@ impl<'a> Gates<'_, 'a> {
     /// The node where the ways of the construct at `path` meet again: the
     /// end of the regions of the branches in it, which nothing fails from.
     fn join(&mut self, path: &str) {
-        if !self.building {
+        if !self.step() || !self.building {
             return;
         }
         let n = self.g.add(sub(path, "join"));
@@ -486,6 +532,18 @@ impl<'a> Gates<'_, 'a> {
             self.g.edge(p, n, g);
         }
         self.front = vec![(n, false)];
+    }
+
+    /// One step of the walk (a node reached, added to the graph or not, or
+    /// a body unfolded), counted against [`limits::GATE_NODES`]: whether the
+    /// walk goes on. Past the limit it stops, and the workflow is E0105.
+    fn step(&mut self) -> bool {
+        if self.stopped {
+            return false;
+        }
+        self.steps = self.steps.saturating_add(1);
+        self.stopped = self.steps > limits::GATE_NODES;
+        !self.stopped
     }
 
     /// Marks the node `n`, when there is one.
@@ -525,6 +583,11 @@ impl<'a> Gates<'_, 'a> {
     /// read for `ungrounded_verify` and the gate rule.
     fn workflow(&mut self, name: &'a str, d: Definition<'a>) {
         let base = ptr(&[&"defs", &name]);
+        // What a walk that passes the limit leaves is put back.
+        let found = self.found.clone();
+        let consts = self.consts.clone();
+        self.steps = 0;
+        self.stopped = false;
         let env = self.params_env(d.params(), &[], false);
         self.g = Graph::default();
         self.front = Vec::new();
@@ -596,8 +659,18 @@ impl<'a> Gates<'_, 'a> {
         }
         self.frames.pop();
         self.building = false;
-        if let Some(x) = exit {
-            self.read_graph(x);
+        let read = !self.stopped && exit.is_some_and(|x| self.read_graph(x));
+        #[cfg(test)]
+        MOST.with(|m| m.set(m.get().max(self.steps)));
+        if !read {
+            // Past the limit the workflow is E0105 alone: what its walk
+            // found before it stopped, and what it read of a constant, is
+            // dropped, and its graph is not read.
+            self.found = found;
+            self.consts = consts;
+            self.verifies.clear();
+            self.stopped = false;
+            self.over.push(name);
         }
     }
 
@@ -645,8 +718,18 @@ impl<'a> Gates<'_, 'a> {
     }
 
     /// `ungrounded_verify` and the gate rule on the graph of a workflow,
-    /// with its exit `exit`.
-    fn read_graph(&mut self, exit: usize) {
+    /// with its exit `exit`, in the steps the walk left of the limit:
+    /// false, with nothing read, when they run out.
+    fn read_graph(&mut self, exit: usize) -> bool {
+        let limit = limits::GATE_NODES;
+        let mut steps = Steps {
+            left: limit.saturating_sub(self.steps),
+        };
+        let ungated = self.g.ungated(exit, &mut steps);
+        self.steps = limit.saturating_sub(steps.left);
+        let Some(ungated) = ungated else {
+            return false;
+        };
         for v in std::mem::take(&mut self.verifies) {
             let span =
                 |s: (usize, usize)| (s.0..s.1).any(|i| self.g.nodes.get(i).is_some_and(|n| n.ask));
@@ -675,7 +758,7 @@ impl<'a> Gates<'_, 'a> {
                 );
             }
         }
-        for u in self.g.ungated(exit) {
+        for u in ungated {
             let Some(node) = self.g.nodes.get(u.effect) else {
                 continue;
             };
@@ -699,6 +782,7 @@ impl<'a> Gates<'_, 'a> {
                 }
             }
         }
+        true
     }
 
     /// The gate rule's diagnostics: one for each checked effect, for the
@@ -734,7 +818,7 @@ impl<'a> Gates<'_, 'a> {
         args: Vec<Trace>,
     ) -> Trace {
         // On a cycle, which no program that reaches G2 has (E0502).
-        if self.walking.contains(&key) {
+        if !self.step() || self.walking.contains(&key) {
             return Trace::MODEL;
         }
         self.walking.push(key);
@@ -868,6 +952,9 @@ impl<'a> Gates<'_, 'a> {
         let mut env = outer.clone();
         let mut last = Trace::NONE;
         for (i, v) in stmts.iter().enumerate() {
+            if self.stopped {
+                break;
+            }
             let Some(s) = Stmt::of(v) else { continue };
             let path = format!("{base}/{i}");
             match s.op() {
@@ -1145,6 +1232,10 @@ impl<'a> Gates<'_, 'a> {
     /// What `e` (at `path`) carries; a traced value marks the walk as having
     /// read one.
     fn expr(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
+        // Past the limit the walk reads nothing more.
+        if self.stopped {
+            return Trace::MODEL;
+        }
         let t = self.expr_inner(e, env, path);
         if t.traced || t.peeked {
             self.dirty = self.dirty.join(Trace { param: false, ..t });
@@ -2585,4 +2676,53 @@ fn pattern_names<'a>(p: Option<Pattern<'a>>, out: &mut Vec<&'a str>) {
 /// place names (G2 "Neden").
 fn first_name(names: Vec<String>) -> Option<String> {
     names.into_iter().min_by(|a, b| compare_utf16(a, b))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
+
+    use mandate_ir::limits::GATE_NODES;
+    use mandate_syntax::SourceKind;
+
+    use super::MOST;
+    use crate::check::{CheckOptions, check};
+
+    /// The most steps the check of one workflow of `text` takes.
+    fn steps(text: &str) -> usize {
+        MOST.with(|m| m.set(0));
+        let _ = check(text, SourceKind::Mdt, &CheckOptions::default());
+        MOST.with(std::cell::Cell::get)
+    }
+
+    /// The programs of 0.8 that took the most steps when the limit was
+    /// chosen (2026-12-14: the row `chain_under` 5376, written for the
+    /// bound; `until_nested` 2224, `E0240a` and `E0240c` 973, `E0240` and
+    /// `E0240b` 738; each other row and case of 0.8, each 0.7 fixture and
+    /// case relabelled and `hello` relabelled took fewer) stay under a
+    /// twentieth of the limit.
+    #[test]
+    fn the_largest_programs_stay_far_under_the_limit() {
+        let dir = "crates/mandate-check/tests/gates";
+        let prelude = mandate_testkit::read_text(&format!("{dir}/prelude.mdt")).unwrap();
+        let mut programs = Vec::new();
+        for f in mandate_testkit::files(dir).unwrap() {
+            if f != "prelude.mdt" && f != "chain_over.mdt" {
+                let body = mandate_testkit::read_text(&format!("{dir}/{f}")).unwrap();
+                programs.push((f, format!("{prelude}\n{body}")));
+            }
+        }
+        for case in ["E0240", "E0240a", "E0240b", "E0240c"] {
+            let text =
+                mandate_testkit::read_text(&format!("conformance/{case}/program.mdt")).unwrap();
+            programs.push((case.to_owned(), text));
+        }
+        let (most, name) = programs
+            .iter()
+            .map(|(name, text)| (steps(text), name))
+            .max()
+            .unwrap();
+        assert!(most > 0, "{name}");
+        assert!(most * 20 <= GATE_NODES, "{name}: {most} steps");
+    }
 }
