@@ -61,7 +61,7 @@ import { writeFileSync } from "node:fs";
 import { afterAll, describe, expect, inject, it } from "vitest";
 import { note, REPORT_KEY } from "../../bridge/test/compiler-setup.js";
 import { mutants } from "./g2-mutants.js";
-import { assess, BASE, explore, judge, NotRun, observeInterpreter, prelude, relabelTo, SCHEDULES, seeds, shown, siblings, type Caps, type Event, type Run, type Schedule } from "./g2-oracle.js";
+import { assess, BASE, explore, judge, keyOf, NotRun, observeInterpreter, prelude, relabelTo, SCHEDULES, seeds, shown, siblings, type Caps, type Event, type Run, type Schedule } from "./g2-oracle.js";
 import { closeAll } from "./helpers.js";
 
 afterAll(closeAll);
@@ -139,6 +139,8 @@ interface Row {
   tally: Partial<Record<Outcome, number>>;
   /** The schedules whose tree the cap cut short, with how many runs it left. */
   cut?: string[];
+  /** Of a refused program: how the first run under the base schedule ended, which model leaves it was given, and its events. */
+  root?: string;
   /** The pairs that breach, are ungrounded or fail (each pair that parts with G2_PAIRS). */
   pairs: PairRow[];
   why?: string;
@@ -188,6 +190,8 @@ async function pairs(name: string, text: string, group: Row["group"], reasons: s
   for (const p of all) tally[p.outcome] = (tally[p.outcome] ?? 0) + 1;
   const cut = got.trees.filter((t) => t.cut > 0).map((t) => `${t.schedule} (${t.cut} unrun)`);
   const kept = all.filter((p) => p.outcome === "breach" || p.outcome === "ungrounded" || p.outcome === "error" || (pairsShown && p.outcome !== "same"));
+  const first = got.trees.find((t) => t.schedule === BASE.name)?.runs[0];
+  const root = group === "refused" && first ? `${first.state}${first.error ? ` (${JSON.stringify(first.error).slice(0, 100)})` : ""}, given [${first.given.join(" ")}], events ${first.events.map(keyOf).join(" ").slice(0, 300)}` : undefined;
   const row: Row = {
     name,
     group,
@@ -197,6 +201,7 @@ async function pairs(name: string, text: string, group: Row["group"], reasons: s
     runs: got.trees.reduce((n, t) => n + t.runs.length, 0),
     tally,
     ...(cut.length ? { cut } : {}),
+    ...(root !== undefined ? { root } : {}),
     pairs: kept,
   };
   report.push(row);
@@ -215,6 +220,8 @@ const programs = [...rows.map((s) => ({ ...s, mutator: undefined as string | und
 const isMutant = (s: { mutator?: string }) => s.mutator !== undefined;
 const accepted = programs.filter((s) => s.j.accepted);
 const strength = Boolean(process.env["G2_STRENGTH"]);
+// With G2_STRENGTH a tree runs up to 32 runs under each of six schedules; a program may then take minutes.
+const SLOW = strength ? 600_000 : undefined;
 // Rows the checker refuses for any E0240; mutants only for a gate (one refused for anything else is dropped).
 const refused = strength ? programs.filter((s) => !s.j.accepted && s.j.reasons.length > 0 && (!isMutant(s) || s.j.reasons.some((r) => GATE_REASONS.includes(r)))) : [];
 
@@ -227,7 +234,7 @@ describe("G2 against the interpreter: a model's answers alone never reach a chec
     const found = bad.map((p) => `${p.schedule}, flip ${p.flip} from [${p.from.join(", ")}]: ${p.outcome} ${p.breaches?.join("; ") ?? p.ungrounded ?? ""}\n${p.pair}`).join("\n");
     if (FINDINGS[s.name] !== undefined) expect(bad.length, `${s.name} is listed as a finding (${FINDINGS[s.name]}) but holds`).toBeGreaterThan(0);
     else if (bad.length) expect.fail(`${s.name}:\n${found}`);
-  });
+  }, SLOW);
 
   it.each(refused.map((s) => [s.name, s] as const))("%s: refused, run as 0.7, its pairs are read", async (_, s) => {
     const text = relabelTo(s.text, "0.7");
@@ -237,7 +244,7 @@ describe("G2 against the interpreter: a model's answers alone never reach a chec
       return;
     }
     await pairs(s.name, text, "refused", s.j.reasons, SCHEDULES, CAPS.strength);
-  });
+  }, SLOW);
 });
 
 // ── controls: programs the rule refuses, which the test must find ────────────────────────────────────────────────
@@ -445,7 +452,7 @@ describe("G2 against the interpreter: the controls are red", () => {
 const fires = (r: Row, o: Outcome): boolean => (r.reasons.some((x) => GATE_REASONS.includes(x)) && o === "breach") || (r.reasons.includes("ungrounded_verify") && (o === "ungrounded" || r.pairs.some((p) => p.ungrounded)));
 
 /** One line on why a refused program's pairs show nothing: its pairs' outcomes, and the first run's end. */
-const missed = (r: Row): string => (r.runs ? `${r.runs} runs, pairs ${WEIGHT.filter((o) => r.tally[o]).map((o) => `${o} ${r.tally[o]}`).join(", ") || "none"}${r.cut ? `; cut ${r.cut.join(", ")}` : ""}` : (r.why ?? ""));
+const missed = (r: Row): string => (r.runs ? `${r.runs} runs, pairs ${WEIGHT.filter((o) => r.tally[o]).map((o) => `${o} ${r.tally[o]}`).join(", ") || "none"}${r.cut ? `; cut ${r.cut.join(", ")}` : ""}${r.root ? `; first run ${r.root}` : ""}` : (r.why ?? ""));
 
 const seedOf = (name: string): string => name.split("~")[0]!;
 
