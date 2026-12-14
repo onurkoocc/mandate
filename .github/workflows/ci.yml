@@ -248,10 +248,11 @@ jobs:
           MANDATE_MXC: "1"
         run: npx vitest run test/mxc-windows.test.ts test/workspace.test.ts
       # Tests with a branch that runs only on Windows: another drive and a UNC path refused, a junction where a link is
-      # made, `docker` found as an .exe, the egress proxy's admin channel as a named pipe, and no SIGTERM to catch.
-      - name: The Windows branches of the path, environment and egress tests
+      # made, `docker` found as an .exe, the egress proxy's admin channel as a named pipe, no SIGTERM to catch, and a
+      # junction refused by `mandate init` where its key would be written.
+      - name: The Windows branches of the path, environment, egress and init tests
         working-directory: runtime
-        run: npx vitest run test/paths.test.ts test/child-env.test.ts test/egress-cli.test.ts
+        run: npx vitest run test/paths.test.ts test/child-env.test.ts test/egress-cli.test.ts test/init-windows.test.ts
 
   rust:
     runs-on: ubuntu-latest
@@ -413,10 +414,14 @@ jobs:
         run: npm run build:wasm
       - name: Pack the installable tarball
         run: node scripts/pack.mjs "$RUNNER_TEMP/pack"
-      - name: Install the tarball as its README says, and run the hello example from the installed copy
-        run: sh scripts/quickstart.sh "$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz" "$RUNNER_TEMP/quickstart"
+      # Before the script, so that the script times none of it and can verify init's export with it.
       - name: Build verify-journal
         run: cargo build --locked -p verify-journal
+      - name: Install the tarball as its README says, run the hello example from the installed copy, and time the path mandate init gives
+        run: sh scripts/quickstart.sh "$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz" "$RUNNER_TEMP/quickstart" "$PWD/target/debug/verify-journal"
+      # With no verify-journal given, or its steps skipped, there is no report, and the job is red.
+      - name: The script verified init's export with verify-journal
+        run: test -s "$RUNNER_TEMP/quickstart/init/native-report.json"
       - name: verify-journal verifies the quickstart's export, and refuses the copy with one byte changed
         run: |
           hello="$RUNNER_TEMP/quickstart/hello"
