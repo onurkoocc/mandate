@@ -420,8 +420,7 @@ The rule has these limits.
   `ok` a constant, is constant for it, though `c.risk` is read whenever
   `ok` is false. So is a parameter read only in a function's last
   expression when the function may `return` a value that reads none, in a
-  `map`'s body, in a `loop` that may run no round, in an `on error`
-  handler or in an `on unmet`: `by static under(limit)`, with
+  `map`'s body, in an `on error` handler or in an `on unmet`: `by static under(limit)`, with
   `fn under(n: Int) -> Bool { if n > 5 { return false } n < 3 }`, is
   constant for the rule though `under` reads `n` on every way, so a
   `waive by` on that criterion is refused at a traced `verify`. Each of
@@ -436,6 +435,40 @@ The rule has these limits.
   C(b) on unmet(o) => switch true { _ => { return 1 } }; 0 }`, with `C`'s
   only criterion `by static true`, the `verify` is always met, yet
   `effect pay(choose(peek(x)))` is refused (`peeked_argument`).
+  So does the value a `verify` with an `on unmet` gives, a branch's name
+  after a `par` an `on error` handles, and the value of a `delegate`'s
+  handler when the skill's body read the value: `let v = verify 1 against
+  C(peek(x)) on unmet(o) => 1` gives `1` either way, yet `v` is read with
+  `peek`.
+- **A person's approval is no gate when a model's part follows it.** The
+  parts of a criterion run in their order, so in `accept a "a" by
+  human.approve(role: clerk) and static (b or ask())` the person is asked
+  before a model's value decides whether a question follows. The "met" of a
+  `verify` against such a contract is no gate when the criterion its last
+  approval is in walks a model branch after the approval, or, when the
+  `verify` has an `on unmet` or a handler its `Rejected` reaches, has a
+  `static` part after it that reads a model's output or a `review(…)` part
+  after it. That holds even when the branch cannot change the outcome:
+  with `b` a parameter bound to a model's output, `by human.approve(role:
+  clerk) and static (b or true)` is always met once the person approves,
+  yet its "met" clears no decision before the `verify`. Written with the
+  approval last, the criterion is a gate.
+- **A question in an argument of a built-in is no gate, though the run asks
+  it.** The run asks a question in `quote(…)` in a prompt
+  (`{quote(human.ask(q, role: clerk))}`) and in an argument of a
+  criterion's `human.approve(…)` (`deadline: dl()` with `dl` asking), but
+  neither clears a decision: a question there is an event and no gate, as
+  in any argument of `len`, `quote`, `peek`, `narrow`, `human.*`,
+  `data.read` or a decision primitive.
+- **A `return` out of a contract verified inside a function.** A `return`
+  in a `require` or a criterion of a contract `D` verified inside `f` ends
+  `f`. What it gives reads a parameter of the contract `f` is called from
+  only when every parameter of `D` is bound to a value that does: with
+  `contract D(a: Change, k: Bool) { require switch true { _ => { return
+  a.risk < 3 } } … }` and `verify true against D(c, true)` inside `f(c)`,
+  the `return` is read as reading no parameter of the outer contract, so a
+  `waive by` on the criterion that calls `f(c)` is refused at a traced
+  `verify`.
 - **The check of 0.8 takes time that doubles with each level of contracts
   that verify twice against the one below.** A contract whose `require` and
   whose criterion each `verify` against the previous contract (`C1` against

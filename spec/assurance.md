@@ -328,6 +328,10 @@ marks each value that reads a model's output, *traced*:
   through its value), `time.now()`, `human.ask(…)` and `escalate human(…)`
   are not. What `human.review(…)` gives carries the trace of the list it is
   given: how many items it sorts is that list's.
+- A `delegate` under `supervise degrade(to: F)` hands the skill to `F` when
+  the agent it names fails (on some runs only): its value carries what the
+  skill of each of the two agents gives, and it is traced when either has
+  no body.
 - A function, and a skill with a body, is unfolded at each call with what
   its arguments carry; its value is what its last expression and each
   `return` carry. The value of a branch whose condition, subject or left
@@ -342,7 +346,8 @@ marks each value that reads a model's output, *traced*:
   binds no parameter, and a parameter with no positional argument holds
   nothing.
 - A call of a name that a function of the program has calls that function,
-  as the run does, whatever built-in has the name. `peek`, `quote` and
+  as the run does, whatever built-in has the name. A name with a `.` never
+  calls one, whatever the IR defines under that name. `peek`, `quote` and
   `len` read their first argument alone, as the run evaluates it, and carry
   what it carries: the length of a traced list is traced, and the length of
   a list read with `peek` is read with `peek` (`E0240u`, `E0240v`). A call
@@ -387,13 +392,16 @@ marks each value that reads a model's output, *traced*:
 - A pattern's names in a `switch` carry the subject's trace, the item of a
   `map` carries the list's, the value of a `map` carries the list's too (how
   many items it gives is the list's), and a `par` binds each branch to its
-  value.
+  value. After a `par` an `on error` handles, a branch's name is its
+  branch's value or the one it had before, and which of them depends on
+  what the `par` read: it carries that too, `peek` included.
 - An `on error` handler runs in the scope of the statement it handles
   ([above](#on-error-in-08)); the names of its pattern, and its value, are
   traced when the handled statement read a traced value or called a model,
   and read with `peek` when it read a value read with `peek`; whether the
   run enters the handler depends on what the statement read, so a `return`
-  in it carries that, as a `return` from a branch does.
+  in it carries that, as a `return` from a branch does. What the body of a
+  delegated skill reads is read by the `delegate`'s statement.
   A name the handler reads that names nothing there (the handler of an older
   module's function, which the program's check does not report on) is
   traced: the checker does not read the unknown value it gives that name as
@@ -422,10 +430,14 @@ own (`peek(infer …)`). The terms:
   the run may not evaluate (below), is not counted, so `by static true or
   c.risk < 3` is constant. Nor is one read only in a function's last
   expression when the function may `return` a value that reads none before
-  it, in a `map`'s body (a map of no item gives no value of it), in a
-  `loop` that may run no round (`max 0`), in an `on error` handler when the
-  statement it handles reads none, or in an `on unmet` when the subject
-  reads none.
+  it, in a `map`'s body (a map of no item gives no value of it), in an
+  `on error` handler when the statement it handles reads none, or in an
+  `on unmet` when the subject reads none. A `loop`'s body runs at least
+  once (its `max_iter` is at least 1), so a parameter its body reads on
+  every way is read. A `return` in a `require` or a criterion of a
+  contract that is verified inside a function ends that function: what it
+  gives reads a parameter of the contract around the function only when
+  each parameter of the contract it leaves is bound to a value that does.
 - A criterion is *independent* when each of its `static` parts is and one of
   its parts is not `review(…)`: a call of another verifier
   (`test.suite(…)`, `human.approve(…)`) or a `static` part. A `require` is
@@ -444,8 +456,9 @@ binds, are traced when the `verify` is traced or a criterion has a
 `review(…)` part, and they keep what they read with `peek` (`E0240y`).
 Whether the run enters `on unmet`, or the `on error` handler its `Rejected`
 reaches, depends on what the `verify` reads (its subject, its arguments,
-its `require`s and its criteria's parts): the name `on unmet` binds, and a
-`return` in either, carry that, `peek` included.
+its `require`s and its criteria's parts): the name `on unmet` binds, the
+value the `verify` gives with an `on unmet`, and a `return` in either,
+carry that, `peek` included.
 
 **`waivable_criterion`.** A traced `verify` whose contract has a criterion
 with `waive by` that is not independent is E0240 at the `verify`, once for
@@ -479,7 +492,8 @@ The relabelled `fixtures/attention/maker-checker.mdt` is refused so, for
 graph, as the run executes it (`runtime/src/interp.ts`): a function and a
 contract at a `verify` at each call; a `delegate` or `spawn` as one node,
 since the run hands the skill to the agent (a skill with a body is read for
-what it gives, as a function is, and adds nothing to the graph); an `if` and a
+what it gives, as a function is, and adds nothing to the graph; under
+`supervise degrade(to: F)` the node stands for `F` too); an `if` and a
 `switch` with an edge for each arm (a missing `else` from the entry to what
 follows); `and` and `or` with an edge past their right operand; a `loop`
 with its body, its `until`, a back edge and its exit; a `map` with an edge
@@ -487,7 +501,7 @@ past its body for no item, from the end of its body back to its start, and
 from a node of the body that can fail (but by `BudgetExceeded`) back to the
 body's start, where the run goes on with the next item, and past the map, as
 the map's error; a `par` from its entry to each branch and from each branch to
-its exit; a record's fields in the order of their names; a change set's plan, its
+its exit (with no branch, from its entry to its exit, as the run goes on); a record's fields in the order of their names; a change set's plan, its
 key, its members' arguments in the order it commits them, then each member
 and the set; a `map`'s `with caps` once for each item, before the items,
 with an edge past them for no item; a `delegate`'s arguments, timeout and
@@ -506,7 +520,13 @@ end is a node, and from each of them and each `require` an edge goes to "not met
 then `on unmet` or `Rejected`: a criterion a person answers is asked only
 when every one before it was met, so those before it are a way past its
 question. A criterion a person answers is a question, and the "met" of the
-last of them is a gate for a person contract. An `on error` handler gets an edge from the start of the
+last of them is a gate for a person contract when nothing the run evaluates
+in that criterion after its last `human.approve` part can decide on a
+model's output: no model branch is walked there, and, when the `verify` has
+an `on unmet` or its `Rejected` reaches an `on error` handler, no
+`static` part there reads a model's output and no part there is
+`review(…)`. Otherwise the "met" is no gate, and the end of an approval
+never is. An `on error` handler gets an edge from the start of the
 statement it handles and from each of its nodes (whatever its pattern), so a
 failure with no node of its own (`?` on an `Err`) reaches it too, and from
 there to the outer handlers when none of its patterns is a name or `_`; its
@@ -553,17 +573,21 @@ error no handler catches ends the run and has no edge.
   which is traced.
 - A *gate* is the normal end of `human.ask`, of `escalate human(…)` and of a
   `pause` with no `then`, and the "met" edge of a `verify` against a person
-  contract. `human.review`, the authorization of an effect, of a change set
+  contract when nothing after the last person's answer decides
+  ([above](#a-models-output-and-critical-effects)). `human.review`, the authorization of an effect, of a change set
   and of a governance file, a `human.approve` call alone, an `escalate` whose
   target is not `human(…)`, `supervise escalate`, the budget handler's
   questions, an independent verifier, and a question or `verify` in an
   argument of `len`, `quote`, `peek`, `narrow`, `human.*`, `escalate
-  human(…)`, `data.read` or a decision primitive, or anywhere in a `with
+  human(…)`, `data.read` or a decision primitive (`quote(x)` in a prompt
+  and a criterion's `human.approve(…)` included), or anywhere in a `with
   caps`, are no gate (they are events).
 - A *checked effect* is a critical effect call that neither the envelope nor
   an environment exempts, a critical member of a change set, and a `plan` or
   a `delegate` to an agent or a skill with no body whose capabilities allow a
-  critical effect (the first such effect by name).
+  critical effect (the first such effect by name); under `supervise
+  degrade(to: F)` a `delegate` is one when that holds of the agent it names
+  or of `F`.
 
 A checked effect that a decision reaches by a path of the graph that passes
 no gate is E0240 at the effect (facts `effect`, `decision`, the IR path of
