@@ -124,6 +124,44 @@ journal chain. They are not repeated here.
   The release workflow has no signing step for any of the files
   (`.github/workflows/release.yml`).
 
+## mandate init
+
+- **A killed `init` leaves what it wrote.** When the process is killed by a
+  signal, the files it had written stay. What you can do: run it again; it
+  refuses and names each of them, so you can remove them first.
+- **The printed commands are for a POSIX shell.** The single quotes around
+  the `--input` value, and those of the `cd` line, do not work the same in
+  PowerShell. What you can do: run them in `sh`, `bash` or Git Bash, or
+  quote the JSON for your shell.
+- **A folder swapped for a link while `init` runs can still send the key
+  elsewhere.** `init` refuses a link in place of `.mandate`,
+  `.mandate/keys` or `.mandate/decision-keys` before it writes, and checks
+  each folder again as it makes it: a swap before that step ends with exit 1
+  and what was written removed. Only the window between that step and the
+  write of the key is open: whoever can write `--dir` can rename `.mandate`
+  and put a link in its place, whoever can write a `.mandate` that was there
+  before `init` can do the same with `.mandate/keys`, and the key would be
+  written where the link points. `init` creates `.mandate` and
+  `.mandate/keys` readable by their owner only (mode 0700), so another user
+  cannot swap `.mandate/keys` inside a `.mandate` that `init` made; a
+  `.mandate` that was there is left as it was, whatever its mode. `--dir`
+  itself and the folders above it can be links and are not checked. What you
+  can do: run `init` in a folder only you write to.
+- **`init` does not look inside an existing `.mandate/`.** A database left
+  there by an earlier run that holds `hello-1` makes the printed
+  `mandate run … --run-id hello-1` fail with `run_id_taken`. What you can
+  do: run `init` where there is no `.mandate/`, or pass another `--run-id`.
+- **A `.gitignore` with another hard link is changed under that name too.**
+  `init` appends its lines to the file in place, so every name of the same
+  file shows them. What you can do: give the folder its own `.gitignore`
+  before you run `init`.
+- **`init` does not prove that git ignores the key.** It keeps the lines
+  `.mandate/` and `*.key` in force in the `.gitignore` of `--dir` only. When
+  `--dir` is not in a git repository, or the repository's other rules (a
+  `.gitignore` of another folder, `.git/info/exclude`) decide otherwise,
+  `init` does not show that the key is ignored. What you can do: run
+  `git check-ignore .mandate/keys/<name>.key` before your first commit.
+
 ## Promotion and approval
 
 - **A promotion is a coarse standing permission.** One signed promotion
