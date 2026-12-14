@@ -1090,7 +1090,9 @@ impl<'a> Gates<'_, 'a> {
     /// expression, and `narrow` as an expression evaluates none of its
     /// arguments ([`Gates::call`]).
     fn cap_at(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) {
-        let callee = e.callee().filter(|c| c.is(ExprOp::Field) && c.name() == Some("narrow"));
+        let callee = e
+            .callee()
+            .filter(|c| c.is(ExprOp::Field) && c.name() == Some("narrow"));
         let values = e.arg_values();
         let read = e.is(ExprOp::Call)
             && callee.is_some()
