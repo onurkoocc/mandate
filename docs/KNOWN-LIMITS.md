@@ -474,14 +474,25 @@ The rule has these limits.
   the `return` is read as reading no parameter of the outer contract, so a
   `waive by` on the criterion that calls `f(c)` is refused at a traced
   `verify`.
-- **The check of 0.8 takes time that doubles with each level of contracts
-  that verify twice against the one below.** A contract whose `require` and
-  whose criterion each `verify` against the previous contract (`C1` against
-  `C0`, `C2` against `C1`, and so on) is unfolded once for each way to reach
-  it, so the check of a chain of them takes about 0.1 s at 12 levels, 1.2 s
-  at 16 and 18 s at 20 on a development build; the same program as 0.7
-  takes milliseconds. The check never passes such a program wrongly: it is
-  slow.
+- **A workflow whose check of 0.8 passes 200000 steps is refused with
+  `MDT-E0105`.** The check unfolds a function or a contract once for each
+  way to reach it, so its work doubles with each level of contracts that
+  verify twice against the one below: a contract whose `require` and whose
+  criterion each `verify` against the previous contract (`C1` against `C0`,
+  `C2` against `C1`, and so on). It counts its steps over each workflow
+  (each node of the workflow's graph it reaches, each body it unfolds, each
+  visit of a node as it reads the graph; spec/assurance.md, "The bound") and
+  stops at the limit, so such a chain is refused at 12 levels in a
+  workflow that also branches on a decision (the row `chain_over`) and at
+  13 in one that does nothing but verify, and the check of it ends at once,
+  however deep it goes; below the limit the check
+  takes at most about 0.4 s on a development build. The largest program
+  of the repository not written for the bound takes 2224 steps (the row
+  `until_nested` of `crates/mandate-check/tests/gates_0_8_rule.rs`), a
+  ninetieth of the limit. A refused program may be one the rule would pass:
+  verify a contract once and hand on its value rather than verifying it
+  again in each contract above, keep such chains short, or split the
+  workflow. The same program as 0.7 has no such bound.
 - **IR the checker cannot read.** In IR a person wrote, a parameter with no
   type or a type form the checker does not know, and an expression or a
   statement of a kind it does not know, is read as a model's output.

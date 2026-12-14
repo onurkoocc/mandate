@@ -548,6 +548,29 @@ whether to go on, so it is read as one whose handler holds a single `pause`,
 with the same edges. An
 error no handler catches ends the run and has no edge.
 
+**The bound.** Since a function and a contract are unfolded once for each
+way to reach them, the work of the check can double with each level of
+contracts that verify twice against the one below. So the check of one
+workflow takes at most 200000 steps (`GATE_NODES` in
+`crates/mandate-ir/src/limits.rs`), counted, never timed, so that a program
+gets the same answer on every machine. A step is each node of the graph the
+walk reaches, whether it adds the node to the graph or reads past it (the
+value of a constant, the body of a skill, a handler other than the budget
+handler), each function or skill body it unfolds, and, as the graph is
+read, each visit of a node (to find the post-dominators and each branch's
+region and ways). A constant's value is walked once in a program and
+counted in the first workflow that reads it. A workflow whose check passes
+the limit is E0105 at `/defs/<W>`, with the message "`W` unfolds to more
+than 200000 nodes in the gate check; the 0.8 limit is 200000." and the
+fact `limit`; nothing in it depends on how far past the limit the check
+went. The walk of that workflow stops at the step that passes the limit,
+and no E0240 of that workflow is given, whatever was found before the stop:
+the program is refused by the E0105. The other workflows are checked as
+they would be without it. The E0105s of G2 come before its E0240s, in the
+order of the workflows. The chain of contracts above passes the limit at
+12 levels in a workflow that also branches on a decision, and at 13 in one
+that does nothing but verify.
+
 **The gate rule.** These are the terms:
 
 - A *model branch* is an `if` whose condition is traced, a `switch` whose
