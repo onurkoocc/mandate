@@ -749,6 +749,60 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/1/value/args/1/value {reason=ungrounded_verify, contract=Ready}",
         ],
     ),
+    // The arguments of a `with caps` narrow are evaluated only when its base
+    // comes out as exactly one capability: a `return` in them may be skipped,
+    // and a question in what the run reads as written is no gate.
+    (
+        "caps_var_base",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=git.close_pr, decision=/defs/Run/body/1/value}",
+            "MDT-E0240 at /defs/Run/body/5/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "caps_fn_base",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=git.close_pr, decision=/defs/Run/body/1/value}",
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "caps_fn",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=git.close_pr, decision=/defs/Run/body/1/value}",
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "caps_switch",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=git.close_pr, decision=/defs/Run/body/1/value}",
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // `<expr>.narrow(…)` as an expression, whatever `<expr>` is, evaluates
+    // nothing: a question in it is no gate.
+    (
+        "narrow_chain",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "narrow_fn_base",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // A connector's tool named `narrow` is a tool call, as the run resolves
+    // it: its value carries what its argument carries.
+    (
+        "tool_narrow",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/args/0/value/of {}",
+            "MDT-E0240 at /defs/Run/body/2/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
 ];
 
 #[test]

@@ -1,0 +1,26 @@
+/// A change is small; a clerk may waive it.
+contract Small(c: Change) {
+  accept small "The change is small"
+    by static c.risk < 3
+    waive by clerk
+}
+
+connector shop = mcp("https://shop.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool narrow(branch: Text) -> Untrusted<Change>
+    read_only
+}
+
+capability Lookup = tool.call(shop, narrow)
+
+workflow Run() -> Bool
+  caps   M, Lookup
+  budget { time: 1h }
+{
+  let d = infer Change from "Which change?"
+  let c = shop.narrow(peek(d).branch)
+  let ok = verify c against Small(c)
+  true
+}
