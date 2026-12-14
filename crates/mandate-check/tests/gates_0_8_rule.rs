@@ -883,6 +883,16 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}",
         ],
     ),
+    // A `return` in the `require` of a contract `D` judged inside `early`
+    // ends `early`: its value reads a parameter of `Small` only through
+    // what `D` is given (`D(true)` none, `D(c)` the change).
+    (
+        "param_return_contract",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
+    ("param_return_contract_arg", &[]),
     (
         "param_return_unmet",
         &["MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=Ready}"],

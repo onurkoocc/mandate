@@ -121,6 +121,8 @@ struct Frame {
     /// The graph's edges its `return`s leave by: to the call's continuation,
     /// or to the workflow's exit.
     returns: Vec<(usize, bool)>,
+    /// How many contracts were being judged when the walk entered it.
+    contracts: usize,
 }
 
 /// What [`Gates::frame_state`] keeps of a frame, to put back.
@@ -246,6 +248,7 @@ pub(crate) fn gate_checks(
         walking: Vec::new(),
         consts: HashMap::new(),
         frames: Vec::new(),
+        contracts: Vec::new(),
         dirty: Trace::NONE,
         g: Graph::default(),
         front: Vec::new(),
@@ -306,6 +309,10 @@ struct Gates<'c, 'a> {
     consts: HashMap<String, Trace>,
     /// The bodies being walked, the innermost last.
     frames: Vec<Frame>,
+    /// The contracts being judged, the innermost last: for each, whether
+    /// every parameter of it is bound to a value that reads a parameter of
+    /// the contract around it for sure.
+    contracts: Vec<bool>,
     /// What the walk read since it was last cleared: a traced value (or a
     /// model's call), a value read with `peek`. What a statement read
     /// decides whether it fails into its handlers.
@@ -733,7 +740,10 @@ impl<'a> Gates<'_, 'a> {
         self.walking.push(key);
         let env = self.params_env(params, &args, false);
         let outer = std::mem::take(&mut self.dirty);
-        self.frames.push(Frame::default());
+        self.frames.push(Frame {
+            contracts: self.contracts.len(),
+            ..Frame::default()
+        });
         let last = self.block(body, &env, &sub(base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
         add_front(&mut self.front, frame.returns);
@@ -995,7 +1005,14 @@ impl<'a> Gates<'_, 'a> {
                 Vec::new(),
             ),
             Some(StmtOp::Return) => {
-                let t = self.expr_opt(s.value(), env, &sub(path, "value"));
+                let mut t = self.expr_opt(s.value(), env, &sub(path, "value"));
+                // A `return` in a contract's `require` or criterion ends the
+                // function the `verify` is in (`interp.ts` `verify` catches
+                // none): its value reads a parameter of the contract judged
+                // around that function only through the arguments of each
+                // contract it leaves.
+                let left = self.frames.last().map_or(0, |f| f.contracts);
+                t.param &= self.contracts.get(left..).unwrap_or_default().iter().all(|&b| b);
                 if let Some(f) = self.frames.last_mut() {
                     f.returned = f.returned.join(t);
                     f.return_unread |= !t.param;
@@ -2136,7 +2153,11 @@ impl<'a> Gates<'_, 'a> {
             // arguments alone, in order (`interp.ts` `verify`); a named
             // argument binds none, and a parameter with no positional
             // argument is `null`.
-            let cenv = self.params_env(c.params(), &positional(e.arg_values(), &args), true);
+            let given = positional(e.arg_values(), &args);
+            let cenv = self.params_env(c.params(), &given, true);
+            let n = c.params().len();
+            let every = given.len() >= n && given[..n].iter().all(|t| t.param);
+            self.contracts.push(every);
             for (i, r) in c.require().iter().enumerate() {
                 let at = sub_i(&base, "require", i, "");
                 if let Some(x) = Expr::of(r) {
@@ -2222,6 +2243,7 @@ impl<'a> Gates<'_, 'a> {
                     open.push((k.written, k.name));
                 }
             }
+            self.contracts.pop();
             open.sort_unstable();
             if traced {
                 for &(_, cname) in &open {
