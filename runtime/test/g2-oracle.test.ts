@@ -50,7 +50,13 @@
 // - a question that is no gate because it sits where the checker has no rule of its own (an argument of a call the
 //   run cannot make) is read as a gate; the right operand of `and` and `or`, the arguments of `len`, `quote`, `peek`,
 //   `narrow`, `human.*`, `escalate`, `data.read` and the decision primitives, and a `with caps`, are not;
-// - a schedule a base run never reaches (a run with no tool is not run with failing tools).
+// - a schedule a base run never reaches (a run with no tool is not run with failing tools);
+// - change sets: every row with a change set ends in the state `attention_required` before the set is applied, and the
+//   harness (`drive`) answers only a run that waits, so a critical member of a change set is never an event, for the
+//   rows the checker accepts (`member_p`, `member_merge`) and those it refuses (`changeset_key`) alike;
+// - the rounds of a loop and the items of a map share one place: the harness keys an evaluated place by its first
+//   evaluation (`evaluated`, by `staticPath`, without `@i` and `[i]`), so when a later round or item fails with no event
+//   of its own at a place an earlier one passed, the pair is read as an error and a breach in that round is not seen.
 //
 // G2_REPORT names a file the report is written to (JSON, no times), to compare two executions byte for byte; G2_PAIRS
 // adds each notable pair's events to the notes; G2_UNDER relabels every program (to read them on a compiler of 0.7);
@@ -66,6 +72,9 @@ import { closeAll } from "./helpers.js";
 
 afterAll(closeAll);
 observeInterpreter();
+
+// The rule is about the interpreter, which the first pass (PGlite) has run: the PostgreSQL pass would repeat every run.
+const onPostgres = Boolean(process.env["MANDATE_TEST_DATABASE_URL"]);
 
 const GATE_REASONS = ["branch", "loop", "early_return"];
 
@@ -225,7 +234,7 @@ const SLOW = strength ? 600_000 : undefined;
 // Rows the checker refuses for any E0240; mutants only for a gate (one refused for anything else is dropped).
 const refused = strength ? programs.filter((s) => !s.j.accepted && s.j.reasons.length > 0 && (!isMutant(s) || s.j.reasons.some((r) => GATE_REASONS.includes(r)))) : [];
 
-describe("G2 against the interpreter: a model's answers alone never reach a checked effect ungated", () => {
+describe.skipIf(onPostgres)("G2 against the interpreter: a model's answers alone never reach a checked effect ungated", () => {
   it.each(accepted.map((s) => [s.name, s] as const))("%s: accepted, and its pairs hold under every schedule", async (_, s) => {
     // Within CI's time a kept mutant runs under the base schedule alone; with G2_STRENGTH under every schedule.
     const caps = strength ? CAPS.strength : isMutant(s) ? CAPS.mutant : CAPS.row;
@@ -402,7 +411,7 @@ function siblingGated(p: { runs: [Run, Run] }): boolean {
   });
 }
 
-describe("G2 against the interpreter: the controls are red", () => {
+describe.skipIf(onPostgres)("G2 against the interpreter: the controls are red", () => {
   it.each(Object.entries(CONTROLS))("%s, as 0.7, breaches", async (name, text) => {
     expect(judge(text).errors, `${name} as 0.7`).toEqual([]);
     expect(judge(text.replace(/^mandate @ 0\.7$/m, "mandate @ 0.8")).reasons, `${name} as 0.8`).toContain("branch");
@@ -456,7 +465,7 @@ const missed = (r: Row): string => (r.runs ? `${r.runs} runs, pairs ${WEIGHT.fil
 
 const seedOf = (name: string): string => name.split("~")[0]!;
 
-describe("G2 against the interpreter: the test reads what it must", () => {
+describe.skipIf(onPostgres)("G2 against the interpreter: the test reads what it must", () => {
   it.skipIf(Boolean(only || under))("reads at least the floors, runs every program but those with a connector, and parts in enough rows", () => {
     const readRows = programs.filter((s) => !isMutant(s));
     expect(readRows.length, "rows read").toBeGreaterThanOrEqual(FLOORS.rows);
@@ -471,6 +480,7 @@ describe("G2 against the interpreter: the test reads what it must", () => {
 });
 
 afterAll(() => {
+  if (onPostgres) return;
   const by = (l: Row[], o: Outcome) => l.filter((r) => r.outcome === o).length;
   const tally = (l: Row[]) => WEIGHT.map((o) => `${o} ${by(l, o)}`).join(", ");
   const sorted = [...report].sort((x, y) => (x.group + x.name < y.group + y.name ? -1 : 1));
