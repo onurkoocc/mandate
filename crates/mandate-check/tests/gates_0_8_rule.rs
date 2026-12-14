@@ -929,6 +929,52 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
         ],
     ),
+    // A function (or a nested contract) met twice, first inside a model's
+    // branch: the second place is not shared with the first, so the
+    // decision's region holds both and the critical effect is refused
+    // (`h` verifies, `g` calls it twice, the criterion reads `g`).
+    (
+        "reuse_or",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/g/body/0/value}",
+        ],
+    ),
+    (
+        "reuse_if",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/g/body/0}",
+        ],
+    ),
+    (
+        "reuse_if_other",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/g/body/0}",
+        ],
+    ),
+    (
+        "reuse_arms",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/g/body/0}",
+        ],
+    ),
+    (
+        "reuse_and",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/g/body/0/value}",
+        ],
+    ),
+    (
+        "reuse_traced",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/g/body/0/value}",
+        ],
+    ),
+    (
+        "reuse_nested",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/C1/accept/c1/by/static}",
+        ],
+    ),
 ];
 
 #[test]
