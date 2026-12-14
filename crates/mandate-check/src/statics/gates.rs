@@ -875,12 +875,7 @@ impl<'a> Gates<'_, 'a> {
     /// `return` that leaves the body, a way from before it that does not
     /// enter it) is walked each time. What is kept serves one outermost
     /// contract's unfolding.
-    fn shared(
-        &mut self,
-        unit: String,
-        args: &[Trace],
-        walk: impl FnOnce(&mut Self) -> Out<'a>,
-    ) -> Out<'a> {
+    fn shared(&mut self, unit: String, args: &[Trace], walk: impl FnOnce(&mut Self) -> Out<'a>) -> Out<'a> {
         if self.in_contract == 0 {
             return walk(self);
         }
@@ -954,13 +949,7 @@ impl<'a> Gates<'_, 'a> {
                 .zip(&lens)
                 .map(|(h, &l)| h.nodes.get(l..).unwrap_or_default().to_vec())
                 .collect();
-            let asks = self
-                .g
-                .nodes
-                .get(first..)
-                .unwrap_or_default()
-                .iter()
-                .any(|n| n.ask)
+            let asks = self.g.nodes.get(first..).unwrap_or_default().iter().any(|n| n.ask)
                 || self.asked_at.len() > asked;
             self.memo.insert(
                 key,
