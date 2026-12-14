@@ -316,7 +316,11 @@ no handler catches ends the run and has no edge.
   follows it at once.
 - An *event* is a question (each place of the question count), a `verify`, a
   critical effect (an exempt one too), a checked `plan` or `delegate`, and a
-  call of a function that holds one. A model branch whose region holds an
+  call of a function that holds one. An effect is a place of the question
+  count when a person authorizes it or the owner is asked about a
+  governance-class file it may carry: every declared or standard effect, and
+  a connector's tool only when a person authorizes it; a batch commit step in a
+  map's body is none. A model branch whose region holds an
   event is a *decision*; one whose region holds none only chooses a value,
   which is traced.
 - A *gate* is the normal end of `human.ask`, of `escalate human(…)` and of a

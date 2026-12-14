@@ -494,10 +494,15 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/on/0/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
-    // An effect asks a person only when one authorizes it: an `on unmet`
-    // that runs an effect no one authorizes asks no one, and such an effect
-    // is no gate.
-    ("unmet_note", &[]),
+    // A declared effect asks the owner about a governance-class file it may
+    // carry, though no one authorizes it: an `on unmet` that runs it asks a
+    // person (the question count's place of kind `governance`).
+    (
+        "unmet_note",
+        &["MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=Small}"],
+    ),
+    // That question is an event, but no gate: a decision before it still
+    // reaches the critical effect after it.
     (
         "note_no_gate",
         &[
@@ -529,6 +534,41 @@ const ROWS: &[(&str, &[&str])] = &[
         "map_next_item",
         &[
             "MDT-E0240 at /defs/Run/body/1/value/body/0/value {reason=early_return, effect=pay, decision=/defs/Run/body/1/value/body/1/value}",
+        ],
+    ),
+    // The same question in the handler a `Rejected` goes to.
+    (
+        "rejected_note",
+        &["MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=Small}"],
+    ),
+    // An `if` whose arm runs a declared effect is a decision.
+    (
+        "if_note",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2}",
+        ],
+    ),
+    // A declared critical effect in an `on unmet` is a question (its
+    // governance-class file) as well as an event.
+    (
+        "unmet_pay",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=Small}",
+            "MDT-E0240 at /defs/Run/body/1/value/on_unmet/then {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // A connector's tool no person authorizes, and a batch commit step in a
+    // map's body, ask no one: only the branch is reported.
+    (
+        "unmet_tool",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value/on_unmet/then {reason=branch, effect=ex.place, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "unmet_batch",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value/on_unmet/then/body/0/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
 ];

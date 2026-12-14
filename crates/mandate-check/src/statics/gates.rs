@@ -28,12 +28,12 @@ use std::collections::{BTreeMap, HashMap};
 
 use mandate_ir::{
     DefKind, Definition, Diagnostic, Envelope, Expr, ExprOp, JsObject, Language, Location, Map,
-    Pattern, PatternKind, Program, Spans, Stmt, StmtOp, Tier, TierBy, Value, compare_utf16,
-    nearest_span, ptr,
+    Pattern, PatternKind, Program, Spans, Stmt, StmtOp, Value, compare_utf16, nearest_span, ptr,
 };
 
 use super::flow::{Graph, smaller};
 use super::{Checker, canonical_parts, sub, sub_i};
+use crate::asks::effect_ask;
 use crate::caps::{TOOL_WRITE_EFFECT, callee_path, caps_of};
 use crate::stdlib::STD_EFFECTS;
 use crate::ty::{Ty, ty_of};
@@ -1434,57 +1434,31 @@ impl<'a> Gates<'_, 'a> {
         out
     }
 
-    /// Whether the effect `name`, called with `args`, is exempt (G2
-    /// "Muaf etki çağrısı"): the workflow's envelope gives it to a person
-    /// (`approve E by r`), or the tier of an environment argument
-    /// authorizes it `by human` (`crate::asks` `effect`).
-    fn exempt(&self, name: &str, args: &[Value]) -> bool {
-        if self
-            .envelope
-            .is_some_and(|env| env.approve().any(|(k, _)| k == name))
-        {
-            return true;
-        }
-        args.iter().any(|a| {
-            a.get("value")
-                .and_then(Expr::of)
-                .filter(|v| v.is(ExprOp::Var))
-                .and_then(Expr::name)
-                .and_then(|n| self.c.def_of(n, DefKind::Environment))
-                .is_some_and(|env| {
-                    env.authorize().any(|(k, t)| {
-                        k == name && Tier::of(t).and_then(Tier::by) == Some(TierBy::Human)
-                    })
-                })
-        })
-    }
-
-    /// Whether the effect `name` is irreversible: a declared one marked so,
-    /// or one of the standard library (a connector's tool is not).
-    fn irreversible(&self, name: &str) -> bool {
-        match self.c.def_of(name, DefKind::Effect) {
-            Some(d) => d.value().get("irreversible").is_some_and(Value::is_truthy),
-            None => crate::stdlib::std_effect(name).is_some_and(|s| s.irreversible),
-        }
-    }
-
     /// An effect: what its arguments carry (its receipt), and
     /// `peeked_argument` for each argument of a critical effect read with
     /// `peek`. A critical effect is an event, and checked when it is not
-    /// exempt; an effect is a question place, and an event, when a person
-    /// authorizes it (`asks.rs` `effect`: the envelope's `approve`, a
-    /// `by human` tier, an irreversible effect), but in a map's body,
-    /// where a critical effect is a batch step that asks no one.
+    /// exempt; an effect is a question place, and an event, where the
+    /// question count places a question at it (`crate::asks::effect_ask`,
+    /// the one decision for both): a person authorizes it, or the owner is
+    /// asked about a governance-class file it may carry. A connector's tool
+    /// no person authorizes and a batch step in a map's body ask no one.
     fn effect(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let args = self.args(e.arg_values(), env, path);
         self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
         let name = e.name().unwrap_or_default();
         self.peeked_args(name, &args, path);
         let critical = self.c.is_critical_effect(name);
-        let exempt = self.exempt(name, e.arg_values());
-        let checked = (critical && !exempt).then(|| name.to_owned());
-        let batch = critical && self.handlers.iter().any(|h| !h.on_error);
-        let asks = !batch && (exempt || self.irreversible(name));
+        let ask = effect_ask(
+            &|n, k| self.c.def_of(n, k),
+            self.envelope,
+            name,
+            e.arg_values(),
+            None,
+            self.handlers.iter().any(|h| !h.on_error),
+            true,
+        );
+        let checked = (critical && !ask.exempt).then(|| name.to_owned());
+        let asks = ask.asks();
         let n = self.node(path, false);
         self.mark(n, |x| {
             x.event = critical || asks;
