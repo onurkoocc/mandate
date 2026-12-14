@@ -124,9 +124,22 @@ struct Frame {
     region_return: Trace,
     /// How many `return`s of it the walk has met.
     return_stmts: usize,
+    /// A `return` of it gives a value that does not read a parameter for
+    /// sure: the body's value then reads one on no more than the other ways.
+    return_unread: bool,
     /// The graph's edges its `return`s leave by: to the call's continuation,
     /// or to the workflow's exit.
     returns: Vec<(usize, bool)>,
+}
+
+/// What [`Gates::frame_state`] keeps of a frame, to put back.
+struct FrameMark {
+    returned: Trace,
+    region_return: Trace,
+    return_stmts: usize,
+    return_unread: bool,
+    returns: usize,
+    conds: usize,
 }
 
 /// An `on error` statement or a map being walked: the nodes that can fail
@@ -718,7 +731,13 @@ impl<'a> Gates<'_, 'a> {
         let last = self.block(body, &env, &sub(base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
         add_front(&mut self.front, frame.returns);
-        let value = last.join(frame.returned).join(frame.region_return);
+        // Its value reads a parameter for sure when its last expression does
+        // and so does each `return` the walk met (`interp.ts` `call`: a
+        // `return` ends the body before its last expression).
+        let value = Trace {
+            param: last.param && !frame.return_unread,
+            ..last.join(frame.returned).join(frame.region_return)
+        };
         self.dirty = outer || self.dirty;
         self.walking.pop();
         value
@@ -743,31 +762,28 @@ impl<'a> Gates<'_, 'a> {
     }
 
     /// What a frame holds of the `return`s the walk met, to put back.
-    fn frame_state(&self) -> Option<(Trace, Trace, usize, usize, usize)> {
-        self.frames.last().map(|f| {
-            (
-                f.returned,
-                f.region_return,
-                f.return_stmts,
-                f.returns.len(),
-                f.conds.len(),
-            )
+    fn frame_state(&self) -> Option<FrameMark> {
+        self.frames.last().map(|f| FrameMark {
+            returned: f.returned,
+            region_return: f.region_return,
+            return_stmts: f.return_stmts,
+            return_unread: f.return_unread,
+            returns: f.returns.len(),
+            conds: f.conds.len(),
         })
     }
 
     /// Puts back what [`Gates::frame_state`] took, and gives the edges the
     /// `return`s met since then leave by.
-    fn restore_frame(
-        &mut self,
-        state: Option<(Trace, Trace, usize, usize, usize)>,
-    ) -> Vec<(usize, bool)> {
+    fn restore_frame(&mut self, state: Option<FrameMark>) -> Vec<(usize, bool)> {
         match (self.frames.last_mut(), state) {
-            (Some(f), Some((returned, region, stmts, returns, conds))) => {
-                f.returned = returned;
-                f.region_return = region;
-                f.return_stmts = stmts;
-                f.conds.truncate(conds);
-                f.returns.split_off(returns.min(f.returns.len()))
+            (Some(f), Some(m)) => {
+                f.returned = m.returned;
+                f.region_return = m.region_return;
+                f.return_stmts = m.return_stmts;
+                f.return_unread = m.return_unread;
+                f.conds.truncate(m.conds);
+                f.returns.split_off(m.returns.min(f.returns.len()))
             }
             _ => Vec::new(),
         }
@@ -899,6 +915,9 @@ impl<'a> Gates<'_, 'a> {
             // graph, every node of the statement can fail into each handler,
             // and each handler goes on after the statement.
             let mut handled = Trace::NONE;
+            // A parameter is read for sure after the statement when the
+            // statement's value and every handler's read one.
+            let mut every = true;
             for (j, h) in handlers {
                 let mut scope = before.clone();
                 let mut names = Vec::new();
@@ -914,10 +933,9 @@ impl<'a> Gates<'_, 'a> {
                     }
                 }
                 self.enter(Trace::NONE.traced_if(read));
-                if let Some(e) = h.then_expr() {
-                    let t = self.expr(e, &scope, &at);
-                    handled = handled.join(t);
-                }
+                let t = h.then_expr().map(|e| self.expr(e, &scope, &at));
+                every &= t.is_some_and(|t| t.param);
+                handled = handled.join(t.unwrap_or_default());
                 self.leave();
                 if let Some(x) = entry {
                     self.spans.insert(x, (x, self.g.nodes.len()));
@@ -926,13 +944,16 @@ impl<'a> Gates<'_, 'a> {
             }
             self.front = after;
             add_front(&mut self.front, ends);
-            handled = handled.traced_if(read);
-            last = last.join(handled);
+            handled = Trace {
+                param: every,
+                ..handled.traced_if(read)
+            };
+            last = either(last, handled);
             match s.op() {
                 Some(StmtOp::Let) => {
                     if let Some(n) = s.name() {
                         let t = binds.iter().find(|(b, _)| *b == n).map(|(_, t)| *t);
-                        env.insert(n, t.unwrap_or_default().join(handled));
+                        env.insert(n, either(t.unwrap_or_default(), handled));
                     }
                 }
                 // After a handled `par`, each branch name is its branch's
@@ -940,7 +961,7 @@ impl<'a> Gates<'_, 'a> {
                 Some(StmtOp::Par) => {
                     for &(n, t) in &binds {
                         let earlier = before.get(n).copied().unwrap_or_default();
-                        env.insert(n, t.join(earlier));
+                        env.insert(n, either(t, earlier));
                     }
                 }
                 _ => {}
@@ -965,6 +986,7 @@ impl<'a> Gates<'_, 'a> {
                 let t = self.expr_opt(s.value(), env, &sub(path, "value"));
                 if let Some(f) = self.frames.last_mut() {
                     f.returned = f.returned.join(t);
+                    f.return_unread |= !t.param;
                     let around = f.conds.iter().fold(Trace::NONE, |a, b| a.join(*b));
                     f.region_return = f.region_return.join(around);
                     f.return_stmts = f.return_stmts.saturating_add(1);
@@ -1029,8 +1051,18 @@ impl<'a> Gates<'_, 'a> {
                     }
                 }
                 self.join(path);
-                // Which round gives the value is what `until` decides.
-                (v.join(u), Vec::new())
+                // Which round gives the value is what `until` decides. With
+                // `max_iter` below one the body runs no round (`interp.ts`
+                // `loop`), and reads no parameter for sure.
+                let rounds = s.max_iter().is_none_or(|m| m >= 1);
+                let v = v.join(u);
+                (
+                    Trace {
+                        param: v.param && rounds,
+                        ..v
+                    },
+                    Vec::new(),
+                )
             }
             Some(StmtOp::Par) => {
                 let mut binds = Vec::new();
@@ -1416,7 +1448,13 @@ impl<'a> Gates<'_, 'a> {
                 self.edges_to(&failing, head);
                 self.edges_to(&failing, after);
                 // The list a map gives is as long as the list it maps over.
-                body.join(over)
+                // Its body may run for no item: a parameter it reads is not
+                // read for sure.
+                Trace {
+                    param: false,
+                    ..body
+                }
+                .join(over)
             }
             ExprOp::Call => self.call(e, env, path),
         }
@@ -2138,7 +2176,9 @@ impl<'a> Gates<'_, 'a> {
             let t = self.expr_opt(u.then(), &scope, &sub(path, "on_unmet/then"));
             self.leave();
             span = Some((first, self.g.nodes.len()));
-            value = value.join(t).traced_if(unmet_traced);
+            // The value is the subject's when it is met, and the handler's
+            // when not: a parameter is read for sure when both read one.
+            value = either(value, t).traced_if(unmet_traced);
         } else {
             // `Rejected` fails into the handlers around, when there are (an
             // item of a map ends, and the map fails).
@@ -2274,6 +2314,15 @@ impl Parts {
     /// independent and a part is not `review(…)`.
     fn independent(&self) -> bool {
         !self.dependent && self.other
+    }
+}
+
+/// What a value that is `a` on some ways and `b` on the others carries: what
+/// either carries, and a parameter read for sure only when both read one.
+fn either(a: Trace, b: Trace) -> Trace {
+    Trace {
+        param: a.param && b.param,
+        ..a.join(b)
     }
 }
 

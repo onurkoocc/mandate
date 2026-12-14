@@ -828,6 +828,36 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}",
         ],
     ),
+    // A parameter read after a `return` that some way takes, in a `map`'s body
+    // that may run for no item, or in a handler alone, is not read on every
+    // way: the criterion is no independent one, for `waivable_criterion` and
+    // for `ungrounded_verify`.
+    (
+        "param_return",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
+    (
+        "param_return_unmet",
+        &["MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=Ready}"],
+    ),
+    (
+        "param_map",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
+    (
+        "param_map_unmet",
+        &["MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=Ready}"],
+    ),
+    (
+        "param_handler",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
 ];
 
 #[test]
