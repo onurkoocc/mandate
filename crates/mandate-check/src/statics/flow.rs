@@ -11,11 +11,17 @@
 //! run pass this way.
 //!
 //! Reading the graph takes steps of the gate check's bound
-//! (`mandate_ir::limits::GATE_NODES`, [`Steps`]): each visit of a node, as
-//! the post-dominators are found and as a branch's ways are followed. When
-//! the steps run out the graph is not read, and the workflow is E0105.
+//! (`mandate_ir::limits::GATE_STEPS`, [`Steps`]), so that its work is at
+//! most a fixed amount for each step: finding the post-dominators takes one
+//! for each node and each edge as the edges are turned round, for each
+//! visit of a node in the walk back from the exit, for each node and each
+//! edge in each round, and for each climb toward a common post-dominator;
+//! each branch takes one for each of its points, and, each time its ways are
+//! followed, one for each node reached and each edge looked at, and, for
+//! each effect it reaches with no gate, one for each 64 bytes of its place. When the
+//! steps run out the graph is not read, and the workflow is E0105.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use mandate_ir::compare_utf16;
 
@@ -56,7 +62,12 @@ pub(super) struct Steps {
 impl Steps {
     /// One step: `None` once no step is left.
     fn take(&mut self) -> Option<()> {
-        self.left = self.left.checked_sub(1)?;
+        self.take_n(1)
+    }
+
+    /// `n` steps: `None` once they are more than are left.
+    fn take_n(&mut self, n: usize) -> Option<()> {
+        self.left = self.left.checked_sub(n)?;
         Some(())
     }
 }
@@ -66,6 +77,8 @@ impl Steps {
 pub(super) struct Graph {
     pub(super) nodes: Vec<Node>,
     pub(super) branches: Vec<Branch>,
+    /// Each edge, so that one already there is found in a fixed time.
+    edges: HashSet<(usize, usize, bool)>,
 }
 
 /// A checked effect a decision reaches with no gate on the way: the
@@ -89,7 +102,7 @@ impl Graph {
     /// An edge from `from` to `to`, a gate when `gate` is.
     pub(super) fn edge(&mut self, from: usize, to: usize, gate: bool) {
         if let Some(n) = self.nodes.get_mut(from)
-            && !n.succ.contains(&(to, gate))
+            && self.edges.insert((from, to, gate))
         {
             n.succ.push((to, gate));
         }
@@ -115,6 +128,7 @@ impl Graph {
         for (i, node) in self.nodes.iter().enumerate() {
             steps.take()?;
             for &(s, _) in &node.succ {
+                steps.take()?;
                 if let Some(p) = preds.get_mut(s) {
                     p.push(i);
                 }
@@ -168,6 +182,7 @@ impl Graph {
                     .map(|x| x.succ.as_slice())
                     .unwrap_or_default()
                 {
+                    steps.take()?;
                     if idom.get(s).copied().flatten().is_none() {
                         continue;
                     }
@@ -193,33 +208,35 @@ impl Graph {
     pub(super) fn ungated(&self, exit: usize, steps: &mut Steps) -> Option<Vec<Ungated>> {
         let (idom, number) = self.post_dominators(exit, steps)?;
         let mut out = Vec::new();
+        // Which search reached each node last: one array for every search,
+        // so that a search costs what it reaches, not the graph's size.
+        let mut seen = vec![0usize; self.nodes.len()];
+        let mut search = 0usize;
         for b in &self.branches {
             // J: the first node every path from a branch point to the exit
             // goes through.
             let mut j = None;
-            for p in b
-                .points
-                .iter()
-                .filter(|&&p| p != exit)
-                .filter_map(|&p| idom.get(p).copied().flatten())
-            {
+            for &p in &b.points {
+                steps.take()?;
+                let Some(d) = idom.get(p).copied().flatten().filter(|_| p != exit) else {
+                    continue;
+                };
                 j = Some(match j {
-                    None => p,
-                    Some(a) => intersect(&idom, &number, a, p, steps)?,
+                    None => d,
+                    Some(a) => intersect(&idom, &number, a, d, steps)?,
                 });
             }
-            let region = self.reach(&b.points, j, false, steps)?;
+            search = search.saturating_add(1);
+            let region = self.reach(&b.points, j, false, (&mut seen, search), steps)?;
             let decision = region
                 .iter()
-                .enumerate()
-                .any(|(i, &r)| r && self.nodes.get(i).is_some_and(|n| n.event));
+                .any(|&i| self.nodes.get(i).is_some_and(|n| n.event));
             if !decision {
                 continue;
             }
             let early = region
                 .iter()
-                .enumerate()
-                .any(|(i, &r)| r && self.nodes.get(i).is_some_and(|n| n.ret));
+                .any(|&i| self.nodes.get(i).is_some_and(|n| n.ret));
             let reason = if early {
                 "early_return"
             } else if b.until {
@@ -227,14 +244,21 @@ impl Graph {
             } else {
                 "branch"
             };
-            for (i, &r) in self.reach(&b.points, None, true, steps)?.iter().enumerate() {
-                if r && self.nodes.get(i).is_some_and(|n| n.checked.is_some()) {
-                    out.push(Ungated {
-                        effect: i,
-                        decision: b.path.clone(),
-                        reason,
-                    });
-                }
+            search = search.saturating_add(1);
+            let mut effects: Vec<usize> = self
+                .reach(&b.points, None, true, (&mut seen, search), steps)?
+                .into_iter()
+                .filter(|&i| self.nodes.get(i).is_some_and(|n| n.checked.is_some()))
+                .collect();
+            effects.sort_unstable();
+            for i in effects {
+                // The decision's place is copied: a step for each 64 bytes.
+                steps.take_n(b.path.len() / 64)?;
+                out.push(Ungated {
+                    effect: i,
+                    decision: b.path.clone(),
+                    reason,
+                });
             }
         }
         Some(out)
@@ -243,15 +267,21 @@ impl Graph {
     /// The nodes reached from `from` (by an edge, so a start is reached only
     /// when an edge leads back to it), never entering `stop`; over edges that
     /// are not gates only, when `ungated`; `None` when the steps run out.
+    /// `seen` marks a node this search (`search`, new for each) reached.
     fn reach(
         &self,
         from: &[usize],
         stop: Option<usize>,
         ungated: bool,
+        (seen, search): (&mut [usize], usize),
         steps: &mut Steps,
-    ) -> Option<Vec<bool>> {
-        let mut seen = vec![false; self.nodes.len()];
-        let mut queue: VecDeque<usize> = from.iter().copied().collect();
+    ) -> Option<Vec<usize>> {
+        let mut out = Vec::new();
+        let mut queue: VecDeque<usize> = VecDeque::new();
+        for &v in from {
+            steps.take()?;
+            queue.push_back(v);
+        }
         while let Some(v) = queue.pop_front() {
             steps.take()?;
             for &(s, gate) in self
@@ -260,18 +290,20 @@ impl Graph {
                 .map(|x| x.succ.as_slice())
                 .unwrap_or_default()
             {
+                steps.take()?;
                 if (ungated && gate) || Some(s) == stop {
                     continue;
                 }
-                if seen.get(s) == Some(&false) {
-                    if let Some(x) = seen.get_mut(s) {
-                        *x = true;
-                    }
+                if let Some(x) = seen.get_mut(s)
+                    && *x != search
+                {
+                    *x = search;
+                    out.push(s);
                     queue.push_back(s);
                 }
             }
         }
-        Some(seen)
+        Some(out)
     }
 }
 

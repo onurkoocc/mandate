@@ -10,7 +10,7 @@
 use std::time::{Duration, Instant};
 
 use mandate_check::{CheckOptions, check};
-use mandate_ir::limits::GATE_NODES;
+use mandate_ir::limits::GATE_STEPS;
 use mandate_ir::{Diagnostic, JsValue};
 use mandate_syntax::SourceKind;
 use mandate_testkit::{files, read_text};
@@ -1124,8 +1124,8 @@ const ROWS: &[(&str, &[&str])] = &[
 ];
 
 /// The one diagnostic of a workflow `Run` whose gate check passes
-/// [`GATE_NODES`]: no fact of it says how far past.
-const CHAIN_OVER: &str = "MDT-E0105 at /defs/Run {limit=Number(200000.0)}";
+/// [`GATE_STEPS`]: no fact of it says how far past.
+const CHAIN_OVER: &str = "MDT-E0105 at /defs/Run {limit=Number(500000.0)}";
 
 /// Whether `d`, as [`shown`], is the E0105 of the gate check's bound, which
 /// 0.7 never gives.
@@ -1200,6 +1200,32 @@ fn chain(levels: usize, header: &str) -> String {
     text
 }
 
+/// The program of the review of the bound whose work the walk did not
+/// count: the chain of [`chain`] at 11 levels, whose `C0` reads a list of
+/// `items` items in its `require`, each walked again at each of the 2048
+/// times `C0` is unfolded (18 s at 20000 items before each expression took
+/// a step).
+fn list_chain(items: usize) -> String {
+    let list = vec!["b"; items].join(", ");
+    chain(11, "mandate @ 0.8").replacen(
+        "accept ok \"ok\" by static b\n",
+        &format!("require len([{list}]) >= 0\n  accept ok \"ok\" by static b\n"),
+        1,
+    )
+}
+
+/// The other program of that review: a budget handler that calls a function
+/// with `returns` `return`s, in a workflow with as many nodes that reserve
+/// budget, so that each end of the handler has an edge back to each of them
+/// (14 s at 2000 before each edge took a step).
+fn handler_program(returns: usize) -> String {
+    let ifs = "  if b {\n    return true\n  }\n".repeat(returns);
+    let infers = vec!["infer Bool from \"x\""; returns].join(", ");
+    format!(
+        "mandate @ 0.8\n\nmodule example.handler @ 0.1\n\nuse std.{{git, model}}\n\ncapability PR = git.pr(\"example/app\")\ncapability M = model.infer(tier: standard)\n\nfn g(b: Bool) -> Bool {{\n{ifs}  false\n}}\n\ncontract C0(b: Bool) {{\n  accept ok \"ok\" by static len([{infers}, true]) >= 0\n}}\n\non budget_exceeded in Run => g(true)\n\nworkflow Run(flag: Bool) -> Bool\n  caps   PR, M\n  budget {{ time: 1h }}\n{{\n  let v = verify flag against C0(flag)\n  true\n}}\n"
+    )
+}
+
 /// The errors of `text`.
 fn errors(text: &str) -> Vec<String> {
     check(text, SourceKind::Mdt, &CheckOptions::default())
@@ -1223,7 +1249,7 @@ fn a_chain_past_the_limit_stops_at_once() {
     assert_eq!(errors(&chain(12, "mandate @ 0.8")), Vec::<String>::new());
     assert_eq!(errors(&chain(13, "mandate @ 0.8")), [CHAIN_OVER]);
     assert!(
-        CHAIN_OVER.contains(&format!("limit=Number({GATE_NODES}.0)")),
+        CHAIN_OVER.contains(&format!("limit=Number({GATE_STEPS}.0)")),
         "{CHAIN_OVER}"
     );
     for levels in [30, 60] {
@@ -1239,6 +1265,27 @@ fn a_chain_past_the_limit_stops_at_once() {
             "{levels} levels as 0.7"
         );
     }
+}
+
+/// The two programs of the review whose work the walk did not count stop at
+/// the limit too: each expression the walk enters, and each edge it adds,
+/// takes a step. Each took over 10 s before; the time allowed is far above
+/// what either takes now.
+#[test]
+fn work_the_walk_repeats_is_counted() {
+    for (name, text) in [
+        ("list", list_chain(20_000)),
+        ("handler", handler_program(2000)),
+    ] {
+        let start = Instant::now();
+        let got = errors(&text);
+        let took = start.elapsed();
+        assert_eq!(got, [CHAIN_OVER], "{name}");
+        assert!(took < Duration::from_secs(10), "{name}: {took:?}");
+        println!("{name}: {took:?}");
+    }
+    // Under the limit the handler program checks as before.
+    assert_eq!(errors(&handler_program(10)), Vec::<String>::new());
 }
 
 /// No budget handler is read as a handler that holds a single `pause`: each

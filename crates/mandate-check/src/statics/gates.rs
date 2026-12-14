@@ -40,13 +40,14 @@
 //! in a definition of another module is reported where the program reaches
 //! it, as E1501 is.
 //!
-//! The check of a workflow takes at most [`mandate_ir::limits::GATE_NODES`]
-//! steps (spec/assurance.md "The bound"), counted by [`Gates::step`] and,
-//! as the graph is read, by `super::flow::Steps`: a workflow that passes
-//! it is E0105, with no E0240 of it.
+//! The check of a workflow takes at most [`mandate_ir::limits::GATE_STEPS`]
+//! steps (spec/assurance.md "The bound"), counted by [`Gates::charge`] and,
+//! as the graph is read, by `super::flow::Steps`, so that its work is at
+//! most a fixed amount for each step: a workflow that passes it is E0105,
+//! with no E0240 of it.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mandate_ir::{
     DefKind, Definition, Diagnostic, Envelope, Expr, ExprOp, JsObject, Language, Location, Map,
@@ -64,6 +65,16 @@ use crate::stdlib::{STD_EFFECTS, is_decision_policy, std_fn};
 /// handler each (spec/assurance.md "The graph"); past it one copy serves
 /// them all.
 const BUDGET_COPIES: usize = 64;
+
+/// How many bytes of a place or a name the walk builds, copies or looks up
+/// count as one more step (spec/assurance.md "The bound"), so that a long
+/// name costs in proportion to its length.
+const TEXT_STEP: usize = 64;
+
+/// The steps of the text `s` beyond the first ([`TEXT_STEP`]).
+fn text_steps(s: &str) -> usize {
+    s.len() / TEXT_STEP
+}
 
 #[cfg(test)]
 thread_local! {
@@ -276,6 +287,8 @@ pub(crate) fn gate_checks(
         steps: 0,
         stopped: false,
         over: Vec::new(),
+        added: Vec::new(),
+        consts_added: Vec::new(),
     };
     for (name, d) in p.definitions() {
         if d.kind() == Some(DefKind::Workflow) {
@@ -316,16 +329,16 @@ impl Checker<'_> {
         )
     }
 
-    /// The workflow `name`, whose walk passed [`limits::GATE_NODES`]:
-    /// E0105 where E0105 of its expanded nodes is (spec/assurance.md "The
-    /// bound").
+    /// The workflow `name`, whose check passed [`limits::GATE_STEPS`]:
+    /// E0105 at `/defs/<name>` with the fact `limit` (spec/assurance.md
+    /// "The bound").
     fn over_limit(&self, name: &str) -> Diagnostic {
         let at = ptr(&[&"defs", &name]);
-        let limit = limits::GATE_NODES;
+        let limit = limits::GATE_STEPS;
         Diagnostic::new(
             "E0105",
             format!(
-                "{name} unfolds to more than {limit} nodes in the gate check; the 0.8 limit is {limit}."
+                "{name} takes more than {limit} steps in the gate check; the 0.8 limit is {limit}."
             ),
             Location::path_span(&at, nearest_span(self.spans, &at)),
             Some(JsObject::new().with("limit", limit)),
@@ -380,15 +393,18 @@ struct Gates<'c, 'a> {
     /// Each checked effect a decision reaches with no gate, by its place:
     /// the smallest decision, its reason and the effect.
     gated: BTreeMap<String, (String, &'static str, String)>,
-    /// The steps the walk of the workflow being walked took
-    /// ([`limits::GATE_NODES`]): each node it reaches, whether it adds it
-    /// to the graph or not, and each body it unfolds.
+    /// The steps the check of the workflow being walked took
+    /// ([`limits::GATE_STEPS`], [`Gates::charge`]).
     steps: usize,
     /// The walk of the workflow being walked passed the limit: it walks
     /// nothing more.
     stopped: bool,
     /// The workflows whose walk passed the limit, in the order walked.
     over: Vec<&'a str>,
+    /// The findings and the constants the walk of the workflow being walked
+    /// added, to take away when it passes the limit.
+    added: Vec<Key>,
+    consts_added: Vec<String>,
 }
 
 /// Whether the type `t`, as written, is or holds `Inferred`, `Decision` or
@@ -399,9 +415,18 @@ struct Gates<'c, 'a> {
 /// allows can be anywhere, a union written inline in a parameter's type or
 /// a record's field among them (finding A6 of the step's reading); a form,
 /// or a part of one, the checker cannot read is traced.
-fn type_starts_trace(c: &Checker<'_>, t: TypeExpr<'_>, seen: &mut Vec<String>) -> bool {
-    let part = |v: &Value, seen: &mut Vec<String>| {
-        TypeExpr::of(v).is_none_or(|t| type_starts_trace(c, t, seen))
+///
+/// `work` grows by one for each type form it reads and each name it looks
+/// for among those it has read.
+fn type_starts_trace(
+    c: &Checker<'_>,
+    t: TypeExpr<'_>,
+    seen: &mut Vec<String>,
+    work: &mut usize,
+) -> bool {
+    *work = work.saturating_add(1);
+    let mut part = |v: &Value, seen: &mut Vec<String>| {
+        TypeExpr::of(v).is_none_or(|t| type_starts_trace(c, t, seen, work))
     };
     match t.form() {
         Some(TypeForm::Ref) => {
@@ -413,25 +438,29 @@ fn type_starts_trace(c: &Checker<'_>, t: TypeExpr<'_>, seen: &mut Vec<String>) -
             if t.args().unwrap_or_default().iter().any(|a| part(a, seen)) {
                 return true;
             }
+            *work = work.saturating_add(seen.len());
             if seen.iter().any(|s| s == name) {
                 return false;
             }
             seen.push(name.to_owned());
             c.def_of(name, DefKind::Type)
                 .and_then(Definition::type_expr)
-                .is_some_and(|d| type_starts_trace(c, d, seen))
+                .is_some_and(|d| type_starts_trace(c, d, seen, work))
         }
         Some(TypeForm::Record) => t.record().any(|(_, v)| part(v, seen)),
         Some(TypeForm::Union) => t.union().iter().any(|v| {
+            *work = work.saturating_add(1);
             mandate_ir::Variant::of(v).is_none_or(|v| {
                 v.fields().iter().any(|f| {
                     mandate_ir::Param::of(f)
                         .and_then(mandate_ir::Param::type_expr)
-                        .is_none_or(|t| type_starts_trace(c, t, seen))
+                        .is_none_or(|t| type_starts_trace(c, t, seen, work))
                 })
             })
         }),
-        Some(TypeForm::Refine) => t.refine().is_none_or(|r| type_starts_trace(c, r, seen)),
+        Some(TypeForm::Refine) => t
+            .refine()
+            .is_none_or(|r| type_starts_trace(c, r, seen, work)),
         Some(TypeForm::Enum) => false,
         None => true,
     }
@@ -440,20 +469,20 @@ fn type_starts_trace(c: &Checker<'_>, t: TypeExpr<'_>, seen: &mut Vec<String>) -
 impl<'a> Gates<'_, 'a> {
     /// What a parameter of type `t` starts with: a model's output when its
     /// type holds one, or when it has no type the checker can read.
-    fn param_trace(&self, t: Option<TypeExpr<'_>>) -> Trace {
-        if t.is_none_or(|t| type_starts_trace(self.c, t, &mut Vec::new())) {
-            Trace::MODEL
-        } else {
-            Trace::NONE
-        }
+    fn param_trace(&mut self, t: Option<TypeExpr<'_>>) -> Trace {
+        let mut work = 0;
+        let model = t.is_none_or(|t| type_starts_trace(self.c, t, &mut Vec::new(), &mut work));
+        self.charge(work);
+        if model { Trace::MODEL } else { Trace::NONE }
     }
 
     /// The scope of a body with `params` given `args` (what its positional
     /// arguments carry, in order; a parameter with none is `null`), each
     /// joined with what its type starts.
-    fn params_env(&self, params: &'a [Value], args: &[Trace], contract: bool) -> Env<'a> {
+    fn params_env(&mut self, params: &'a [Value], args: &[Trace], contract: bool) -> Env<'a> {
         let mut env = Env::new();
         for (i, p) in params.iter().filter_map(mandate_ir::Param::of).enumerate() {
+            self.step();
             let mut t = args
                 .get(i)
                 .copied()
@@ -466,13 +495,15 @@ impl<'a> Gates<'_, 'a> {
     }
 
     fn record(&mut self, path: String, kind: Kind, criterion: &str, f: Finding) {
-        self.found
-            .entry(Key {
-                path,
-                kind,
-                criterion: criterion.to_owned(),
-            })
-            .or_insert(f);
+        let key = Key {
+            path,
+            kind,
+            criterion: criterion.to_owned(),
+        };
+        if !self.found.contains_key(&key) {
+            self.added.push(key.clone());
+            self.found.insert(key, f);
+        }
     }
 
     // ── the graph ──────────────────────────────────────────────────────
@@ -485,7 +516,9 @@ impl<'a> Gates<'_, 'a> {
     /// walk does not build the graph.
     fn node(&mut self, path: &str, gate: bool) -> Option<usize> {
         let n = self.point(path)?;
+        let mut passed = 0usize;
         for h in self.handlers.iter_mut().rev() {
+            passed = passed.saturating_add(1);
             if !h.on_error {
                 h.nodes.push(n);
             }
@@ -493,6 +526,7 @@ impl<'a> Gates<'_, 'a> {
                 break;
             }
         }
+        self.charge(passed);
         self.front = vec![(n, gate && self.no_gate == 0)];
         Some(n)
     }
@@ -502,14 +536,16 @@ impl<'a> Gates<'_, 'a> {
     /// of a protected statement does, G2 "Hesap") and not back to a map: a
     /// branch point, where the run only takes one way, ends no item.
     fn point(&mut self, path: &str) -> Option<usize> {
-        if !self.step() || !self.building {
+        if !self.charge(text_steps(path).saturating_add(1)) || !self.building {
             return None;
         }
         let n = self.g.add(path.to_owned());
         for (p, g) in std::mem::take(&mut self.front) {
-            self.g.edge(p, n, g);
+            self.edge(p, n, g);
         }
+        let mut passed = 0usize;
         for h in self.handlers.iter_mut().rev() {
+            passed = passed.saturating_add(1);
             if h.on_error {
                 h.nodes.push(n);
             }
@@ -517,6 +553,7 @@ impl<'a> Gates<'_, 'a> {
                 break;
             }
         }
+        self.charge(passed);
         self.front = vec![(n, false)];
         Some(n)
     }
@@ -524,26 +561,64 @@ impl<'a> Gates<'_, 'a> {
     /// The node where the ways of the construct at `path` meet again: the
     /// end of the regions of the branches in it, which nothing fails from.
     fn join(&mut self, path: &str) {
-        if !self.step() || !self.building {
+        if !self.charge(text_steps(path).saturating_add(1)) || !self.building {
             return;
         }
         let n = self.g.add(sub(path, "join"));
         for (p, g) in std::mem::take(&mut self.front) {
-            self.g.edge(p, n, g);
+            self.edge(p, n, g);
         }
         self.front = vec![(n, false)];
     }
 
-    /// One step of the walk (a node reached, added to the graph or not, or
-    /// a body unfolded), counted against [`limits::GATE_NODES`]: whether the
-    /// walk goes on. Past the limit it stops, and the workflow is E0105.
-    fn step(&mut self) -> bool {
+    /// `n` steps of the check, counted against [`limits::GATE_STEPS`]
+    /// (spec/assurance.md "The bound"): whether the walk goes on. Past the
+    /// limit it stops, and the workflow is E0105. Each piece of work the
+    /// check does takes steps in proportion to it, so that its work is at
+    /// most a fixed amount for each step.
+    fn charge(&mut self, n: usize) -> bool {
         if self.stopped {
             return false;
         }
-        self.steps = self.steps.saturating_add(1);
-        self.stopped = self.steps > limits::GATE_NODES;
+        self.steps = self.steps.saturating_add(n);
+        self.stopped = self.steps > limits::GATE_STEPS;
         !self.stopped
+    }
+
+    /// One step of the check ([`Gates::charge`]).
+    fn step(&mut self) -> bool {
+        self.charge(1)
+    }
+
+    /// An edge of the graph, one step.
+    fn edge(&mut self, from: usize, to: usize, gate: bool) {
+        if self.step() {
+            self.g.edge(from, to, gate);
+        }
+    }
+
+    /// A copy of the front, a step for each of its edges.
+    fn copy_front(&mut self) -> Vec<(usize, bool)> {
+        if !self.charge(self.front.len()) {
+            return Vec::new();
+        }
+        self.front.clone()
+    }
+
+    /// A copy of the scope `env`, a step for each of its names.
+    fn scope(&mut self, env: &Env<'a>) -> Env<'a> {
+        if !self.charge(env.len()) {
+            return Env::new();
+        }
+        env.clone()
+    }
+
+    /// The edges of `more` added to the front ([`add_front`]).
+    fn merge_front(&mut self, more: impl IntoIterator<Item = (usize, bool)>) {
+        let mut front = std::mem::take(&mut self.front);
+        let work = add_front(&mut front, more);
+        self.front = front;
+        self.charge(work);
     }
 
     /// Marks the node `n`, when there is one.
@@ -572,7 +647,10 @@ impl<'a> Gates<'_, 'a> {
     fn edges_to(&mut self, from: &[usize], to: Option<usize>) {
         if let Some(t) = to {
             for &f in from {
-                self.g.edge(f, t, false);
+                if self.stopped {
+                    return;
+                }
+                self.edge(f, t, false);
             }
         }
     }
@@ -583,9 +661,9 @@ impl<'a> Gates<'_, 'a> {
     /// read for `ungrounded_verify` and the gate rule.
     fn workflow(&mut self, name: &'a str, d: Definition<'a>) {
         let base = ptr(&[&"defs", &name]);
-        // What a walk that passes the limit leaves is put back.
-        let found = self.found.clone();
-        let consts = self.consts.clone();
+        // What a walk that passes the limit adds is taken away.
+        self.added.clear();
+        self.consts_added.clear();
         self.steps = 0;
         self.stopped = false;
         let env = self.params_env(d.params(), &[], false);
@@ -600,12 +678,12 @@ impl<'a> Gates<'_, 'a> {
         self.frames.push(Frame::default());
         let last = self.block(d.body(), &env, &sub(&base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
-        add_front(&mut self.front, frame.returns);
+        self.merge_front(frame.returns);
         // `ensures` runs after the body and after each `return`, with
         // `result` bound to the workflow's result in a scope of its own, which
         // hides a parameter of that name (`interp.ts` `runWorkflow`, 436):
         // what the body's last expression and each `return` carry.
-        let mut ensures_env = env.clone();
+        let mut ensures_env = self.scope(&env);
         ensures_env.insert(
             "result",
             Trace {
@@ -643,6 +721,7 @@ impl<'a> Gates<'_, 'a> {
             });
         }
         for (i, h) in d.on().iter().enumerate() {
+            self.step();
             let Some(e) = h.get("then").and_then(Expr::of) else {
                 continue;
             };
@@ -666,8 +745,12 @@ impl<'a> Gates<'_, 'a> {
             // Past the limit the workflow is E0105 alone: what its walk
             // found before it stopped, and what it read of a constant, is
             // dropped, and its graph is not read.
-            self.found = found;
-            self.consts = consts;
+            for key in std::mem::take(&mut self.added) {
+                self.found.remove(&key);
+            }
+            for name in std::mem::take(&mut self.consts_added) {
+                self.consts.remove(&name);
+            }
             self.verifies.clear();
             self.stopped = false;
             self.over.push(name);
@@ -698,20 +781,19 @@ impl<'a> Gates<'_, 'a> {
         for from in copies {
             self.front = Vec::new();
             let start = self.node(at, false);
-            if let Some(s) = start {
-                for &b in from {
-                    self.g.edge(b, s, false);
-                }
-            }
+            self.edges_to(from, start);
             self.no_gate = self.no_gate.saturating_add(1);
             walk(self);
             self.no_gate = self.no_gate.saturating_sub(1);
             for (p, g) in std::mem::take(&mut self.front) {
                 for &b in from {
-                    self.g.edge(p, b, g);
+                    if self.stopped {
+                        return;
+                    }
+                    self.edge(p, b, g);
                 }
                 if let Some(x) = exit {
-                    self.g.edge(p, x, g);
+                    self.edge(p, x, g);
                 }
             }
         }
@@ -721,7 +803,7 @@ impl<'a> Gates<'_, 'a> {
     /// with its exit `exit`, in the steps the walk left of the limit:
     /// false, with nothing read, when they run out.
     fn read_graph(&mut self, exit: usize) -> bool {
-        let limit = limits::GATE_NODES;
+        let limit = limits::GATE_STEPS;
         let mut steps = Steps {
             left: limit.saturating_sub(self.steps),
         };
@@ -730,17 +812,36 @@ impl<'a> Gates<'_, 'a> {
         let Some(ungated) = ungated else {
             return false;
         };
+        // Whether a person is asked when each `verify` is not met: a step
+        // for each node of a handler looked at and each edge out of "not
+        // met", before anything is recorded.
+        let mut asked = Vec::new();
+        let mut work = 0usize;
         for v in std::mem::take(&mut self.verifies) {
-            let span =
-                |s: (usize, usize)| (s.0..s.1).any(|i| self.g.nodes.get(i).is_some_and(|n| n.ask));
+            let nodes = &self.g.nodes;
+            let mut span = |s: (usize, usize)| {
+                (s.0..s.1).any(|i| {
+                    work = work.saturating_add(1);
+                    nodes.get(i).is_some_and(|n| n.ask)
+                })
+            };
             let asks = match v.on_unmet {
                 Some(s) => span(s),
-                None => self.g.nodes.get(v.unmet).is_some_and(|n| {
+                None => nodes.get(v.unmet).is_some_and(|n| {
                     n.succ
                         .iter()
-                        .any(|(h, _)| self.spans.get(h).copied().is_some_and(span))
+                        .any(|(h, _)| self.spans.get(h).copied().is_some_and(&mut span))
                 }),
             };
+            work = work
+                .saturating_add(1)
+                .saturating_add(nodes.get(v.unmet).map_or(0, |n| n.succ.len()));
+            asked.push((v, asks));
+        }
+        if !self.charge(work) {
+            return false;
+        }
+        for (v, asks) in asked {
             if asks {
                 let contract = v.contract;
                 self.record(
@@ -817,8 +918,14 @@ impl<'a> Gates<'_, 'a> {
         base: &str,
         args: Vec<Trace>,
     ) -> Trace {
-        // On a cycle, which no program that reaches G2 has (E0502).
-        if !self.step() || self.walking.contains(&key) {
+        // On a cycle, which no program that reaches G2 has (E0502). A step
+        // for each body it is inside, which it is compared with.
+        let compare = self
+            .walking
+            .len()
+            .saturating_add(1)
+            .saturating_mul(text_steps(&key).saturating_add(1));
+        if !self.charge(compare) || self.walking.contains(&key) {
             return Trace::MODEL;
         }
         self.walking.push(key);
@@ -830,7 +937,7 @@ impl<'a> Gates<'_, 'a> {
         });
         let last = self.block(body, &env, &sub(base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
-        add_front(&mut self.front, frame.returns);
+        self.merge_front(frame.returns);
         // Its value reads a parameter for sure when its last expression does
         // and so does each `return` the walk met (`interp.ts` `call`: a
         // `return` ends the body before its last expression).
@@ -894,7 +1001,7 @@ impl<'a> Gates<'_, 'a> {
     /// whether it read a traced value are what they were. For a constant's
     /// value and a skill's body, which the run hands to the agent.
     fn read_ahead<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let front = self.front.clone();
+        let front = self.copy_front();
         let frame = self.frame_state();
         let building = std::mem::replace(&mut self.building, false);
         let dirty = self.dirty;
@@ -913,9 +1020,9 @@ impl<'a> Gates<'_, 'a> {
     /// a branch there decides, a `return` there returns and an event there is
     /// one. It only adds ways to the graph: no way the graph had is lost.
     fn maybe<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let front = self.front.clone();
+        let front = self.copy_front();
         let t = f(self);
-        add_front(&mut self.front, front);
+        self.merge_front(front);
         t
     }
 
@@ -930,7 +1037,7 @@ impl<'a> Gates<'_, 'a> {
     /// `ungrounded_verify`, and an argument read with `peek` there for
     /// `peeked_argument`, which refuses more than the run needs.
     fn unevaluated<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let front = self.front.clone();
+        let front = self.copy_front();
         let frame = self.frame_state();
         let dirty = self.dirty;
         self.muted = self.muted.saturating_add(1);
@@ -940,8 +1047,8 @@ impl<'a> Gates<'_, 'a> {
         self.muted = self.muted.saturating_sub(1);
         self.dirty = dirty;
         let returned = self.restore_frame(frame);
-        add_front(&mut self.front, returned);
-        add_front(&mut self.front, front);
+        self.merge_front(returned);
+        self.merge_front(front);
         t
     }
 
@@ -949,10 +1056,10 @@ impl<'a> Gates<'_, 'a> {
     /// of their own; its value is its last statement's (G2 "Model izi",
     /// `runtime/src/interp.ts` `block`).
     fn block(&mut self, stmts: &'a [Value], outer: &Env<'a>, base: &str) -> Trace {
-        let mut env = outer.clone();
+        let mut env = self.scope(outer);
         let mut last = Trace::NONE;
         for (i, v) in stmts.iter().enumerate() {
-            if self.stopped {
+            if !self.charge(text_steps(base).saturating_add(1)) {
                 break;
             }
             let Some(s) = Stmt::of(v) else { continue };
@@ -979,7 +1086,13 @@ impl<'a> Gates<'_, 'a> {
                         .map(|h| (j, h))
                 })
                 .collect();
-            let before = env.clone();
+            self.charge(handlers.len());
+            // The scope before the statement, for its handlers.
+            let before = if handlers.is_empty() {
+                Env::new()
+            } else {
+                self.scope(&env)
+            };
             let outer_dirty = std::mem::take(&mut self.dirty);
             if !handlers.is_empty() {
                 // A handler whose pattern is a name or `_` catches every
@@ -1022,19 +1135,16 @@ impl<'a> Gates<'_, 'a> {
             // statement's value and every handler's read one.
             let mut every = true;
             for (j, h) in handlers {
-                let mut scope = before.clone();
+                let mut scope = self.scope(&before);
                 let mut names = Vec::new();
-                pattern_names(h.pattern(), &mut names);
+                let read_pattern = pattern_names(h.pattern(), &mut names);
+                self.charge(read_pattern);
                 for n in names {
                     scope.insert(n, read);
                 }
                 let at = format!("{base}/{j}/then");
                 let entry = self.node(&format!("{base}/{j}"), false);
-                if let Some(x) = entry {
-                    for &f in &failing {
-                        self.g.edge(f, x, false);
-                    }
-                }
+                self.edges_to(&failing, entry);
                 self.enter(read);
                 let t = h.then_expr().map(|e| self.expr(e, &scope, &at));
                 every &= t.is_some_and(|t| t.param);
@@ -1043,10 +1153,11 @@ impl<'a> Gates<'_, 'a> {
                 if let Some(x) = entry {
                     self.spans.insert(x, (x, self.g.nodes.len()));
                 }
-                add_front(&mut ends, std::mem::take(&mut self.front));
+                let work = add_front(&mut ends, std::mem::take(&mut self.front));
+                self.charge(work);
             }
             self.front = after;
-            add_front(&mut self.front, ends);
+            self.merge_front(ends);
             handled = Trace {
                 param: every,
                 ..handled.join(read)
@@ -1099,6 +1210,13 @@ impl<'a> Gates<'_, 'a> {
                 // around that function only through the arguments of each
                 // contract it leaves.
                 let left = self.frames.last().map_or(0, |f| f.contracts);
+                let conds = self.frames.last().map_or(0, |f| f.conds.len());
+                self.charge(
+                    self.contracts
+                        .len()
+                        .saturating_sub(left)
+                        .saturating_add(conds),
+                );
                 t.param &= self
                     .contracts
                     .get(left..)
@@ -1119,15 +1237,17 @@ impl<'a> Gates<'_, 'a> {
                 let returns = self.muted == 0;
                 self.mark(n, |x| x.ret = returns);
                 let out = std::mem::take(&mut self.front);
-                if let Some(f) = self.frames.last_mut() {
-                    add_front(&mut f.returns, out);
-                }
+                let work = self
+                    .frames
+                    .last_mut()
+                    .map_or(0, |f| add_front(&mut f.returns, out));
+                self.charge(work);
                 (Trace::NONE, Vec::new())
             }
             Some(StmtOp::If) => {
                 let c = self.expr_opt(s.cond(), env, &sub(path, "cond"));
                 self.branch(path, path, c.traced, false);
-                let start = self.front.clone();
+                let start = self.copy_front();
                 self.enter(c);
                 let mut v = self.block(s.then_block(), env, &sub(path, "then"));
                 let mut ends = std::mem::replace(&mut self.front, start);
@@ -1139,7 +1259,8 @@ impl<'a> Gates<'_, 'a> {
                     v = v.join(other);
                 }
                 v.param = both;
-                add_front(&mut ends, std::mem::take(&mut self.front));
+                let work = add_front(&mut ends, std::mem::take(&mut self.front));
+                self.charge(work);
                 self.front = ends;
                 self.join(path);
                 self.leave();
@@ -1167,8 +1288,8 @@ impl<'a> Gates<'_, 'a> {
                     f.region_return = f.region_return.join(Trace { param: false, ..u });
                 }
                 if let Some(h) = head {
-                    for (p, g) in self.front.clone() {
-                        self.g.edge(p, h, g);
+                    for (p, g) in self.copy_front() {
+                        self.edge(p, h, g);
                     }
                 }
                 self.join(path);
@@ -1191,14 +1312,16 @@ impl<'a> Gates<'_, 'a> {
                 let mut v = Trace::NONE;
                 let entry = self.node(path, false);
                 let first = self.g.nodes.len();
-                let start = self.front.clone();
+                let start = self.copy_front();
                 let mut ends = Vec::new();
                 let mut any = false;
                 for (name, b) in s.branches() {
                     let at = format!("{path}/branches/{}", mandate_ir::ptr_token(name));
+                    self.charge(start.len());
                     self.front = start.clone();
-                    let t = Expr::of(b).map_or(Trace::NONE, |e| self.expr(e, env, &at));
-                    add_front(&mut ends, std::mem::take(&mut self.front));
+                    let t = self.expr_opt(Expr::of(b), env, &at);
+                    let work = add_front(&mut ends, std::mem::take(&mut self.front));
+                    self.charge(work);
                     v = v.join(t);
                     binds.push((name, t));
                     any = true;
@@ -1226,14 +1349,20 @@ impl<'a> Gates<'_, 'a> {
     // ── expressions ────────────────────────────────────────────────────
 
     fn expr_opt(&mut self, e: Option<Expr<'a>>, env: &Env<'a>, path: &str) -> Trace {
-        e.map_or(Trace::NONE, |e| self.expr(e, env, path))
+        match e {
+            Some(e) => self.expr(e, env, path),
+            None => {
+                self.step();
+                Trace::NONE
+            }
+        }
     }
 
     /// What `e` (at `path`) carries; a traced value marks the walk as having
     /// read one.
     fn expr(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         // Past the limit the walk reads nothing more.
-        if self.stopped {
+        if !self.charge(text_steps(path).saturating_add(1)) {
             return Trace::MODEL;
         }
         let t = self.expr_inner(e, env, path);
@@ -1277,6 +1406,8 @@ impl<'a> Gates<'_, 'a> {
         for (i, x) in items.unwrap_or_default().iter().enumerate() {
             if let Some(e) = Expr::of(x) {
                 t = t.join(self.expr(e, env, &sub_i(path, member, i, "")));
+            } else {
+                self.step();
             }
         }
         t
@@ -1286,8 +1417,11 @@ impl<'a> Gates<'_, 'a> {
     /// reads them (`interp.ts` `capsAt`).
     fn caps(&mut self, items: Option<&'a [Value]>, env: &Env<'a>, path: &str) {
         for (i, x) in items.unwrap_or_default().iter().enumerate() {
-            if let Some(e) = Expr::of(x) {
-                self.cap_at(e, env, &sub_i(path, "caps", i, ""));
+            match Expr::of(x) {
+                Some(e) => self.cap_at(e, env, &sub_i(path, "caps", i, "")),
+                None => {
+                    self.step();
+                }
             }
         }
     }
@@ -1306,6 +1440,9 @@ impl<'a> Gates<'_, 'a> {
             .callee()
             .filter(|c| c.is(ExprOp::Field) && c.name() == Some("narrow"));
         let values = e.arg_values();
+        if !self.charge(values.len().saturating_add(1)) {
+            return;
+        }
         let read = e.is(ExprOp::Call)
             && callee.is_some()
             && !values.iter().all(|a| {
@@ -1348,6 +1485,7 @@ impl<'a> Gates<'_, 'a> {
                 let mut t = Trace::NONE;
                 for (i, p) in e.parts().iter().enumerate() {
                     let Some(x) = p.get("expr").and_then(Expr::of) else {
+                        self.step();
                         continue;
                     };
                     let at = sub_i(path, "parts", i, "/expr");
@@ -1390,14 +1528,14 @@ impl<'a> Gates<'_, 'a> {
                 let logical = matches!(e.get("bop").and_then(Value::as_str), Some("and" | "or"));
                 let start = if logical {
                     self.branch(path, path, l.traced, false);
-                    self.front.clone()
+                    self.copy_front()
                 } else {
                     Vec::new()
                 };
                 self.enter(if logical { l } else { Trace::NONE });
                 let r = self.expr_opt(e.right(), env, &sub(path, "right"));
                 self.leave();
-                add_front(&mut self.front, start);
+                self.merge_front(start);
                 if logical {
                     self.join(path);
                 }
@@ -1423,6 +1561,8 @@ impl<'a> Gates<'_, 'a> {
                     if let Some(x) = Expr::of(v) {
                         let at = format!("{path}/fields/{}", mandate_ir::ptr_token(name));
                         t = t.join(self.expr(x, env, &at));
+                    } else {
+                        self.step();
                     }
                 }
                 t
@@ -1507,16 +1647,17 @@ impl<'a> Gates<'_, 'a> {
             ExprOp::Switch => {
                 let on = self.expr_opt(e.on(), env, &sub(path, "on"));
                 self.branch(path, path, on.traced, false);
-                let start = self.front.clone();
+                let start = self.copy_front();
                 let mut ends = Vec::new();
                 self.enter(on);
                 let mut v = Trace::NONE;
                 // A parameter is read for sure when every arm reads one.
                 let mut every = true;
                 for (i, c) in e.cases().enumerate() {
-                    let mut scope = env.clone();
+                    let mut scope = self.scope(env);
                     let mut names = Vec::new();
-                    pattern_names(c.pattern(), &mut names);
+                    let read_pattern = pattern_names(c.pattern(), &mut names);
+                    self.charge(read_pattern.saturating_add(start.len()));
                     for n in names {
                         scope.insert(n, on);
                     }
@@ -1524,7 +1665,8 @@ impl<'a> Gates<'_, 'a> {
                     let arm = self.expr_opt(c.then(), &scope, &sub_i(path, "cases", i, "/then"));
                     every &= arm.param;
                     v = v.join(arm);
-                    add_front(&mut ends, std::mem::take(&mut self.front));
+                    let work = add_front(&mut ends, std::mem::take(&mut self.front));
+                    self.charge(work);
                 }
                 self.front = ends;
                 self.join(path);
@@ -1543,20 +1685,20 @@ impl<'a> Gates<'_, 'a> {
                 // `map`): from their start back to it, and past them.
                 if e.caps().is_some_and(|c| !c.is_empty()) {
                     let head = self.point(&sub(path, "caps"));
-                    let mut scope = env.clone();
+                    let mut scope = self.scope(env);
                     if let Some(b) = e.bind() {
                         scope.insert(b, over);
                     }
                     self.caps(e.caps(), &scope, path);
                     if let Some(h) = head {
-                        for (p, g) in self.front.clone() {
-                            self.g.edge(p, h, g);
+                        for (p, g) in self.copy_front() {
+                            self.edge(p, h, g);
                         }
-                        add_front(&mut self.front, [(h, false)]);
+                        self.merge_front([(h, false)]);
                     }
                 }
                 self.supervise(e.supervise().map(|c| c.args()), env, path);
-                let mut scope = env.clone();
+                let mut scope = self.scope(env);
                 if let Some(b) = e.bind() {
                     scope.insert(b, over);
                 }
@@ -1565,7 +1707,7 @@ impl<'a> Gates<'_, 'a> {
                 // the item and comes back to the map, and is the map's error
                 // too (`interp.ts` `map`).
                 self.node(path, false);
-                let start = self.front.clone();
+                let start = self.copy_front();
                 self.handlers.push(Handlers {
                     nodes: Vec::new(),
                     catch_all: false,
@@ -1578,11 +1720,11 @@ impl<'a> Gates<'_, 'a> {
                 self.dirty = outer_dirty.join(read);
                 let failing = self.handlers.pop().map(|h| h.nodes).unwrap_or_default();
                 if let Some(h) = head {
-                    for (p, g) in self.front.clone() {
-                        self.g.edge(p, h, g);
+                    for (p, g) in self.copy_front() {
+                        self.edge(p, h, g);
                     }
                 }
-                add_front(&mut self.front, start);
+                self.merge_front(start);
                 let after = self.node(&sub(path, "after"), false);
                 // The run goes on with the next item (`interp.ts` `map`).
                 self.edges_to(&failing, head);
@@ -1608,6 +1750,7 @@ impl<'a> Gates<'_, 'a> {
     /// handler of an older module's function may read and the run stops at,
     /// is traced, since nothing shows it is not.
     fn var(&mut self, name: &'a str, env: &Env<'a>) -> Trace {
+        self.charge(text_steps(name));
         if let Some(t) = env.get(name) {
             return *t;
         }
@@ -1615,8 +1758,15 @@ impl<'a> Gates<'_, 'a> {
             Some(DefKind::Const) => self.constant(name),
             Some(_) => Trace::NONE,
             None if name.starts_with(|c: char| c.is_ascii_uppercase()) => Trace::NONE,
-            None if self.is_module_root(name) => Trace::NONE,
-            None => Trace::MODEL,
+            None => {
+                // A step for each module the program uses, looked at.
+                self.charge(self.c.program.imports().count());
+                if self.is_module_root(name) {
+                    Trace::NONE
+                } else {
+                    Trace::MODEL
+                }
+            }
         }
     }
 
@@ -1639,6 +1789,7 @@ impl<'a> Gates<'_, 'a> {
             return *t;
         }
         self.consts.insert(name.to_owned(), Trace::MODEL);
+        self.consts_added.push(name.to_owned());
         let at = sub(&ptr(&[&"defs", &name]), "value");
         let t = match self.c.def(name).and_then(Definition::value_expr) {
             Some(e) => self.read_ahead(|me| me.expr(e, &Env::new(), &at)),
@@ -1661,6 +1812,7 @@ impl<'a> Gates<'_, 'a> {
     fn call(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let callee_expr = e.callee();
         let callee = callee_expr.and_then(callee_path).unwrap_or_default();
+        self.charge(text_steps(&callee));
         let values = e.arg_values();
         let arg = |me: &mut Self, i: usize| {
             let a = values.get(i);
@@ -1935,6 +2087,13 @@ impl<'a> Gates<'_, 'a> {
         // With no agent named the run sends nothing; read as a bodiless one.
         let mut bodiless = agents.is_empty();
         let mut caps = Vec::new();
+        let names = agents.iter().map(|a| a.len() / TEXT_STEP).sum::<usize>();
+        self.charge(
+            agents
+                .len()
+                .saturating_add(names)
+                .saturating_add(skill.map_or(0, text_steps)),
+        );
         for &a in &agents {
             if skill_of(self, a).is_none_or(|s| !has_body(s)) {
                 bodiless = true;
@@ -1961,7 +2120,7 @@ impl<'a> Gates<'_, 'a> {
                 x.ask = true;
             });
             if let (Some(a), Some(q)) = (n, q) {
-                self.g.edge(q, a, false);
+                self.edge(q, a, false);
             }
         }
         let Some(skill) = skill else {
@@ -2051,7 +2210,7 @@ impl<'a> Gates<'_, 'a> {
 
     /// The critical effects the agent `agent` of a `delegate` or `plan`
     /// holds a capability of, and its skill `skill` declares.
-    fn agent_criticals(&self, agent: Option<&str>, skill: Option<&str>) -> Vec<String> {
+    fn agent_criticals(&mut self, agent: Option<&str>, skill: Option<&str>) -> Vec<String> {
         let Some(agent) = agent.and_then(|a| self.c.def_of(a, DefKind::Agent)) else {
             return Vec::new();
         };
@@ -2061,6 +2220,7 @@ impl<'a> Gates<'_, 'a> {
             .and_then(|s| s.get("effects"))
             .and_then(Value::as_array)
         {
+            self.charge(effects.len());
             for x in effects {
                 let name = x
                     .get("effect")
@@ -2078,14 +2238,20 @@ impl<'a> Gates<'_, 'a> {
     /// The critical effects the capabilities `caps` allow: a write tool by
     /// its name, `<connector>.<tool>`; a critical effect of the program or
     /// of std that the capabilities authorize, as a body's call of it is
-    /// authorized (`Checker::caps_for`).
-    fn critical_caps(&self, caps: &'a [Value]) -> Vec<String> {
+    /// authorized (`Checker::caps_for`). A step for each capability, each
+    /// value it gives and each item of a value's scope, and, for each effect
+    /// of the program and of std, one for each capability held.
+    fn critical_caps(&mut self, caps: &'a [Value]) -> Vec<String> {
         let mut out = Vec::new();
         let mut held = Vec::new();
+        self.charge(caps.len());
         for c in caps.iter().filter_map(Expr::of) {
-            for v in caps_of(self.c.defs, c, self.c.cap_opts()) {
+            let values = caps_of(self.c.defs, c, self.c.cap_opts());
+            self.charge(values.len());
+            for v in values {
                 if v.effect() == TOOL_WRITE_EFFECT {
                     for item in v.scope().unwrap_or_default() {
+                        self.charge(text_steps(item).saturating_add(1));
                         let mut parts = item.rsplitn(3, '.');
                         let tool = parts.next().unwrap_or_default();
                         let connector = parts.next().unwrap_or_default();
@@ -2099,15 +2265,22 @@ impl<'a> Gates<'_, 'a> {
         if held.is_empty() {
             return out;
         }
-        let declared = self
-            .c
+        let c = self.c;
+        let declared = c
             .defs
             .iter()
             .filter(|(_, d)| Definition::of(d).kind() == Some(DefKind::Effect))
             .map(|(name, _)| name);
         let std = STD_EFFECTS.iter().map(|(name, _)| *name);
         for name in declared.chain(std) {
-            if self.c.is_critical_effect(name) && !self.c.caps_for(name, None, &held).is_empty() {
+            if !self.charge(
+                held.len()
+                    .saturating_add(1)
+                    .saturating_add(text_steps(name)),
+            ) {
+                break;
+            }
+            if c.is_critical_effect(name) && !c.caps_for(name, None, &held).is_empty() {
                 out.push(name.to_owned());
             }
         }
@@ -2126,6 +2299,7 @@ impl<'a> Gates<'_, 'a> {
         let args = self.args(e.arg_values(), env, path);
         self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
         let name = e.name().unwrap_or_default();
+        self.charge(text_steps(name));
         self.peeked_args(name, &args, path);
         let critical = self.c.is_critical_effect(name);
         let ask = effect_ask(
@@ -2137,6 +2311,7 @@ impl<'a> Gates<'_, 'a> {
             self.handlers.iter().any(|h| !h.on_error),
             true,
         );
+        self.charge(self.handlers.len());
         let checked = (critical && !ask.exempt).then(|| name.to_owned());
         let asks = ask.asks();
         let n = self.node(path, false);
@@ -2184,22 +2359,28 @@ impl<'a> Gates<'_, 'a> {
         let members: Vec<(&'a str, mandate_ir::ChangesetMember<'a>)> =
             e.changeset_members().collect();
         let mut ordered: Vec<(&'a str, mandate_ir::ChangesetMember<'a>)> = Vec::new();
-        let order = e
-            .get("order")
-            .and_then(Value::as_array)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(Value::as_str);
+        let order = e.get("order").and_then(Value::as_array).unwrap_or_default();
+        self.charge(order.len().saturating_add(members.len()));
+        // Each member by its name: the first of that name, as a search in
+        // order finds it.
+        let mut by_name: HashMap<&'a str, mandate_ir::ChangesetMember<'a>> = HashMap::new();
+        for &(n, m) in members.iter().rev() {
+            by_name.insert(n, m);
+        }
+        let mut placed: HashSet<&'a str> = HashSet::new();
+        let order = order.iter().filter_map(Value::as_str);
         for name in order.chain(members.iter().map(|(n, _)| *n)) {
-            if ordered.iter().any(|(n, _)| *n == name) {
+            if placed.contains(name) {
                 continue;
             }
-            if let Some(m) = members.iter().find(|(n, _)| *n == name) {
-                ordered.push(*m);
+            if let Some(&m) = by_name.get(name) {
+                placed.insert(name);
+                ordered.push((name, m));
             }
         }
         for (name, m) in &ordered {
             let at = format!("{path}/members/{}", mandate_ir::ptr_token(name));
+            self.charge(text_steps(&at));
             let args = self.args(m.arg_values(), env, &at);
             self.peeked_args(m.effect().unwrap_or_default(), &args, &at);
             t = args.iter().fold(t, |a, b| a.join(*b));
@@ -2241,6 +2422,7 @@ impl<'a> Gates<'_, 'a> {
         let s = self.expr_opt(subject, env, &sub(path, "value"));
         let args = self.args(e.arg_values(), env, path);
         let name = e.contract().unwrap_or_default();
+        self.charge(text_steps(name));
         let contract = self.c.def_of(name, DefKind::Contract);
         let mut traced = s.traced || args.iter().any(|a| a.traced);
         // What the `verify` reads, which decides whether it is met: its
@@ -2284,6 +2466,14 @@ impl<'a> Gates<'_, 'a> {
             for member in ["accept", "invariant"] {
                 if let Some(all) = c.value().get(member).and_then(Value::as_object) {
                     for (cname, crit) in all.iter() {
+                        // A step for the criterion and each part of its
+                        // verifier [`method_rank`] reads.
+                        self.charge(
+                            crit.get("by")
+                                .map_or(1, parts_of)
+                                .saturating_add(1)
+                                .saturating_add(text_steps(cname)),
+                        );
                         criteria.push(Ranked {
                             written: criteria.len(),
                             member,
@@ -2313,6 +2503,7 @@ impl<'a> Gates<'_, 'a> {
             // Whether this `verify` is a model branch when a criterion reads
             // a model's output or has a `review(…)` part (G2 "Kapı kuralı").
             let may_branch = e.on_unmet().is_some() || self.handlers.iter().any(|h| h.on_error);
+            self.charge(self.handlers.len());
             for (i, k) in criteria.iter().enumerate() {
                 let at = format!("{base}/{}/{}/by", k.member, mandate_ir::ptr_token(k.name));
                 let mut parts = Parts::default();
@@ -2375,11 +2566,7 @@ impl<'a> Gates<'_, 'a> {
         // binds no named argument, so the person is shown `null` for one.
         let met = std::mem::take(&mut self.front);
         let unmet = self.node(&sub(path, "on_unmet"), false);
-        if let Some(u) = unmet {
-            for &c in &checks {
-                self.g.edge(c, u, false);
-            }
-        }
+        self.edges_to(&checks, unmet);
         let whole = subject
             .filter(|x| x.is(ExprOp::Var))
             .and_then(Expr::name)
@@ -2403,7 +2590,7 @@ impl<'a> Gates<'_, 'a> {
                 peeked: read.peeked,
                 param: false,
             };
-            let mut scope = env.clone();
+            let mut scope = self.scope(env);
             if let Some(b) = u.bind() {
                 scope.insert(b, entered);
             }
@@ -2422,12 +2609,13 @@ impl<'a> Gates<'_, 'a> {
             // item of a map ends, and the map fails).
             self.front = Vec::new();
         }
-        add_front(&mut self.front, met);
+        self.merge_front(met);
         self.join(path);
         // A model branch when `Rejected` reaches an `on error` handler: a map
         // that an item ends in is none.
         let branch =
             model_checked && (e.on_unmet().is_some() || self.handlers.iter().any(|h| h.on_error));
+        self.charge(self.handlers.len());
         if self.building && self.muted == 0 && branch && !checks.is_empty() {
             self.g.branches.push(super::flow::Branch {
                 path: path.to_owned(),
@@ -2467,6 +2655,9 @@ impl<'a> Gates<'_, 'a> {
         site: &str,
         parts: &mut Parts,
     ) {
+        if !self.step() {
+            return;
+        }
         if let Some(x) = by.get("static").and_then(Expr::of) {
             let t = self.expr(x, env, &sub(path, "static"));
             let is_false = x.is(ExprOp::Bool) && matches!(x.value(), Some(Value::Bool(false)));
@@ -2631,12 +2822,17 @@ fn either(a: Trace, b: Trace) -> Trace {
 /// of edges, and two ways that add no node between where they part and where
 /// they meet would otherwise hand on the same edges twice, which doubles
 /// with each such construct after it.
-fn add_front(to: &mut Vec<(usize, bool)>, more: impl IntoIterator<Item = (usize, bool)>) {
+/// Its work, in steps: one for each edge of `to` and of `more`.
+fn add_front(to: &mut Vec<(usize, bool)>, more: impl IntoIterator<Item = (usize, bool)>) -> usize {
+    let mut have: HashSet<(usize, bool)> = to.iter().copied().collect();
+    let mut work = to.len();
     for e in more {
-        if !to.contains(&e) {
+        work = work.saturating_add(1);
+        if have.insert(e) {
             to.push(e);
         }
     }
+    work
 }
 
 /// Whether the argument `a` is given by position (it has no `name`), as
@@ -2658,18 +2854,26 @@ fn positional(values: &[Value], args: &[Trace]) -> Vec<Trace> {
         .collect()
 }
 
-/// The names `p` binds.
-fn pattern_names<'a>(p: Option<Pattern<'a>>, out: &mut Vec<&'a str>) {
-    let Some(p) = p else { return };
+/// The names `p` binds; how many patterns it read.
+fn pattern_names<'a>(p: Option<Pattern<'a>>, out: &mut Vec<&'a str>) -> usize {
+    let Some(p) = p else { return 1 };
     match p.kind() {
-        Some(PatternKind::Bind) => out.extend(p.name()),
-        Some(PatternKind::Tag) => {
-            for a in p.args() {
-                pattern_names(Pattern::of(a), out);
-            }
+        Some(PatternKind::Bind) => {
+            out.extend(p.name());
+            1
         }
-        _ => {}
+        Some(PatternKind::Tag) => p.args().iter().fold(1, |n, a| {
+            n.saturating_add(pattern_names(Pattern::of(a), out))
+        }),
+        _ => 1,
     }
+}
+
+/// How many parts the verifier `by` has, `all` counted as one too.
+fn parts_of(by: &Value) -> usize {
+    by.get("all").and_then(Value::as_array).map_or(1, |all| {
+        all.iter().fold(1, |n, v| n.saturating_add(parts_of(v)))
+    })
 }
 
 /// The first of `names` in UTF-16 order: the effect a `plan` or `delegate`
@@ -2682,7 +2886,7 @@ fn first_name(names: Vec<String>) -> Option<String> {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 
-    use mandate_ir::limits::GATE_NODES;
+    use mandate_ir::limits::GATE_STEPS;
     use mandate_syntax::SourceKind;
 
     use super::MOST;
@@ -2696,11 +2900,11 @@ mod tests {
     }
 
     /// The programs of 0.8 that took the most steps when the limit was
-    /// chosen (2026-12-14: the row `chain_under` 5376, written for the
-    /// bound; `until_nested` 2224, `E0240a` and `E0240c` 973, `E0240` and
-    /// `E0240b` 738; each other row and case of 0.8, each 0.7 fixture and
-    /// case relabelled and `hello` relabelled took fewer) stay under a
-    /// twentieth of the limit.
+    /// chosen (2026-12-15: the row `chain_under` 10502, written for the
+    /// bound; `until_nested` 3992, `E0240a` 1732, `E0240c` 1712, `E0240`
+    /// 1439 and `E0240b` 1432; each other row and case of 0.8, each 0.7
+    /// fixture and case relabelled and `hello` relabelled took fewer) stay
+    /// under a twentieth of the limit.
     #[test]
     fn the_largest_programs_stay_far_under_the_limit() {
         let dir = "crates/mandate-check/tests/gates";
@@ -2723,6 +2927,6 @@ mod tests {
             .max()
             .unwrap();
         assert!(most > 0, "{name}");
-        assert!(most * 20 <= GATE_NODES, "{name}: {most} steps");
+        assert!(most * 20 <= GATE_STEPS, "{name}: {most} steps");
     }
 }
