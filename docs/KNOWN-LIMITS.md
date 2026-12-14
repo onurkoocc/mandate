@@ -138,10 +138,12 @@ journal chain. They are not repeated here.
   `.mandate/keys` or `.mandate/decision-keys` before it writes, and checks
   each folder again as it makes it: a swap before that step ends with exit 1
   and what was written removed. Only the window between that step and the
-  write of the key is open: whoever can write a folder that was there
-  before `init` could put a link there, and the key would be written where
-  it points. `init` creates `.mandate` and `.mandate/keys` readable by
-  their owner only (mode 0700), so another user cannot swap them; a
+  write of the key is open: whoever can write `--dir` can rename `.mandate`
+  and put a link in its place, whoever can write a `.mandate` that was there
+  before `init` can do the same with `.mandate/keys`, and the key would be
+  written where the link points. `init` creates `.mandate` and
+  `.mandate/keys` readable by their owner only (mode 0700), so another user
+  cannot swap `.mandate/keys` inside a `.mandate` that `init` made; a
   `.mandate` that was there is left as it was, whatever its mode. `--dir`
   itself and the folders above it can be links and are not checked. What you
   can do: run `init` in a folder only you write to.
