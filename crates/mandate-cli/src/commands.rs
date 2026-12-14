@@ -26,7 +26,8 @@ use crate::{Io, IoErrorKind};
 
 /// The commands of the Node command line that this executable does not
 /// have: `CONTROL` of `bridge/src/cli.ts` (the runtime's).
-const NOT_HERE: [&str; 34] = [
+const NOT_HERE: [&str; 35] = [
+    "init",
     "run",
     "status",
     "approve",

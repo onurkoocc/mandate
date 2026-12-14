@@ -17,7 +17,7 @@
 
 import { isMainThread, Worker, workerData } from "node:worker_threads";
 
-const CONTROL = new Set(["run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel", "connector", "review", "tick", "promote", "waits", "watch", "decide"]);
+const CONTROL = new Set(["init", "run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel", "connector", "review", "tick", "promote", "waits", "watch", "decide"]);
 
 /**
  * The usage's lines for the commands in CONTROL, each with its arguments (the runtime's own usage, runtime/src/cli.ts,
@@ -25,6 +25,7 @@ const CONTROL = new Set(["run", "status", "approve", "decline", "answer", "cance
  * its own. The lines of the other commands are the Rust's (USAGE of crates/mandate-cli/src/commands.rs).
  */
 const CONTROL_USAGE = [
+  "  init [--dir DIR] [--member NAME]",
   "  run | status | approve | decline | answer | cancel | raise-limits | replay | artifact | show | denials | rotate-key   (see `mandate status`)",
   "  reconcile <run> <operation> [--key FILE] | shadow-diff <run> <other run>",
   "  key new [--out FILE] | decision <run> <digest> | verify-decision <record.json> --key <public key.pem> [--lock FILE]",

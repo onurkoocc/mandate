@@ -11,6 +11,26 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 
 ### Added
 
+- `mandate init [--dir DIR] [--member NAME]` prepares an empty folder for a
+  first signed run: it writes `hello.mdt` (the hello example in language
+  0.8), a lock of `mandate/lock/0.7` that names the member (`me` unless
+  `--member` says otherwise) as reviewer, `mandate.runtime.json`, the
+  member's key in `.mandate/keys/` with its public half in
+  `.mandate/decision-keys/` (it makes `.mandate` and `.mandate/keys` readable
+  by their owner only, mode 0700, when it creates them), and the
+  `.gitignore` lines that keep them out of git, then prints the seven
+  commands from `mandate check` to a `mandate journal verify` that verifies.
+  It refuses, writing nothing, when one of seven paths exists (`hello.mdt`,
+  `mandate.lock.json`, `mandate.runtime.json`, the member's key, its public
+  half, `anchor.pem` and `export.json`, a link included), when `.mandate`,
+  `.mandate/keys` or `.mandate/decision-keys` is a link, or when `.gitignore`
+  is not a regular file; on a write error it removes what it created,
+  `.gitignore` aside.
+  `scripts/quickstart.sh` runs that path from the installed tarball, takes an
+  optional third argument, a `verify-journal` executable to verify init's
+  export with, and fails when the install, the first signed run and the
+  verification take 300 seconds or more
+  ([`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md#mandate-init)).
 - In language 0.8, a keyed connector write is idempotent by its key across
   runs of 0.8 of the same tenant that call the same tool on the same server
   with the same credential: a later run uses the first run's result when its

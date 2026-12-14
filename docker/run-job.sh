@@ -283,10 +283,12 @@ job_quickstart() {
   npm run build:wasm
   step "Pack the installable tarball"
   node scripts/pack.mjs "$RUNNER_TEMP/pack"
-  step "Install the tarball as its README says, and run the hello example from the installed copy"
-  sh scripts/quickstart.sh "$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz" "$RUNNER_TEMP/quickstart"
   step "Build verify-journal"
   cargo build --locked -p verify-journal
+  step "Install the tarball as its README says, run the hello example from the installed copy, and time the path mandate init gives"
+  sh scripts/quickstart.sh "$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz" "$RUNNER_TEMP/quickstart" "$PWD/target/debug/verify-journal"
+  step "The script verified init's export with verify-journal"
+  test -s "$RUNNER_TEMP/quickstart/init/native-report.json"
   step "verify-journal verifies the quickstart's export, and refuses the copy with one byte changed"
   hello="$RUNNER_TEMP/quickstart/hello"
   verify() { cargo run --locked --quiet -p verify-journal -- "$@"; }

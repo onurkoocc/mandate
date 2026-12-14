@@ -64,7 +64,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID, type KeyObject } from "node:crypto";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants as fsConstants, existsSync, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync, type Stats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { callableConnectors, check, isProgram06OrLater, isProgram07OrLater, kindOf, libraryVerify, linkedProgram, loadModules, LOCK_FORMAT, packagedLock, parseStrictJson, pinnedLibraries, printProgram, toHtml, toMarkdown, type Doc, type LibrarySource, type Lock, type Modules, type Program } from "@mandate/bridge";
@@ -110,7 +110,7 @@ interface Args {
   given: string[];
 }
 
-const VALUED = new Set(["--mode", "--priority", "--config", "--workflow", "--input", "--run-id", "--limit", "--revision", "--by", "--lock", "--message-id", "--format", "--name", "--target", "--agents", "--harness-tokens", "--key", "--member", "--out", "--tenant", "--reason", "--role", "--endpoint", "--run", "--libraries", "--waive", "--decline", "--interval", "--to", "--refresh"]);
+const VALUED = new Set(["--mode", "--priority", "--config", "--workflow", "--input", "--run-id", "--limit", "--revision", "--by", "--lock", "--message-id", "--format", "--name", "--target", "--agents", "--harness-tokens", "--key", "--member", "--out", "--tenant", "--reason", "--role", "--endpoint", "--run", "--libraries", "--waive", "--decline", "--interval", "--to", "--refresh", "--dir"]);
 const PAIRS = new Set(["--component", "--host", "--repo"]);
 
 /**
@@ -158,6 +158,7 @@ class Usage extends Error {}
 class Unchecked extends Error {}
 
 const USAGE = `usage:
+  mandate init [--dir DIR] [--member NAME]
   mandate run <program> --workflow W --input <json|file> [--run-id ID] [--limit spend=20USD,tokens=2M,asks=2] [--lock FILE] [--module FILE]… [--libraries DIR] [--priority high|normal] [--mode design|read_only|live]
   mandate shadow-diff <run> <other run>
   mandate status <run> [--json]
@@ -211,7 +212,8 @@ const SIGNING = ["--key", "--member", "--by", "--revision"];
  * The flags each command takes: those its lines of `USAGE` show (of `halt`, `show` and `watch`, every mode's; of
  * `journal`, per operation, as `journal export`, `journal key` and `journal verify`), `OPTIONS`, `SIGNING` for a
  * command in `DECIDING`, and a flag a command's own branch refuses by name (`watch --audit`). The `--key`, `--member`
- * and `--by` that `main` reads for every command on a run are a command's only where this gives them.
+ * and `--by` that `main` reads for every command on a run are a command's only where this gives them. `init` takes
+ * `--dir` and `--member` alone, not `OPTIONS` (spec 0.8, G4): it reads no configuration and prints no JSON.
  */
 export const COMMAND_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
   const lists = new Map<string, Set<string>>();
@@ -219,7 +221,7 @@ export const COMMAND_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
     const m = /^ {2}mandate ([a-z-]+)( (export|key|verify)\b)?/.exec(line);
     if (!m) continue;
     const cmd = m[1] === "journal" && m[3] !== undefined ? `journal ${m[3]}` : m[1]!;
-    const list = lists.get(cmd) ?? new Set([...OPTIONS, ...(DECIDING.has(cmd) ? SIGNING : [])]);
+    const list = lists.get(cmd) ?? new Set([...(cmd === "init" ? [] : OPTIONS), ...(DECIDING.has(cmd) ? SIGNING : [])]);
     for (const flag of line.match(/--[a-z][a-z-]*/g) ?? []) list.add(flag);
     lists.set(cmd, list);
   }
@@ -240,7 +242,7 @@ function unknownFlag(cmd: string, a: Args): void {
   if (wrong !== undefined) throw new Usage(`unknown flag ${wrong} for ${name}`);
 }
 
-export const CONTROL_COMMANDS = new Set(["run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel", "connector", "review", "tick", "promote", "waits", "watch", "decide"]);
+export const CONTROL_COMMANDS = new Set(["init", "run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel", "connector", "review", "tick", "promote", "waits", "watch", "decide"]);
 
 /** The commands of 0.7 that show a person what a run holds; what they print on their error path is escaped. */
 const PERSON_COMMANDS = new Set(["waits", "watch", "decide"]);
@@ -259,6 +261,7 @@ export async function main(argv: string[], out: (s: string) => void = (s) => pro
     const configFile = typeof a.flags["--config"] === "string" ? a.flags["--config"] : "mandate.runtime.json";
     if (!cmd || !CONTROL_COMMANDS.has(cmd)) throw new Usage(`unknown command ${cmd ?? ""}`);
     unknownFlag(cmd, a);
+    if (cmd === "init") return await init(a, out);
     if (cmd === "test") return await test(a, out);
     if (cmd === "onboard") return onboard(a, out);
     if (cmd === "drift") return driftCommand(a, out);
@@ -1029,6 +1032,334 @@ function keyNew(a: Args, out: (s: string) => void): number {
     ].join("\n") + "\n",
   );
   return 0;
+}
+
+// ── mandate init (spec 0.8, G4) ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The program `init` writes: examples/hello/hello.mdt, with the language version of 0.8 (a test compares the two). */
+export const INIT_PROGRAM = `mandate @ 0.8
+
+module hello @ 0.1
+
+use std.{human}
+
+role reviewer "Reviewer"
+
+type Greeting = { text: Text }
+
+/// What must hold before a greeting goes out.
+contract Approved(g: Greeting) {
+  accept approved "The reviewer approved the greeting"
+    by human.approve(role: reviewer, deadline: 1h)
+}
+
+/// Sends a greeting once the reviewer has approved it.
+workflow Greet(g: Greeting) -> Text
+  caps   []
+  budget { time: 1h }
+{
+  let approved = verify g against Approved(g)
+  "sent"
+}
+`;
+
+/** What `init` is asked for: the folder (`--dir`, default the current one) and the member's name (`--member`, default `me`). */
+export interface InitOptions {
+  dir?: string;
+  member?: string;
+}
+
+/** The seams the tests use; the command line reaches neither. */
+export interface InitSeams {
+  /** Makes the member's key, in memory, with its PEM (default `EvidenceSigner.generateWithPem`). */
+  newKey?: () => { signer: EvidenceSigner; pem: string };
+  /**
+   * Called with a file's absolute path after each of the six file writes: `.gitignore` when it was created or lines
+   * were added to it (not when it was left as it was), `hello.mdt`, the key, its public half, the lock and the
+   * configuration. Never for a folder. What it throws is a write error at that path.
+   */
+  afterCreate?: (path: string) => void | Promise<void>;
+}
+
+/**
+ * What `init` did: exit status 0; 2 for a usage error (`usage`, the usage follows the message) or a refusal, with
+ * nothing written but, after losing a race to another call, `.gitignore`; 1 for a write error, after which what this
+ * call created is removed but `.gitignore`.
+ */
+export interface InitResult {
+  status: 0 | 1 | 2;
+  out: string;
+  error?: string;
+  usage?: boolean;
+}
+
+/** The lines `init` keeps in `.gitignore`. */
+const INIT_IGNORED = [".mandate/", "*.key"];
+/** A member's name in a lock (spec/lock-0.7.schema.json, `members`). */
+const MEMBER_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** The names Windows gives its devices: a key file named so cannot be made there. */
+const DEVICE_NAME = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+/** U+0000 to U+001F and U+007F: a --dir holding one would not give a one-line cd. */
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
+/** A refusal found while writing: exit 2, as a refusal before writing is. */
+class InitRefused extends Error {}
+
+/**
+ * The lines of `INIT_IGNORED` that `text`, a `.gitignore`, does not hold in force: a line is in force when it is a
+ * whole line of the file (split on `\n`, compared exactly: a line that ends in `\r` is another line) and no line after
+ * its last one starts with `!`. The rule is the file's own; what git reads besides it is not looked at.
+ */
+function ignoredMissing(text: string): string[] {
+  const lines = text.split("\n");
+  return INIT_IGNORED.filter((want) => {
+    const last = lines.lastIndexOf(want);
+    return last < 0 || lines.slice(last + 1).some((l) => l.startsWith("!"));
+  });
+}
+
+/** What is at `path`, not following a link in its last component; `undefined` if nothing is. */
+function entryAt(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw e;
+  }
+}
+
+const errorCode = (e: unknown): string | undefined => (e as NodeJS.ErrnoException).code;
+
+/** Writes all of `text` to `fd`. */
+function writeAll(fd: number, text: string): void {
+  const bytes = Buffer.from(text, "utf8");
+  for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at, bytes.length - at);
+}
+
+/**
+ * `mandate init`: prepares a folder for a first signed run (spec 0.8, G4). It writes `hello.mdt`, the lock, the
+ * runtime's configuration, the member's key and its public half, and the `.gitignore` lines that keep the key out of
+ * git, and returns the lines that name them and the commands that take the person through a check, a run, an
+ * approval and an export that verifies. Before anything is written it refuses when any path it or those commands
+ * would write exists, or when a folder the key would be written in is a link; each file is then created exclusively,
+ * so a call that loses a race stops at `hello.mdt`.
+ */
+export async function initProject(options: InitOptions, seams: InitSeams = {}): Promise<InitResult> {
+  const member = options.member ?? "me";
+  if (!MEMBER_NAME.test(member) || member.length > 64 || DEVICE_NAME.test(member)) {
+    return {
+      status: 2,
+      out: "",
+      usage: true,
+      error: `--member ${JSON.stringify(member)} is not a member's name: a name starts with a letter or _, holds letters, digits and _ only (the lock's pattern ^[A-Za-z_][A-Za-z0-9_]*$), has at most 64 characters, and is not a Windows device name (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9, in any case)`,
+    };
+  }
+  const dir = options.dir ?? ".";
+  if (dir === "") return { status: 2, out: "", usage: true, error: "--dir needs a value" };
+  if (CONTROL_CHARACTER.test(dir)) {
+    return { status: 2, out: "", error: `--dir ${JSON.stringify(dir)} holds a control character, and the cd line init prints is one line; nothing was written` };
+  }
+  const root = resolve(dir);
+  let rootEntry: Stats | undefined;
+  try {
+    rootEntry = statSync(root);
+  } catch (e) {
+    if (errorCode(e) !== "ENOENT") return { status: 1, out: "", error: `could not read ${dir}: ${(e as Error).message}; nothing was written` };
+  }
+  if (rootEntry && !rootEntry.isDirectory()) return { status: 2, out: "", error: `--dir ${dir} is not a folder; nothing was written` };
+
+  const { signer: key, pem: keyPem } = (seams.newKey ?? (() => EvidenceSigner.generateWithPem()))();
+  const memberFile = `.mandate/keys/${member}.key`;
+  const publicFile = `.mandate/decision-keys/${keyFileName(key.keyId)}`;
+  const at = (rel: string): string => join(root, ...rel.split("/"));
+
+  // The refusals, all named in one message. Nothing is below a folder that is not there.
+  if (rootEntry) {
+    const problems: string[] = [];
+    try {
+      for (const rel of ["hello.mdt", "mandate.lock.json", "mandate.runtime.json", memberFile, publicFile, "anchor.pem", "export.json"]) {
+        if (entryAt(at(rel))) problems.push(`${rel} exists`);
+      }
+      for (const rel of [".mandate", ".mandate/keys", ".mandate/decision-keys"]) {
+        if (entryAt(at(rel))?.isSymbolicLink()) problems.push(`${rel} is a link (a symbolic link or a junction), and a key is not written where a link points`);
+      }
+      const ignore = entryAt(at(".gitignore"));
+      if (ignore && !ignore.isFile()) problems.push(`.gitignore is ${ignore.isSymbolicLink() ? "a link" : ignore.isDirectory() ? "a folder" : "not a regular file"}, and its lines would be added where it points`);
+    } catch (e) {
+      return { status: 1, out: "", error: `could not look into ${dir}: ${(e as Error).message}; nothing was written` };
+    }
+    if (problems.length > 0) return { status: 2, out: "", error: `init writes nothing in ${dir}: ${problems.join("; ")}` };
+  }
+
+  const createdFiles: string[] = [];
+  const createdFolders: string[] = [];
+  const said: string[] = [];
+  /** What was being done, for the message of a write error. */
+  let writing = `make the folder ${dir}`;
+  /** Makes the folder, or accepts a real one that is there; `mode` is given only to a folder this call makes (the umask can only narrow it). */
+  const folder = (rel: string, mode?: number): void => {
+    writing = `make the folder ${rel}`;
+    const path = at(rel);
+    try {
+      mkdirSync(path, mode === undefined ? undefined : { mode });
+      createdFolders.push(path);
+      return;
+    } catch (e) {
+      if (errorCode(e) !== "EEXIST") throw e;
+    }
+    const there = lstatSync(path);
+    if (!there.isDirectory() || there.isSymbolicLink()) throw new Error(`${rel} exists and is not a folder`);
+  };
+  const create = async (rel: string, text: string, mode?: number): Promise<void> => {
+    writing = `write ${rel}`;
+    const path = at(rel);
+    // `wx` is O_CREAT | O_EXCL: an existing file, or a link in the last component, is refused, never opened.
+    const fd = openSync(path, "wx", mode ?? 0o666);
+    createdFiles.push(path);
+    try {
+      // The mode is given at creation, so the file is never readable by others; the umask could only narrow it.
+      if (mode !== undefined && process.platform !== "win32") fchmodSync(fd, mode);
+      writeAll(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    said.push(`created ${rel}`);
+    await seams.afterCreate?.(path);
+  };
+
+  try {
+    if (!rootEntry) {
+      // Only the last component: a missing parent is a write error.
+      try {
+        mkdirSync(root);
+        createdFolders.push(root);
+      } catch (e) {
+        if (errorCode(e) !== "EEXIST" || !statSync(root).isDirectory()) throw e;
+      }
+    }
+
+    // .gitignore first: the key is never on disk without it.
+    writing = "write .gitignore";
+    const ignorePath = at(".gitignore");
+    let ignoreFd: number | undefined;
+    try {
+      ignoreFd = openSync(ignorePath, "ax", 0o666);
+    } catch (e) {
+      if (errorCode(e) !== "EEXIST") throw e;
+    }
+    let ignoreState: "created" | "updated" | undefined;
+    if (ignoreFd !== undefined) {
+      try {
+        writeAll(ignoreFd, INIT_IGNORED.join("\n") + "\n");
+      } finally {
+        closeSync(ignoreFd);
+      }
+      ignoreState = "created";
+    } else {
+      // Another call made it, or it was there: lines are added to a regular file only, in one append.
+      const there = entryAt(ignorePath);
+      if (!there?.isFile()) throw new InitRefused(`init writes nothing in ${dir}: .gitignore is ${there === undefined ? "gone" : there.isSymbolicLink() ? "a link" : "not a regular file"}, and its lines would be added where it points`);
+      const text = readFileSync(ignorePath, "utf8");
+      const missing = ignoredMissing(text);
+      if (missing.length > 0) {
+        const lines = (text === "" || text.endsWith("\n") ? "" : "\n") + missing.join("\n") + "\n";
+        const fd = openSync(ignorePath, fsConstants.O_WRONLY | fsConstants.O_APPEND | (fsConstants.O_NOFOLLOW ?? 0));
+        try {
+          const bytes = Buffer.from(lines, "utf8");
+          if (writeSync(fd, bytes) !== bytes.length) throw new Error("the lines were not added in one write");
+        } finally {
+          closeSync(fd);
+        }
+        ignoreState = "updated";
+      }
+    }
+    if (ignoreState !== undefined) {
+      said.push(`${ignoreState} .gitignore`);
+      await seams.afterCreate?.(ignorePath);
+    }
+
+    // The first exclusive creation of the same name in every call: a call that loses a race stops here.
+    try {
+      await create("hello.mdt", INIT_PROGRAM);
+    } catch (e) {
+      if (errorCode(e) === "EEXIST") throw new InitRefused(`init writes nothing more in ${dir}: hello.mdt exists (another init is writing here, or has written)`);
+      throw e;
+    }
+    folder(".mandate", 0o700);
+    folder(".mandate/keys", 0o700);
+    writing = `write ${memberFile}`;
+    const now = entryAt(ignorePath);
+    if (!now?.isFile() || ignoredMissing(readFileSync(ignorePath, "utf8")).length > 0) {
+      throw new Error(`.gitignore no longer keeps ${INIT_IGNORED.join(" and ")} out of git, and the key is not written without it`);
+    }
+    await create(memberFile, keyPem, 0o600);
+    folder(".mandate/decision-keys");
+    await create(publicFile, key.publicKeyPem());
+    const lock = { lock: "mandate/lock/0.7", modules: {}, members: { [member]: { keys: [key.keyId] } }, roles: { reviewer: [member] } };
+    await create("mandate.lock.json", JSON.stringify(lock) + "\n");
+    await create("mandate.runtime.json", JSON.stringify({ database: "pglite:.mandate/db" }) + "\n");
+  } catch (e) {
+    const left = rollBack(createdFiles, createdFolders);
+    const kept = left.length > 0 ? `; could not remove ${left.join(", ")}` : "";
+    if (e instanceof InitRefused) return { status: 2, out: "", error: e.message + kept };
+    return { status: 1, out: "", error: `init could not ${writing}: ${(e as Error).message}; what it had created is removed, but .gitignore${kept}` };
+  }
+
+  const next = [
+    ...(root !== process.cwd() ? [`cd -- '${dir.replaceAll("'", `'\\''`)}'`] : []),
+    "mandate check hello.mdt",
+    `mandate run hello.mdt --workflow Greet --input '{"g":{"text":"Hello, world"}}' --lock mandate.lock.json --run-id hello-1`,
+    "mandate status hello-1",
+    `mandate approve hello-1 --revision 2 --key ${memberFile}`,
+    "mandate journal key --out anchor.pem",
+    "mandate journal export hello-1 --out export.json",
+    "mandate journal verify export.json --key anchor.pem",
+  ];
+  return { status: 0, out: [...said, "next:", ...next.map((l) => `  ${l}`)].join("\n") + "\n" };
+}
+
+/**
+ * Removes what a failed `init` created: its files in reverse order, `hello.mdt` last, and between them the folders it
+ * created that are empty. Returns the paths it could not remove.
+ */
+function rollBack(files: string[], folders: string[]): string[] {
+  const left: string[] = [];
+  const remove = (path: string): void => {
+    try {
+      unlinkSync(path);
+    } catch (e) {
+      if (errorCode(e) !== "ENOENT") left.push(path);
+    }
+  };
+  const [program, ...rest] = files;
+  for (const path of rest.reverse()) remove(path);
+  for (const path of [...folders].reverse()) {
+    try {
+      rmdirSync(path);
+    } catch {
+      // Not empty (.gitignore, or what was there), or gone: it stays.
+    }
+  }
+  if (program !== undefined) remove(program);
+  return left;
+}
+
+/** `mandate init [--dir DIR] [--member NAME]`. */
+async function init(a: Args, out: (s: string) => void): Promise<number> {
+  if (a.positional.length > 0) throw new Usage("init takes no argument; use --dir");
+  for (const flag of ["--dir", "--member"]) if ((a.all[flag]?.length ?? 0) > 1) throw new Usage(`${flag} is given more than once`);
+  const r = await initProject({
+    ...(typeof a.flags["--dir"] === "string" ? { dir: a.flags["--dir"] } : {}),
+    ...(typeof a.flags["--member"] === "string" ? { member: a.flags["--member"] } : {}),
+  });
+  if (r.status === 0) {
+    out(r.out);
+    return 0;
+  }
+  if (r.usage) throw new Usage(r.error!);
+  process.stderr.write(`mandate: ${r.error}\n`);
+  return r.status;
 }
 
 /**
