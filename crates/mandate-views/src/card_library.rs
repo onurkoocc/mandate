@@ -341,6 +341,10 @@ impl CardBound {
     }
 }
 
+/// The paragraph after the connector tools of a 0.8 card that has a write
+/// (rule G3, `spec/assurance.md`).
+const ACROSS_RUNS: &str = "Each write called with an idempotency key is idempotent by that key across runs of 0.8 of the same tenant and control plane that call the same tool on the same server with the same credential: a later run reuses the first result when its arguments are the same, and otherwise stops or fails. A run of 0.7 or earlier does not see these keys, and the members of a change set keep their key within their run.";
+
 /// The part of the card a program of 0.6 adds: [`CardView::library`].
 ///
 /// [`CardView::library`]: crate::card::CardView
@@ -372,6 +376,9 @@ pub struct CardLibrary {
     /// 0.8: the program is of 0.8 or later, so the table of connector tools
     /// is followed by a note on what its classes rest on. Not in the JSON.
     pub classes_note: bool,
+    /// 0.8: whether a write's key holds across runs (rule G3,
+    /// `spec/assurance.md`). Not a member of the card's JSON.
+    pub across_runs: bool,
 }
 
 impl CardLibrary {
@@ -766,6 +773,7 @@ fn commit_of(
     effect: Expr<'_>,
     lp: Program<'_>,
     exact: bool,
+    across_runs: bool,
 ) -> Option<CardCommit> {
     let name = effect.name()?;
     let (connector, tool) = name.split_once('.')?;
@@ -798,9 +806,15 @@ fn commit_of(
         None => "a critical write tool".to_owned(),
     };
     // 0.7 says that the key holds within one run: a retried or resumed post
-    // is one post, a separate run posts again. Earlier versions keep their
-    // sentence byte for byte.
-    let scope = if exact { " within this run" } else { "" };
+    // is one post, a separate run posts again. 0.8 holds it across runs (rule
+    // G3). Earlier versions keep their sentence byte for byte.
+    let scope = if across_runs {
+        " across runs of 0.8"
+    } else if exact {
+        " within this run"
+    } else {
+        ""
+    };
     let text = format!(
         "{what} is posted as its own action by {name} ({class}), authorized by policy, idempotent by {key}{scope}. Nobody is asked about one item."
     );
@@ -1121,6 +1135,10 @@ pub(crate) fn gather(g: &Gather<'_>) -> CardLibrary {
         .program
         .language()
         .is_some_and(|l| l.at_least(Language::V0_7));
+    let across_runs = g
+        .program
+        .language()
+        .is_some_and(|l| l.at_least(Language::V0_8));
     let mut found = Found::default();
     let mut around: Vec<Expr<'_>> = Vec::new();
     for s in Definition::of(g.wf).body() {
@@ -1161,7 +1179,7 @@ pub(crate) fn gather(g: &Gather<'_>) -> CardLibrary {
     let commits: Vec<CardCommit> = found
         .effects
         .iter()
-        .filter_map(|(around, e)| commit_of(around, *e, g.lp, exact))
+        .filter_map(|(around, e)| commit_of(around, *e, g.lp, exact, across_runs))
         .collect();
 
     // The tools, by who holds them: the workflow, and the agents it
@@ -1244,6 +1262,7 @@ pub(crate) fn gather(g: &Gather<'_>) -> CardLibrary {
             .program
             .language()
             .is_some_and(|l| l.at_least(Language::V0_8)),
+        across_runs,
     }
 }
 
@@ -1353,6 +1372,11 @@ impl CardLibrary {
         // 0.8: what the classes of the table rest on (spec/assurance.md).
         if self.classes_note {
             out.push(Block::Note(CLASSES_NOTE.to_owned()));
+        }
+        // 0.8 (rule G3): what a write's key holds across runs, once, after the
+        // table, when the table has a write.
+        if self.across_runs && self.tools.iter().any(|t| t.kind == "write") {
+            out.push(Block::P(ACROSS_RUNS.to_owned()));
         }
         out
     }

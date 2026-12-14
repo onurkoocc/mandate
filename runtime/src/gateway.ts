@@ -32,7 +32,7 @@ import { EgressClient } from "./egress/client.js";
 import { CREDENTIAL_NAME, HEADER_TOKEN, RESERVED_HEADERS, validHost } from "./egress/config.js";
 import { DENIAL_HEADER, EgressError, type Denial, type Destination } from "./egress/proxy.js";
 import { Violation } from "./signals.js";
-import { sha256Hex } from "./values.js";
+import { deepFreeze, sha256Hex } from "./values.js";
 
 /**
  * What a gateway session is opened with and its requests are sent with (spec/egress.md "Gateway sessions"): the
@@ -135,7 +135,8 @@ export function connectorGateway(name: string, url: string, binding: ConnectorBi
   const template = binding.template ?? CONNECTOR_HEADER.template;
   if (typeof header !== "string" || !HEADER_TOKEN.test(header) || header !== header.toLowerCase() || RESERVED_HEADERS.has(header)) bad("its lock entry's header is a header name in lower case that the proxy does not set itself");
   if (typeof template !== "string" || template.split("{secret}").length !== 2 || !/^[\x20-\x7e]*$/.test(template) || template !== template.trim()) bad("its lock entry's template is printable ASCII with {secret} exactly once");
-  return { spec: { name, host: u.hostname, methods: ["POST"], credential: binding.credential, header, template }, endpoint: `https://${u.hostname}${u.pathname}` };
+  // Frozen: the transport a host supplies is handed this very object, and the claim key of every write is read from it.
+  return deepFreeze({ spec: { name, host: u.hostname, methods: ["POST"], credential: binding.credential, header, template }, endpoint: `https://${u.hostname}${u.pathname}` });
 }
 
 /**

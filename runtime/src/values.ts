@@ -86,6 +86,19 @@ export function storable(s: string): boolean {
   return (s as unknown as { isWellFormed(): boolean }).isWellFormed() && !s.includes(String.fromCharCode(0));
 }
 
+/**
+ * `v` frozen at every depth (plain objects and arrays; a package is plain data). What the runtime holds of a package
+ * is frozen, so that code handed a reference to it (a host's checker, the facts door) cannot change what a run runs
+ * from. Gives `v` itself.
+ */
+export function deepFreeze<T>(v: T): T {
+  if (v !== null && typeof v === "object" && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Reflect.ownKeys(v)) deepFreeze((v as Record<PropertyKey, unknown>)[k]);
+  }
+  return v;
+}
+
 /** `o[k]` when `k` is a key of `o` itself: a host may be named `constructor`. */
 export function own<T>(o: Record<string, T> | undefined, k: string): T | undefined {
   return o !== undefined && Object.hasOwn(o, k) ? o[k] : undefined;

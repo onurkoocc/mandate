@@ -1605,6 +1605,8 @@ condition).
   parameters is neither that action nor a new one, and the item fails
   with `Rejected(idempotency_conflict)`. In a sub-program the rule of
   `plan` holds instead: the key names one action across the plan (N07).
+  In a run of 0.8 or later the key is also claimed across runs
+  ([`assurance.md`](assurance.md#idempotency-across-runs-rule-g3)).
 - **Policy, never a person.** Every item's action is authorized by
   policy. When the runtime's policy for the effect would ask a person (an
   override given to `StartRun`, or a governance-class file of K70), the

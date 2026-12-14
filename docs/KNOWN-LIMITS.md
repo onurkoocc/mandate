@@ -231,9 +231,90 @@ journal chain. They are not repeated here.
   card of a 0.7 package says so ("idempotent by `<key>` within this run");
   the card of a 0.6 package says "idempotent by `<key>`" with no scope, and
   does not say it. What you can do: do not start a second live run over work
-  the first one finished. Reference:
+  the first one finished, or write the program in 0.8. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07),
   `runtime/src/interp.ts`, `crates/mandate-views/src/card_library.rs`.
+- **In 0.8 a write's key holds across runs of 0.8 only.** With a run of 0.7
+  or earlier one piece of work can be sent twice: when the old action
+  settled before the 0.8 run looked, when the old run prepares its action
+  after the 0.8 run looked or claimed (once a claim has a row, no run of its
+  key looks for old actions again), or when it uses another effect name.
+  One open action of an earlier language (`dispatched`, `unknown_outcome`,
+  or `prepared` in a run that has not ended) holds every 0.8 claim of the
+  same effect in the tenant that has no row yet, whatever its business key,
+  until a person settles it; a claim whose row exists is decided by its row,
+  and an open old action does not hold it. What you can do: let the runs of earlier languages over the same work
+  end before 0.8 runs start. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits),
+  `runtime/src/journal.ts`.
+- **In 0.8 two bindings of one server are two destinations.** A destination
+  is the endpoint the lock binds, the credential's name and the tool: another
+  host name or address for the same server, a path that differs in case, a
+  trailing slash (`/mcp` and `/mcp/`), percent-encoding the URL parser does
+  not normalise, or two credential names for one account let one piece of
+  work be sent twice. A credential name bound to another account is the same
+  destination. `git.open_pr`, the configuration's adapters and the members of
+  a change set do not claim across runs. What you can do: bind each server
+  by one URL and each account by one credential name. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits).
+- **In 0.8 a key that is `null` is not shared inside one run.** Across runs
+  `null` is a key like any other. Inside one run, two items of a batch commit
+  step whose `idempotent_by` key is `null` are not one action under the key, as
+  two items with an equal key that is not `null` are. Once the first item's
+  write is confirmed, the second item adds no request to the connector (the
+  first item's own write can take more than one request, as any write does).
+  The second item uses
+  the first item's confirmed receipt when its
+  arguments are equal, and is `Rejected(idempotency_conflict)` when they
+  differ, with the detail of the claim's conflict (`owner_run`, the two
+  parameter digests) where another key gives the older detail of the shared
+  key. The outcome is the same on every repetition. What you can do: give each item
+  a key that is not `null`. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#scope),
+  `runtime/src/interp.ts`.
+- **In 0.8 a claim changed outside the runtime stops its run.** A run's
+  claim key does not change between two drives: the endpoint and the
+  credential's name come from the run's package lock, and the configuration
+  holds only a connector's transport. When the store no longer holds the
+  claim an open action was made under (its row removed or rewritten by hand),
+  nothing is sent and the run stops for a person with `bad_connector`; a
+  resume stops the same way unless it first reconciles a `dispatched`
+  action, as below. A `prepared` action's run ends `cancelled` on
+  `mandate cancel`, and an `unknown_outcome` action is reconciled with
+  `mandate reconcile` as any. A `dispatched` action, stopped there, has no way
+  on through a person: a 0.8 reconciliation leaves it as it is, and `mandate
+  cancel` keeps the run `attention_required`. It arrives there in two ways:
+  its recovery found it not applied (a `reconcilable` tool), or its tool's
+  retry class is neither `non_retryable` nor `reconcilable` (for example
+  `idempotent`), so that its recovery went straight to the gate. The stop is
+  final in the second way only. In the first, a resume reconciles the action
+  again before the gate, and an `applied` answer (the server applied the write
+  after all) confirms the action with that receipt and the run goes on: with no
+  row that names the action as its owner the action is confirmed without a
+  claim, and a row changed from outside that kept its owner is confirmed with
+  the action. An `unknown` answer records the action `unknown_outcome` first,
+  and the run still stops, now with an action a person can reconcile; only a
+  `not_applied` answer leaves it `dispatched` and stopped as before. What you can
+  do: leave the table `operations` to the runtime. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#errors),
+  `runtime/src/journal.ts`.
+- **A package the runtime is given is plain data.** The runtime copies a
+  package before it checks it, so a package that holds what cannot be copied (a
+  function or a symbol) fails with the platform's `DataCloneError`, not with
+  the check's own answer. A package is JSON, so this stays as it is and
+  has no violation code.
+- **In 0.8 a second run can stay held.** It stops while the first run's write
+  may have left and has not settled; on the `reconcile by` tool's `null`
+  answer; when the two runs' reconciliation contracts differ
+  (`not_reconcilable`); on an old receipt that no longer fits a re-pinned
+  result type (`receipt_incompatible`); and when the first run's action went
+  back to `prepared` and was never committed again: no take-over holds and no
+  command releases the claim in this version. A worker that dies between
+  the hold and the run's state asks the same read-only query again on
+  resume. If an adapter's proof that the first operation was not applied was
+  wrong, both may be applied. What you can do: settle the first run
+  (`mandate reconcile`, `mandate cancel`) and resume the second. Reference:
+  [`spec/assurance.md`](../spec/assurance.md#known-limits).
 - **A tool's class is what the program declares.** That a tool is
   `read_only` comes from its declaration alone; the descriptions an MCP
   server gives its tools are dropped. A server that asks for the idempotency

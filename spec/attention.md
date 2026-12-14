@@ -1933,7 +1933,8 @@ is a defect that a test hides: where a test pins one, the entry says so.
   "idempotent by `invoice_no` within this run", a promise for a run and its
   retries and resumes. See [the operation
   key](library.md#the-batch-commit-step); the live kit shows it (step 10 of
-  its guide).
+  its guide). Language 0.8 holds a write's key across runs of 0.8
+  ([`assurance.md`](assurance.md#idempotency-across-runs-rule-g3)).
 - **A new notification channel is told no history.** It starts from the
   events after it was first met, and is told of the waits still open at that
   time. See [Notifications](#notifications).
@@ -2026,7 +2027,8 @@ else. Candidates for a fix, from the limits above, without a promise:
 - binding an approval and a promotion to a store;
 - replaying a `read_only` run, including a single effect's `would_apply`
   action and a change set's members;
-- idempotency of a write across runs;
+- idempotency of a write across runs (in 0.8, between runs of 0.8:
+  [`assurance.md`](assurance.md#idempotency-across-runs-rule-g3));
 - a supported simulated-agent path in the runtime, so that the live kit need
   not patch the runtime as it loads and the journal can mark simulated
   answers (limit: what the live kit fakes);

@@ -125,7 +125,7 @@ export async function world(
   return { ...sim, rt: new Runtime(db, sim.adapters, faults, undefined, { decisions: o.decisions ?? UNSIGNED.decisions, ...(o.plan ? { plan: o.plan } : {}), ...(o.hostProbe ? { hostProbe: o.hostProbe } : {}), ...(o.config ? { libraries: o.config } : {}) }), db, pkg: buildPackage(r.program!, lockUnder(o.lock ?? LOCK, r.program!), o.modules, o.libraries), faults };
 }
 
-const TABLES = ["notify_dead", "notify_cursors", "notify_channels", "otel_cursors", "halts", "journal_anchors", "decisions", "changesets", "workspace_claims", "rate_buckets", "artifacts", "outbox", "inbox", "evidence", "authorizations", "actions", "reservations", "budgets", "commands", "events", "runs", "packages"];
+const TABLES = ["operations", "notify_dead", "notify_cursors", "notify_channels", "otel_cursors", "halts", "journal_anchors", "decisions", "changesets", "workspace_claims", "rate_buckets", "artifacts", "outbox", "inbox", "evidence", "authorizations", "actions", "reservations", "budgets", "commands", "events", "runs", "packages"];
 
 /**
  * A run written into the store as a writer other than `Runtime.startRun` would write it: its row, its budgets and its
