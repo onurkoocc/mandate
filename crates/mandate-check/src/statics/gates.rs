@@ -1012,7 +1012,12 @@ impl<'a> Gates<'_, 'a> {
                 // around that function only through the arguments of each
                 // contract it leaves.
                 let left = self.frames.last().map_or(0, |f| f.contracts);
-                t.param &= self.contracts.get(left..).unwrap_or_default().iter().all(|&b| b);
+                t.param &= self
+                    .contracts
+                    .get(left..)
+                    .unwrap_or_default()
+                    .iter()
+                    .all(|&b| b);
                 if let Some(f) = self.frames.last_mut() {
                     f.returned = f.returned.join(t);
                     f.return_unread |= !t.param;
@@ -1080,9 +1085,10 @@ impl<'a> Gates<'_, 'a> {
                     }
                 }
                 self.join(path);
-                // Which round gives the value is what `until` decides. With
-                // `max_iter` below one the body runs no round (`interp.ts`
-                // `loop`), and reads no parameter for sure.
+                // Which round gives the value is what `until` decides. The
+                // body runs at least once: `max_iter` is at least 1 (the
+                // schema), and absent is 10 000 (`interp.ts` `loop`); below
+                // one, in IR the schema refuses, it would run no round.
                 let rounds = s.max_iter().is_none_or(|m| m >= 1);
                 let v = v.join(u);
                 (
@@ -1900,7 +1906,10 @@ impl<'a> Gates<'_, 'a> {
                 );
                 (v, me.dirty)
             });
-            self.dirty = self.dirty.join(Trace { param: false, ..read });
+            self.dirty = self.dirty.join(Trace {
+                param: false,
+                ..read
+            });
             value = value.join(v).join(returns);
         }
         value
@@ -2148,7 +2157,7 @@ impl<'a> Gates<'_, 'a> {
             let given = positional(e.arg_values(), &args);
             let cenv = self.params_env(c.params(), &given, true);
             let n = c.params().len();
-            let every = given.len() >= n && given[..n].iter().all(|t| t.param);
+            let every = given.get(..n).is_some_and(|g| g.iter().all(|t| t.param));
             self.contracts.push(every);
             for (i, r) in c.require().iter().enumerate() {
                 let at = sub_i(&base, "require", i, "");
