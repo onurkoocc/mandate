@@ -339,15 +339,21 @@ marks each value that reads a model's output, *traced*:
   `len` read their first argument alone, as the run evaluates it, and carry
   what it carries: the length of a traced list is traced, and the length of
   a list read with `peek` is read with `peek` (`E0240u`, `E0240v`);
-  `narrow` as an expression reads none. In a prompt, `quote(x, …)` is the
-  data `x`, whatever the program names `quote`.
-- What the run does not evaluate is walked for its events alone: a question
-  there is an event and no gate, a branch there decides nothing, nothing
-  there is reported, and a `return` there does not return; the ways go on
-  both through it and past it. That is the arguments of `peek`, `quote`
-  and `len` but the first, those of `narrow`, those of `escalate human(…)`
-  but its message, and the arguments of a `supervise` strategy, which the
-  run reads by name alone.
+  `narrow` as an expression reads none. A capability of a `map`'s or a
+  `delegate`'s `with caps` that narrows with an argument other than a text
+  literal reads what it narrows, then its arguments in turn, as the run
+  does there. In a prompt, `quote(x, …)` is the data `x`, whatever the
+  program names `quote`.
+- What the run does not evaluate is not walked as evaluated: a question
+  there is an event and no gate, a branch there decides nothing, and a
+  `return` there does not return; the ways go on both through it and past
+  it. That is the arguments of `peek`, `quote` and `len` but the first,
+  those of `narrow` as an expression, those of `escalate human(…)` but its
+  message, and the arguments of a `supervise` strategy, which the run reads
+  by name alone. What is reported of a place is still reported from there:
+  a critical effect there is checked, a `verify` there is read for
+  `waivable_criterion` and `ungrounded_verify`, and the rules of the first
+  step hold there.
 - A pattern's names in a `switch` carry the subject's trace, the item of a
   `map` carries the list's, the value of a `map` carries the list's too (how
   many items it gives is the list's), and a `par` binds each branch to its
