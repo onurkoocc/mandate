@@ -28,7 +28,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use mandate_ir::{
     DefKind, Definition, Diagnostic, Envelope, Expr, ExprOp, JsObject, Language, Location, Map,
-    Pattern, PatternKind, Program, Spans, Stmt, StmtOp, Value, compare_utf16, nearest_span, ptr,
+    Pattern, PatternKind, Program, Spans, Stmt, StmtOp, TypeForm, Value, compare_utf16,
+    nearest_span, ptr,
 };
 
 use super::flow::{Graph, smaller};
@@ -318,8 +319,27 @@ fn starts_trace(c: &Checker<'_>, ty: &Ty, seen: &mut Vec<String>) -> bool {
             seen.push(n.name.clone());
             c.def_of(&n.name, DefKind::Type)
                 .and_then(Definition::type_expr)
-                .is_some_and(|t| starts_trace(c, &ty_of(Some(t)), seen))
+                .is_some_and(|t| type_starts_trace(c, t, seen))
         }
+    }
+}
+
+/// [`starts_trace`] of a type as written, whatever its form: a union's
+/// variants' fields are read too, where [`Ty`] knows none (finding 6 of
+/// the step's reading: `type U = Has(v: Inferred<Bool>) | Empty`).
+fn type_starts_trace(c: &Checker<'_>, t: mandate_ir::TypeExpr<'_>, seen: &mut Vec<String>) -> bool {
+    match t.form() {
+        Some(TypeForm::Ref | TypeForm::Record) => starts_trace(c, &ty_of(Some(t)), seen),
+        Some(TypeForm::Union) => t
+            .union()
+            .iter()
+            .filter_map(mandate_ir::Variant::of)
+            .flat_map(|v| v.fields().iter().filter_map(mandate_ir::Param::of))
+            .any(|p| p.type_expr().is_some_and(|t| type_starts_trace(c, t, seen))),
+        Some(TypeForm::Refine) => t.refine().is_some_and(|r| type_starts_trace(c, r, seen)),
+        Some(TypeForm::Enum) => false,
+        // A form the checker cannot read: the value is traced.
+        None => true,
     }
 }
 

@@ -603,6 +603,14 @@ const ROWS: &[(&str, &[&str])] = &[
     // With no handler, a node that reserves budget only before the decision
     // reaches the pause and comes back to itself alone: nothing.
     ("budget_none_before", &[]),
+    // A union whose variant holds `Inferred<…>` is traced (finding 6 of the
+    // step's first outside reading).
+    (
+        "union_payload",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=branch, effect=pay, decision=/defs/Run/body/0/value}",
+        ],
+    ),
 ];
 
 #[test]
