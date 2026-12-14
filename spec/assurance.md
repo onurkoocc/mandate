@@ -603,8 +603,10 @@ the next workflow that reads the constant walks it and counts it. A
 workflow whose check passes the limit is E0105 at `/defs/<W>`, with the
 message "`W` takes more than 500000 steps in the gate check; the 0.8 limit
 is 500000." and the fact `limit`; nothing in it depends on how far past the
-limit the check went. The walk of that workflow stops at the step that
-passes the limit, and no E0240 of that workflow is given, whatever was
+limit the check went. The walk of that workflow stops once the limit is
+passed: at the step that passes it, or, for the two pieces of work that
+are charged when they end (the scan for ungrounded verifies and the merge
+of a front), at their end. No E0240 of that workflow is given, whatever was
 found before the stop: the program is refused by the E0105. The other
 workflows are checked as they would be without it. The E0105s of G2 come
 before its E0240s, in the order of the workflows. The chain of contracts

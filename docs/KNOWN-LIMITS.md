@@ -487,16 +487,18 @@ The rule has these limits.
   still checks (the test `a_chain_past_the_limit_stops_at_once` of
   `crates/mandate-check/tests/gates_0_8_rule.rs`). A chain of 30 or 60
   levels ends at once: the whole check takes about 0.3 s. The longest gate
-  check under the limit we built, a chain of 8 contracts whose first reads
-  a list of 3768 items, takes 0.16 s. The largest program of the repository
-  not written for the bound takes 3992 steps (the row `until_nested`), a
-  hundred and twenty-fifth of the limit. A refused program may be one the
-  rule would pass: verify a contract once and hand on its value rather than
-  verifying it again in each contract above, keep such chains short, or
-  split the workflow. The same program as 0.7 has no such bound.
+  check under the limit we found, a workflow that verifies once against a
+  contract whose `require` reads a list of 300000 items, takes about 1.3 s
+  on top of the 6.8 s of the checks before it. The largest program of the
+  repository not written for the bound takes 3992 steps (the row
+  `until_nested`), a hundred and twenty-fifth of the limit. A refused
+  program may be one the rule would pass: verify a contract once and hand
+  on its value rather than verifying it again in each contract above, keep
+  such chains short, or split the workflow. The same program as 0.7 has no
+  such bound.
   `mandate explain E0105` prints the text of the released code, which names
-  the limits of 0.1 and not this one: that text is frozen, and the owner
-  decides whether it stays so.
+  the limits of 0.1 and not this one: that text is frozen with the released
+  codes. The message of the diagnostic itself names the limit.
 - **IR the checker cannot read.** In IR a person wrote, a parameter with no
   type or a type form the checker does not know, and an expression or a
   statement of a kind it does not know, is read as a model's output.

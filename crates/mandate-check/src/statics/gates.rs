@@ -2901,10 +2901,10 @@ mod tests {
 
     /// The programs of 0.8 that took the most steps when the limit was
     /// chosen (2026-12-15: the row `chain_under` 10502, written for the
-    /// bound; `until_nested` 3992, `E0240a` 1732, `E0240c` 1712, `E0240`
-    /// 1439 and `E0240b` 1432; each other row and case of 0.8, each 0.7
-    /// fixture and case relabelled and `hello` relabelled took fewer) stay
-    /// under a twentieth of the limit.
+    /// bound; `until_nested` 3992, `E0240a` 1732, `E0240c` 1712, `E0240z`
+    /// 1649, `E0240` 1439 and `E0240b` 1432; each other row and case of
+    /// 0.8, each 0.7 fixture and case relabelled and `hello` relabelled
+    /// took fewer) stay under a twentieth of the limit.
     #[test]
     fn the_largest_programs_stay_far_under_the_limit() {
         let dir = "crates/mandate-check/tests/gates";
