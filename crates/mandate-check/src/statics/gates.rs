@@ -1317,7 +1317,7 @@ impl<'a> Gates<'_, 'a> {
             }
             ExprOp::Plan => {
                 self.args(e.arg_values(), env, path);
-                let mut caps = self.agent_criticals(e);
+                let mut caps = self.agent_criticals(e.agent(), e.skill());
                 if let Some(env) = self.envelope {
                     caps.extend(self.critical_caps(env.caps().unwrap_or_default()));
                 }
@@ -1791,7 +1791,10 @@ impl<'a> Gates<'_, 'a> {
     /// either to the agent, so the site is one node of the graph: it spends
     /// budget, and a bodiless one is a checked place when what it may use
     /// allows a critical effect; under `supervise escalate` a question
-    /// comes after it, back to it and on.
+    /// comes after it, back to it and on. Every agent the run may hand the
+    /// skill to counts ([`Gates::delegated_agents`]): the value carries what
+    /// each of them gives, and the place is checked when any of them is a
+    /// bodiless skill whose capabilities allow a critical effect.
     fn delegate(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         // The arguments, the timeout, then the capabilities (`interp.ts`
         // `delegate`).
@@ -1799,13 +1802,22 @@ impl<'a> Gates<'_, 'a> {
         self.expr_opt(e.timeout(), env, &sub(path, "timeout"));
         self.caps(e.caps(), env, path);
         self.supervise(e.supervise().map(|c| c.args()), env, path);
-        let skill_def = e
-            .agent()
-            .zip(e.skill())
-            .and_then(|(a, s)| self.c.def_of(a, DefKind::Agent).and_then(|d| d.skill(s)));
-        let bodiless = skill_def.is_none_or(|s| s.get("body").and_then(Value::as_array).is_none());
+        let agents = self.delegated_agents(e);
+        let skill = e.skill();
+        let skill_of = |me: &Self, a: &str| {
+            skill.and_then(|s| me.c.def_of(a, DefKind::Agent).and_then(|d| d.skill(s)))
+        };
+        let has_body = |s: &Value| s.get("body").and_then(Value::as_array).is_some();
+        // With no agent named the run sends nothing; read as a bodiless one.
+        let mut bodiless = agents.is_empty();
+        let mut caps = Vec::new();
+        for &a in &agents {
+            if skill_of(self, a).is_none_or(|s| !has_body(s)) {
+                bodiless = true;
+                caps.extend(self.agent_criticals(Some(a), skill));
+            }
+        }
         let checked = if bodiless {
-            let mut caps = self.agent_criticals(e);
             caps.extend(self.critical_caps(e.caps().unwrap_or_default()));
             first_name(caps)
         } else {
@@ -1828,48 +1840,83 @@ impl<'a> Gates<'_, 'a> {
                 self.g.edge(q, a, false);
             }
         }
-        let (Some(agent), Some(skill)) = (e.agent(), e.skill()) else {
+        let Some(skill) = skill else {
             return Trace::MODEL;
         };
-        let Some(s) = skill_def else {
+        if agents.is_empty() {
             return Trace::MODEL;
-        };
-        let def = Definition::of(s);
-        let body = s.get("body").and_then(Value::as_array);
-        let Some(body) = body else {
-            return Trace::MODEL;
-        };
-        // A skill that declares no result gives what its body gives.
-        let returns = def
-            .returns()
-            .map_or(Trace::NONE, |t| self.param_trace(Some(t)));
-        let base = format!(
-            "{}/skills/{}",
-            ptr(&[&"defs", &agent]),
-            mandate_ir::ptr_token(skill)
-        );
+        }
         let args = positional(e.arg_values(), &args);
-        let v = self.read_ahead(|me| {
-            me.unfold(
-                format!("skill {agent}.{skill}"),
-                def.params(),
-                body,
-                &base,
-                args,
-            )
-        });
-        v.join(returns)
+        let mut value = Trace::NONE;
+        for &agent in &agents {
+            let Some(s) = skill_of(self, agent) else {
+                return Trace::MODEL;
+            };
+            let def = Definition::of(s);
+            let Some(body) = s.get("body").and_then(Value::as_array) else {
+                return Trace::MODEL;
+            };
+            // A skill that declares no result gives what its body gives.
+            let returns = def
+                .returns()
+                .map_or(Trace::NONE, |t| self.param_trace(Some(t)));
+            let base = format!(
+                "{}/skills/{}",
+                ptr(&[&"defs", &agent]),
+                mandate_ir::ptr_token(skill)
+            );
+            let given = args.clone();
+            let v = self.read_ahead(|me| {
+                me.unfold(
+                    format!("skill {agent}.{skill}"),
+                    def.params(),
+                    body,
+                    &base,
+                    given,
+                )
+            });
+            value = value.join(v).join(returns);
+        }
+        value
     }
 
-    /// The critical effects the agent of a `delegate` or `plan` holds a
-    /// capability of, and its skill declares.
-    fn agent_criticals(&self, e: Expr<'a>) -> Vec<String> {
-        let Some(agent) = e.agent().and_then(|a| self.c.def_of(a, DefKind::Agent)) else {
+    /// The agents a `delegate` (or `spawn`) may hand its skill to
+    /// (`interp.ts` `delegate`, 1378, 1398–1400): the one it names, and
+    /// under `supervise degrade(to: F)`, with `F` a name, `F` too, which the
+    /// run sends the same skill with the same arguments once, after an
+    /// attempt fails with `Timeout` or `SkillFailed`. `F`'s own failure is
+    /// the delegation's (1400): it falls back no further. `restart` and
+    /// `escalate` run the agent named again (1391, 1414).
+    fn delegated_agents(&self, e: Expr<'a>) -> Vec<&'a str> {
+        let mut out: Vec<&'a str> = e.agent().into_iter().collect();
+        let fallback = e
+            .supervise()
+            .filter(|s| s.name() == Some("degrade"))
+            .and_then(|s| {
+                s.args()
+                    .iter()
+                    .find(|a| a.get("name").and_then(Value::as_str) == Some("to"))
+            })
+            .and_then(|a| a.get("value"))
+            .and_then(Expr::of)
+            .filter(|x| x.is(ExprOp::Var))
+            .and_then(Expr::name);
+        if let Some(f) = fallback
+            && !out.contains(&f)
+        {
+            out.push(f);
+        }
+        out
+    }
+
+    /// The critical effects the agent `agent` of a `delegate` or `plan`
+    /// holds a capability of, and its skill `skill` declares.
+    fn agent_criticals(&self, agent: Option<&str>, skill: Option<&str>) -> Vec<String> {
+        let Some(agent) = agent.and_then(|a| self.c.def_of(a, DefKind::Agent)) else {
             return Vec::new();
         };
         let mut out = self.critical_caps(agent.caps());
-        if let Some(effects) = e
-            .skill()
+        if let Some(effects) = skill
             .and_then(|s| agent.skill(s))
             .and_then(|s| s.get("effects"))
             .and_then(Value::as_array)

@@ -403,6 +403,24 @@ const ROWS: &[(&str, &[&str])] = &[
         ],
     ),
     ("deleg_read", &[]),
+    // Under `supervise degrade(to: F)` the run hands the skill to `F` once
+    // the first attempt fails: `Backup`'s bodiless skill with write
+    // capabilities is checked although `Buyer`'s has a body, and what
+    // `Guesser` gives is the model's although `Picker` returns a literal.
+    // Without `degrade` only the skill with a body runs.
+    (
+        "deleg_degrade",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=git.close_pr, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "deleg_degrade_value",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1}",
+        ],
+    ),
+    ("deleg_body", &[]),
     // 1836: a program with E0210 gets no E0240.
     ("x_e0210", &["MDT-E0210 at /defs/Run/body/2/cond {}"]),
     // 1837: a verify with no on unmet and no handler ends the run.
