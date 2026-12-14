@@ -1286,7 +1286,7 @@ export async function initProject(options: InitOptions, seams: InitSeams = {}): 
       if (errorCode(e) === "EEXIST") throw new InitRefused(`init writes nothing more in ${dir}: hello.mdt exists (another init is writing here, or has written)`);
       throw e;
     }
-    folder(".mandate");
+    folder(".mandate", 0o700);
     folder(".mandate/keys", 0o700);
     writing = `write ${memberFile}`;
     const now = entryAt(ignorePath);

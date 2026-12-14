@@ -523,15 +523,17 @@ describe("mandate init (spec 0.8, G4)", () => {
     expect(readFileSync(at(d, PEM), "utf8")).toBe(createPublicKey(privateKey).export({ type: "spki", format: "pem" }));
   });
 
-  it.skipIf(!POSIX)("makes .mandate/keys readable by its owner only whatever the umask, and leaves a folder that was there as it was", async () => {
+  it.skipIf(!POSIX)("makes .mandate and .mandate/keys readable by their owner only whatever the umask, and leaves a folder that was there as it was", async () => {
     const was = process.umask(0o000);
     try {
       const d = fresh();
       expect((await initProject({ dir: d }, { newKey: () => GIVEN })).status).toBe(0);
+      expect((lstatSync(at(d, ".mandate")).mode & 0o777).toString(8)).toBe("700");
       expect((lstatSync(at(d, ".mandate/keys")).mode & 0o777).toString(8)).toBe("700");
       const e = fresh();
       mkdirSync(at(e, ".mandate/keys"), { recursive: true, mode: 0o755 });
       expect((await initProject({ dir: e }, { newKey: () => GIVEN })).status).toBe(0);
+      expect((lstatSync(at(e, ".mandate")).mode & 0o777).toString(8)).toBe("755");
       expect(lstatSync(at(e, ".mandate/keys")).mode & 0o077).not.toBe(0);
     } finally {
       process.umask(was);
