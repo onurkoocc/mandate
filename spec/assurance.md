@@ -646,10 +646,13 @@ above, in a workflow that does nothing but verify, passes the limit at
   and of a governance file, a `human.approve` call alone, an `escalate` whose
   target is not `human(…)`, `supervise escalate`, the budget handler's
   questions, an independent verifier, and a question or `verify` in an
-  argument of `len`, `quote`, `peek`, `narrow`, `human.*`, `escalate
-  human(…)`, `data.read` or a decision primitive (`quote(x)` in a prompt
-  and a criterion's `human.approve(…)` included), or anywhere in a `with
-  caps`, are no gate (they are events).
+  argument of `len`, `quote`, `peek`, `narrow`, `human`, `human.*`,
+  `data.read` or a decision primitive (`threshold`, `top_margin`,
+  `abstain_if`; `quote(x)` in a prompt and a criterion's
+  `human.approve(…)` included), anywhere in the target of an `escalate`
+  (every argument of `human(…)`, its message included, and any other
+  target, which the run evaluates whole), or anywhere in a `with caps`,
+  are no gate (they are events).
 - A *checked effect* is a critical effect call that neither the envelope nor
   an environment exempts, a critical member of a change set, and a `plan` or
   a `delegate` to an agent or a skill with no body whose capabilities allow a
