@@ -1557,7 +1557,7 @@ impl<'a> Gates<'_, 'a> {
         };
         // A function of the program is called before a built-in of its
         // name (`interp.ts` `call`): its arguments, then its body.
-        if let Some(d) = self.c.def_of(&callee, DefKind::Fn) {
+        if let Some(d) = self.local_fn(&callee) {
             let args = self.args(values, env, path);
             let base = ptr(&[&"defs", &callee.as_str()]);
             let args = positional(values, &args);
@@ -1769,11 +1769,21 @@ impl<'a> Gates<'_, 'a> {
         }
     }
 
+    /// The function of the program a call of `callee` runs, as the run
+    /// resolves it (`interp.ts` `call`, 1046–1047): a callee with a `.` is
+    /// never one, whatever the IR defines under that name.
+    fn local_fn(&self, callee: &str) -> Option<Definition<'a>> {
+        if callee.is_empty() || callee.contains('.') {
+            return None;
+        }
+        self.c.def_of(callee, DefKind::Fn)
+    }
+
     /// Whether `callee` is a built-in call whose arguments hold no gate (G2
     /// "Kapı kuralı"): `len`, `quote`, `peek`, `narrow`, `human.*`,
     /// `data.read` and the decision policies.
     fn is_builtin(&self, callee: &str) -> bool {
-        if self.c.def_of(callee, DefKind::Fn).is_some() {
+        if self.local_fn(callee).is_some() {
             return false;
         }
         matches!(

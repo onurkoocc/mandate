@@ -1123,8 +1123,19 @@ fn no_budget_handler_is_a_pausing_one() {
 /// record's field (`union_field`), and `U` not defined: the parameter holds
 /// a model's output, and the branch on it decides. `par_empty` is `merge`
 /// with `{"op":"par","branches":{}}` before the effect, which the run runs
-/// past.
+/// past. `fn_dotted` defines a function `shop.narrow` beside the connector
+/// `shop`: the run never calls a function by a name with a `.` (`interp.ts`
+/// `call`), so `shop.narrow(peek(d).branch)` is the connector's tool, which
+/// reads the peeked value, and the waivable `Small` it is verified against
+/// is no gate.
 const IR_ROWS: &[(&str, &[&str])] = &[
+    (
+        "fn_dotted",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/args/0/value/of {}",
+            "MDT-E0240 at /defs/Run/body/2/value {reason=waivable_criterion, contract=Small, criterion=small}",
+        ],
+    ),
     (
         "par_empty",
         &[
