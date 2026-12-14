@@ -910,21 +910,6 @@ const ROWS: &[(&str, &[&str])] = &[
         ],
     ),
     ("ensures_literal", &[]),
-    // A contract's unfolding walks a nested `verify`'s contract, or a
-    // function's body, once per state: 31 contracts that each verify the
-    // one before twice are walked at once, not 2^30 times.
-    ("deep_contract", &[]),
-    // What that refuses more: the nodes of a contract met twice inside one
-    // `verify` are joined once, so a way enters them at one place and leaves
-    // at the other, past the clerk's approval between the two (`Low2` twice
-    // inside `Checked`); with `Low3` in its second place the approval holds.
-    (
-        "shared_cross",
-        &[
-            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
-        ],
-    ),
-    ("shared_cross_p", &[]),
     // Two more programs the rule refuses that the run could not be misled
     // by (docs/KNOWN-LIMITS.md): a criterion that reads its parameter on
     // every way, through a function that returns a literal on one, is

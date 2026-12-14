@@ -132,7 +132,6 @@ struct Frame {
 }
 
 /// What [`Gates::frame_state`] keeps of a frame, to put back.
-#[derive(PartialEq)]
 struct FrameMark {
     returned: Trace,
     region_return: Trace,
@@ -150,69 +149,6 @@ struct Handlers {
     nodes: Vec<usize>,
     catch_all: bool,
     on_error: bool,
-}
-
-/// A part of a contract's unfolding that the walk meets again (finding A7
-/// of the step's reading): a function's body at a call, a nested
-/// `verify`'s contract at its place, with what its arguments carry and the
-/// state of the walk around it that the walk of it reads.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct UnitKey {
-    unit: String,
-    args: Vec<Trace>,
-    muted: bool,
-    no_gate: bool,
-    building: bool,
-    /// The `on error` statements and maps around it, by what decides which
-    /// of them its nodes fail into.
-    handlers: Vec<(bool, bool)>,
-}
-
-/// What a unit's walk gave.
-#[derive(Clone)]
-enum Out<'a> {
-    /// A function's value.
-    Value(Trace),
-    /// A contract's requires and criteria.
-    Contract(ContractOut<'a>),
-}
-
-/// What the requires and criteria of a `verify`'s contract give.
-#[derive(Clone, Default)]
-struct ContractOut<'a> {
-    /// A require or a criterion's `static` part reads a model's output.
-    traced: bool,
-    /// What they read.
-    read: Trace,
-    /// A require reads a model's output, or a part is `review(…)`.
-    model_checked: bool,
-    /// A person contract.
-    person: bool,
-    /// A criterion is independent.
-    grounded: bool,
-    /// The waivable criteria that are not independent, by written place.
-    open: Vec<(usize, &'a str)>,
-    /// Each require's node and each criterion's end: from there to "not met".
-    checks: Vec<usize>,
-}
-
-/// A unit walked once, to join the graph again where the walk meets it
-/// again in the same state ([`Gates::shared`]).
-#[derive(Clone)]
-struct Shared<'a> {
-    out: Out<'a>,
-    /// What its walk read.
-    dirty: Trace,
-    /// The nodes its first edges reach.
-    entries: Vec<usize>,
-    /// The ways before it also go on past it.
-    pass: bool,
-    /// The edges the next node after it is reached by.
-    exits: Vec<(usize, bool)>,
-    /// The nodes it added to each of the handlers around it.
-    handled: Vec<Vec<usize>>,
-    /// A node of it asks a person.
-    asks: bool,
 }
 
 /// A `verify` of the graph, for `ungrounded_verify`.
@@ -329,9 +265,6 @@ pub(crate) fn gate_checks(
         spans: HashMap::new(),
         envelope: None,
         gated: BTreeMap::new(),
-        in_contract: 0,
-        memo: HashMap::new(),
-        asked_at: Vec::new(),
     };
     for (name, d) in p.definitions() {
         if d.kind() == Some(DefKind::Workflow) {
@@ -411,14 +344,6 @@ struct Gates<'c, 'a> {
     /// Each checked effect a decision reaches with no gate, by its place:
     /// the smallest decision, its reason and the effect.
     gated: BTreeMap<String, (String, &'static str, String)>,
-    /// How many contracts the walk is unfolding, one inside another.
-    in_contract: usize,
-    /// The units of the outermost contract being unfolded that the walk has
-    /// walked, by their state ([`Gates::shared`]).
-    memo: HashMap<UnitKey, Shared<'a>>,
-    /// Where in the graph's nodes the walk met a unit again that asks a
-    /// person: a handler that holds that place asks one.
-    asked_at: Vec<usize>,
 }
 
 /// Whether the type `t`, as written, is or holds `Inferred`, `Decision` or
@@ -607,8 +532,6 @@ impl<'a> Gates<'_, 'a> {
         self.handlers = Vec::new();
         self.verifies = Vec::new();
         self.spans = HashMap::new();
-        self.memo = HashMap::new();
-        self.asked_at = Vec::new();
         self.envelope = d.envelope();
         self.building = true;
         self.node(&base, false);
@@ -726,12 +649,8 @@ impl<'a> Gates<'_, 'a> {
     /// with its exit `exit`.
     fn read_graph(&mut self, exit: usize) {
         for v in std::mem::take(&mut self.verifies) {
-            // A handler asks a person when a node it added does, or it met
-            // again a unit that does ([`Gates::shared`]).
-            let span = |s: (usize, usize)| {
-                (s.0..s.1).any(|i| self.g.nodes.get(i).is_some_and(|n| n.ask))
-                    || self.asked_at.iter().any(|&p| s.0 <= p && p <= s.1)
-            };
+            let span =
+                |s: (usize, usize)| (s.0..s.1).any(|i| self.g.nodes.get(i).is_some_and(|n| n.ask));
             let asks = match v.on_unmet {
                 Some(s) => span(s),
                 None => self.g.nodes.get(v.unmet).is_some_and(|n| {
@@ -815,26 +734,6 @@ impl<'a> Gates<'_, 'a> {
         base: &str,
         args: Vec<Trace>,
     ) -> Trace {
-        let unit = key.clone();
-        let given = args.clone();
-        let out = self.shared(unit, &given, |me| {
-            Out::Value(me.unfold_body(key, params, body, base, args))
-        });
-        match out {
-            Out::Value(t) => t,
-            Out::Contract(_) => Trace::MODEL,
-        }
-    }
-
-    /// [`Gates::unfold`], walked.
-    fn unfold_body(
-        &mut self,
-        key: String,
-        params: &'a [Value],
-        body: &'a [Value],
-        base: &str,
-        args: Vec<Trace>,
-    ) -> Trace {
         // On a cycle, which no program that reaches G2 has (E0502).
         if self.walking.contains(&key) {
             return Trace::MODEL;
@@ -856,115 +755,6 @@ impl<'a> Gates<'_, 'a> {
         self.dirty = outer.join(self.dirty);
         self.walking.pop();
         value
-    }
-
-    /// `walk`, a unit of a contract's unfolding (a function's body at a
-    /// call, a nested `verify`'s contract), walked once per state of what
-    /// its walk reads (finding A7 of the step's reading: a contract whose
-    /// require and criterion each verify against the one before it is
-    /// unfolded 2^n times). Outside a contract, `walk` is walked. Inside one,
-    /// the first time the walk meets the unit in a state it is walked and
-    /// kept; each later time its nodes join the graph again: the ways before
-    /// it lead to the nodes its first edges reached, the ways after it leave
-    /// from where it ended, its nodes fail into the handlers around this
-    /// place too, and it gives what it gave. The walk of a unit in one state
-    /// builds the same nodes, so every way of the graph it would build is a
-    /// way of this one; the graph has more ways (one that enters the unit at
-    /// one place and leaves it at another), so the rule refuses more and
-    /// never less. A unit whose walk the body around it sees otherwise (a
-    /// `return` that leaves the body, a way from before it that does not
-    /// enter it) is walked each time. What is kept serves one outermost
-    /// contract's unfolding.
-    fn shared(&mut self, unit: String, args: &[Trace], walk: impl FnOnce(&mut Self) -> Out<'a>) -> Out<'a> {
-        if self.in_contract == 0 {
-            return walk(self);
-        }
-        let key = UnitKey {
-            unit,
-            args: args.to_vec(),
-            muted: self.muted > 0,
-            no_gate: self.no_gate > 0,
-            building: self.building,
-            handlers: self
-                .handlers
-                .iter()
-                .map(|h| (h.on_error, h.catch_all))
-                .collect(),
-        };
-        if let Some(s) = self.memo.get(&key).cloned() {
-            let before = std::mem::take(&mut self.front);
-            for &n in &s.entries {
-                for &(p, g) in &before {
-                    self.g.edge(p, n, g);
-                }
-            }
-            self.front = s.exits;
-            if s.pass {
-                add_front(&mut self.front, before);
-            }
-            for (h, nodes) in self.handlers.iter_mut().zip(&s.handled) {
-                h.nodes.extend_from_slice(nodes);
-            }
-            self.dirty = self.dirty.join(s.dirty);
-            if s.asks {
-                self.asked_at.push(self.g.nodes.len());
-            }
-            return s.out;
-        }
-        let first = self.g.nodes.len();
-        let before = self.front.clone();
-        let frame = self.frame_state();
-        let lens: Vec<usize> = self.handlers.iter().map(|h| h.nodes.len()).collect();
-        let asked = self.asked_at.len();
-        let outer = std::mem::take(&mut self.dirty);
-        let out = walk(self);
-        let dirty = self.dirty;
-        self.dirty = outer.join(dirty);
-        let mut kept = frame == self.frame_state()
-            && self.handlers.len() == lens.len()
-            && (!self.building || !before.is_empty());
-        let mut pass = false;
-        let mut exits = Vec::new();
-        for &(n, g) in &self.front {
-            if n >= first {
-                exits.push((n, g));
-            } else if before.contains(&(n, g)) {
-                pass = true;
-            } else {
-                kept = false;
-            }
-        }
-        if kept {
-            let mut entries: Vec<usize> = Vec::new();
-            for &(p, _) in &before {
-                for &(t, _) in self.g.nodes.get(p).map_or(&[][..], |n| &n.succ[..]) {
-                    if t >= first && !entries.contains(&t) {
-                        entries.push(t);
-                    }
-                }
-            }
-            let handled = self
-                .handlers
-                .iter()
-                .zip(&lens)
-                .map(|(h, &l)| h.nodes.get(l..).unwrap_or_default().to_vec())
-                .collect();
-            let asks = self.g.nodes.get(first..).unwrap_or_default().iter().any(|n| n.ask)
-                || self.asked_at.len() > asked;
-            self.memo.insert(
-                key,
-                Shared {
-                    out: out.clone(),
-                    dirty,
-                    entries,
-                    pass,
-                    exits,
-                    handled,
-                    asks,
-                },
-            );
-        }
-        out
     }
 
     /// The walk is inside one more branch of the body it walks, whose
@@ -2269,59 +2059,109 @@ impl<'a> Gates<'_, 'a> {
         // What the `verify` reads, which decides whether it is met: its
         // subject, its arguments, its `require`s and its criteria's parts.
         let mut read = args.iter().fold(s, |a, b| a.join(*b));
+        let mut model_checked = false;
+        let mut person = false;
+        let mut grounded = false;
+        let mut open: Vec<(usize, &'a str)> = Vec::new();
         let v = self.node(path, false);
         self.mark(v, |x| x.event = true);
-        let mut part = ContractOut::default();
+        let mut checks: Vec<usize> = Vec::new();
         if let Some(c) = contract {
+            let base = ptr(&[&"defs", &name]);
             // The run binds a contract's parameters to its positional
             // arguments alone, in order (`interp.ts` `verify`); a named
             // argument binds none, and a parameter with no positional
             // argument is `null`.
-            let given = positional(e.arg_values(), &args);
-            let outermost = self.in_contract == 0;
-            if outermost {
-                self.memo = HashMap::new();
+            let cenv = self.params_env(c.params(), &positional(e.arg_values(), &args), true);
+            for (i, r) in c.require().iter().enumerate() {
+                let at = sub_i(&base, "require", i, "");
+                if let Some(x) = Expr::of(r) {
+                    let t = self.expr(x, &cenv, &at);
+                    read = read.join(t);
+                    if t.traced {
+                        traced = true;
+                        model_checked = true;
+                    }
+                }
+                checks.extend(self.node(&at, false));
             }
-            let unit = format!("verify {path} {name}");
-            let out = self.shared(unit, &given, |me| {
-                me.in_contract = me.in_contract.saturating_add(1);
-                let out = me.contract(c, name, &given, path);
-                me.in_contract = me.in_contract.saturating_sub(1);
-                Out::Contract(out)
+            // The criteria run in the order of their method, then of their
+            // name (`interp.ts` `verify`, `methodRank`); one a person answers
+            // runs only when every one before it was met, which the edge
+            // from each of those to "not met" stands for.
+            let mut criteria: Vec<Ranked<'a>> = Vec::new();
+            for member in ["accept", "invariant"] {
+                if let Some(all) = c.value().get(member).and_then(Value::as_object) {
+                    for (cname, crit) in all.iter() {
+                        criteria.push(Ranked {
+                            written: criteria.len(),
+                            member,
+                            name: cname,
+                            by: crit.get("by"),
+                            waivable: crit
+                                .get("waive")
+                                .and_then(Value::as_array)
+                                .is_some_and(|w| !w.is_empty()),
+                            rank: crit.get("by").map_or(0, method_rank),
+                        });
+                    }
+                }
+            }
+            // A person contract: a criterion of `accept` holds a person's
+            // part, and none may be waived.
+            person = criteria
+                .iter()
+                .any(|k| k.member == "accept" && k.rank == HUMAN_RANK)
+                && !criteria.iter().any(|k| k.waivable);
+            criteria.sort_by(|a, b| {
+                a.rank
+                    .cmp(&b.rank)
+                    .then_with(|| compare_utf16(a.name, b.name))
             });
-            if outermost {
-                self.memo = HashMap::new();
+            let last_person = criteria.iter().rposition(|k| k.rank == HUMAN_RANK);
+            for (i, k) in criteria.iter().enumerate() {
+                let at = format!("{base}/{}/{}/by", k.member, mandate_ir::ptr_token(k.name));
+                let mut parts = Parts::default();
+                if let Some(by) = k.by {
+                    self.verifier(by, &cenv, &at, path, &mut parts);
+                }
+                traced |= parts.traced;
+                read = read.join(parts.read);
+                model_checked |= parts.traced || parts.review;
+                grounded |= parts.independent();
+                // The criterion's end, once each of its parts ran (`interp.ts`
+                // `criterion` runs them all): from there to "not met". The
+                // "met" of the last criterion a person answers is a gate for a
+                // person contract: every person's part of it approved.
+                let met = person && k.rank == HUMAN_RANK && Some(i) == last_person;
+                let end = if k.rank == HUMAN_RANK {
+                    sub(path, "approve")
+                } else {
+                    at
+                };
+                checks.extend(self.node(&end, met));
+                if k.waivable && !parts.independent() {
+                    open.push((k.written, k.name));
+                }
             }
-            if let Out::Contract(out) = out {
-                part = out;
-            }
-        }
-        traced |= part.traced;
-        read = read.join(part.read);
-        let ContractOut {
-            model_checked,
-            person,
-            grounded,
-            open,
-            checks,
-            ..
-        } = part;
-        if traced {
-            for &(_, cname) in &open {
-                self.record(
-                    path.to_owned(),
-                    Kind::Waivable,
-                    cname,
-                    Finding {
-                        message: format!(
-                            "{name}.{cname} can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person."
-                        ),
-                        facts: JsObject::new()
-                            .with("reason", Kind::Waivable.reason())
-                            .with("contract", name)
-                            .with("criterion", cname),
-                    },
-                );
+            open.sort_unstable();
+            if traced {
+                for &(_, cname) in &open {
+                    self.record(
+                        path.to_owned(),
+                        Kind::Waivable,
+                        cname,
+                        Finding {
+                            message: format!(
+                                "{name}.{cname} can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person."
+                            ),
+                            facts: JsObject::new()
+                                .with("reason", Kind::Waivable.reason())
+                                .with("contract", name)
+                                .with("criterion", cname),
+                        },
+                    );
+                }
             }
         }
         // A person contract's successful value is a person's, when the
@@ -2400,95 +2240,6 @@ impl<'a> Gates<'_, 'a> {
             });
         }
         value
-    }
-
-    /// The requires and criteria of the contract `c` (named `name`) of the
-    /// `verify` at `path`, with its positional arguments `given`, walked in
-    /// the order the run runs them.
-    fn contract(
-        &mut self,
-        c: Definition<'a>,
-        name: &str,
-        given: &[Trace],
-        path: &str,
-    ) -> ContractOut<'a> {
-        let base = ptr(&[&"defs", &name]);
-        let mut out = ContractOut::default();
-        let cenv = self.params_env(c.params(), given, true);
-        for (i, r) in c.require().iter().enumerate() {
-            let at = sub_i(&base, "require", i, "");
-            if let Some(x) = Expr::of(r) {
-                let t = self.expr(x, &cenv, &at);
-                out.read = out.read.join(t);
-                if t.traced {
-                    out.traced = true;
-                    out.model_checked = true;
-                }
-            }
-            out.checks.extend(self.node(&at, false));
-        }
-        // The criteria run in the order of their method, then of their
-        // name (`interp.ts` `verify`, `methodRank`); one a person answers
-        // runs only when every one before it was met, which the edge
-        // from each of those to "not met" stands for.
-        let mut criteria: Vec<Ranked<'a>> = Vec::new();
-        for member in ["accept", "invariant"] {
-            if let Some(all) = c.value().get(member).and_then(Value::as_object) {
-                for (cname, crit) in all.iter() {
-                    criteria.push(Ranked {
-                        written: criteria.len(),
-                        member,
-                        name: cname,
-                        by: crit.get("by"),
-                        waivable: crit
-                            .get("waive")
-                            .and_then(Value::as_array)
-                            .is_some_and(|w| !w.is_empty()),
-                        rank: crit.get("by").map_or(0, method_rank),
-                    });
-                }
-            }
-        }
-        // A person contract: a criterion of `accept` holds a person's
-        // part, and none may be waived.
-        let person = criteria
-            .iter()
-            .any(|k| k.member == "accept" && k.rank == HUMAN_RANK)
-            && !criteria.iter().any(|k| k.waivable);
-        out.person = person;
-        criteria.sort_by(|a, b| {
-            a.rank
-                .cmp(&b.rank)
-                .then_with(|| compare_utf16(a.name, b.name))
-        });
-        let last_person = criteria.iter().rposition(|k| k.rank == HUMAN_RANK);
-        for (i, k) in criteria.iter().enumerate() {
-            let at = format!("{base}/{}/{}/by", k.member, mandate_ir::ptr_token(k.name));
-            let mut parts = Parts::default();
-            if let Some(by) = k.by {
-                self.verifier(by, &cenv, &at, path, &mut parts);
-            }
-            out.traced |= parts.traced;
-            out.read = out.read.join(parts.read);
-            out.model_checked |= parts.traced || parts.review;
-            out.grounded |= parts.independent();
-            // The criterion's end, once each of its parts ran (`interp.ts`
-            // `criterion` runs them all): from there to "not met". The
-            // "met" of the last criterion a person answers is a gate for a
-            // person contract: every person's part of it approved.
-            let met = person && k.rank == HUMAN_RANK && Some(i) == last_person;
-            let end = if k.rank == HUMAN_RANK {
-                sub(path, "approve")
-            } else {
-                at
-            };
-            out.checks.extend(self.node(&end, met));
-            if k.waivable && !parts.independent() {
-                out.open.push((k.written, k.name));
-            }
-        }
-        out.open.sort_unstable();
-        out
     }
 
     /// The parts of a criterion's verifier (`by`, at `path`) of the `verify`
