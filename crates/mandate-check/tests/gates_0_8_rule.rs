@@ -603,12 +603,108 @@ const ROWS: &[(&str, &[&str])] = &[
     // With no handler, a node that reserves budget only before the decision
     // reaches the pause and comes back to itself alone: nothing.
     ("budget_none_before", &[]),
-    // A union whose variant holds `Inferred<…>` is traced (finding 6 of the
-    // step's first outside reading).
+    // The walk follows what the run evaluates (`runtime/src/interp.ts`),
+    // one row for each finding of the step's first outside reading.
+    // 1: a function of the program named like a built-in is called, as the
+    // run calls it: its question is no gate after its own decision.
+    (
+        "fn_named_len",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/len/body/0}",
+        ],
+    ),
+    // 2: an argument the run does not evaluate (`len`'s second) neither
+    // returns nor ends the walk.
+    (
+        "unread_argument",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 3: the run never evaluates a `supervise` strategy's arguments: a
+    // question there is no gate.
+    (
+        "supervise_argument",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 4: a change set's key is evaluated before its members are prepared and
+    // authorized: a decision in the key reaches the member.
+    (
+        "changeset_key",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value/members/app {reason=branch, effect=git.open_pr, decision=/defs/Run/body/3/value/idempotent_by}",
+        ],
+    ),
+    // 5: criteria run static first, then by name, and one a person answers
+    // only when every one before it was met: `z` fails first and `a`'s
+    // question is not asked.
+    (
+        "criteria_order",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/2/value}",
+        ],
+    ),
+    // 6: a union whose variant holds `Inferred<…>` is traced.
     (
         "union_payload",
         &[
             "MDT-E0240 at /defs/Run/body/1/value {reason=branch, effect=pay, decision=/defs/Run/body/0/value}",
+        ],
+    ),
+    // 7: a function's value is `peek`ed when a `return` depends on a
+    // `peek`ed condition, through its last expression too.
+    (
+        "peek_return",
+        &[
+            "MDT-W0207 at /defs/Run/body/0/value/args/0/value/args/0/value {}",
+            "MDT-E0240 at /defs/Run/body/0/value/args/0/value {reason=peeked_argument, effect=pay}",
+        ],
+    ),
+    // 8: forty nested `loop until f(b)` are walked once each (each `until`
+    // read ahead doubled the work: seven seconds at 22 levels, a minute at
+    // 25).
+    ("until_nested", &[]),
+    // 9: an `until` with no model's output renames no other decision.
+    (
+        "loop_decision",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // 10: a bare `human.approve` is an event, never a gate.
+    (
+        "bare_approve",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    // The audit against the run. A record's fields are evaluated in the
+    // order of their names (the question in `a` comes before the decision
+    // in `b`), and a prompt's `quote` calls no function of the program of
+    // that name: both held before, and these rows keep them now that a
+    // function of the program is called before a built-in. An `invariant` a
+    // person answers is a question (an `on unmet` that asks).
+    (
+        "record_order",
+        &[
+            "MDT-E0240 at /defs/Run/body/1/value {reason=branch, effect=pay, decision=/defs/pick/body/1/value}",
+        ],
+    ),
+    ("record_order_p", &[]),
+    (
+        "prompt_quote",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
+    (
+        "invariant_ask",
+        &[
+            "MDT-W0207 at /defs/Ready/accept/ready/by/static {}",
+            "MDT-E0240 at /defs/Run/body/1/value {reason=ungrounded_verify, contract=Ready}",
+            "MDT-E0240 at /defs/Run/body/2/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
 ];
@@ -638,17 +734,26 @@ fn every_file_has_a_row() {
     assert_eq!(on_disk, rows);
 }
 
-/// Language 0.7 has no G2: the same programs, relabelled 0.7, get no E0240.
+/// Language 0.7 has no G2: the same programs, relabelled 0.7, get no E0240,
+/// and what else 0.8 gives them is what 0.7 gives; a row with no other
+/// diagnostic (each graph case of the step plan's checklist among them) is
+/// clean as 0.7.
 #[test]
 fn no_program_gets_e0240_as_0_7() {
-    for (name, _) in ROWS {
+    let mut wrong = Vec::new();
+    for (name, want) in ROWS {
         let text = program(name).replacen("mandate @ 0.8", "mandate @ 0.7", 1);
         let got = found(&text);
-        assert!(
-            got.iter().all(|d| !d.starts_with("MDT-E0240")),
-            "{name}: {got:#?}"
-        );
+        let rest: Vec<String> = want
+            .iter()
+            .filter(|d| !d.starts_with("MDT-E0240"))
+            .map(|d| (*d).to_owned())
+            .collect();
+        if got != rest {
+            wrong.push(format!("{name}: {got:#?}"));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// No budget handler is read as a handler that holds a single `pause`: each

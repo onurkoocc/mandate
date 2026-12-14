@@ -99,11 +99,14 @@ type Env<'a> = HashMap<&'a str, Trace>;
 struct Frame {
     /// What its `return`s gave.
     returned: Trace,
-    /// How many model branches the walk is inside, in this body.
-    within: usize,
-    /// A `return` stands in a model branch's region: the body's value is
-    /// traced (G2 "Model izi", implicit flow).
-    region_return: bool,
+    /// What the conditions of the branches the walk is inside carry, in
+    /// this body, the innermost last.
+    conds: Vec<Trace>,
+    /// What the conditions around its `return`s carry: the body's value
+    /// depends on them (G2 "Model izi", implicit flow), `peek` included.
+    region_return: Trace,
+    /// How many `return`s of it the walk has met.
+    return_stmts: usize,
     /// The graph's edges its `return`s leave by: to the call's continuation,
     /// or to the workflow's exit.
     returns: Vec<(usize, bool)>,
@@ -450,13 +453,13 @@ impl<'a> Gates<'_, 'a> {
         }
     }
 
-    /// A model branch at `path` when `traced`: its branch point, the node
-    /// after its condition.
-    fn branch(&mut self, path: &str, traced: bool, until: bool) {
-        if !traced {
+    /// A model branch when `traced`: its branch point, the node after its
+    /// condition, at `at`; the branch is the construct at `path`.
+    fn branch(&mut self, at: &str, path: &str, traced: bool, until: bool) {
+        if !traced || self.muted > 0 {
             return;
         }
-        if let Some(n) = self.point(path) {
+        if let Some(n) = self.point(at) {
             self.g.branches.push(super::flow::Branch {
                 path: path.to_owned(),
                 points: vec![n],
@@ -688,24 +691,97 @@ impl<'a> Gates<'_, 'a> {
         let last = self.block(body, &env, &sub(base, "body"));
         let frame = self.frames.pop().unwrap_or_default();
         self.front.extend(frame.returns);
-        let value = last.join(frame.returned).traced_if(frame.region_return);
+        let value = last.join(frame.returned).join(frame.region_return);
         self.dirty = outer || self.dirty;
         self.walking.pop();
         value
     }
 
-    /// The walk is inside one more model branch of the body it walks.
-    fn enter(&mut self, on: bool) {
-        if on && let Some(f) = self.frames.last_mut() {
-            f.within = f.within.saturating_add(1);
+    /// The walk is inside one more branch of the body it walks, whose
+    /// condition carries `cond`.
+    fn enter(&mut self, cond: Trace) {
+        if let Some(f) = self.frames.last_mut() {
+            f.conds.push(Trace {
+                param: false,
+                ..cond
+            });
         }
     }
 
-    /// The walk left a model branch it entered with [`Gates::enter`].
-    fn leave(&mut self, on: bool) {
-        if on && let Some(f) = self.frames.last_mut() {
-            f.within = f.within.saturating_sub(1);
+    /// The walk left the branch it entered last with [`Gates::enter`].
+    fn leave(&mut self) {
+        if let Some(f) = self.frames.last_mut() {
+            f.conds.pop();
         }
+    }
+
+    /// What a frame holds of the `return`s the walk met, to put back.
+    fn frame_state(&self) -> Option<(Trace, Trace, usize, usize, usize)> {
+        self.frames.last().map(|f| {
+            (
+                f.returned,
+                f.region_return,
+                f.return_stmts,
+                f.returns.len(),
+                f.conds.len(),
+            )
+        })
+    }
+
+    /// Puts back what [`Gates::frame_state`] took, and gives the edges the
+    /// `return`s met since then leave by.
+    fn restore_frame(
+        &mut self,
+        state: Option<(Trace, Trace, usize, usize, usize)>,
+    ) -> Vec<(usize, bool)> {
+        match (self.frames.last_mut(), state) {
+            (Some(f), Some((returned, region, stmts, returns, conds))) => {
+                f.returned = returned;
+                f.region_return = region;
+                f.return_stmts = stmts;
+                f.conds.truncate(conds);
+                f.returns.split_off(returns.min(f.returns.len()))
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// `f` read ahead, off the graph: it adds no node, and the edges the
+    /// next node is reached by, the `return`s of the body being walked and
+    /// whether it read a traced value are what they were. For a constant's
+    /// value and a skill's body, which the run hands to the agent.
+    fn read_ahead<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let front = self.front.clone();
+        let frame = self.frame_state();
+        let building = std::mem::replace(&mut self.building, false);
+        let dirty = self.dirty;
+        let t = f(self);
+        self.dirty = dirty;
+        self.building = building;
+        self.restore_frame(frame);
+        self.front = front;
+        t
+    }
+
+    /// `f` walked where the run does not evaluate it (an argument it does
+    /// not read, a `supervise` strategy's arguments): what asks a person
+    /// there is an event and no gate (G2 "Kapı kuralı"), it decides nothing,
+    /// reports nothing, and a `return` in it does not return. The ways go
+    /// on both through it and past it.
+    fn unevaluated<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let front = self.front.clone();
+        let frame = self.frame_state();
+        let dirty = self.dirty;
+        self.muted = self.muted.saturating_add(1);
+        self.no_gate = self.no_gate.saturating_add(1);
+        let t = f(self);
+        self.no_gate = self.no_gate.saturating_sub(1);
+        self.muted = self.muted.saturating_sub(1);
+        self.dirty = dirty;
+        let returned = self.restore_frame(frame);
+        self.front.extend(returned);
+        self.front.extend(front);
+        t
     }
 
     /// A block's statements in the order the run executes them, in a scope
@@ -792,12 +868,12 @@ impl<'a> Gates<'_, 'a> {
                         self.g.edge(f, x, false);
                     }
                 }
-                self.enter(read);
+                self.enter(Trace::NONE.traced_if(read));
                 if let Some(e) = h.then_expr() {
                     let t = self.expr(e, &scope, &at);
                     handled = handled.join(t);
                 }
-                self.leave(read);
+                self.leave();
                 if let Some(x) = entry {
                     self.spans.insert(x, (x, self.g.nodes.len()));
                 }
@@ -844,13 +920,16 @@ impl<'a> Gates<'_, 'a> {
                 let t = self.expr_opt(s.value(), env, &sub(path, "value"));
                 if let Some(f) = self.frames.last_mut() {
                     f.returned = f.returned.join(t);
-                    if f.within > 0 {
-                        f.region_return = true;
-                    }
+                    let around = f.conds.iter().fold(Trace::NONE, |a, b| a.join(*b));
+                    f.region_return = f.region_return.join(around);
+                    f.return_stmts = f.return_stmts.saturating_add(1);
                 }
                 // It goes on after the call, or to the workflow's exit.
+                // One the run does not evaluate does not return (see
+                // [`Gates::unevaluated`]).
                 let n = self.node(path, false);
-                self.mark(n, |x| x.ret = true);
+                let returns = self.muted == 0;
+                self.mark(n, |x| x.ret = returns);
                 let out = std::mem::take(&mut self.front);
                 if let Some(f) = self.frames.last_mut() {
                     f.returns.extend(out);
@@ -859,9 +938,9 @@ impl<'a> Gates<'_, 'a> {
             }
             Some(StmtOp::If) => {
                 let c = self.expr_opt(s.cond(), env, &sub(path, "cond"));
-                self.branch(path, c.traced, false);
+                self.branch(path, path, c.traced, false);
                 let start = self.front.clone();
-                self.enter(c.traced);
+                self.enter(c);
                 let mut v = self.block(s.then_block(), env, &sub(path, "then"));
                 let mut ends = std::mem::replace(&mut self.front, start);
                 if let Some(e) = s.else_block() {
@@ -870,30 +949,29 @@ impl<'a> Gates<'_, 'a> {
                 ends.append(&mut self.front);
                 self.front = ends;
                 self.join(path);
-                self.leave(c.traced);
+                self.leave();
                 (v.join(c), Vec::new())
             }
             Some(StmtOp::Loop) => {
-                // `until` is read in the scope around the loop, so its trace
-                // is known before the body, which is in its region. In the
-                // graph it comes after the body: from it back to the body's
-                // start and on after the loop, as after each round (`max_iter`).
+                // `until` is read in the scope around the loop and comes
+                // after the body: in the graph from it back to the body's
+                // start and on after the loop, as after each round
+                // (`max_iter`). The body is in its region: a `return` there
+                // depends on it, which is added once it is walked, so that
+                // it is walked once (each nested `until` read ahead doubled
+                // the work).
                 let at = sub(path, "until");
-                let was = std::mem::replace(&mut self.building, false);
-                let u = self.expr_opt(s.until(), env, &at);
-                self.building = was;
                 let head = self.node(path, false);
-                self.enter(u.traced);
+                let before = self.frames.last().map(|f| f.return_stmts);
                 let v = self.block(s.body(), env, &sub(path, "body"));
-                self.leave(u.traced);
-                if let Some(x) = s.until() {
-                    self.expr(x, env, &at);
-                    self.branch(&at, u.traced, true);
-                    if u.traced
-                        && let Some(b) = self.g.branches.last_mut()
-                    {
-                        b.path = path.to_owned();
-                    }
+                let u = self.expr_opt(s.until(), env, &at);
+                if s.until().is_some() {
+                    self.branch(&at, path, u.traced, true);
+                }
+                if let Some(f) = self.frames.last_mut()
+                    && before.is_some_and(|b| f.return_stmts > b)
+                {
+                    f.region_return = f.region_return.join(Trace { param: false, ..u });
                 }
                 if let Some(h) = head {
                     for (p, g) in self.front.clone() {
@@ -921,11 +999,9 @@ impl<'a> Gates<'_, 'a> {
                 }
                 self.front = ends;
                 self.join(path);
-                self.call_spec(
-                    s.supervise().map(|c| c.args()),
-                    env,
-                    &sub(path, "supervise"),
-                );
+                // The run reads the strategy's name alone, never its
+                // arguments (`interp.ts` `par`).
+                self.supervise(s.supervise().map(|c| c.args()), env, path);
                 // `supervise restart_all` runs every branch again.
                 if self.building && s.supervise().and_then(|c| c.name()) == Some("restart_all") {
                     let nodes: Vec<usize> = (first..self.g.nodes.len()).collect();
@@ -965,10 +1041,13 @@ impl<'a> Gates<'_, 'a> {
             .collect()
     }
 
-    /// The arguments of a `supervise` (or another call spec) at `path`.
-    fn call_spec(&mut self, args: Option<&'a [Value]>, env: &Env<'a>, path: &str) {
+    /// The arguments of the `supervise` of the construct at `path`, which
+    /// the run never evaluates (`interp.ts` `par`, `map`, `delegate` read
+    /// the strategy's name, and `max`, `backoff`, `to` and `role` as
+    /// written): walked as such ([`Gates::unevaluated`]).
+    fn supervise(&mut self, args: Option<&'a [Value]>, env: &Env<'a>, path: &str) {
         if let Some(a) = args {
-            self.args(a, env, path);
+            self.unevaluated(|me| me.args(a, env, &sub(path, "supervise")));
         }
     }
 
@@ -1003,10 +1082,34 @@ impl<'a> Gates<'_, 'a> {
             | ExprOp::Duration => Trace::NONE,
             ExprOp::List | ExprOp::Set => self.each(Some(e.item_values()), env, path, "items"),
             ExprOp::Template | ExprOp::Prompt => {
+                let prompt = op == ExprOp::Prompt;
                 let mut t = Trace::NONE;
                 for (i, p) in e.parts().iter().enumerate() {
-                    if let Some(x) = p.get("expr").and_then(Expr::of) {
-                        t = t.join(self.expr(x, env, &sub_i(path, "parts", i, "/expr")));
+                    let Some(x) = p.get("expr").and_then(Expr::of) else {
+                        continue;
+                    };
+                    let at = sub_i(path, "parts", i, "/expr");
+                    // In a prompt, `quote(x, …)` is the data `x`, whatever
+                    // the program names `quote`: the run evaluates `x` alone
+                    // and calls nothing (`interp.ts` `prompt`).
+                    let quoted = prompt
+                        && x.is(ExprOp::Call)
+                        && x.callee().and_then(callee_path).as_deref() == Some("quote");
+                    if quoted {
+                        let values = x.arg_values();
+                        let first = values
+                            .first()
+                            .and_then(|a| a.get("value"))
+                            .and_then(Expr::of);
+                        t = t.join(self.expr_opt(first, env, &sub_i(&at, "args", 0, "/value")));
+                        self.unevaluated(|me| {
+                            for (j, a) in values.iter().enumerate().skip(1) {
+                                let v = a.get("value").and_then(Expr::of);
+                                me.expr_opt(v, env, &sub_i(&at, "args", j, "/value"));
+                            }
+                        });
+                    } else {
+                        t = t.join(self.expr(x, env, &at));
                     }
                 }
                 t
@@ -1021,15 +1124,14 @@ impl<'a> Gates<'_, 'a> {
                 // traced left one (`interp.ts` `binary`); an edge skips it.
                 let logical = matches!(e.get("bop").and_then(Value::as_str), Some("and" | "or"));
                 let start = if logical {
-                    self.branch(path, l.traced, false);
+                    self.branch(path, path, l.traced, false);
                     self.front.clone()
                 } else {
                     Vec::new()
                 };
-                let short = logical && l.traced;
-                self.enter(short);
+                self.enter(if logical { l } else { Trace::NONE });
                 let r = self.expr_opt(e.right(), env, &sub(path, "right"));
-                self.leave(short);
+                self.leave();
                 self.front.extend(start);
                 if logical {
                     self.join(path);
@@ -1041,8 +1143,12 @@ impl<'a> Gates<'_, 'a> {
                 f.join(self.expr_opt(e.to(), env, &sub(path, "to")))
             }
             ExprOp::Record => {
+                // The run evaluates the fields in the order of their names
+                // (`interp.ts` `record`).
+                let mut fields: Vec<(&'a str, &'a Value)> = e.fields().collect();
+                fields.sort_by(|a, b| compare_utf16(a.0, b.0));
                 let mut t = Trace::NONE;
-                for (name, v) in e.fields() {
+                for (name, v) in fields {
                     if let Some(x) = Expr::of(v) {
                         let at = format!("{path}/fields/{}", mandate_ir::ptr_token(name));
                         t = t.join(self.expr(x, env, &at));
@@ -1084,7 +1190,27 @@ impl<'a> Gates<'_, 'a> {
                 // built-in's, where a question is no gate.
                 let human = to.is_some_and(|x| x.is(ExprOp::Call) && super::callee_is(x, "human"));
                 self.no_gate = self.no_gate.saturating_add(1);
-                let t = self.expr_opt(to, env, &sub(path, "to"));
+                // Of `human(m, role: r)` the run evaluates `m` alone; any
+                // other target whole (`interp.ts` `escalate`).
+                let person = to.filter(|_| human).map(Expr::arg_values);
+                let t = match person {
+                    Some(values) if !values.is_empty() => {
+                        let at = sub(path, "to");
+                        let first = values
+                            .first()
+                            .and_then(|a| a.get("value"))
+                            .and_then(Expr::of);
+                        let t = self.expr_opt(first, env, &sub_i(&at, "args", 0, "/value"));
+                        self.unevaluated(|me| {
+                            for (i, a) in values.iter().enumerate().skip(1) {
+                                let v = a.get("value").and_then(Expr::of);
+                                me.expr_opt(v, env, &sub_i(&at, "args", i, "/value"));
+                            }
+                        });
+                        t
+                    }
+                    _ => self.expr_opt(to, env, &sub(path, "to")),
+                };
                 self.no_gate = self.no_gate.saturating_sub(1);
                 let n = self.node(path, human);
                 self.mark(n, |x| {
@@ -1109,10 +1235,10 @@ impl<'a> Gates<'_, 'a> {
             }
             ExprOp::Switch => {
                 let on = self.expr_opt(e.on(), env, &sub(path, "on"));
-                self.branch(path, on.traced, false);
+                self.branch(path, path, on.traced, false);
                 let start = self.front.clone();
                 let mut ends = Vec::new();
-                self.enter(on.traced);
+                self.enter(on);
                 let mut v = Trace::NONE;
                 for (i, c) in e.cases().enumerate() {
                     let mut scope = env.clone();
@@ -1127,18 +1253,30 @@ impl<'a> Gates<'_, 'a> {
                 }
                 self.front = ends;
                 self.join(path);
-                self.leave(on.traced);
+                self.leave();
                 v.join(on)
             }
             ExprOp::Block => self.block(e.body(), env, &sub(path, "body")),
             ExprOp::Map => {
                 let over = self.expr_opt(e.over(), env, &sub(path, "over"));
-                self.each(e.caps(), env, path, "caps");
-                self.call_spec(
-                    e.supervise().map(|c| c.args()),
-                    env,
-                    &sub(path, "supervise"),
-                );
+                // Its `with caps` are evaluated once for each item, before
+                // any item runs, and not at all for no item (`interp.ts`
+                // `map`): from their start back to it, and past them.
+                if e.caps().is_some_and(|c| !c.is_empty()) {
+                    let head = self.point(&sub(path, "caps"));
+                    let mut scope = env.clone();
+                    if let Some(b) = e.bind() {
+                        scope.insert(b, over);
+                    }
+                    self.each(e.caps(), &scope, path, "caps");
+                    if let Some(h) = head {
+                        for (p, g) in self.front.clone() {
+                            self.g.edge(p, h, g);
+                        }
+                        self.front.push((h, false));
+                    }
+                }
+                self.supervise(e.supervise().map(|c| c.args()), env, path);
                 let mut scope = env.clone();
                 if let Some(b) = e.bind() {
                     scope.insert(b, over);
@@ -1212,12 +1350,7 @@ impl<'a> Gates<'_, 'a> {
         self.consts.insert(name.to_owned(), Trace::MODEL);
         let at = sub(&ptr(&[&"defs", &name]), "value");
         let t = match self.c.def(name).and_then(Definition::value_expr) {
-            Some(e) => {
-                let was = std::mem::replace(&mut self.building, false);
-                let t = self.expr(e, &Env::new(), &at);
-                self.building = was;
-                t
-            }
+            Some(e) => self.read_ahead(|me| me.expr(e, &Env::new(), &at)),
             None => Trace::NONE,
         };
         self.consts.insert(name.to_owned(), t);
@@ -1245,12 +1378,20 @@ impl<'a> Gates<'_, 'a> {
         };
         // The arguments from `from` on, which the run does not evaluate.
         let unread = |me: &mut Self, from: usize| {
-            me.muted = me.muted.saturating_add(1);
-            for i in from..values.len() {
-                arg(me, i);
-            }
-            me.muted = me.muted.saturating_sub(1);
+            me.unevaluated(|me| {
+                for i in from..values.len() {
+                    arg(me, i);
+                }
+            });
         };
+        // A function of the program is called before a built-in of its
+        // name (`interp.ts` `call`): its arguments, then its body.
+        if let Some(d) = self.c.def_of(&callee, DefKind::Fn) {
+            let args = self.args(values, env, path);
+            let base = ptr(&[&"defs", &callee.as_str()]);
+            let args = positional(values, &args);
+            return self.unfold(format!("fn {callee}"), d.params(), d.body(), &base, args);
+        }
         let builtin = self.is_builtin(&callee);
         if builtin {
             self.no_gate = self.no_gate.saturating_add(1);
@@ -1300,25 +1441,15 @@ impl<'a> Gates<'_, 'a> {
                 unread(self, 0);
                 Trace::NONE
             }
-            p => {
+            _ => {
                 let args = self.args(values, env, path);
-                let joined = args.iter().fold(Trace::NONE, |a, b| a.join(*b));
-                match self.c.def_of(p, DefKind::Fn) {
-                    Some(d) if !builtin => {
-                        let base = ptr(&[&"defs", &p]);
-                        let args = positional(values, &args);
-                        self.unfold(format!("fn {p}"), d.params(), d.body(), &base, args)
-                    }
-                    _ => joined,
-                }
+                args.iter().fold(Trace::NONE, |a, b| a.join(*b))
             }
         };
         if builtin {
             self.no_gate = self.no_gate.saturating_sub(1);
         }
         match callee.as_str() {
-            // A function's nodes are its body's.
-            p if !builtin && self.c.def_of(p, DefKind::Fn).is_some() => {}
             "human.ask" => {
                 let n = self.node(path, true);
                 self.mark(n, |x| {
@@ -1332,6 +1463,12 @@ impl<'a> Gates<'_, 'a> {
                     x.event = true;
                     x.ask = true;
                 });
+            }
+            // A bare approval is read from the host, not asked: an event,
+            // never a gate (G2 "Olay").
+            "human.approve" => {
+                let n = self.node(path, false);
+                self.mark(n, |x| x.event = true);
             }
             _ => {
                 self.node(path, false);
@@ -1366,14 +1503,12 @@ impl<'a> Gates<'_, 'a> {
     /// allows a critical effect; under `supervise escalate` a question
     /// comes after it, back to it and on.
     fn delegate(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
+        // The arguments, the timeout, then the capabilities (`interp.ts`
+        // `delegate`).
         let args = self.args(e.arg_values(), env, path);
-        self.each(e.caps(), env, path, "caps");
         self.expr_opt(e.timeout(), env, &sub(path, "timeout"));
-        self.call_spec(
-            e.supervise().map(|c| c.args()),
-            env,
-            &sub(path, "supervise"),
-        );
+        self.each(e.caps(), env, path, "caps");
+        self.supervise(e.supervise().map(|c| c.args()), env, path);
         let skill_def = e
             .agent()
             .zip(e.skill())
@@ -1421,15 +1556,15 @@ impl<'a> Gates<'_, 'a> {
             mandate_ir::ptr_token(skill)
         );
         let args = positional(e.arg_values(), &args);
-        let was = std::mem::replace(&mut self.building, false);
-        let v = self.unfold(
-            format!("skill {agent}.{skill}"),
-            def.params(),
-            body,
-            &base,
-            args,
-        );
-        self.building = was;
+        let v = self.read_ahead(|me| {
+            me.unfold(
+                format!("skill {agent}.{skill}"),
+                def.params(),
+                body,
+                &base,
+                args,
+            )
+        });
         v.join(returns)
     }
 
@@ -1558,18 +1693,40 @@ impl<'a> Gates<'_, 'a> {
         }
     }
 
-    /// A change set: its plan and its members' arguments, each critical
-    /// member's held as an effect's are. Each member is an event, and a
-    /// checked effect when critical (at `…/members/<component>`); then the
-    /// set is an event.
+    /// A change set, as the run evaluates it (`interp.ts` `changeset`):
+    /// its plan, its key, then its members' arguments in the order it
+    /// commits them, each critical member's held as an effect's are; then
+    /// each member is an event, and a checked effect when critical (at
+    /// `…/members/<component>`), in that order; then the set is an event.
     fn changeset(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let mut t = self.expr_opt(e.plan(), env, &sub(path, "plan"));
-        for (name, m) in e.changeset_members() {
+        self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
+        let members: Vec<(&'a str, mandate_ir::ChangesetMember<'a>)> =
+            e.changeset_members().collect();
+        let mut ordered: Vec<(&'a str, mandate_ir::ChangesetMember<'a>)> = Vec::new();
+        let order = e
+            .get("order")
+            .and_then(Value::as_array)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(Value::as_str);
+        for name in order.chain(members.iter().map(|(n, _)| *n)) {
+            if ordered.iter().any(|(n, _)| *n == name) {
+                continue;
+            }
+            if let Some(m) = members.iter().find(|(n, _)| *n == name) {
+                ordered.push(*m);
+            }
+        }
+        for (name, m) in &ordered {
             let at = format!("{path}/members/{}", mandate_ir::ptr_token(name));
             let args = self.args(m.arg_values(), env, &at);
-            let effect = m.effect().unwrap_or_default();
-            self.peeked_args(effect, &args, &at);
+            self.peeked_args(m.effect().unwrap_or_default(), &args, &at);
             t = args.iter().fold(t, |a, b| a.join(*b));
+        }
+        for (name, m) in &ordered {
+            let at = format!("{path}/members/{}", mandate_ir::ptr_token(name));
+            let effect = m.effect().unwrap_or_default();
             let checked = self.c.is_critical_effect(effect).then(|| effect.to_owned());
             let n = self.node(&at, false);
             self.mark(n, |x| {
@@ -1578,7 +1735,6 @@ impl<'a> Gates<'_, 'a> {
                 x.checked = checked;
             });
         }
-        self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
         let n = self.node(path, false);
         self.mark(n, |x| {
             x.event = true;
@@ -1609,10 +1765,8 @@ impl<'a> Gates<'_, 'a> {
         let mut traced = s.traced || args.iter().any(|a| a.traced);
         let mut model_checked = false;
         let mut person = false;
-        let mut waived_anywhere = false;
         let mut grounded = false;
-        let mut open: Vec<&'a str> = Vec::new();
-        let mut person_calls = false;
+        let mut open: Vec<(usize, &'a str)> = Vec::new();
         let v = self.node(path, false);
         self.mark(v, |x| x.event = true);
         let mut checks: Vec<usize> = Vec::new();
@@ -1633,39 +1787,72 @@ impl<'a> Gates<'_, 'a> {
                 }
                 checks.extend(self.node(&at, false));
             }
+            // The criteria run in the order of their method, then of their
+            // name (`interp.ts` `verify`, `methodRank`); one a person answers
+            // runs only when every one before it was met, which the edge
+            // from each of those to "not met" stands for.
+            let mut criteria: Vec<Ranked<'a>> = Vec::new();
             for member in ["accept", "invariant"] {
-                let Some(criteria) = c.value().get(member).and_then(Value::as_object) else {
-                    continue;
-                };
-                for (cname, crit) in criteria.iter() {
-                    let at = format!("{base}/{member}/{}/by", mandate_ir::ptr_token(cname));
-                    let mut parts = Parts::default();
-                    if let Some(by) = crit.get("by") {
-                        self.verifier(by, &cenv, &at, &mut parts);
-                    }
-                    traced |= parts.traced;
-                    model_checked |= parts.traced || parts.review;
-                    grounded |= parts.independent();
-                    if member == "accept" && parts.approve {
-                        person = true;
-                        person_calls |= parts.calls;
-                    } else {
-                        let n = self.node(&at, false);
-                        self.mark(n, |x| x.budget = parts.calls);
-                        checks.extend(n);
-                    }
-                    let waivable = crit
-                        .get("waive")
-                        .and_then(Value::as_array)
-                        .is_some_and(|w| !w.is_empty());
-                    waived_anywhere |= waivable;
-                    if waivable && !parts.independent() {
-                        open.push(cname);
+                if let Some(all) = c.value().get(member).and_then(Value::as_object) {
+                    for (cname, crit) in all.iter() {
+                        criteria.push(Ranked {
+                            written: criteria.len(),
+                            member,
+                            name: cname,
+                            by: crit.get("by"),
+                            waivable: crit
+                                .get("waive")
+                                .and_then(Value::as_array)
+                                .is_some_and(|w| !w.is_empty()),
+                            rank: crit.get("by").map_or(0, method_rank),
+                        });
                     }
                 }
             }
+            // A person contract: a criterion of `accept` holds a person's
+            // part, and none may be waived.
+            person = criteria
+                .iter()
+                .any(|k| k.member == "accept" && k.rank == HUMAN_RANK)
+                && !criteria.iter().any(|k| k.waivable);
+            criteria.sort_by(|a, b| {
+                a.rank
+                    .cmp(&b.rank)
+                    .then_with(|| compare_utf16(a.name, b.name))
+            });
+            let last_person = criteria.iter().rposition(|k| k.rank == HUMAN_RANK);
+            for (i, k) in criteria.iter().enumerate() {
+                let at = format!("{base}/{}/{}/by", k.member, mandate_ir::ptr_token(k.name));
+                let mut parts = Parts::default();
+                if let Some(by) = k.by {
+                    self.verifier(by, &cenv, &at, &mut parts);
+                }
+                traced |= parts.traced;
+                model_checked |= parts.traced || parts.review;
+                grounded |= parts.independent();
+                if k.rank == HUMAN_RANK {
+                    // A person is asked (G2 "Olay"); the "met" of the last
+                    // is a gate for a person contract.
+                    let met = person && Some(i) == last_person;
+                    let p = self.node(&sub(path, "approve"), met);
+                    self.mark(p, |x| {
+                        x.event = true;
+                        x.ask = true;
+                        x.budget = parts.calls;
+                    });
+                    checks.extend(p);
+                } else {
+                    let n = self.node(&at, false);
+                    self.mark(n, |x| x.budget = parts.calls);
+                    checks.extend(n);
+                }
+                if k.waivable && !parts.independent() {
+                    open.push((k.written, k.name));
+                }
+            }
+            open.sort_unstable();
             if traced {
-                for &cname in &open {
+                for &(_, cname) in &open {
                     self.record(
                         path.to_owned(),
                         Kind::Waivable,
@@ -1686,17 +1873,6 @@ impl<'a> Gates<'_, 'a> {
         // A person contract's successful value is a person's, when the
         // subject is a variable handed to it whole, by position: the run
         // binds no named argument, so the person is shown `null` for one.
-        let asks_person = person;
-        let person = person && !waived_anywhere;
-        if asks_person {
-            let p = self.node(&sub(path, "approve"), person);
-            self.mark(p, |x| {
-                x.event = true;
-                x.ask = true;
-                x.budget = person_calls;
-            });
-            checks.extend(p);
-        }
         let met = std::mem::take(&mut self.front);
         let unmet = self.node(&sub(path, "on_unmet"), false);
         if let Some(u) = unmet {
@@ -1724,9 +1900,9 @@ impl<'a> Gates<'_, 'a> {
                 scope.insert(b, Trace::NONE.traced_if(unmet_traced));
             }
             let first = self.g.nodes.len();
-            self.enter(model_checked);
+            self.enter(Trace::NONE.traced_if(model_checked));
             let t = self.expr_opt(u.then(), &scope, &sub(path, "on_unmet/then"));
-            self.leave(model_checked);
+            self.leave();
             span = Some((first, self.g.nodes.len()));
             value = value.join(t).traced_if(unmet_traced);
         } else {
@@ -1740,7 +1916,7 @@ impl<'a> Gates<'_, 'a> {
         // that an item ends in is none.
         let branch =
             model_checked && (e.on_unmet().is_some() || self.handlers.iter().any(|h| h.on_error));
-        if self.building && branch && !checks.is_empty() {
+        if self.building && self.muted == 0 && branch && !checks.is_empty() {
             self.g.branches.push(super::flow::Branch {
                 path: path.to_owned(),
                 points: checks,
@@ -1795,6 +1971,49 @@ impl<'a> Gates<'_, 'a> {
             }
         }
     }
+}
+
+/// Where a criterion a person answers runs in a `verify` (`interp.ts`
+/// `HUMAN_RANK`): after every other.
+const HUMAN_RANK: u8 = 3;
+
+/// Where a criterion runs in a `verify` (`interp.ts` `methodRank`, §10.4):
+/// a static part 0, a `test.*` call 1, another call 2, `human.approve` 3;
+/// `all` with its last part to run.
+fn method_rank(by: &Value) -> u8 {
+    if let Some(all) = by.get("all").and_then(Value::as_array) {
+        return all.iter().map(method_rank).max().unwrap_or(0);
+    }
+    if by.get("static").is_some() {
+        return 0;
+    }
+    let Some(call) = by.get("call").and_then(Expr::of) else {
+        return 2;
+    };
+    let callee = if call.is(ExprOp::Call) {
+        call.callee().and_then(callee_path)
+    } else {
+        None
+    };
+    match callee.as_deref() {
+        Some("human.approve") => HUMAN_RANK,
+        Some(c) if c.starts_with("test.") => 1,
+        _ => 2,
+    }
+}
+
+/// One criterion of a contract at a `verify`.
+struct Ranked<'a> {
+    /// Its place in the contract as written, `accept` before `invariant`.
+    written: usize,
+    /// `accept` or `invariant`.
+    member: &'static str,
+    name: &'a str,
+    by: Option<&'a Value>,
+    /// A person may waive it.
+    waivable: bool,
+    /// Its [`method_rank`].
+    rank: u8,
 }
 
 /// What the parts of one criterion are, at one `verify`.
