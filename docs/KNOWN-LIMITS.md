@@ -446,9 +446,9 @@ The rule has these limits.
   read with `peek` there `peeked_argument`, though the run neither runs
   nor verifies it.
 - **What the run may skip refuses more than it needs.** A place of the
-  third kind is read both as evaluated and as skipped: a branch there
-  decides, a `return` there may return, and a question there clears a
-  decision only on the ways through it. So a question in the right operand
+  third kind is read both as evaluated and as skipped: a branch there can
+  be a decision, a `return` there may return, and a question there clears
+  a decision only on the ways through it. So a question in the right operand
   of `and` or `or`, or in the arguments of a call the compiler has no rule
   for, clears no decision taken before that place for a critical effect
   after it, though a run that evaluates the place may ask it; it can clear
@@ -456,9 +456,10 @@ The rule has these limits.
   question inside a `with caps` is a gate at all: in
   `delegate A.s(x) with caps PR.narrow(f(t))` a question that `f` asks
   clears no critical effect after the delegation, though a run may ask it
-  whenever `PR` is one capability. A contract's parameter read there, or on one arm of a
-  `switch`, one way of an `if` or the right operand of `and` or `or`, does
-  not make a criterion independent: `by static ok or c.risk < 3`, with
+  whenever `PR` is one capability. A contract's parameter read there, or
+  on one arm of a `switch`, one way of an `if` or the right operand of
+  `and` or `or`, does not make a criterion independent:
+  `by static ok or c.risk < 3`, with
   `ok` a constant, is constant for it, though `c.risk` is read whenever
   `ok` is false. So is a parameter read only in a function's last
   expression when the function may `return` a value that reads none, in a
@@ -546,8 +547,8 @@ The rule has these limits.
   (`load_verification_failed`); nothing watches the rule while a run goes
   on. A program that a defect of the checker lets through runs: the run
   does not stop at a checked effect that a model's decision reaches by a way
-  without a gate, and only the other rules of authorization still apply to
-  it. Where a person's approval must be mandatory whatever the checker
+  without a gate. The run's other checks still apply to it. Where a
+  person's approval must be mandatory whatever the checker
   says, the envelope's approval (`approve … by <role>`) is the means.
 - **IR the checker cannot read.** In IR a person wrote, a parameter with no
   type or a type form the checker does not know, and an expression or a

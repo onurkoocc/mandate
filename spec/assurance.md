@@ -380,10 +380,11 @@ marks each value that reads a model's output, *traced*:
   What the run evaluates in some runs only, or what the compiler cannot
   tell it evaluates, is walked as evaluated, and a way goes on past it
   too. That is the right operand of `and` and `or`, each argument of a
-  narrowing capability of a `with caps`, and every place the compiler has
-  no rule of its own for, such as the arguments of a call the run cannot
-  make. A branch, a `return` and an event there count as they do anywhere
-  else. A question there is a gate only on the ways through it, never on
+  capability of a `with caps` that narrows with an argument other than a
+  text literal, and every place the compiler has no rule of its own for,
+  such as the arguments of a call the run cannot make. A branch, a
+  `return` and an event there count as they do anywhere else. A question
+  there is a gate only on the ways through it, never on
   the way past it, and only where it would be a gate anywhere else: the
   exclusions under "The gate rule" still hold there. So a question in the
   right operand of `and` or `or` can clear a decision taken before it for

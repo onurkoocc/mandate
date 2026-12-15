@@ -48,11 +48,10 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   cards of 0.1 to 0.7 are unchanged
   ([`spec/assurance.md`](spec/assurance.md#a-connectors-irreversible-write-tool)).
 - In language 0.8, a model's own output cannot open the way to a critical
-  effect: a checked effect (a critical effect that is not exempt, as the
-  spec says) that a model's decision reaches by a way without a gate is
-  `MDT-E0240` at the effect, with the fact `reason` `branch`, `loop` or
-  `early_return`. `MDT-E0240` also refuses a traced `verify` against a
-  criterion a person may waive that is not independent
+  effect: a checked effect that a model's decision reaches by a way without
+  a gate is `MDT-E0240` at the effect, with the fact `reason` `branch`,
+  `loop` or `early_return`. `MDT-E0240` also refuses a traced `verify`
+  against a criterion a person may waive that is not independent
   (`waivable_criterion`), an argument of a critical effect read with `peek`
   (`peeked_argument`) and a traced `verify` with no independent criterion
   whose "not met" asks a person (`ungrounded_verify`). The check runs once
