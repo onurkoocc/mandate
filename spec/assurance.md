@@ -378,13 +378,19 @@ marks each value that reads a model's output, *traced*:
   capability of a `with caps` that the run reads as written; and the
   arguments of a `supervise` strategy, which the run reads by name alone.
   What the run evaluates in some runs only, or what the compiler cannot
-  tell it evaluates, is walked as evaluated, and the ways go on past it
-  too: a question there is on no way every run takes, so it is never a
-  gate, while a branch there decides, a `return` there returns and an
-  event there is one. That is the right operand of `and` and `or`, each
-  argument of a narrowing capability of a `with caps`, and every place the
-  compiler has no rule of its own for, such as the arguments of a call the
-  run cannot make. So no question inside a `with caps` is a gate. What is
+  tell it evaluates, is walked as evaluated, and a way goes on past it
+  too. That is the right operand of `and` and `or`, each argument of a
+  narrowing capability of a `with caps`, and every place the compiler has
+  no rule of its own for, such as the arguments of a call the run cannot
+  make. A branch there decides, a `return` there returns and an event
+  there is one. A question there is a gate only on the ways through it,
+  never on the way past it, and only where it would be a gate anywhere
+  else: the exclusions under "The gate rule" still hold there. So a
+  question in the right operand of `and` or `or` clears a decision taken
+  before it for an effect after it within the operand, and never a
+  decision taken before the operand for an effect after the operand; and
+  since a question anywhere in a `with caps` is no gate, no question
+  inside a `with caps` is a gate. What is
   reported of a place is reported from there in each of the three: a
   critical effect there is checked, a `verify` there is read for
   `waivable_criterion` and `ungrounded_verify`, an argument read with
