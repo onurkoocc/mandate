@@ -19,12 +19,12 @@
 //!   ([`Gates::unevaluated`]).
 //! - (c) the run evaluates it in some runs only, or the walk cannot tell:
 //!   walked as evaluated, and the ways go on past it too ([`Gates::maybe`]).
-//!   A question there is on no way that every run takes, so it is never the
-//!   gate that clears an effect; a branch, a `return` and an event there
-//!   still count.
+//!   A question there is a gate only on the ways through it, never on the
+//!   way past it, and only where it would be a gate anywhere else; a branch,
+//!   a `return` and an event there count as they do anywhere else.
 //!
 //! A place with no case of its own is of class (c): what the walk does not
-//! know is never read as a gate, nor as a way that ends.
+//! know is never read as a gate on the way past it, nor as a way that ends.
 //!
 //! What it carries for each value is its trace ([`Trace`]): whether a
 //! model's output can be in it, and whether it was read with `peek`. From
@@ -1016,9 +1016,10 @@ impl<'a> Gates<'_, 'a> {
     /// `f` walked where the run evaluates it in some runs only, or where the
     /// walk cannot tell whether it does (class (c) of the module's doc): as
     /// evaluated, and the ways go on both through it and past it. So what
-    /// asks a person there is never on every way and clears no effect, while
-    /// a branch there decides, a `return` there returns and an event there is
-    /// one. It only adds ways to the graph: no way the graph had is lost.
+    /// asks a person there is a gate on the ways through it and never on the
+    /// way past it, and only where it would be a gate anywhere else, while a
+    /// branch, a `return` and an event there count as they do anywhere else.
+    /// It only adds ways to the graph: no way the graph had is lost.
     fn maybe<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         let front = self.copy_front();
         let t = f(self);

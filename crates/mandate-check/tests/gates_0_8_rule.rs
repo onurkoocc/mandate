@@ -102,6 +102,21 @@ const ROWS: &[(&str, &[&str])] = &[
         ],
     ),
     ("short_p", &[]),
+    // The right operand of `and` is walked as evaluated with a way past it: a question there is a gate on the ways through it, not on the way past it.
+    ("and_inside_p", &[]),
+    (
+        "and_inside",
+        &[
+            "MDT-E0240 at /defs/Run/body/4/value {reason=branch, effect=pay, decision=/defs/go/body/0}",
+        ],
+    ),
+    ("and_operand_p", &[]),
+    (
+        "and_operand",
+        &[
+            "MDT-E0240 at /defs/Run/body/2/value/right/cases/0/then/body/0/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
+        ],
+    ),
     // 1809: verify (5) with a traced static part, a person's criterion and on unmet giving a value.
     (
         "v5",
