@@ -98,6 +98,14 @@ pub const FAMILIES: &[Family] = &[
         ported: true,
         reference: Reference::TypeScript,
     },
+    // G2 of language 0.8 (spec/assurance.md), which the Rust compiler alone
+    // gives.
+    Family {
+        glob: "*MDT-E024*",
+        codes: "E0240",
+        ported: true,
+        reference: Reference::Rust,
+    },
     Family {
         glob: "*MDT-W02*",
         codes: "W0207, W0232",

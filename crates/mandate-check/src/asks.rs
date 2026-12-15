@@ -1169,32 +1169,17 @@ impl<'e, 'a> Walk<'e, 'a> {
         ctx: Ctx<'a>,
         out: &mut Counts,
     ) {
-        let kind = self.effect_kind(name);
-        // A critical effect in a map's body is a batch commit step (0.6),
-        // which never asks a person: an item that would is refused.
-        let batch = member.is_none() && ctx.in_map && kind.critical && self.env.v0_6;
-        let owed = self.env.envelope.and_then(Envelope::of).and_then(|env| {
-            env.approve()
-                .find(|(k, _)| *k == name)
-                .map(|(_, r)| role_text(r))
-        });
-        let tier = args.iter().find_map(|a| {
-            let n = a
-                .get("value")
-                .and_then(Expr::of)
-                .filter(|v| v.is(ExprOp::Var))?
-                .name()?;
-            let env = self.env.def_of(n, DefKind::Environment)?;
-            env.authorize()
-                .find(|(k, _)| *k == name)
-                .and_then(|(_, t)| Tier::of(t))
-        });
-        let by_tier = tier
-            .filter(|t| t.by() == Some(TierBy::Human))
-            .map(|t| t.role().unwrap_or_default().to_owned());
-        let base = owed.or_else(|| member.as_ref().map(|(_, approver)| approver.clone()));
-        let base = base.or_else(|| kind.irreversible.then(|| "owner".to_owned()));
-        let role = by_tier.or(base);
+        let ask = effect_ask(
+            &|n, k| self.env.def_of(n, k),
+            self.env.envelope.and_then(Envelope::of),
+            name,
+            args,
+            member.as_ref().map(|(_, approver)| approver.clone()),
+            ctx.in_map,
+            self.env.v0_6,
+        );
+        let batch = ask.batch;
+        let role = ask.role;
         // A member's facts are by its own path, `…/members/<component>`.
         let key = path;
         let effect_kind = if member.is_some() {
@@ -1220,7 +1205,7 @@ impl<'e, 'a> Walk<'e, 'a> {
             site.wait = auth_wait.clone();
             self.ask(out, ctx, site, Count::ONE, None, OnNoAnswer::Waits, None);
         }
-        if kind.carries_files {
+        if ask.governance {
             let owner = match &member {
                 Some((m, _)) => self
                     .env
@@ -1245,41 +1230,6 @@ impl<'e, 'a> Walk<'e, 'a> {
                 OnNoAnswer::Waits,
                 Some(Only::GovernanceFile),
             );
-        }
-    }
-
-    /// Whether the effect `name` is critical, cannot be undone, and may
-    /// carry files: a connector's write tool is critical and carries none.
-    fn effect_kind(&self, name: &str) -> EffectKind {
-        if let Some((c, t)) = name.split_once('.')
-            && let Some(conn) = self.env.def_of(c, DefKind::Connector)
-            && let Some(tool) = mandate_ir::ConnectorDef::of(conn.value()).and_then(|d| d.tool(t))
-        {
-            return EffectKind {
-                critical: tool.is_write(),
-                // 0.8: a tool marked irreversible is authorized by a person
-                // of the role `owner` by default, as every irreversible effect.
-                irreversible: tool.irreversible(),
-                carries_files: false,
-            };
-        }
-        match self.env.def_of(name, DefKind::Effect) {
-            Some(d) => {
-                let irreversible = truthy(d.value().get("irreversible"));
-                EffectKind {
-                    critical: truthy(d.value().get("critical")) || irreversible,
-                    irreversible,
-                    carries_files: true,
-                }
-            }
-            None => {
-                let std = crate::stdlib::std_effect(name);
-                EffectKind {
-                    critical: std.is_some_and(|s| s.critical),
-                    irreversible: std.is_some_and(|s| s.irreversible),
-                    carries_files: true,
-                }
-            }
         }
     }
 
@@ -1324,6 +1274,120 @@ impl<'e, 'a> Walk<'e, 'a> {
         let mut site = Site::new(path, SiteKind::Changeset, approver, path);
         site.wait = format!("{path}/authorize");
         self.ask(out, ctx, site, Count::ONE, None, OnNoAnswer::Waits, None);
+    }
+}
+
+/// Who is asked about an effect, as the question count places it
+/// ([`Walk`]'s `effect`) and G2 reads it (`statics::gates` `effect`): one
+/// decision for both, so that the two cannot part.
+pub(crate) struct EffectAsk {
+    /// A critical effect in a map's body (0.6 and later, outside a change
+    /// set): a batch commit step, which asks no one.
+    pub(crate) batch: bool,
+    /// Who authorizes it, as the runtime decides it without a configuration
+    /// of its own (`authorization` in `runtime/src/interp.ts`): a
+    /// `by human` tier of an environment argument, else the envelope's
+    /// `approve`, a change set member's approver, or the owner of an
+    /// irreversible effect.
+    pub(crate) role: Option<String>,
+    /// The envelope or a `by human` tier gives it to a person (G2 "Muaf etki
+    /// çağrısı").
+    pub(crate) exempt: bool,
+    /// It may carry a file, whose governance class the owner is asked about
+    /// (a declared or a standard effect; a connector's tool carries none).
+    pub(crate) governance: bool,
+}
+
+impl EffectAsk {
+    /// Whether the effect is a question place: a person is asked about it,
+    /// to authorize it or about a governance-class file it carries.
+    pub(crate) fn asks(&self) -> bool {
+        !self.batch && (self.role.is_some() || self.governance)
+    }
+}
+
+/// [`EffectAsk`] of the effect `name` called with `args`, with the
+/// definitions `def_of` gives and the workflow's `envelope`; `approver`
+/// for a change set's member, `in_map` in a map's body, `v0_6` for a
+/// program of 0.6 or later.
+pub(crate) fn effect_ask<'a>(
+    def_of: &dyn Fn(&str, DefKind) -> Option<Definition<'a>>,
+    envelope: Option<Envelope<'a>>,
+    name: &str,
+    args: &[Value],
+    approver: Option<String>,
+    in_map: bool,
+    v0_6: bool,
+) -> EffectAsk {
+    let kind = effect_kind(def_of, name);
+    // A critical effect in a map's body is a batch commit step (0.6),
+    // which never asks a person: an item that would is refused.
+    let batch = approver.is_none() && in_map && kind.critical && v0_6;
+    let owed = envelope.and_then(|env| {
+        env.approve()
+            .find(|(k, _)| *k == name)
+            .map(|(_, r)| role_text(r))
+    });
+    let tier = args.iter().find_map(|a| {
+        let n = a
+            .get("value")
+            .and_then(Expr::of)
+            .filter(|v| v.is(ExprOp::Var))?
+            .name()?;
+        let env = def_of(n, DefKind::Environment)?;
+        env.authorize()
+            .find(|(k, _)| *k == name)
+            .and_then(|(_, t)| Tier::of(t))
+    });
+    let by_tier = tier
+        .filter(|t| t.by() == Some(TierBy::Human))
+        .map(|t| t.role().unwrap_or_default().to_owned());
+    let exempt = owed.is_some() || by_tier.is_some();
+    let base = owed.or(approver);
+    let base = base.or_else(|| kind.irreversible.then(|| "owner".to_owned()));
+    EffectAsk {
+        batch,
+        role: by_tier.or(base),
+        exempt,
+        governance: kind.carries_files,
+    }
+}
+
+/// Whether the effect `name` is critical, cannot be undone, and may carry
+/// files: a connector's write tool is critical and carries none.
+fn effect_kind<'a>(
+    def_of: &dyn Fn(&str, DefKind) -> Option<Definition<'a>>,
+    name: &str,
+) -> EffectKind {
+    if let Some((c, t)) = name.split_once('.')
+        && let Some(conn) = def_of(c, DefKind::Connector)
+        && let Some(tool) = mandate_ir::ConnectorDef::of(conn.value()).and_then(|d| d.tool(t))
+    {
+        return EffectKind {
+            critical: tool.is_write(),
+            // 0.8: a tool marked irreversible is authorized by a person
+            // of the role `owner` by default, as every irreversible effect.
+            irreversible: tool.irreversible(),
+            carries_files: false,
+        };
+    }
+    match def_of(name, DefKind::Effect) {
+        Some(d) => {
+            let irreversible = truthy(d.value().get("irreversible"));
+            EffectKind {
+                critical: truthy(d.value().get("critical")) || irreversible,
+                irreversible,
+                carries_files: true,
+            }
+        }
+        None => {
+            let std = crate::stdlib::std_effect(name);
+            EffectKind {
+                critical: std.is_some_and(|s| s.critical),
+                irreversible: std.is_some_and(|s| s.irreversible),
+                carries_files: true,
+            }
+        }
     }
 }
 

@@ -702,6 +702,33 @@ declares an older version, as the cases of 0.7 on newer modules do.
 | `E0405d` | An `on error` handler after a `let` that binds a name again reads the name's earlier binding, verified against a contract no person approves, which then reaches `git.merge` (`spec/assurance.md`, "`on error` in 0.8") | E0405 |
 | `E0405e` | A `par` that fails binds none of its names: after its handler a branch's name is the branch's value or its earlier binding, which then reaches `git.merge` | E0405 |
 | `E0120h` | The name the `let` an `on error` handles binds is unknown in the handler | E0120 |
+| `E0240` | The self-review program of the release 1.0.0 (`claude/self-review` at `b3132a5`, its library's types and connector written in the file) relabelled 0.8: its `confident` criterion compares a model's finding and may be waived (`waivable_criterion`) | E0240 |
+| `E0240a` | `E0240` with `and f.task == c.task` added to that criterion | E0240 |
+| `E0240b` | `E0240` with `by static false` in that criterion, which is independent though constant, checks | — |
+| `E0240c` | `E0240` with an independent verifier (`test.suite`) in that criterion checks | — |
+| `E0240d` | A tool called with a traced argument gives a traced value, verified against a criterion a clerk may waive (`waivable_criterion`) | E0240 |
+| `E0240e` | The same tool called with an untraced argument checks | — |
+| `E0240f` | A constant criterion (`by static 1 < 2`) with `waive by` is no independent one (`waivable_criterion`) | E0240 |
+| `E0240g` | A criterion that reads a model of its own (`by static peek(infer …)`) with `waive by` makes the `verify` traced (`waivable_criterion`) | E0240 |
+| `E0240h` | `by static false waive by clerk` at a traced `verify` checks | — |
+| `E0240r` | An untraced `verify` against a criterion a clerk may waive checks | — |
+| `E0240i` | An argument of a critical effect read with `peek` (`peeked_argument`, not E0210; the `peek` keeps W0207) | E0240 |
+| `E0240j` | A value read with `peek` reaches a critical effect through a function's value (`peeked_argument`) | E0240 |
+| `E0240k` | A value read with `peek` reaches a critical effect in a record (`peeked_argument`) | E0240 |
+| `E0240l` | A value read with `peek` reaches a critical effect as a branch's value (`peeked_argument`) | E0240 |
+| `E0240m` | A value read with `peek` and verified whole against a contract a person approves reaches a critical effect: it checks | — |
+| `E0240n` | `Confident(k)` binds `k` as `Inferred<T>`: its use where a plain `T` is wanted | E0210 |
+| `E0240o` | Closed patterns `Confident(Fast)`, `Confident(Slow)` match the `Inferred<T>` and cover the `switch` | — |
+| `E0240p` | The coverage of a `switch` over `Confident(…)` patterns reads the `Inferred<T>` | E0230 |
+| `E0240q` | A program with an error before G2 (E0210) gets no E0240 | E0210 |
+| `E0240s` | A variable handed by name to a contract a person approves is not handed whole (the run binds no named argument): what `peek` read reaches a critical effect (`peeked_argument`) | E0240 |
+| `E0240t` | A contract's parameters are its positional arguments in order: in `Both(b: u, d)` the criterion a clerk may waive reads `d`, a model's output (`waivable_criterion`) | E0240 |
+| `E0240u` | The length of a model's list carries its trace, verified against a criterion a clerk may waive (`waivable_criterion`) | E0240 |
+| `E0240v` | The length of a list read with `peek` given to a critical effect (`peeked_argument`) | E0240 |
+| `E0240w` | A value read with `peek` reaches the critical member of a change set (`peeked_argument`, at the member's argument) | E0240 |
+| `E0240x` | A value read with `peek` given to a connector's write tool (`peeked_argument`) | E0240 |
+| `E0240y` | A field of the variable, the variable in a record, and a value `on unmet` gives are no `verify` of the variable whole (`peeked_argument`, three times) | E0240 |
+| `E0240z` | The bug-fix workflow of `fixtures/fixbug/` standing alone in 0.8 (its imported types and its role written in it): G2 refuses nothing, and its two static criteria are W0601 | W0601 |
 
 The 0.7 side of the three cases of `on error`, where each program checks, is
 in `crates/mandate-check/tests/on_error_0_8.rs`.

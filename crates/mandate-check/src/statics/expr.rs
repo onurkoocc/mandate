@@ -1555,7 +1555,7 @@ impl<'a> Checker<'a> {
         let joins = self.at_least(Language::V0_6);
         for (i, c) in e.cases().enumerate() {
             let since = self.out.len();
-            let binds = self.switch_binds(c, &subj, &arm);
+            let binds = self.switch_binds(c, &subj, &arm, path);
             let mut v = self.switch_case(c, frame, binds, path, i);
             self.side(&mut v, since);
             result = match result {
@@ -1696,15 +1696,30 @@ impl<'a> Checker<'a> {
         arm
     }
 
-    /// The names a case's pattern binds, of the arm's types.
+    /// The names a case's pattern binds, of the arm's types (the `switch`
+    /// is at `path`).
     fn switch_binds(
         &self,
         c: mandate_ir::SwitchCase<'a>,
         subj: &Val,
         arm: &Arm,
+        path: &str,
     ) -> HashMap<String, Val> {
         let mut binds = HashMap::new();
         let strict = self.at_least(Language::V0_6);
+        // 0.8 (spec/assurance.md, G2): `Confident(x)` binds `x` as the
+        // model's output it is, `Inferred<T>`, in a source of 0.8: the
+        // language of the source that holds the pattern decides, so a
+        // function of an older module binds a plain `T` under a program of
+        // 0.8 too. The cases are still checked against `T` (E0230).
+        let inferred = self.source_at_least(path, Language::V0_8);
+        let confident_as = |opt: &Ty| {
+            if inferred {
+                named("Inferred", vec![opt.clone()])
+            } else {
+                opt.clone()
+            }
+        };
         match arm {
             Arm::None => bind_pattern(
                 c.pattern(),
@@ -1719,7 +1734,7 @@ impl<'a> Checker<'a> {
                 &subj.ty,
                 &|tag| {
                     if tag == "Confident" {
-                        vec![opt.clone()]
+                        vec![confident_as(opt)]
                     } else {
                         Vec::new()
                     }

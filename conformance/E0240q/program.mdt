@@ -1,0 +1,32 @@
+// G2 runs only once every earlier check passes: a program with E0210 gets no
+// E0240, though its verify reads a model's output against a criterion a clerk
+// may waive (spec/assurance.md "A model's output and critical effects").
+
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{git, model}
+
+role clerk "Clerk"
+
+type Change = { branch: Text, risk: Int }
+
+capability PR = git.pr("example/app")
+capability M  = model.infer(tier: standard)
+
+/// A change is small; a clerk may waive it.
+contract Small(c: Change) {
+  accept small "The change is small"
+    by static c.risk < 3
+    waive by clerk
+}
+
+workflow Run() -> Bool
+  caps   M
+  budget { time: 1h }
+{
+  let d = infer Change from "Which change?"
+  let ok = verify d against Small(d)
+  d.risk < 3
+}

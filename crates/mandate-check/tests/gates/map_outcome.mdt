@@ -1,0 +1,29 @@
+agent Buyer {
+  role   "Buys."
+  caps   PR, M
+  budget { tokens: 40k, steps: 4 }
+  skill buy(t: Text) -> Inferred<Text> ! {Model}
+}
+
+/// The flag holds.
+contract C(b: Bool) {
+  accept c "c" by static b
+}
+
+workflow Run(flag: Bool, xs: List<Text>) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let m = infer Bool from "Go?"
+  let rs = map it in xs max 4 { verify it against C(m) }
+  let zs = map r in rs max 4 {
+    switch r {
+      Ok(v) => {
+        let b = delegate Buyer.buy("x")
+        true
+      }
+      Failed(f) => false
+    }
+  }
+  true
+}

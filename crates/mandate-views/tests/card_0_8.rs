@@ -1,8 +1,10 @@
 //! The card of a program of 0.8 (rule G3, spec/assurance.md "Card"): a batch
 //! commit step's key holds across runs of 0.8, and a card whose table of
 //! connector tools has a write says, after the table, what a write's key
-//! holds across runs. The same flow as 0.7 keeps its sentences byte for byte
-//! (`card_0_7.rs`), and the card's JSON gains no member.
+//! holds across runs. The invoice flow of 0.7, relabelled 0.8 with one
+//! criterion `by static false` (rule G2 refuses the one of 0.7 there), keeps
+//! the sentences of its 0.7 card byte for byte (`card_0_7.rs`), and the
+//! card's JSON gains no member.
 
 #![allow(
     clippy::unwrap_used,
@@ -41,7 +43,17 @@ fn library_modules() -> Modules {
 fn invoices(language: &str) -> Value {
     let text = read_text(INVOICES).unwrap();
     assert!(text.starts_with("mandate @ 0.7\n"));
-    let text = text.replacen("mandate @ 0.7", &format!("mandate @ {language}"), 1);
+    let mut text = text.replacen("mandate @ 0.7", &format!("mandate @ {language}"), 1);
+    if language != "0.7" {
+        // 0.8 refuses a criterion a person may waive that compares a model's
+        // output (rule G2, `MDT-E0240` waivable_criterion); one that holds
+        // no model's output (`by static false`, every item goes to the
+        // reviewer) it accepts. The flow, its tools and its commit step are
+        // the same.
+        let compared = "by static near(inv.total_cents, m.order.total_cents, 2)";
+        assert!(text.contains(compared));
+        text = text.replacen(compared, "by static false", 1);
+    }
     load(&text, SourceKind::Mdt).program.unwrap()
 }
 

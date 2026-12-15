@@ -1,0 +1,32 @@
+// `by static false` is an independent criterion though it is constant: a verify
+// of a model's output against it, with `waive by`, checks (spec/assurance.md
+// "A model's output and critical effects").
+
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{git, model}
+
+role clerk "Clerk"
+
+type Change = { branch: Text, risk: Int }
+
+capability PR = git.pr("example/app")
+capability M  = model.infer(tier: standard)
+
+/// Never met; a clerk may waive it.
+contract Never(c: Change) {
+  accept never "Never met"
+    by static false
+    waive by clerk
+}
+
+workflow Run() -> Bool
+  caps   M
+  budget { time: 1h }
+{
+  let d = infer Change from "Which change?"
+  let ok = verify d against Never(d)
+  true
+}

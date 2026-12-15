@@ -61,6 +61,1383 @@
       }
     },
     {
+      "name": "E0240",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.confident: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/confident/by/static",
+              "span": [74, 15, 74, 37]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.evidence: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/evidence/by/static",
+              "span": [70, 15, 70, 36]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.graded: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/graded/by/static",
+              "span": [72, 15, 72, 54]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.known_file: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/known_file/by/static",
+              "span": [66, 15, 66, 32]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.known_line: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/known_line/by/static",
+              "span": [68, 16, 68, 54]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.same_task: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/same_task/by/static",
+              "span": [64, 15, 64, 31]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Grounded.confident can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/ReviewRepository/apply/args/2/value",
+              "span": [94, 70, 94, 78]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Grounded",
+              "criterion": "confident",
+              "slot": "accepted",
+              "expanded_path": "/defs/ReviewRepository/body/4/value/body/1/value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.confident: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/confident/by/all/0/static",
+              "span": [74, 15, 74, 37]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.evidence: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/evidence/by/static",
+              "span": [70, 15, 70, 36]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.graded: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/graded/by/static",
+              "span": [72, 15, 72, 54]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.known_file: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/known_file/by/static",
+              "span": [66, 15, 66, 32]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.known_line: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/known_line/by/static",
+              "span": [68, 16, 68, 54]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.same_task: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/same_task/by/static",
+              "span": [64, 15, 64, 31]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Grounded.confident can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/ReviewRepository/apply/args/2/value",
+              "span": [94, 70, 94, 78]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Grounded",
+              "criterion": "confident",
+              "slot": "accepted",
+              "expanded_path": "/defs/ReviewRepository/body/4/value/body/1/value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240b",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:ee1f3ff9792c958d8810f85ed3156f6c297b6287330db9ea9afac5f394aaa6df",
+          "defs": {
+            "Append": "sha256:0c2f687939ad938e75812b4bb40fd6fd814d4eb359bfb14d4e5e4fc630b199a7",
+            "Component": "sha256:80fa915a83e8ace2be1123555fa6895fef46aa26196bcbf123676ca2c3a7afe2",
+            "Components": "sha256:e5338d613066eb4156d1efcbd8cad7f14bbc8df058298d613815bb2cf94eb431",
+            "Entry": "sha256:920fe13540bcf18efae52d43854da444623720b264c5c6be3210a832763a388a",
+            "Finding": "sha256:607c11914bc296dd1d99c28f27ce7c461baa7f053676edd739e37542b0b76d3f",
+            "Grounded": "sha256:3365a378185e5c819418544a0454962ea2139fbeb01dfb182000714b8bf14b79",
+            "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5",
+            "ReviewRepository": "sha256:6c228c11e4bee4f366d48b5cdb5bf695acd7b69fe93453d69aef4da58c4710c5",
+            "Reviewer": "sha256:7f57e366d6d7febb82c3c790c19ff219f3767fbb82fe598567429b1c050d1811",
+            "Snapshot": "sha256:38ddbcbf8cbe16f3d49b0145cc8f730b06cfc2ddfaafb1e2e0af035135be3f51",
+            "SourceFile": "sha256:611d6a487fcdfb23cc56063bbf4f59b4332566bed11b1a36b461086aa694e0ac",
+            "deputy": "sha256:60d903a757a9a93f177359b03a601f99484e2c60e8d4cc826ae2c676bf86319f",
+            "maintainer": "sha256:ccaa3d09872220fcd5599f8c22d720c2db15ee8778daf7ce83dfb73943e26a80",
+            "report": "sha256:c5e1adeb141128226e94c4600bdfb929aa03a58a7c224e5760e7603a0d6717d5"
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.evidence: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/evidence/by/static",
+              "span": [70, 15, 70, 36]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.graded: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/graded/by/static",
+              "span": [72, 15, 72, 54]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.known_file: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/known_file/by/static",
+              "span": [66, 15, 66, 32]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.known_line: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/known_line/by/static",
+              "span": [68, 16, 68, 54]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.same_task: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/same_task/by/static",
+              "span": [64, 15, 64, 31]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240c",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:2703e68671ea32155883f041c8a2516555d628dd4d38e0cbf1601d957dc6b7b7",
+          "defs": {
+            "Append": "sha256:0c2f687939ad938e75812b4bb40fd6fd814d4eb359bfb14d4e5e4fc630b199a7",
+            "Component": "sha256:80fa915a83e8ace2be1123555fa6895fef46aa26196bcbf123676ca2c3a7afe2",
+            "Components": "sha256:e5338d613066eb4156d1efcbd8cad7f14bbc8df058298d613815bb2cf94eb431",
+            "Entry": "sha256:920fe13540bcf18efae52d43854da444623720b264c5c6be3210a832763a388a",
+            "Finding": "sha256:607c11914bc296dd1d99c28f27ce7c461baa7f053676edd739e37542b0b76d3f",
+            "Grounded": "sha256:3091632b4e2624421102976d0a95b892fe72ed751d9fe110e23d1407fbff4316",
+            "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5",
+            "ReviewRepository": "sha256:6c228c11e4bee4f366d48b5cdb5bf695acd7b69fe93453d69aef4da58c4710c5",
+            "Reviewer": "sha256:7f57e366d6d7febb82c3c790c19ff219f3767fbb82fe598567429b1c050d1811",
+            "Snapshot": "sha256:38ddbcbf8cbe16f3d49b0145cc8f730b06cfc2ddfaafb1e2e0af035135be3f51",
+            "SourceFile": "sha256:611d6a487fcdfb23cc56063bbf4f59b4332566bed11b1a36b461086aa694e0ac",
+            "deputy": "sha256:60d903a757a9a93f177359b03a601f99484e2c60e8d4cc826ae2c676bf86319f",
+            "maintainer": "sha256:ccaa3d09872220fcd5599f8c22d720c2db15ee8778daf7ce83dfb73943e26a80",
+            "report": "sha256:c5e1adeb141128226e94c4600bdfb929aa03a58a7c224e5760e7603a0d6717d5"
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.evidence: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/evidence/by/static",
+              "span": [70, 15, 70, 36]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.graded: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/graded/by/static",
+              "span": [72, 15, 72, 54]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.known_file: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/known_file/by/static",
+              "span": [66, 15, 66, 32]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.known_line: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/known_line/by/static",
+              "span": [68, 16, 68, 54]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Grounded.same_task: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Grounded/accept/same_task/by/static",
+              "span": [64, 15, 64, 31]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240d",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value/of",
+              "span": [41, 23, 41, 30]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [22, 15, 22, 25]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Small.small can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/Run/body/2/value",
+              "span": [42, 12, 42, 37]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Small",
+              "criterion": "small"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240e",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:61e67d12a3558d13ea7069c120e96dbe1e029ecd05f54abd8b1e7b406c57dd88",
+          "defs": {
+            "Change": "sha256:e3b240190d1ab2dd006f282a313ec53c9d416e00661730e2f52e45cbf4982d95",
+            "Lookup": "sha256:0930ee5a81c2ba5b3c9caad3c7a8a20fb606282eb63f682ba02d0bbfc595e5ca",
+            "M": "sha256:7b28dc917bc9a3bae546dd33515cda318ecddfa7a980a0a12cb798afa37da6c0",
+            "PR": "sha256:b63c8831b6191ff5ab25f48a36c59b9cdec6d10cc475ba771e8f6ab19098e012",
+            "Run": "sha256:aa4f46447d36e80508b19a27b58239b3e70f0f3f0a261fe4eced8f4396762362",
+            "Small": "sha256:9f8d89704aa739df912c3428034a1f45d9efca2b07a5b8072d905bfc967095b6",
+            "clerk": "sha256:4615f92e08c3486c8bf563d404784bb57a383c2b0a39f0b2e54ecca8f4e896e2",
+            "shop": "sha256:a2a39ee7d42dacf374ea3d31ec1a43eb6b882d3033c9e9781d1731821c391e1c"
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [21, 15, 21, 25]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240f",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Always.always: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Always/accept/always/by/static",
+              "span": [21, 15, 21, 20]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Always.always can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [30, 12, 30, 38]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Always",
+              "criterion": "always"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240g",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Ready/accept/ready/by/static",
+              "span": [22, 15, 22, 60]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Ready.ready: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Ready/accept/ready/by/static",
+              "span": [22, 15, 22, 60]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Run holds M = model.infer but neither its body nor its delegates use it.",
+            "at": {
+              "path": "/defs/Run/caps/0",
+              "span": [27, 10, 27, 11]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Ready.ready can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/Run/body/0/value",
+              "span": [30, 12, 30, 47]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Ready",
+              "criterion": "ready"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240h",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:7b1205b5520192515d113cc7f958cce0e01139a647f1120825142a4c078740bb",
+          "defs": {
+            "Change": "sha256:e3b240190d1ab2dd006f282a313ec53c9d416e00661730e2f52e45cbf4982d95",
+            "M": "sha256:7b28dc917bc9a3bae546dd33515cda318ecddfa7a980a0a12cb798afa37da6c0",
+            "Never": "sha256:ad957fc4c864f36f49818117c40fa51b8f6f46a7568b609e7061d25ebceae6d4",
+            "PR": "sha256:b63c8831b6191ff5ab25f48a36c59b9cdec6d10cc475ba771e8f6ab19098e012",
+            "Run": "sha256:825e280086306b909bb1e0600270ea67e36238b3a5bf176227fcee9ac49aaa2a",
+            "clerk": "sha256:4615f92e08c3486c8bf563d404784bb57a383c2b0a39f0b2e54ecca8f4e896e2"
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "E0240i",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value/of",
+              "span": [28, 14, 28, 21]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [28, 14, 28, 26]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240j",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value/args/0/value",
+              "span": [33, 22, 33, 29]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [33, 14, 33, 30]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240k",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/fields/amount/of",
+              "span": [30, 29, 30, 36]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay_by is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/2/value/args/0/value",
+              "span": [31, 17, 31, 18]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay_by"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240l",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/cases/0/then/of",
+              "span": [30, 13, 30, 20]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/2/value/args/0/value",
+              "span": [33, 14, 33, 15]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240m",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:8746dc9e2ec59b7ac18f4b0fdb75cbde9bca808c618f7b48a984754ab2e26a6f",
+          "defs": {
+            "Approved": "sha256:5ab1acb8f886fc1c903a3691001371863e38f2af95de37263f6530c5f0441ce4",
+            "Change": "sha256:e3b240190d1ab2dd006f282a313ec53c9d416e00661730e2f52e45cbf4982d95",
+            "M": "sha256:7b28dc917bc9a3bae546dd33515cda318ecddfa7a980a0a12cb798afa37da6c0",
+            "PR": "sha256:b63c8831b6191ff5ab25f48a36c59b9cdec6d10cc475ba771e8f6ab19098e012",
+            "Run": "sha256:799616da14fef3951d92e8af512cefa7263942735322c8f341242c6711d32626",
+            "clerk": "sha256:4615f92e08c3486c8bf563d404784bb57a383c2b0a39f0b2e54ecca8f4e896e2",
+            "pay": "sha256:aa525065237ec54f31e6d9c4900d3ac1a91581af32cee122378aed4a2601aad0"
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [35, 11, 35, 18]
+            },
+            "docs": "mandate explain MDT-W0207"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240n",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0232",
+            "severity": "warning",
+            "message": "Mode has no out-of-scope option (Other, Irrelevant, OutOfScope); the model will force every input into a listed option (D8).",
+            "at": {
+              "path": "/defs/Run/body/0/value/type",
+              "span": [25, 17, 25, 29]
+            },
+            "docs": "mandate explain MDT-W0232"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Model output of type Inferred<Mode> cannot be used where Mode is expected; verify it first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/cases/0/then/args/0/value",
+              "span": [27, 28, 27, 29]
+            },
+            "docs": "mandate explain MDT-E0210"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240o",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:c395085c71dae4c614243795caade4e95b662b32b38f2ec8f55c11f8440242f1",
+          "defs": {
+            "MD": "sha256:bb561e57d520f46a2b312062e36d85ef881b58d84b96e13a7e4cfc67d8e56ee2",
+            "Mode": "sha256:afb3f0a6ae0254b9d029d4957d29130bbfe983e3c1b5781ca9c7d04ae8b3818c",
+            "Run": "sha256:8ef58de68e51464d8ee42a0fc82e93f77a3cbb1744ab13ee11be1600f7767a94"
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MDT-W0232",
+            "severity": "warning",
+            "message": "Mode has no out-of-scope option (Other, Irrelevant, OutOfScope); the model will force every input into a listed option (D8).",
+            "at": {
+              "path": "/defs/Run/body/0/value/type",
+              "span": [19, 17, 19, 29]
+            },
+            "docs": "mandate explain MDT-W0232"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240p",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0232",
+            "severity": "warning",
+            "message": "Mode has no out-of-scope option (Other, Irrelevant, OutOfScope); the model will force every input into a listed option (D8).",
+            "at": {
+              "path": "/defs/Run/body/0/value/type",
+              "span": [20, 17, 20, 29]
+            },
+            "docs": "mandate explain MDT-W0232"
+          },
+          {
+            "code": "MDT-E0230",
+            "severity": "error",
+            "message": "Switch does not handle Confident(Slow).",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [21, 3, 24, 4]
+            },
+            "docs": "mandate explain MDT-E0230",
+            "facts": {
+              "missing": [
+                "Confident(Slow)"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240q",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Model output of type Inferred<Bool> cannot be used where Bool is expected; verify it first.",
+            "at": {
+              "path": "/defs/Run/body/2/value",
+              "span": [31, 3, 31, 13]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [21, 15, 21, 25]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240r",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:0e96fa34846d49ab50a673eac5a26cae0713e5521f3241a2b724864e29bf219d",
+          "defs": {
+            "Change": "sha256:e3b240190d1ab2dd006f282a313ec53c9d416e00661730e2f52e45cbf4982d95",
+            "M": "sha256:7b28dc917bc9a3bae546dd33515cda318ecddfa7a980a0a12cb798afa37da6c0",
+            "PR": "sha256:b63c8831b6191ff5ab25f48a36c59b9cdec6d10cc475ba771e8f6ab19098e012",
+            "Run": "sha256:573df302453072993f85212e97d04b52f2148bf5cdbf13f9cfc58b42e616695f",
+            "Small": "sha256:9f8d89704aa739df912c3428034a1f45d9efca2b07a5b8072d905bfc967095b6",
+            "clerk": "sha256:4615f92e08c3486c8bf563d404784bb57a383c2b0a39f0b2e54ecca8f4e896e2"
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Run holds M = model.infer but neither its body nor its delegates use it.",
+            "at": {
+              "path": "/defs/Run/caps/0",
+              "span": [26, 10, 26, 11]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [21, 15, 21, 25]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240s",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [36, 11, 36, 18]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/3/value/args/0/value",
+              "span": [38, 14, 38, 20]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240t",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Both.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Both/accept/small/by/static",
+              "span": [22, 15, 22, 25]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Both.small can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [31, 12, 31, 42]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Both",
+              "criterion": "small"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240u",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Few.few: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Few/accept/few/by/static",
+              "span": [21, 15, 21, 21]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "Few.few can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person.",
+            "at": {
+              "path": "/defs/Run/body/2/value",
+              "span": [31, 12, 31, 35]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "waivable_criterion",
+              "contract": "Few",
+              "criterion": "few"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240v",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value/args/0/value",
+              "span": [26, 18, 26, 26]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [26, 14, 26, 27]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240w",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Land/body/1/value",
+              "span": [37, 11, 37, 18]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "PlanAccepted.summarized: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/PlanAccepted/accept/summarized/by/static",
+              "span": [29, 15, 29, 33]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of git.open_pr is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Land/body/3/value/members/app/args/0/value",
+              "span": [40, 30, 40, 34]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "git.open_pr"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240x",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value/of",
+              "span": [35, 19, 35, 26]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of shop.pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [35, 19, 35, 31]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "shop.pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240y",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0207",
+            "severity": "warning",
+            "message": "peek(\u2026) reads model output as a plain value; use it only for read-only, effect-free inspection (R7).",
+            "at": {
+              "path": "/defs/Run/body/1/value",
+              "span": [49, 11, 49, 18]
+            },
+            "docs": "mandate explain MDT-W0207"
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/3/value/args/0/value",
+              "span": [51, 14, 51, 20]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/5/value/args/0/value",
+              "span": [53, 14, 53, 20]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          },
+          {
+            "code": "MDT-E0240",
+            "severity": "error",
+            "message": "An argument of pay is read with peek: a critical effect takes only verified values.",
+            "at": {
+              "path": "/defs/Run/body/7/value/args/0/value",
+              "span": [56, 14, 56, 20]
+            },
+            "docs": "mandate explain MDT-E0240",
+            "facts": {
+              "reason": "peeked_argument",
+              "effect": "pay"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0240z",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:e63ffe050de418b6c55124b46d477deb67ccb33ef0a370aa27c4d705561f165d",
+          "defs": {
+            "Build": "sha256:a0ea0eede1544e32a0cacad2c55267450b93e5c947d668c989056d066b182420",
+            "CodeReview": "sha256:11282da36c76cb4f3d63c1d07d18f99cfd4cb2394c405100684854cd3efc9549",
+            "Explorer": "sha256:118478f404432dd2e1686054bd558cacad78042b7558dcbeee99a15901368f75",
+            "Finding": "sha256:62a96be7f06a4f204445b53bd9d72f05e7a9066257433ea8a6f0261402a6c586",
+            "FixAccepted": "sha256:1cb92f61244bb2dee3c9dcfdd08acbce666436be62f9fd8cb7ffc6dcbf4af5a2",
+            "FixBug": "sha256:24de82dfbdb91bd1f889a89b7cbb4fa1e5278c036a10628431376070103971e3",
+            "FixPlan": "sha256:99d5d870d3aa9d8e2065f1af956d2f944ffc329cad7ba36cd4f7718ac66dce33",
+            "Implementer": "sha256:a2965615ea878193f1b75abf58bda3595cfc6b03dc0a71a1aca4d52ceda1162e",
+            "Issue": "sha256:740c1baf804b121df7bc315ce73b33b9a2182adcc0b2e8275e8dc457bfb4b553",
+            "ModelEco": "sha256:2d4d6899544cc15f682869228b64935f2d1c156b8df301389c71867842df7d8b",
+            "ModelStd": "sha256:7b28dc917bc9a3bae546dd33515cda318ecddfa7a980a0a12cb798afa37da6c0",
+            "PR": "sha256:ba138fb1a7341c9feef7889db903af40d3a0fb38334f90493ee0e4e7803bc66a",
+            "Patch": "sha256:06f354cb234f8fb0a46bb2c92b6540aeb80a682efd4b5df3776b445d35e248f1",
+            "Planner": "sha256:d250beeb6c178f9da933082b8ae7cd51ddb6b4293784bce6c7aa5df7fd9e2170",
+            "PullRequest": "sha256:d5a8b55d92ba24e684aeed04391e993db5df3168e0c5e2819689c38e80f3e01e",
+            "PullRequestDraft": "sha256:81359fa5bc804ef7c5d130efb3159eff7dc20c999e0fab2382739303bbd96902",
+            "RepoRead": "sha256:7ac4901aa5f1fc871b4b5dfb3c6cf4502ff09885a49602bb2e93480ec9440042",
+            "Reviewer": "sha256:6547ae251a6da829131d3fa4c9abcea88784665dd6d79a661e8203dd574beb2c",
+            "SrcWrite": "sha256:bd3c3e017fde40c81ca14947c2856417c6ccb21e0053f5e51d0985dd0cb2aeae",
+            "TestSet": "sha256:06f354cb234f8fb0a46bb2c92b6540aeb80a682efd4b5df3776b445d35e248f1",
+            "TestWrite": "sha256:a21f1a0c18478eb42b37f9635b32e67b1cba27369b2d92b6a26a2c1551f4da73",
+            "TestWriter": "sha256:e5737e7e65236c95c7b0c323835839e95fa4a482cf26d81795ec9b4f585513a9",
+            "code_owner": "sha256:c83927557daf440c7d3127055e2cc0ec1c0c8f95a0f61edcd467f07de2678f75"
+          }
+        },
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "FixAccepted.no_blocking_review: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/FixAccepted/accept/no_blocking_review/by/all/0/static",
+              "span": [42, 15, 42, 37]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "FixAccepted.scope_respected: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/FixAccepted/accept/scope_respected/by/static",
+              "span": [38, 15, 38, 43]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
       "name": "E0301e",
       "kind": "compile",
       "door": "check",

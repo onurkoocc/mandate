@@ -1668,14 +1668,15 @@ version text and the hashes that carry it changed. It is held by gates of its ow
   imports a module of 0.7) and `E1603c` (a program of 0.5 imports a module of 0.8, E1603),
   and of the rules of 0.8: `E0301e` (a connector's tool, marked `irreversible` or not, as a member
   of a change set, E0301), `E0405d` and `E0405e` (a name bound again before an `on error` handler,
-  E0405), `E0120h` (the handled `let`'s name in its handler, E0120), and of a connector's tool
+  E0405), `E0120h` (the handled `let`'s name in its handler, E0120), of a connector's tool
   marked `irreversible`: `E0405`, `E0405a`, `E0405b`, `E0405c` (E0405 in 0.8), `E0101j`,
-  `E1401c`, `E1401d`, `E1505n` and `E1708p`
+  `E1401c`, `E1401d`, `E1505n` and `E1708p`, and `E0240` to `E0240z` (G2: a model's
+  output and critical effects, E0240, with the type of `Confident(x)`, E0210 and E0230)
   (`conformance/README.md`, "Cases of 0.8").
 - **`golden/0.8.json`**: for the 0.8 programs of `fixtures/assurance/` (`minimal.mdt` and `shop.mdt`: two
   programs, 17 outputs each), the digest of each output text, made by the code of
   `golden/0.6.json` (`crates/mandate-testkit/tests/golden_0_8.rs`).
-- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (nineteen cases) and of the
+- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (46 cases) and of the
   check and `load` of every 0.8 program, in the layout of `diagnostics-0.6/`
   (`crates/mandate-testkit/tests/diagnostics_0_8.rs`; the code is shared with
   `diagnostics_0_6.rs`, `tests/rust_diagnostics/`).
@@ -1685,8 +1686,10 @@ version text and the hashes that carry it changed. It is held by gates of its ow
   of 0.7 whose program declares 0.7 (the checks `check`, `check_amendment`,
   `check_patched` and `check_subprogram`, 134 today) and every 0.7 program of the fixtures
   (eleven) is given again with its header `mandate/0.8`, and its result must be what it is
-  as 0.7 in everything but the version text and the digests that carry it (161 hashes
-  renamed in the fixtures). It names what it leaves out: eight library cases, of `mandate publish` and `mandate upgrade`
+  as 0.7 in everything but the version text and the digests that carry it (81 hashes
+  renamed in the fixtures), and what the rows of its slices allow: G2 (E0240) refuses five
+  fixtures as 0.8 and the cases `A01`, `A02`, `A05` and `E1609c`, whose rows allow the
+  diagnostic, `ok` and the hashes of their checks and the outputs a refused program has not. It names what it leaves out: eight library cases, of `mandate publish` and `mandate upgrade`
   on the libraries `acme.reports` (`L10` to `L10e`) and `acme.owners` (`L11`, `L11a`), which have no program to relabel,
   and nine whose program declares another
   version (`A01b`, `A02b`, `E0104h`, `E0104k`, `E1603b`, `E1609`, `E1609a`, `E1911`, `E1911a`);

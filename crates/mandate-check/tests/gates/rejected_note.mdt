@@ -1,0 +1,18 @@
+/// A small change.
+contract Small(c: Change) {
+  accept small "The change is small"
+    by static c.risk < 5
+}
+
+effect note(text: Text) -> Receipt<Text>
+  requires caps git.pr("example/app")
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let c = infer Change from "Which change?"
+  let v = verify c against Small(c)
+  on error(e) => effect note("rejected")
+  true
+}

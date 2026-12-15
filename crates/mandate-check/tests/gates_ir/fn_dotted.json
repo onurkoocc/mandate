@@ -1,0 +1,379 @@
+{
+  "defs": {
+    "Change": {
+      "kind": "type",
+      "type": {
+        "record": {
+          "branch": {
+            "ref": "Text"
+          },
+          "risk": {
+            "ref": "Int"
+          }
+        }
+      }
+    },
+    "Lookup": {
+      "kind": "capability",
+      "value": {
+        "args": [
+          {
+            "value": {
+              "name": "shop",
+              "op": "var"
+            }
+          },
+          {
+            "value": {
+              "name": "narrow",
+              "op": "var"
+            }
+          }
+        ],
+        "callee": {
+          "name": "call",
+          "of": {
+            "name": "tool",
+            "op": "var"
+          },
+          "op": "field"
+        },
+        "op": "call"
+      }
+    },
+    "M": {
+      "kind": "capability",
+      "value": {
+        "args": [
+          {
+            "name": "tier",
+            "value": {
+              "name": "standard",
+              "op": "var"
+            }
+          }
+        ],
+        "callee": {
+          "name": "infer",
+          "of": {
+            "name": "model",
+            "op": "var"
+          },
+          "op": "field"
+        },
+        "op": "call"
+      }
+    },
+    "MD": {
+      "kind": "capability",
+      "value": {
+        "args": [
+          {
+            "name": "tier",
+            "value": {
+              "name": "decision",
+              "op": "var"
+            }
+          }
+        ],
+        "callee": {
+          "name": "infer",
+          "of": {
+            "name": "model",
+            "op": "var"
+          },
+          "op": "field"
+        },
+        "op": "call"
+      }
+    },
+    "Mode": {
+      "kind": "type",
+      "type": {
+        "union": [
+          {
+            "tag": "Fast"
+          },
+          {
+            "tag": "Slow"
+          }
+        ]
+      }
+    },
+    "PR": {
+      "kind": "capability",
+      "value": {
+        "args": [
+          {
+            "value": {
+              "op": "text",
+              "value": "example/app"
+            }
+          }
+        ],
+        "callee": {
+          "name": "pr",
+          "of": {
+            "name": "git",
+            "op": "var"
+          },
+          "op": "field"
+        },
+        "op": "call"
+      }
+    },
+    "Run": {
+      "body": [
+        {
+          "name": "d",
+          "op": "let",
+          "value": {
+            "from": {
+              "op": "text",
+              "value": "Which change?"
+            },
+            "op": "infer",
+            "type": {
+              "ref": "Change"
+            }
+          }
+        },
+        {
+          "name": "c",
+          "op": "let",
+          "value": {
+            "args": [
+              {
+                "value": {
+                  "name": "branch",
+                  "of": {
+                    "args": [
+                      {
+                        "value": {
+                          "name": "d",
+                          "op": "var"
+                        }
+                      }
+                    ],
+                    "callee": {
+                      "name": "peek",
+                      "op": "var"
+                    },
+                    "op": "call"
+                  },
+                  "op": "field"
+                }
+              }
+            ],
+            "callee": {
+              "name": "narrow",
+              "of": {
+                "name": "shop",
+                "op": "var"
+              },
+              "op": "field"
+            },
+            "op": "call"
+          }
+        },
+        {
+          "name": "ok",
+          "op": "let",
+          "value": {
+            "args": [
+              {
+                "value": {
+                  "name": "c",
+                  "op": "var"
+                }
+              }
+            ],
+            "contract": "Small",
+            "op": "verify",
+            "value": {
+              "name": "c",
+              "op": "var"
+            }
+          }
+        },
+        {
+          "op": "expr",
+          "value": {
+            "op": "bool",
+            "value": true
+          }
+        }
+      ],
+      "budget": {
+        "time": {
+          "ms": 3600000
+        }
+      },
+      "caps": [
+        {
+          "name": "Lookup",
+          "op": "var"
+        },
+        {
+          "name": "M",
+          "op": "var"
+        }
+      ],
+      "kind": "workflow",
+      "params": [],
+      "returns": {
+        "ref": "Bool"
+      }
+    },
+    "Small": {
+      "accept": {
+        "small": {
+          "by": {
+            "static": {
+              "bop": "<",
+              "left": {
+                "name": "risk",
+                "of": {
+                  "name": "c",
+                  "op": "var"
+                },
+                "op": "field"
+              },
+              "op": "binary",
+              "right": {
+                "op": "int",
+                "value": 3
+              }
+            }
+          },
+          "description": "The change is small",
+          "waive": [
+            "clerk"
+          ]
+        }
+      },
+      "doc": "A change is small; a clerk may waive it.",
+      "kind": "contract",
+      "params": [
+        {
+          "name": "c",
+          "type": {
+            "ref": "Change"
+          }
+        }
+      ]
+    },
+    "clerk": {
+      "description": "Clerk",
+      "kind": "role"
+    },
+    "pay": {
+      "critical": true,
+      "idempotency_required": true,
+      "kind": "effect",
+      "params": [
+        {
+          "name": "amount",
+          "type": {
+            "ref": "Int"
+          }
+        }
+      ],
+      "requires_caps": [
+        {
+          "args": [
+            {
+              "value": {
+                "op": "text",
+                "value": "example/app"
+              }
+            }
+          ],
+          "callee": {
+            "name": "pr",
+            "of": {
+              "name": "git",
+              "op": "var"
+            },
+            "op": "field"
+          },
+          "op": "call"
+        }
+      ],
+      "returns": {
+        "args": [
+          {
+            "ref": "Text"
+          }
+        ],
+        "ref": "Receipt"
+      }
+    },
+    "shop": {
+      "class": "internal",
+      "kind": "connector",
+      "mcp": "https://shop.example.com/mcp",
+      "tools": {
+        "narrow": {
+          "params": [
+            {
+              "name": "branch",
+              "type": {
+                "ref": "Text"
+              }
+            }
+          ],
+          "read_only": true,
+          "returns": {
+            "args": [
+              {
+                "ref": "Change"
+              }
+            ],
+            "ref": "Untrusted"
+          }
+        }
+      },
+      "version": "1.0"
+    },
+    "shop.narrow": {
+      "kind": "fn",
+      "params": [],
+      "returns": {
+        "ref": "Bool"
+      },
+      "body": [
+        {
+          "op": "expr",
+          "value": {
+            "op": "bool",
+            "value": true
+          }
+        }
+      ]
+    }
+  },
+  "language": "mandate/0.8",
+  "module": "example.assurance.g2",
+  "uses": [
+    {
+      "module": "std",
+      "names": [
+        "component",
+        "git",
+        "human",
+        "model",
+        "test",
+        "tool"
+      ]
+    },
+    {
+      "module": "std.decision",
+      "names": [
+        "Choice",
+        "threshold"
+      ]
+    }
+  ],
+  "version": "0.1"
+}

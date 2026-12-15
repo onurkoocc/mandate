@@ -1,0 +1,22 @@
+/// A model says it is ready.
+contract Ready(c: Change) {
+  accept ready "It is ready"
+    by static peek(infer Bool from "Is this ready?")
+}
+
+/// A clerk saw it.
+contract Seen(c: Change) {
+  invariant seen "A clerk saw it"
+    by human.approve(role: clerk)
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let x = Change { branch: "main", risk: 1 }
+  let v = verify x against Ready(x)
+    on unmet(open) => verify x against Seen(x)
+  effect pay(1) idempotent_by "k"
+  true
+}

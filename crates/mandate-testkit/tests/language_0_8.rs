@@ -607,11 +607,371 @@ const REFUSED_S3: &[Refused] = &[
 // ===== S4 =====
 // The helper functions of S4 go on the lines below this one.
 
+/// Every code of 0.8 (`CODES_0_8`) has a compile case of 0.8 that expects
+/// it (G2, "Yüzeyler"; spec/assurance.md "A model's output and critical
+/// effects").
+#[test]
+fn every_code_of_0_8_has_a_case_of_0_8_that_expects_it() {
+    let mut expected: BTreeSet<String> = BTreeSet::new();
+    for id in subdirectories("conformance").unwrap() {
+        let case = read_json(&format!("conformance/{id}/case.json")).unwrap();
+        if case.get("language").and_then(Value::as_str) != Some(Language::V0_8.as_str()) {
+            continue;
+        }
+        let diagnostics = case
+            .get("expect")
+            .and_then(|e| e.get("diagnostics"))
+            .and_then(Value::as_array)
+            .unwrap_or_default();
+        for d in diagnostics {
+            if let Some(code) = d.get("code").and_then(Value::as_str) {
+                expected.insert(code.to_owned());
+            }
+        }
+    }
+    let missing: Vec<&str> = mandate_ir::codes::CODES_0_8
+        .iter()
+        .copied()
+        .filter(|code| !expected.contains(*code))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "codes of 0.8 no case of 0.8 expects: {missing:?}"
+    );
+    assert!(!mandate_ir::codes::CODES_0_8.is_empty());
+}
+
+/// A check's result (an object with `ok`, `hashes` and `diagnostics`, as
+/// `CheckResult::to_js` writes it) with what G2's `waivable_criterion`
+/// changes blanked: the first diagnostic `MDT-E0240` whose facts are
+/// `reason` `waivable_criterion`, `contract` and `criterion`, and no other
+/// (a second one, or one of another reason or criterion, stays), the flag
+/// `ok` and the hashes, which a program refused has not. The result is
+/// written again in one line; a text that is not such an object is left as
+/// it is.
+fn blank_waivable(text: &str, contract: &str, criterion: &str) -> String {
+    blank_e0240(
+        text,
+        &[
+            ("reason", "waivable_criterion"),
+            ("contract", contract),
+            ("criterion", criterion),
+        ],
+    )
+}
+
+/// A check's result with the first diagnostic `MDT-E0240` whose facts hold
+/// each of `facts` blanked, and no other, with its flag `ok` and its
+/// hashes, as [`blank_waivable`] does.
+fn blank_e0240(text: &str, facts: &[(&str, &str)]) -> String {
+    let Ok(parsed) = mandate_ir::parse(text) else {
+        return text.to_owned();
+    };
+    let Value::Object(mut result) = parsed.value else {
+        return text.to_owned();
+    };
+    if !result.contains_key("ok") || !result.contains_key("diagnostics") {
+        return text.to_owned();
+    }
+    result.insert("ok", "(blanked)");
+    result.remove("hashes");
+    if let Some(Value::Array(diagnostics)) = result.get_mut("diagnostics") {
+        let fact = |d: &Value, k: &str| {
+            d.get("facts")
+                .and_then(|f| f.get(k))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
+        let named = diagnostics.iter().position(|d| {
+            d.get("code").and_then(Value::as_str) == Some("MDT-E0240")
+                && facts.iter().all(|(k, v)| fact(d, k).as_deref() == Some(*v))
+        });
+        if let Some(i) = named {
+            diagnostics.remove(i);
+        }
+    }
+    stringify(&JsValue::from(&Value::Object(result))).unwrap_or_default()
+}
+
+/// A row of S4 hides the one diagnostic it names and nothing else: a second
+/// E0240 at the same criterion, one at another criterion and one of another
+/// reason stay, so the comparison still sees them.
+#[test]
+fn an_s4_row_hides_one_waivable_criterion_by_its_name() {
+    let one = |reason: &str, criterion: &str| {
+        format!(
+            r#"{{"code":"MDT-E0240","facts":{{"reason":"{reason}","contract":"Matched","criterion":"{criterion}"}}}}"#
+        )
+    };
+    let result = |ds: &[&str]| format!(r#"{{"ok":false,"diagnostics":[{}]}}"#, ds.join(","));
+    let vendor = one("waivable_criterion", "vendor");
+    let totals = one("waivable_criterion", "totals");
+    let branch = one("branch", "vendor");
+    let blanked = blank_waivable(
+        &result(&[&vendor, &totals, &branch, &vendor]),
+        "Matched",
+        "vendor",
+    );
+    assert_eq!(blanked.matches("MDT-E0240").count(), 3, "{blanked}");
+    assert_eq!(
+        blanked,
+        blank_waivable(&result(&[&totals, &branch, &vendor]), "Matched", "none")
+    );
+    // A text with nothing it names is changed only in its ok.
+    let none = blank_waivable(&result(&[&totals]), "Matched", "vendor");
+    assert_eq!(none.matches("MDT-E0240").count(), 1, "{none}");
+}
+
+/// The row of `ungrounded_verify` hides that one diagnostic of its contract:
+/// one of another contract and one of another reason stay.
+#[test]
+fn an_s4_row_hides_one_ungrounded_verify_by_its_contract() {
+    let one = |reason: &str, contract: &str| {
+        format!(r#"{{"code":"MDT-E0240","facts":{{"reason":"{reason}","contract":"{contract}"}}}}"#)
+    };
+    let result = |ds: &[&str]| format!(r#"{{"ok":false,"diagnostics":[{}]}}"#, ds.join(","));
+    let moved = one("ungrounded_verify", "Moved");
+    let other = one("ungrounded_verify", "Matched");
+    let branch = one("branch", "Moved");
+    let named = [("reason", "ungrounded_verify"), ("contract", "Moved")];
+    let blanked = blank_e0240(&result(&[&branch, &moved, &other]), &named);
+    assert_eq!(blanked.matches("MDT-E0240").count(), 2, "{blanked}");
+    assert_eq!(
+        blanked,
+        blank_e0240(&result(&[&branch, &other]), &[("contract", "none")])
+    );
+}
+
+/// A row of difference of S4 for the output `output` of `program`, which
+/// G2 refuses as 0.8 with one `MDT-E0240` (`waivable_criterion`) at the
+/// criterion `criterion` of the contract `contract`: it hides that one
+/// diagnostic, the program's `ok` and its hashes ([`blank_waivable`]).
+macro_rules! g2_row {
+    ($program:expr, $output:expr, $contract:literal, $criterion:literal) => {
+        Exception {
+            program: $program,
+            output: $output,
+            place: concat!(
+                "the one diagnostic E0240 (waivable_criterion, ",
+                $contract,
+                ".",
+                $criterion,
+                ") the program gets as 0.8, its ok and its hashes"
+            ),
+            slice: "S4",
+            mask: |text| blank_waivable(text, $contract, $criterion),
+        }
+    };
+}
+
+/// A row of difference of S4 for the output `output` of `program`, which
+/// G2 refuses as 0.8 with one `MDT-E0240` (`ungrounded_verify`) at a verify
+/// against the contract `contract`: it hides that one diagnostic, the
+/// program's `ok` and its hashes ([`blank_e0240`]).
+macro_rules! g2_ungrounded_row {
+    ($program:expr, $output:expr, $contract:literal) => {
+        Exception {
+            program: $program,
+            output: $output,
+            place: concat!(
+                "the one diagnostic E0240 (ungrounded_verify, ",
+                $contract,
+                ") the program gets as 0.8, its ok and its hashes"
+            ),
+            slice: "S4",
+            mask: |text| {
+                blank_e0240(
+                    text,
+                    &[("reason", "ungrounded_verify"), ("contract", $contract)],
+                )
+            },
+        }
+    };
+}
+
+/// The fixture that applies MakerChecker of std.patterns 2.0.0: every
+/// criterion of `Moved` reads what the checking agent gives, and when one is
+/// not met a person is asked, so the model decides whether a person is
+/// asked and 0.8 refuses it with `MDT-E0240` (`ungrounded_verify`). The
+/// plan of step 12, G2, "Yazara bedeli", names `maker-checker`.
+const UNGROUNDED_FIXTURE: &str = "fixtures/attention/maker-checker.mdt";
+
+/// The programs of 0.7 the gate of the fixtures relabels besides those of
+/// `fixtures/attention/`. The three fixtures with a connector's tools
+/// (`batch`, `reports`, `stages`) are refused as 0.8 by G2 (`MDT-E0240`,
+/// the rows above), so they have no card, and the rows of S3 and S5 on a
+/// connector's tools on the card would allow nothing. This one has a read
+/// tool and a keyed write committed in a batch commit step and reads no
+/// model's output, so 0.8 accepts it and its card shows those rows. It is
+/// kept beside this test, not among the fixtures, so that no stored vector of
+/// 0.7 changes.
+const MORE_PROGRAMS_S4: &[&str] = &["crates/mandate-testkit/tests/language_0_8/connector.mdt"];
+
+/// The fixtures that apply the invoice pattern of 0.7: a criterion a person
+/// may waive compares a model's extraction (`static`), so 0.8 refuses each
+/// with `MDT-E0240` (`waivable_criterion`). The plan of step 12, G2, "Yazara
+/// bedeli": "0.8'de model çıktısını `static` ile karşılaştıran feragat
+/// edilebilir ölçütler reddedilir: fatura, toplu iş ve öz-inceleme
+/// biçimleri, `maker-checker`, `BatchWithExceptions`'ı böyle bir ölçütle
+/// uygulayan programlar."
+const WAIVABLE_FIXTURES: [&str; 5] = [
+    "fixtures/attention/batch.mdt",
+    "fixtures/attention/invoices.mdt",
+    "fixtures/attention/reports.mdt",
+    "fixtures/attention/stages.mdt",
+    "fixtures/attention/view.mdt",
+];
+
+/// The views, the comparison with itself and `sandbox`, which a program
+/// refused does not give.
+const REFUSED_OUTPUTS: [&str; 8] = [
+    "view --format json",
+    "view --format md",
+    "view --format html",
+    "view --attention --format json",
+    "view --attention --format md",
+    "view --attention --format html",
+    "view --against itself",
+    "sandbox",
+];
+
 /// The rows of difference of slice S4.
-const EXCEPTIONS_S4: &[Exception] = &[];
+const EXCEPTIONS_S4: &[Exception] = &[
+    g2_row!(WAIVABLE_FIXTURES[0], "check", "Matched", "vendor"),
+    g2_row!(WAIVABLE_FIXTURES[0], "check --module", "Matched", "vendor"),
+    g2_row!(WAIVABLE_FIXTURES[0], "check --lock", "Matched", "vendor"),
+    g2_row!(WAIVABLE_FIXTURES[1], "check --module", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[1], "check --lock", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[2], "check", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[2], "check --module", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[3], "check", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[3], "check --module", "Matched", "totals"),
+    g2_row!(WAIVABLE_FIXTURES[4], "check", "Fits", "same"),
+    g2_row!(WAIVABLE_FIXTURES[4], "check --module", "Fits", "same"),
+    g2_row!(WAIVABLE_FIXTURES[4], "check --lock", "Fits", "same"),
+    // The cases of 0.7 whose program is one of those fixtures: A01 is
+    // stages.mdt, A02 reports.mdt, E1609c batch.mdt.
+    g2_row!("conformance/A01", "check", "Matched", "totals"),
+    g2_row!("conformance/A02", "check", "Matched", "totals"),
+    g2_row!("conformance/E1609c", "check", "Matched", "vendor"),
+    // A criterion `by static true` that a person may waive, at the verify of
+    // what an agent gives in a `map`: a constant part is no independent one
+    // (G2, "Terimler": "Bağımsız `static` parça: o yerde değeri izsiz olan ve
+    // sabit olmayan parça"; checklist: "Sabit ölçüt: izli `verify`'da `by
+    // static 1 < 2 waive by r`: `waivable_criterion`").
+    g2_row!("conformance/A05", "check", "Fits", "same"),
+    g2_ungrounded_row!(UNGROUNDED_FIXTURE, "check", "Moved"),
+    g2_ungrounded_row!(UNGROUNDED_FIXTURE, "check --module", "Moved"),
+    g2_ungrounded_row!(UNGROUNDED_FIXTURE, "check --lock", "Moved"),
+];
 
 /// The rows of absence of slice S4.
-const ABSENT_S4: &[Absence] = &[];
+const ABSENT_S4: &[Absence] = &[
+    Absence {
+        program: WAIVABLE_FIXTURES[0],
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+            "view --card --format json",
+            "view --card --format md",
+            "view --card --format html",
+        ],
+        place: "a program E0240 refuses has no hash, views, card or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: WAIVABLE_FIXTURES[1],
+        outputs: &[
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+            "view --card --format json",
+            "view --card --format md",
+            "view --card --format html",
+        ],
+        place: "a program E0240 refuses has no views, card or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: WAIVABLE_FIXTURES[2],
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+        ],
+        place: "a program E0240 refuses has no hash, views or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: WAIVABLE_FIXTURES[3],
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+        ],
+        place: "a program E0240 refuses has no hash, views or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: WAIVABLE_FIXTURES[4],
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+        ],
+        place: "a program E0240 refuses has no hash, views or sandbox",
+        slice: "S4",
+    },
+    Absence {
+        program: UNGROUNDED_FIXTURE,
+        outputs: &[
+            "hash",
+            REFUSED_OUTPUTS[0],
+            REFUSED_OUTPUTS[1],
+            REFUSED_OUTPUTS[2],
+            REFUSED_OUTPUTS[3],
+            REFUSED_OUTPUTS[4],
+            REFUSED_OUTPUTS[5],
+            REFUSED_OUTPUTS[6],
+            REFUSED_OUTPUTS[7],
+            "view --card --format json",
+            "view --card --format md",
+            "view --card --format html",
+        ],
+        place: "a program E0240 refuses has no hash, views, card or sandbox",
+        slice: "S4",
+    },
+];
 // ===== end of S4 =====
 
 // ===== S5 =====
@@ -1148,7 +1508,8 @@ fn an_output_missing_on_one_side_needs_a_row_that_names_the_program_and_the_outp
 }
 
 fn fixtures_gate(allowed: &mut Allowed) {
-    let programs = programs_0_7().expect("the 0.7 programs");
+    let mut programs = programs_0_7().expect("the 0.7 programs");
+    programs.extend(MORE_PROGRAMS_S4.iter().map(|p| (*p).to_owned()));
     let n = programs.len();
     let mut renamed_total: usize = 0;
     let mut problems: Vec<String> = Vec::new();

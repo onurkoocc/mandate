@@ -17,7 +17,7 @@ Two codes of the numbering are not used and have no row: E0110, and E0601, which
 | MDT-E0102 | Duplicate JSON key | S01 | — |
 | MDT-E0103 | Unsupported language version | S02 | — |
 | MDT-E0104 | IR schema violation | S02, S02n | unknown fields are errors, in a 0.8 program too (S02n; its schema is `spec/ir-0.8.schema.json`, see [`assurance.md`](assurance.md#version-gating)); in 0.6 a value that matches more than one form the schema allows is too (`keyword: "oneOf"`: a delegation with both a slot and an `Agent.skill`, E0104e; a slot argument with both a value and a type, E0104f) |
-| MDT-E0105 | Resource limit exceeded | P04 | limits from §3.4, including 1000 expanded nodes per workflow; in 0.6 the expansion of a pattern counts, and nests and copies no more than the reader allows (P04, "Patterns (0.6)" below) |
+| MDT-E0105 | Resource limit exceeded | P04 | limits from §3.4, including 1000 expanded nodes per workflow; in 0.6 the expansion of a pattern counts, and nests and copies no more than the reader allows (P04, "Patterns (0.6)" below); in 0.8 the gate check of a workflow takes at most 500000 steps ("Assurance (0.8)" below) |
 | MDT-E0106 | Number not representable | S11 | — |
 | MDT-E0107 | Invalid Unicode | S11 | — |
 | MDT-E0108 | Malformed JSON | E0108 | — |
@@ -423,3 +423,26 @@ reports it; the runtime's check at load refuses such a package
 | Code | Title | Conformance case | Notes |
 |---|---|---|---|
 | MDT-E1609 | Module of a newer language | E1609, E1609a, E1609d; E1609b, E1609c, E1609e (allowed); E1603b, E1603c (E1603) | a program of 0.6 or later imports a module written in a newer language than its own (a module given to the check, a library's, or the built-in `std.patterns` 2.0.0), at the `use` (facts `module`, `module_language`, `language`), and not E1602 besides; or its lock pins a library written in a newer language, the language of its newest module, at `/libraries/<name>` (facts `library`, `version`, `library_language`, `language`). A 0.6 program whose lock pins `std.patterns` 2.0.0 and imports it has both (E1609). A 0.7 program reads a module of 0.6 (E1609b), and one whose lock pins `std.patterns` 1.0.0 reads 1.0.0, with no stage (E1609c). A program of 0.1 to 0.5 that imports a module of 0.6 or 0.7 stays E1603 (E1603b). With 0.8: a 0.7 program that imports a module of 0.8 is E1609 (E1609d), a 0.5 program that does is E1603 (E1603c), and a 0.8 program reads a module of 0.7 (E1609e); see [`assurance.md`](assurance.md#a-newer-module) |
+
+## Assurance (0.8)
+
+Specified in [`assurance.md`](assurance.md#a-models-output-and-critical-effects).
+E0240 is the one code of 0.8 (`CODES_0_8`), with hand-written conformance
+cases of `mandate/0.8`, and its fact `reason` names the rule. It is given
+only once every check before it passes, after the diagnostics of 0.7.
+
+Language 0.8 extends one code. E0105: the check that gives E0240 counts its
+steps over each workflow, a step for each piece of its work (each
+expression and node the walk reaches, each body it unfolds, each edge it
+adds, each scope and front it copies, each visit of a node and of an edge
+as it reads the graph, and the rest that "The bound" lists) and stops at
+500000; a workflow that passes the limit is E0105 at `/defs/<W>`
+(fact `limit`), with no E0240 of that workflow, before the E0240s of the
+program (see [`assurance.md`](assurance.md#a-models-output-and-critical-effects),
+"The bound"). The rows of `crates/mandate-check/tests/gates_0_8_rule.rs`
+hold it (`chain_over`, `chain_under`, and the tests after them); a
+program of 0.1 to 0.7 has no such bound.
+
+| Code | Title | Conformance case | Notes |
+|---|---|---|---|
+| MDT-E0240 | A model's output opens the way to a critical effect | E0240, E0240a, E0240d, E0240f, E0240g, E0240i, E0240j, E0240k, E0240l, E0240s, E0240t, E0240u, E0240v, E0240w, E0240x, E0240y; E0240b, E0240c, E0240e, E0240h, E0240m, E0240q, E0240r, E0240z (allowed) | `waivable_criterion`: a `verify` that reads a model's output, through its subject, an argument, a `require` or a `static` part (the parameters bound to the positional arguments alone), against a contract with a criterion a person may waive (`waive by`) that is not independent, at the `verify`, once for each such criterion (facts `contract`, `criterion`); `peeked_argument`: an argument of a critical effect, or of a critical member of a change set, read with `peek`, at the argument (fact `effect`), not E0210. A place in another module's definition is reported at the call that reaches it (facts `definition`, `module`, `at`); a place a pattern's expansion wrote at its slot argument or `/defs/W/apply`. `ungrounded_verify`: a `verify` that reads a model's output, whose contract has no independent criterion there and which asks a person when it is not met (its `on unmet`, or the handler its `Rejected` goes to), at the `verify` (fact `contract`); `branch`, `loop`, `early_return`: a critical effect, a critical member of a change set, or a `plan` or `delegate` whose capabilities allow one, that a model's decision reaches without a person being asked in between, at the effect, once for each effect (facts `effect`, `decision`); the shapes are held by `crates/mandate-check/tests/gates_0_8_rule.rs` |

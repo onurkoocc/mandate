@@ -1,0 +1,46 @@
+// A program of language 0.7 with a connector: a read tool and a keyed write
+// tool, the write committed in a batch commit step (a critical effect in a
+// map's body). The gate of `language_0_8.rs` relabels it 0.8 beside the
+// fixtures of `fixtures/attention/`, whose three programs with a connector
+// 0.8 refuses (rule G2, MDT-E0240): its card is where the rows of 0.8 on a
+// connector's tools are seen. No model's output is read, so G2 has nothing to
+// refuse.
+
+mandate @ 0.7
+
+module example.language08.connector @ 0.1
+
+use std.{tool}
+
+role clerk "Clerk"
+
+type Draft = { draft_id: Text }
+
+/// The ledger: finds a posted draft, posts a draft.
+connector ledger = mcp("https://ledger.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool find_draft(key: Text) -> Untrusted<Option<Draft>>
+    read_only
+
+  tool post_draft(amount: Int, key: Text) -> Receipt<Draft>
+    critical
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_draft
+}
+
+capability LedgerFind = tool.call(ledger, find_draft)
+capability LedgerPost = tool.call(ledger, post_draft)
+
+/// Posts a draft for each key it is given, once per key.
+workflow PostAll(keys: List<Text>) -> Bool
+  caps   LedgerFind, LedgerPost
+  budget { time: 1h }
+{
+  let posted = map k in keys max 20 {
+    effect ledger.post_draft(1) idempotent_by k
+  }
+  true
+}

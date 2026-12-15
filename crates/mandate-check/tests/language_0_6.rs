@@ -351,12 +351,17 @@ fn the_codes_of_0_6_are_explained_and_come_last_in_the_table() {
     let keys: Vec<&str> = table.as_object().unwrap().keys().collect();
     let all: Vec<&str> = codes::iter().map(|r| r.code).collect();
     assert_eq!(keys, all, "every row, in the table's order");
-    let later = codes::CODES_0_7.len();
+    let newest = codes::CODES_0_8.len();
+    let later = codes::CODES_0_7.len() + newest;
     assert_eq!(
         &keys[keys.len().saturating_sub(rust.len() + later)..keys.len().saturating_sub(later)],
         rust.iter().map(|r| r.code).collect::<Vec<_>>().as_slice()
     );
-    assert_eq!(&keys[keys.len().saturating_sub(later)..], codes::CODES_0_7);
+    assert_eq!(
+        &keys[keys.len().saturating_sub(later)..keys.len().saturating_sub(newest)],
+        codes::CODES_0_7
+    );
+    assert_eq!(&keys[keys.len().saturating_sub(newest)..], codes::CODES_0_8);
 }
 
 /// A module of `language` for the module-path tests: a record, a record

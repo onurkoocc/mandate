@@ -1,0 +1,22 @@
+/// Never met; a clerk may waive it.
+contract Never(c: Change) {
+  accept never "Never met"
+    by static false
+    waive by clerk
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let xs = infer List<Change> from "Which changes?"
+  let checked = map it in peek(xs) max 4 {
+    verify it against Never(it)
+  }
+  let reviewed = human.review(checked, role: clerk, deadline: 1d)
+  let n = len(reviewed)
+  if n > 2 {
+    effect pay(1) idempotent_by "k"
+  }
+  true
+}

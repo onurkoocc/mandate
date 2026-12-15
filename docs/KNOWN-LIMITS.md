@@ -251,7 +251,10 @@ journal chain. They are not repeated here.
   `decide`). The card and the attention view state the most questions a role
   can be asked. They do not mark which of them the model's report can skip.
   What you can do: put an independent criterion (a test, a `static` check, a
-  verifier) beside a decision that matters.
+  verifier) beside a decision that matters. This holds for languages 0.1 to
+  0.7, whose programs give what the release 1.0.0 gives. In 0.8 the check
+  refuses a critical effect such a decision reaches without a person being
+  asked (E0240), within the limits of the next section.
 - **`abstain_if` passes the check and fails at run time.** The compiler
   accepts it as a decision policy
   ([`spec/core.md`](../spec/core.md#23-decisions)). The runtime does not
@@ -391,6 +394,155 @@ journal chain. They are not repeated here.
   `id`. A webhook credential goes in a header; a secret carried in the URL
   path, as some chat services' incoming webhooks use, is not supported.
   Reference: [`spec/attention.md`](../spec/attention.md#notifications).
+
+## A model's decision and critical effects (0.8)
+
+In a program of 0.8 a critical effect that a model's decision reaches
+without a person being asked is refused (E0240,
+[`spec/assurance.md`](../spec/assurance.md#a-models-output-and-critical-effects)).
+The rule has these limits.
+
+- **A flow with no critical effect.** It may ask a person only when the model
+  is unsure. Three shapes are outside the rule: a branch on a model's
+  decision that skips a question in a flow with no critical effect, a
+  question in a loop whose `until` the model decides, and a model's output
+  handed to a function whose question it decides.
+- **An error is no branch.** An agent that fails on purpose to reach a
+  handler's question, or succeeds to avoid it, is outside the rule; the edges
+  of a caught error are still paths. So is the effect on later choices of the
+  time (`time.now`) and the budget an agent spends.
+- **A check that ends the run.** A `verify` whose `Rejected` no handler
+  catches is no decision. A model's output can pass a criterion that cannot
+  be waived, whose failure ends the run, on its way to a critical effect; the
+  criterion is the author's guard.
+- **An exempt effect.** When a G3 receipt is used, an exempt effect gets
+  neither a question nor a new action in this run.
+- **What is asked.** The compiler proves that a person answered at the gate,
+  not what the question was about.
+- **The length of a list.** A model can drop the question of `human.review`
+  by giving an empty list, or items that a criterion that cannot be waived
+  refuses. A later critical effect that does not depend on the items is
+  outside the rule. The `review(…)` part of an independent criterion chooses
+  which of the items the independent part passed are shown; it can only add
+  a question.
+- **A sub-program a model writes.** It is checked when it is accepted but is
+  not made to hold a question; the envelope's `approve` and `asks` rules
+  hold.
+- **Outside state.** A value written to a file, a database or a connector
+  and read back with arguments that read no model is not traced.
+- **What a verifier checks.** The compiler proves that a criterion calls a
+  verifier other than `review`, not that the verifier checks the right fact.
+- **What the run does not evaluate refuses more than it needs.** The
+  compiler reads each place by what the run does there: what it always
+  evaluates, what it never evaluates, and what it evaluates in some runs
+  only or the compiler cannot tell. A place of the second kind (an
+  argument of `peek`, `quote` or `len` but the first, of `narrow` as an
+  expression, of `escalate human(…)` but its message, of a `supervise`
+  strategy, a capability of a `with caps` read as written, a criterion's
+  verifier that is not a call, such as `by verify b against D(f(b))`) is still read
+  for what is reported of a place. A critical effect there is a checked
+  effect, a `verify` there gets `waivable_criterion` or `ungrounded_verify`
+  (`len("x", verify x against C(x) on unmet(o) => fix(x))`), and a value
+  read with `peek` there `peeked_argument`, though the run neither runs
+  nor verifies it.
+- **What the run may skip refuses more than it needs.** A place of the
+  third kind is read both as evaluated and as skipped: a question there is
+  never a gate, while a branch there decides and a `return` there may
+  return. So no question inside a `with caps` is a gate: in
+  `delegate A.s(x) with caps PR.narrow(f(t))` a question that `f` asks
+  clears no critical effect after the delegation, though the run asks it
+  whenever `PR` is one capability. A call the compiler has no rule for is
+  read the same way. A contract's parameter read there, or on one arm of a
+  `switch`, one way of an `if` or the right operand of `and` or `or`, does
+  not make a criterion independent: `by static ok or c.risk < 3`, with
+  `ok` a constant, is constant for it, though `c.risk` is read whenever
+  `ok` is false. So is a parameter read only in a function's last
+  expression when the function may `return` a value that reads none, in a
+  `map`'s body, in an `on error` handler or in an `on unmet`: `by static under(limit)`, with
+  `fn under(n: Int) -> Bool { if n > 5 { return false } n < 3 }`, is
+  constant for the rule though `under` reads `n` on every way, so a
+  `waive by` on that criterion is refused at a traced `verify`. Each of
+  these only adds ways, events and reports
+  to what the rule reads, so each refuses a program the run could not have
+  misled, and none of them passes one.
+- **A handler's `return` carries what its statement read.** Whether the run
+  enters an `on unmet`, or the `on error` handler a statement fails into,
+  depends on what the `verify` or the statement read, so a `return` there
+  carries it, `peek` included, though the run may never enter the handler
+  for that reason: in `fn choose(b: Bool) -> Int { let v = verify b against
+  C(b) on unmet(o) => switch true { _ => { return 1 } }; 0 }`, with `C`'s
+  only criterion `by static true`, the `verify` is always met, yet
+  `effect pay(choose(peek(x)))` is refused (`peeked_argument`).
+  So does the value a `verify` with an `on unmet` gives, a branch's name
+  after a `par` an `on error` handles, and the value of a `delegate`'s
+  handler when the skill's body read the value: `let v = verify 1 against
+  C(peek(x)) on unmet(o) => 1` gives `1` either way, yet `v` is read with
+  `peek`. The list a `map` gives carries what its body read, since each
+  item is `Ok` or `Failed` by whether the body failed: with `let rs = map
+  it in xs max 4 { verify it against C(peek(m)) }`, `effect pay(len(rs))`
+  is refused (`peeked_argument`), though the length is `xs`'s. Under
+  `supervise degrade(to: F)` the value carries what the named agent's skill
+  read, even when nothing it read can make it fail.
+- **A person's approval is no gate when a model's part follows it.** The
+  parts of a criterion run in their order, so in `accept a "a" by
+  human.approve(role: clerk) and static (b or ask())` the person is asked
+  before a model's value decides whether a question follows. The "met" of a
+  `verify` against such a contract is no gate when the criterion its last
+  approval is in walks a model branch after the approval, or, when the
+  `verify` has an `on unmet` or a handler its `Rejected` reaches, has a
+  `static` part after it that reads a model's output or a `review(…)` part
+  after it. That holds even when the branch cannot change the outcome:
+  with `b` a parameter bound to a model's output, `by human.approve(role:
+  clerk) and static (b or true)` is always met once the person approves,
+  yet its "met" clears no decision before the `verify`. Written with the
+  approval last, the criterion is a gate.
+- **A question in an argument of a built-in is no gate, though the run asks
+  it.** The run asks a question in `quote(…)` in a prompt
+  (`{quote(human.ask(q, role: clerk))}`) and in an argument of a
+  criterion's `human.approve(…)` (`deadline: dl()` with `dl` asking), but
+  neither clears a decision: a question there is an event and no gate, as
+  in any argument of `len`, `quote`, `peek`, `narrow`, `human.*`,
+  `data.read` or a decision primitive.
+- **A `return` out of a contract verified inside a function.** A `return`
+  in a `require` or a criterion of a contract `D` verified inside `f` ends
+  `f`. What it gives reads a parameter of the contract `f` is called from
+  only when every parameter of `D` is bound to a value that does: with
+  `contract D(a: Change, k: Bool) { require switch true { _ => { return
+  a.risk < 3 } } … }` and `verify true against D(c, true)` inside `f(c)`,
+  the `return` is read as reading no parameter of the outer contract, so a
+  `waive by` on the criterion that calls `f(c)` is refused at a traced
+  `verify`.
+- **A workflow whose check of 0.8 passes 500000 steps is refused with
+  `MDT-E0105`.** The check unfolds a function or a contract once for each
+  way to reach it, so its work doubles with each level of contracts that
+  verify twice against the one below: a contract whose `require` and whose
+  criterion each `verify` against the previous contract (`C1` against `C0`,
+  `C2` against `C1`, and so on). With no bound the gate check of such a
+  chain took 0.09 s at 12 levels, 1.5 s at 16 and 6.1 s at 18 on a
+  development build. It counts a step for each piece of its work
+  (spec/assurance.md, "The bound") and stops at the limit, so the chain is
+  refused at 13 levels in a workflow that does nothing but verify, and at 12
+  still checks (the test `a_chain_past_the_limit_stops_at_once` of
+  `crates/mandate-check/tests/gates_0_8_rule.rs`). A chain of 30 or 60
+  levels ends at once: the whole check takes about 0.3 s. The longest gate
+  check under the limit we found, a workflow that verifies once against a
+  contract whose `require` reads a list of 300000 items, takes about 1.3 s
+  on top of the 6.8 s of the checks before it. The largest program of the
+  repository not written for the bound takes 3992 steps (the row
+  `until_nested`), a hundred and twenty-fifth of the limit. A refused
+  program may be one the rule would pass: verify a contract once and hand
+  on its value rather than verifying it again in each contract above, keep
+  such chains short, or split the workflow. The same program as 0.7 has no
+  such bound.
+  `mandate explain E0105` prints the text of the released code, which names
+  the limits of 0.1 and not this one: that text is frozen with the released
+  codes. The message of the diagnostic itself names the limit.
+- **IR the checker cannot read.** In IR a person wrote, a parameter with no
+  type or a type form the checker does not know, and an expression or a
+  statement of a kind it does not know, is read as a model's output.
+- **Languages 0.1 to 0.7.** A program with a header of 0.7 or earlier gives
+  what the release 1.0.0 gives; "A model's own confidence can skip a
+  question" above stays a limit there.
 
 ## Data classes
 

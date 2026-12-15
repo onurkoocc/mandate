@@ -1,0 +1,20 @@
+/// A small number; a clerk may waive it.
+contract Small(n: Int) {
+  accept small "It is small"
+    by static n < 3
+    waive by clerk
+}
+
+/// Checks n against Small.
+fn checked(n: Int) -> Bool {
+  let ok = verify n against Small(n)
+  true
+}
+
+workflow Run(i: Int) -> Int
+  caps   M
+  budget { time: 1h }
+  ensures checked(result)
+{
+  peek(infer Int from "n")
+}

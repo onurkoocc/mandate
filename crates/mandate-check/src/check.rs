@@ -19,8 +19,8 @@
 //! [`crate::doors`].
 
 use mandate_ir::{
-    Diagnostic, JsObject, JsValue, Location, Program, ProgramHashes, Spans, Value, has_errors,
-    hash_program,
+    Diagnostic, JsObject, JsValue, Language, Location, Program, ProgramHashes, Spans, Value,
+    has_errors, hash_program,
 };
 use mandate_syntax::{SourceKind, load};
 
@@ -464,6 +464,7 @@ pub(crate) fn check_capped(
                 target,
                 &loaded.spans,
                 target_linked,
+                modules,
                 opts.claim,
                 Some(&mut *typing),
             )
@@ -512,6 +513,14 @@ pub(crate) fn check_capped(
     {
         diagnostics.extend(
             crate::role_shown::role_class_checks(target, typing, caps, Some(&loaded.spans))
+                .into_iter()
+                .map(back),
+        );
+    }
+    // 0.8: G2, once every check before it passes (spec/assurance.md).
+    if !has_errors(&diagnostics) {
+        diagnostics.extend(
+            gate_stage(target, &loaded.spans, target_linked)
                 .into_iter()
                 .map(back),
         );
@@ -633,25 +642,49 @@ fn lock_stage(
 /// authority (capabilities, agents, workflows, par, delegation, map,
 /// effects, envelopes) and the system model (providers, reads, change
 /// sets). Given `shown`, what its typing gave each field of a report, and
-/// the attention bound of each workflow, are written into it (0.7).
+/// the attention bound of each workflow, are written into it (0.7). Each
+/// definition of another module is read with the language of its module
+/// (`modules`), where a rule of 0.8 follows that language.
 fn static_check(
     program: Program<'_>,
     spans: &Spans,
     linked: &crate::modules::Linked,
+    modules: Option<&Modules>,
     claim: Option<&Value>,
     shown: Option<&mut crate::statics::Typing>,
 ) -> Vec<Diagnostic> {
+    let languages: Vec<(String, Language)> = linked
+        .origin
+        .iter()
+        .filter_map(|(def, module)| {
+            let m = modules?.get(module)?;
+            let l = m.get("language").and_then(Language::from_value)?;
+            Some((def.clone(), l))
+        })
+        .collect();
     let (found, typed) = crate::statics::static_check_from(
         program,
         Some(spans),
         Some(&linked.defs),
         claim,
         &linked.origin,
+        &languages,
     );
     if let Some(into) = shown {
         *into = typed;
     }
     found
+}
+
+/// G2 of a program of 0.8 (`crate::statics::gate_checks`), on the program
+/// the checks read. Apart from [`check`], so that its frame stays small.
+#[inline(never)]
+fn gate_stage(
+    target: Program<'_>,
+    spans: &Spans,
+    linked: &crate::modules::Linked,
+) -> Vec<Diagnostic> {
+    crate::statics::gate_checks(target, Some(spans), &linked.defs, &linked.origin)
 }
 
 /// What a check reads of the libraries (`crate::library::for_check`), and

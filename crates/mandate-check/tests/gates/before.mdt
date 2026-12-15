@@ -1,0 +1,16 @@
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  human.ask("Go on?", role: clerk)
+  let d = infer Choice<Mode> from "Which mode?"
+  let m = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => true
+    Uncertain    => {
+      human.ask("Go on?", role: clerk)
+      true
+    }
+  }
+  effect pay(1) idempotent_by "k"
+  true
+}

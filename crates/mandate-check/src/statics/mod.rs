@@ -34,11 +34,14 @@
 
 mod authority;
 mod expr;
+mod flow;
+mod gates;
 mod review;
 mod system;
 mod tools;
 mod typing;
 
+pub(crate) use gates::gate_checks;
 pub use system::lead_classes;
 
 use std::cell::RefCell;
@@ -651,6 +654,11 @@ pub(crate) struct Checker<'a> {
     /// (`crate::modules::Linked::origin`), so that a diagnostic in it names
     /// its module. Empty when the checks were given no modules.
     pub(crate) origin: HashMap<String, String>,
+    /// 0.8: the language of the module each definition another module
+    /// defines comes from, for a rule that follows the language of the
+    /// source that holds what it reads ([`Checker::source_at_least`]).
+    /// Empty when the checks were given no modules.
+    pub(crate) languages: HashMap<String, Language>,
     /// 0.7: above 0, the checks type a definition of another module only to
     /// find what a question of the program reaches there (E1501, `crate::asks`),
     /// and report nothing else of it.
@@ -754,25 +762,29 @@ pub fn static_check_shown(
     linked: Option<&Map>,
     claim: Option<&Value>,
 ) -> (Vec<Diagnostic>, Typing) {
-    static_check_from(program, spans, linked, claim, &[])
+    static_check_from(program, spans, linked, claim, &[], &[])
 }
 
 /// [`static_check_shown`], told the module each definition of another
 /// module comes from (`origin`, [`crate::modules::Linked::origin`]): a
 /// diagnostic of 0.7 that a definition of another module gives is reported
-/// where the program reaches it, and names the module (E1501, E0502, E1907).
+/// where the program reaches it, and names the module (E1501, E0502, E1907);
+/// and, 0.8, that module's language, by definition (`languages`,
+/// [`Checker::languages`]).
 pub(crate) fn static_check_from(
     program: Program<'_>,
     spans: Option<&Spans>,
     linked: Option<&Map>,
     claim: Option<&Value>,
     origin: &[(String, String)],
+    languages: &[(String, Language)],
 ) -> (Vec<Diagnostic>, Typing) {
     let (canonical_program, defs) = canonical_parts(program, linked);
     match Program::of(&canonical_program) {
         Some(p) => {
             let mut checker = Checker::new(p, &defs, spans, claim);
             checker.origin = origin.iter().cloned().collect();
+            checker.languages = languages.iter().cloned().collect();
             checker.run_passes();
             (
                 checker.out,
@@ -900,6 +912,7 @@ impl<'a> Checker<'a> {
             fn_result: HashMap::new(),
             returning: Vec::new(),
             origin: HashMap::new(),
+            languages: HashMap::new(),
             muted: 0,
             reviewed: HashMap::new(),
         }
@@ -939,6 +952,28 @@ impl<'a> Checker<'a> {
     /// Whether the program's language is `since` or later: `atLeast`.
     pub(crate) fn at_least(&self, since: Language) -> bool {
         self.program.language().is_some_and(|l| l.at_least(since))
+    }
+
+    /// 0.8: whether the source that holds the place `path` is of `since` or
+    /// later: the language of the module a definition of another module
+    /// comes from, for a place in one ([`Checker::languages`]), else the
+    /// program's. A definition of a module newer than the program never
+    /// comes here: the program gets E1609 at its `use` and reads none of
+    /// the module's definitions, and a module with an error of its own is
+    /// refused by its own check, under its own language, before the program
+    /// is checked (spec/assurance.md "A newer module").
+    pub(crate) fn source_at_least(&self, path: &str, since: Language) -> bool {
+        let def = path
+            .strip_prefix("/defs/")
+            .and_then(|p| p.split('/').next())
+            .map(|t| t.replace("~1", "/").replace("~0", "~"));
+        match def
+            .filter(|d| !self.is_own(d))
+            .and_then(|d| self.languages.get(&d))
+        {
+            Some(l) => l.at_least(since),
+            None => self.at_least(since),
+        }
     }
 
     /// The sink: `report(code, message, path, facts)`, with the nearest span.
