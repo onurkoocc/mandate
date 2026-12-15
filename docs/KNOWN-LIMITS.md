@@ -451,10 +451,11 @@ The rule has these limits.
   decision only on the ways through it. So a question in the right operand
   of `and` or `or`, or in the arguments of a call the compiler has no rule
   for, clears no decision taken before that place for a critical effect
-  after it, though the run asks it whenever it evaluates the place. No
+  after it, though a run that evaluates the place may ask it; it can clear
+  a decision taken within the place for an effect after the place. No
   question inside a `with caps` is a gate at all: in
   `delegate A.s(x) with caps PR.narrow(f(t))` a question that `f` asks
-  clears no critical effect after the delegation, though the run asks it
+  clears no critical effect after the delegation, though a run may ask it
   whenever `PR` is one capability. A contract's parameter read there, or on one arm of a
   `switch`, one way of an `if` or the right operand of `and` or `or`, does
   not make a criterion independent: `by static ok or c.risk < 3`, with
@@ -540,12 +541,14 @@ The rule has these limits.
   `mandate explain E0105` prints the text of the released code, which names
   the limits of 0.1 and not this one: that text is frozen with the released
   codes. The message of the diagnostic itself names the limit.
-- **The rule is held by the checker alone.** A run of 0.8 does not check it
-  again. A program that this compiler did not check, or that a defect of
-  the checker let through, runs without the rule: a critical effect that a
-  model's decision reaches with no person asked is sent. Where a person's
-  approval must be mandatory whatever the checker says, the envelope's
-  approval (`approve … by <role>`) is the means.
+- **No run-time monitor holds the rule.** The compiler checks the rule, and
+  the runtime runs the same checks again when it loads a package
+  (`load_verification_failed`); nothing watches the rule while a run goes
+  on. A program that a defect of the checker lets through runs: the run
+  does not stop at a checked effect that a model's decision reaches by a way
+  without a gate, and only the other rules of authorization still apply to
+  it. Where a person's approval must be mandatory whatever the checker
+  says, the envelope's approval (`approve … by <role>`) is the means.
 - **IR the checker cannot read.** In IR a person wrote, a parameter with no
   type or a type form the checker does not know, and an expression or a
   statement of a kind it does not know, is read as a model's output.

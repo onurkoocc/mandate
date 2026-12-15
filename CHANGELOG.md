@@ -33,33 +33,36 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   ([`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md#mandate-init)).
 - In language 0.8, a connector's write tool may be marked `irreversible`, and
   `MDT-E0405` asks more of every irreversible effect, a marked tool and a
-  member of a change set included: one of its arguments must be a `Verified`
-  parameter, verified against a contract with no waiver whose `accept`
-  criterion a person approves, and it must be the value that `verify` gave,
+  member of a change set included: it needs a positional argument, at a
+  `Verified` parameter, that may not rest on a waiver, whose contract has an
+  `accept` criterion a person approves, and that is the value `verify` gave,
   with its variable among the contract's positional arguments. A
   `human.approve` that stands only in an `invariant` does not count. A
-  marked tool is authorized by a person of the role `owner` by default, and
-  the authority view, the program document, the comparison and the card say
-  so; marking a tool or taking the mark away widens a library's signature.
-  The word is a flag only where a tool's member stands in a program of 0.8,
-  no diagnostic code is added, and a tool that carries it in an IR of 0.6 or
-  0.7 is `MDT-E0104`. Programs, runs and cards of 0.1 to 0.7 are unchanged
+  person of the role `owner` authorizes a marked tool by default; the
+  authority view, the program document and the comparison say that a person
+  authorizes by default, and the card shows the mark and notes that the
+  classes are declared, not proven. Marking a tool or taking the mark away
+  widens a library's signature. Within a connector declaration the word is a
+  flag only in a program of 0.8, no diagnostic code is added, and a tool
+  that carries it in an IR of 0.6 or 0.7 is `MDT-E0104`. Programs, runs and
+  cards of 0.1 to 0.7 are unchanged
   ([`spec/assurance.md`](spec/assurance.md#a-connectors-irreversible-write-tool)).
 - In language 0.8, a model's own output cannot open the way to a critical
-  effect: a critical effect that a model's decision reaches by a path on
-  which no person was asked is `MDT-E0240` at the effect, with the fact
-  `reason` `branch`, `loop` or `early_return`, and `MDT-E0240` also refuses
-  a traced `verify` against a criterion a person may waive that is not
-  independent (`waivable_criterion`), an argument of a critical effect read
-  with `peek` (`peeked_argument`) and a traced `verify` with no independent
-  criterion whose "not met" asks a person (`ungrounded_verify`). The check
-  runs once the checks before it pass. `Confident(x)` binds `x` as
-  `Inferred<T>`. A workflow
-  whose gate check passes 500000 steps is `MDT-E0105`, with no `MDT-E0240`
-  of its own. A 0.8 program must ask a person on every path from such a
-  decision to the effect, or decide on data that is not a model's. The check
-  is made at compile time and a run does not repeat it. Programs and runs
-  of 0.1 to 0.7 are unchanged
+  effect: a checked effect (a critical effect that is not exempt, as the
+  spec says) that a model's decision reaches by a way without a gate is
+  `MDT-E0240` at the effect, with the fact `reason` `branch`, `loop` or
+  `early_return`. `MDT-E0240` also refuses a traced `verify` against a
+  criterion a person may waive that is not independent
+  (`waivable_criterion`), an argument of a critical effect read with `peek`
+  (`peeked_argument`) and a traced `verify` with no independent criterion
+  whose "not met" asks a person (`ungrounded_verify`). The check runs once
+  the checks before it pass. `Confident(x)` binds `x` as `Inferred<T>`. A
+  workflow whose gate check passes 500000 steps is `MDT-E0105`, with no
+  `MDT-E0240` of its own. A 0.8 program must put a person's answer on every
+  way from such a decision to a checked effect, or decide on data that is
+  not a model's. The check is made by the compiler and again when a package
+  is loaded; no monitor watches the rule during a run. Programs and runs of
+  0.1 to 0.7 are unchanged
   ([`spec/assurance.md`](spec/assurance.md#a-models-output-and-critical-effects),
   [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md#a-models-decision-and-critical-effects-08)).
 - In language 0.8, a keyed connector write is idempotent by its key across

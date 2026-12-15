@@ -382,20 +382,21 @@ marks each value that reads a model's output, *traced*:
   too. That is the right operand of `and` and `or`, each argument of a
   narrowing capability of a `with caps`, and every place the compiler has
   no rule of its own for, such as the arguments of a call the run cannot
-  make. A branch there decides, a `return` there returns and an event
-  there is one. A question there is a gate only on the ways through it,
-  never on the way past it, and only where it would be a gate anywhere
-  else: the exclusions under "The gate rule" still hold there. So a
-  question in the right operand of `and` or `or` clears a decision taken
-  before it for an effect after it within the operand, and never a
-  decision taken before the operand for an effect after the operand; and
-  since a question anywhere in a `with caps` is no gate, no question
-  inside a `with caps` is a gate. What is
-  reported of a place is reported from there in each of the three: a
-  critical effect there is checked, a `verify` there is read for
-  `waivable_criterion` and `ungrounded_verify`, an argument read with
-  `peek` there for `peeked_argument`, and the rules of the first step hold
-  there.
+  make. A branch, a `return` and an event there count as they do anywhere
+  else. A question there is a gate only on the ways through it, never on
+  the way past it, and only where it would be a gate anywhere else: the
+  exclusions under "The gate rule" still hold there. So a question in the
+  right operand of `and` or `or` can clear a decision taken before it for
+  an effect after it within the operand, and a decision taken within the
+  operand before it for an effect after the operand; it never clears a
+  decision taken before the operand for an effect after the operand, which
+  the way past the operand reaches. A question in an argument of a
+  narrowing capability is no gate at all, since a question anywhere in a
+  `with caps` is excluded. What is reported of a place is reported from
+  there in each of the three: a critical effect there is checked, a `verify`
+  there is read for `waivable_criterion` and `ungrounded_verify`, an
+  argument read with `peek` there for `peeked_argument`, and the rules of
+  the first step hold there.
 - A pattern's names in a `switch` carry the subject's trace, the item of a
   `map` carries the list's, the value of a `map` carries the list's too (how
   many items it gives is the list's) and what its body read (each item is
