@@ -350,7 +350,10 @@ export class Runtime {
 
   // ── StartRun / resume ─────────────────────────────────────────────────
 
-  async startRun(o: StartOptions): Promise<RunRow> {
+  async startRun(options: StartOptions): Promise<RunRow> {
+    // Read once, before the first await: a caller that changes its options or their objects later changes nothing of this start.
+    const held = <T>(v: T): T => deepFreeze(structuredClone(v));
+    const o: StartOptions = { ...options, input: held(options.input), limits: held(options.limits), authorize: held(options.authorize) };
     // The run id and the tenant are text columns: what is not well-formed Unicode, or holds U+0000, would be stored
     // as something else, and the run would live under a name it was not started with (spec/journal.md).
     if (o.runId !== undefined && (o.runId === "" || !storable(o.runId))) throw new Violation("invalid_run_id", "A run id is non-empty, well-formed Unicode without U+0000; this one would be stored as another, or as none.");

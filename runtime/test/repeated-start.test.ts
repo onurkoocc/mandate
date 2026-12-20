@@ -2,10 +2,11 @@
 
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
-import { buildPackage, Runtime, type Driver } from "../src/runtime.js";
+import { buildPackage, Runtime, type Driver, type StartOptions } from "../src/runtime.js";
 import { SimTool } from "../src/sim.js";
 import { acmeModules, lockFor, TWO_COMPONENTS } from "./acme.js";
 import { declaredErp, declaredMailbox } from "./fake-mcp.js";
+import { digest, type Obj, type Value } from "../src/values.js";
 import { closeAll, digests, fixtureLibrary, pinOf, read, UNSIGNED, world } from "./helpers.js";
 import { FOLLOW, ISSUE } from "./programs.js";
 
@@ -135,5 +136,46 @@ workflow ReadInbox() -> Untrusted<List<Invoice>>
     await expect(w.rt.startRun(request)).rejects.toMatchObject({ code: "tool_schema_mismatch", message: expect.stringContaining("list_invoices") });
     expect(await w.rt.getRun(request.runId)).toEqual(finished);
     expect(await w.db.query("select * from events where run_id = $1 order by seq", [request.runId])).toEqual(before);
+  });
+});
+
+describe("the values a start was given", () => {
+  it("are the ones it was called with, whatever the caller's objects become while the start waits", async () => {
+    const tool = new SimTool("git.comment", "non_retryable");
+    const w = await world(FOLLOW, { tools: [tool] });
+    const options: StartOptions = {
+      pkg: w.pkg,
+      workflow: "Follow",
+      input: structuredClone(ISSUE) as unknown as Obj,
+      runId: "held",
+      tenant: "acme",
+      mode: "live",
+      limits: { steps: 20 },
+      authorize: { "git.comment": { by: "policy" } },
+      priority: "high",
+    };
+    const asked = structuredClone(options.input);
+    const change = (n: number): void => {
+      (options.input["issue"] as Obj)["id"] = `changed-${n}`;
+      options.limits!.steps = n;
+      options.authorize!["git.comment"] = { by: "human", role: "clerk" };
+      Object.assign(options, { workflow: "Other", tenant: "other", mode: "design", priority: "normal", runId: `other-${n}` });
+    };
+    const j = w.rt.journal;
+    const openHalt = j.openHalt.bind(j);
+    const holdOffHalts = j.holdOffHalts.bind(j);
+    const early = vi.spyOn(j, "openHalt").mockImplementation(async (...a) => (change(1), openHalt(...a)));
+    const late = vi.spyOn(j, "holdOffHalts").mockImplementation(async (...a) => (change(2), holdOffHalts(...a)));
+    const started = w.rt.startRun(options);
+    change(0);
+    const run = await started;
+    expect(early).toHaveBeenCalled();
+    expect(late).toHaveBeenCalled();
+    early.mockRestore();
+    late.mockRestore();
+    expect(run).toMatchObject({ run_id: "held", state: "succeeded", workflow: "Follow", input: asked });
+    expect(run.policy).toEqual({ tenant: "acme", authorize: { "git.comment": { by: "policy" } }, priority: "high" });
+    expect(run.manifest).toMatchObject({ workflow: "Follow", tenant: "acme", mode: "live", input: digest("request", asked as Value) });
+    expect(tool.executions).toHaveLength(1);
   });
 });
