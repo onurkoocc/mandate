@@ -594,7 +594,8 @@ impl<'a> Checker<'a> {
             );
         }
         if let Some(by) = e.idempotent_by() {
-            self.expr(by, frame, &format!("{path}/idempotent_by"));
+            let at = format!("{path}/idempotent_by");
+            self.write_key(by, frame, &at, "the change set", true);
         } else {
             self.report(
                 "E0403",

@@ -2309,7 +2309,7 @@ impl<'a> Checker<'a> {
             self.person_approves(name, path, args, &positional, &params, frame.approved);
         }
         if let Some(by) = e.idempotent_by() {
-            self.expr(by, frame, &format!("{path}/idempotent_by"));
+            self.write_key(by, frame, &format!("{path}/idempotent_by"), name, critical);
         }
         // An effect on an environment is scoped by the environment it names.
         let by_env = std.filter(|s| s.cap.starts_with("env.")).map(|_| {

@@ -36,6 +36,7 @@ mod authority;
 mod expr;
 mod flow;
 mod gates;
+mod provenance;
 mod review;
 mod system;
 mod tools;

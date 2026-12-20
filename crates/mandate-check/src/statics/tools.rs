@@ -511,7 +511,7 @@ impl<'a> Checker<'a> {
             }
         }
         if let Some(by) = e.idempotent_by() {
-            self.expr(by, frame, &sub(path, "idempotent_by"));
+            self.write_key(by, frame, &sub(path, "idempotent_by"), &shown, write);
         }
         self.tool_args(r, path, args, write);
         if irreversible {

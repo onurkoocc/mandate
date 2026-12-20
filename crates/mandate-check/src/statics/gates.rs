@@ -2288,9 +2288,9 @@ impl<'a> Gates<'_, 'a> {
         out
     }
 
-    /// An effect: what its arguments carry (its receipt), and
-    /// `peeked_argument` for each argument of a critical effect read with
-    /// `peek`. A critical effect is an event, and checked when it is not
+    /// An effect: what its arguments and its key carry (its receipt: the key
+    /// decides which call's receipt it is), and `peeked_argument` for each
+    /// argument and the key of a critical effect read with `peek`. A critical effect is an event, and checked when it is not
     /// exempt; an effect is a question place, and an event, where the
     /// question count places a question at it (`crate::asks::effect_ask`,
     /// the one decision for both): a person authorizes it, or the owner is
@@ -2298,7 +2298,7 @@ impl<'a> Gates<'_, 'a> {
     /// no person authorizes and a batch step in a map's body ask no one.
     fn effect(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let args = self.args(e.arg_values(), env, path);
-        self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
+        let key = self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
         let name = e.name().unwrap_or_default();
         self.charge(text_steps(name));
         self.peeked_args(name, &args, path);
@@ -2313,6 +2313,9 @@ impl<'a> Gates<'_, 'a> {
             true,
         );
         self.charge(self.handlers.len());
+        if critical {
+            self.peeked_key(name, key, path);
+        }
         let checked = (critical && !ask.exempt).then(|| name.to_owned());
         let asks = ask.asks();
         let n = self.node(path, false);
@@ -2321,7 +2324,27 @@ impl<'a> Gates<'_, 'a> {
             x.ask = asks;
             x.checked = checked;
         });
-        args.iter().fold(Trace::NONE, |a, b| a.join(*b))
+        args.iter().fold(key, |a, b| a.join(*b))
+    }
+
+    /// `peeked_argument` for the `idempotent_by` key of the critical write
+    /// `name` at `path`, when `key`, what it carries, was read with `peek`.
+    fn peeked_key(&mut self, name: &str, key: Trace, path: &str) {
+        if key.peeked {
+            self.record(
+                sub(path, "idempotent_by"),
+                Kind::Peeked,
+                "",
+                Finding {
+                    message: format!(
+                        "The idempotent_by key of {name} is read with peek: whoever chooses the key decides whether the write is sent again, so a critical effect takes only a verified key."
+                    ),
+                    facts: JsObject::new()
+                        .with("reason", Kind::Peeked.reason())
+                        .with("effect", name),
+                },
+            );
+        }
     }
 
     /// `peeked_argument` for each argument (at `path`) of the critical
@@ -2356,7 +2379,9 @@ impl<'a> Gates<'_, 'a> {
     /// `…/members/<component>`), in that order; then the set is an event.
     fn changeset(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let mut t = self.expr_opt(e.plan(), env, &sub(path, "plan"));
-        self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
+        let key = self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
+        self.peeked_key("changeset", key, path);
+        t = t.join(key);
         let members: Vec<(&'a str, mandate_ir::ChangesetMember<'a>)> =
             e.changeset_members().collect();
         let mut ordered: Vec<(&'a str, mandate_ir::ChangesetMember<'a>)> = Vec::new();
