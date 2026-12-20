@@ -357,6 +357,8 @@ export interface Claim {
   inside?: string;
   /** Whether a receipt is a result of the calling tool, carried back as the tool carries it (`Connectors.fits`). */
   fits: (receipt: Value) => boolean;
+  /** Whether an owner run's effect has a connector of a higher data class than the calling tool's; read as `contractOf` is. */
+  above: (ownerRun: string, effect: string) => Promise<boolean>;
   /** The calling tool's reconciliation contract (connectors.ts `reconcileContract`); none when it is not `reconcilable`. */
   contract: string | undefined;
   /** The same contract of an owner run's effect, read outside any transaction (its package does not change). */
@@ -1523,6 +1525,16 @@ export class Journal {
    * state read under that lock. The run's cancel, once requested, ends the call before the row is looked at.
    */
   async claim(runId: string, fence: number, c: Claim, a: PrepareArgs): Promise<ClaimStep> {
+    // A confirmed claim keeps its owner, so the class read between two searches is still the class of its receipt.
+    let judged: { owner: string; above: boolean } | undefined;
+    for (;;) {
+      const step = await this.claimIn(runId, fence, c, a, judged);
+      if (step.step !== "judge") return step;
+      judged = { owner: step.row.owner_operation, above: await c.above(step.row.owner_run, step.row.effect) };
+    }
+  }
+
+  private async claimIn(runId: string, fence: number, c: Claim, a: PrepareArgs, judged: { owner: string; above: boolean } | undefined): Promise<ClaimStep | { step: "judge"; row: OperationRow }> {
     return this.db.tx(async (tx) => {
       const run = await this.schemed(tx, runId, fence);
       const recorded = await this.recordedReuse(tx, run, c);
@@ -1545,6 +1557,9 @@ export class Journal {
       if (row.state === "confirmed") {
         if (row.params_digest !== c.paramsDigest) return this.conflictIn(tx, run, row, owner.state, c);
         if (!c.fits(row.receipt)) return this.heldIn(tx, runId, row, owner.state, c, "receipt_incompatible");
+        if (judged?.owner !== row.owner_operation) return { step: "judge", row };
+        // Shown under a lower class than it was obtained under, it would reach readers its own run masks it from.
+        if (judged.above) return this.heldIn(tx, runId, row, owner.state, c, "receipt_incompatible");
         await this.reuseIn(tx, run, row, c);
         return { step: "reuse", receipt: row.receipt };
       }

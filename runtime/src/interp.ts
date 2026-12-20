@@ -70,7 +70,7 @@ import { attestationsRequired, recordProblem, type AttestationRule } from "./att
 import { ASKS_EXHAUSTED, staticPath, type AskSite, type SiteTag } from "./asks.js";
 import { reportFacts, reportValue, stageFacts } from "./attention.js";
 import { linkedSubprogram } from "./package.js";
-import { failureFacts, failureOf, forbidden, reconcileContract, type BoundTool, type Connectors } from "./connectors.js";
+import { failureFacts, failureOf, forbidden, receiptClass, reconcileContract, type BoundTool, type Connectors } from "./connectors.js";
 import { criterionMethods, evidenceIdOf, needsPerson, partMethod, uncovered } from "./criteria.js";
 import { approvalProblem, type StoredDecision } from "./decisions.js";
 import { EVIDENCE_FORMAT, type EvidenceRecord, type EvidenceSigner, type TrustedKeys } from "./evidence.js";
@@ -323,6 +323,8 @@ export interface InterpOptions {
      * run's program as it runs and the lock it was packaged with; undefined when it cannot be read.
      */
     contractOf: (ownerRun: string, effect: string) => Promise<string | undefined>;
+    /** The class an owner's receipt is obtained under (connectors.ts `receiptClass`), read as `contractOf` is. */
+    classOf: (ownerRun: string, effect: string) => Promise<DataClass | undefined>;
   };
 }
 
@@ -2432,6 +2434,10 @@ export class Interpreter {
       node: path,
       ...(this.o.sub ? { inside: this.o.sub.command } : {}),
       fits: (receipt) => connectors.holds(tool, receipt),
+      above: async (ownerRun, theirs) => {
+        const mine = receiptClass(this.o.program, effect);
+        return mine !== "restricted" && classRank((await this.o.operations!.classOf(ownerRun, theirs)) ?? "restricted") > classRank(mine);
+      },
       contract: this.o.lock ? reconcileContract(this.o.program, this.o.lock, effect) : undefined,
       contractOf: this.o.operations!.contractOf,
       ask: async (operation) => {
@@ -2449,7 +2455,7 @@ export class Interpreter {
     const row = await this.o.journal.command(this.o.runId, id);
     if (!row) return undefined;
     const want = digest("request", { kind: "reuse", request: { claim: claim.key, params_digest: claim.paramsDigest } });
-    if (!this.o.replay && row.request_digest !== want) {
+    if (row.request_digest !== want) {
       throw new Violation("nondeterministic_replay", `Command ${id} was recorded with a different request; the program or its inputs changed under a running workflow.`);
     }
     const result = replayed(row, id);

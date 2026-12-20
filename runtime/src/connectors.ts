@@ -21,7 +21,7 @@
 // `structuredContent` is always a JSON object. `Untrusted<T>` and `Receipt<T>` are how the value is known, not part
 // of its shape.
 
-import { toolSchemaDigest, type CapVal, type ConnectorBinding, type ConnectorDef, type ConnectorTool, type Lock, type Program, type TypeExpr } from "@mandate/bridge";
+import { DATA_CLASSES, toolSchemaDigest, type CapVal, type ConnectorBinding, type ConnectorDef, type ConnectorTool, type DataClass, type Lock, type Program, type TypeExpr } from "@mandate/bridge";
 import type { AuthorizationContext, PreparedAction, RunMode, ToolAdapter, ToolContract, ToolSpec } from "./adapters.js";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import { connectorGateway, type ConnectorGateway } from "./gateway.js";
@@ -552,9 +552,10 @@ export class ConnectorWrite implements ToolAdapter {
  * Language 0.8 (spec/assurance.md "Another run's query"): what a run that asks another run's operation must share
  * with the owner for the answer to mean the same to both, as a digest, or undefined when it cannot be read or the
  * write is not `reconcilable`. Read from a program and its lock as stored, for the effect `<connector>.<tool>`: the
- * write's retry class; its `reconcile by` tool's name, its one parameter's name and the schema digest the lock pins
- * for it; and the schema its answer is held to, with whether it is carried in `result` (as `Connectors.tool` builds
- * them). The connector's name and module are not in it: the destination names the server.
+ * write's retry class and its connector's data class; its `reconcile by` tool's name, its one parameter's name and
+ * the schema digest the lock pins for it; and the schema its answer is held to, with whether it is carried in
+ * `result` (as `Connectors.tool` builds them). The connector's name and module are not in it: the destination names
+ * the server.
  */
 export function reconcileContract(program: Program, lock: Lock, effect: string): string | undefined {
   const dot = effect.indexOf(".");
@@ -578,7 +579,17 @@ export function reconcileContract(program: Program, lock: Lock, effect: string):
   const wrapped = !isRecord(program, result);
   const schema = heldSchema(program, wrapped ? { record: { [RESULT_MEMBER]: result } } : result);
   if (!schema) return undefined;
-  return digest("request", { retry_class: "reconcilable", reconcile_by: write.reconcile_by, parameter: param.name, schema: pinned, result: schema as unknown as Value, wrapped });
+  return digest("request", { retry_class: "reconcilable", class: classOf(def), reconcile_by: write.reconcile_by, parameter: param.name, schema: pinned, result: schema as unknown as Value, wrapped });
+}
+
+/** The data class of everything a connector's tools return: the one it declares, the most sensitive when that is none. */
+function classOf(def: ConnectorDef | undefined): DataClass {
+  return DATA_CLASSES.find((c) => c === def?.class) ?? "restricted";
+}
+
+/** The data class an effect's receipt is obtained under: its connector's, as `program` declares it. */
+export function receiptClass(program: Program, effect: string): DataClass {
+  return classOf(connectorsOf(program).find(([n]) => effect.startsWith(`${n}.`))?.[1]);
 }
 
 /** The type a tool's result carries: the argument of `Untrusted<T>` or `Receipt<T>`. */

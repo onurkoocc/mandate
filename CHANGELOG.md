@@ -16,9 +16,13 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   0.8), a lock of `mandate/lock/0.7` that names the member (`me` unless
   `--member` says otherwise) as reviewer, `mandate.runtime.json`, the
   member's key in `.mandate/keys/` with its public half in
-  `.mandate/decision-keys/` (it makes `.mandate` and `.mandate/keys` readable
-  by their owner only, mode 0700, when it creates them), and the
-  `.gitignore` lines that keep them out of git, then prints the seven
+  `.mandate/decision-keys/` (on Linux and macOS it makes `.mandate` and
+  `.mandate/keys` readable by their owner only, mode 0700, when it creates
+  them, and the key with mode 0600; on Windows it makes `.mandate/keys`, when
+  it creates it, and the key accessible to the user alone, before the key is
+  written, and leaves no key where it cannot), and the
+  `.gitignore` lines that keep them out of git, then says which file is
+  the private key, never to be shared or committed, and prints the seven
   commands from `mandate check` to a `mandate journal verify` that verifies.
   It refuses, writing nothing, when one of seven paths exists (`hello.mdt`,
   `mandate.lock.json`, `mandate.runtime.json`, the member's key, its public
@@ -81,7 +85,9 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   arguments are the same, fails with `Rejected(idempotency_conflict)` when
   they differ, and stops for a person (`operation_held`) while the first
   run's write may have left and has not settled, asking the first run's
-  operation key when both runs reconcile alike. The store gains the table
+  operation key when both runs reconcile alike. A receipt obtained through a
+  connector of a higher data class than the later run's is held for a person
+  (`receipt_incompatible`), not used. The store gains the table
   `operations` and the column `runs.operation_scheme`; the journal gains
   eight events `operation_*` and the command kind `reuse`, written only in
   a run of 0.8. A 0.8 run stops on an open action of the same effect left by
@@ -150,7 +156,22 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   `NODE_OPTIONS`, and that reports the limit V8 gives it before it is sent
   anything to check; one with a higher limit checks nothing and stops the
   run for a person (`unbounded_checker`)
-  ([`spec/envelope.md`](spec/envelope.md#limits)).
+  ([`spec/envelope.md`](spec/envelope.md#limits)). A worker whose first
+  message states no limit, or whose answer is not one, is stopped, and
+  nothing it said is used.
+- A host that changed the input, the limits or the authorizations it had
+  handed to `startRun` while the start was under way could have a run of the
+  new values under a manifest that names the old ones. A start now works on a
+  copy taken before it waits for anything.
+- The text `mandate replay`, `shadow-diff`, `test`, `drift`,
+  `verify-decision`, `journal`, `halt`, `lift` and `otel export` print
+  of a run escapes control characters, as the decision screens do, so that a
+  value from a model or a server cannot steer the terminal. `--json` is
+  unchanged.
+- `mandate key new` on Windows wrote a member's private key with the
+  permissions of its folder, so others than the user could read it there. It
+  now makes the file accessible to the user alone before the key is written,
+  and leaves no key where it cannot (`key_not_private`).
 
 ## 1.0.0 - 2026-12-01
 
