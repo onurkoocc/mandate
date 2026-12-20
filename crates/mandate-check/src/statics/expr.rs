@@ -124,7 +124,7 @@ struct Unseen<'t> {
 
 /// Whether the `binary` `e` gives a value made of its operands (`+` of a text
 /// shows the other operand as text), and not a Bool about them.
-fn arithmetic(e: Expr<'_>) -> bool {
+pub(super) fn arithmetic(e: Expr<'_>) -> bool {
     matches!(
         e.get("bop").and_then(Value::as_str),
         Some("+" | "-" | "*" | "/")
@@ -679,7 +679,11 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let pp = sub_i(path, "parts", i, "/expr");
-            let v = self.expr(x, frame, &pp);
+            let v = if self.own_quote(x) {
+                self.built_in_quote(x, frame, &pp)
+            } else {
+                self.expr(x, frame, &pp)
+            };
             out.cls = out.cls.max(v.cls);
             out.waivable = out.waivable || v.waivable;
             out.silent = out.silent || v.silent;
@@ -687,6 +691,26 @@ impl<'a> Checker<'a> {
             self.hides(&v, path);
         }
         out
+    }
+
+    /// 0.8: whether the part `x` of a prompt is `quote(…)` where the program
+    /// defines a function of that name, which the run does not call there
+    /// (`interp.ts` `prompt`).
+    fn own_quote(&self, x: Expr<'a>) -> bool {
+        self.at_least(Language::V0_8)
+            && x.is(ExprOp::Call)
+            && callee_is(x, "quote")
+            && self.def_of("quote", DefKind::Fn).is_some()
+    }
+
+    /// `quote(v)` read as the built-in one: a `Text` that holds `v`.
+    #[inline(never)]
+    fn built_in_quote(&mut self, x: Expr<'a>, frame: &mut Frame<'a>, path: &str) -> Val {
+        let args = self.call_args(x, frame, path);
+        let none = Val::unknown();
+        let v = args.first().unwrap_or(&none);
+        self.hides(v, path);
+        self.raised(Val::like(text_ty(), v))
     }
 
     /// E0215 for a part of a prompt's instructions that is untrusted or
@@ -775,7 +799,9 @@ impl<'a> Checker<'a> {
             .or_else(|| fields_of(&ep.inner, self))
         else {
             let v = self.field_unseen(&ep.inner, ep.level, name, &base);
-            if !v.ty.is_named("Int") {
+            if v.ty.is_named("Int") {
+                self.counts(path);
+            } else {
                 self.hides_items(&[&base], &v.ty, path);
             }
             return v;

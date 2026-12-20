@@ -740,6 +740,15 @@ A key is made of the workflow's inputs, of what the run read by them, or of a
 verified value. An answer of `human.ask` is `Untrusted<Text>`, so it is
 verified before it is a key.
 
+**The parameters.** The type of a parameter of a `critical` or
+`irreversible` effect, and of a connector's write tool, holds neither: in 0.8
+E0210 at the parameter's type reads the whole type, so `List<Inferred<Text>>`
+and a record with an `Untrusted<Text>` field are refused as `Inferred<Text>`
+is (`E0210j`). A write tool of a module of an earlier language may have such a
+parameter, as its own check reads the top of the type only; a program of 0.8
+that calls it with a value whose type holds either gets E0210 or E0211 at the
+argument.
+
 **The template.** A template outside a prompt, and `quote(…)`, give a `Text`
 whatever they are given. The text *holds* what was put into it: a value whose
 type holds a model's output or an outside value, or a text that holds one. So
@@ -754,6 +763,9 @@ of, and it holds what they hold:
 - what may be one of several values (a `switch`, an `if`, an `on unmet`, an
   `on error`, and the names of a `par` after one) when they have no type in
   common, the `null` of an `if` without `else` among them;
+- what a `delegate` under `supervise degrade(to: B)` gives, which has the
+  type the skill named gives it: it holds a model's output when B's skill has
+  no body, and an outside value when B is a remote agent (`E0210i`);
 - a value given where a type that says less is written: a type named without
   its argument (`List`), or a field whose type is its record's parameter.
 
@@ -772,10 +784,10 @@ whose type holds a model's output is E0210 and one whose type holds an outside
 value E0211, at the argument, of a call and of a member of a change set
 (`E0210h`); `peek` is E0240 there too. A record is refused for any field its
 type says is from outside, so an issue whose body is `Untrusted<Text>` is
-verified first, or a field of it is given. A verified value is taken, and so is
-a value whose type the checker does not see and nothing known less well went
-into: the pull request `git.open_pr` gave. These two are given with the checks
-of types.
+verified first, or a field of it is given; the message names the field. A
+verified value is taken, and so is a value whose type the checker does not see
+and nothing known less well went into: the pull request `git.open_pr` gave.
+These two are given with the checks of types.
 
 The compiler follows the text where the value itself goes, along the walk of
 the trace (above): through a `let`, whatever type it declares; an operator, a
@@ -783,9 +795,11 @@ list and the item of a `map`; a record and a field of it (a field of a record
 literal holds what that field was given, and the other fields nothing of it);
 the value of a `switch`, an `if`, a `par`, an `on unmet` or an `on error`;
 and a function or a skill with a body, unfolded at each call, of whatever
-module and language. It does not go where a value is only decided by it:
-the arm of a `switch` over it, a length, what a tool, an effect or the standard
-library gives for it, and what a person answers. The value of a `verify` that
+module and language. In a prompt `{quote(v)}` is the built-in `quote`, also
+in a program with a function of that name. The text does not go where a value
+is only decided by it: the arm of a `switch` over it, a length (`len(xs)`,
+`xs.length`), a comparison, `in`, `not`, `and` and `or`, what a tool, an
+effect or the standard library gives for it, and what a person answers. The value of a `verify` that
 is met holds nothing unverified, whether the value was verified before it was
 put into the text (`"{v}"`) or the text was verified (`verify "{k}" against
 C(…)`, or through a name).

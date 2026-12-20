@@ -242,6 +242,110 @@
       }
     },
     {
+      "name": "E0210i",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Fixed holds M = model.infer but no skill uses it.",
+            "at": {
+              "path": "/defs/Fixed/caps/0",
+              "span": [16, 10, 16, 11]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Short.short: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Short/accept/short/by/static",
+              "span": [36, 46, 36, 57]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of note holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [44, 15, 44, 16]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "The idempotent_by key of note holds a model's output, in a value whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/idempotent_by",
+              "span": [44, 32, 44, 33]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0211",
+            "severity": "error",
+            "message": "An argument of note holds a value from outside, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "at": {
+              "path": "/defs/Run/body/3/value/args/0/value",
+              "span": [46, 15, 46, 16]
+            },
+            "docs": "mandate explain MDT-E0211"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0210j",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Critical effect 'close' cannot take Issue; critical parameters take only T or Verified<T> (R4).",
+            "at": {
+              "path": "/defs/close/params/0/type",
+              "span": [16, 21, 16, 26]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Critical effect 'send' cannot take List<Inferred<Text>>; critical parameters take only T or Verified<T> (R4).",
+            "at": {
+              "path": "/defs/send/params/0/type",
+              "span": [11, 20, 11, 40]
+            },
+            "docs": "mandate explain MDT-E0210"
+          }
+        ]
+      }
+    },
+    {
       "name": "E0211",
       "kind": "compile",
       "door": "check",

@@ -77,7 +77,10 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   `MDT-E0211`), through names, records and functions; verify the value or the
   text first. So is a model's output or an outside value given to a critical
   effect's parameter that has no type (`git.revert`, `git.close_pr`, what
-  `git.comment` comments on, the environment of `deploy` and `migrate`). A key that
+  `git.comment` comments on, the environment of `deploy` and `migrate`). A
+  critical effect or write tool with a parameter whose type holds
+  `Inferred<…>` or `Untrusted<…>` anywhere in it, a list or a record's field
+  for one, is `MDT-E0210` at that parameter. A key that
   a model's output only picks (`"{id}-{len(k)}"`) is accepted, a known limit.
   The handler of a `verify` whose criterion has a `review()` beside other parts gives a model's value, as `on unmet`
   does. `MDT-E0405` says which of its conditions is missing. Programs of 0.1
@@ -161,17 +164,20 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   anything to check; one with a higher limit checks nothing and stops the
   run for a person (`unbounded_checker`)
   ([`spec/envelope.md`](spec/envelope.md#limits)). A worker whose first
-  message states no limit, or whose answer is not one, is stopped, and
-  nothing it said is used.
+  message states no limit, or whose answer does not read as one, is stopped,
+  and nothing it said is used. An answer that reads but does not fit what was
+  asked (it names another running program, or lacks the facts of its
+  questions) is refused, and the worker is kept.
 - A host that changed the input, the limits or the authorizations it had
   handed to `startRun` while the start was under way could have a run of the
   new values under a manifest that names the old ones. A start now works on a
   copy taken before it waits for anything.
 - The text `mandate replay`, `shadow-diff`, `test`, `drift`,
-  `verify-decision`, `journal`, `halt`, `lift` and `otel export` print
-  of a run escapes control characters, as the decision screens do, so that a
-  value from a model or a server cannot steer the terminal. `--json` is
-  unchanged.
+  `verify-decision`, `journal verify`, `halt` (`--list` and `--lift` too)
+  and `otel export` print of a run escapes control characters, as the
+  decision screens do, so that a value from a model or a server cannot steer
+  the terminal. `--json` is unchanged, and `journal export` writes the
+  journal as it is.
 - `mandate key new` on Windows wrote a member's private key with the
   permissions of its folder, so others than the user could read it there. It
   now makes the file accessible to the user alone before the key is written,

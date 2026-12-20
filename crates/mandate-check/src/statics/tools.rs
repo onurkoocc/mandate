@@ -591,7 +591,9 @@ impl<'a> Checker<'a> {
         for (i, p) in params.iter().enumerate() {
             if let Some(a) = args.get(i) {
                 let t = self.param_type(p);
-                self.expect_val(a, &t, &sub_i(path, "args", i, "/value"));
+                let at = sub_i(path, "args", i, "/value");
+                self.expect_val(a, &t, &at);
+                self.untyped_arg(a, &t, &shown, &at);
             }
         }
         let allowed = r.class().unwrap_or(DataClass::Public);
@@ -1053,8 +1055,7 @@ impl<'a> Checker<'a> {
         }
         for (i, p) in t.params().iter().enumerate() {
             let ty = self.param_type(p);
-            let lvl = epistemic(&ty).level;
-            if lvl == Level::Inferred || lvl == Level::Untrusted {
+            if self.takes_unverified(&ty) {
                 self.report(
                     "E0210",
                     format!(

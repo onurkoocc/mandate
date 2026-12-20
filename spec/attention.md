@@ -1878,7 +1878,7 @@ asks.
 | 5 | Notifications carry only S0 and S1 | open | The owner looked at the notifications; no assessment was recorded. |
 | 6 | `asks` holds | passed | The card said at most 2 questions, `status` showed the limit 2, and a start with `--limit asks=1` was refused with `attention_above_asks`. Seen in the session: the finished runs `d1` and `l1` still showed `reserved 1` ([A finished run keeps its `asks` reservation](#known-limits-of-07)). |
 | 7 | A missed deadline escalates | open | The question was seen to pass to `ben`; the final state of the run `r2` was not recorded. |
-| 8 | Replay gives the same result | passed | The replays of the `design` run `d1` and of the `live` run `l1` were `complete` and gave the run's result. The replay of the `read_only` run `r1` was `partial`, as documented ([Replaying a `read_only` run returns `partial`](#known-limits-of-07)). |
+| 8 | Replay gives the same result | passed | The replays of the `design` run `d1` and of the `live` run `l1` were `complete` and gave the run's result. The replay of the `read_only` run `r1` was `partial`, as documented ([Replaying some runs returns `partial`](#known-limits-of-07)). |
 
 A criterion is `passed` only on the participant's word. Criteria 1, 4, 5 and
 7 are open, the one that was not shown among them.

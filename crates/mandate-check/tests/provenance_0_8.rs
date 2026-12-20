@@ -1399,3 +1399,319 @@ fn what_an_older_module_takes_out_of_a_decision_is_a_models_output() {
     let decided = "  effect send(word(d)) idempotent_by id";
     assert_eq!(found("0.8", decided), [""; 0]);
 }
+
+/// Agents whose skill `draft` has a body (`Fixed`, `Shown`), is the model's
+/// (`Worker`) or is another party's (`Partner`).
+const DRAFTERS: &str = "agent Fixed {\n  caps   M\n  budget { time: 1m }\n  skill draft() -> Text ! {} {\n    \"fixed\"\n  }\n}\n\nagent Shown {\n  caps   M\n  budget { time: 1m }\n  skill draft() -> Text ! {Model} {\n    let k = infer Text from \"Which text?\"\n    \"{k}\"\n  }\n}\n\nagent Worker {\n  caps   M\n  budget { steps: 4, time: 1m }\n  skill draft() -> Text ! {Model}\n}\n\nagent remote Partner = a2a(\"https://agents.example.com/card.json\")\n  skills {\n    draft() -> Text\n  }\n\n";
+
+#[test]
+fn what_a_fallback_gives_is_known_as_the_fallback_is() {
+    const ARG: &str = "MDT-E0210 /defs/Run/body/1/value/args/0/value";
+    const KEY: &str = "MDT-E0210 /defs/Run/body/1/value/idempotent_by";
+    hold(&[
+        (
+            "a model's, as the argument",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Worker)\n  effect send(t) idempotent_by id",
+            &[ARG],
+        ),
+        (
+            "a model's, as the key",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Worker)\n  effect send(id) idempotent_by t",
+            &[KEY],
+        ),
+        (
+            "another party's",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Partner)\n  effect send(t) idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "another party's that the author trusts",
+            "agent remote Trusted = a2a(\"https://agents.example.com/card.json\")\n  trust trusted\n  skills {\n    draft() -> Text\n  }\n\n",
+            "  let t = delegate Trusted.draft()\n  effect send(t) idempotent_by id",
+            &[],
+        ),
+        (
+            "a text of a model's in its body",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Shown)\n  effect send(t) idempotent_by id",
+            &[ARG],
+        ),
+        (
+            "a model's, verified",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Worker)\n  let v = verify t against Short(t)\n  effect send(v) idempotent_by id",
+            &[],
+        ),
+        (
+            "fixed by a body too",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise restart(max: 2)\n  effect send(t) idempotent_by id",
+            &[],
+        ),
+    ]);
+}
+
+/// A module of `version` with an agent whose skills have bodies: `make`
+/// gives a text of a model's value, also through a function of the module,
+/// and `plain` a text of its own.
+fn helpers(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.helpers @ 1.0\n\nuse std.{{model}}\n\ncapability Mo = model.infer(tier: standard)\n\nfn shown(t: Inferred<Text>) -> Text {{\n  \"{{t}}\"\n}}\n\npub agent Helper {{\n  caps   Mo\n  budget {{ time: 1m }}\n  skill make() -> Text ! {{Model}} {{\n    let k = infer Text from \"What?\"\n    \"{{k}}\"\n  }}\n  skill through() -> Text ! {{Model}} {{\n    let k = infer Text from \"What?\"\n    shown(k)\n  }}\n  skill plain() -> Text ! {{Model}} {{\n    let k = infer Text from \"What?\"\n    \"plain\"\n  }}\n}}\n"
+    )
+}
+
+#[test]
+fn what_a_skill_of_another_module_gives_holds_what_its_body_put_into_it() {
+    for version in ["0.7", "0.8"] {
+        let p = mandate_syntax::load(&helpers(version), SourceKind::Mdt)
+            .program
+            .unwrap();
+        let mut m = mandate_check::Modules::new();
+        m.insert("example.library.helpers".to_owned(), p);
+        let found = |main: &str, body: &str| {
+            let head = HEAD
+                .replacen("mandate @ 0.8", &format!("mandate @ {main}"), 1)
+                .replacen(
+                    "use std.",
+                    "use example.library.helpers.{Helper}\nuse std.",
+                    1,
+                );
+            let opts = CheckOptions {
+                modules: Some(&m),
+                ..CheckOptions::default()
+            };
+            let text = format!("{head}{}", run(body));
+            shown(&check(&text, SourceKind::Mdt, &opts).diagnostics)
+        };
+        for skill in ["make", "through"] {
+            let body =
+                format!("  let t = delegate Helper.{skill}()\n  effect send(t) idempotent_by t");
+            assert_eq!(
+                found("0.8", &body),
+                [
+                    "MDT-E0210 /defs/Run/body/1/value/args/0/value",
+                    "MDT-E0210 /defs/Run/body/1/value/idempotent_by",
+                ],
+                "{skill}, a module of {version}"
+            );
+            if version == "0.7" {
+                assert_eq!(found("0.7", &body), [""; 0], "{skill}, as 0.7");
+            }
+        }
+        let fallback = "  let t = delegate Local.make() supervise degrade(to: Helper)\n  effect send(t) idempotent_by id";
+        let local = "agent Local {\n  caps   M\n  budget { time: 1m }\n  skill make() -> Text ! {} {\n    \"fixed\"\n  }\n  skill through() -> Text ! {} {\n    \"fixed\"\n  }\n}\n\n";
+        let head = format!(
+            "{}{local}",
+            HEAD.replacen(
+                "use std.",
+                "use example.library.helpers.{Helper}\nuse std.",
+                1
+            )
+        );
+        let opts = CheckOptions {
+            modules: Some(&m),
+            ..CheckOptions::default()
+        };
+        let text = format!("{head}{}", run(fallback));
+        assert_eq!(
+            shown(&check(&text, SourceKind::Mdt, &opts).diagnostics),
+            ["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+            "a fallback, a module of {version}"
+        );
+        let plain = "  let t = delegate Helper.plain()\n  effect send(t) idempotent_by id";
+        assert_eq!(found("0.8", plain), [""; 0], "a module of {version}");
+    }
+}
+
+#[test]
+fn quote_in_a_prompt_is_the_built_in_one_whatever_the_program_defines() {
+    const OWN: &str = "fn quote(x: Inferred<Text>) -> Text {\n  \"ok\"\n}\n\n";
+    hold(&[
+        (
+            "a model's text in a prompt",
+            OWN,
+            from_model!(
+                "  let p = prompt\"\"\"\n  {quote(k)}\n  \"\"\"\n  effect send(\"{p}\") idempotent_by \"{p}\""
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/idempotent_by",
+            ],
+        ),
+        (
+            "an input in a prompt",
+            "fn quote(x: Text) -> Text {\n  \"ok\"\n}\n\n",
+            "  let p = prompt\"\"\"\n  {quote(id)}\n  \"\"\"\n  effect send(\"{p}\") idempotent_by id",
+            &[],
+        ),
+        (
+            "the program's own outside a prompt",
+            OWN,
+            from_model!("  effect send(quote(k)) idempotent_by id"),
+            &[],
+        ),
+    ]);
+}
+
+#[test]
+fn a_critical_parameters_type_holds_no_models_and_no_outside_value_anywhere() {
+    const NONE: &str = "  let n = 1";
+    hold(&[
+        (
+            "a list",
+            "effect post(xs: List<Inferred<Text>>) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\n",
+            NONE,
+            &["MDT-E0210 /defs/post/params/0/type"],
+        ),
+        (
+            "a field",
+            "type Issue = { id: Text, body: Untrusted<Text> }\n\neffect post(i: Issue) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\n",
+            NONE,
+            &["MDT-E0210 /defs/post/params/0/type"],
+        ),
+        (
+            "a write tool's",
+            "connector mail = mcp(\"https://mail.example.com/mcp\")\n  version \"1.0\"\n  class   internal\n{\n  tool find(ref: Text) -> Untrusted<Option<Text>>\n    read_only\n\n  tool post(xs: List<Inferred<Text>>, ref: Text) -> Receipt<Text>\n    critical\n    idempotency key ref\n    retry_class reconcilable\n    reconcile by find\n}\n\n",
+            NONE,
+            &["MDT-E0210 /defs/mail/tools/post/params/0/type"],
+        ),
+        (
+            "a verified one",
+            "effect post(xs: List<Verified<Text>>) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\n",
+            NONE,
+            &[],
+        ),
+        (
+            "one of an effect that is not critical",
+            "effect post(xs: List<Inferred<Text>>) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n\n",
+            NONE,
+            &[],
+        ),
+    ]);
+}
+
+/// A write tool of a module of 0.7, whose check reads the top of a
+/// parameter's type only.
+#[test]
+fn an_older_modules_critical_parameter_takes_no_models_value_either() {
+    let library = "mandate @ 0.7\n\nmodule example.library.posts @ 1.0\n\npub connector mail = mcp(\"https://mail.example.com/mcp\")\n  version \"1.0\"\n  class   internal\n{\n  tool find(ref: Text) -> Untrusted<Option<Text>>\n    read_only\n\n  tool put(xs: List<Inferred<Text>>, ref: Text) -> Receipt<Text>\n    critical\n    idempotency key ref\n    retry_class reconcilable\n    reconcile by find\n}\n";
+    let loaded = mandate_syntax::load(library, SourceKind::Mdt);
+    let mut m = mandate_check::Modules::new();
+    m.insert("example.library.posts".to_owned(), loaded.program.unwrap());
+    let found = |version: &str, body: &str| {
+        let head = HEAD
+            .replacen("mandate @ 0.8", &format!("mandate @ {version}"), 1)
+            .replacen("use std.", "use example.library.posts.{mail}\nuse std.", 1);
+        let opts = CheckOptions {
+            modules: Some(&m),
+            ..CheckOptions::default()
+        };
+        let run = run(body).replacen("caps   PR,", "caps   PR, Put,", 1);
+        let text = format!("{head}capability Put = tool.call(mail, put)\n\n{run}");
+        shown(&check(&text, SourceKind::Mdt, &opts).diagnostics)
+    };
+    let call = from_model!("  let r = effect mail.put([k]) idempotent_by id");
+    assert_eq!(
+        found("0.8", call),
+        ["MDT-E0210 /defs/Run/body/2/value/args/0/value"]
+    );
+    assert_eq!(found("0.7", call), [""; 0]);
+    let plain = "  let r = effect mail.put([id]) idempotent_by id";
+    assert_eq!(found("0.8", plain), [""; 0]);
+}
+
+#[test]
+fn a_count_and_a_yes_or_no_are_only_decided_by_what_they_read() {
+    const XS: &str = "MDT-E0210 /defs/Run/body/3/value/args/0/value";
+    hold(&[
+        (
+            "the length of a list",
+            "",
+            from_model!(
+                "  let xs = [\"ok\", k]\n  effect send(\"count: {xs.length}\") idempotent_by \"count-{xs.length}\""
+            ),
+            &[],
+        ),
+        (
+            "the length of a list a model gave",
+            "",
+            from_model!(
+                "  let xs = [\"ok\", k]\n  effect pay(xs.length) idempotent_by id\n  effect pay(len(xs)) idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "in, a comparison and what is made of them",
+            "",
+            from_model!(
+                "  let xs = [\"ok\", k]\n  let a = \"ok\" in xs\n  let b = \"{k}\" == \"yes\" and not a\n  let d = b or \"{k}\" != id\n  effect send(\"{a} {b} {d} {not d}\") idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "a comparison of lists",
+            "",
+            from_model!("  let b = [k] == [\"yes\"]\n  effect send(\"{b}\") idempotent_by \"{b}\""),
+            &[],
+        ),
+        (
+            "the list itself",
+            "",
+            from_model!("  let xs = [\"ok\", k]\n  effect send(\"{xs}\") idempotent_by id"),
+            &[XS],
+        ),
+        (
+            "a field named length",
+            "type Rope = { length: Text }\n\n",
+            from_model!(
+                "  let r = Rope { length: \"{k}\" }\n  effect send(r.length) idempotent_by id"
+            ),
+            &[XS],
+        ),
+        (
+            "a number made of one",
+            "",
+            from_model!("  let r = 1 + c.risk\n  effect send(\"{-r}\") idempotent_by id"),
+            &[XS],
+        ),
+        (
+            "peek in a comparison",
+            "",
+            from_model!("  let b = peek(k) == \"yes\"\n  effect send(\"{b}\") idempotent_by id"),
+            &["MDT-E0240 /defs/Run/body/3/value/args/0/value peeked_argument"],
+        ),
+    ]);
+}
+
+#[test]
+fn the_message_of_an_untyped_parameter_names_the_field_and_the_ways_out() {
+    let message = |types: &str, body: &str| {
+        let run = run(body).replacen("outside: Untrusted<Text>", "i: Issue", 1);
+        let text = format!("{HEAD}{types}{run}");
+        check(&text, SourceKind::Mdt, &CheckOptions::default())
+            .diagnostics
+            .into_iter()
+            .find(|d| ["MDT-E0210", "MDT-E0211"].contains(&d.code.as_str()))
+            .map(|d| d.message)
+            .unwrap()
+    };
+    let types = "type Body = { text: Untrusted<Text> }\ntype Issue = { id: Text, body: Body }\n\n";
+    assert_eq!(
+        message(types, "  effect git.comment(i, \"seen\") idempotent_by id"),
+        "An argument of git.comment is Issue, whose field body.text is Untrusted<Text>, a value from outside: a critical effect takes only verified values. Give it the plain field it needs instead of the whole value, or verify the whole value first."
+    );
+    assert_eq!(
+        message(types, "  effect git.revert([i]) idempotent_by id"),
+        "An argument of git.revert is List<Issue>, whose field body.text is Untrusted<Text>, a value from outside: a critical effect takes only verified values. Give it the plain field it needs instead of the whole value, or verify the whole value first."
+    );
+    assert_eq!(
+        message(
+            types,
+            from_model!("  effect git.revert(k) idempotent_by id")
+        ),
+        "An argument of git.revert is Inferred<Text>, a model's output: a critical effect takes only verified values. Verify the value first."
+    );
+}
