@@ -450,14 +450,14 @@ export async function main(argv: string[], out: (s: string) => void = (s) => pro
       case "shadow-diff": {
         const other = a.positional[1] ?? fail("shadow-diff needs two runs");
         const d = await shadowDiff(rt, runId, other);
-        out(json ? JSON.stringify(d, null, 2) + "\n" : `${d.rows.map((r) => `${r.node}\t${r.effect}\t${r.state}`).join("\n")}\ncommitted in ${d.a.run}: ${d.a.committed}, in ${d.b.run}: ${d.b.committed}\n${(await simulatedSends(rt, d)).map((l) => `${l}\n`).join("")}`);
+        out(json ? JSON.stringify(d, null, 2) + "\n" : `${d.rows.map((r) => `${terminalText(r.node)}\t${terminalText(r.effect)}\t${r.state}`).join("\n")}\ncommitted in ${terminalText(d.a.run)}: ${d.a.committed}, in ${terminalText(d.b.run)}: ${d.b.committed}\n${(await simulatedSends(rt, d)).map((l) => `${l}\n`).join("")}`);
         return 0;
       }
       case "promote":
         return await promote(rt, runId, promotedTo(a), key!, member!, a.flags["--yes"] === true, out, answer);
       case "replay": {
         const r = await rt.replayRun(runId);
-        out(json ? JSON.stringify(r, null, 2) + "\n" : `replay: ${r.status}${"value" in r ? `\n${show(r.value)}` : ""}${"stoppedAt" in r ? ` at ${r.stoppedAt}` : ""}${"missing" in r ? ` (missing ${r.missing})` : ""}\n`);
+        out(json ? JSON.stringify(r, null, 2) + "\n" : `replay: ${r.status}${"value" in r ? `\n${terminalText(show(r.value))}` : ""}${"stoppedAt" in r ? ` at ${terminalText(r.stoppedAt)}` : ""}${"missing" in r ? ` (missing ${terminalText(r.missing)})` : ""}\n`);
         return 0;
       }
       default:
@@ -501,7 +501,7 @@ async function test(a: Args, out: (s: string) => void): Promise<number> {
     const results = await runTests(program, { db, dir: dirname(file), lock, ...(libraries.length ? { libraries } : {}) });
     if (a.flags["--json"] === true) out(JSON.stringify(results, null, 2) + "\n");
     else {
-      for (const r of results) out(`${r.ok ? "ok  " : "FAIL"} ${r.test}: ${r.workflow} expected ${r.expected}, ${r.ok ? "got it" : `got ${r.state}${r.detail !== undefined ? ` (${show(r.detail).slice(0, 300)})` : ""}`}\n`);
+      for (const r of results) out(`${r.ok ? "ok  " : "FAIL"} ${r.test}: ${r.workflow} expected ${r.expected}, ${r.ok ? "got it" : `got ${r.state}${r.detail !== undefined ? ` (${terminalText(show(r.detail).slice(0, 300))})` : ""}`}\n`);
       if (!results.length) out("no tests\n");
     }
     return results.every((r) => r.ok) ? 0 : 1;
@@ -551,8 +551,8 @@ function driftCommand(a: Args, out: (s: string) => void): number {
   if (a.flags["--json"] === true) out(JSON.stringify(findings, null, 2) + "\n");
   else {
     for (const f of findings) {
-      out(`${f.severity === "drift" ? "drift  " : "warning"} ${f.component}: ${f.detail} (${f.kind})\n`);
-      for (const e of f.evidence ?? []) out(`          ${e.file}:${e.line}  ${e.text}\n`);
+      out(`${f.severity === "drift" ? "drift  " : "warning"} ${terminalText(`${f.component}: ${f.detail} (${f.kind})`)}\n`);
+      for (const e of f.evidence ?? []) out(`          ${terminalText(`${e.file}:${e.line}  ${e.text}`)}\n`);
     }
     if (!findings.length) out("no drift\n");
   }
@@ -1396,7 +1396,7 @@ function verifyDecision(a: Args, out: (s: string) => void): number {
               ? (signerRefusal(signed, keys, lock) ?? roleRefusal(signed.record, lock, signed.record.role))?.message
               : undefined;
   if (problem || !isSignedDecision(signed)) {
-    out(`invalid: ${problem}\n`);
+    out(`invalid: ${terminalText(String(problem))}\n`);
     return 1;
   }
   const r = signed.record;
@@ -1409,7 +1409,9 @@ function verifyDecision(a: Args, out: (s: string) => void): number {
       `  subject ${r.subject}${r.payload !== undefined ? `, payload ${r.payload}` : ""}`,
       ...(r.kind === "review" ? [lists ? `  it waived ${lists.waive.join(",") || "nothing"} and declined ${lists.decline.join(",") || "nothing"}` : "  a review's decision: its payload is the digest of the items it waived and declined (--waive, --decline check them)"] : []),
       lock ? `  the lock binds the key to ${r.member}${r.role !== undefined ? `, who holds ${r.role}` : ""}` : "  the signature holds; whether the key is this member's is what the package's lock says (--lock)",
-    ].join("\n") + "\n",
+    ]
+      .map(terminalText)
+      .join("\n") + "\n",
   );
   return 0;
 }
@@ -1494,7 +1496,7 @@ async function otel(a: Args, db: Db, out: (s: string) => void): Promise<number> 
       follow,
       signal: stop.signal,
       onPost: (p) => {
-        if (!json) out(`run ${p.run}: events ${p.from} to ${p.to} sent in ${p.spans === 1 ? "1 span" : `${p.spans} spans`}\n`);
+        if (!json) out(`run ${terminalText(p.run)}: events ${p.from} to ${p.to} sent in ${p.spans === 1 ? "1 span" : `${p.spans} spans`}\n`);
       },
       onFailure: (m) => process.stderr.write(`mandate: ${m}\n`),
     });
@@ -1600,16 +1602,16 @@ async function halt(a: Args, config: RuntimeConfig, db: Db, out: (s: string) => 
   const json = a.flags["--json"] === true;
   const rt = new Runtime(db, operatorAdapters(config), undefined, undefined, runtimeOptions(config, db));
   made(rt);
-  const where = (h: HaltRow): string => (h.tenant === null ? "every tenant" : `tenant ${h.tenant}`);
+  const where = (h: HaltRow): string => (h.tenant === null ? "every tenant" : `tenant ${terminalText(h.tenant)}`);
   if (a.flags["--list"] === true) {
     if (a.flags["--lift"] !== undefined || a.flags["--tenant"] !== undefined || a.flags["--all"] !== undefined) throw new Usage("halt --list takes no scope: mandate halt --list [--json]");
     const all = await rt.halts();
     if (json) out(JSON.stringify(all, null, 2) + "\n");
     else {
       for (const h of all) {
-        const by = h.halted_by !== null ? ` by ${h.halted_by}` : "";
-        const state = h.lifted_at === null ? "in force" : `lifted by ${h.lifted_by} at ${new Date(h.lifted_at).toISOString()}`;
-        out(`${h.halt_id}  ${where(h)}  ${state}; halted${by} at ${new Date(h.halted_at).toISOString()}${h.reason !== null ? `: ${h.reason}` : ""}\n`);
+        const by = h.halted_by !== null ? ` by ${terminalText(h.halted_by)}` : "";
+        const state = h.lifted_at === null ? "in force" : `lifted by ${terminalText(String(h.lifted_by))} at ${new Date(h.lifted_at).toISOString()}`;
+        out(`${h.halt_id}  ${where(h)}  ${state}; halted${by} at ${new Date(h.halted_at).toISOString()}${h.reason !== null ? `: ${terminalText(h.reason)}` : ""}\n`);
       }
       if (!all.length) out("no halts\n");
     }
@@ -1625,8 +1627,8 @@ async function halt(a: Args, config: RuntimeConfig, db: Db, out: (s: string) => 
     const still = "tenant" in scope ? await rt.journal.openHalt(scope.tenant) : undefined;
     if (json) out(JSON.stringify({ lifted, ...(still ? { still_halted_by: still } : {}) }, null, 2) + "\n");
     else {
-      for (const h of lifted) out(`lifted ${h.halt_id} (${where(h)}), by ${h.lifted_by}\n`);
-      if (still && "tenant" in scope) out(`tenant ${scope.tenant} is still halted by ${still.halt_id} (${where(still)})\n`);
+      for (const h of lifted) out(`lifted ${h.halt_id} (${where(h)}), by ${terminalText(String(h.lifted_by))}\n`);
+      if (still && "tenant" in scope) out(`tenant ${terminalText(scope.tenant)} is still halted by ${still.halt_id} (${where(still)})\n`);
       out("no run comes back: what the halt ended stays ended\n");
     }
     return 0;
@@ -1639,7 +1641,7 @@ async function halt(a: Args, config: RuntimeConfig, db: Db, out: (s: string) => 
     lines.push(`starts and resumes in ${where(r.halt)} are refused until mandate halt --lift ${"all" in scope ? "--all" : `--tenant ${scope.tenant}`} --by <you>`);
     lines.push(`revoke: ${r.revoke === "revoked" ? "done" : r.revoke === "none" ? "nothing configured holds sessions to revoke" : `FAILED: ${r.revoke.failed}`}`);
     for (const p of r.problems) lines.push(`problem: ${p}`);
-    out(lines.join("\n") + "\n");
+    out(lines.map(terminalText).join("\n") + "\n");
   }
   const failed = r.revoke !== "revoked" && r.revoke !== "none";
   if (failed || r.problems.length) {
@@ -1713,7 +1715,7 @@ function journalVerify(a: Args, out: (s: string) => void): number {
     for (const f of r.findings) lines.push(`  ${f.code}${f.seq !== undefined ? ` at seq ${f.seq}` : ""}: ${FINDINGS[f.code]}${why && !why.ok ? ` (${why.problem})` : ""}`);
     // How far the signatures reach is what a verified journal says; in a broken one the events are not what was signed.
     if (r.status === "verified" && r.anchored_through !== null) lines.push(`  signed through seq ${r.anchored_through} by ${r.signed_by.join(", ")}; ${r.unanchored === 1 ? "1 event" : `${r.unanchored} events`} after it covered by no signature`);
-    out(lines.join("\n") + "\n");
+    out(lines.map(terminalText).join("\n") + "\n");
   }
   return r.status === "verified" ? 0 : r.status === "unreadable" ? 2 : 1;
 }
