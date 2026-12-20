@@ -599,12 +599,13 @@ export class Planner {
   /**
    * What `read` makes of what the checker answered. An answer that does not read as what it says it is has checked
    * nothing: `read` is given that in its place, and what gave the answer is not asked again. `read` writes nothing.
+   * The compiler failing of itself in this process is no such answer: it stops the run for a person, as anywhere.
    */
   private reading<C extends object, R>(answer: C, read: (checked: C | CheckFailed) => R): R {
     try {
       return read(answer);
     } catch (e) {
-      if (e instanceof Violation) throw e;
+      if (e instanceof Violation || (e instanceof CompilerFailure && e.kind !== "refused" && e.kind !== "unrepresentable")) throw e;
       this.h.checker.distrust?.(answer);
       return read({ failed: "the checker's answer does not read" });
     }

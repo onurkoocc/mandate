@@ -10,6 +10,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Program, SubprogramInput } from "@mandate/bridge";
+import { CompilerFailure, type FailureKind } from "@mandate/bridge/mode";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { TurnRequest } from "../src/adapters.js";
 import { readConfig, runtimeOptions, type RuntimeConfig } from "../src/control.js";
@@ -1234,6 +1235,19 @@ describe("a checker that fails on what it was given", () => {
     expect(await commandIds(w, "failed", "program")).toEqual([]);
     expect(await events(w, "failed", "program_submitted")).toMatchObject([{ ok: false }]);
     expect(await events(w, "failed", "program_refused")).toMatchObject([{ codes: ["check_failed"] }]);
+  });
+
+  it.each([
+    ["trap", "attention_required", "compiler_failed", []],
+    ["refused", "succeeded", undefined, [["check_failed", null, { reason: "the checker's answer does not read" }]]],
+    ["unrepresentable", "succeeded", undefined, [["check_failed", null, { reason: "the checker's answer does not read" }]]],
+  ] as [FailureKind, string, string | undefined, unknown[]][])("a compiler that fails in the runtime's own process while an answer is read (%s) ends %s", async (kind, ended, violation, told) => {
+    const answer = { ok: true, diagnostics: [], hash: "h", workflow: "Fix", get program(): Program { throw new CompilerFailure(kind, "hash_program", "made up"); } };
+    const w = await planned([check(1, fixes(["a"])), finish("went on")], { plan: { checker: { check: async () => answer } as unknown as ProgramChecker } });
+    const r = await run(w, `own-${kind}`);
+    expect([r.state, (r.attention as Obj | null)?.["violation"]]).toEqual([ended, violation]);
+    expect(w.told[0] === undefined ? [] : refusals(w.told[0])).toEqual(told);
+    expect(await commandIds(w, `own-${kind}`, "program")).toEqual([]);
   });
 
   it("is what a worker that throws has done, and the next check gets a new worker", async () => {
