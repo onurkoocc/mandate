@@ -193,4 +193,31 @@ impl<'a> Checker<'a> {
             None,
         );
     }
+
+    /// The argument `v` (at `path`) of the effect `name`, whose parameter is
+    /// of type `expected`. In 0.8 a critical effect's parameter that takes
+    /// anything takes no model's output (E0210) and no outside value (E0211),
+    /// as a typed one takes neither.
+    pub(crate) fn untyped_arg(&mut self, v: &Val, expected: &Ty, name: &str, path: &str) {
+        if !matches!(expected, Ty::Unknown)
+            || !self.at_least(Language::V0_8)
+            || !self.is_critical_effect(name)
+        {
+            return;
+        }
+        let (code, what) = match self.provenance(&v.ty) {
+            Level::Inferred => ("E0210", "a model's output"),
+            Level::Untrusted => ("E0211", "a value from outside"),
+            Level::Plain | Level::Verified => return,
+        };
+        self.report(
+            code,
+            format!(
+                "An argument of {name} is {}, {what}: a critical effect takes only verified values. Verify the value first.",
+                show(&v.ty)
+            ),
+            path,
+            None,
+        );
+    }
 }

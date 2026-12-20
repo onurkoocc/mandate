@@ -1141,6 +1141,156 @@ fn a_key_a_model_only_picks_is_accepted() {
     ]);
 }
 
+#[test]
+fn a_parameter_that_takes_anything_takes_no_models_and_no_outside_value() {
+    const REVERT: &[&str] = &["MDT-E0210 /defs/Run/body/2/value/args/0/value"];
+    hold(&[
+        (
+            "git.revert, a model's text",
+            "",
+            from_model!("  effect git.revert(k) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "git.close_pr, a model's record",
+            "",
+            from_model!("  effect git.close_pr(c) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "git.close_pr, a field of a model's record",
+            "",
+            from_model!("  effect git.close_pr(c.branch) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "git.comment, what it comments on",
+            "",
+            from_model!("  effect git.comment(k, \"seen\") idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "an outside value",
+            "",
+            "  effect git.revert(outside) idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/0/value/args/0/value"],
+        ),
+        (
+            "what a person typed",
+            "",
+            "  let w = human.ask(\"Which one?\", role: clerk)\n  effect git.revert(w) idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "a list that holds one",
+            "",
+            from_model!("  effect git.revert([id, k]) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "a record that holds one",
+            "type Guess = { id: Text, guess: Inferred<Text> }\n\n",
+            from_model!("  effect git.revert(Guess { id: id, guess: k }) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "a template that holds one",
+            "",
+            from_model!("  effect git.revert(\"{k}\") idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "a decision",
+            "",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  effect git.revert(d) idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "peek",
+            "",
+            from_model!("  effect git.revert(peek(k)) idempotent_by id"),
+            &["MDT-E0240 /defs/Run/body/2/value/args/0/value peeked_argument"],
+        ),
+        (
+            "a member of a change set",
+            "",
+            from_model!(
+                "  let p0 = Plan { summary: \"s\" }\n  let p = verify p0 against PlanAccepted(p0)\n  let r = changeset(p) {\n    member app = git.revert(k)\n    order app\n    approve role \"clerk\"\n  } idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/members/app/args/0/value"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_parameter_that_takes_anything_takes_a_verified_value_and_the_runtimes_handle() {
+    hold(&[
+        (
+            "a verified value and a part of it",
+            "",
+            from_model!(
+                "  let v = verify c against Small(c)\n  effect git.revert(v) idempotent_by \"a\"\n  effect git.close_pr(v.branch) idempotent_by \"b\"\n  effect git.comment(v, v.branch) idempotent_by \"c\""
+            ),
+            &[],
+        ),
+        (
+            "an input and a constant",
+            "",
+            "  effect git.revert(id) idempotent_by \"a\"\n  effect git.close_pr(\"12\") idempotent_by \"b\"",
+            &[],
+        ),
+        (
+            "the pull request git.open_pr gave",
+            "",
+            from_model!(
+                "  let v = verify c against Small(c)\n  let pr = effect git.open_pr(v) idempotent_by \"a\"\n  effect git.comment(pr, \"seen\") idempotent_by \"b\"\n  effect git.close_pr(pr) idempotent_by \"c\"\n  effect git.revert(pr) idempotent_by \"d\""
+            ),
+            &[],
+        ),
+        (
+            "an input whose type the program declares",
+            "type Issue = { id: Text, open: Bool }\n\nworkflow Comment(issue: Issue) -> Bool\n  caps   PR\n  budget { time: 1h }\n{\n  effect git.comment(issue, \"seen\") idempotent_by issue.id\n  true\n}\n\n",
+            "  let n = 1",
+            &[],
+        ),
+        (
+            "the receipt of a write tool",
+            "",
+            "  let r = effect ex.place(1, \"n\") idempotent_by id\n  effect git.comment(r, \"placed\") idempotent_by id",
+            &[],
+        ),
+    ]);
+}
+
+#[test]
+fn deploy_and_migrate_take_no_models_environment() {
+    let program = |version: &str, body: &str| {
+        let head = HEAD
+            .replacen("mandate @ 0.8", &format!("mandate @ {version}"), 1)
+            .replacen("use std.{component,", "use std.{component, env,", 1);
+        let run = run(body).replacen("caps   PR,", "caps   Ship, Move, PR,", 1);
+        format!(
+            "{head}environment prod {{\n  class internal\n  authorize deploy by human(role: \"clerk\")\n}}\n\ncapability Ship = env.deploy(prod)\ncapability Move = env.migrate(prod)\n\n/// A clerk approves the change.\ncontract Approved(c: Change) {{\n  accept ok \"A clerk approves the change\" by human.approve(role: clerk)\n}}\n\n{run}"
+        )
+    };
+    for effect in ["deploy", "migrate"] {
+        let body = |to: &str| {
+            format!(
+                "{}  let v = verify c against Approved(c)\n  let r = effect {effect}(v, {to}) idempotent_by id",
+                from_model!("")
+            )
+        };
+        assert_eq!(found(&program("0.8", &body("prod"))), [""; 0], "{effect}");
+        for (to, code) in [("k", "MDT-E0210"), ("outside", "MDT-E0211")] {
+            let at = format!("{code} /defs/Run/body/3/value/args/1/value");
+            let got = found(&program("0.8", &body(to)));
+            assert!(got.contains(&at), "{effect}({to}): {got:?}");
+            let old = found(&program("0.7", &body(to)));
+            assert!(!old.contains(&at), "{effect}({to}) as 0.7: {old:?}");
+        }
+    }
+}
+
 /// A module of `version` that makes texts of a model's value.
 fn titles(version: &str) -> String {
     format!(

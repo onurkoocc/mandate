@@ -662,7 +662,9 @@ impl<'a> Checker<'a> {
                 }
                 for (i, t) in params.iter().enumerate() {
                     if let Some(a) = typed.get(i) {
-                        self.expect_val(a, t, &format!("{mp}/args/{i}/value"));
+                        let at = format!("{mp}/args/{i}/value");
+                        self.expect_val(a, t, &at);
+                        self.untyped_arg(a, t, effect, &at);
                     }
                 }
                 // 0.8: a person approves a member that cannot be undone, as
