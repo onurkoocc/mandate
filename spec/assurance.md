@@ -743,7 +743,8 @@ list literal is typed by one of its items; it holds what an item known less
 well than that type says holds. A value that holds a model's output so is
 E0210, and one that holds an outside value E0211, at an argument of a critical
 effect or of a critical member of a change set, and either is E0210 at the key
-of a critical write (`E0210g`, `E0211`). What was read with `peek` is E0240 there, in a template or not.
+of a critical write (`E0210g`, `E0211`). What was read with `peek` is E0240
+there, in a template or not.
 
 The compiler follows the text where the value itself goes, along the walk of
 the trace (above): through a `let`, whatever type it declares; an operator, a
