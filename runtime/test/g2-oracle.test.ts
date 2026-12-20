@@ -447,9 +447,11 @@ const SENDS = (defs: string, body: string, caps = "PR, M, MD") =>
 const CHOSEN: Record<string, { text: string; code: string; sends: string }> = {
   key: { text: SENDS("", "  effect pay(1) idempotent_by c.branch"), code: "MDT-E0210", sends: "idempotent_by" },
   key_in_text: { text: SENDS("", '  effect pay(1) idempotent_by "pay-{c.branch}"'), code: "MDT-E0210", sends: "idempotent_by" },
+  key_beside_text: { text: SENDS("", '  effect pay(1) idempotent_by "pay" + [c.branch]'), code: "MDT-E0210", sends: "idempotent_by" },
   key_peek: { text: SENDS("", "  effect pay(1) idempotent_by peek(c.branch)"), code: "MDT-E0240", sends: "idempotent_by" },
   key_connector: { text: SENDS(SHOP, "  effect shop.buy(1) idempotent_by c.branch", "PR, M, MD, Lookup, Buy"), code: "MDT-E0210", sends: "idempotent_by" },
   argument_in_text: { text: SENDS(SEND, '  effect send("On {c.branch}") idempotent_by "k"'), code: "MDT-E0210", sends: "args/0/value" },
+  argument_beside_text: { text: SENDS(SEND, '  effect send("On " + [c.branch]) idempotent_by "k"'), code: "MDT-E0210", sends: "args/0/value" },
 };
 
 const SMALL = `/// The change is small.

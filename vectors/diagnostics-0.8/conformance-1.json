@@ -124,7 +124,7 @@
           {
             "code": "MDT-E0210",
             "severity": "error",
-            "message": "An argument of send holds a model's output, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
             "at": {
               "path": "/defs/Run/body/1/value/args/0/value",
               "span": [35, 15, 35, 26]
@@ -134,7 +134,7 @@
           {
             "code": "MDT-E0210",
             "severity": "error",
-            "message": "The idempotent_by key of send holds a model's output, in a text or a list whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
+            "message": "The idempotent_by key of send holds a model's output, in a value whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
             "at": {
               "path": "/defs/Run/body/2/value/idempotent_by",
               "span": [36, 33, 36, 43]
@@ -144,7 +144,7 @@
           {
             "code": "MDT-E0210",
             "severity": "error",
-            "message": "An argument of send holds a model's output, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
             "at": {
               "path": "/defs/Run/body/4/value/args/0/value",
               "span": [38, 15, 38, 16]
@@ -154,12 +154,89 @@
           {
             "code": "MDT-E0210",
             "severity": "error",
-            "message": "An argument of send holds a model's output, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
             "at": {
               "path": "/defs/Run/body/5/value/args/0/value",
               "span": [39, 15, 39, 23]
             },
             "docs": "mandate explain MDT-E0210"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0210h",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "PlanAccepted.summarized: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/PlanAccepted/accept/summarized/by/static",
+              "span": [35, 60, 35, 78]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of git.revert is Inferred<Text>, a model's output: a critical effect takes only verified values. Verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [43, 21, 43, 22]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of git.close_pr is Inferred<Text>, a model's output: a critical effect takes only verified values. Verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/2/value/args/0/value",
+              "span": [44, 23, 44, 24]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0211",
+            "severity": "error",
+            "message": "An argument of git.comment is Untrusted<Text>, a value from outside: a critical effect takes only verified values. Verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/3/value/args/0/value",
+              "span": [45, 22, 45, 29]
+            },
+            "docs": "mandate explain MDT-E0211"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of git.revert is Inferred<Text>, a model's output: a critical effect takes only verified values. Verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/6/value/members/app/args/0/value",
+              "span": [49, 29, 49, 30]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Short.short: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Short/accept/short/by/static",
+              "span": [30, 46, 30, 58]
+            },
+            "docs": "mandate explain MDT-W0601"
           }
         ]
       }
@@ -191,7 +268,7 @@
           {
             "code": "MDT-E0211",
             "severity": "error",
-            "message": "An argument of send holds a value from outside, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "message": "An argument of send holds a value from outside, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
             "at": {
               "path": "/defs/Run/body/0/value/args/0/value",
               "span": [26, 15, 26, 32]

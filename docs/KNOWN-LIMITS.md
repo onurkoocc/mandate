@@ -464,6 +464,15 @@ The rule has these limits.
   [`spec/assurance.md`](../spec/assurance.md#where-a-key-and-a-template-come-from)).
   What you can do before 0.8: verify a value before you put it into a text for
   a critical effect, and make the key from the workflow's inputs.
+- **A model can still pick a key it does not write.** 0.8 follows a model's
+  output that is in the key, not one that only decides which key it is:
+  `idempotent_by "{id}-{len(k)}"`, a `switch` over `threshold(d, …)` whose
+  arms give `"a"` or `"b"`, and a function that reads `k` and returns one of
+  two texts are all accepted, with no diagnostic and no question. The
+  consequence: two runs of one input can make two keys, and then the write is
+  sent twice, for nothing ties the second key to the first. What you can do:
+  make the whole key from the workflow's inputs, or verify what picks it
+  first.
 - **What a text holds is followed to critical writes only.** A text that holds
   a model's output is a `Text` everywhere else: a tool that only reads, a
   person's question, a file and the workflow's result take it, and
@@ -472,6 +481,18 @@ The rule has these limits.
   both hold such a text meet, as the arms of a `switch` give them, the
   compiler takes every field of the result to hold it, so it can refuse a
   field that does not.
+- **An effect that takes anything refuses a whole record for one field.**
+  `git.revert`, `git.close_pr`, what `git.comment` comments on and the
+  environment of `deploy` and `migrate` have no type, so the compiler reads
+  the type of what they are given: a record with an `Untrusted<Text>` field,
+  an issue with its body for one, is E0211 though the effect may read only
+  its number. What you can do: give the field the effect needs, or verify the
+  record first. Before 0.8 these parameters take a model's output and an
+  outside value with no diagnostic; verify the value yourself.
+- **`Inferred` and `Untrusted` are read by name.** A program's own type with
+  one of these names is taken for the built-in one, and so is its own
+  `Decision` or `DecisionOutcome` with a parameter, so a critical effect
+  refuses a text of it. What you can do: give the type another name.
 - **A flow with no critical effect.** It may ask a person only when the model
   is unsure. Three shapes are outside the rule: a branch on a model's
   decision that skips a question in a flow with no critical effect, a

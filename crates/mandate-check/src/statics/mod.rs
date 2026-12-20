@@ -1870,14 +1870,14 @@ impl<'a> Checker<'a> {
         };
         if let Some(mut h) = h {
             self.side(&mut h, since);
-            *last = self.join(last, &h);
+            *last = self.join_at(last, &h, path);
             if let Some(name) = bound {
-                self.rebind_after_error(name, &h, frame);
+                self.rebind_after_error(name, &h, frame, path);
             }
         }
         if let Some(before) = handled.filter(|b| !b.rebound && b.stmt.op() == Some(StmtOp::Par)) {
             before.rebound = true;
-            self.rebind_par_after_error(before, frame);
+            self.rebind_par_after_error(before, frame, path);
         }
     }
 
@@ -1886,7 +1886,7 @@ impl<'a> Checker<'a> {
     /// before the `par` (a binding of the body, or a definition of the
     /// module, such as a constant), and the branch's value when the name
     /// names nothing there (a run that reads it then stops, `unbound`).
-    fn rebind_par_after_error(&mut self, before: &Handled<'a>, frame: &mut Frame<'a>) {
+    fn rebind_par_after_error(&mut self, before: &Handled<'a>, frame: &mut Frame<'a>, path: &str) {
         let mut vars = HashMap::new();
         for (name, _) in before.stmt.branches() {
             let Some(branch) = Self::lookup(name, &frame.scope) else {
@@ -1894,7 +1894,7 @@ impl<'a> Checker<'a> {
             };
             let was = Self::lookup(name, &before.scope).or_else(|| self.unscoped(name));
             let v = match was {
-                Some(was) => self.join(&branch, &was),
+                Some(was) => self.join_at(&branch, &was, &handled_name(path, name)),
                 None => branch,
             };
             vars.insert(name.to_owned(), v);
@@ -1907,7 +1907,7 @@ impl<'a> Checker<'a> {
     /// 0.6: the name a `let` bound, bound again after an `on error` whose
     /// handler gives `h`: the name is the statement's value or `h`. It is no
     /// longer a map's outcomes for a review (E1506, `on_error`).
-    fn rebind_after_error(&self, name: &str, h: &Val, frame: &mut Frame<'a>) {
+    fn rebind_after_error(&mut self, name: &str, h: &Val, frame: &mut Frame<'a>, path: &str) {
         let Some(was) = Self::lookup(name, &frame.scope) else {
             return;
         };
@@ -1918,7 +1918,7 @@ impl<'a> Checker<'a> {
                 _ => LetMap::OnError,
             });
         let mut vars = HashMap::new();
-        vars.insert(name.to_owned(), self.join(&was, h));
+        vars.insert(name.to_owned(), self.join_at(&was, h, path));
         *frame = Self::child_of(frame, vars, let_map);
     }
 
@@ -2143,7 +2143,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         let other = other.unwrap_or_else(|| self.null_val());
-        Some(self.join(&then, &other))
+        Some(self.join_at(&then, &other, path))
     }
 
     /// A condition typed and held to `Bool`.
@@ -2573,6 +2573,12 @@ pub(crate) fn sub_i(path: &str, member: &str, i: usize, tail: &str) -> String {
 #[inline(never)]
 pub(crate) fn sub_n(path: &str, i: usize) -> String {
     format!("{path}/{i}")
+}
+
+/// What the name `name` of a `par` is after the `on error` at `path`: the
+/// place [`Typing::hidden`] keeps it under.
+pub(crate) fn handled_name(path: &str, name: &str) -> String {
+    format!("{path}/branches/{}", mandate_ir::ptr_token(name))
 }
 
 /// JavaScript's truth of an optional IR member: there, and not `false`,

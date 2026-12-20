@@ -87,7 +87,7 @@ thread_local! {
 /// What a value carries for G2: whether a model's output can be in it, and
 /// whether it was read with `peek`; and, for a contract's own expressions,
 /// whether it reads a parameter of the contract (a part that reads none is
-/// constant); and whether a text in it holds a model's output or an outside
+/// constant); and whether a value in it holds a model's output or an outside
 /// value its type does not name (spec/assurance.md "Where a key and a
 /// template come from").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,7 +98,7 @@ pub(crate) struct Trace {
     pub(crate) peeked: bool,
     /// It reads a parameter of the contract being unfolded.
     pub(crate) param: bool,
-    /// The weakest level of what a text in it holds, which no type says:
+    /// The weakest level of what a value in it holds, which no type says:
     /// [`Level::Plain`] for none. It goes where the value itself goes, and
     /// not to a value it only decides ([`Trace::decides`]).
     pub(crate) holds: Level,
@@ -478,7 +478,8 @@ fn type_starts_trace(
         Some(TypeForm::Ref) => {
             // `?` is a type the compiler did not know.
             let name = t.ref_name().unwrap_or("?");
-            if matches!(name, "Inferred" | "Decision" | "DecisionOutcome" | "?") {
+            let own = c.is_own_decision(name, t.args().unwrap_or_default().is_empty());
+            if !own && matches!(name, "Inferred" | "Decision" | "DecisionOutcome" | "?") {
                 return true;
             }
             if t.args().unwrap_or_default().iter().any(|a| part(a, seen)) {
@@ -1162,6 +1163,7 @@ impl<'a> Gates<'_, 'a> {
                 self.node(&path, false);
             }
             let (value, binds) = self.stmt(s, &env, &path);
+            let value = self.kept(value, &path);
             let read = self.dirty;
             self.dirty = outer_dirty.join(read);
             last = value;
@@ -1197,7 +1199,7 @@ impl<'a> Gates<'_, 'a> {
                 self.enter(read);
                 let t = h.then_expr().map(|e| self.expr(e, &scope, &at));
                 every &= t.is_some_and(|t| t.param);
-                handled = handled.join(t.unwrap_or_default());
+                handled = handled.join(self.kept(t.unwrap_or_default(), &format!("{base}/{j}")));
                 self.leave();
                 if let Some(x) = entry {
                     self.spans.insert(x, (x, self.g.nodes.len()));
@@ -1228,9 +1230,11 @@ impl<'a> Gates<'_, 'a> {
                         param: false,
                         ..read
                     };
+                    let first = format!("{base}/{}", i.saturating_add(1));
                     for &(n, t) in &binds {
                         let earlier = before.get(n).copied().unwrap_or_default();
-                        env.insert(n, either(t, earlier).join(entered));
+                        let t = either(t, earlier).join(entered);
+                        env.insert(n, self.kept(t, &super::handled_name(&first, n)));
                     }
                 }
                 _ => {}
@@ -1418,6 +1422,7 @@ impl<'a> Gates<'_, 'a> {
             return Trace::MODEL;
         }
         let t = self.expr_inner(e, env, path);
+        let t = self.kept(t, path);
         if t.traced || t.peeked {
             self.dirty = self.dirty.join(Trace {
                 param: false,
@@ -1534,13 +1539,7 @@ impl<'a> Gates<'_, 'a> {
             | ExprOp::Bool
             | ExprOp::Money
             | ExprOp::Duration => Trace::NONE,
-            ExprOp::List | ExprOp::Set => {
-                let t = self.each(Some(e.item_values()), env, path, "items");
-                Trace {
-                    record: t.record,
-                    ..self.text_at(t, path)
-                }
-            }
+            ExprOp::List | ExprOp::Set => self.each(Some(e.item_values()), env, path, "items"),
             ExprOp::Template | ExprOp::Prompt => {
                 let prompt = op == ExprOp::Prompt;
                 let mut t = Trace::NONE;
@@ -1564,7 +1563,8 @@ impl<'a> Gates<'_, 'a> {
                             .and_then(|a| a.get("value"))
                             .and_then(Expr::of);
                         self.no_gate = self.no_gate.saturating_add(1);
-                        t = t.join(self.expr_opt(first, env, &sub_i(&at, "args", 0, "/value")));
+                        let data = self.expr_opt(first, env, &sub_i(&at, "args", 0, "/value"));
+                        t = t.join(self.kept(data, &at));
                         self.no_gate = self.no_gate.saturating_sub(1);
                         self.unevaluated(|me| {
                             for (j, a) in values.iter().enumerate().skip(1) {
@@ -1576,7 +1576,7 @@ impl<'a> Gates<'_, 'a> {
                         t = t.join(self.expr(x, env, &at));
                     }
                 }
-                if prompt { t } else { self.text_at(t, path) }
+                Trace { record: None, ..t }
             }
             ExprOp::Var => self.var(e.name().unwrap_or_default(), env),
             ExprOp::Field => {
@@ -1606,11 +1606,12 @@ impl<'a> Gates<'_, 'a> {
                 }
                 // The right operand of `and`/`or` may be skipped: a parameter
                 // it reads is not read for sure.
-                l.join(if logical {
+                let t = l.join(if logical {
                     Trace { param: false, ..r }
                 } else {
                     r
-                })
+                });
+                Trace { record: None, ..t }
             }
             ExprOp::Range => {
                 let f = self.expr_opt(e.from(), env, &sub(path, "from"));
@@ -1726,8 +1727,9 @@ impl<'a> Gates<'_, 'a> {
                     let mut names = Vec::new();
                     let read_pattern = pattern_names(c.pattern(), &mut names);
                     self.charge(read_pattern.saturating_add(start.len()));
+                    let bound = self.kept(on, &sub_i(path, "cases", i, "/pattern"));
                     for n in names {
-                        scope.insert(n, on);
+                        scope.insert(n, bound);
                     }
                     self.front = start.clone();
                     let arm = self.expr_opt(c.then(), &scope, &sub_i(path, "cases", i, "/then"));
@@ -1813,14 +1815,18 @@ impl<'a> Gates<'_, 'a> {
         }
     }
 
-    /// A text made at `path` of a value that carries `t`: it holds what that
-    /// holds, and what the typing found in the value's type.
-    fn text_at(&self, t: Trace, path: &str) -> Trace {
-        let level = self.hidden.get(path).copied().unwrap_or(Level::Plain);
-        Trace {
-            holds: weaker_level(t.holds, level),
-            record: None,
-            ..t
+    /// The value at `path`, which carries `t`: it holds what the typing found
+    /// there that its type does not say ([`super::Typing::hidden`]), and then
+    /// it may be another value than the record literal `t` names.
+    #[inline(never)]
+    fn kept(&self, t: Trace, path: &str) -> Trace {
+        match self.hidden.get(path) {
+            Some(level) => Trace {
+                holds: weaker_level(t.holds, *level),
+                record: None,
+                ..t
+            },
+            None => t,
         }
     }
 
@@ -2077,7 +2083,7 @@ impl<'a> Gates<'_, 'a> {
             "quote" => {
                 let t = arg(self, 0);
                 unread(self, 1);
-                self.text_at(t, path)
+                Trace { record: None, ..t }
             }
             // A count is the run's own.
             "len" => {
@@ -2442,7 +2448,7 @@ impl<'a> Gates<'_, 'a> {
     }
 
     /// The `idempotent_by` key of the critical write `name` at `path`, which
-    /// carries `key`: E0210 when a text in it holds a model's output or an
+    /// carries `key`: E0210 when a value in it holds a model's output or an
     /// outside value, `peeked_argument` when it was read with `peek`.
     fn key_of(&mut self, name: &str, key: Trace, path: &str) {
         if let Some(what) = held(key.holds) {
@@ -2453,7 +2459,7 @@ impl<'a> Gates<'_, 'a> {
                 Finding {
                     code: "E0210",
                     message: format!(
-                        "The idempotent_by key of {name} holds {what}, in a text or a list whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first."
+                        "The idempotent_by key of {name} holds {what}, in a value whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first."
                     ),
                     facts: JsObject::new(),
                 },
@@ -2499,7 +2505,7 @@ impl<'a> Gates<'_, 'a> {
                     Finding {
                         code,
                         message: format!(
-                            "An argument of {name} holds {what}, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first."
+                            "An argument of {name} holds {what}, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first."
                         ),
                         facts: JsObject::new(),
                     },

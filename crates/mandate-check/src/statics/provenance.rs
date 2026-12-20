@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use mandate_ir::{DefKind, Definition, Expr, Language, Param, TypeExpr, TypeForm, Value, Variant};
 
 use super::{Checker, Frame, Val};
-use crate::ty::{Level, Ty, epistemic, level_rank, show, weaker_level};
+use crate::ty::{Level, Ty, UNKNOWN, epistemic, level_rank, show, weaker_level, with_level};
 
 /// The level of a value whose type is named `name`, when the name says the
 /// value is a model's output or an outside one.
@@ -39,7 +39,12 @@ impl<'a> Checker<'a> {
                 Ty::Unknown => {}
                 Ty::Named(n) if n.name == "Verified" => {}
                 Ty::Named(n) => {
-                    let l = named_level(&n.name).unwrap_or_else(|| self.def_level(&n.name));
+                    let l = if self.is_own_decision(&n.name, n.args.is_empty()) {
+                        None
+                    } else {
+                        named_level(&n.name)
+                    };
+                    let l = l.unwrap_or_else(|| self.def_level(&n.name));
                     level = weaker_level(level, l);
                     types.extend(n.args.iter());
                 }
@@ -66,7 +71,8 @@ impl<'a> Checker<'a> {
                         continue;
                     }
                     parts.extend(t.args().unwrap_or_default().iter().filter_map(part));
-                    if let Some(l) = named_level(name) {
+                    let own = self.is_own_decision(name, t.args().unwrap_or_default().is_empty());
+                    if let Some(l) = named_level(name).filter(|_| !own) {
                         level = weaker_level(level, l);
                     } else if seen.insert(name) {
                         parts.extend(self.type_def_expr(name));
@@ -89,13 +95,24 @@ impl<'a> Checker<'a> {
         level
     }
 
+    /// Whether the type `name`, written with no argument when `bare`, is the
+    /// program's own `Decision` or `DecisionOutcome`. The built-in ones a
+    /// run makes always have an argument, so none is taken for it; one given
+    /// where the program's own is expected is kept ([`Checker::hides_items`]).
+    /// `Inferred` and `Untrusted` are the built-in ones everywhere
+    /// ([`epistemic`]).
+    pub(crate) fn is_own_decision(&self, name: &str, bare: bool) -> bool {
+        bare && matches!(name, "Decision" | "DecisionOutcome")
+            && self.def_of(name, DefKind::Type).is_some()
+    }
+
     fn type_def_expr(&self, name: &str) -> Option<TypeExpr<'a>> {
         self.def_of(name, DefKind::Type)
             .and_then(Definition::type_expr)
     }
 
-    /// 0.8: the value made at `path` (a template, a `quote`, a list) holds `v`: when
-    /// the type of `v` says it is a model's output or an outside value,
+    /// 0.8: the value made at `path` (a template, a `quote`, a list) holds `v`:
+    /// when the type of `v` says it is a model's output or an outside value,
     /// which its own type does not, that is kept ([`Checker::hidden`]).
     #[inline(never)]
     pub(crate) fn hides(&mut self, v: &Val, path: &str) {
@@ -109,20 +126,40 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// 0.8: the list made at `path`, typed `list` by one of `items`: an item
-    /// known less well than that type says is kept as a text's value is
-    /// ([`Checker::hides`]).
+    /// 0.8: the value made at `path`, of type `made`, holds `items` or is
+    /// one of them (a list, an operator, a range, the arms of a `switch`, a
+    /// value where another type is expected): an item known less well than
+    /// that type says is kept as a text's value is ([`Checker::hides`]).
     #[inline(never)]
-    pub(crate) fn hides_items(&mut self, items: &[Val], list: &Val, path: &str) {
+    pub(crate) fn hides_items(&mut self, items: &[&Val], made: &Ty, path: &str) {
         if !self.at_least(Language::V0_8) {
             return;
         }
-        let said = level_rank(self.provenance(&list.ty));
+        let said = level_rank(self.provenance(made));
         for x in items {
             if level_rank(self.provenance(&x.ty)) > said {
                 self.hides(x, path);
             }
         }
+    }
+
+    /// [`Checker::join`] of `a` and `b`, the value of what stands at `path`,
+    /// which holds what the joined type does not say of either.
+    #[inline(never)]
+    pub(crate) fn join_at(&mut self, a: &Val, b: &Val, path: &str) -> Val {
+        let v = self.join(a, b);
+        self.hides_items(&[a, b], &v.ty, path);
+        v
+    }
+
+    /// The type of a part the checker sees no type for, of a value of type
+    /// `whole`: unknown, and in 0.8 known as the weakest part of `whole` is.
+    pub(crate) fn part_unseen(&mut self, whole: &Ty) -> Ty {
+        if !self.at_least(Language::V0_8) {
+            return UNKNOWN;
+        }
+        let level = self.provenance(whole);
+        with_level(UNKNOWN, level, None)
     }
 
     /// The `idempotent_by` key of `name` (at `path`), a critical write when
@@ -150,6 +187,33 @@ impl<'a> Checker<'a> {
             "E0210",
             format!(
                 "The idempotent_by key of {name} is {}, {what}: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
+                show(&v.ty)
+            ),
+            path,
+            None,
+        );
+    }
+
+    /// The argument `v` (at `path`) of the effect `name`, whose parameter is
+    /// of type `expected`. In 0.8 a critical effect's parameter that takes
+    /// anything takes no model's output (E0210) and no outside value (E0211),
+    /// as a typed one takes neither.
+    pub(crate) fn untyped_arg(&mut self, v: &Val, expected: &Ty, name: &str, path: &str) {
+        if !matches!(expected, Ty::Unknown)
+            || !self.at_least(Language::V0_8)
+            || !self.is_critical_effect(name)
+        {
+            return;
+        }
+        let (code, what) = match self.provenance(&v.ty) {
+            Level::Inferred => ("E0210", "a model's output"),
+            Level::Untrusted => ("E0211", "a value from outside"),
+            Level::Plain | Level::Verified => return,
+        };
+        self.report(
+            code,
+            format!(
+                "An argument of {name} is {}, {what}: a critical effect takes only verified values. Verify the value first.",
                 show(&v.ty)
             ),
             path,

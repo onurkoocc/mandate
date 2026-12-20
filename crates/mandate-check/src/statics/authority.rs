@@ -2380,9 +2380,12 @@ impl<'a> Checker<'a> {
                 None,
             );
         }
+        let name = e.name().unwrap_or_default();
         for (i, t) in params.iter().enumerate() {
             if let Some(a) = args.get(i) {
-                self.expect_val(a, t, &format!("{path}/args/{i}/value"));
+                let at = format!("{path}/args/{i}/value");
+                self.expect_val(a, t, &at);
+                self.untyped_arg(a, t, name, &at);
             }
         }
     }

@@ -745,6 +745,552 @@ fn what_was_verified_or_only_decided_is_no_models_text() {
     ]);
 }
 
+#[test]
+fn what_an_operator_makes_holds_its_operands() {
+    hold(&[
+        (
+            "a text and a list",
+            "",
+            from_model!("  effect send(\"note: \" + [k]) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a list in a key",
+            "",
+            from_model!("  effect send(id) idempotent_by id + [k]"),
+            &["MDT-E0210 /defs/Run/body/2/value/idempotent_by"],
+        ),
+        (
+            "an outside text",
+            "",
+            "  effect send(\"note: \" + [outside]) idempotent_by id + [outside]",
+            &[
+                "MDT-E0211 /defs/Run/body/0/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/0/value/idempotent_by",
+            ],
+        ),
+        (
+            "a write tool",
+            "",
+            from_model!("  let r = effect ex.place(1, \"note: \" + [k]) idempotent_by id + [k]"),
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/1/value",
+                "MDT-E0210 /defs/Run/body/2/value/idempotent_by",
+            ],
+        ),
+        (
+            "a change set's key",
+            "",
+            concat!(
+                "  let k = infer Text from \"Which key?\"\n",
+                change_set!("id + [k]")
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/idempotent_by"],
+        ),
+        (
+            "what a map gives",
+            "",
+            "  let ks = map x in [id] max 2 {\n    infer Text from \"Which text?\"\n  }\n  effect send(\"notes: \" + ks) idempotent_by id + ks",
+            &[
+                "MDT-E0210 /defs/Run/body/1/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/1/value/idempotent_by",
+            ],
+        ),
+        (
+            "a chain",
+            "",
+            from_model!(
+                "  effect send(\"a\" + (\"b\" + [k])) idempotent_by id\n  effect send(\"a\" + [k] + \"b\") idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+            ],
+        ),
+        (
+            "a list on the left, in a list",
+            "",
+            from_model!("  let t = \"\" + [[k] + id]\n  effect send(t) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "a record and a list of records",
+            "type Guess = { id: Text, guess: Inferred<Text> }\n\n",
+            from_model!(
+                "  effect send(\"a\" + [Guess { id: id, guess: k }]) idempotent_by id\n  effect send(\"a\" + [c]) idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+            ],
+        ),
+        (
+            "a decision",
+            "",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  effect send(\"mode: \" + [d]) idempotent_by id + [d]",
+            &[
+                "MDT-E0210 /defs/Run/body/1/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/1/value/idempotent_by",
+            ],
+        ),
+        (
+            "a number and a list of one",
+            "",
+            from_model!(
+                "  effect pay(1 + [c.risk]) idempotent_by id\n  effect pay(1 - [c.risk]) idempotent_by id\n  effect pay(2 * [c.risk]) idempotent_by id\n  effect pay(8 / [c.risk]) idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/4/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/5/value/args/0/value",
+            ],
+        ),
+        (
+            "a let of it",
+            "",
+            from_model!("  let t: Text = \"note: \" + [k]\n  effect send(t) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_value_of_a_wider_type_holds_what_went_into_it() {
+    hold(&[
+        (
+            "a range",
+            "",
+            from_model!("  let r = 1..c.risk\n  effect send(\"{r}\") idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "the arms of a switch of two types",
+            "fn pick(o: Outcome<Text>, t: Inferred<Text>) -> Text {\n  switch o {\n    Ok(x)     => [t]\n    Failed(e) => \"none\"\n  }\n}\n\n",
+            from_model!(
+                "  let os = map x in [id] max 1 {\n    x\n  }\n  let rs = map o in os max 1 {\n    pick(o, k)\n  }\n  effect send(\"{rs}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/args/0/value"],
+        ),
+        (
+            "the arms of a switch, as a key",
+            "fn pick(o: Outcome<Text>, t: Inferred<Text>) -> Text {\n  switch o {\n    Ok(x)     => [t]\n    Failed(e) => \"none\"\n  }\n}\n\n",
+            from_model!(
+                "  let os = map x in [id] max 1 {\n    x\n  }\n  let rs = map o in os max 1 {\n    pick(o, k)\n  }\n  effect pay(1) idempotent_by rs"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/idempotent_by"],
+        ),
+        (
+            "the ways of an if of two types",
+            "fn pick(b: Bool, t: Inferred<Text>) -> Text {\n  if b {\n    [t]\n  } else {\n    \"none\"\n  }\n}\n\n",
+            from_model!("  effect send(pick(flag, k)) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "an if without else",
+            "fn pick(b: Bool, t: Inferred<Text>) -> Text {\n  if b {\n    t\n  }\n}\n\n",
+            from_model!("  effect send(pick(flag, k)) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a value and its on error",
+            "",
+            from_model!(
+                "  let t = [k]\n  on error(e) => id\n  effect send(\"{t}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/args/0/value"],
+        ),
+        (
+            "a value and its on unmet",
+            "",
+            from_model!(
+                "  let t = verify k against Short(k) on unmet(open) => [k]\n  effect send(\"{t}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "a branch of a par and what its name was",
+            "",
+            from_model!(
+                "  let a = id\n  par {\n    a = [k]\n    b = id\n  }\n  on error(e) => \"failed\"\n  effect send(\"{a}\") idempotent_by id\n  effect send(\"{b}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/5/value/args/0/value"],
+        ),
+        (
+            "a prompt",
+            "",
+            from_model!(
+                "  let p = prompt\"\"\"\n  Say {quote(k)}.\n  \"\"\"\n  effect send(\"{p}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "a list in a prompt",
+            "",
+            from_model!(
+                "  let p = prompt\"\"\"\n  Say {[k]}.\n  \"\"\"\n  effect send(\"{p}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "a record of a type with a parameter",
+            "type Box<T> = { v: T }\n\n",
+            from_model!(
+                "  let b = Box { v: [k] }\n  effect send(\"{b}\") idempotent_by id\n  let xs = b.v\n  effect send(\"{xs}\") idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/5/value/args/0/value",
+            ],
+        ),
+        (
+            "a type written without its parameter",
+            "fn shown(xs: List) -> Text {\n  \"{xs}\"\n}\n\n",
+            from_model!(
+                "  let xs: List = [k]\n  effect send(\"{xs}\") idempotent_by id\n  effect send(shown([k])) idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/4/value/args/0/value",
+            ],
+        ),
+        (
+            "a name inside an error's payload",
+            "",
+            "  let ks = map x in [id] max 1 {\n    infer Text from \"Which text?\"\n  }\n  let ts = map o in ks max 1 {\n    switch o {\n      Ok(t) => \"fine\"\n      Failed(Rejected(m)) => \"{m}\"\n      Failed(e) => \"failed\"\n    }\n  }\n  effect send(\"{ts}\") idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/2/value/args/0/value"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_value_made_of_what_is_known_holds_nothing() {
+    hold(&[
+        (
+            "a verified value",
+            "",
+            from_model!(
+                "  let v = verify k against Short(k)\n  effect send(\"note: \" + [v]) idempotent_by id + [v]"
+            ),
+            &[],
+        ),
+        (
+            "the inputs and a count",
+            "",
+            from_model!(
+                "  effect send(\"note: \" + [id] + len(k)) idempotent_by id + [id]\n  effect pay(1 + len([k])) idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "a range of a count",
+            "",
+            from_model!("  let r = 1..len(k)\n  effect send(\"{r}\") idempotent_by id"),
+            &[],
+        ),
+        (
+            "two types that hold nothing",
+            "type Box<T> = { v: T }\n\nfn pick(o: Outcome<Text>, t: Text) -> Text {\n  switch o {\n    Ok(x)     => [t]\n    Failed(e) => \"none\"\n  }\n}\n\nfn some(b: Bool, t: Text) -> Text {\n  if b {\n    t\n  }\n}\n\n",
+            from_model!(
+                "  let b = Box { v: [id] }\n  let os = map x in [id] max 1 {\n    x\n  }\n  let rs = map o in os max 1 {\n    pick(o, id)\n  }\n  effect send(\"{rs}\") idempotent_by some(flag, id)\n  effect send(\"{b}\") idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "an effect that is not critical",
+            "",
+            from_model!("  effect jot(\"note: \" + [k])"),
+            &[],
+        ),
+    ]);
+}
+
+#[test]
+fn an_item_of_a_list_of_records_is_any_of_them() {
+    hold(&[
+        (
+            "the model's record last",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = infer Note from \"Which note?\"\n  let ls = map x in [n, m] max 1 {\n    x.lines\n  }\n  effect send(\"{ls}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/5/value/args/0/value"],
+        ),
+        (
+            "the model's record first",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = infer Note from \"Which note?\"\n  let ls = map x in [m, n] max 1 {\n    x.lines\n  }\n  effect send(\"{ls}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/5/value/args/0/value"],
+        ),
+        (
+            "the literal alone",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = infer Note from \"Which note?\"\n  let ls = map x in [n] max 1 {\n    x.lines\n  }\n  effect send(\"{ls}\") idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "the other field of the literal",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = infer Note from \"Which note?\"\n  let ls = map x in [n] max 1 {\n    x.text\n  }\n  effect send(\"{ls}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/5/value/args/0/value"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_programs_own_decision_type_is_no_models_output() {
+    hold(&[
+        (
+            "a record of it",
+            "type Decision = { why: Text }\n\n",
+            "  let o = Decision { why: id }\n  effect send(\"{o}\") idempotent_by id\n  effect pay(1) idempotent_by \"{o.why}\"",
+            &[],
+        ),
+        (
+            "a list of it, and one in another type",
+            "type Decision = { why: Text }\n\ntype Log = { last: Decision }\n\n",
+            "  let o = [Decision { why: id }]\n  effect send(\"{o}\") idempotent_by id\n  let l = Log { last: Decision { why: id } }\n  effect send(\"{l}\") idempotent_by id",
+            &[],
+        ),
+        (
+            "an outcome of it",
+            "type DecisionOutcome = { why: Text }\n\n",
+            "  let o = DecisionOutcome { why: id }\n  effect send(\"{o}\") idempotent_by id",
+            &[],
+        ),
+        (
+            "a model's text in it",
+            "type Decision = { why: Text }\n\n",
+            "  let k = infer Text from \"Why?\"\n  let o = Decision { why: \"{k}\" }\n  effect send(\"{o}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a model's decision read with peek",
+            "type Decision = { why: Text }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o: Decision = peek(d)\n  effect send(\"{o}\") idempotent_by id",
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0240 /defs/Run/body/2/value/args/0/value peeked_argument",
+            ],
+        ),
+        (
+            "a policy's outcome",
+            "type DecisionOutcome = { why: Text }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o: DecisionOutcome = threshold(d, min_confidence: 0.85)\n  effect send(\"{o}\") idempotent_by id\n  effect pay(1) idempotent_by o",
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/idempotent_by",
+            ],
+        ),
+        (
+            "a policy's outcome handed to a function",
+            "type DecisionOutcome = { why: Text }\n\nfn shown(o: DecisionOutcome) -> Text {\n  \"{o}\"\n}\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  effect send(shown(threshold(d, min_confidence: 0.85))) idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "a policy's outcome in a record of it",
+            "type DecisionOutcome = { why: Text }\n\ntype Log = { last: DecisionOutcome }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o = Log { last: threshold(d, min_confidence: 0.85) }\n  effect send(\"{o}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a policy's outcome in a list after it",
+            "type DecisionOutcome = { why: Text }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o = [DecisionOutcome { why: id }, threshold(d, min_confidence: 0.85)]\n  effect send(\"{o}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a choice of a program that has its own",
+            "type DecisionOutcome = { why: Text }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o = switch threshold(d, min_confidence: 0.85) {\n    Confident(m) => \"{m}\"\n    Uncertain    => \"none\"\n  }\n  effect send(\"{o}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+    ]);
+}
+
+/// The known limit of the rule on the key (docs/KNOWN-LIMITS.md): a key only
+/// decided by a model's output is accepted.
+#[test]
+fn a_key_a_model_only_picks_is_accepted() {
+    hold(&[
+        (
+            "a key with a count of a model's text",
+            "",
+            "  let k = infer Text from \"Which text?\"\n  effect pay(1) idempotent_by \"{id}-{len(k)}\"",
+            &[],
+        ),
+        (
+            "a key a policy's outcome picks",
+            "",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let key = switch threshold(d, min_confidence: 0.85) {\n    Confident(m) => \"a\"\n    Uncertain    => \"b\"\n  }\n  effect pay(1) idempotent_by \"{id}-{key}\"",
+            &[],
+        ),
+        (
+            "a key a function picks by a model's text",
+            "fn part(t: Inferred<Text>) -> Text {\n  if len(t) > 3 {\n    \"a\"\n  } else {\n    \"b\"\n  }\n}\n\n",
+            "  let k = infer Text from \"Which text?\"\n  effect pay(1) idempotent_by \"{id}-{part(k)}\"",
+            &[],
+        ),
+    ]);
+}
+
+#[test]
+fn a_parameter_that_takes_anything_takes_no_models_and_no_outside_value() {
+    const REVERT: &[&str] = &["MDT-E0210 /defs/Run/body/2/value/args/0/value"];
+    hold(&[
+        (
+            "git.revert, a model's text",
+            "",
+            from_model!("  effect git.revert(k) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "git.close_pr, a model's record",
+            "",
+            from_model!("  effect git.close_pr(c) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "git.close_pr, a field of a model's record",
+            "",
+            from_model!("  effect git.close_pr(c.branch) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "git.comment, what it comments on",
+            "",
+            from_model!("  effect git.comment(k, \"seen\") idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "an outside value",
+            "",
+            "  effect git.revert(outside) idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/0/value/args/0/value"],
+        ),
+        (
+            "what a person typed",
+            "",
+            "  let w = human.ask(\"Which one?\", role: clerk)\n  effect git.revert(w) idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "a list that holds one",
+            "",
+            from_model!("  effect git.revert([id, k]) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "a record that holds one",
+            "type Guess = { id: Text, guess: Inferred<Text> }\n\n",
+            from_model!("  effect git.revert(Guess { id: id, guess: k }) idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "a template that holds one",
+            "",
+            from_model!("  effect git.revert(\"{k}\") idempotent_by id"),
+            REVERT,
+        ),
+        (
+            "a decision",
+            "",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  effect git.revert(d) idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "peek",
+            "",
+            from_model!("  effect git.revert(peek(k)) idempotent_by id"),
+            &["MDT-E0240 /defs/Run/body/2/value/args/0/value peeked_argument"],
+        ),
+        (
+            "a member of a change set",
+            "",
+            from_model!(
+                "  let p0 = Plan { summary: \"s\" }\n  let p = verify p0 against PlanAccepted(p0)\n  let r = changeset(p) {\n    member app = git.revert(k)\n    order app\n    approve role \"clerk\"\n  } idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/members/app/args/0/value"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_parameter_that_takes_anything_takes_a_verified_value_and_the_runtimes_handle() {
+    hold(&[
+        (
+            "a verified value and a part of it",
+            "",
+            from_model!(
+                "  let v = verify c against Small(c)\n  effect git.revert(v) idempotent_by \"a\"\n  effect git.close_pr(v.branch) idempotent_by \"b\"\n  effect git.comment(v, v.branch) idempotent_by \"c\""
+            ),
+            &[],
+        ),
+        (
+            "an input and a constant",
+            "",
+            "  effect git.revert(id) idempotent_by \"a\"\n  effect git.close_pr(\"12\") idempotent_by \"b\"",
+            &[],
+        ),
+        (
+            "the pull request git.open_pr gave",
+            "",
+            from_model!(
+                "  let v = verify c against Small(c)\n  let pr = effect git.open_pr(v) idempotent_by \"a\"\n  effect git.comment(pr, \"seen\") idempotent_by \"b\"\n  effect git.close_pr(pr) idempotent_by \"c\"\n  effect git.revert(pr) idempotent_by \"d\""
+            ),
+            &[],
+        ),
+        (
+            "an input whose type the program declares",
+            "type Issue = { id: Text, open: Bool }\n\nworkflow Comment(issue: Issue) -> Bool\n  caps   PR\n  budget { time: 1h }\n{\n  effect git.comment(issue, \"seen\") idempotent_by issue.id\n  true\n}\n\n",
+            "  let n = 1",
+            &[],
+        ),
+        (
+            "the receipt of a write tool",
+            "",
+            "  let r = effect ex.place(1, \"n\") idempotent_by id\n  effect git.comment(r, \"placed\") idempotent_by id",
+            &[],
+        ),
+    ]);
+}
+
+#[test]
+fn deploy_and_migrate_take_no_models_environment() {
+    let program = |version: &str, body: &str| {
+        let head = HEAD
+            .replacen("mandate @ 0.8", &format!("mandate @ {version}"), 1)
+            .replacen("use std.{component,", "use std.{component, env,", 1);
+        let run = run(body).replacen("caps   PR,", "caps   Ship, Move, PR,", 1);
+        format!(
+            "{head}environment prod {{\n  class internal\n  authorize deploy by human(role: \"clerk\")\n}}\n\ncapability Ship = env.deploy(prod)\ncapability Move = env.migrate(prod)\n\n/// A clerk approves the change.\ncontract Approved(c: Change) {{\n  accept ok \"A clerk approves the change\" by human.approve(role: clerk)\n}}\n\n{run}"
+        )
+    };
+    for effect in ["deploy", "migrate"] {
+        let body = |to: &str| {
+            format!(
+                "{}  let v = verify c against Approved(c)\n  let r = effect {effect}(v, {to}) idempotent_by id",
+                from_model!("")
+            )
+        };
+        assert_eq!(found(&program("0.8", &body("prod"))), [""; 0], "{effect}");
+        for (to, code) in [("k", "MDT-E0210"), ("outside", "MDT-E0211")] {
+            let at = format!("{code} /defs/Run/body/3/value/args/1/value");
+            let got = found(&program("0.8", &body(to)));
+            assert!(got.contains(&at), "{effect}({to}): {got:?}");
+            let old = found(&program("0.7", &body(to)));
+            assert!(!old.contains(&at), "{effect}({to}) as 0.7: {old:?}");
+        }
+    }
+}
+
 /// A module of `version` that makes texts of a model's value.
 fn titles(version: &str) -> String {
     format!(
@@ -784,4 +1330,72 @@ fn another_modules_text_holds_what_was_put_into_it() {
             "a module of {version}"
         );
     }
+}
+
+/// A module of `version` whose functions give what the model decided.
+fn modes(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.modes @ 1.0\n\nuse std.decision.{{Choice, threshold}}\n\npub type Mode = Fast | Slow\n\n/// The mode the model is sure of.\npub fn sure(d: Inferred<Decision<Mode>>, other: Mode) -> Mode ! {{}} {{\n  switch threshold(d, min_confidence: 0.85) {{\n    Confident(m) => m\n    Uncertain    => other\n  }}\n}}\n\n/// Its name.\npub fn named(d: Inferred<Decision<Mode>>) -> Text ! {{}} {{\n  switch threshold(d, min_confidence: 0.85) {{\n    Confident(m) => \"mode {{m}}\"\n    Uncertain    => \"none\"\n  }}\n}}\n\n/// A word for it.\npub fn word(d: Inferred<Decision<Mode>>) -> Text ! {{}} {{\n  switch threshold(d, min_confidence: 0.85) {{\n    Confident(Fast) => \"fast\"\n    Confident(m)    => \"slow\"\n    Uncertain       => \"none\"\n  }}\n}}\n"
+    )
+}
+
+/// What the pattern `Confident(m)` of a module before 0.8 binds is of a plain
+/// type, and a model's output for a program of 0.8.
+#[test]
+fn what_an_older_module_takes_out_of_a_decision_is_a_models_output() {
+    let modules = |version: &str| {
+        let p = mandate_syntax::load(&modes(version), SourceKind::Mdt)
+            .program
+            .unwrap();
+        let mut m = mandate_check::Modules::new();
+        m.insert("example.library.modes".to_owned(), p);
+        m
+    };
+    let older = modules("0.7");
+    let found = |version: &str, body: &str| {
+        let head = HEAD
+            .replacen("mandate @ 0.8", &format!("mandate @ {version}"), 1)
+            .replacen("type Mode = Fast | Slow\n", "", 1)
+            .replacen(
+                "use std.",
+                "use example.library.modes.{Mode, sure, named, word}\nuse std.",
+                1,
+            );
+        let body = format!(
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let f = Mode.Fast\n{body}"
+        );
+        let opts = CheckOptions {
+            modules: Some(&older),
+            ..CheckOptions::default()
+        };
+        let text = format!("{head}{}", run(&body));
+        shown(&check(&text, SourceKind::Mdt, &opts).diagnostics)
+    };
+    let alone = check(&modes("0.7"), SourceKind::Mdt, &CheckOptions::default());
+    assert_eq!(shown(&alone.diagnostics), [""; 0]);
+    let refused = [
+        ("  effect send(named(d)) idempotent_by id", "args/0/value"),
+        (
+            "  effect send(\"a\") idempotent_by named(d)",
+            "idempotent_by",
+        ),
+        (
+            "  effect git.revert(sure(d, f)) idempotent_by id",
+            "args/0/value",
+        ),
+        (
+            "  effect send(\"{sure(d, f)}\") idempotent_by id",
+            "args/0/value",
+        ),
+    ];
+    for (body, at) in refused {
+        assert_eq!(
+            found("0.8", body),
+            [format!("MDT-E0210 /defs/Run/body/2/value/{at}")],
+            "{body}"
+        );
+        assert_eq!(found("0.7", body), [""; 0], "{body}, as 0.7");
+    }
+    let decided = "  effect send(word(d)) idempotent_by id";
+    assert_eq!(found("0.8", decided), [""; 0]);
 }

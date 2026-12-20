@@ -699,7 +699,9 @@ where a plain `T` is wanted is E0210 (`E0240n`). Closed patterns such as
 that holds the pattern decides, not the program's: a function of a module of
 0.7 that a program of 0.8 reaches binds a plain `T` as it does alone. The
 trace does not depend on it: the name carries the subject's trace whatever
-the module's language.
+the module's language, and in a program of 0.8 it holds a model's output
+("Where a key and a template come from", below), so a critical effect does not
+take what such a function makes of it.
 
 **Where and in which order.** One diagnostic is given for each place, kind
 and criterion; a place inside a function or a contract is the place in the
@@ -724,7 +726,9 @@ model's output when `Inferred<…>`, `Decision<…>` or `DecisionOutcome<…>`
 stands anywhere in it (a field, a type argument, a refinement or a variant's
 payload, through the types it names), and an outside value when
 `Untrusted<…>` does. What stands in a `Verified<…>` was verified with it and
-does not count.
+does not count. A program's own type named `Decision` or `DecisionOutcome`,
+written with no argument, is the program's and holds what its definition says;
+a model's decision given where it is written is still followed, as below.
 
 **The key.** The `idempotent_by` key of a critical write holds neither a
 model's output nor an outside value: otherwise it is E0210 at the key
@@ -738,13 +742,40 @@ verified before it is a key.
 
 **The template.** A template outside a prompt, and `quote(…)`, give a `Text`
 whatever they are given. The text *holds* what was put into it: a value whose
-type holds a model's output or an outside value, or a text that holds one. A
-list literal is typed by one of its items; it holds what an item known less
-well than that type says holds. A value that holds a model's output so is
-E0210, and one that holds an outside value E0211, at an argument of a critical
-effect or of a critical member of a change set, and either is E0210 at the key
-of a critical write (`E0210g`, `E0211`). What was read with `peek` is E0240
-there, in a template or not.
+type holds a model's output or an outside value, or a text that holds one. So
+does every other value whose type says less than the types of what it is made
+of, and it holds what they hold:
+
+- what `+`, `-`, `*` or `/` gives, which has the type of its left operand:
+  `"note: " + [k]` is a `Text` that shows the list;
+- a list literal, which is typed by one of its items;
+- a range, a prompt, and a member of a value whose fields the checker does not
+  see;
+- what may be one of several values (a `switch`, an `if`, an `on unmet`, an
+  `on error`, and the names of a `par` after one) when they have no type in
+  common, the `null` of an `if` without `else` among them;
+- a value given where a type that says less is written: a type named without
+  its argument (`List`), or a field whose type is its record's parameter.
+
+A name that a pattern binds to a part whose type the checker does not see (the
+`m` of `Failed(Rejected(m))`) is known as the weakest part of the whole is.
+A value that holds a model's output so is E0210, and one that holds an outside
+value E0211, at an argument of a critical effect or of a critical member of a
+change set, and either is E0210 at the key of a critical write (`E0210g`,
+`E0211`). What was read with `peek` is E0240 there, in a template or not.
+
+**A parameter that takes anything.** Some parameters of the critical effects
+of the standard library have no type: the one of `git.revert` and of
+`git.close_pr`, what `git.comment` comments on, and the environment of
+`deploy` and of `migrate`. They take a value as a typed parameter does: one
+whose type holds a model's output is E0210 and one whose type holds an outside
+value E0211, at the argument, of a call and of a member of a change set
+(`E0210h`); `peek` is E0240 there too. A record is refused for any field its
+type says is from outside, so an issue whose body is `Untrusted<Text>` is
+verified first, or a field of it is given. A verified value is taken, and so is
+a value whose type the checker does not see and nothing known less well went
+into: the pull request `git.open_pr` gave. These two are given with the checks
+of types.
 
 The compiler follows the text where the value itself goes, along the walk of
 the trace (above): through a `let`, whatever type it declares; an operator, a
@@ -759,9 +790,15 @@ is met holds nothing unverified, whether the value was verified before it was
 put into the text (`"{v}"`) or the text was verified (`verify "{k}" against
 C(…)`, or through a name).
 
-These E0210 and E0211 are given with the diagnostics of G2, at the same places
-and in the same order, after `waivable_criterion` at one place, and like them
-only once every check before them passes. A program of 0.1 to 0.7 has neither
+**Known limit.** So a model can still pick a key it does not write, with no
+diagnostic and no question: `idempotent_by "{id}-{len(k)}"`, a `switch` over
+`threshold(d, …)` whose arms give `"a"` or `"b"`, or a function that reads
+`k` and returns one of two texts. Two runs of one input can then make two
+keys, and the write is sent twice.
+
+The E0210 and E0211 of a text are given with the diagnostics of G2, at the
+same places and in the same order, after `waivable_criterion` at one place,
+and like them only once every check before them passes. A program of 0.1 to 0.7 has neither
 rule ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md#a-models-decision-and-critical-effects-08)).
 
 ## What the runtime does
@@ -1106,6 +1143,9 @@ and the members of a change set keep their key within their run." Cards of
 
 ### Known limits
 
+- The claim is by the key. A key that a model's output only decides ("Where a
+  key and a template come from") can differ in two runs of one input, and
+  then both send the write.
 - `git.open_pr` and the configuration's adapters do not claim: their durable
   target is not where G3 can read it. Members of a change set do not claim.
 - An account is known by its credential's name; binding the same name to
