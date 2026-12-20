@@ -903,6 +903,7 @@ describe("the search order, the rest", () => {
       expect(log.filter((q) => /\boperations\b/.test(q))).toEqual([]);
       if (tamper) {
         expect([r.state, (r.attention as Obj)["violation"]]).toEqual(["attention_required", "nondeterministic_replay"]);
+        await expect(w.rt.replayRun("R")).rejects.toMatchObject({ code: "nondeterministic_replay" });
       } else {
         expect(r.state).toBe("failed");
         expect((r.error as { $args: Value[] }).$args[0]).toBe("idempotency_conflict");
@@ -910,6 +911,17 @@ describe("the search order, the rest", () => {
       }
       expect(posts(w.s)).toHaveLength(1);
     }
+  });
+
+  it("a replay refuses a reused receipt whose recorded request digest is another, and gives it when it is the call's own", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    expect((await postOne(w, "A")).state).toBe("succeeded");
+    const b = await postOne(w, "B");
+    expect(await types(w, "B")).toEqual(["operation_scope", "operation_reused"]);
+    expect(await w.rt.replayRun("B")).toEqual({ status: "complete", value: b.result });
+    await w.db.query("update commands set request_digest = 'sha256:made-up' where run_id = 'B' and kind = 'reuse'");
+    await expect(w.rt.replayRun("B")).rejects.toMatchObject({ code: "nondeterministic_replay" });
+    expect(posts(w.s)).toHaveLength(1);
   });
 
   it("a batch commit step's item refused a person is read from <item>/refused by the replay, as today; its claim, never committed, is taken over by a later run", async () => {

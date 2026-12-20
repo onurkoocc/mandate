@@ -2449,7 +2449,7 @@ export class Interpreter {
     const row = await this.o.journal.command(this.o.runId, id);
     if (!row) return undefined;
     const want = digest("request", { kind: "reuse", request: { claim: claim.key, params_digest: claim.paramsDigest } });
-    if (!this.o.replay && row.request_digest !== want) {
+    if (row.request_digest !== want) {
       throw new Violation("nondeterministic_replay", `Command ${id} was recorded with a different request; the program or its inputs changed under a running workflow.`);
     }
     const result = replayed(row, id);
