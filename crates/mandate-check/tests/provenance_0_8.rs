@@ -1519,3 +1519,33 @@ fn what_a_skill_of_another_module_gives_holds_what_its_body_put_into_it() {
         assert_eq!(found("0.8", plain), [""; 0], "a module of {version}");
     }
 }
+
+#[test]
+fn quote_in_a_prompt_is_the_built_in_one_whatever_the_program_defines() {
+    const OWN: &str = "fn quote(x: Inferred<Text>) -> Text {\n  \"ok\"\n}\n\n";
+    hold(&[
+        (
+            "a model's text in a prompt",
+            OWN,
+            from_model!(
+                "  let p = prompt\"\"\"\n  {quote(k)}\n  \"\"\"\n  effect send(\"{p}\") idempotent_by \"{p}\""
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/idempotent_by",
+            ],
+        ),
+        (
+            "an input in a prompt",
+            "fn quote(x: Text) -> Text {\n  \"ok\"\n}\n\n",
+            "  let p = prompt\"\"\"\n  {quote(id)}\n  \"\"\"\n  effect send(\"{p}\") idempotent_by id",
+            &[],
+        ),
+        (
+            "the program's own outside a prompt",
+            OWN,
+            from_model!("  effect send(quote(k)) idempotent_by id"),
+            &[],
+        ),
+    ]);
+}
