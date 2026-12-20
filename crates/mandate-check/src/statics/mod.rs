@@ -651,6 +651,12 @@ pub(crate) struct Checker<'a> {
     /// gave so far, the innermost function last (a body is typed at its
     /// first call, so one is typed inside another).
     pub(crate) returning: Vec<(DataClass, Level)>,
+    /// 0.8: the weakest level of what each text whose type does not say so
+    /// holds, by the path of the template or the `quote` that makes it
+    /// ([`Checker::hides`]). G2's walk follows it ([`Typing::hidden`]).
+    pub(crate) hidden: HashMap<String, Level>,
+    /// 0.8: what each type definition holds (`Checker::provenance`).
+    pub(crate) def_levels: HashMap<String, Level>,
     /// 0.7: the module each definition another module defines comes from
     /// (`crate::modules::Linked::origin`), so that a diagnostic in it names
     /// its module. Empty when the checks were given no modules.
@@ -679,6 +685,9 @@ pub struct Typing {
     /// The bound of each of the program's own workflows, in the order of
     /// the definitions.
     pub bounds: Vec<crate::asks::WorkflowBound>,
+    /// 0.8: the texts that hold a model's output or an outside value, by
+    /// path, for G2's walk ([`gate_checks`]).
+    pub(crate) hidden: HashMap<String, Level>,
 }
 
 /// 0.7: what the typing of a program gave one field of a report.
@@ -792,6 +801,7 @@ pub(crate) fn static_check_from(
                 Typing {
                     shown: checker.shown,
                     bounds: checker.bounds,
+                    hidden: checker.hidden,
                 },
             )
         }
@@ -912,6 +922,8 @@ impl<'a> Checker<'a> {
             handed_calls: Vec::new(),
             fn_result: HashMap::new(),
             returning: Vec::new(),
+            hidden: HashMap::new(),
+            def_levels: HashMap::new(),
             origin: HashMap::new(),
             languages: HashMap::new(),
             muted: 0,

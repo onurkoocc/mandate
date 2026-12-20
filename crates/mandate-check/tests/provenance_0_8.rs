@@ -99,8 +99,11 @@ fn run(body: &str) -> String {
 
 /// The diagnostics of `text`, each as `code path` and an E0240's reason.
 fn found(text: &str) -> Vec<String> {
-    check(text, SourceKind::Mdt, &CheckOptions::default())
-        .diagnostics
+    shown(&check(text, SourceKind::Mdt, &CheckOptions::default()).diagnostics)
+}
+
+fn shown(diagnostics: &[mandate_ir::Diagnostic]) -> Vec<String> {
+    diagnostics
         .iter()
         .filter(|d| {
             !["MDT-W0207", "MDT-W0232", "MDT-W0310", "MDT-W0601"].contains(&d.code.as_str())
@@ -410,4 +413,344 @@ fn the_handler_of_a_verify_a_review_judges_gives_a_models_value() {
             &[],
         ),
     ]);
+}
+
+/// What a model gives: `k` a text, `c` a record.
+macro_rules! from_model {
+    ($rest:literal) => {
+        concat!(
+            "  let k = infer Text from \"Which text?\"\n  let c = infer Change from \"Which change?\"\n",
+            $rest
+        )
+    };
+}
+
+#[test]
+fn a_text_holds_what_was_put_into_it() {
+    const ARG: &str = "MDT-E0210 /defs/Run/body/2/value/args/0/value";
+    const NEXT: &str = "MDT-E0210 /defs/Run/body/3/value/args/0/value";
+    hold(&[
+        (
+            "a template",
+            "",
+            from_model!("  effect send(\"note: {k}\") idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "a template of an outside text",
+            "",
+            "  effect send(\"note: {outside}\") idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/0/value/args/0/value"],
+        ),
+        (
+            "a template of a model's text and an outside one",
+            "",
+            from_model!("  effect send(\"{k}{outside}\") idempotent_by id"),
+            &["MDT-E0211 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a field in a template",
+            "",
+            from_model!("  effect send(\"{c.branch}\") idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "a record in a template",
+            "",
+            from_model!("  effect send(\"{c}\") idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "a decision in a template",
+            "",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  effect send(\"{d}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "a confident choice in a template",
+            "",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let t = switch threshold(d, min_confidence: 0.85) {\n    Confident(m) => \"{m}\"\n    Uncertain    => \"none\"\n  }\n  effect send(t) idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a field of a type that holds a model's value",
+            "type Guess = { id: Text, guess: Inferred<Text> }\n\n",
+            from_model!("  effect send(\"{Guess { id: id, guess: k }}\") idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "quote",
+            "",
+            from_model!("  effect send(quote(k)) idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "quote in a template",
+            "",
+            from_model!("  effect send(\"{quote(k)}\") idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "peek in a template",
+            "",
+            from_model!("  effect send(\"{peek(k)}\") idempotent_by id"),
+            &["MDT-E0240 /defs/Run/body/2/value/args/0/value peeked_argument"],
+        ),
+        (
+            "a write tool",
+            "",
+            from_model!("  let r = effect ex.place(1, \"{k}\") idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/2/value/args/1/value"],
+        ),
+        (
+            "a key",
+            "",
+            from_model!("  effect pay(1) idempotent_by \"{id}-{k}\""),
+            &["MDT-E0210 /defs/Run/body/2/value/idempotent_by"],
+        ),
+        (
+            "an outside text in a key",
+            "",
+            "  effect pay(1) idempotent_by \"{outside}\"",
+            &["MDT-E0210 /defs/Run/body/0/value/idempotent_by"],
+        ),
+        (
+            "a change set's key",
+            "",
+            concat!(
+                "  let k = infer Text from \"Which key?\"\n",
+                change_set!("\"{k}\"")
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/idempotent_by"],
+        ),
+        (
+            "a let",
+            "",
+            from_model!("  let t = \"{k}\"\n  effect send(t) idempotent_by id"),
+            &[NEXT],
+        ),
+        (
+            "a typed let",
+            "",
+            from_model!("  let t: Text = \"{k}\"\n  effect send(t) idempotent_by id"),
+            &[NEXT],
+        ),
+        (
+            "a template of a template",
+            "",
+            from_model!("  let t = \"{k}\"\n  effect send(\"a {t}\") idempotent_by id"),
+            &[NEXT],
+        ),
+        (
+            "a concatenation",
+            "",
+            from_model!("  let t = \"a\" + \"{k}\"\n  effect send(t) idempotent_by id"),
+            &[NEXT],
+        ),
+        (
+            "a record and a list in it",
+            "",
+            from_model!(
+                "  let n = Note { text: id, lines: [id, \"{k}\"] }\n  effect file(n) idempotent_by id"
+            ),
+            &[NEXT],
+        ),
+        (
+            "a record's field",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  effect send(n.text) idempotent_by id"
+            ),
+            &[NEXT],
+        ),
+        (
+            "a function's value",
+            "fn title(t: Inferred<Text>) -> Text {\n  \"title: {t}\"\n}\n\n",
+            from_model!("  effect send(title(k)) idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "a function's return",
+            "fn title(t: Inferred<Text>, b: Bool) -> Text {\n  if b {\n    return \"title: {t}\"\n  }\n  \"none\"\n}\n\n",
+            from_model!("  effect send(title(k, flag)) idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "a function handed the text",
+            "fn same(t: Text) -> Text {\n  t\n}\n\n",
+            from_model!("  effect send(same(\"{k}\")) idempotent_by id"),
+            &[ARG],
+        ),
+        (
+            "a skill with a body",
+            "agent Namer {\n  role   \"Names.\"\n  caps   M\n  budget { tokens: 40k, steps: 4 }\n  skill name(t: Text) -> Text ! {Model} {\n    let k = infer Text from \"Which name?\"\n    \"name: {k}\"\n  }\n}\n\n",
+            "  let t = delegate Namer.name(id)\n  effect send(t) idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "an item of a map",
+            "",
+            from_model!(
+                "  let sent = map n in [\"{k}\"] max 1 {\n    n\n  }\n  effect send(\"{sent}\") idempotent_by id"
+            ),
+            &[NEXT],
+        ),
+        (
+            "a map's value",
+            "",
+            "  let notes = map x in [id] max 3 {\n    let k = infer Text from \"Which text?\"\n    \"note: {k}\"\n  }\n  effect send(\"{notes}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "a switch's value",
+            "",
+            from_model!(
+                "  let t = switch flag {\n    x => \"{k}\"\n  }\n  effect send(t) idempotent_by id"
+            ),
+            &[NEXT],
+        ),
+        (
+            "the value of on unmet",
+            "",
+            from_model!(
+                "  let t = verify k against Short(k) on unmet(open) => \"unmet: {k}\"\n  effect send(t) idempotent_by id"
+            ),
+            &[NEXT],
+        ),
+        (
+            "the value of on error",
+            "",
+            from_model!(
+                "  let t = id\n  on error(e) => \"failed: {k}\"\n  effect send(t) idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/args/0/value"],
+        ),
+        (
+            "what an error says",
+            "",
+            "  let t = id\n  on error(e) => \"failed: {e}\"\n  effect send(t) idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a branch of a par",
+            "",
+            from_model!(
+                "  par {\n    a = \"{k}\"\n    b = id\n  }\n  effect send(a) idempotent_by id\n  effect send(b) idempotent_by id"
+            ),
+            &[NEXT],
+        ),
+    ]);
+}
+
+#[test]
+fn what_was_verified_or_only_decided_is_no_models_text() {
+    hold(&[
+        (
+            "a verified value in a template",
+            "",
+            from_model!(
+                "  let v = verify k against Short(k)\n  let w = verify c against Small(c)\n  effect send(\"note: {v} on {w.branch}\") idempotent_by \"{id}-{v}\""
+            ),
+            &[],
+        ),
+        (
+            "a verified template",
+            "",
+            from_model!(
+                "  let t = \"note: {k}\"\n  let v = verify t against Short(t)\n  effect send(v) idempotent_by v"
+            ),
+            &[],
+        ),
+        (
+            "a verified record of a template",
+            "/// The note is short.\ncontract Brief(n: Note) {\n  accept short \"The note is short\" by static len(n.text) < 80\n}\n\n",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [] }\n  let v = verify n against Brief(n)\n  effect file(v) idempotent_by id\n  effect send(v.text) idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "a function that verifies what it is handed",
+            "fn clean(t: Text) -> Text {\n  let v = verify t against Short(t)\n  v\n}\n\n",
+            from_model!("  effect send(clean(\"{k}\")) idempotent_by id"),
+            &[],
+        ),
+        (
+            "another field of the record",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = Note { text: id, lines: n.lines }\n  effect file(m) idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "a length",
+            "",
+            from_model!("  effect pay(len(\"{k}\")) idempotent_by id"),
+            &[],
+        ),
+        (
+            "a receipt, and what a condition picks",
+            "",
+            from_model!(
+                "  let r = effect jot(\"{k}\")\n  let t = switch \"{k}\" {\n    x => \"one\"\n  }\n  effect send(t) idempotent_by id\n  effect send(\"{r}\") idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "a text shown to a person, an input and a count",
+            "",
+            from_model!(
+                "  human.ask(\"Send {k}?\", role: clerk)\n  effect send(\"{id}: {len(k)}\") idempotent_by \"{id}\""
+            ),
+            &[],
+        ),
+        (
+            "an effect that is not critical",
+            "",
+            from_model!("  effect jot(\"{k}\")"),
+            &[],
+        ),
+    ]);
+}
+
+/// A module of `version` that makes texts of a model's value.
+fn titles(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.titles @ 1.0\n\n/// A title of t.\npub fn title(t: Inferred<Text>) -> Text ! {{}} {{\n  \"title: {{t}}\"\n}}\n\n/// The text itself.\npub fn same(t: Text) -> Text ! {{}} {{\n  t\n}}\n"
+    )
+}
+
+#[test]
+fn another_modules_text_holds_what_was_put_into_it() {
+    let program = format!(
+        "{}{}",
+        HEAD.replacen(
+            "use std.",
+            "use example.library.titles.{title, same}\nuse std.",
+            1
+        ),
+        run(from_model!(
+            "  effect send(title(k)) idempotent_by id\n  effect send(same(\"{k}\")) idempotent_by id"
+        ))
+    );
+    for version in ["0.7", "0.8"] {
+        let p = mandate_syntax::load(&titles(version), SourceKind::Mdt)
+            .program
+            .unwrap();
+        let mut m = mandate_check::Modules::new();
+        m.insert("example.library.titles".to_owned(), p);
+        let opts = CheckOptions {
+            modules: Some(&m),
+            ..CheckOptions::default()
+        };
+        assert_eq!(
+            shown(&check(&program, SourceKind::Mdt, &opts).diagnostics),
+            [
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+            ],
+            "a module of {version}"
+        );
+    }
 }

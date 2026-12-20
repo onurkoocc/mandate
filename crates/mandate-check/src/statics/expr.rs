@@ -322,6 +322,7 @@ impl<'a> Checker<'a> {
             if let Some(x) = p.get("expr").and_then(Expr::of) {
                 let at = sub_i(path, "parts", i, "/expr");
                 let v = self.expr(x, frame, &at);
+                self.hides(&v, path);
                 out.cls = out.cls.max(v.cls);
                 out.waivable = out.waivable || v.waivable;
                 out.silent = out.silent || v.silent;
@@ -1022,7 +1023,12 @@ impl<'a> Checker<'a> {
         of: &Val,
     ) -> Val {
         match p.as_str() {
-            "quote" => return Val::like(text_ty(), of),
+            "quote" => {
+                if let Some(a) = args.first() {
+                    self.hides(a, path);
+                }
+                return Val::like(text_ty(), of);
+            }
             // A count is the run's own, however what it counts is known
             // (spec/attention.md "What is shown").
             "len" => {

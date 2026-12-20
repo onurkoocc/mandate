@@ -1,13 +1,18 @@
-//! 0.8: where a value comes from, read through its whole type, and the key
-//! of a critical write (spec/assurance.md "Where a key and a template come
-//! from").
+//! 0.8: where a value comes from, read through its whole type, and the two
+//! rules of spec/assurance.md "Where a key and a template come from" that
+//! the typing reads: the key of a critical write, and the texts whose type
+//! does not say what they hold ([`Checker::hidden`]), which the walk of
+//! `gates.rs` follows to a critical effect.
 
-use mandate_ir::{DefKind, Definition, Expr, Param, TypeExpr, TypeForm, Value, Variant};
+use std::collections::HashSet;
 
-use super::{Checker, Frame};
-use crate::ty::{Level, Ty, show, weaker_level};
+use mandate_ir::{DefKind, Definition, Expr, Language, Param, TypeExpr, TypeForm, Value, Variant};
 
-/// The type names that say a value is a model's output or an outside one.
+use super::{Checker, Frame, Val};
+use crate::ty::{Level, Ty, epistemic, level_rank, show, weaker_level};
+
+/// The level of a value whose type is named `name`, when the name says the
+/// value is a model's output or an outside one.
 fn named_level(name: &str) -> Option<Level> {
     match name {
         "Inferred" | "Decision" | "DecisionOutcome" => Some(Level::Inferred),
@@ -16,63 +21,92 @@ fn named_level(name: &str) -> Option<Level> {
     }
 }
 
+/// Whether `level` is a model's output or an outside value.
+pub(crate) fn unverified_source(level: Level) -> bool {
+    level_rank(level) > level_rank(Level::Plain)
+}
+
 impl<'a> Checker<'a> {
     /// The weakest level a value of type `ty` holds anywhere in it: in a
     /// type argument, a record's field, a variant's payload or a refinement,
-    /// through the type definitions it names (each once).
-    pub(crate) fn provenance(&self, ty: &Ty) -> Level {
+    /// through the type definitions it names. What is in a `Verified` was
+    /// verified with it.
+    pub(crate) fn provenance(&mut self, ty: &Ty) -> Level {
         let mut level = Level::Plain;
-        let mut names: Vec<String> = Vec::new();
         let mut types: Vec<&Ty> = vec![ty];
         while let Some(t) = types.pop() {
             match t {
                 Ty::Unknown => {}
+                Ty::Named(n) if n.name == "Verified" => {}
                 Ty::Named(n) => {
-                    names.push(n.name.clone());
+                    let l = named_level(&n.name).unwrap_or_else(|| self.def_level(&n.name));
+                    level = weaker_level(level, l);
                     types.extend(n.args.iter());
                 }
                 Ty::Record { fields } => types.extend(fields.iter().map(|(_, f)| f)),
             }
         }
-        let mut seen: Vec<String> = Vec::new();
-        while let Some(name) = names.pop() {
-            if let Some(l) = named_level(&name) {
-                level = weaker_level(level, l);
-                continue;
-            }
-            if seen.contains(&name) {
-                continue;
-            }
-            let mut parts: Vec<TypeExpr<'_>> = self
-                .def_of(&name, DefKind::Type)
-                .and_then(Definition::type_expr)
-                .into_iter()
-                .collect();
-            seen.push(name);
-            while let Some(t) = parts.pop() {
-                let part = |v: &'a Value| TypeExpr::of(v);
-                match t.form() {
-                    Some(TypeForm::Ref) => {
-                        names.extend(t.ref_name().map(str::to_owned));
-                        parts.extend(t.args().unwrap_or_default().iter().filter_map(part));
+        level
+    }
+
+    /// [`Checker::provenance`] of the type definition `name`, read once.
+    fn def_level(&mut self, name: &str) -> Level {
+        if let Some(l) = self.def_levels.get(name) {
+            return *l;
+        }
+        let mut level = Level::Plain;
+        let mut seen: HashSet<&'a str> = HashSet::new();
+        let mut parts: Vec<TypeExpr<'a>> = self.type_def_expr(name).into_iter().collect();
+        while let Some(t) = parts.pop() {
+            let part = |v: &'a Value| TypeExpr::of(v);
+            match t.form() {
+                Some(TypeForm::Ref) => {
+                    let name = t.ref_name().unwrap_or_default();
+                    if name == "Verified" {
+                        continue;
                     }
-                    Some(TypeForm::Record) => {
-                        parts.extend(t.record().filter_map(|(_, v)| part(v)));
+                    parts.extend(t.args().unwrap_or_default().iter().filter_map(part));
+                    if let Some(l) = named_level(name) {
+                        level = weaker_level(level, l);
+                    } else if seen.insert(name) {
+                        parts.extend(self.type_def_expr(name));
                     }
-                    Some(TypeForm::Union) => parts.extend(
-                        t.union()
-                            .iter()
-                            .filter_map(Variant::of)
-                            .flat_map(|v| v.fields().iter())
-                            .filter_map(Param::of)
-                            .filter_map(Param::type_expr),
-                    ),
-                    Some(TypeForm::Refine) => parts.extend(t.refine()),
-                    Some(TypeForm::Enum) | None => {}
                 }
+                Some(TypeForm::Record) => parts.extend(t.record().filter_map(|(_, v)| part(v))),
+                Some(TypeForm::Union) => parts.extend(
+                    t.union()
+                        .iter()
+                        .filter_map(Variant::of)
+                        .flat_map(|v| v.fields().iter())
+                        .filter_map(Param::of)
+                        .filter_map(Param::type_expr),
+                ),
+                Some(TypeForm::Refine) => parts.extend(t.refine()),
+                Some(TypeForm::Enum) | None => {}
             }
         }
+        self.def_levels.insert(name.to_owned(), level);
         level
+    }
+
+    fn type_def_expr(&self, name: &str) -> Option<TypeExpr<'a>> {
+        self.def_of(name, DefKind::Type)
+            .and_then(Definition::type_expr)
+    }
+
+    /// 0.8: the text made at `path` (a template, a `quote`) holds `v`: when
+    /// the type of `v` says it is a model's output or an outside value,
+    /// which `Text` does not, that is kept ([`Checker::hidden`]).
+    #[inline(never)]
+    pub(crate) fn hides(&mut self, v: &Val, path: &str) {
+        if !self.at_least(Language::V0_8) || epistemic(&v.ty).level == Level::Verified {
+            return;
+        }
+        let level = self.provenance(&v.ty);
+        if unverified_source(level) {
+            let kept = self.hidden.entry(path.to_owned()).or_insert(level);
+            *kept = weaker_level(*kept, level);
+        }
     }
 
     /// The `idempotent_by` key of `name` (at `path`), a critical write when
@@ -88,7 +122,7 @@ impl<'a> Checker<'a> {
         critical: bool,
     ) {
         let v = self.expr(key, frame, path);
-        if !critical || !self.at_least(mandate_ir::Language::V0_8) {
+        if !critical || !self.at_least(Language::V0_8) {
             return;
         }
         let what = match self.provenance(&v.ty) {
