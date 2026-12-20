@@ -1316,7 +1316,7 @@ export async function initProject(options: InitOptions, seams: InitSeams = {}): 
     "mandate journal export hello-1 --out export.json",
     "mandate journal verify export.json --key anchor.pem",
   ];
-  return { status: 0, out: [...said, "next:", ...next.map((l) => `  ${l}`)].join("\n") + "\n" };
+  return { status: 0, out: [...said, `${memberFile} is your private key: never share or commit it. ${publicFile} is its public half and may be shared.`, "next:", ...next.map((l) => `  ${l}`)].join("\n") + "\n" };
 }
 
 /**

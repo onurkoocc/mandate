@@ -18,7 +18,8 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   member's key in `.mandate/keys/` with its public half in
   `.mandate/decision-keys/` (it makes `.mandate` and `.mandate/keys` readable
   by their owner only, mode 0700, when it creates them), and the
-  `.gitignore` lines that keep them out of git, then prints the seven
+  `.gitignore` lines that keep them out of git, then says which file is
+  the private key, never to be shared or committed, and prints the seven
   commands from `mandate check` to a `mandate journal verify` that verifies.
   It refuses, writing nothing, when one of seven paths exists (`hello.mdt`,
   `mandate.lock.json`, `mandate.runtime.json`, the member's key, its public
