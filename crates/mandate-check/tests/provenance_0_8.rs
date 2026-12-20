@@ -1428,6 +1428,12 @@ fn what_a_fallback_gives_is_known_as_the_fallback_is() {
             &["MDT-E0211 /defs/Run/body/1/value/args/0/value"],
         ),
         (
+            "another party's that the author trusts",
+            "agent remote Trusted = a2a(\"https://agents.example.com/card.json\")\n  trust trusted\n  skills {\n    draft() -> Text\n  }\n\n",
+            "  let t = delegate Trusted.draft()\n  effect send(t) idempotent_by id",
+            &[],
+        ),
+        (
             "a text of a model's in its body",
             DRAFTERS,
             "  let t = delegate Fixed.draft() supervise degrade(to: Shown)\n  effect send(t) idempotent_by id",
@@ -1643,6 +1649,12 @@ fn a_count_and_a_yes_or_no_are_only_decided_by_what_they_read() {
             from_model!(
                 "  let xs = [\"ok\", k]\n  let a = \"ok\" in xs\n  let b = \"{k}\" == \"yes\" and not a\n  let d = b or \"{k}\" != id\n  effect send(\"{a} {b} {d} {not d}\") idempotent_by id"
             ),
+            &[],
+        ),
+        (
+            "a comparison of lists",
+            "",
+            from_model!("  let b = [k] == [\"yes\"]\n  effect send(\"{b}\") idempotent_by \"{b}\""),
             &[],
         ),
         (

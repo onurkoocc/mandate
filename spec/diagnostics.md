@@ -41,7 +41,7 @@ These run after name resolution (`mandate check`). Warnings (`W…`) never make 
 | MDT-E0202 | Unknown field | — | — |
 | MDT-E0203 | Missing field | — | — |
 | MDT-E0204 | Not a Path | V20 | a text literal where a Path is expected must keep the Path rule ([core.md](core.md#paths)) |
-| MDT-E0210 | Inferred value where T is expected | V01, V08; 0.8: E0210f, E0210g, E0210h | in 0.8 also the `idempotent_by` key of a critical write that holds a model's output or an outside value, at the key (E0210f), and a text that holds a model's output at an argument of a critical effect (E0210g), and a model's output at a critical effect's parameter that has no type (E0210h), see [`assurance.md`](assurance.md#where-a-key-and-a-template-come-from) |
+| MDT-E0210 | Inferred value where T is expected | V01, V08; 0.8: E0210f, E0210g, E0210h, E0210i, E0210j | in 0.8 also the `idempotent_by` key of a critical write that holds a model's output or an outside value, at the key (E0210f), and a text that holds a model's output at an argument of a critical effect (E0210g), and a model's output at a critical effect's parameter that has no type (E0210h), and a critical parameter whose type holds `Inferred` or `Untrusted` anywhere (E0210j), see [`assurance.md`](assurance.md#where-a-key-and-a-template-come-from) |
 | MDT-E0211 | Untrusted value where T is expected | 0.8: E0211, E0210h | in 0.8 also a text that holds an outside value at an argument of a critical effect, and an outside value at a critical effect's parameter that has no type (E0210h), see [`assurance.md`](assurance.md#where-a-key-and-a-template-come-from) |
 | MDT-E0212 | Verified against a different contract | — | — |
 | MDT-E0213 | Protected type produced by a program | S08 | — |

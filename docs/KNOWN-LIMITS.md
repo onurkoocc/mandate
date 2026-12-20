@@ -473,6 +473,16 @@ The rule has these limits.
   sent twice, for nothing ties the second key to the first. What you can do:
   make the whole key from the workflow's inputs, or verify what picks it
   first.
+- **A yes or no about a model's output is plain.** `"{k}" == "yes"`,
+  `[k] == ["yes"]`, `"yes" in [k]`, and `not`, `and` and `or` of them give a
+  `Bool` that 0.8 does not follow, so one bit of a model's output can reach a
+  critical effect's argument or key in a text, with no diagnostic. What you
+  can do: verify the value before you compare it.
+- **A remote agent declared `trust trusted` is taken at its word.** What its
+  skill gives is of the type the skill declares, so a critical effect takes it
+  with no diagnostic, though the other party may have asked a model. What you
+  can do: leave the declaration out, so that the result is `Untrusted<…>`, or
+  declare the skill's result `Inferred<…>`.
 - **What a text holds is followed to critical writes only.** A text that holds
   a model's output is a `Text` everywhere else: a tool that only reads, a
   person's question, a file and the workflow's result take it, and

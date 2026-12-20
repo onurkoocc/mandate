@@ -77,7 +77,10 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   `MDT-E0211`), through names, records and functions; verify the value or the
   text first. So is a model's output or an outside value given to a critical
   effect's parameter that has no type (`git.revert`, `git.close_pr`, what
-  `git.comment` comments on, the environment of `deploy` and `migrate`). A key that
+  `git.comment` comments on, the environment of `deploy` and `migrate`). A
+  critical effect or write tool with a parameter whose type holds
+  `Inferred<…>` or `Untrusted<…>` anywhere in it, a list or a record's field
+  for one, is `MDT-E0210` at that parameter. A key that
   a model's output only picks (`"{id}-{len(k)}"`) is accepted, a known limit.
   The handler of a `verify` whose criterion has a `review()` beside other parts gives a model's value, as `on unmet`
   does. `MDT-E0405` says which of its conditions is missing. Programs of 0.1

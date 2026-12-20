@@ -1,0 +1,40 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0210i",
+  "kind": "compile",
+  "title": "A result under degrade that the fallback agent's model or another party may give is refused at a critical effect's argument and key; verified, given again by the same agent, and counted it checks.",
+  "spec": [
+    "spec/assurance.md#where-a-key-and-a-template-come-from"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0310",
+        "path": "/defs/Fixed/caps/0"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Short/accept/short/by/static"
+      },
+      {
+        "code": "MDT-E0210",
+        "path": "/defs/Run/body/1/value/args/0/value"
+      },
+      {
+        "code": "MDT-E0210",
+        "path": "/defs/Run/body/1/value/idempotent_by"
+      },
+      {
+        "code": "MDT-E0211",
+        "path": "/defs/Run/body/3/value/args/0/value"
+      }
+    ]
+  }
+}
