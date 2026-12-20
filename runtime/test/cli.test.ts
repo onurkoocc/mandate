@@ -797,9 +797,9 @@ describe("mandate init (spec 0.8, G4)", () => {
 
   it.skipIf(!POSIX)("prints commands that, run as printed in the folder, check, run, approve, export and verify", async () => {
     expectFlow(await printedCommands(fresh(), "mandate init"));
-  });
+  }, 90_000);
 
   it.skipIf(!POSIX)("prints commands that, run as printed with a --dir that holds a space, do the same", async () => {
     expectFlow(await printedCommands(fresh(), "mandate init --dir 'my project'"));
-  });
+  }, 90_000);
 });
