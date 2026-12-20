@@ -379,7 +379,7 @@ impl Checker<'_> {
         Diagnostic::new(
             "E0105",
             format!(
-                "{name} takes more than {limit} steps in the gate check; the 0.8 limit is {limit}."
+                "{name} takes more than {limit} steps in the gate check; the 0.8 limit is {limit}. Split {name} into smaller workflows."
             ),
             Location::path_span(&at, nearest_span(self.spans, &at)),
             Some(JsObject::new().with("limit", limit)),
@@ -897,7 +897,7 @@ impl<'a> Gates<'_, 'a> {
                     Finding {
                         code: "E0240",
                         message: format!(
-                            "At this verify every criterion of {contract} reads a model's output, and when it is not met a person is asked: the model decides whether a person is asked."
+                            "At this verify every criterion of {contract} reads a model's output, and when it is not met a person is asked: the model decides whether a person is asked. Add to {contract} an accept criterion that no model's output decides, such as a test or human.approve."
                         ),
                         facts: JsObject::new()
                             .with("reason", Kind::Ungrounded.reason())

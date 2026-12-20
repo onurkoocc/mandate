@@ -2423,20 +2423,32 @@ impl<'a> Checker<'a> {
     ) {
         let by_person = |c: &Self, a: &Val| c.approved_by_human(&a.ty) && !c.is_waivable(a);
         if self.at_least(Language::V0_8) {
-            let met = args
+            let verified = |p: &Ty| epistemic(p).level == Level::Verified;
+            let at: Vec<&Val> = args
                 .iter()
                 .zip(positional)
                 .filter(|(_, p)| **p)
                 .map(|(a, _)| a)
                 .zip(params)
-                .any(|(a, p)| {
-                    epistemic(p).level == Level::Verified && a.seen() && by_person(self, a)
-                });
-            if !met {
+                .filter(|(_, p)| verified(p))
+                .map(|(a, _)| a)
+                .collect();
+            if !at.iter().any(|a| a.seen() && by_person(self, a)) {
+                let missing = if !params.iter().any(verified) {
+                    format!("{name} has no parameter of type Verified")
+                } else if at.is_empty() {
+                    "no positional argument stands at that parameter".to_owned()
+                } else if !at.iter().any(|a| self.approved_by_human(&a.ty)) {
+                    "the argument there was not verified by a contract a person approves".to_owned()
+                } else if !at.iter().any(|a| by_person(self, a)) {
+                    "a person may waive what the argument there was verified against".to_owned()
+                } else {
+                    "the argument there is not the value the person saw, which is the verify's own value, of a variable given to its contract".to_owned()
+                };
                 self.report(
                     "E0405",
                     format!(
-                        "Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3)."
+                        "Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3). Missing here: {missing}."
                     ),
                     path,
                     None,

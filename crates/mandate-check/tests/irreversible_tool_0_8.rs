@@ -125,8 +125,46 @@ fn an_unverified_order_to_the_marked_tool_is_e0405_with_the_0_8_message() {
     assert_eq!(d.at.path.as_deref(), Some("/defs/Placing/body/0/value"));
     assert_eq!(
         d.message,
-        format!("Irreversible effect shop.place_order {MESSAGE_0_8}")
+        format!(
+            "Irreversible effect shop.place_order {MESSAGE_0_8} Missing here: shop.place_order has no parameter of type Verified."
+        )
     );
+}
+
+#[test]
+fn the_message_of_e0405_says_which_condition_is_missing() {
+    for (body, missing) in [
+        (
+            "  effect ship(o: o) idempotent_by o.sku\n",
+            "no positional argument stands at that parameter",
+        ),
+        (
+            "  let v = verify o against Counted(o)\n  effect ship(v) idempotent_by o.sku\n",
+            "the argument there was not verified by a contract a person approves",
+        ),
+        (
+            "  let v = verify o against Waivable(o)\n  effect ship(v) idempotent_by o.sku\n",
+            "a person may waive what the argument there was verified against",
+        ),
+        (
+            "  let v = verify Order { sku: o.sku, quantity: 1 } against Approved(o)\n  effect ship(v) idempotent_by o.sku\n",
+            "the argument there is not the value the person saw, which is the verify's own value, of a variable given to its contract",
+        ),
+    ] {
+        let text = shop("0.8", "Order", true, "", "o: Order", body);
+        let found = check(&text, SourceKind::Mdt, &CheckOptions::default()).diagnostics;
+        let said: Vec<_> = found
+            .iter()
+            .filter(|d| d.code == "MDT-E0405")
+            .map(|d| d.message.clone())
+            .collect();
+        assert_eq!(
+            said,
+            [format!(
+                "Irreversible effect ship {MESSAGE_0_8} Missing here: {missing}."
+            )]
+        );
+    }
 }
 
 #[test]
