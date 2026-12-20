@@ -1,0 +1,28 @@
+// A template that holds an outside value is E0211 at a critical effect's
+// argument (spec/assurance.md "Where a key and a template come from").
+
+mandate @ 0.8
+
+module example.assurance.texts @ 0.1
+
+use std.{git}
+
+capability PR = git.pr("example/app")
+
+effect send(text: Text) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  idempotency required
+
+/// A text of at most 80 characters.
+contract Short(t: Text) {
+  accept short "The text is short" by static len(t) <= 80
+}
+
+workflow Run(id: Text, outside: Untrusted<Text>) -> Bool
+  caps   PR
+  budget { time: 1h }
+{
+  effect send("note: {outside}") idempotent_by id
+  true
+}

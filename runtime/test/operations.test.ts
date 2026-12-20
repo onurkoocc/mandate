@@ -315,7 +315,7 @@ describe("a second run", () => {
     const cmds = (await events(w, "C")).filter((e) => e.type === "command_dispatched").map((e) => e.data["command"] as string);
     expect(cmds.findIndex((x) => x.endsWith("/prepare"))).toBeLessThan(cmds.indexOf(id));
     // A second arrival at the recorded reuse command, as a gate path would arrive, writes nothing and gives its receipt.
-    const again = { key: claim, tenant: "made-up", destination: "made-up", paramsDigest, effect: POST, node: id.slice(0, -"/reuse".length), fits: () => true, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
+    const again = { key: claim, tenant: "made-up", destination: "made-up", paramsDigest, effect: POST, node: id.slice(0, -"/reuse".length), fits: () => true, above: async () => false, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
     const n = (await events(w, "C")).length;
     const { fence } = await w.rt.journal.run("C");
     expect(await w.rt.journal.claim("C", fence, again, { operationKey: "made-up", commandId: "made-up", effect: POST, actionDigest: "made-up", params: [], retryClass: "reconcilable" } as never)).toEqual({ step: "reuse", receipt: a.result });
@@ -345,7 +345,7 @@ describe("a second run", () => {
     expect(await w.rt.replayRun("B")).toEqual({ status: "failed", error: b.error });
     // A second arrival at the recorded conflict writes nothing and gives the same fault.
     const id = (await w.db.query<{ command_id: string }>("select command_id from commands where run_id = 'B' and kind = 'reuse'"))[0]!.command_id;
-    const again = { key: aClaim["claim"] as string, tenant: "made-up", destination: "made-up", paramsDigest: err.$args[1]["run_params_digest"] as string, effect: POST, node: id.slice(0, -"/reuse".length), fits: () => true, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
+    const again = { key: aClaim["claim"] as string, tenant: "made-up", destination: "made-up", paramsDigest: err.$args[1]["run_params_digest"] as string, effect: POST, node: id.slice(0, -"/reuse".length), fits: () => true, above: async () => false, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
     const n = (await events(w, "B")).length;
     const step = await w.rt.journal.claim("B", (await w.rt.journal.run("B")).fence, again, {} as never);
     expect(step.step).toBe("conflict");
@@ -1212,6 +1212,10 @@ describe("the reconciliation contract", () => {
     expect(same).toEqual(expect.any(String));
     // Another retry class: no contract.
     expect(contractOf(lock, (s) => s.replace("    retry_class reconcilable\n    reconcile by find_draft_invoice", "    retry_class idempotent"))).toBeUndefined();
+    // Another data class of the connector.
+    const classed = contractOf(lock, (s) => s.replace("  class   internal\n", "  class   restricted\n"));
+    expect(classed).toEqual(expect.any(String));
+    expect(classed).not.toBe(same);
     // Another `reconcile by` tool, with the same parameter, result and pinned schema.
     const another = (s: string): string =>
       s.replace("    reconcile by find_draft_invoice", "    reconcile by find_draft").replace("  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n", "  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n\n  tool find_draft(key: Text) -> Untrusted<Option<DraftId>>\n    read_only\n");

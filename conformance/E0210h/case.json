@@ -1,0 +1,44 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0210h",
+  "kind": "compile",
+  "title": "A model's output and an outside value are refused at a critical effect's parameter that takes anything, also of a change set's member; a verified value, the pull request git.open_pr gave and an input check.",
+  "spec": [
+    "spec/assurance.md#where-a-key-and-a-template-come-from"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/PlanAccepted/accept/summarized/by/static"
+      },
+      {
+        "code": "MDT-E0210",
+        "path": "/defs/Run/body/1/value/args/0/value"
+      },
+      {
+        "code": "MDT-E0210",
+        "path": "/defs/Run/body/2/value/args/0/value"
+      },
+      {
+        "code": "MDT-E0211",
+        "path": "/defs/Run/body/3/value/args/0/value"
+      },
+      {
+        "code": "MDT-E0210",
+        "path": "/defs/Run/body/6/value/members/app/args/0/value"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Short/accept/short/by/static"
+      }
+    ]
+  }
+}

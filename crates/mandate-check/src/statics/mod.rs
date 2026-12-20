@@ -36,6 +36,7 @@ mod authority;
 mod expr;
 mod flow;
 mod gates;
+mod provenance;
 mod review;
 mod system;
 mod tools;
@@ -650,6 +651,12 @@ pub(crate) struct Checker<'a> {
     /// gave so far, the innermost function last (a body is typed at its
     /// first call, so one is typed inside another).
     pub(crate) returning: Vec<(DataClass, Level)>,
+    /// 0.8: the weakest level of what each text whose type does not say so
+    /// holds, by the path of the template or the `quote` that makes it
+    /// ([`Checker::hides`]). G2's walk follows it ([`Typing::hidden`]).
+    pub(crate) hidden: HashMap<String, Level>,
+    /// 0.8: what each type definition holds (`Checker::provenance`).
+    pub(crate) def_levels: HashMap<String, Level>,
     /// 0.7: the module each definition another module defines comes from
     /// (`crate::modules::Linked::origin`), so that a diagnostic in it names
     /// its module. Empty when the checks were given no modules.
@@ -678,6 +685,10 @@ pub struct Typing {
     /// The bound of each of the program's own workflows, in the order of
     /// the definitions.
     pub bounds: Vec<crate::asks::WorkflowBound>,
+    /// 0.8: the texts that hold a model's output or an outside value, by
+    /// path, for G2's walk ([`gate_checks`]); [`Level::Plain`] for a count,
+    /// which holds nothing of what it counts.
+    pub(crate) hidden: HashMap<String, Level>,
 }
 
 /// 0.7: what the typing of a program gave one field of a report.
@@ -791,6 +802,7 @@ pub(crate) fn static_check_from(
                 Typing {
                     shown: checker.shown,
                     bounds: checker.bounds,
+                    hidden: checker.hidden,
                 },
             )
         }
@@ -911,6 +923,8 @@ impl<'a> Checker<'a> {
             handed_calls: Vec::new(),
             fn_result: HashMap::new(),
             returning: Vec::new(),
+            hidden: HashMap::new(),
+            def_levels: HashMap::new(),
             origin: HashMap::new(),
             languages: HashMap::new(),
             muted: 0,
@@ -1083,6 +1097,64 @@ impl<'a> Checker<'a> {
         if self.at_least(Language::V0_7) {
             self.reached_elsewhere();
             self.attention_bounds();
+        }
+        if self.at_least(Language::V0_8) {
+            self.agents_elsewhere();
+        }
+    }
+
+    /// 0.8: each agent of another module the program may delegate to, through
+    /// any number of other definitions, typed for what the values of its
+    /// skills' bodies hold alone ([`Checker::hides`]): its module's own check
+    /// reports on it, and nothing else this finds is kept.
+    fn agents_elsewhere(&mut self) {
+        let mut queue: Vec<&'a str> = Vec::new();
+        for (_, d) in self.program.definitions() {
+            self.callees_in(d.value(), &mut queue);
+            self.agents_in(d.value(), &mut queue);
+        }
+        let (out, shown, leads) = (
+            std::mem::take(&mut self.out),
+            self.shown.clone(),
+            self.leads.clone(),
+        );
+        self.muted = self.muted.saturating_add(1);
+        let mut next = 0;
+        while let Some(&u) = queue.get(next) {
+            next = next.saturating_add(1);
+            let Some(d) = self.def(u) else { continue };
+            if !self.is_own(u) && d.kind() == Some(DefKind::Agent) {
+                self.check_agent(u, d, &ptr(&[&"defs", &u]));
+            }
+            self.callees_in(d.value(), &mut queue);
+            self.agents_in(d.value(), &mut queue);
+        }
+        self.muted = self.muted.saturating_sub(1);
+        (self.out, self.shown, self.leads) = (out, shown, leads);
+    }
+
+    /// The agents the delegations in `v` may hand their skill to, each once,
+    /// in order.
+    fn agents_in(&self, v: &'a Value, out: &mut Vec<&'a str>) {
+        match v {
+            Value::Array(items) => {
+                for x in items {
+                    self.agents_in(x, out);
+                }
+            }
+            Value::Object(m) => {
+                if let Some(e) = Expr::of(v).filter(|e| e.is(ExprOp::Delegate)) {
+                    for a in gates::delegated_agents(e) {
+                        if self.def_of(a, DefKind::Agent).is_some() && !out.contains(&a) {
+                            out.push(a);
+                        }
+                    }
+                }
+                for (_, x) in m.iter() {
+                    self.agents_in(x, out);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1857,14 +1929,14 @@ impl<'a> Checker<'a> {
         };
         if let Some(mut h) = h {
             self.side(&mut h, since);
-            *last = self.join(last, &h);
+            *last = self.join_at(last, &h, path);
             if let Some(name) = bound {
-                self.rebind_after_error(name, &h, frame);
+                self.rebind_after_error(name, &h, frame, path);
             }
         }
         if let Some(before) = handled.filter(|b| !b.rebound && b.stmt.op() == Some(StmtOp::Par)) {
             before.rebound = true;
-            self.rebind_par_after_error(before, frame);
+            self.rebind_par_after_error(before, frame, path);
         }
     }
 
@@ -1873,7 +1945,7 @@ impl<'a> Checker<'a> {
     /// before the `par` (a binding of the body, or a definition of the
     /// module, such as a constant), and the branch's value when the name
     /// names nothing there (a run that reads it then stops, `unbound`).
-    fn rebind_par_after_error(&mut self, before: &Handled<'a>, frame: &mut Frame<'a>) {
+    fn rebind_par_after_error(&mut self, before: &Handled<'a>, frame: &mut Frame<'a>, path: &str) {
         let mut vars = HashMap::new();
         for (name, _) in before.stmt.branches() {
             let Some(branch) = Self::lookup(name, &frame.scope) else {
@@ -1881,7 +1953,7 @@ impl<'a> Checker<'a> {
             };
             let was = Self::lookup(name, &before.scope).or_else(|| self.unscoped(name));
             let v = match was {
-                Some(was) => self.join(&branch, &was),
+                Some(was) => self.join_at(&branch, &was, &handled_name(path, name)),
                 None => branch,
             };
             vars.insert(name.to_owned(), v);
@@ -1894,7 +1966,7 @@ impl<'a> Checker<'a> {
     /// 0.6: the name a `let` bound, bound again after an `on error` whose
     /// handler gives `h`: the name is the statement's value or `h`. It is no
     /// longer a map's outcomes for a review (E1506, `on_error`).
-    fn rebind_after_error(&self, name: &str, h: &Val, frame: &mut Frame<'a>) {
+    fn rebind_after_error(&mut self, name: &str, h: &Val, frame: &mut Frame<'a>, path: &str) {
         let Some(was) = Self::lookup(name, &frame.scope) else {
             return;
         };
@@ -1905,7 +1977,7 @@ impl<'a> Checker<'a> {
                 _ => LetMap::OnError,
             });
         let mut vars = HashMap::new();
-        vars.insert(name.to_owned(), self.join(&was, h));
+        vars.insert(name.to_owned(), self.join_at(&was, h, path));
         *frame = Self::child_of(frame, vars, let_map);
     }
 
@@ -2130,7 +2202,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         let other = other.unwrap_or_else(|| self.null_val());
-        Some(self.join(&then, &other))
+        Some(self.join_at(&then, &other, path))
     }
 
     /// A condition typed and held to `Bool`.
@@ -2560,6 +2632,12 @@ pub(crate) fn sub_i(path: &str, member: &str, i: usize, tail: &str) -> String {
 #[inline(never)]
 pub(crate) fn sub_n(path: &str, i: usize) -> String {
     format!("{path}/{i}")
+}
+
+/// What the name `name` of a `par` is after the `on error` at `path`: the
+/// place [`Typing::hidden`] keeps it under.
+pub(crate) fn handled_name(path: &str, name: &str) -> String {
+    format!("{path}/branches/{}", mandate_ir::ptr_token(name))
 }
 
 /// JavaScript's truth of an optional IR member: there, and not `false`,

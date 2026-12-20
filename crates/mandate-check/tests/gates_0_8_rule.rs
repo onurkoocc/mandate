@@ -1136,6 +1136,23 @@ const ROWS: &[(&str, &[&str])] = &[
             "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/1/value}",
         ],
     ),
+    // A caught verify a review judges: its handler runs when the model says so (branch); a question whatever it gave passes.
+    (
+        "caught_review",
+        &[
+            "MDT-E0240 at /defs/Run/body/3/value {reason=branch, effect=pay, decision=/defs/Run/body/2}",
+        ],
+    ),
+    ("caught_review_asked", &[]),
+    // A key a model gives through `peek` (peeked_argument); one made from a verified value passes.
+    (
+        "key_peek",
+        &[
+            "MDT-W0207 at /defs/Run/body/1/value/idempotent_by/parts/1/expr {}",
+            "MDT-E0240 at /defs/Run/body/1/value/idempotent_by {reason=peeked_argument, effect=pay}",
+        ],
+    ),
+    ("key_verified", &[]),
 ];
 
 /// The one diagnostic of a workflow `Run` whose gate check passes

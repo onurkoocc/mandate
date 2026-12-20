@@ -594,7 +594,8 @@ impl<'a> Checker<'a> {
             );
         }
         if let Some(by) = e.idempotent_by() {
-            self.expr(by, frame, &format!("{path}/idempotent_by"));
+            let at = format!("{path}/idempotent_by");
+            self.write_key(by, frame, &at, "the change set", true);
         } else {
             self.report(
                 "E0403",
@@ -661,7 +662,9 @@ impl<'a> Checker<'a> {
                 }
                 for (i, t) in params.iter().enumerate() {
                     if let Some(a) = typed.get(i) {
-                        self.expect_val(a, t, &format!("{mp}/args/{i}/value"));
+                        let at = format!("{mp}/args/{i}/value");
+                        self.expect_val(a, t, &at);
+                        self.untyped_arg(a, t, effect, &at);
                     }
                 }
                 // 0.8: a person approves a member that cannot be undone, as

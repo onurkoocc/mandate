@@ -282,8 +282,15 @@ arguments, at `…/members/<component>` (`E0405c`). The message names the
 rule:
 
 ```
-Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3).
+Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3). Missing here: {missing}.
 ```
+
+`{missing}` is the first of these that holds: `{name} has no parameter of type
+Verified`; `no positional argument stands at that parameter`; `the argument
+there was not verified by a contract a person approves`; `a person may waive
+what the argument there was verified against`; `the argument there is not the
+value the person saw, which is the verify's own value, of a variable given to
+its contract`.
 
 A program of 0.1 to 0.7 keeps the rule and the message it had: any
 `human.approve` in the same frame meets it, and so does a value verified
@@ -486,8 +493,9 @@ makes the `verify` of a value that reads none traced (`E0240g`).
 `critical` or `irreversible` effect, a critical effect of the standard
 library, a connector's write tool) or of a critical member of a change set
 that is read with `peek` is E0240 at the argument (fact `effect`), and not
-E0210; each `peek` keeps its W0207. What `peek` reads stays so through a
-function's value, a record, a branch's value and a length (`E0240i` to
+E0210; so is the `idempotent_by` key of such an effect or of a change set, at
+the key (a change set's fact `effect` is `changeset`). Each `peek` keeps its
+W0207. What `peek` reads stays so through a function's value, a record, a branch's value and a length (`E0240i` to
 `E0240l`, `E0240v`), to a change set's critical member (`E0240w`) and to a
 connector's write tool (`E0240x`), and a variable verified whole against a
 person contract is no longer (`E0240m`).
@@ -495,7 +503,9 @@ person contract is no longer (`E0240m`).
 **`ungrounded_verify`.** A traced `verify` whose contract has no independent
 criterion there, and which asks a person when it is not met (its `on unmet`,
 or the handler its `Rejected` goes to, holds a question), is E0240 at the
-`verify` (fact `contract`): the model decides whether a person is asked.
+`verify` (fact `contract`): the model decides whether a person is asked. The
+way out is an `accept` criterion that no model's output decides, such as a
+test or `human.approve`, as the message says.
 The relabelled `fixtures/attention/maker-checker.mdt` is refused so, for
 `Moved`, at its slot argument.
 
@@ -610,8 +620,8 @@ again. A workflow that passes the limit leaves nothing of what it read, so
 the next workflow that reads the constant walks it and counts it. A
 workflow whose check passes the limit is E0105 at `/defs/<W>`, with the
 message "`W` takes more than 500000 steps in the gate check; the 0.8 limit
-is 500000." and the fact `limit`; nothing in it depends on how far past the
-limit the check went. The walk of that workflow stops once the limit is
+is 500000. Split `W` into smaller workflows." and the fact `limit`; nothing
+in it depends on how far past the limit the check went. The walk of that workflow stops once the limit is
 passed: at the step that passes it, or, for the two pieces of work that
 are charged when they end (the scan for ungrounded verifies and the merge
 of a front), at their end. No E0240 of that workflow is given, whatever was
@@ -689,7 +699,9 @@ where a plain `T` is wanted is E0210 (`E0240n`). Closed patterns such as
 that holds the pattern decides, not the program's: a function of a module of
 0.7 that a program of 0.8 reaches binds a plain `T` as it does alone. The
 trace does not depend on it: the name carries the subject's trace whatever
-the module's language.
+the module's language, and in a program of 0.8 it holds a model's output
+("Where a key and a template come from", below), so a critical effect does not
+take what such a function makes of it.
 
 **Where and in which order.** One diagnostic is given for each place, kind
 and criterion; a place inside a function or a contract is the place in the
@@ -703,6 +715,105 @@ a pattern wrote moves to the slot argument it came from or to
 `/defs/W/apply`, as E1904 does. The
 diagnostics come after those of 0.7, and a program that has an error before
 G2 gets none (`E0240q`).
+
+### Where a key and a template come from
+
+In a program of 0.8 or later two more places say what a critical write rests
+on. A *critical write* here is a call of a `critical` or `irreversible` effect,
+declared or of the standard library, a call of a connector's write tool, and a
+change set. The type of a value says where the value comes from; it *holds* a
+model's output when `Inferred<…>`, `Decision<…>` or `DecisionOutcome<…>`
+stands anywhere in it (a field, a type argument, a refinement or a variant's
+payload, through the types it names), and an outside value when
+`Untrusted<…>` does. What stands in a `Verified<…>` was verified with it and
+does not count. A program's own type named `Decision` or `DecisionOutcome`,
+written with no argument, is the program's and holds what its definition says;
+a model's decision given where it is written is still followed, as below.
+
+**The key.** The `idempotent_by` key of a critical write holds neither a
+model's output nor an outside value: otherwise it is E0210 at the key
+(`E0210f`). Whoever chooses the key decides whether the write is sent again,
+so a model that writes one key twice, or two keys for one piece of work, would
+decide it. A key read with `peek` is E0240 (`peeked_argument`, above), and
+what the write gives carries the trace of its key as it does its arguments'.
+A key is made of the workflow's inputs, of what the run read by them, or of a
+verified value. An answer of `human.ask` is `Untrusted<Text>`, so it is
+verified before it is a key.
+
+**The parameters.** The type of a parameter of a `critical` or
+`irreversible` effect, and of a connector's write tool, holds neither: in 0.8
+E0210 at the parameter's type reads the whole type, so `List<Inferred<Text>>`
+and a record with an `Untrusted<Text>` field are refused as `Inferred<Text>`
+is (`E0210j`). A write tool of a module of an earlier language may have such a
+parameter, as its own check reads the top of the type only; a program of 0.8
+that calls it with a value whose type holds either gets E0210 or E0211 at the
+argument.
+
+**The template.** A template outside a prompt, and `quote(…)`, give a `Text`
+whatever they are given. The text *holds* what was put into it: a value whose
+type holds a model's output or an outside value, or a text that holds one. So
+does every other value whose type says less than the types of what it is made
+of, and it holds what they hold:
+
+- what `+`, `-`, `*` or `/` gives, which has the type of its left operand:
+  `"note: " + [k]` is a `Text` that shows the list;
+- a list literal, which is typed by one of its items;
+- a range, a prompt, and a member of a value whose fields the checker does not
+  see;
+- what may be one of several values (a `switch`, an `if`, an `on unmet`, an
+  `on error`, and the names of a `par` after one) when they have no type in
+  common, the `null` of an `if` without `else` among them;
+- what a `delegate` under `supervise degrade(to: B)` gives, which has the
+  type the skill named gives it: it holds a model's output when B's skill has
+  no body, and an outside value when B is a remote agent (`E0210i`);
+- a value given where a type that says less is written: a type named without
+  its argument (`List`), or a field whose type is its record's parameter.
+
+A name that a pattern binds to a part whose type the checker does not see (the
+`m` of `Failed(Rejected(m))`) is known as the weakest part of the whole is.
+A value that holds a model's output so is E0210, and one that holds an outside
+value E0211, at an argument of a critical effect or of a critical member of a
+change set, and either is E0210 at the key of a critical write (`E0210g`,
+`E0211`). What was read with `peek` is E0240 there, in a template or not.
+
+**A parameter that takes anything.** Some parameters of the critical effects
+of the standard library have no type: the one of `git.revert` and of
+`git.close_pr`, what `git.comment` comments on, and the environment of
+`deploy` and of `migrate`. They take a value as a typed parameter does: one
+whose type holds a model's output is E0210 and one whose type holds an outside
+value E0211, at the argument, of a call and of a member of a change set
+(`E0210h`); `peek` is E0240 there too. A record is refused for any field its
+type says is from outside, so an issue whose body is `Untrusted<Text>` is
+verified first, or a field of it is given; the message names the field. A
+verified value is taken, and so is a value whose type the checker does not see
+and nothing known less well went into: the pull request `git.open_pr` gave.
+These two are given with the checks of types.
+
+The compiler follows the text where the value itself goes, along the walk of
+the trace (above): through a `let`, whatever type it declares; an operator, a
+list and the item of a `map`; a record and a field of it (a field of a record
+literal holds what that field was given, and the other fields nothing of it);
+the value of a `switch`, an `if`, a `par`, an `on unmet` or an `on error`;
+and a function or a skill with a body, unfolded at each call, of whatever
+module and language. In a prompt `{quote(v)}` is the built-in `quote`, also
+in a program with a function of that name. The text does not go where a value
+is only decided by it: the arm of a `switch` over it, a length (`len(xs)`,
+`xs.length`), a comparison, `in`, `not`, `and` and `or`, what a tool, an
+effect or the standard library gives for it, and what a person answers. The value of a `verify` that
+is met holds nothing unverified, whether the value was verified before it was
+put into the text (`"{v}"`) or the text was verified (`verify "{k}" against
+C(…)`, or through a name).
+
+**Known limit.** So a model can still pick a key it does not write, with no
+diagnostic and no question: `idempotent_by "{id}-{len(k)}"`, a `switch` over
+`threshold(d, …)` whose arms give `"a"` or `"b"`, or a function that reads
+`k` and returns one of two texts. Two runs of one input can then make two
+keys, and the write is sent twice.
+
+The E0210 and E0211 of a text are given with the diagnostics of G2, at the
+same places and in the same order, after `waivable_criterion` at one place,
+and like them only once every check before them passes. A program of 0.1 to 0.7 has neither
+rule ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md#a-models-decision-and-critical-effects-08)).
 
 ## What the runtime does
 
@@ -900,17 +1011,23 @@ A receipt that does not fit the calling tool's result type holds
 
 A second run never sends while the owner's operation may have left the
 runtime and has not settled. It uses a receipt when the parameters are equal
-(`params_digest`) and the receipt fits: the receipt, carried as the tool
-carries its result (`{"result": receipt}` when the result type is not a
-record), is held to the calling tool's result schema.
+(`params_digest`), the receipt fits and the owner's class is not above its
+own. The receipt, carried as the tool carries its result
+(`{"result": receipt}` when the result type is not a record), is held to the
+calling tool's result schema. The owner's class is the data class of the
+connector of the row's `effect` in the program the owner's run runs; it is
+compared with the class of the calling tool's connector, and the class of a
+program that cannot be read is `restricted`. A receipt shown under a lower
+class than it was obtained under would reach readers the owner's run masks
+it from.
 
 | Found | The second run | Events |
 |---|---|---|
 | no claim, no open old action | claims, prepares as before | `operation_claimed` |
 | no claim, an open old action | stops | `operation_held` (`legacy_open`) |
-| `confirmed`, equal parameters, the receipt fits | uses the receipt | `operation_reused` |
+| `confirmed`, equal parameters, the receipt fits, the owner's class not above | uses the receipt | `operation_reused` |
 | `confirmed`, other parameters | fails, `Rejected(idempotency_conflict)` | `operation_conflict` |
-| `confirmed`, equal parameters, the receipt does not fit | stops | `operation_held` (`receipt_incompatible`) |
+| `confirmed`, equal parameters, the receipt does not fit or the owner's class is above | stops | `operation_held` (`receipt_incompatible`) |
 | `claimed`, the owner's outbox row there and its action unsettled, the same reconciliation contract | asks `Op1`: `applied` confirms the row and the call goes on as on a confirmed row; `not_applied` or `unknown` stops | `operation_reconciled`, then `operation_reused`, `operation_conflict` or `operation_held` |
 | the same, another contract, or one that cannot be read | stops | `operation_held` (`not_reconcilable`) |
 | a take-over holds | takes over | `operation_taken_over` |
@@ -919,7 +1036,8 @@ record), is held to the calling tool's result schema.
 Another run's query:
 
 - **The contract.** The run asks only when both sides agree on: the write's
-  retry class, `reconcilable` on both; the `reconcile by` tool's name, its one
+  retry class, `reconcilable` on both; its connector's data class; the
+  `reconcile by` tool's name, its one
   parameter's name and the schema digest the lock pins for it; and the schema
   its answer is held to, with whether it is carried in `result`. The owner's
   side is read from the program the owner's run runs and the lock it was
@@ -945,9 +1063,10 @@ Another run's query:
   event, the row unchanged.
 
 A claim whose owner is another node of the same run waits for the claim's
-turn of the run's queue, then: a confirmed claim with equal parameters and a
-fitting receipt is used; a confirmed one that does not fit holds; an owner
-proven not applied is taken over; anything else is
+turn of the run's queue, then: a confirmed claim with equal parameters, a
+fitting receipt and a class not above the calling connector's is used; one
+with equal parameters that does not fit, or of a higher class, holds; an
+owner proven not applied is taken over; anything else is
 `Rejected(idempotency_conflict)` without a send.
 
 ### Old actions
@@ -1038,6 +1157,9 @@ and the members of a change set keep their key within their run." Cards of
 
 ### Known limits
 
+- The claim is by the key. A key that a model's output only decides ("Where a
+  key and a template come from") can differ in two runs of one input, and
+  then both send the write.
 - `git.open_pr` and the configuration's adapters do not claim: their durable
   target is not where G3 can read it. Members of a change set do not claim.
 - An account is known by its credential's name; binding the same name to
@@ -1048,6 +1170,15 @@ and the members of a change set keep their key within their run." Cards of
   does not normalise, or two credential names for one account.
 - Re-pinning a schema does not split the scope: an old receipt that does not
   fit the new result type holds the second run (`receipt_incompatible`).
+- A connector's class does not split the scope either: a run whose connector
+  is of a lower class than the one the receipt was obtained through is held
+  (`receipt_incompatible`) and stays held. No command releases it in this
+  version.
+- The programs of one tenant that call the same tool at the same endpoint
+  with the same credential share their keys. One can take a key before the
+  program it was meant for and hold it up, receive the receipt of its write
+  when the parameters are equal, or learn from
+  `Rejected(idempotency_conflict)` that a key was used.
 - A second run stops on the `reconcile by` tool's `null` answer. A sent
   operation that never settles keeps its business key until its owner settles
   it.
@@ -1074,9 +1205,11 @@ and the members of a change set keep their key within their run." Cards of
   effect in the tenant that has no row yet, whatever its business key, until a
   person settles it; a claim whose row exists is decided by its row, and an
   open old action does not hold it.
-- A claim row removed or changed outside the runtime stops the run of its
-  open action (`bad_connector`) and the action is not sent; a `dispatched`
-  one has no way on in this version, except that a resume reconciles one of a
+- A claim row removed outside the runtime, or whose `claim_key` was changed
+  there, stops the run of its open action (`bad_connector`) and the action
+  is not sent. No other change of a row is looked for: the runtime decides on
+  the row as it stands. A `dispatched` action stopped so has no way on in
+  this version, except that a resume reconciles one of a
   `reconcilable` tool again, an `applied` answer confirms it and an `unknown`
   answer makes it `unknown_outcome` ("Errors").
 

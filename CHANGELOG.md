@@ -16,9 +16,13 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   0.8), a lock of `mandate/lock/0.7` that names the member (`me` unless
   `--member` says otherwise) as reviewer, `mandate.runtime.json`, the
   member's key in `.mandate/keys/` with its public half in
-  `.mandate/decision-keys/` (it makes `.mandate` and `.mandate/keys` readable
-  by their owner only, mode 0700, when it creates them), and the
-  `.gitignore` lines that keep them out of git, then prints the seven
+  `.mandate/decision-keys/` (on Linux and macOS it makes `.mandate` and
+  `.mandate/keys` readable by their owner only, mode 0700, when it creates
+  them, and the key with mode 0600; on Windows it makes `.mandate/keys`, when
+  it creates it, and the key accessible to the user alone, before the key is
+  written, and leaves no key where it cannot), and the
+  `.gitignore` lines that keep them out of git, then says which file is
+  the private key, never to be shared or committed, and prints the seven
   commands from `mandate check` to a `mandate journal verify` that verifies.
   It refuses, writing nothing, when one of seven paths exists (`hello.mdt`,
   `mandate.lock.json`, `mandate.runtime.json`, the member's key, its public
@@ -64,13 +68,33 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   0.1 to 0.7 are unchanged
   ([`spec/assurance.md`](spec/assurance.md#a-models-output-and-critical-effects),
   [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md#a-models-decision-and-critical-effects-08)).
+- In language 0.8, the `idempotent_by` key of a critical write may hold no
+  model's output and no value from outside (`MDT-E0210`), and none read with
+  `peek` (`MDT-E0240`, `peeked_argument`): whoever chooses the key decides
+  whether the write is sent again. A value that holds such a value and whose
+  type does not say so, `"{k}"` or `"note: " + [k]` for one, is refused at an
+  argument of a critical effect as the value itself is (`MDT-E0210`,
+  `MDT-E0211`), through names, records and functions; verify the value or the
+  text first. So is a model's output or an outside value given to a critical
+  effect's parameter that has no type (`git.revert`, `git.close_pr`, what
+  `git.comment` comments on, the environment of `deploy` and `migrate`). A
+  critical effect or write tool with a parameter whose type holds
+  `Inferred<…>` or `Untrusted<…>` anywhere in it, a list or a record's field
+  for one, is `MDT-E0210` at that parameter. A key that
+  a model's output only picks (`"{id}-{len(k)}"`) is accepted, a known limit.
+  The handler of a `verify` whose criterion has a `review()` beside other parts gives a model's value, as `on unmet`
+  does. `MDT-E0405` says which of its conditions is missing. Programs of 0.1
+  to 0.7 are unchanged
+  ([`spec/assurance.md`](spec/assurance.md#where-a-key-and-a-template-come-from)).
 - In language 0.8, a keyed connector write is idempotent by its key across
   runs of 0.8 of the same tenant that call the same tool on the same server
   with the same credential: a later run uses the first run's result when its
   arguments are the same, fails with `Rejected(idempotency_conflict)` when
   they differ, and stops for a person (`operation_held`) while the first
   run's write may have left and has not settled, asking the first run's
-  operation key when both runs reconcile alike. The store gains the table
+  operation key when both runs reconcile alike. A receipt obtained through a
+  connector of a higher data class than the later run's is held for a person
+  (`receipt_incompatible`), not used. The store gains the table
   `operations` and the column `runs.operation_scheme`; the journal gains
   eight events `operation_*` and the command kind `reuse`, written only in
   a run of 0.8. A 0.8 run stops on an open action of the same effect left by
@@ -139,7 +163,25 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   `NODE_OPTIONS`, and that reports the limit V8 gives it before it is sent
   anything to check; one with a higher limit checks nothing and stops the
   run for a person (`unbounded_checker`)
-  ([`spec/envelope.md`](spec/envelope.md#limits)).
+  ([`spec/envelope.md`](spec/envelope.md#limits)). A worker whose first
+  message states no limit, or whose answer does not read as one, is stopped,
+  and nothing it said is used. An answer that reads but does not fit what was
+  asked (it names another running program, or lacks the facts of its
+  questions) is refused, and the worker is kept.
+- A host that changed the input, the limits or the authorizations it had
+  handed to `startRun` while the start was under way could have a run of the
+  new values under a manifest that names the old ones. A start now works on a
+  copy taken before it waits for anything.
+- The text `mandate replay`, `shadow-diff`, `test`, `drift`,
+  `verify-decision`, `journal verify`, `halt` (`--list` and `--lift` too)
+  and `otel export` print of a run escapes control characters, as the
+  decision screens do, so that a value from a model or a server cannot steer
+  the terminal. `--json` is unchanged, and `journal export` writes the
+  journal as it is.
+- `mandate key new` on Windows wrote a member's private key with the
+  permissions of its folder, so others than the user could read it there. It
+  now makes the file accessible to the user alone before the key is written,
+  and leaves no key where it cannot (`key_not_private`).
 
 ## 1.0.0 - 2026-12-01
 

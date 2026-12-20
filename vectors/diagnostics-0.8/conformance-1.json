@@ -61,6 +61,328 @@
       }
     },
     {
+      "name": "E0210f",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "The idempotent_by key of send is Inferred<Text>, a model's output: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/idempotent_by",
+              "span": [32, 33, 32, 41]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Short.short: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Short/accept/short/by/static",
+              "span": [24, 46, 24, 58]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0210g",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Short.short: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Short/accept/short/by/static",
+              "span": [22, 46, 22, 58]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [35, 15, 35, 26]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "The idempotent_by key of send holds a model's output, in a value whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/2/value/idempotent_by",
+              "span": [36, 33, 36, 43]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "at": {
+              "path": "/defs/Run/body/4/value/args/0/value",
+              "span": [38, 15, 38, 16]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "at": {
+              "path": "/defs/Run/body/5/value/args/0/value",
+              "span": [39, 15, 39, 23]
+            },
+            "docs": "mandate explain MDT-E0210"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0210h",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "PlanAccepted.summarized: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/PlanAccepted/accept/summarized/by/static",
+              "span": [35, 60, 35, 78]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of git.revert is Inferred<Text>, a model's output: a critical effect takes only verified values. Verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [43, 21, 43, 22]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of git.close_pr is Inferred<Text>, a model's output: a critical effect takes only verified values. Verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/2/value/args/0/value",
+              "span": [44, 23, 44, 24]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0211",
+            "severity": "error",
+            "message": "An argument of git.comment is Untrusted<Text>, a value from outside: a critical effect takes only verified values. Verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/3/value/args/0/value",
+              "span": [45, 22, 45, 29]
+            },
+            "docs": "mandate explain MDT-E0211"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of git.revert is Inferred<Text>, a model's output: a critical effect takes only verified values. Verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/6/value/members/app/args/0/value",
+              "span": [49, 29, 49, 30]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Short.short: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Short/accept/short/by/static",
+              "span": [30, 46, 30, 58]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0210i",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Fixed holds M = model.infer but no skill uses it.",
+            "at": {
+              "path": "/defs/Fixed/caps/0",
+              "span": [16, 10, 16, 11]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Short.short: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Short/accept/short/by/static",
+              "span": [36, 46, 36, 57]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "An argument of note holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/args/0/value",
+              "span": [44, 15, 44, 16]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "The idempotent_by key of note holds a model's output, in a value whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
+            "at": {
+              "path": "/defs/Run/body/1/value/idempotent_by",
+              "span": [44, 32, 44, 33]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0211",
+            "severity": "error",
+            "message": "An argument of note holds a value from outside, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "at": {
+              "path": "/defs/Run/body/3/value/args/0/value",
+              "span": [46, 15, 46, 16]
+            },
+            "docs": "mandate explain MDT-E0211"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0210j",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Critical effect 'close' cannot take Issue; critical parameters take only T or Verified<T> (R4).",
+            "at": {
+              "path": "/defs/close/params/0/type",
+              "span": [16, 21, 16, 26]
+            },
+            "docs": "mandate explain MDT-E0210"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Critical effect 'send' cannot take List<Inferred<Text>>; critical parameters take only T or Verified<T> (R4).",
+            "at": {
+              "path": "/defs/send/params/0/type",
+              "span": [11, 20, 11, 40]
+            },
+            "docs": "mandate explain MDT-E0210"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0211",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Short.short: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Short/accept/short/by/static",
+              "span": [19, 46, 19, 58]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E0211",
+            "severity": "error",
+            "message": "An argument of send holds a value from outside, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "at": {
+              "path": "/defs/Run/body/0/value/args/0/value",
+              "span": [26, 15, 26, 32]
+            },
+            "docs": "mandate explain MDT-E0211"
+          }
+        ]
+      }
+    },
+    {
       "name": "E0240",
       "kind": "compile",
       "door": "check",
@@ -1547,7 +1869,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: shop.place_order has no parameter of type Verified.",
             "at": {
               "path": "/defs/Placing/body/0/value",
               "span": [37, 16, 37, 58]
@@ -1584,7 +1906,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
             "at": {
               "path": "/defs/Placing/body/2/value",
               "span": [48, 16, 48, 62]
@@ -1611,7 +1933,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there is not the value the person saw, which is the verify's own value, of a variable given to its contract.",
             "at": {
               "path": "/defs/Placing/body/1/value",
               "span": [45, 16, 45, 62]
@@ -1638,7 +1960,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
             "at": {
               "path": "/defs/Landing/body/3/value/members/api",
               "span": [61, 12, 61, 35]
@@ -1695,7 +2017,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
             "at": {
               "path": "/defs/Merging/body/3/value",
               "span": [40, 16, 40, 57]
@@ -1732,7 +2054,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
             "at": {
               "path": "/defs/Merging/body/3/value",
               "span": [43, 16, 43, 57]
@@ -1839,7 +2161,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
             "at": {
               "path": "/defs/Placing/body/1/value",
               "span": [48, 16, 48, 62]
@@ -2002,7 +2324,7 @@
           {
             "code": "MDT-E0405",
             "severity": "error",
-            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3).",
+            "message": "Irreversible effect shop.place_order needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
             "at": {
               "path": "/defs/PlaceAll/body/0/value/body/1/value",
               "span": [51, 5, 51, 51]

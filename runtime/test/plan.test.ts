@@ -5,14 +5,16 @@
 // sub-program that does not fit is refused and nothing of it runs. Each rule
 // is shown by one run that keeps it and one that breaks it.
 
+import { ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Program, SubprogramInput } from "@mandate/bridge";
+import { CompilerFailure, type FailureKind } from "@mandate/bridge/mode";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { TurnRequest } from "../src/adapters.js";
 import { readConfig, runtimeOptions, type RuntimeConfig } from "../src/control.js";
-import { CHECK_MS, MAX_OPS, overLimit, Shared, type ProgramChecker, type WorkerChecker } from "../src/plan.js";
+import { CHECK_MS, MAX_OPS, overLimit, Shared, type ProgramChecker, WorkerChecker } from "../src/plan.js";
 import { Crash } from "../src/signals.js";
 import { deferred, SimModel, SimTool, toolUse, type SimTurn } from "../src/sim.js";
 import { isObj, type Obj, type Value } from "../src/values.js";
@@ -1096,6 +1098,109 @@ describe("N10: a bounded check", () => {
     expect(await events(w, "n10-unbounded", "program_submitted")).toEqual([]);
   });
 
+  /** A checker whose worker says `first` when it starts, and answers the first check it is sent with `answer`, an expression over its `id`. */
+  const saying = (first: string, answer = "undefined"): WorkerChecker => {
+    const file = join(mkdtempSync(join(tmpdir(), "mandate-worker-")), "worker.mjs");
+    writeFileSync(file, `process.on("message", ({ id }) => { if (id === undefined) return; const said = ${answer}; if (said !== undefined) process.send(said); });\nprocess.send(${first});\n`);
+    return new WorkerChecker(file);
+  };
+
+  it.each(["null", "7", '"heap"', "[]", "{}", "{ heap: null }", "{ heap: 0 }", "{ heap: -1 }", "{ heap: NaN }", "{ heap: Infinity }", '{ heap: "64" }', "{ id: 1, result: { ok: true, diagnostics: [] } }"])("checks nothing in a worker that first says %s: it states no heap limit", async (first) => {
+    const c = saying(first, "{ id, result: { ok: true, diagnostics: [] } }");
+    const ended = vi.spyOn(ChildProcess.prototype, "kill");
+    try {
+      await expect(c.check(await asked(), 5000)).rejects.toMatchObject({ code: "unbounded_checker" });
+      expect(ended).toHaveBeenCalledWith("SIGKILL");
+    } finally {
+      ended.mockRestore();
+      await c.close();
+    }
+  });
+
+  it.each([
+    "null",
+    "7",
+    "[id]",
+    "{}",
+    "{ id: String(id), result: { ok: true, diagnostics: [] } }",
+    "{ heap: 1 }",
+    "{ id }",
+    '{ id, result: "bad" }',
+    "{ id, result: null }",
+    "{ id, result: {} }",
+    '{ id, result: { ok: "yes", diagnostics: [] } }',
+    "{ id, result: { ok: false } }",
+    "{ id, result: { ok: false, diagnostics: [null] } }",
+    '{ id, result: { ok: false, diagnostics: [{ code: "MDT-E1701", severity: "error", message: "made up" }] } }',
+    '{ id, result: { ok: true, diagnostics: [], hash: 1 } }',
+    '{ id, result: { ok: true, diagnostics: [], program: "bad" } }',
+    '{ id, result: { ok: true, diagnostics: [], program: { module: "m", defs: { A: null } } } }',
+    "{ id, result: { ok: true, diagnostics: [], shape: { pattern: 1 } } }",
+    '{ id, result: { ok: true, diagnostics: [], attention: "none" } }',
+    '{ id, result: { ok: true, diagnostics: [], attention: { format: "mandate/attention/0.1", workflow: "Fix" } } }',
+    "{ id, result: { ok: false, diagnostics: [], failed: 123 } }",
+    '{ id, result: { ok: false, diagnostics: [], limit: "patience", max: 1 } }',
+    "{ id, result: { ok: false, diagnostics: [], failed: undefined } }",
+    "{ id, result: { ok: true, diagnostics: [], diff: new Map() } }",
+    "{ id, result: { ok: true, diagnostics: [], diff: { at: 1n } } }",
+    "{ id, result: { ok: true, diagnostics: [], diff: { at: NaN } } }",
+    "(() => { const diff = {}; diff.self = diff; return { id, result: { ok: true, diagnostics: [], diff } }; })()",
+    "{ id: NaN, result: { ok: true, diagnostics: [] } }",
+    "{ id: id + 0.5, result: { ok: true, diagnostics: [] } }",
+    '{ id, limit: "time" }',
+    '{ id, limit: { limit: "patience", max: 1 } }',
+    '{ id, limit: { limit: "time", max: "5" } }',
+    "{ id, error: { message: 1 } }",
+    '{ id, result: { ok: true, diagnostics: [] }, error: "both" }',
+  ])("a worker that answers %s has checked nothing, and is not kept", async (answer) => {
+    const c = saying("{ heap: 1 }", answer);
+    const ended = vi.spyOn(ChildProcess.prototype, "kill");
+    try {
+      expect(await c.check(await asked(), 5000)).toEqual({ failed: "the checker's worker answered with what is not an answer" });
+      expect(ended).toHaveBeenCalledWith("SIGKILL");
+    } finally {
+      ended.mockRestore();
+      await c.close();
+    }
+  });
+
+  it("tells the lead of a worker whose answer is none, and the run goes on", async () => {
+    const c = saying("{ heap: 1 }", '{ id, result: "bad" }');
+    try {
+      const w = await planned([submit(1, fixes(["a"])), finish("went on")], { plan: { checker: c } });
+      const r = await run(w, "n10-malformed");
+      expect([state(r), r.result]).toEqual(["succeeded null", "went on"]);
+      expect((refusals(w.told[0]) as Value[][]).map(([code]) => code)).toEqual(["check_failed"]);
+      expect(await commandIds(w, "n10-malformed", "program")).toEqual([]);
+    } finally {
+      await c.close();
+    }
+  });
+
+  const SUBPROGRAM = '{ ok: true, diagnostics: [], hash: "made-up", workflow: "Fix", program: { module: "m", defs: { Fix: { kind: "workflow" } } } }';
+  const AMENDED = '{ ok: true, diagnostics: [], package: "made-up", diff: {}, program: { module: "m", defs: { W: { kind: "workflow", envelope: "all" } } } }';
+  it.each([
+    ["a check", "n10-unread-check", check(1, fixes(["a"])), SUBPROGRAM, "run"],
+    ["a submission", "n10-unread-submit", submit(1, fixes(["a"])), SUBPROGRAM, "run"],
+    ["an amendment", "n10-unread-amend", [toolUse("a1", "request_amendment", { envelope: {}, reason: "more" })], AMENDED, "asked"],
+  ] as [string, string, Turn, string, string][])("tells the lead of %s whose answer does not read as what it says it is, and does not keep the worker", async (_what, id, turn, result, nothing) => {
+    const c = saying("{ heap: 1 }", `{ id, result: ${result} }`);
+    const w = await planned([turn, finish("went on")], { plan: { checker: c } });
+    const ended = vi.spyOn(ChildProcess.prototype, "kill");
+    try {
+      const r = await run(w, id);
+      expect([state(r), r.result]).toEqual(["succeeded null", "went on"]);
+      expect(refusals(w.told[0])).toEqual([["check_failed", null, { reason: "the checker's answer does not read" }]]);
+      expect(JSON.stringify(w.told[0])).toContain(`Nothing was ${nothing}.`);
+      expect(ended).toHaveBeenCalledWith("SIGKILL");
+      expect(await commandIds(w, id, "program")).toEqual([]);
+      for (const type of ["program_admitted", "amendment_requested"]) expect(await events(w, id, type)).toEqual([]);
+    } finally {
+      ended.mockRestore();
+      await c.close();
+    }
+  });
+
   it.each([
     ["more operations than a patch may hold", (): Value[] => Array.from({ length: MAX_OPS + 1 }, (_, i) => ({ op: "add", path: `/defs/T${i}`, value: {} })), { limit: "operations", max: MAX_OPS }],
     ["operations nested deeper than the IR may be", (): Value[] => [{ op: "add", path: "/defs/Deep", value: Array.from({ length: 70 }).reduce<Value>((v) => [v], "x") }], { limit: "depth", max: 64 }],
@@ -1130,6 +1235,19 @@ describe("a checker that fails on what it was given", () => {
     expect(await commandIds(w, "failed", "program")).toEqual([]);
     expect(await events(w, "failed", "program_submitted")).toMatchObject([{ ok: false }]);
     expect(await events(w, "failed", "program_refused")).toMatchObject([{ codes: ["check_failed"] }]);
+  });
+
+  it.each([
+    ["trap", "attention_required", "compiler_failed", []],
+    ["refused", "succeeded", undefined, [["check_failed", null, { reason: "the checker's answer does not read" }]]],
+    ["unrepresentable", "succeeded", undefined, [["check_failed", null, { reason: "the checker's answer does not read" }]]],
+  ] as [FailureKind, string, string | undefined, unknown[]][])("a compiler that fails in the runtime's own process while an answer is read (%s) ends %s", async (kind, ended, violation, told) => {
+    const answer = { ok: true, diagnostics: [], hash: "h", workflow: "Fix", get program(): Program { throw new CompilerFailure(kind, "hash_program", "made up"); } };
+    const w = await planned([check(1, fixes(["a"])), finish("went on")], { plan: { checker: { check: async () => answer } as unknown as ProgramChecker } });
+    const r = await run(w, `own-${kind}`);
+    expect([r.state, (r.attention as Obj | null)?.["violation"]]).toEqual([ended, violation]);
+    expect(w.told[0] === undefined ? [] : refusals(w.told[0])).toEqual(told);
+    expect(await commandIds(w, `own-${kind}`, "program")).toEqual([]);
   });
 
   it("is what a worker that throws has done, and the next check gets a new worker", async () => {

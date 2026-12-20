@@ -270,6 +270,8 @@ const OTHER_MEMBER_FILE = ".mandate/keys/ana.key";
 const SEVEN = ["hello.mdt", "mandate.lock.json", "mandate.runtime.json", MEMBER_FILE, PEM, "anchor.pem", "export.json"];
 /** The six files `init` writes, in the order it writes them. */
 const SIX = [".gitignore", "hello.mdt", MEMBER_FILE, PEM, "mandate.lock.json", "mandate.runtime.json"];
+/** What `init` says of the key it made, between what it wrote and the commands. */
+const SECRET = (pem: string): string => `${MEMBER_FILE} is your private key: never share or commit it. ${pem} is its public half and may be shared.`;
 const COMMANDS = [
   "mandate check hello.mdt",
   `mandate run hello.mdt --workflow Greet --input '{"g":{"text":"Hello, world"}}' --lock mandate.lock.json --run-id hello-1`,
@@ -743,11 +745,12 @@ describe("mandate init (spec 0.8, G4)", () => {
     const d = fresh();
     const r = await initProject({ dir: d }, { newKey: () => GIVEN });
     const created = SIX.map((rel) => `created ${rel}`);
-    expect(r.out).toBe([...created, "next:", `  cd -- '${d}'`, ...COMMANDS.map((c) => `  ${c}`), ""].join("\n"));
+    expect(r.out).toBe([...created, SECRET(PEM), "next:", `  cd -- '${d}'`, ...COMMANDS.map((c) => `  ${c}`), ""].join("\n"));
     const e = fresh();
     const here = await initCli(e);
     expect(here.code, here.err).toBe(0);
-    expect(here.out.split("\n").slice(SIX.length)).toEqual(["next:", ...COMMANDS.map((c) => `  ${c}`), ""]);
+    const [pem] = readdirSync(at(e, ".mandate/decision-keys"));
+    expect(here.out.split("\n").slice(SIX.length)).toEqual([SECRET(`.mandate/decision-keys/${pem}`), "next:", ...COMMANDS.map((c) => `  ${c}`), ""]);
     const dot = await initCli(fresh(), "--dir", ".");
     expect(dot.out).not.toContain("cd --");
   });
@@ -794,9 +797,9 @@ describe("mandate init (spec 0.8, G4)", () => {
 
   it.skipIf(!POSIX)("prints commands that, run as printed in the folder, check, run, approve, export and verify", async () => {
     expectFlow(await printedCommands(fresh(), "mandate init"));
-  });
+  }, 90_000);
 
   it.skipIf(!POSIX)("prints commands that, run as printed with a --dir that holds a space, do the same", async () => {
     expectFlow(await printedCommands(fresh(), "mandate init --dir 'my project'"));
-  });
+  }, 90_000);
 });

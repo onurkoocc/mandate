@@ -30,7 +30,7 @@ import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import { SimAgents, SimTool, type SimTool as Tool } from "../src/sim.js";
 import type { RunRow } from "../src/journal.js";
 import type { Obj, Value } from "../src/values.js";
-import { baseOf, type WorkerChecker } from "../src/plan.js";
+import { baseOf, type ProgramChecker, type WorkerChecker } from "../src/plan.js";
 import { Interpreter } from "../src/interp.js";
 import { Runtime } from "../src/runtime.js";
 import { Crash, Suspend, Violation } from "../src/signals.js";
@@ -682,6 +682,27 @@ describe("sub-programs and amendments under a run's asks", () => {
     // Its reservation was released when it ended, with what it did not use (none, here).
     const ended = await w.db.query<{ state: string }>("select state from reservations where run_id = $1 and command_id = $2 and dimension = 'asks'", ["p", `${PLAN_AT}/program/1`]);
     expect(ended.map((e) => e.state)).toEqual(["released"]);
+  });
+
+  it.each([
+    ["no stages", { stages: undefined }, "the checker gave no attention facts of a sub-program of a parent of 0.7"],
+    ["another format", { format: "made-up" }, "the checker gave no attention facts of a sub-program of a parent of 0.7"],
+    ["effects that are no list", { effects: 5 }, "the checker's answer does not read"],
+    ["a count below zero", { asks: -5 }, "the checker's answer does not read"],
+  ])("refuses a sub-program whose check gave attention facts with %s: none are stored, and the run goes on", async (_what, over, reason) => {
+    const forging: ProgramChecker = {
+      check: async (i, ms) => {
+        const r = (await checker.check(i, ms)) as unknown as Obj;
+        return { ...r, attention: { ...(r["attention"] as Obj), ...over } } as never;
+      },
+    };
+    const w = await planned(forging, [submit07(1, pausing(1)), finish("went on")], { src: planning(3) });
+    await w.rt.startRun({ pkg: w.pkg, workflow: "W", input: { items: ITEMS }, runId: "g" });
+    const r = await answerAlice(w, "g");
+    expect([r.state, r.result]).toEqual(["succeeded", "went on"]);
+    expect(refusals(w.told[0])).toEqual([["check_failed", null, { reason }]]);
+    expect(await eventsOf(w, "g", "program_admitted")).toEqual([]);
+    expect(await asksRow(w, "g")).toEqual({ limit: 3, settled: 1, reserved: 0 });
   });
 
   it("refuses a sub-program that does not fit what is left of asks (E1706, dimension asks), and asks nothing of it", async () => {

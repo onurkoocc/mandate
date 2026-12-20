@@ -54,6 +54,7 @@ import {
   LIMITS,
   showCap,
   skeleton,
+  type AttentionCount,
   type AttentionFacts,
   type CapVal,
   type DataClass,
@@ -74,14 +75,14 @@ import { CompilerFailure, compilerForWorker, type WorkerCompiler } from "@mandat
 import type { Outcome, ToolSpec } from "./adapters.js";
 import { refOf, sha256Of, type ArtifactScope, type ArtifactStore } from "./artifacts.js";
 import { ASKS, boundUnder, reservationOf } from "./asks.js";
-import { ATTENTION_MEDIA_TYPE, readFacts, stored } from "./attention.js";
+import { ATTENTION_MEDIA_TYPE, factsProblem, readFacts, stored } from "./attention.js";
 import { childEnv } from "./env.js";
 import type { AuthorizePolicy } from "./interp.js";
-import type { Admission, CommandRow, Journal } from "./journal.js";
+import { costDims, type Admission, type CommandRow, type Journal } from "./journal.js";
 import { applications, linkedSubprogram, subprogramNotRunYet, type AmendedCheck, type AmendedInput } from "./package.js";
 import { Fault, Suspend, Violation } from "./signals.js";
 import { authorizerBelowClass, authorizerBelowText, memberWithoutRole, roleCaps } from "./mask.js";
-import { canonical, digest, isObj, type Value } from "./values.js";
+import { canonical, digest, isObj, type Obj, type Value } from "./values.js";
 
 export const CHECK_PROGRAM = "check_program";
 export const SUBMIT_PROGRAM = "submit_program";
@@ -207,6 +208,8 @@ export interface ProgramChecker {
   check(input: SubprogramInput, ms: number): Promise<SubprogramCheck | OverLimit | CheckFailed>;
   /** Checks an amendment of the envelope and the package it makes, within the same limits. A checker without it checks none (`no_checker`). */
   amendment?(input: AmendedInput, ms: number): Promise<AmendedCheck | OverLimit | CheckFailed>;
+  /** `answer`, which this checker gave, does not read as what it says it is: what gave it is asked nothing more. */
+  distrust?(answer: object): void;
   close?(): Promise<void>;
 }
 
@@ -232,6 +235,8 @@ export interface ProgramChecker {
 export class WorkerChecker implements ProgramChecker {
   /** Workers that finished a check, each with the compiler it was handed: it checks with that one and no other. */
   private readonly idle = new Set<IdleWorker>();
+  /** The worker that gave an answer, while the answer is held. */
+  private readonly gave = new WeakMap<object, ChildProcess>();
   private seq = 0;
 
   /** `entry` is the worker's file: `plan-worker.js` next to this module, unless the caller built it elsewhere. */
@@ -249,7 +254,7 @@ export class WorkerChecker implements ProgramChecker {
   }
 
   /** One check in the worker: `what` says which, and the answer is its result. */
-  private async ask<T>(what: { input: SubprogramInput } | { amendment: AmendedInput }, ms: number): Promise<T | OverLimit | CheckFailed> {
+  private async ask<T extends object>(what: { input: SubprogramInput } | { amendment: AmendedInput }, ms: number): Promise<T | OverLimit | CheckFailed> {
     if (!existsSync(this.entry)) throw new Violation("no_checker", `The sub-program checker's worker is not at ${this.entry}.`);
     // The compiler the worker checks with is this process's (it is handed the module's bytes). One that is missing or
     // refused has checked nothing.
@@ -289,15 +294,25 @@ export class WorkerChecker implements ProgramChecker {
         end(false);
         done({ limit: "time", max: ms });
       }, ms);
-      child.on("message", (m: { heap: number } | { id: number; result?: T; error?: string; limit?: OverLimit }) => {
-        if ("heap" in m) {
-          if (m.heap <= heapBytes) return send();
+      let bounded = kept !== undefined;
+      child.on("message", (m: unknown) => {
+        if (!bounded) {
+          const heap = heapOf(m);
+          if (heap !== undefined && heap <= heapBytes) {
+            bounded = true;
+            return send();
+          }
           end(false);
-          return refuse(new Violation("unbounded_checker", `The sub-program checker's worker has a heap limit of ${Math.round(m.heap / MIB)} MB, above the ${heapBytes / MIB} MB the runtime started it with: nothing is checked in it.`));
+          const why = heap === undefined ? "did not say what its heap is limited to" : `has a heap limit of ${Math.round(heap / MIB)} MB, above the ${heapBytes / MIB} MB the runtime started it with`;
+          return refuse(new Violation("unbounded_checker", `The sub-program checker's worker ${why}: nothing is checked in it.`));
         }
-        if (m.id !== id) return;
-        end(true);
-        done(m.result ?? m.limit ?? { failed: m.error ?? "the checker gave no result" });
+        // The answer of an earlier check, which nothing waits for.
+        const of = isObj(m as Value) ? (m as Record<string, unknown>)["id"] : undefined;
+        if (Number.isSafeInteger(of) && of !== id) return;
+        const answer = answerOf<T>(m);
+        if (answer) this.gave.set(answer, child);
+        end(answer !== undefined);
+        done(answer ?? { failed: "the checker's worker answered with what is not an answer" });
       });
       child.on("error", failed);
       child.on("exit", (code, signal) => {
@@ -336,9 +351,79 @@ export class WorkerChecker implements ProgramChecker {
     });
   }
 
+  distrust(answer: object): void {
+    const child = this.gave.get(answer);
+    for (const worker of this.idle) if (worker.child === child) this.idle.delete(worker);
+    child?.kill("SIGKILL");
+  }
+
   async close(): Promise<void> {
     await Promise.all([...this.idle].map((worker) => this.stop(worker)));
   }
+}
+
+/** The heap limit a worker's first message states: a positive finite number, or none. */
+function heapOf(m: unknown): number | undefined {
+  const heap = isObj(m as Value) ? (m as Obj)["heap"] : undefined;
+  return typeof heap === "number" && Number.isFinite(heap) && heap > 0 ? heap : undefined;
+}
+
+const STOPPED_BY: ReadonlySet<unknown> = new Set<OverLimit["limit"]>(["time", "memory", "size", "depth", "operations"]);
+
+/**
+ * The answer a worker's message holds, or none when it is not of the shape a worker answers in: its process is
+ * another program, and what it sends is read as data. The shape is the message's; what a program in it means is held
+ * to its hash and its facts where it is admitted.
+ */
+function answerOf<T>(m: unknown): T | OverLimit | CheckFailed | undefined {
+  if (!isObj(m as Value)) return undefined;
+  const { id, result, limit, error } = m as Record<string, unknown>;
+  if (!Number.isSafeInteger(id) || [result, limit, error].filter((x) => x !== undefined).length !== 1) return undefined;
+  if (error !== undefined) return typeof error === "string" ? { failed: error } : undefined;
+  if (limit !== undefined) {
+    const { limit: which, max } = (isObj(limit as Value) ? limit : {}) as Record<string, unknown>;
+    return STOPPED_BY.has(which) && typeof max === "number" && Number.isFinite(max) && max > 0 ? (limit as OverLimit) : undefined;
+  }
+  return isPlain(result) && isCheck(result) ? (result as T) : undefined;
+}
+
+/** How deep a check's answer may nest: far above what a checked program does, and far below what ends the stack. */
+const MAX_ANSWER_DEPTH = 1000;
+
+/** Whether `v` is the plain data a check answers in, at every depth: what a worker sends may also be a `Map`, a `bigint` or a value that holds itself. */
+function isPlain(v: unknown, within = new Set<unknown>()): boolean {
+  if (typeof v === "number") return Number.isFinite(v);
+  if (typeof v !== "object" || v === null) return typeof v !== "bigint";
+  if (within.has(v) || within.size >= MAX_ANSWER_DEPTH) return false;
+  if (!Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype) return false;
+  within.add(v);
+  const plain = Object.values(v).every((x) => isPlain(x, within));
+  within.delete(v);
+  return plain;
+}
+
+/** Whether `v` has the shape of a `SubprogramCheck` or an `AmendedCheck`, with the members of each version. */
+function isCheck(v: unknown): boolean {
+  if (!isObj(v as Value)) return false;
+  const c = v as Record<string, unknown>;
+  // What tells a check that was stopped, or that failed, from one that answered.
+  if ("limit" in c || "failed" in c) return false;
+  const object = (x: unknown): boolean => isObj(x as Value);
+  const maybe = (k: string, holds: (x: unknown) => boolean): boolean => c[k] === undefined || c[k] === null || holds(c[k]);
+  const text = (x: unknown): boolean => typeof x === "string";
+  const program = (x: unknown): boolean => object(x) && text((x as Obj)["module"]) && object((x as Obj)["defs"]) && Object.values((x as Obj)["defs"] as Obj).every(object);
+  const diagnostic = (x: unknown): boolean => object(x) && ["code", "severity", "message"].every((k) => text((x as Obj)[k])) && object((x as Obj)["at"]);
+  return (
+    typeof c["ok"] === "boolean" &&
+    Array.isArray(c["diagnostics"]) &&
+    c["diagnostics"].every(diagnostic) &&
+    ["program", "running"].every((k) => maybe(k, program)) &&
+    ["hash", "workflow", "running_hash", "package"].every((k) => maybe(k, text)) &&
+    maybe("shape", (x) => object(x) && text((x as Obj)["pattern"]) && text((x as Obj)["module"])) &&
+    maybe("diff", object) &&
+    maybe("attention", (x) => object(x) && text((x as Obj)["workflow"]) && factsProblem(x as AttentionFacts, (x as AttentionFacts).workflow) === undefined) &&
+    maybe("changes", (x) => Array.isArray(x) && x.every(object))
+  );
 }
 
 interface IdleWorker {
@@ -512,6 +597,21 @@ export class Planner {
   }
 
   /**
+   * What `read` makes of what the checker answered. An answer that does not read as what it says it is has checked
+   * nothing: `read` is given that in its place, and what gave the answer is not asked again. `read` writes nothing.
+   * The compiler failing of itself in this process is no such answer: it stops the run for a person, as anywhere.
+   */
+  private reading<C extends object, R>(answer: C, read: (checked: C | CheckFailed) => R): R {
+    try {
+      return read(answer);
+    } catch (e) {
+      if (e instanceof Violation || (e instanceof CompilerFailure && e.kind !== "refused" && e.kind !== "unrepresentable")) throw e;
+      this.h.checker.distrust?.(answer);
+      return read({ failed: "the checker's answer does not read" });
+    }
+  }
+
+  /**
    * `request_amendment(envelope, reason)` at the step `step` (spec/envelope.md "Amendments", N04).
    *
    * The new envelope is checked within the limits of every check (N10): the run's program with it in place of its
@@ -540,51 +640,30 @@ export class Planner {
       const refuse = async (ds: Value[]): Promise<Value> => ({ amended: false, ...((await told()) as object), ...listed(ds), $error: true });
       const over = overLimit(input["envelope"]);
       if (!over && !h.checker.amendment) throw new Violation("no_checker", "This runtime's checker checks no amendments.");
-      const checked = over ?? (await h.checker.amendment!({ parent: h.parent, modules: h.modules, workflow: h.workflow, envelope: input["envelope"], lock: h.lock }, h.checkMs));
-      if ("limit" in checked) return refuse([limitDiagnostic(checked, "envelope")]);
-      if ("failed" in checked) return refuse([failedDiagnostic(checked, "envelope")]);
-      const diagnostics = [...checked.diagnostics.filter((d) => d.severity === "error"), ...checked.diagnostics.filter((d) => d.severity !== "error")].map(forLead);
-      const to = checked.program?.defs[h.workflow];
-      if (!checked.ok || !checked.program || !checked.package || !checked.diff || to?.kind !== "workflow" || !to.envelope) return refuse(diagnostics);
-      if (checked.package === h.package) {
-        return refuse([{ code: "unchanged", severity: "error", message: "This is the envelope as it is: the amendment changes nothing, and nobody was asked.", facts: { package: h.package } }]);
-      }
-      // 0.7: an amendment changes what the run can ask (`approve`, and `agents`, which bounds a map
-      // without `max`). The checker gives the attention facts of the amended workflow, which are stored with the
-      // request and read once the owner approves it; under an `asks` limit, an amendment whose bound under the
-      // configuration is above the limit it would have, or whose growth does not fit what is left, is refused to the
-      // lead as a start would be (`attention_above_asks`), and nobody is asked.
-      const amended = isProgram07OrLater(h.parent) ? (checked.attention ?? undefined) : undefined;
-      if (isProgram07OrLater(h.parent) && amended?.workflow !== h.workflow) {
-        return refuse([failedDiagnostic({ failed: "the checker gave no attention facts of the amended workflow" }, "envelope")]);
-      }
-      const labels = amended ? stored(amended) : undefined;
-      if (amended) {
-        const why = await this.aboveAsks(amended, now, to.envelope);
+      const given = over ?? (await h.checker.amendment!({ parent: h.parent, modules: h.modules, workflow: h.workflow, envelope: input["envelope"], lock: h.lock }, h.checkMs));
+      const read = this.reading(given, (checked) => this.amended(checked));
+      if ("refused" in read) return refuse(read.refused);
+      const { package: pkg, program, to, labels, below, diff } = read;
+      if (labels) {
+        const why = await this.aboveAsks(read.bound, now, to);
         if (why) return refuse([{ code: "attention_above_asks", severity: "error", message: why, facts: { dimension: ASKS } }]);
-        // An amendment may change `approve` (spec/envelope.md "Amendments"): one that no longer names an effect hands
-        // its authorization to the run's configuration from then on, which the start held to the cap of the role it
-        // names only where `approve` did not override it. It is held so now, under the run's configuration and lock,
-        // and refused to the lead as a start would be (`authorizer_below_class`): nobody is asked, nothing changes.
-        const below = authorizerBelowClass(amended, h.authorize, h.lock, to.envelope.approve);
         if (below) {
           const message = `${authorizerBelowText(below)}: the amendment is not asked for, as a run under it would not start (spec/attention.md "Effects and the runtime's configuration").`;
           return refuse([{ code: "authorizer_below_class", severity: "error", message, facts: { effect: below.effect, role: below.role, class: below.cap, shown: below.shown } }]);
         }
       }
-      const diff = digest("request", checked.diff as unknown as Value);
       const request = {
         plan: h.plan,
         workflow: h.workflow,
         lead: h.lead,
         from: h.package,
-        package: checked.package,
+        package: pkg,
         role: now.owner ?? "",
         // A lead's words, for the person who decides: shown as a model's writing, and cut where a person would stop reading.
         reason: String(input["reason"] ?? "").slice(0, MAX_REASON),
-        envelope: to.envelope as unknown as Value,
+        envelope: to as unknown as Value,
         diff,
-        changes: (checked.changes ?? []) as unknown as Value,
+        changes: read.changes as unknown as Value,
         // The owner has until the run's own deadline, when its envelope names a time.
         deadline: h.deadline ?? null,
         ...(labels ? { attention: labels.digest } : {}),
@@ -594,8 +673,8 @@ export class Planner {
         h.fence,
         { id, digest: digest("request", { kind: "amendment", request }) },
         request,
-        { hash: checked.package, program: checked.program as unknown as Value, lock: h.lock as unknown as Value, modules: h.modules as unknown as Value },
-        { plan: h.plan, step, lead: h.lead, from: h.package, package: checked.package, diff },
+        { hash: pkg, program: program as unknown as Value, lock: h.lock as unknown as Value, modules: h.modules as unknown as Value },
+        { plan: h.plan, step, lead: h.lead, from: h.package, package: pkg, diff },
         // 0.7: a lead's amendment request is itself a question, out of what is left of the run's `asks`.
         isProgram07OrLater(h.parent) && h.site !== undefined ? { tag: { kind: "plan", path: h.site, wait: `${h.site}/amendment` }, count: { from: "left" } } : undefined,
         labels ? async (tx) => void (await h.artifacts.put(h.scope, labels.bytes, ATTENTION_MEDIA_TYPE, tx)) : undefined,
@@ -610,20 +689,58 @@ export class Planner {
     return { amended: false, declined: { reason: wait.state === "succeeded" ? "declined" : String(error ?? "declined"), by: decided["by"] ?? null }, ...((await told()) as object), $error: true };
   }
 
+  /** What a lead's amendment is, as the checker answered: why it is refused, or the package it makes and what the request holds of it. */
+  private amended(checked: AmendedCheck | OverLimit | CheckFailed) {
+    const h = this.h;
+    const refuse = (refused: Value[]): { refused: Value[] } => ({ refused });
+    if ("limit" in checked) return refuse([limitDiagnostic(checked, "envelope")]);
+    if ("failed" in checked) return refuse([failedDiagnostic(checked, "envelope")]);
+    const diagnostics = [...checked.diagnostics.filter((d) => d.severity === "error"), ...checked.diagnostics.filter((d) => d.severity !== "error")].map(forLead);
+    const wf = checked.program?.defs[h.workflow];
+    if (!checked.ok || !checked.program || !checked.package || !checked.diff || wf?.kind !== "workflow" || !wf.envelope) return refuse(diagnostics);
+    if (checked.package === h.package) {
+      return refuse([{ code: "unchanged", severity: "error", message: "This is the envelope as it is: the amendment changes nothing, and nobody was asked.", facts: { package: h.package } }]);
+    }
+    const to = wf.envelope;
+    if (!isObj(to as unknown as Value)) throw new TypeError("the envelope is no object");
+    // 0.7: an amendment changes what the run can ask (`approve`, and `agents`, which bounds a map
+    // without `max`). The checker gives the attention facts of the amended workflow, which are stored with the
+    // request and read once the owner approves it; under an `asks` limit, an amendment whose bound under the
+    // configuration is above the limit it would have, or whose growth does not fit what is left, is refused to the
+    // lead as a start would be (`attention_above_asks`), and nobody is asked.
+    const facts = isProgram07OrLater(h.parent) ? (checked.attention ?? null) : undefined;
+    if (facts !== undefined && factsProblem(facts, h.workflow) !== undefined) {
+      return refuse([failedDiagnostic({ failed: "the checker gave no attention facts of the amended workflow" }, "envelope")]);
+    }
+    return {
+      package: checked.package,
+      program: checked.program,
+      changes: checked.changes ?? [],
+      to,
+      labels: facts ? stored(facts) : undefined,
+      bound: facts ? counted(boundUnder(facts, h.authorize)) : undefined,
+      // An amendment may change `approve` (spec/envelope.md "Amendments"): one that no longer names an effect hands
+      // its authorization to the run's configuration from then on, which the start held to the cap of the role it
+      // names only where `approve` did not override it. It is held so now, under the run's configuration and lock,
+      // and refused to the lead as a start would be (`authorizer_below_class`): nobody is asked, nothing changes.
+      below: facts ? authorizerBelowClass(facts, h.authorize, h.lock, to.approve) : undefined,
+      diff: digest("request", checked.diff as unknown as Value),
+    };
+  }
+
   /**
-   * 0.7: why an amendment whose workflow has the attention facts `amended` is refused under the run's `asks` limit, or
-   * undefined when the run has none or it fits. The limit it would have is the run's, raised to the
+   * 0.7: why an amendment whose workflow has the bound `bound` under the run's configuration is refused under the run's
+   * `asks` limit, or undefined when the run has none or it fits. The limit it would have is the run's, raised to the
    * new envelope's `asks` when the amendment raises that (as `Runtime.decideAmendment` raises it). Its bound under the
    * configuration is held to that limit, as a start's is; and what it adds to the run's own reservation, with the one
    * question the request is, to what is left of the run's `asks` under that limit. The first check decides only the
    * reason the lead is given: the run's own reservation and what it asked are its bound now, so a bound above the limit
    * is a growth that does not fit either. `Runtime.decideAmendment` checks the growth again when the owner approves.
    */
-  private async aboveAsks(amended: AttentionFacts, was: Envelope, to: Envelope): Promise<string | undefined> {
+  private async aboveAsks(bound: AttentionCount | undefined, was: Envelope, to: Envelope): Promise<string | undefined> {
     const h = this.h;
     const row = (await h.journal.budget(h.runId))[ASKS];
     if (!row) return undefined;
-    const bound = boundUnder(amended, h.authorize);
     const before = (was.budget as { asks?: unknown } | undefined)?.asks;
     const after = (to.budget as { asks?: unknown } | undefined)?.asks;
     const limit = typeof after === "number" && typeof before === "number" && after > before ? Math.max(row.limit, after) : row.limit;
@@ -671,48 +788,8 @@ export class Planner {
       const unroled = from07 ? memberWithoutRole(h.lock) : undefined;
       const classes = from07 ? { role_classes: roleCaps(h.lock), ...(unroled !== undefined ? { member_without_role: unroled } : {}) } : {};
       const asked: SubprogramInput07 = { parent: h.parent, modules: h.modules, workflow: h.workflow, number, base: String(input["base"]), ops: input["ops"] as SubprogramInput["ops"], lead: h.leadClass, room, ...(pin !== undefined ? { std_patterns: pin } : {}), ...classes };
-      const checked = over ?? (await h.checker.check(asked, h.checkMs));
-      // A check that was stopped, or that failed, is no check: it admits nothing, and the lead is told which.
-      // So is one of a sub-program that holds what this runtime does not run in a sub-program yet (0.6): it is refused
-      // by name, `check_failed`, and not run. A sub-program that applies a pattern is read as its check gave it to
-      // run: its running program, which is held to the hash the check named it by.
-      const result: (SubprogramCheck06 & { attention?: AttentionFacts | null }) | undefined = "limit" in checked || "failed" in checked ? undefined : checked;
-      const running = result?.ok && result.running ? { program: result.running as unknown as Program, hash: hashProgram(result.running as unknown as Json).program } : undefined;
-      const misnamed = running !== undefined && running.hash !== result!.running_hash;
-      // A running program is what a sub-program that applies a pattern runs as, and nothing else: one given for a
-      // sub-program that applies none would run in place of what the lead wrote.
-      const unasked = running !== undefined && !!result?.program && applications(result.program).length === 0;
-      const unrun = result?.ok && result.program && !misnamed && !unasked ? subprogramNotRunYet(result.program, h.parent, h.modules, running?.program, h.lock) : [];
-      // 0.6: under an envelope with `shapes` the check names the shape the sub-program applies, and only that admits it.
-      const parentWf = Object.hasOwn(h.parent.defs, h.workflow) ? h.parent.defs[h.workflow] : undefined;
-      const shapes = parentWf?.kind === "workflow" ? shapesOf(parentWf.envelope) : undefined;
-      const unshaped = result?.ok && !misnamed && !unasked && !unrun.length ? shapeProblem(shapes, result.shape) : undefined;
-      // 0.7: every sub-program of a parent of 0.7 is admitted only with its attention facts: they label its stages and
-      // reports (a shape's, through its expansion), tag its waits and give what its admission reserves of the run's
-      // `asks`. The checker must give them, of its workflow.
-      const labelled = !!(result?.ok && result.program && result.workflow && isProgram07OrLater(h.parent));
-      const facts = labelled && result!.attention?.workflow === result!.workflow ? result!.attention : undefined;
-      const unlabelled = labelled && !facts;
-      const stopped =
-        "limit" in checked
-          ? limitDiagnostic(checked)
-          : "failed" in checked
-            ? failedDiagnostic(checked)
-            : misnamed
-              ? failedDiagnostic({ failed: "the running program of the sub-program does not hash to what the checker named it by" })
-              : unasked
-                ? failedDiagnostic({ failed: "the checker gave a running program for a sub-program that applies no pattern" })
-              : unrun.length
-                ? notRunDiagnostic(unrun)
-                : unshaped !== undefined
-                  ? failedDiagnostic({ failed: unshaped })
-                  : unlabelled
-                    ? failedDiagnostic({ failed: "the checker gave no attention facts of a sub-program of a parent of 0.7" })
-                    : undefined;
-      const r = stopped ? undefined : result;
-      // The errors come first: they are what the lead must act on, and a long list is cut at its end.
-      const diagnostics = stopped ? [stopped] : [...r!.diagnostics.filter((d) => d.severity === "error"), ...r!.diagnostics.filter((d) => d.severity !== "error")].map(forLead);
-      const ok = !!r?.ok && !!r.program && !!r.hash && !!r.workflow;
+      const given = over ?? (await h.checker.check(asked, h.checkMs));
+      const { ok, diagnostics, admits } = this.reading(given, (checked) => this.checked(checked, { number, step, base: String(input["base"]), submit }));
       if (!submit) return { answer: { ok, ...told, ...listed(diagnostics) } };
       const record = { plan: h.plan, number, step };
       const refuse = async (ds: Value[]): Promise<{ answer: Value }> => {
@@ -729,28 +806,11 @@ export class Planner {
         ok,
         // What the lead's patch makes of the module it was given, and what in it a person would have had to approve
         // in a program of their own. Here the envelope's owner approved it beforehand, within the envelope.
-        ...(ok && r!.shape ? { shape: { pattern: r!.shape.pattern, module: r!.shape.module } } : {}),
-        ...(ok ? { hash: r!.hash!, governance: [...new Set(governanceChanges(skeleton(h.parent.module, number, h.parent.language), r!.program!, { ...h.modules, [h.parent.module]: h.parent }).map((c) => c.kind))].sort() } : {}),
+        ...(admits?.admission.shape ? { shape: admits.admission.shape } : {}),
+        ...(admits ? { hash: admits.admission.hash, governance: admits.governance } : {}),
       });
-      if (!ok) return refuse(diagnostics);
-      const sub = r!.program!;
-      const bytes = canonical(sub as unknown as Value);
-      const wf = sub.defs[r!.workflow!];
-      // What it runs as, when it applies a pattern: stored with it, and named by its admission.
-      const runs = running ? { ...running, bytes: canonical(running.program as unknown as Value) } : undefined;
-      // 0.7: its attention facts, stored with it and named by its admission, which its run reads and never asks again.
-      const labels = facts ? stored(facts) : undefined;
-      const a: Admission = { ...record, command: `${h.plan}/program/${number}`, hash: r!.hash!, base: String(input["base"]), artifact: refOf(sha256Of(bytes)), workflow: r!.workflow!, ...(runs ? { running: { hash: runs.hash, artifact: refOf(sha256Of(runs.bytes)) } } : {}), ...(r!.shape ? { shape: { pattern: r!.shape.pattern, module: r!.shape.module } } : {}), ...(labels ? { attention: labels.digest } : {}) };
-      // 0.7: under a run with an `asks` limit, what the admission reserves of it (spec/attention.md "Sub-programs and
-      // amendments"): the sub-program's declared `asks`, else its static total, plus the effect sites
-      // the run's configuration hands to a person and its total does not count. One whose count is unbounded fits in
-      // no room (E1706, dimension `asks`); one that does not fit what is left is refused by the admission below.
-      // 0.7: a sub-program may hold an effect that asks a person for its authorization: the envelope's `approve E by r`
-      // (the parent's, under which it runs), an irreversible action's `owner`, or the run's configuration (N05). E1909
-      // held the role its row names to that role's cap; the configuration may hand it to another role where the
-      // envelope's `approve` does not name it, which is held so here, as a start holds the run's own
-      // (`authorizer_below_class`): the sub-program is refused to the lead, and nothing of it runs.
-      const below = facts ? authorizerBelowClass(facts, h.authorize, h.lock, parentWf?.kind === "workflow" ? parentWf.envelope?.approve : undefined) : undefined;
+      if (!admits) return refuse(diagnostics);
+      const { sub, admission: a, bytes, runs, labels, below, claim } = admits;
       if (below) {
         return refuse([
           {
@@ -762,7 +822,6 @@ export class Planner {
           },
         ]);
       }
-      const claim = facts ? reservationOf(facts, h.authorize) : undefined;
       if (Object.hasOwn(room.left, ASKS) && typeof claim !== "number") {
         return refuse([
           {
@@ -779,7 +838,7 @@ export class Planner {
           h.runId,
           h.fence,
           a,
-          wf?.kind === "workflow" ? wf.budget : undefined,
+          admits.budget,
           digest("request", { kind: "program", request: { plan: a.plan, number, hash: a.hash } }),
           async (tx) => {
             await h.artifacts.put(h.scope, bytes, PROGRAM_MEDIA_TYPE, tx);
@@ -808,6 +867,81 @@ export class Planner {
       }
     });
     return "answer" in decided ? decided.answer : this.result(decided.admitted, decided.sub);
+  }
+
+  /**
+   * What a lead's sub-program is, as the checker answered: whether it passed, what the lead is told of it and, for a
+   * submission that passed, all its admission holds and is decided by.
+   */
+  private checked(checked: SubprogramCheck | OverLimit | CheckFailed, at: { number: number; step: string; base: string; submit: boolean }) {
+    const h = this.h;
+    const { number } = at;
+    // A check that was stopped, or that failed, is no check: it admits nothing, and the lead is told which.
+    // So is one of a sub-program that holds what this runtime does not run in a sub-program yet (0.6): it is refused
+    // by name, `check_failed`, and not run. A sub-program that applies a pattern is read as its check gave it to
+    // run: its running program, which is held to the hash the check named it by.
+    const result: (SubprogramCheck06 & { attention?: AttentionFacts | null }) | undefined = "limit" in checked || "failed" in checked ? undefined : checked;
+    const running = result?.ok && result.running ? { program: result.running as unknown as Program, hash: hashProgram(result.running as unknown as Json).program } : undefined;
+    const misnamed = running !== undefined && running.hash !== result!.running_hash;
+    // A running program is what a sub-program that applies a pattern runs as, and nothing else: one given for a
+    // sub-program that applies none would run in place of what the lead wrote.
+    const unasked = running !== undefined && !!result?.program && applications(result.program).length === 0;
+    const unrun = result?.ok && result.program && !misnamed && !unasked ? subprogramNotRunYet(result.program, h.parent, h.modules, running?.program, h.lock) : [];
+    // 0.6: under an envelope with `shapes` the check names the shape the sub-program applies, and only that admits it.
+    const parentWf = Object.hasOwn(h.parent.defs, h.workflow) ? h.parent.defs[h.workflow] : undefined;
+    const shapes = parentWf?.kind === "workflow" ? shapesOf(parentWf.envelope) : undefined;
+    const unshaped = result?.ok && !misnamed && !unasked && !unrun.length ? shapeProblem(shapes, result.shape) : undefined;
+    // 0.7: every sub-program of a parent of 0.7 is admitted only with its attention facts: they label its stages and
+    // reports (a shape's, through its expansion), tag its waits and give what its admission reserves of the run's
+    // `asks`. The checker must give them, of its workflow.
+    const labelled = !!(result?.ok && result.program && result.workflow && isProgram07OrLater(h.parent));
+    const facts = labelled && factsProblem(result!.attention ?? null, result!.workflow!) === undefined ? result!.attention : undefined;
+    const unlabelled = labelled && !facts;
+    const stopped =
+      "limit" in checked
+        ? limitDiagnostic(checked)
+        : "failed" in checked
+          ? failedDiagnostic(checked)
+          : misnamed
+            ? failedDiagnostic({ failed: "the running program of the sub-program does not hash to what the checker named it by" })
+            : unasked
+              ? failedDiagnostic({ failed: "the checker gave a running program for a sub-program that applies no pattern" })
+            : unrun.length
+              ? notRunDiagnostic(unrun)
+              : unshaped !== undefined
+                ? failedDiagnostic({ failed: unshaped })
+                : unlabelled
+                  ? failedDiagnostic({ failed: "the checker gave no attention facts of a sub-program of a parent of 0.7" })
+                  : undefined;
+    const r = stopped ? undefined : result;
+    // The errors come first: they are what the lead must act on, and a long list is cut at its end.
+    const diagnostics = stopped ? [stopped] : [...r!.diagnostics.filter((d) => d.severity === "error"), ...r!.diagnostics.filter((d) => d.severity !== "error")].map(forLead);
+    const ok = !!r?.ok && !!r.program && !!r.hash && !!r.workflow;
+    if (ok && hashProgram(r!.program as unknown as Json).program !== r!.hash) throw new TypeError("the sub-program does not hash to what the checker named it by");
+    if (!ok || !at.submit) return { ok, diagnostics };
+    const sub = r!.program!;
+    const bytes = canonical(sub as unknown as Value);
+    const wf = sub.defs[r!.workflow!];
+    // What it runs as, when it applies a pattern: stored with it, and named by its admission.
+    const runs = running ? { ...running, bytes: canonical(running.program as unknown as Value) } : undefined;
+    // 0.7: its attention facts, stored with it and named by its admission, which its run reads and never asks again.
+    const labels = facts ? stored(facts) : undefined;
+    const admission: Admission = { plan: h.plan, number, step: at.step, command: `${h.plan}/program/${number}`, hash: r!.hash!, base: at.base, artifact: refOf(sha256Of(bytes)), workflow: r!.workflow!, ...(runs ? { running: { hash: runs.hash, artifact: refOf(sha256Of(runs.bytes)) } } : {}), ...(r!.shape ? { shape: { pattern: r!.shape.pattern, module: r!.shape.module } } : {}), ...(labels ? { attention: labels.digest } : {}) };
+    // 0.7: a sub-program may hold an effect that asks a person for its authorization: the envelope's `approve E by r`
+    // (the parent's, under which it runs), an irreversible action's `owner`, or the run's configuration (N05). E1909
+    // held the role its row names to that role's cap; the configuration may hand it to another role where the
+    // envelope's `approve` does not name it, which is held so here, as a start holds the run's own
+    // (`authorizer_below_class`): the sub-program is refused to the lead, and nothing of it runs.
+    const below = facts ? authorizerBelowClass(facts, h.authorize, h.lock, parentWf?.kind === "workflow" ? parentWf.envelope?.approve : undefined) : undefined;
+    // 0.7: under a run with an `asks` limit, what the admission reserves of it (spec/attention.md "Sub-programs and
+    // amendments"): the sub-program's declared `asks`, else its static total, plus the effect sites
+    // the run's configuration hands to a person and its total does not count. One whose count is unbounded fits in
+    // no room (E1706, dimension `asks`); one that does not fit what is left is refused by the admission below.
+    const claim = facts ? counted(reservationOf(facts, h.authorize)) : undefined;
+    const budget = wf?.kind === "workflow" ? wf.budget : undefined;
+    if (!Object.values(costDims(budget)).every(Number.isFinite)) throw new TypeError("the budget holds what is no amount");
+    const governance = [...new Set(governanceChanges(skeleton(h.parent.module, number, h.parent.language), r!.program!, { ...h.modules, [h.parent.module]: h.parent }).map((c) => c.kind))].sort();
+    return { ok, diagnostics, admits: { sub, admission, bytes, runs, labels, below, claim, budget, governance } };
   }
 
   /** What is left of the envelope now (spec/envelope.md "Containment"). */
@@ -927,6 +1061,12 @@ async function loadRunning(r: Pick<ProgramReader, "artifacts" | "scope">, a: Adm
   const hash = hashProgram(running as unknown as Json).program;
   if (hash !== named.hash) throw refusal(`what is stored hashes to ${hash}`);
   return running;
+}
+
+/** The count of questions a checker's facts gave, when it is one. */
+function counted(n: AttentionCount | undefined): AttentionCount | undefined {
+  if (n === undefined || n === "unbounded" || (Number.isInteger(n) && n >= 0)) return n;
+  throw new TypeError("a count of questions is no count");
 }
 
 /** A diagnostic as a lead is shown it: what it is, where, and the facts to act on. */

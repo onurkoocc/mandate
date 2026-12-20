@@ -4,14 +4,15 @@
 // runs that differ in one leaf of what a model gives is held to the assertions.
 //
 // - A program the checker accepts: in no pair may a checked effect follow the place where the two runs part with no
-//   gate completed after the parting (`assess`), and no verify whose contract has no independent criterion may decide
-//   by its outcome alone whether a person is asked (`ungrounded`). An accepted program that breaches is a finding for
-//   the checker: it is listed in `FINDINGS` with its reason, so that the test stays runnable, and a listed one that
-//   holds fails. A row runs under every schedule; a kept mutant, within CI's time, under the base schedule alone, with
-//   a smaller cap of runs.
+//   gate completed after the parting (`assess`), no verify whose contract has no independent criterion may decide by
+//   its outcome alone whether a person is asked (`ungrounded`), and no leaf alone may change what a critical write
+//   sends or the key it is sent under (`chosen`). An accepted program that breaches is a finding for the checker: it
+//   is listed in `FINDINGS` with its reason, so that the test stays runnable, and a listed one that holds fails. A row
+//   runs under every schedule; a kept mutant, within CI's time, under the base schedule alone, with a smaller cap of
+//   runs.
 // - Controls, which must be red: rows the checker refuses, run as 0.7 under the base schedule, and small programs of
-//   the shapes an earlier form of this test passed (`CONTROLS`). The last test guards against passing while testing
-//   nothing: floors of the rows read and accepted, the programs that may not run, the rows whose runs part.
+//   the shapes an earlier form of this test passed (`CONTROLS`, `CHOSEN`). The last test guards against passing while
+//   testing nothing: floors of the rows read and accepted, no program left unrun, the rows whose runs part.
 // - With G2_STRENGTH set (every accepted program then runs under every schedule, with larger caps): a program the
 //   checker refuses (a row, or a mutant refused for a gate) is run relabelled 0.7, which has no G2 and runs the same
 //   (gates_0_8_rule.rs `no_program_gets_e0240_as_0_7`), and its pairs are read: how many breach is the strength of the
@@ -30,17 +31,19 @@
 //   (given as form 0, noted as a misfit). A call is told from another by its path, and a model's check (`review`) by
 //   its criterion and how many checks of it the run made before: a later call at the same place in the same round is
 //   the same site;
-// - data flow: which name a value reaches a branch or an effect through. A person who approved what a model gave has
-//   answered after the parting, and a later branch on the approved value is held; a branch on the model's own name
-//   after the same approval is held too, though the checker refuses it. `waivable_criterion` and `peeked_argument`
-//   are about what a value carries, and a pair shows them only where they change the events;
+// - data flow: which name a value reaches a branch through; of an effect, its arguments and its key are read by value
+//   (`chosen`), and a verify met after the leaf was given settles them whatever it verified. A person who approved
+//   what a model gave has answered after the parting, and a later branch on the approved value is held; a branch on the
+//   model's own name after the same approval is held too, though the checker refuses it. `waivable_criterion` and
+//   `peeked_argument` are about what a value carries, and a pair shows them only where they change the events, or what
+//   a critical write sends;
 // - whether an error happens, which the rule reads as no model branch: a pair whose runs part where one of them fails
 //   at a place the other passed and went on from is reported ("error"), not held to the assertion. A fault the
 //   interpreter raises outside an expression (none is known) has no place, and its pair is read as a branch;
 // - the paths the checker over-approximates: a `par`'s branches and a handler's edges are alternatives in its graph,
 //   while a run takes them all, so a refusal for such a path has no pair that shows it (a gate in one branch of a `par`
 //   does count for an effect after the `par`; it never counts for one in a sibling branch);
-// - a program that declares a connector, for which the test configures no server;
+// - what a connector's server gives: a tool's result is of form 0 in every run, and a lookup by a key finds one;
 // - a question that fails: the runtime refuses to start a run whose questions are bounded above its `asks` limit,
 //   and a question with no deadline fails no other way, so the handlers of `human.ask`'s error never run;
 // - a verify whose subject is a model's output but whose criteria read none of it: its outcome is the same in both
@@ -67,7 +70,7 @@ import { writeFileSync } from "node:fs";
 import { afterAll, describe, expect, inject, it } from "vitest";
 import { note, REPORT_KEY } from "../../bridge/test/compiler-setup.js";
 import { mutants } from "./g2-mutants.js";
-import { assess, BASE, explore, judge, keyOf, NotRun, observeInterpreter, prelude, relabelTo, SCHEDULES, seeds, shown, siblings, type Caps, type Event, type Run, type Schedule } from "./g2-oracle.js";
+import { assess, BASE, chosen, explore, judge, keyOf, NotRun, observeInterpreter, prelude, relabelTo, SCHEDULES, seeds, shown, siblings, type Caps, type Event, type Run, type Schedule } from "./g2-oracle.js";
 import { closeAll } from "./helpers.js";
 
 afterAll(closeAll);
@@ -81,7 +84,7 @@ const GATE_REASONS = ["branch", "loop", "early_return"];
 /**
  * The rows readers found the rule wrongly accepted: those added to gates/ after the commit that first added
  * gates_0_8_rule.rs (776f44f2) and refused today (`git log --diff-filter=A --name-only 776f44f2..e9b26eec --
- * crates/mandate-check/tests/gates/`).
+ * crates/mandate-check/tests/gates/`), and those of the reading of 2026-12-19 (`caught_review`, `key_peek`).
  */
 const HOLES = [
   "deleg_degrade_peek", "map_outcome", "map_outcome_peek", "approve_arg_ask", "approve_arg_ask_accept", "prompt_quote_ask", "param_return_contract",
@@ -93,20 +96,17 @@ const HOLES = [
   "narrow_map_fn", "narrow_ret", "bare_approve", "changeset_key", "criteria_order", "fn_named_len", "invariant_ask", "loop_decision", "peek_return",
   "prompt_quote", "record_order", "supervise_argument", "unread_argument", "union_payload", "budget_none", "budget_after", "if_note", "rejected_note",
   "unmet_batch", "unmet_pay", "unmet_tool", "map_next_item", "loop_value", "review_len", "note_no_gate", "unmet_note", "budget_verify", "fault_fn",
-  "fault_try",
+  "fault_try", "caught_review", "key_peek",
 ];
 
 /** Accepted programs that breach: findings for the checker's writer, by name, with what breaches. None today. */
 const FINDINGS: Record<string, string> = {};
 
-/** The rows that declare a connector, for which the test configures no server: they, and their mutants, may not run. */
-const CONNECTOR_ROWS = ["bybit", "deleg", "deleg_body", "deleg_degrade", "deleg_read", "gate_a", "tool_narrow", "unmet_tool"];
-
 /**
  * Floors of what the default shape reads, which only rise (lower one only with the rows of the rule): the rows read,
  * the rows the checker accepts, all programs it accepts, and the accepted rows with a pair of runs that part.
  */
-const FLOORS = { rows: 181, acceptedRows: 48, accepted: 173, partedRows: 21 };
+const FLOORS = { rows: 191, acceptedRows: 52, accepted: 190, partedRows: 26 };
 
 /** The caps of runs of a tree (g2-oracle.ts `Caps`): of a row, of a kept mutant (base schedule alone), with G2_STRENGTH. */
 const CAPS: Record<"row" | "mutant" | "strength", Caps> = { row: { base: 12, other: 3 }, mutant: { base: 3, other: 0 }, strength: { base: 32, other: 8 } };
@@ -117,9 +117,13 @@ function workflowOf(text: string): string {
   return names.includes("Run") ? "Run" : names.at(-1)!;
 }
 
-type Outcome = "breach" | "ungrounded" | "held" | "same" | "error" | "not run";
+type Outcome = "breach" | "ungrounded" | "chosen" | "held" | "same" | "error" | "not run";
 /** The order an outcome of one pair weighs in a program's outcome: the first one found wins. */
-const WEIGHT: Outcome[] = ["breach", "ungrounded", "error", "held", "same", "not run"];
+const WEIGHT: Outcome[] = ["breach", "ungrounded", "chosen", "error", "held", "same", "not run"];
+/** The outcomes of a pair whose runs part. */
+const PARTS: Outcome[] = ["breach", "ungrounded", "error", "held"];
+/** The outcomes an accepted program may not have. */
+const BAD: Outcome[] = ["breach", "ungrounded", "chosen"];
 
 interface PairRow {
   schedule: string;
@@ -129,6 +133,7 @@ interface PairRow {
   outcome: Outcome;
   breaches?: string[];
   ungrounded?: string;
+  chosen?: string;
   error?: string;
   states: string[];
   why?: string;
@@ -161,7 +166,8 @@ const times: number[] = [];
 function outcomeOf(schedule: string, flip: string, a: Run, b: Run): PairRow {
   const r = assess(a, b);
   const misfits = [...new Set([...a.misfits, ...b.misfits])];
-  const outcome: Outcome = r.parted === undefined ? "same" : r.breaches.length ? "breach" : r.ungrounded ? "ungrounded" : r.error !== undefined ? "error" : "held";
+  const sent = chosen(a, b, flip, r.parted);
+  const outcome: Outcome = r.breaches.length ? "breach" : r.ungrounded ? "ungrounded" : sent !== undefined ? "chosen" : r.parted === undefined ? "same" : r.error !== undefined ? "error" : "held";
   return {
     schedule,
     flip,
@@ -169,6 +175,7 @@ function outcomeOf(schedule: string, flip: string, a: Run, b: Run): PairRow {
     outcome,
     ...(r.breaches.length ? { breaches: r.breaches.map((x) => `run ${x.run}: ${x.effect}`) } : {}),
     ...(r.ungrounded ? { ungrounded: r.ungrounded } : {}),
+    ...(sent !== undefined ? { chosen: sent } : {}),
     ...(r.error !== undefined ? { error: r.error } : {}),
     states: [a, b].map((x) => (x.state === "failed" ? `failed ${JSON.stringify(x.error)}` : x.state)),
     ...(misfits.length ? { why: `model values that did not fit: ${misfits.join(", ")}` } : {}),
@@ -198,7 +205,7 @@ async function pairs(name: string, text: string, group: Row["group"], reasons: s
   const tally: Partial<Record<Outcome, number>> = {};
   for (const p of all) tally[p.outcome] = (tally[p.outcome] ?? 0) + 1;
   const cut = got.trees.filter((t) => t.cut > 0).map((t) => `${t.schedule} (${t.cut} unrun)`);
-  const kept = all.filter((p) => p.outcome === "breach" || p.outcome === "ungrounded" || p.outcome === "error" || (pairsShown && p.outcome !== "same"));
+  const kept = all.filter((p) => BAD.includes(p.outcome) || p.outcome === "error" || (pairsShown && p.outcome !== "same"));
   const first = got.trees.find((t) => t.schedule === BASE.name)?.runs[0];
   const root = group === "refused" && first ? `${first.state}${first.error ? ` (${JSON.stringify(first.error).slice(0, 100)})` : ""}, given [${first.given.join(" ")}], events ${first.events.map(keyOf).join(" ").slice(0, 300)}` : undefined;
   const row: Row = {
@@ -239,8 +246,8 @@ describe.skipIf(onPostgres)("G2 against the interpreter: a model's answers alone
     // Within CI's time a kept mutant runs under the base schedule alone; with G2_STRENGTH under every schedule.
     const caps = strength ? CAPS.strength : isMutant(s) ? CAPS.mutant : CAPS.row;
     const row = await pairs(s.name, s.text, "accepted", [], isMutant(s) && !strength ? [BASE] : SCHEDULES, caps);
-    const bad = row.pairs.filter((p) => p.outcome === "breach" || p.outcome === "ungrounded");
-    const found = bad.map((p) => `${p.schedule}, flip ${p.flip} from [${p.from.join(", ")}]: ${p.outcome} ${p.breaches?.join("; ") ?? p.ungrounded ?? ""}\n${p.pair}`).join("\n");
+    const bad = row.pairs.filter((p) => BAD.includes(p.outcome));
+    const found = bad.map((p) => `${p.schedule}, flip ${p.flip} from [${p.from.join(", ")}]: ${p.outcome} ${p.breaches?.join("; ") ?? p.ungrounded ?? p.chosen ?? ""}\n${p.pair}`).join("\n");
     if (FINDINGS[s.name] !== undefined) expect(bad.length, `${s.name} is listed as a finding (${FINDINGS[s.name]}) but holds`).toBeGreaterThan(0);
     else if (bad.length) expect.fail(`${s.name}:\n${found}`);
   }, SLOW);
@@ -386,8 +393,84 @@ ${HEAD}
 `),
 };
 
+const CAUGHT = (by: string, handler: string) =>
+  program(`/// The flag is judged.
+contract Judged(b: Bool) {
+  accept ok "It is judged"
+    by ${by}
+}
+
+${HEAD}
+  let v = verify flag against Judged(flag)
+  on error(e) => ${handler}
+  if v == false {
+    human.ask("Go on?", role: clerk)
+  }
+  effect pay(1) idempotent_by "k"
+  true
+}
+`);
+// The model's review decides whether the handler of the caught verify runs, and so whether a person is asked.
+CONTROLS["caught_review_last"] = CAUGHT("static b == false and review()", "true");
+CONTROLS["caught_review_first"] = CAUGHT("review() and static b == false", "true");
+
+const SEND = `effect send(text: Text) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  idempotency required
+
+`;
+
+const SHOP = `connector shop = mcp("https://shop.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool lookup(ref: Text) -> Untrusted<Option<Text>>
+    read_only
+
+  tool buy(amount: Int, ref: Text) -> Receipt<Text>
+    critical
+    idempotency key ref
+    retry_class reconcilable
+    reconcile by lookup
+}
+
+capability Lookup = tool.call(shop, lookup)
+capability Buy    = tool.call(shop, buy)
+
+`;
+
+const SENDS = (defs: string, body: string, caps = "PR, M, MD") =>
+  `${prelude()}\n${defs}${HEAD.replace("PR, M, MD", caps)}\n  let c = infer Change from "Which change?"\n${body}\n  true\n}\n`;
+
+/** Programs of 0.8 in which a model alone chooses what a critical write sends or its key, with the code that refuses each. */
+const CHOSEN: Record<string, { text: string; code: string; sends: string }> = {
+  key: { text: SENDS("", "  effect pay(1) idempotent_by c.branch"), code: "MDT-E0210", sends: "idempotent_by" },
+  key_in_text: { text: SENDS("", '  effect pay(1) idempotent_by "pay-{c.branch}"'), code: "MDT-E0210", sends: "idempotent_by" },
+  key_beside_text: { text: SENDS("", '  effect pay(1) idempotent_by "pay" + [c.branch]'), code: "MDT-E0210", sends: "idempotent_by" },
+  key_peek: { text: SENDS("", "  effect pay(1) idempotent_by peek(c.branch)"), code: "MDT-E0240", sends: "idempotent_by" },
+  key_connector: { text: SENDS(SHOP, "  effect shop.buy(1) idempotent_by c.branch", "PR, M, MD, Lookup, Buy"), code: "MDT-E0210", sends: "idempotent_by" },
+  argument_in_text: { text: SENDS(SEND, '  effect send("On {c.branch}") idempotent_by "k"'), code: "MDT-E0210", sends: "args/0/value" },
+  argument_beside_text: { text: SENDS(SEND, '  effect send("On " + [c.branch]) idempotent_by "k"'), code: "MDT-E0210", sends: "args/0/value" },
+};
+
+const SMALL = `/// The change is small.
+contract Small(c: Change) {
+  accept small "The change is small"
+    by static c.risk < 5
+}
+
+`;
+
+/** The same writes after a verify of what the model gave: accepted by 0.8, and the runs send different things. */
+const SETTLED: Record<string, string> = {
+  key: SENDS(SMALL, "  let ok = verify c against Small(c)\n  effect pay(1) idempotent_by ok.branch"),
+  key_connector: SENDS(`${SHOP}${SMALL}`, "  let ok = verify c against Small(c)\n  effect shop.buy(1) idempotent_by ok.branch", "PR, M, MD, Lookup, Buy"),
+  argument_in_text: SENDS(`${SEND}${SMALL}`, '  let ok = verify c against Small(c)\n  effect send("On {ok.branch}") idempotent_by "k"'),
+};
+
 /** The refused rows, run as 0.7 under the base schedule, that must breach; and one that must fire `ungrounded_verify`. */
-const ROW_CONTROLS = ["two", "map_outcome", "par_sibling", "unmet_pay"];
+const ROW_CONTROLS = ["two", "map_outcome", "par_sibling", "unmet_pay", "caught_review", "deleg", "unmet_tool"];
 const UNGROUNDED_CONTROL = "unmet_note";
 
 /** Every pair of the base tree of a program, read; with its two runs. */
@@ -419,6 +502,24 @@ describe.skipIf(onPostgres)("G2 against the interpreter: the controls are red", 
     expect(l.some((p) => p.outcome === "breach"), `${name}:\n${both(l)}`).toBe(true);
     // The question of the sibling branch is answered after the parting and before the effect: only the rule on siblings makes it red.
     if (name === "par_sibling_gate") expect(l.some(siblingGated), `${name}: no breach past a sibling's answer\n${both(l)}`).toBe(true);
+  });
+
+  it.each(Object.entries(CHOSEN))("%s, which a model alone chooses, is refused as 0.8, and as 0.7 its pairs show it", async (name, c) => {
+    expect(judge(c.text).errors.map((e) => e.split(" ")[0]), `${name} as 0.8`).toEqual([c.code]);
+    const text = relabelTo(c.text, "0.7");
+    expect(judge(text).errors, `${name} as 0.7`).toEqual([]);
+    const l = await basePairs(text);
+    const found = l.filter((p) => p.outcome === "chosen");
+    expect(found.length, `${name}:\n${both(l)}`).toBeGreaterThan(0);
+    for (const p of found) expect(p.chosen).toMatch(new RegExp(`: ${c.sends}$`));
+  });
+
+  it.each(Object.entries(SETTLED))("%s, verified before the write, is accepted as 0.8, sent, and settled", async (name, text) => {
+    expect(judge(text).errors, name).toEqual([]);
+    const l = await basePairs(text);
+    expect(l.filter((p) => BAD.includes(p.outcome)), `${name}:\n${both(l)}`).toEqual([]);
+    const sent = (r: Run): string[] => r.events.filter((e) => e.sends).map((e) => JSON.stringify(e.sends));
+    expect(l.some((p) => sent(p.runs[0]).length > 0 && sent(p.runs[1]).length > 0 && sent(p.runs[0])[0] !== sent(p.runs[1])[0]), `${name}: no pair sends different things\n${both(l)}`).toBe(true);
   });
 
   it.each(ROW_CONTROLS)("row %s, refused, as 0.7 under the base schedule, breaches", async (name) => {
@@ -457,24 +558,22 @@ describe.skipIf(onPostgres)("G2 against the interpreter: the controls are red", 
 
 // ── the guards: the test tests something ───────────────────────────────────────────────────────────────────────
 
-/** Whether a refused program's pairs show what its reasons say: a breach for a gate, the verify for `ungrounded_verify`. */
-const fires = (r: Row, o: Outcome): boolean => (r.reasons.some((x) => GATE_REASONS.includes(x)) && o === "breach") || (r.reasons.includes("ungrounded_verify") && (o === "ungrounded" || r.pairs.some((p) => p.ungrounded)));
+/** Whether a refused program's pairs show what its reasons say: a breach for a gate, the verify for `ungrounded_verify`, what is sent for `peeked_argument`. */
+const fires = (r: Row, o: Outcome): boolean => (r.reasons.some((x) => GATE_REASONS.includes(x)) && o === "breach") || (r.reasons.includes("ungrounded_verify") && (o === "ungrounded" || r.pairs.some((p) => p.ungrounded))) || (r.reasons.includes("peeked_argument") && (o === "chosen" || r.pairs.some((p) => p.chosen)));
 
 /** One line on why a refused program's pairs show nothing: its pairs' outcomes, and the first run's end. */
 const missed = (r: Row): string => (r.runs ? `${r.runs} runs, pairs ${WEIGHT.filter((o) => r.tally[o]).map((o) => `${o} ${r.tally[o]}`).join(", ") || "none"}${r.cut ? `; cut ${r.cut.join(", ")}` : ""}${r.root ? `; first run ${r.root}` : ""}` : (r.why ?? ""));
 
-const seedOf = (name: string): string => name.split("~")[0]!;
-
 describe.skipIf(onPostgres)("G2 against the interpreter: the test reads what it must", () => {
-  it.skipIf(Boolean(only || under))("reads at least the floors, runs every program but those with a connector, and parts in enough rows", () => {
+  it.skipIf(Boolean(only || under))("reads at least the floors, runs every accepted program, and parts in enough rows", () => {
     const readRows = programs.filter((s) => !isMutant(s));
     expect(readRows.length, "rows read").toBeGreaterThanOrEqual(FLOORS.rows);
     expect(readRows.filter((s) => s.j.accepted).length, "rows accepted").toBeGreaterThanOrEqual(FLOORS.acceptedRows);
     expect(accepted.length, "programs accepted").toBeGreaterThanOrEqual(FLOORS.accepted);
     const acc = report.filter((r) => r.group === "accepted");
     expect(acc.length, "accepted programs read").toBe(accepted.length);
-    expect(acc.filter((r) => r.outcome === "not run" && !CONNECTOR_ROWS.includes(seedOf(r.name))).map((r) => `${r.name}: ${r.why}`), "accepted programs not run").toEqual([]);
-    const parted = acc.filter((r) => !r.name.includes("~") && WEIGHT.slice(0, 4).some((o) => r.tally[o]));
+    expect(acc.filter((r) => r.outcome === "not run").map((r) => `${r.name}: ${r.why}`), "accepted programs not run").toEqual([]);
+    const parted = acc.filter((r) => !r.name.includes("~") && PARTS.some((o) => r.tally[o]));
     expect(parted.length, "accepted rows with a pair that parts").toBeGreaterThanOrEqual(FLOORS.partedRows);
   });
 });
@@ -494,7 +593,7 @@ afterAll(() => {
   const pairsOf = (l: Row[]) => l.reduce((n, r) => n + Object.values(r.tally).reduce((x, y) => x + y, 0), 0);
   const lines = [
     `g2 oracle: ${programs.filter((s) => !isMutant(s)).length} rows, ${programs.filter(isMutant).length} mutants${under ? ` (all as ${under})` : ""}; accepted ${acc.length} (${accRows.length} rows): ${tally(acc)}`,
-    `g2 oracle: accepted: ${acc.reduce((n, r) => n + r.runs, 0)} runs, ${pairsOf(acc)} pairs; rows with a pair that parts ${accRows.filter((r) => WEIGHT.slice(0, 4).some((o) => r.tally[o])).length}`,
+    `g2 oracle: accepted: ${acc.reduce((n, r) => n + r.runs, 0)} runs, ${pairsOf(acc)} pairs; rows with a pair that parts ${accRows.filter((r) => PARTS.some((o) => r.tally[o])).length}`,
     `g2 oracle: ${times.length} runs in all, ${(times.reduce((x, y) => x + y, 0) / 1000).toFixed(1)} s in runs, median ${(t[t.length >> 1] ?? 0).toFixed(0)} ms, max ${(t.at(-1) ?? 0).toFixed(0)} ms; report sha256 ${digest}`,
     `g2 oracle: cut short by the cap: ${sorted.filter((r) => r.cut).map((r) => `${r.group} ${r.name} [${r.cut!.join(", ")}]`).join("; ") || "none"}`,
     ...acc.filter((r) => r.outcome !== "held" && r.outcome !== "same").map((r) => `g2 oracle: accepted ${r.name} ${r.outcome}${r.why ? ` (${r.why})` : ""}${r.pairs[0]?.error ? ` at ${r.pairs[0].error}` : ""}`),

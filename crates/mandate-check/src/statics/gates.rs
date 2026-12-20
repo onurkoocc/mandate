@@ -60,6 +60,7 @@ use super::{Checker, canonical_parts, sub, sub_i};
 use crate::asks::effect_ask;
 use crate::caps::{TOOL_WRITE_EFFECT, callee_path, caps_of};
 use crate::stdlib::{STD_EFFECTS, is_decision_policy, std_fn};
+use crate::ty::{Level, weaker_level};
 
 /// How many nodes that reserve budget get a copy of their workflow's budget
 /// handler each (spec/assurance.md "The graph"); past it one copy serves
@@ -86,8 +87,10 @@ thread_local! {
 /// What a value carries for G2: whether a model's output can be in it, and
 /// whether it was read with `peek`; and, for a contract's own expressions,
 /// whether it reads a parameter of the contract (a part that reads none is
-/// constant).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+/// constant); and whether a value in it holds a model's output or an outside
+/// value its type does not name (spec/assurance.md "Where a key and a
+/// template come from").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Trace {
     /// A model's output can be in it, directly or by what decided it.
     pub(crate) traced: bool,
@@ -95,6 +98,19 @@ pub(crate) struct Trace {
     pub(crate) peeked: bool,
     /// It reads a parameter of the contract being unfolded.
     pub(crate) param: bool,
+    /// The weakest level of what a value in it holds, which no type says:
+    /// [`Level::Plain`] for none. It goes where the value itself goes, and
+    /// not to a value it only decides ([`Trace::decides`]).
+    pub(crate) holds: Level,
+    /// The record literal it is, in [`Gates::records`], when that is what
+    /// `holds` comes from: a field of it holds what that field was given.
+    pub(crate) record: Option<usize>,
+}
+
+impl Default for Trace {
+    fn default() -> Trace {
+        Trace::NONE
+    }
 }
 
 impl Trace {
@@ -103,13 +119,14 @@ impl Trace {
         traced: false,
         peeked: false,
         param: false,
+        holds: Level::Plain,
+        record: None,
     };
 
     /// A model's output.
     const MODEL: Trace = Trace {
         traced: true,
-        peeked: false,
-        param: false,
+        ..Trace::NONE
     };
 
     /// What a value made of `self` and `other` carries.
@@ -118,6 +135,24 @@ impl Trace {
             traced: self.traced || other.traced,
             peeked: self.peeked || other.peeked,
             param: self.param || other.param,
+            holds: weaker_level(self.holds, other.holds),
+            record: if self.holds == Level::Plain {
+                other.record
+            } else if other.holds == Level::Plain || self.record == other.record {
+                self.record
+            } else {
+                None
+            },
+        }
+    }
+
+    /// What it carries to a value it decides and is not in: a branch's
+    /// value for its condition, a receipt for its arguments.
+    fn decides(self) -> Trace {
+        Trace {
+            holds: Level::Plain,
+            record: None,
+            ..self
         }
     }
 }
@@ -183,6 +218,9 @@ struct VerifyAt {
 enum Kind {
     /// `waivable_criterion`.
     Waivable,
+    /// E0210 or E0211: a text that holds a model's output or an outside
+    /// value.
+    Text,
     /// `peeked_argument`.
     Peeked,
     /// `ungrounded_verify`.
@@ -195,6 +233,7 @@ impl Kind {
     fn reason(self) -> &'static str {
         match self {
             Kind::Waivable => "waivable_criterion",
+            Kind::Text => "text",
             Kind::Peeked => "peeked_argument",
             Kind::Ungrounded => "ungrounded_verify",
             Kind::Gate => "branch",
@@ -218,6 +257,7 @@ enum Resolved<'s> {
 /// checks read), its kind and what it names.
 #[derive(Clone)]
 struct Finding {
+    code: &'static str,
     message: String,
     facts: JsObject,
 }
@@ -247,12 +287,15 @@ impl PartialOrd for Key {
 
 /// G2's diagnostics of `program` (a 0.8 program every check before G2
 /// passed), with `defs` the definitions it sees and `origin` the module of
-/// each definition of another module. Nothing for a program before 0.8.
+/// each definition of another module; and E0210 and E0211 for the texts a
+/// critical effect takes that hold what `hidden` ([`super::Typing::hidden`])
+/// says. Nothing for a program before 0.8.
 pub(crate) fn gate_checks(
     program: Program<'_>,
     spans: Option<&Spans>,
     defs: &Map,
     origin: &[(String, String)],
+    hidden: &HashMap<String, Level>,
 ) -> Vec<Diagnostic> {
     if !program
         .language()
@@ -269,6 +312,8 @@ pub(crate) fn gate_checks(
     let mut gates = Gates {
         c: &checker,
         found: BTreeMap::new(),
+        hidden,
+        records: Vec::new(),
         walking: Vec::new(),
         consts: HashMap::new(),
         frames: Vec::new(),
@@ -321,12 +366,8 @@ impl Checker<'_> {
             None => (path.to_owned(), f.message, f.facts),
         };
         let span = nearest_span(self.spans, &at);
-        Diagnostic::new(
-            "E0240",
-            message,
-            Location::path_span(&at, span),
-            Some(facts),
-        )
+        let facts = (!facts.is_empty()).then_some(facts);
+        Diagnostic::new(f.code, message, Location::path_span(&at, span), facts)
     }
 
     /// The workflow `name`, whose check passed [`limits::GATE_STEPS`]:
@@ -338,7 +379,7 @@ impl Checker<'_> {
         Diagnostic::new(
             "E0105",
             format!(
-                "{name} takes more than {limit} steps in the gate check; the 0.8 limit is {limit}."
+                "{name} takes more than {limit} steps in the gate check; the 0.8 limit is {limit}. Split {name} into smaller workflows."
             ),
             Location::path_span(&at, nearest_span(self.spans, &at)),
             Some(JsObject::new().with("limit", limit)),
@@ -349,6 +390,11 @@ impl Checker<'_> {
 /// The walk of G2.
 struct Gates<'c, 'a> {
     c: &'c Checker<'a>,
+    /// What the texts whose type does not say so hold, by path.
+    hidden: &'c HashMap<String, Level>,
+    /// The fields of each record literal with a text in it that holds a
+    /// model's output or an outside value ([`Trace::record`]).
+    records: Vec<Vec<(&'a str, Trace)>>,
     /// The findings, by place, kind and criterion.
     found: BTreeMap<Key, Finding>,
     /// The function and skill bodies being unfolded, by name: a body is
@@ -432,7 +478,8 @@ fn type_starts_trace(
         Some(TypeForm::Ref) => {
             // `?` is a type the compiler did not know.
             let name = t.ref_name().unwrap_or("?");
-            if matches!(name, "Inferred" | "Decision" | "DecisionOutcome" | "?") {
+            let own = c.is_own_decision(name, t.args().unwrap_or_default().is_empty());
+            if !own && matches!(name, "Inferred" | "Decision" | "DecisionOutcome" | "?") {
                 return true;
             }
             if t.args().unwrap_or_default().iter().any(|a| part(a, seen)) {
@@ -849,8 +896,9 @@ impl<'a> Gates<'_, 'a> {
                     Kind::Ungrounded,
                     "",
                     Finding {
+                        code: "E0240",
                         message: format!(
-                            "At this verify every criterion of {contract} reads a model's output, and when it is not met a person is asked: the model decides whether a person is asked."
+                            "At this verify every criterion of {contract} reads a model's output, and when it is not met a person is asked: the model decides whether a person is asked. Add to {contract} an accept criterion that no model's output decides, such as a test or human.approve."
                         ),
                         facts: JsObject::new()
                             .with("reason", Kind::Ungrounded.reason())
@@ -895,6 +943,7 @@ impl<'a> Gates<'_, 'a> {
                 Kind::Gate,
                 "",
                 Finding {
+                    code: "E0240",
                     message: format!(
                         "{effect} can run without a person being asked after the decision at {decision}, which reads a model's output: ask a person after that decision and before the effect, or decide on data that is not a model's."
                     ),
@@ -956,7 +1005,7 @@ impl<'a> Gates<'_, 'a> {
         if let Some(f) = self.frames.last_mut() {
             f.conds.push(Trace {
                 param: false,
-                ..cond
+                ..cond.decides()
             });
         }
     }
@@ -1114,6 +1163,7 @@ impl<'a> Gates<'_, 'a> {
                 self.node(&path, false);
             }
             let (value, binds) = self.stmt(s, &env, &path);
+            let value = self.kept(value, &path);
             let read = self.dirty;
             self.dirty = outer_dirty.join(read);
             last = value;
@@ -1149,7 +1199,7 @@ impl<'a> Gates<'_, 'a> {
                 self.enter(read);
                 let t = h.then_expr().map(|e| self.expr(e, &scope, &at));
                 every &= t.is_some_and(|t| t.param);
-                handled = handled.join(t.unwrap_or_default());
+                handled = handled.join(self.kept(t.unwrap_or_default(), &format!("{base}/{j}")));
                 self.leave();
                 if let Some(x) = entry {
                     self.spans.insert(x, (x, self.g.nodes.len()));
@@ -1180,9 +1230,11 @@ impl<'a> Gates<'_, 'a> {
                         param: false,
                         ..read
                     };
+                    let first = format!("{base}/{}", i.saturating_add(1));
                     for &(n, t) in &binds {
                         let earlier = before.get(n).copied().unwrap_or_default();
-                        env.insert(n, either(t, earlier).join(entered));
+                        let t = either(t, earlier).join(entered);
+                        env.insert(n, self.kept(t, &super::handled_name(&first, n)));
                     }
                 }
                 _ => {}
@@ -1265,7 +1317,7 @@ impl<'a> Gates<'_, 'a> {
                 self.front = ends;
                 self.join(path);
                 self.leave();
-                (v.join(c), Vec::new())
+                (v.join(c.decides()), Vec::new())
             }
             Some(StmtOp::Loop) => {
                 // `until` is read in the scope around the loop and comes
@@ -1286,7 +1338,10 @@ impl<'a> Gates<'_, 'a> {
                 if let Some(f) = self.frames.last_mut()
                     && before.is_some_and(|b| f.return_stmts > b)
                 {
-                    f.region_return = f.region_return.join(Trace { param: false, ..u });
+                    f.region_return = f.region_return.join(Trace {
+                        param: false,
+                        ..u.decides()
+                    });
                 }
                 if let Some(h) = head {
                     for (p, g) in self.copy_front() {
@@ -1299,7 +1354,7 @@ impl<'a> Gates<'_, 'a> {
                 // schema), and absent is 10 000 (`interp.ts` `loop`); below
                 // one, in IR the schema refuses, it would run no round.
                 let rounds = s.max_iter().is_none_or(|m| m >= 1);
-                let v = v.join(u);
+                let v = v.join(u.decides());
                 (
                     Trace {
                         param: v.param && rounds,
@@ -1367,8 +1422,12 @@ impl<'a> Gates<'_, 'a> {
             return Trace::MODEL;
         }
         let t = self.expr_inner(e, env, path);
+        let t = self.kept(t, path);
         if t.traced || t.peeked {
-            self.dirty = self.dirty.join(Trace { param: false, ..t });
+            self.dirty = self.dirty.join(Trace {
+                param: false,
+                ..t.decides()
+            });
         }
         t
     }
@@ -1504,7 +1563,8 @@ impl<'a> Gates<'_, 'a> {
                             .and_then(|a| a.get("value"))
                             .and_then(Expr::of);
                         self.no_gate = self.no_gate.saturating_add(1);
-                        t = t.join(self.expr_opt(first, env, &sub_i(&at, "args", 0, "/value")));
+                        let data = self.expr_opt(first, env, &sub_i(&at, "args", 0, "/value"));
+                        t = t.join(self.kept(data, &at));
                         self.no_gate = self.no_gate.saturating_sub(1);
                         self.unevaluated(|me| {
                             for (j, a) in values.iter().enumerate().skip(1) {
@@ -1516,11 +1576,20 @@ impl<'a> Gates<'_, 'a> {
                         t = t.join(self.expr(x, env, &at));
                     }
                 }
-                t
+                Trace { record: None, ..t }
             }
             ExprOp::Var => self.var(e.name().unwrap_or_default(), env),
-            ExprOp::Field | ExprOp::Unary | ExprOp::Try | ExprOp::Await => {
-                self.expr_opt(e.operand(), env, &sub(path, "of"))
+            ExprOp::Field => {
+                let t = self.expr_opt(e.operand(), env, &sub(path, "of"));
+                self.field_of(t, e.name().unwrap_or_default())
+            }
+            ExprOp::Unary | ExprOp::Try | ExprOp::Await => {
+                let t = self.expr_opt(e.operand(), env, &sub(path, "of"));
+                if e.get("uop").and_then(Value::as_str) == Some("not") {
+                    t.decides()
+                } else {
+                    t
+                }
             }
             ExprOp::Binary => {
                 let l = self.expr_opt(e.left(), env, &sub(path, "left"));
@@ -1542,11 +1611,18 @@ impl<'a> Gates<'_, 'a> {
                 }
                 // The right operand of `and`/`or` may be skipped: a parameter
                 // it reads is not read for sure.
-                l.join(if logical {
+                let t = l.join(if logical {
                     Trace { param: false, ..r }
                 } else {
                     r
-                })
+                });
+                // A comparison, `in`, `and` and `or` give a Bool about their
+                // operands, which is none of them.
+                if super::expr::arithmetic(e) {
+                    Trace { record: None, ..t }
+                } else {
+                    t.decides()
+                }
             }
             ExprOp::Range => {
                 let f = self.expr_opt(e.from(), env, &sub(path, "from"));
@@ -1558,15 +1634,18 @@ impl<'a> Gates<'_, 'a> {
                 let mut fields: Vec<(&'a str, &'a Value)> = e.fields().collect();
                 fields.sort_by(|a, b| compare_utf16(a.0, b.0));
                 let mut t = Trace::NONE;
+                let mut given: Vec<(&'a str, Trace)> = Vec::new();
                 for (name, v) in fields {
                     if let Some(x) = Expr::of(v) {
                         let at = format!("{path}/fields/{}", mandate_ir::ptr_token(name));
-                        t = t.join(self.expr(x, env, &at));
+                        let f = self.expr(x, env, &at);
+                        given.push((name, f));
+                        t = t.join(f);
                     } else {
                         self.step();
                     }
                 }
-                t
+                self.record_of(t, given)
             }
             ExprOp::Infer => {
                 self.expr_opt(e.from(), env, &sub(path, "from"));
@@ -1659,8 +1738,9 @@ impl<'a> Gates<'_, 'a> {
                     let mut names = Vec::new();
                     let read_pattern = pattern_names(c.pattern(), &mut names);
                     self.charge(read_pattern.saturating_add(start.len()));
+                    let bound = self.kept(on, &sub_i(path, "cases", i, "/pattern"));
                     for n in names {
-                        scope.insert(n, on);
+                        scope.insert(n, bound);
                     }
                     self.front = start.clone();
                     let arm = self.expr_opt(c.then(), &scope, &sub_i(path, "cases", i, "/then"));
@@ -1676,7 +1756,7 @@ impl<'a> Gates<'_, 'a> {
                     param: v.param && every,
                     ..v
                 }
-                .join(on)
+                .join(on.decides())
             }
             ExprOp::Block => self.block(e.body(), env, &sub(path, "body")),
             ExprOp::Map => {
@@ -1740,10 +1820,56 @@ impl<'a> Gates<'_, 'a> {
                     param: false,
                     ..body.join(read)
                 }
-                .join(over)
+                .join(over.decides())
             }
             ExprOp::Call => self.call(e, env, path),
         }
+    }
+
+    /// The value at `path`, which carries `t`: it holds what the typing found
+    /// there that its type does not say ([`super::Typing::hidden`]), and then
+    /// it may be another value than the record literal `t` names; a count
+    /// holds nothing.
+    #[inline(never)]
+    fn kept(&self, t: Trace, path: &str) -> Trace {
+        match self.hidden.get(path) {
+            Some(Level::Plain) => t.decides(),
+            Some(level) => Trace {
+                holds: weaker_level(t.holds, *level),
+                record: None,
+                ..t
+            },
+            None => t,
+        }
+    }
+
+    /// A record literal that carries `t`, its fields `given`.
+    fn record_of(&mut self, t: Trace, given: Vec<(&'a str, Trace)>) -> Trace {
+        if t.holds == Level::Plain {
+            return t;
+        }
+        self.charge(given.len());
+        self.records.push(given);
+        Trace {
+            record: self.records.len().checked_sub(1),
+            ..t
+        }
+    }
+
+    /// The field `name` of a value that carries `t`: of a record literal, it
+    /// holds what that field was given.
+    fn field_of(&mut self, t: Trace, name: &str) -> Trace {
+        let Some(fields) = t.record.and_then(|r| self.records.get(r)) else {
+            return t;
+        };
+        let work = fields.len();
+        let given = fields.iter().find(|(n, _)| *n == name).map(|(_, f)| *f);
+        self.charge(work);
+        given.map_or(t, |f| Trace {
+            holds: f.holds,
+            record: f.record,
+            ..t
+        })
     }
 
     /// A name: a variable in scope, a constant, a definition or a variant
@@ -1870,7 +1996,7 @@ impl<'a> Gates<'_, 'a> {
             }
             Resolved::Tool => {
                 let args = self.args(values, env, path);
-                args.iter().fold(Trace::NONE, |a, b| a.join(*b))
+                args.iter().fold(Trace::NONE, |a, b| a.join(b.decides()))
             }
             // `narrow` as an expression is a capability: the run evaluates
             // neither `<expr>` nor an argument (1086). `with caps` reads its
@@ -1967,10 +2093,16 @@ impl<'a> Gates<'_, 'a> {
             }
             // A call spreads what its argument carries (G2 "Model izi"):
             // the length of a traced or peeked value is one too.
-            "quote" | "len" => {
+            "quote" => {
                 let t = arg(self, 0);
                 unread(self, 1);
-                t
+                Trace { record: None, ..t }
+            }
+            // A count is the run's own.
+            "len" => {
+                let t = arg(self, 0);
+                unread(self, 1);
+                t.decides()
             }
             // 1080: no argument.
             "time.now" => {
@@ -2005,6 +2137,7 @@ impl<'a> Gates<'_, 'a> {
                     .first()
                     .copied()
                     .unwrap_or_default()
+                    .decides()
             }
             // The run reads the first argument and `max_class` as written,
             // and evaluates each other named argument in turn and no other
@@ -2017,7 +2150,7 @@ impl<'a> Gates<'_, 'a> {
                         self.unevaluated(|me| arg(me, i));
                         continue;
                     }
-                    t = t.join(arg(self, i));
+                    t = t.join(arg(self, i).decides());
                 }
                 t
             }
@@ -2030,7 +2163,7 @@ impl<'a> Gates<'_, 'a> {
             // 1071–1073, 1082–1084: every argument, in turn.
             p if is_decision_policy(p) || std_fn(p).is_some() => {
                 let args = self.args(values, env, path);
-                args.iter().fold(Trace::NONE, |a, b| a.join(*b))
+                args.iter().fold(Trace::NONE, |a, b| a.join(b.decides()))
             }
             // Any other call the run cannot make (1087), or the walk does
             // not know: class (c), the callee too when it is no name.
@@ -2069,7 +2202,7 @@ impl<'a> Gates<'_, 'a> {
     /// budget, and a bodiless one is a checked place when what it may use
     /// allows a critical effect; under `supervise escalate` a question
     /// comes after it, back to it and on. Every agent the run may hand the
-    /// skill to counts ([`Gates::delegated_agents`]): the value carries what
+    /// skill to counts ([`delegated_agents`]): the value carries what
     /// each of them gives, and the place is checked when any of them is a
     /// bodiless skill whose capabilities allow a critical effect.
     fn delegate(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
@@ -2079,7 +2212,7 @@ impl<'a> Gates<'_, 'a> {
         self.expr_opt(e.timeout(), env, &sub(path, "timeout"));
         self.caps(e.caps(), env, path);
         self.supervise(e.supervise().map(|c| c.args()), env, path);
-        let agents = self.delegated_agents(e);
+        let agents = delegated_agents(e);
         let skill = e.skill();
         let skill_of = |me: &Self, a: &str| {
             skill.and_then(|s| me.c.def_of(a, DefKind::Agent).and_then(|d| d.skill(s)))
@@ -2180,35 +2313,6 @@ impl<'a> Gates<'_, 'a> {
         value
     }
 
-    /// The agents a `delegate` (or `spawn`) may hand its skill to
-    /// (`interp.ts` `delegate`, 1378, 1398–1400): the one it names, and
-    /// under `supervise degrade(to: F)`, with `F` a name, `F` too, which the
-    /// run sends the same skill with the same arguments once, after an
-    /// attempt fails with `Timeout` or `SkillFailed`. `F`'s own failure is
-    /// the delegation's (1400): it falls back no further. `restart` and
-    /// `escalate` run the agent named again (1391, 1414).
-    fn delegated_agents(&self, e: Expr<'a>) -> Vec<&'a str> {
-        let mut out: Vec<&'a str> = e.agent().into_iter().collect();
-        let fallback = e
-            .supervise()
-            .filter(|s| s.name() == Some("degrade"))
-            .and_then(|s| {
-                s.args()
-                    .iter()
-                    .find(|a| a.get("name").and_then(Value::as_str) == Some("to"))
-            })
-            .and_then(|a| a.get("value"))
-            .and_then(Expr::of)
-            .filter(|x| x.is(ExprOp::Var))
-            .and_then(Expr::name);
-        if let Some(f) = fallback
-            && !out.contains(&f)
-        {
-            out.push(f);
-        }
-        out
-    }
-
     /// The critical effects the agent `agent` of a `delegate` or `plan`
     /// holds a capability of, and its skill `skill` declares.
     fn agent_criticals(&mut self, agent: Option<&str>, skill: Option<&str>) -> Vec<String> {
@@ -2288,9 +2392,9 @@ impl<'a> Gates<'_, 'a> {
         out
     }
 
-    /// An effect: what its arguments carry (its receipt), and
-    /// `peeked_argument` for each argument of a critical effect read with
-    /// `peek`. A critical effect is an event, and checked when it is not
+    /// An effect: what its arguments and its key carry (its receipt: the key
+    /// decides which call's receipt it is), and `peeked_argument` for each
+    /// argument and the key of a critical effect read with `peek`. A critical effect is an event, and checked when it is not
     /// exempt; an effect is a question place, and an event, where the
     /// question count places a question at it (`crate::asks::effect_ask`,
     /// the one decision for both): a person authorizes it, or the owner is
@@ -2298,10 +2402,10 @@ impl<'a> Gates<'_, 'a> {
     /// no person authorizes and a batch step in a map's body ask no one.
     fn effect(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let args = self.args(e.arg_values(), env, path);
-        self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
+        let key = self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
         let name = e.name().unwrap_or_default();
         self.charge(text_steps(name));
-        self.peeked_args(name, &args, path);
+        self.critical_args(name, &args, path);
         let critical = self.c.is_critical_effect(name);
         let ask = effect_ask(
             &|n, k| self.c.def_of(n, k),
@@ -2313,6 +2417,9 @@ impl<'a> Gates<'_, 'a> {
             true,
         );
         self.charge(self.handlers.len());
+        if critical {
+            self.key_of(name, key, path);
+        }
         let checked = (critical && !ask.exempt).then(|| name.to_owned());
         let asks = ask.asks();
         let n = self.node(path, false);
@@ -2321,22 +2428,80 @@ impl<'a> Gates<'_, 'a> {
             x.ask = asks;
             x.checked = checked;
         });
-        args.iter().fold(Trace::NONE, |a, b| a.join(*b))
+        args.iter().fold(key, |a, b| a.join(*b)).decides()
     }
 
-    /// `peeked_argument` for each argument (at `path`) of the critical
-    /// effect `name` that carries `args` and is read with `peek`.
-    fn peeked_args(&mut self, name: &str, args: &[Trace], path: &str) {
+    /// The `idempotent_by` key of the critical write `name` at `path`, which
+    /// carries `key`: E0210 when a value in it holds a model's output or an
+    /// outside value, `peeked_argument` when it was read with `peek`.
+    fn key_of(&mut self, name: &str, key: Trace, path: &str) {
+        if let Some(what) = held(key.holds) {
+            self.record(
+                sub(path, "idempotent_by"),
+                Kind::Text,
+                "",
+                Finding {
+                    code: "E0210",
+                    message: format!(
+                        "The idempotent_by key of {name} holds {what}, in a value whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first."
+                    ),
+                    facts: JsObject::new(),
+                },
+            );
+        }
+        if key.peeked {
+            self.record(
+                sub(path, "idempotent_by"),
+                Kind::Peeked,
+                "",
+                Finding {
+                    code: "E0240",
+                    message: format!(
+                        "The idempotent_by key of {name} is read with peek: whoever chooses the key decides whether the write is sent again, so a critical effect takes only a verified key."
+                    ),
+                    facts: JsObject::new()
+                        .with("reason", Kind::Peeked.reason())
+                        .with("effect", name),
+                },
+            );
+        }
+    }
+
+    /// Each argument (at `path`) of the critical effect `name`, which carry
+    /// `args`: E0210 or E0211 for one a text in which holds a model's output
+    /// or an outside value, as the value itself would be, and
+    /// `peeked_argument` for one read with `peek`.
+    fn critical_args(&mut self, name: &str, args: &[Trace], path: &str) {
         if !self.c.is_critical_effect(name) {
             return;
         }
         for (i, t) in args.iter().enumerate() {
+            if let Some(what) = held(t.holds) {
+                let code = if t.holds == Level::Inferred {
+                    "E0210"
+                } else {
+                    "E0211"
+                };
+                self.record(
+                    sub_i(path, "args", i, "/value"),
+                    Kind::Text,
+                    "",
+                    Finding {
+                        code,
+                        message: format!(
+                            "An argument of {name} holds {what}, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first."
+                        ),
+                        facts: JsObject::new(),
+                    },
+                );
+            }
             if t.peeked {
                 self.record(
                     sub_i(path, "args", i, "/value"),
                     Kind::Peeked,
                     "",
                     Finding {
+                        code: "E0240",
                         message: format!(
                             "An argument of {name} is read with peek: a critical effect takes only verified values."
                         ),
@@ -2356,7 +2521,9 @@ impl<'a> Gates<'_, 'a> {
     /// `…/members/<component>`), in that order; then the set is an event.
     fn changeset(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
         let mut t = self.expr_opt(e.plan(), env, &sub(path, "plan"));
-        self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
+        let key = self.expr_opt(e.idempotent_by(), env, &sub(path, "idempotent_by"));
+        self.key_of("changeset", key, path);
+        t = t.join(key);
         let members: Vec<(&'a str, mandate_ir::ChangesetMember<'a>)> =
             e.changeset_members().collect();
         let mut ordered: Vec<(&'a str, mandate_ir::ChangesetMember<'a>)> = Vec::new();
@@ -2383,7 +2550,7 @@ impl<'a> Gates<'_, 'a> {
             let at = format!("{path}/members/{}", mandate_ir::ptr_token(name));
             self.charge(text_steps(&at));
             let args = self.args(m.arg_values(), env, &at);
-            self.peeked_args(m.effect().unwrap_or_default(), &args, &at);
+            self.critical_args(m.effect().unwrap_or_default(), &args, &at);
             t = args.iter().fold(t, |a, b| a.join(*b));
         }
         for (name, m) in &ordered {
@@ -2402,7 +2569,7 @@ impl<'a> Gates<'_, 'a> {
             x.event = true;
             x.ask = true;
         });
-        t
+        t.decides()
     }
 
     /// `verify s against C(…)`: the contract unfolded with what the `verify`
@@ -2550,6 +2717,7 @@ impl<'a> Gates<'_, 'a> {
                         Kind::Waivable,
                         cname,
                         Finding {
+                            code: "E0240",
                             message: format!(
                                 "{name}.{cname} can be waived, and at this verify it reads a model's output: a model's own claim cannot pass a criterion a person may waive. Check it with an independent verifier, on data that is not a model's, or show every item to a person."
                             ),
@@ -2579,7 +2747,12 @@ impl<'a> Gates<'_, 'a> {
                             .is_some_and(|x| x.is(ExprOp::Var) && x.name() == Some(n))
                 })
             });
-        let mut value = if person && whole { Trace::NONE } else { s };
+        // What was verified holds nothing unverified.
+        let mut value = if person && whole {
+            Trace::NONE
+        } else {
+            s.decides()
+        };
         let mut span = None;
         if let Some(u) = e.on_unmet() {
             let unmet_traced = traced || model_checked;
@@ -2589,7 +2762,7 @@ impl<'a> Gates<'_, 'a> {
             let entered = Trace {
                 traced: unmet_traced,
                 peeked: read.peeked,
-                param: false,
+                ..Trace::NONE
             };
             let mut scope = self.scope(env);
             if let Some(b) = u.bind() {
@@ -2705,6 +2878,10 @@ impl<'a> Gates<'_, 'a> {
                 return;
             }
             if callee == "review" {
+                // A model's call: whether the `verify` is met, and so
+                // whether its statement fails into its handlers, is the
+                // model's word.
+                self.dirty = self.dirty.join(Trace::MODEL);
                 parts.review = true;
                 parts.model_after_person |= parts.after_person.is_some();
             } else {
@@ -2810,6 +2987,16 @@ impl Parts {
     }
 }
 
+/// What a text of `holds` holds, as a message says it; nothing for a text of
+/// values known as what they are.
+fn held(holds: Level) -> Option<&'static str> {
+    match holds {
+        Level::Verified | Level::Plain => None,
+        Level::Inferred => Some("a model's output"),
+        Level::Untrusted => Some("a value from outside"),
+    }
+}
+
 /// What a value that is `a` on some ways and `b` on the others carries: what
 /// either carries, and a parameter read for sure only when both read one.
 fn either(a: Trace, b: Trace) -> Trace {
@@ -2853,6 +3040,35 @@ fn positional(values: &[Value], args: &[Trace]) -> Vec<Trace> {
         .filter(|(a, _)| is_positional(a))
         .map(|(_, t)| *t)
         .collect()
+}
+
+/// The agents a `delegate` (or `spawn`) may hand its skill to
+/// (`interp.ts` `delegate`, 1378, 1398–1400): the one it names, and
+/// under `supervise degrade(to: F)`, with `F` a name, `F` too, which the
+/// run sends the same skill with the same arguments once, after an
+/// attempt fails with `Timeout` or `SkillFailed`. `F`'s own failure is
+/// the delegation's (1400): it falls back no further. `restart` and
+/// `escalate` run the agent named again (1391, 1414).
+pub(super) fn delegated_agents<'a>(e: Expr<'a>) -> Vec<&'a str> {
+    let mut out: Vec<&'a str> = e.agent().into_iter().collect();
+    let fallback = e
+        .supervise()
+        .filter(|s| s.name() == Some("degrade"))
+        .and_then(|s| {
+            s.args()
+                .iter()
+                .find(|a| a.get("name").and_then(Value::as_str) == Some("to"))
+        })
+        .and_then(|a| a.get("value"))
+        .and_then(Expr::of)
+        .filter(|x| x.is(ExprOp::Var))
+        .and_then(Expr::name);
+    if let Some(f) = fallback
+        && !out.contains(&f)
+    {
+        out.push(f);
+    }
+    out
 }
 
 /// The names `p` binds; how many patterns it read.

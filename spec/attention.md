@@ -1835,7 +1835,7 @@ ERP and mailbox, in Docker and in CI:
 | Notifications carry only S0 and S1 | The file adapter's lines |
 | `asks` holds | At most 2 questions settled; with `--limit asks=1` the invoice run is refused at start with `attention_above_asks`; `asks_exhausted` is shown through the test hook when the facts under-report |
 | A missed deadline escalates | The simulated clock passes one day, `mandate tick`, `review_escalated`, and `finance_lead` decides; in a second run both deadlines pass |
-| Replay gives the same result | `replayRun` equals the live result |
+| Replay gives the same result | `replayRun` equals the result of a `live` run whose every write was confirmed ([Replaying some runs returns `partial`](#known-limits-of-07)) |
 | A mutation for every new rule | Every 0.7 code has a case; each run-time refusal has a test (`asks_exhausted`, `unpromoted`, `facts_mismatch`, a forged `promote` or one from the wrong role, `bad_notification_channel`) |
 | 0.1 to 0.6 unchanged | The golden files, the default views' digests and the vectors do not change, with these exceptions, the files that were on `main` and that the release changes: `conformance/S02h/case.json` and `vectors/diagnostics-0.6/conformance-1.json` (the E0103 list of versions now names 0.7), and `vectors/diagnostics-0.6/conformance-1.json` and `summary.json` also for the cases `E0220i` and `E1706f` (the data class of a function's result applied to 0.6, see the security note under [Static rules](#static-rules)) |
 
@@ -1878,7 +1878,7 @@ asks.
 | 5 | Notifications carry only S0 and S1 | open | The owner looked at the notifications; no assessment was recorded. |
 | 6 | `asks` holds | passed | The card said at most 2 questions, `status` showed the limit 2, and a start with `--limit asks=1` was refused with `attention_above_asks`. Seen in the session: the finished runs `d1` and `l1` still showed `reserved 1` ([A finished run keeps its `asks` reservation](#known-limits-of-07)). |
 | 7 | A missed deadline escalates | open | The question was seen to pass to `ben`; the final state of the run `r2` was not recorded. |
-| 8 | Replay gives the same result | passed | The replays of the `design` run `d1` and of the `live` run `l1` were `complete` and gave the run's result. The replay of the `read_only` run `r1` was `partial`, as documented ([Replaying a `read_only` run returns `partial`](#known-limits-of-07)). |
+| 8 | Replay gives the same result | passed | The replays of the `design` run `d1` and of the `live` run `l1` were `complete` and gave the run's result. The replay of the `read_only` run `r1` was `partial`, as documented ([Replaying some runs returns `partial`](#known-limits-of-07)). |
 
 A criterion is `passed` only on the participant's word. Criteria 1, 4, 5 and
 7 are open, the one that was not shown among them.
@@ -1918,14 +1918,16 @@ is a defect that a test hides: where a test pins one, the entry says so.
   and only a signed decision is evidence. There is no server and no
   listener in 0.7. See [How the commands are built](#how-the-commands-are-built)
   and [Not in 0.7](#not-in-07).
-- **Replaying a `read_only` run returns `partial`.** In a replay a single
+- **Replaying some runs returns `partial`.** In a replay a single
   effect's `would_apply` action is not given back (only a `confirmed` one
   is), and a change set's members go through the same step, so the replay of
   a `read_only` run that writes through a connector stops at its first write.
+  A refused write is not given back either: the replay of a `live` run that
+  handled `Rejected` and went on stops at that write.
   This is older than 0.7 ([`system.md`](system.md#reads-and-run-modes-b6)),
   and the acceptance rehearsal pins it for the `read_only` run of the
-  invoice flow, as it pins that a `design` and a `live` run replay to their
-  result ([Acceptance](#acceptance)).
+  invoice flow, as it pins that its `design` run and its `live` run, whose
+  every write was confirmed, replay to their result ([Acceptance](#acceptance)).
 - **Idempotency of a write holds within a run, not across runs.** The
   operation key that is sent as the idempotency key includes the run id, so
   a second `live` run over the same inbox posts the same invoices again, as

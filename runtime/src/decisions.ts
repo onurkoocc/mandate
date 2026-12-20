@@ -24,10 +24,11 @@
 // rule; runtime.ts applies it where a decision arrives.
 
 import { createPublicKey, type KeyObject } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Lock } from "@mandate/bridge";
 import { EvidenceSigner, keyIdOf, TrustedKeys, type EvidenceRecord } from "./evidence.js";
+import { writeAlone } from "./owner-only.js";
 import { Violation } from "./signals.js";
 import { digest, isObj, own, type Value } from "./values.js";
 
@@ -385,17 +386,24 @@ export function keyFileName(keyId: string): string {
 /**
  * Creates a member's key in `file`, readable by its owner only, and returns
  * it. An existing file is never replaced: a key that signed decisions is
- * someone's identity.
+ * someone's identity. On Windows, where a mode keeps no one out, the file is
+ * made the user's alone before the key is in it (`writeAlone`, which
+ * `restrict` is for; the tests give their own), or no key is made.
  */
-export function newDecisionKey(file: string): EvidenceSigner {
+export function newDecisionKey(file: string, restrict?: (path: string, folder: boolean) => void): EvidenceSigner {
   if (existsSync(file)) throw new Violation("key_exists", `${file} exists; a key is not replaced.`);
-  return EvidenceSigner.createIn(file);
+  if (process.platform !== "win32") return EvidenceSigner.createIn(file);
+  const { signer, pem } = EvidenceSigner.generateWithPem();
+  mkdirSync(dirname(file), { recursive: true });
+  writeAlone(file, pem, restrict);
+  return signer;
 }
 
 /**
  * Why a private key file must not be used: on POSIX, anyone but its owner can
  * read or write it. Windows has no such modes, and its ACLs are not read
- * here: there the file is as private as the directory it is in.
+ * here: a key made there is its user's alone, and one copied there is as
+ * private as the directory it is in.
  */
 export function privateKeyProblem(file: string): string | undefined {
   if (process.platform === "win32") return undefined;

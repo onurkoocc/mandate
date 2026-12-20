@@ -520,7 +520,7 @@ pub(crate) fn check_capped(
     // 0.8: G2, once every check before it passes (spec/assurance.md).
     if !has_errors(&diagnostics) {
         diagnostics.extend(
-            gate_stage(target, &loaded.spans, target_linked)
+            gate_stage(target, &loaded.spans, target_linked, typing)
                 .into_iter()
                 .map(back),
         );
@@ -683,8 +683,15 @@ fn gate_stage(
     target: Program<'_>,
     spans: &Spans,
     linked: &crate::modules::Linked,
+    typing: &crate::statics::Typing,
 ) -> Vec<Diagnostic> {
-    crate::statics::gate_checks(target, Some(spans), &linked.defs, &linked.origin)
+    crate::statics::gate_checks(
+        target,
+        Some(spans),
+        &linked.defs,
+        &linked.origin,
+        &typing.hidden,
+    )
 }
 
 /// What a check reads of the libraries (`crate::library::for_check`), and

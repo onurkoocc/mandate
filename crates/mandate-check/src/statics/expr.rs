@@ -66,7 +66,8 @@ fn kind(p: Option<Pattern<'_>>) -> Option<PatternKind> {
 /// binds, a tag's arguments to the arm's fields (and their own arguments
 /// to nothing), each of the class of the switch's subject `of` and resting
 /// on what it rests on. With `strict` (0.6), a name bound to a type with an
-/// unknown in it (an argument the arm has no field for) is silent.
+/// unknown in it (an argument the arm has no field for) is silent, and
+/// `unseen` says what it is a part of.
 fn bind_pattern(
     p: Option<Pattern<'_>>,
     subject: &Ty,
@@ -74,26 +75,60 @@ fn bind_pattern(
     into: &mut HashMap<String, Val>,
     of: &Val,
     strict: bool,
+    unseen: &mut Unseen<'_>,
 ) {
     let Some(p) = p else { return };
     match p.kind() {
         Some(PatternKind::Bind) => {
-            into.insert(
-                p.name().unwrap_or_default().to_owned(),
-                Val::like(subject.clone(), of),
-            );
+            let name = p.name().unwrap_or_default().to_owned();
+            if let Some(whole) = unseen.whole {
+                unseen.names.push((name.clone(), whole.clone()));
+            }
+            into.insert(name, Val::like(subject.clone(), of));
         }
         Some(PatternKind::Tag) => {
             let fields = arm(p.tag().unwrap_or_default());
             for (i, a) in p.args().iter().enumerate() {
-                let t = fields.get(i).cloned().unwrap_or(UNKNOWN);
+                let seen = fields.get(i);
+                let t = seen.cloned().unwrap_or(UNKNOWN);
                 let mut of_field = of.clone();
                 of_field.silent = of.silent || (strict && has_unknown(&t));
-                bind_pattern(Pattern::of(a), &t, &|_| Vec::new(), into, &of_field, strict);
+                let mut inner = Unseen {
+                    whole: seen.is_none().then(|| unseen.whole.unwrap_or(subject)),
+                    names: std::mem::take(&mut unseen.names),
+                };
+                bind_pattern(
+                    Pattern::of(a),
+                    &t,
+                    &|_| Vec::new(),
+                    into,
+                    &of_field,
+                    strict,
+                    &mut inner,
+                );
+                unseen.names = inner.names;
             }
         }
         _ => {}
     }
+}
+
+/// The names a pattern binds to a part the checker sees no type for, each
+/// with the type of the value it is a part of, and that value's type where
+/// the pattern stands in such a part.
+#[derive(Default)]
+struct Unseen<'t> {
+    whole: Option<&'t Ty>,
+    names: Vec<(String, Ty)>,
+}
+
+/// Whether the `binary` `e` gives a value made of its operands (`+` of a text
+/// shows the other operand as text), and not a Bool about them.
+pub(super) fn arithmetic(e: Expr<'_>) -> bool {
+    matches!(
+        e.get("bop").and_then(Value::as_str),
+        Some("+" | "-" | "*" | "/")
+    )
 }
 
 /// Whether `t` is `human(message, role: r)`, whom an escalation asks.
@@ -286,6 +321,8 @@ impl<'a> Checker<'a> {
                     .fold(v.made.level(), |l, x| weaker_level(l, self.level_of(x))),
             );
         }
+        let held: Vec<&Val> = items.iter().collect();
+        self.hides_items(&held, &v.ty, path);
         v
     }
 
@@ -322,6 +359,7 @@ impl<'a> Checker<'a> {
             if let Some(x) = p.get("expr").and_then(Expr::of) {
                 let at = sub_i(path, "parts", i, "/expr");
                 let v = self.expr(x, frame, &at);
+                self.hides(&v, path);
                 out.cls = out.cls.max(v.cls);
                 out.waivable = out.waivable || v.waivable;
                 out.silent = out.silent || v.silent;
@@ -451,10 +489,16 @@ impl<'a> Checker<'a> {
                 None => break Val::unknown(),
             }
         };
+        // `at` is the innermost one's place, then each one's around it.
         while let Some((b, l)) = spine.pop() {
-            r = Self::binary_of(b, &l, &r);
+            let v = Self::binary_of(b, &l, &r);
+            if arithmetic(b) {
+                self.hides_items(&[&l, &r], &v.ty, &at);
+            }
+            r = v;
             if !spine.is_empty() {
                 r = self.raised(r);
+                at.truncate(at.len().saturating_sub("/right".len()));
             }
         }
         r
@@ -475,11 +519,7 @@ impl<'a> Checker<'a> {
     fn binary_of(e: Expr<'a>, l: &Val, r: &Val) -> Val {
         let el = epistemic(&l.ty);
         let lvl = join_level(el.level, epistemic(&r.ty).level);
-        let arith = matches!(
-            e.get("bop").and_then(Value::as_str),
-            Some("+" | "-" | "*" | "/")
-        );
-        let inner = if arith { el.inner } else { bool_ty() };
+        let inner = if arithmetic(e) { el.inner } else { bool_ty() };
         Val {
             ty: with_level(inner, lvl, None),
             cls: l.cls.max(r.cls),
@@ -500,6 +540,7 @@ impl<'a> Checker<'a> {
         if !self.at_least(Language::V0_6) {
             return Val::unknown();
         }
+        self.hides_items(&[&from, &to], &UNKNOWN, path);
         let ends = Val {
             ty: UNKNOWN,
             cls: from.cls.max(to.cls),
@@ -615,7 +656,9 @@ impl<'a> Checker<'a> {
         let v = self.expr_or_unknown(e.operand(), frame, &at);
         let ep = epistemic(&v.ty);
         if ep.inner.is_named("Result") {
-            return Val::like(with_level(ep.inner.arg(0), unverified(ep.level), None), &v);
+            let ty = with_level(ep.inner.arg(0), unverified(ep.level), None);
+            self.hides_items(&[&v], &ty, path);
+            return Val::like(ty, &v);
         }
         if self.at_least(Language::V0_6) {
             return v;
@@ -636,13 +679,38 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let pp = sub_i(path, "parts", i, "/expr");
-            let v = self.expr(x, frame, &pp);
+            let v = if self.own_quote(x) {
+                self.built_in_quote(x, frame, &pp)
+            } else {
+                self.expr(x, frame, &pp)
+            };
             out.cls = out.cls.max(v.cls);
             out.waivable = out.waivable || v.waivable;
             out.silent = out.silent || v.silent;
             self.prompt_part(x, &v, &pp);
+            self.hides(&v, path);
         }
         out
+    }
+
+    /// 0.8: whether the part `x` of a prompt is `quote(…)` where the program
+    /// defines a function of that name, which the run does not call there
+    /// (`interp.ts` `prompt`).
+    fn own_quote(&self, x: Expr<'a>) -> bool {
+        self.at_least(Language::V0_8)
+            && x.is(ExprOp::Call)
+            && callee_is(x, "quote")
+            && self.def_of("quote", DefKind::Fn).is_some()
+    }
+
+    /// `quote(v)` read as the built-in one: a `Text` that holds `v`.
+    #[inline(never)]
+    fn built_in_quote(&mut self, x: Expr<'a>, frame: &mut Frame<'a>, path: &str) -> Val {
+        let args = self.call_args(x, frame, path);
+        let none = Val::unknown();
+        let v = args.first().unwrap_or(&none);
+        self.hides(v, path);
+        self.raised(Val::like(text_ty(), v))
     }
 
     /// E0215 for a part of a prompt's instructions that is untrusted or
@@ -730,7 +798,13 @@ impl<'a> Checker<'a> {
             .map(|b| b.fields)
             .or_else(|| fields_of(&ep.inner, self))
         else {
-            return self.field_unseen(&ep.inner, ep.level, name, &base);
+            let v = self.field_unseen(&ep.inner, ep.level, name, &base);
+            if v.ty.is_named("Int") {
+                self.counts(path);
+            } else {
+                self.hides_items(&[&base], &v.ty, path);
+            }
+            return v;
         };
         match field(&fields, name) {
             None => {
@@ -1022,7 +1096,12 @@ impl<'a> Checker<'a> {
         of: &Val,
     ) -> Val {
         match p.as_str() {
-            "quote" => return Val::like(text_ty(), of),
+            "quote" => {
+                if let Some(a) = args.first() {
+                    self.hides(a, path);
+                }
+                return Val::like(text_ty(), of);
+            }
             // A count is the run's own, however what it counts is known
             // (spec/attention.md "What is shown").
             "len" => {
@@ -1267,6 +1346,7 @@ impl<'a> Checker<'a> {
                     if p.is_some() {
                         self.problem(p, at);
                     } else {
+                        self.hides_items(&[&v], &with_level(ft.clone(), ep.level, None), at);
                         self.silent_where_verified(&v, &ft, at);
                     }
                 }
@@ -1481,7 +1561,7 @@ impl<'a> Checker<'a> {
         // met, the handler's (but for the one exception).
         match handler {
             Some((then, h)) if self.at_least(Language::V0_6) && !unmet_keeps_verified(then) => {
-                self.join(&verified, &h)
+                self.join_at(&verified, &h, path)
             }
             // 0.8: an escalation's or a pause's answer comes back in the
             // value's place when the contract is not met: no value a person
@@ -1553,14 +1633,23 @@ impl<'a> Checker<'a> {
         // 0.6: the runtime gives the arm that matches, any of them: the
         // switch's value is their join. Before, the first arm's.
         let joins = self.at_least(Language::V0_6);
+        // A source before 0.8 binds `Confident(x)` as a plain `T`; for a
+        // program of 0.8 it is the model's output it is in a source of 0.8.
+        let plain = matches!(arm, Arm::Confident(_))
+            && self.at_least(Language::V0_8)
+            && !self.source_at_least(path, Language::V0_8);
         for (i, c) in e.cases().enumerate() {
             let since = self.out.len();
+            if plain {
+                self.hidden
+                    .insert(sub_i(path, "cases", i, "/pattern"), Level::Inferred);
+            }
             let binds = self.switch_binds(c, &subj, &arm, path);
             let mut v = self.switch_case(c, frame, binds, path, i);
             self.side(&mut v, since);
             result = match result {
                 None => Some(v),
-                Some(r) if joins => Some(self.join(&r, &v)),
+                Some(r) if joins => Some(self.join_at(&r, &v, path)),
                 keep => keep,
             };
         }
@@ -1699,7 +1788,7 @@ impl<'a> Checker<'a> {
     /// The names a case's pattern binds, of the arm's types (the `switch`
     /// is at `path`).
     fn switch_binds(
-        &self,
+        &mut self,
         c: mandate_ir::SwitchCase<'a>,
         subj: &Val,
         arm: &Arm,
@@ -1720,6 +1809,7 @@ impl<'a> Checker<'a> {
                 opt.clone()
             }
         };
+        let mut unseen = Unseen::default();
         match arm {
             Arm::None => bind_pattern(
                 c.pattern(),
@@ -1728,6 +1818,7 @@ impl<'a> Checker<'a> {
                 &mut binds,
                 subj,
                 strict,
+                &mut unseen,
             ),
             Arm::Confident(opt) => bind_pattern(
                 c.pattern(),
@@ -1742,6 +1833,7 @@ impl<'a> Checker<'a> {
                 &mut binds,
                 subj,
                 strict,
+                &mut unseen,
             ),
             Arm::Variant(inner) => bind_pattern(
                 c.pattern(),
@@ -1756,7 +1848,18 @@ impl<'a> Checker<'a> {
                 &mut binds,
                 subj,
                 strict,
+                &mut unseen,
             ),
+        }
+        for (name, whole) in unseen.names {
+            let ty = self.part_unseen(&whole);
+            // A name the pattern binds twice is the last one, which may be
+            // of a type the checker sees.
+            if let Some(v) = binds.get_mut(&name)
+                && matches!(v.ty, Ty::Unknown)
+            {
+                v.ty = ty;
+            }
         }
         binds
     }
