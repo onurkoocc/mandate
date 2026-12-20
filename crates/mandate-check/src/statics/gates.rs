@@ -2730,6 +2730,10 @@ impl<'a> Gates<'_, 'a> {
                 return;
             }
             if callee == "review" {
+                // A model's call: whether the `verify` is met, and so
+                // whether its statement fails into its handlers, is the
+                // model's word.
+                self.dirty = self.dirty.join(Trace::MODEL);
                 parts.review = true;
                 parts.model_after_person |= parts.after_person.is_some();
             } else {

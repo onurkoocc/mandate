@@ -15,7 +15,7 @@ const HEAD: &str = r#"mandate @ 0.8
 
 module example.assurance.provenance @ 0.1
 
-use std.{component, git, human, model, tool}
+use std.{component, git, human, model, test, tool}
 use std.decision.{Choice, threshold}
 
 role clerk "Clerk"
@@ -288,6 +288,125 @@ fn a_receipt_carries_the_trace_of_its_key() {
             "a key of no model's",
             "",
             "  let c = infer Change from \"Which change?\"\n  let a = effect ex.place(1, \"n\") idempotent_by \"A\"\n  let r = effect ex.place(1, \"n\") idempotent_by id\n  if r == a {\n    human.ask(\"Go on?\", role: clerk)\n  }\n  effect pay(1) idempotent_by \"p\"",
+            &[],
+        ),
+    ]);
+}
+
+/// A contract on `b` whose criterion's verifier is `by`.
+macro_rules! judged {
+    ($by:literal) => {
+        concat!(
+            "/// The flag is judged.\ncontract Judged(b: Bool) {\n  accept ok \"It is judged\" by ",
+            $by,
+            "\n}\n\n"
+        )
+    };
+}
+
+/// The statement `first`, then a question its value decides on and `pay`.
+macro_rules! asked_after {
+    ($first:literal) => {
+        concat!(
+            $first,
+            "\n  let n = len(\"x\")\n  if v == false {\n    human.ask(\"Go on?\", role: clerk)\n  }\n  effect pay(1) idempotent_by \"p\""
+        )
+    };
+}
+
+#[test]
+fn the_handler_of_a_verify_a_review_judges_gives_a_models_value() {
+    const CAUGHT: &str =
+        asked_after!("  let v = verify flag against Judged(flag)\n  on error(e) => false");
+    const REFUSED: &[&str] = &["MDT-E0240 /defs/Run/body/4/value branch"];
+    hold(&[
+        (
+            "a static part, then a review",
+            judged!("static b and review()"),
+            CAUGHT,
+            REFUSED,
+        ),
+        (
+            "a review, then a static part",
+            judged!("review() and static b"),
+            CAUGHT,
+            REFUSED,
+        ),
+        (
+            "a test, a static part and a review",
+            judged!("test.unit(\"t\") and static b and review()"),
+            CAUGHT,
+            REFUSED,
+        ),
+        (
+            "a review in an invariant",
+            "/// The flag is judged.\ncontract Judged(b: Bool) {\n  accept set \"It is set\" by static b\n  invariant ok \"It is judged\" by static b and review()\n}\n\n",
+            CAUGHT,
+            REFUSED,
+        ),
+        (
+            "a review in a function's verify",
+            concat!(
+                judged!("static b and review()"),
+                "fn judge(b: Bool) -> Bool {\n  let v = verify b against Judged(b)\n  true\n}\n\n"
+            ),
+            asked_after!("  let v = judge(flag)\n  on error(e) => false"),
+            REFUSED,
+        ),
+        (
+            "a review in a function a criterion calls",
+            concat!(
+                judged!("static b and review()"),
+                "fn judge(b: Bool) -> Bool {\n  let v = verify b against Judged(b)\n  true\n}\n\n/// The flag passes.\ncontract Outer(b: Bool) {\n  accept ok \"It passes\" by static judge(b)\n}\n\n"
+            ),
+            asked_after!("  let v = verify flag against Outer(flag)\n  on error(e) => false"),
+            REFUSED,
+        ),
+        (
+            "a handler of one error, and of any other",
+            judged!("static b and review()"),
+            "  let v = verify flag against Judged(flag)\n  on error(Rejected(r)) => false\n  on error(_) => true\n  let n = len(\"x\")\n  if v == false {\n    human.ask(\"Go on?\", role: clerk)\n  }\n  effect pay(1) idempotent_by \"p\"",
+            &["MDT-E0240 /defs/Run/body/5/value branch"],
+        ),
+        (
+            "the handler of a statement that holds the verify",
+            concat!(
+                judged!("static b and review()"),
+                "fn same(b: Bool) -> Bool {\n  b\n}\n\n"
+            ),
+            asked_after!(
+                "  let v = same(verify flag against Judged(flag))\n  on error(e) => false"
+            ),
+            REFUSED,
+        ),
+        (
+            "the handler of a par",
+            judged!("static b and review()"),
+            "  let v = true\n  par {\n    v = verify flag against Judged(flag)\n    w = len(\"x\")\n  }\n  on error(e) => false\n  if v == false {\n    human.ask(\"Go on?\", role: clerk)\n  }\n  effect pay(1) idempotent_by \"p\"",
+            &["MDT-E0240 /defs/Run/body/4/value branch"],
+        ),
+        (
+            "the name the handler binds",
+            judged!("static b and review()"),
+            "  let v = verify flag against Judged(flag)\n  on error(e) => switch peek(e) {\n    Rejected(r) => {\n      human.ask(\"Go on?\", role: clerk)\n      true\n    }\n    _ => true\n  }\n  effect pay(1) idempotent_by \"p\"",
+            &["MDT-E0240 /defs/Run/body/2/value branch"],
+        ),
+        (
+            "a map whose items are judged",
+            judged!("static b and review()"),
+            "  let vs = map f in [flag, true] max 2 {\n    verify f against Judged(f)\n  }\n  if len(vs) > 1 and vs == vs {\n    human.ask(\"Go on?\", role: clerk)\n  }\n  effect pay(1) idempotent_by \"p\"",
+            &["MDT-E0240 /defs/Run/body/2/value branch"],
+        ),
+        (
+            "no review",
+            judged!("static b and test.unit(\"t\")"),
+            CAUGHT,
+            &[],
+        ),
+        (
+            "a question on every way",
+            judged!("static b and review()"),
+            "  let v = verify flag against Judged(flag)\n  on error(e) => false\n  human.ask(\"Go on?\", role: clerk)\n  effect pay(1) idempotent_by \"p\"",
             &[],
         ),
     ]);
