@@ -88,6 +88,7 @@ import { driveLoop, MAX_INTERVAL_MS, sleep, TICK_INTERVAL_MS } from "./tick.js";
 import { libraryModules, refuseRevoked } from "./package.js";
 import { buildPackage, Runtime, workflowOwner } from "./runtime.js";
 import { Violation } from "./signals.js";
+import { ownerOnly } from "./owner-only.js";
 import { shownSafe, terminalDocument, terminalText } from "./terminal.js";
 import { runTests } from "./testing.js";
 import { WATCH_LIMIT, type WaitItem } from "./watch.js";
@@ -1079,6 +1080,8 @@ export interface InitSeams {
    * configuration. Never for a folder. What it throws is a write error at that path.
    */
   afterCreate?: (path: string) => void | Promise<void>;
+  /** On Windows: makes a path accessible to the user alone (default `ownerOnly`). What it throws is a write error. */
+  ownerOnly?: (path: string, folder: boolean) => void;
 }
 
 /**
@@ -1128,6 +1131,9 @@ function entryAt(path: string): Stats | undefined {
     throw e;
   }
 }
+
+/** libuv's flag for a file no one else can open while it is open (Windows only; `node:fs` has no name for it). */
+const UV_FS_O_EXLOCK = 0x10000000;
 
 const errorCode = (e: unknown): string | undefined => (e as NodeJS.ErrnoException).code;
 
@@ -1197,13 +1203,22 @@ export async function initProject(options: InitOptions, seams: InitSeams = {}): 
   const said: string[] = [];
   /** What was being done, for the message of a write error. */
   let writing = `make the folder ${dir}`;
+  /** Windows: the path is the user's alone from here on, or the write error says why it is not. */
+  const alone = (path: string, isFolder: boolean): void => {
+    try {
+      (seams.ownerOnly ?? ownerOnly)(path, isFolder);
+    } catch (e) {
+      throw new Error(`it could not be made readable by you alone: ${(e as Error).message}`);
+    }
+  };
   /** Makes the folder, or accepts a real one that is there; `mode` is given only to a folder this call makes (the umask can only narrow it). */
-  const folder = (rel: string, mode?: number): void => {
+  const folder = (rel: string, mode?: number, secret = false): void => {
     writing = `make the folder ${rel}`;
     const path = at(rel);
     try {
       mkdirSync(path, mode === undefined ? undefined : { mode });
       createdFolders.push(path);
+      if (secret && process.platform === "win32") alone(path, true);
       return;
     } catch (e) {
       if (errorCode(e) !== "EEXIST") throw e;
@@ -1215,9 +1230,13 @@ export async function initProject(options: InitOptions, seams: InitSeams = {}): 
     writing = `write ${rel}`;
     const path = at(rel);
     // `wx` is O_CREAT | O_EXCL: an existing file, or a link in the last component, is refused, never opened.
-    const fd = openSync(path, "wx", mode ?? 0o666);
+    // A file with a mode is a secret's. On Windows a mode keeps no one out: the file is opened so that no one else can
+    // open it, and is made the user's alone while it is empty.
+    const secret = mode !== undefined && process.platform === "win32";
+    const fd = openSync(path, secret ? fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | UV_FS_O_EXLOCK : "wx", mode ?? 0o666);
     createdFiles.push(path);
     try {
+      if (secret) alone(path, false);
       // The mode is given at creation, so the file is never readable by others; the umask could only narrow it.
       if (mode !== undefined && process.platform !== "win32") fchmodSync(fd, mode);
       writeAll(fd, text);
@@ -1287,7 +1306,7 @@ export async function initProject(options: InitOptions, seams: InitSeams = {}): 
       throw e;
     }
     folder(".mandate", 0o700);
-    folder(".mandate/keys", 0o700);
+    folder(".mandate/keys", 0o700, true);
     writing = `write ${memberFile}`;
     const now = entryAt(ignorePath);
     if (!now?.isFile() || ignoredMissing(readFileSync(ignorePath, "utf8")).length > 0) {

@@ -16,8 +16,11 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   0.8), a lock of `mandate/lock/0.7` that names the member (`me` unless
   `--member` says otherwise) as reviewer, `mandate.runtime.json`, the
   member's key in `.mandate/keys/` with its public half in
-  `.mandate/decision-keys/` (it makes `.mandate` and `.mandate/keys` readable
-  by their owner only, mode 0700, when it creates them), and the
+  `.mandate/decision-keys/` (on Linux and macOS it makes `.mandate` and
+  `.mandate/keys` readable by their owner only, mode 0700, when it creates
+  them, and the key with mode 0600; on Windows it makes `.mandate/keys`, when
+  it creates it, and the key accessible to the user alone, before the key is
+  written, and leaves no key where it cannot), and the
   `.gitignore` lines that keep them out of git, then says which file is
   the private key, never to be shared or committed, and prints the seven
   commands from `mandate check` to a `mandate journal verify` that verifies.

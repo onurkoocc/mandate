@@ -141,12 +141,24 @@ journal chain. They are not repeated here.
   write of the key is open: whoever can write `--dir` can rename `.mandate`
   and put a link in its place, whoever can write a `.mandate` that was there
   before `init` can do the same with `.mandate/keys`, and the key would be
-  written where the link points. `init` creates `.mandate` and
-  `.mandate/keys` readable by their owner only (mode 0700), so another user
-  cannot swap `.mandate/keys` inside a `.mandate` that `init` made; a
+  written where the link points. On Linux and macOS `init` creates
+  `.mandate` and `.mandate/keys` readable by their owner only (mode 0700),
+  so another user cannot swap `.mandate/keys` inside a `.mandate` that
+  `init` made. On Windows `.mandate` takes the permissions of `--dir`, so
+  whoever can write `--dir` can swap `.mandate/keys` there too. A
   `.mandate` that was there is left as it was, whatever its mode. `--dir`
   itself and the folders above it can be links and are not checked. What you
   can do: run `init` in a folder only you write to.
+- **On Windows only the member's key and its folder are yours alone.**
+  `init` gives `.mandate/keys`, when it creates it, and the key file,
+  before the key is written in it, an access control list with one entry,
+  yours. An administrator of the machine can still take them. Where that list
+  cannot be set (a drive without access control lists, such as FAT or exFAT),
+  `init` ends with exit 1 and leaves no key. Everything else takes the
+  permissions of the folder it is made in: `.mandate`, the database and the
+  runtime's evidence key in it, and a key made with `mandate key new`. What
+  you can do: on Windows, run `init` and `mandate key new` in a folder only
+  you can read, such as one in your user profile.
 - **`init` does not look inside an existing `.mandate/`.** A database left
   there by an earlier run that holds `hello-1` makes the printed
   `mandate run … --run-id hello-1` fail with `run_id_taken`. What you can
