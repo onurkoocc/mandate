@@ -194,14 +194,28 @@ impl<'a> Checker<'a> {
         );
     }
 
+    /// Whether a critical effect's parameter of type `t` takes a model's
+    /// output or an outside value: anywhere in it in 0.8, at its top before.
+    pub(crate) fn takes_unverified(&mut self, t: &Ty) -> bool {
+        unverified_source(if self.at_least(Language::V0_8) {
+            self.provenance(t)
+        } else {
+            epistemic(t).level
+        })
+    }
+
     /// The argument `v` (at `path`) of the effect `name`, whose parameter is
     /// of type `expected`. In 0.8 a critical effect's parameter that takes
     /// anything takes no model's output (E0210) and no outside value (E0211),
-    /// as a typed one takes neither.
+    /// as a typed one takes neither; nor does one whose type says it holds
+    /// either, which only the check of the effect's own module reports.
     pub(crate) fn untyped_arg(&mut self, v: &Val, expected: &Ty, name: &str, path: &str) {
+        if !self.at_least(Language::V0_8) || !self.is_critical_effect(name) {
+            return;
+        }
+        let owner = name.split_once('.').map_or(name, |(c, _)| c);
         if !matches!(expected, Ty::Unknown)
-            || !self.at_least(Language::V0_8)
-            || !self.is_critical_effect(name)
+            && (self.is_own(owner) || !self.takes_unverified(expected))
         {
             return;
         }

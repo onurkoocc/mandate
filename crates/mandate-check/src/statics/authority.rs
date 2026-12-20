@@ -481,8 +481,7 @@ impl<'a> Checker<'a> {
         if critical || super::truthy(d.value().get("irreversible")) {
             for (i, p) in d.params().iter().enumerate() {
                 let t = self.param_type(p);
-                let lvl = epistemic(&t).level;
-                if lvl == Level::Inferred || lvl == Level::Untrusted {
+                if self.takes_unverified(&t) {
                     self.report(
                         "E0210",
                         format!(

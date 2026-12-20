@@ -1549,3 +1549,70 @@ fn quote_in_a_prompt_is_the_built_in_one_whatever_the_program_defines() {
         ),
     ]);
 }
+
+#[test]
+fn a_critical_parameters_type_holds_no_models_and_no_outside_value_anywhere() {
+    const NONE: &str = "  let n = 1";
+    hold(&[
+        (
+            "a list",
+            "effect post(xs: List<Inferred<Text>>) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\n",
+            NONE,
+            &["MDT-E0210 /defs/post/params/0/type"],
+        ),
+        (
+            "a field",
+            "type Issue = { id: Text, body: Untrusted<Text> }\n\neffect post(i: Issue) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\n",
+            NONE,
+            &["MDT-E0210 /defs/post/params/0/type"],
+        ),
+        (
+            "a write tool's",
+            "connector mail = mcp(\"https://mail.example.com/mcp\")\n  version \"1.0\"\n  class   internal\n{\n  tool find(ref: Text) -> Untrusted<Option<Text>>\n    read_only\n\n  tool post(xs: List<Inferred<Text>>, ref: Text) -> Receipt<Text>\n    critical\n    idempotency key ref\n    retry_class reconcilable\n    reconcile by find\n}\n\n",
+            NONE,
+            &["MDT-E0210 /defs/mail/tools/post/params/0/type"],
+        ),
+        (
+            "a verified one",
+            "effect post(xs: List<Verified<Text>>) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n  critical\n  idempotency required\n\n",
+            NONE,
+            &[],
+        ),
+        (
+            "one of an effect that is not critical",
+            "effect post(xs: List<Inferred<Text>>) -> Receipt<Text>\n  requires caps git.pr(\"example/app\")\n\n",
+            NONE,
+            &[],
+        ),
+    ]);
+}
+
+/// A write tool of a module of 0.7, whose check reads the top of a
+/// parameter's type only.
+#[test]
+fn an_older_modules_critical_parameter_takes_no_models_value_either() {
+    let library = "mandate @ 0.7\n\nmodule example.library.posts @ 1.0\n\npub connector mail = mcp(\"https://mail.example.com/mcp\")\n  version \"1.0\"\n  class   internal\n{\n  tool find(ref: Text) -> Untrusted<Option<Text>>\n    read_only\n\n  tool put(xs: List<Inferred<Text>>, ref: Text) -> Receipt<Text>\n    critical\n    idempotency key ref\n    retry_class reconcilable\n    reconcile by find\n}\n";
+    let loaded = mandate_syntax::load(library, SourceKind::Mdt);
+    let mut m = mandate_check::Modules::new();
+    m.insert("example.library.posts".to_owned(), loaded.program.unwrap());
+    let found = |version: &str, body: &str| {
+        let head = HEAD
+            .replacen("mandate @ 0.8", &format!("mandate @ {version}"), 1)
+            .replacen("use std.", "use example.library.posts.{mail}\nuse std.", 1);
+        let opts = CheckOptions {
+            modules: Some(&m),
+            ..CheckOptions::default()
+        };
+        let run = run(body).replacen("caps   PR,", "caps   PR, Put,", 1);
+        let text = format!("{head}capability Put = tool.call(mail, put)\n\n{run}");
+        shown(&check(&text, SourceKind::Mdt, &opts).diagnostics)
+    };
+    let call = from_model!("  let r = effect mail.put([k]) idempotent_by id");
+    assert_eq!(
+        found("0.8", call),
+        ["MDT-E0210 /defs/Run/body/2/value/args/0/value"]
+    );
+    assert_eq!(found("0.7", call), [""; 0]);
+    let plain = "  let r = effect mail.put([id]) idempotent_by id";
+    assert_eq!(found("0.8", plain), [""; 0]);
+}
