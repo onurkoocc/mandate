@@ -1616,3 +1616,60 @@ fn an_older_modules_critical_parameter_takes_no_models_value_either() {
     let plain = "  let r = effect mail.put([id]) idempotent_by id";
     assert_eq!(found("0.8", plain), [""; 0]);
 }
+
+#[test]
+fn a_count_and_a_yes_or_no_are_only_decided_by_what_they_read() {
+    const XS: &str = "MDT-E0210 /defs/Run/body/3/value/args/0/value";
+    hold(&[
+        (
+            "the length of a list",
+            "",
+            from_model!(
+                "  let xs = [\"ok\", k]\n  effect send(\"count: {xs.length}\") idempotent_by \"count-{xs.length}\""
+            ),
+            &[],
+        ),
+        (
+            "the length of a list a model gave",
+            "",
+            from_model!(
+                "  let xs = [\"ok\", k]\n  effect pay(xs.length) idempotent_by id\n  effect pay(len(xs)) idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "in, a comparison and what is made of them",
+            "",
+            from_model!(
+                "  let xs = [\"ok\", k]\n  let a = \"ok\" in xs\n  let b = \"{k}\" == \"yes\" and not a\n  let d = b or \"{k}\" != id\n  effect send(\"{a} {b} {d} {not d}\") idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "the list itself",
+            "",
+            from_model!("  let xs = [\"ok\", k]\n  effect send(\"{xs}\") idempotent_by id"),
+            &[XS],
+        ),
+        (
+            "a field named length",
+            "type Rope = { length: Text }\n\n",
+            from_model!(
+                "  let r = Rope { length: \"{k}\" }\n  effect send(r.length) idempotent_by id"
+            ),
+            &[XS],
+        ),
+        (
+            "a number made of one",
+            "",
+            from_model!("  let r = 1 + c.risk\n  effect send(\"{-r}\") idempotent_by id"),
+            &[XS],
+        ),
+        (
+            "peek in a comparison",
+            "",
+            from_model!("  let b = peek(k) == \"yes\"\n  effect send(\"{b}\") idempotent_by id"),
+            &["MDT-E0240 /defs/Run/body/3/value/args/0/value peeked_argument"],
+        ),
+    ]);
+}

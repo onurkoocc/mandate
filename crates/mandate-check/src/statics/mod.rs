@@ -686,7 +686,8 @@ pub struct Typing {
     /// the definitions.
     pub bounds: Vec<crate::asks::WorkflowBound>,
     /// 0.8: the texts that hold a model's output or an outside value, by
-    /// path, for G2's walk ([`gate_checks`]).
+    /// path, for G2's walk ([`gate_checks`]); [`Level::Plain`] for a count,
+    /// which holds nothing of what it counts.
     pub(crate) hidden: HashMap<String, Level>,
 }
 

@@ -126,6 +126,14 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// 0.8: the value at `path` is a count of what it is read from (the
+    /// `length` of a list) and holds nothing of it: kept as [`Level::Plain`].
+    pub(crate) fn counts(&mut self, path: &str) {
+        if self.at_least(Language::V0_8) {
+            self.hidden.entry(path.to_owned()).or_insert(Level::Plain);
+        }
+    }
+
     /// 0.8: the value made at `path`, of type `made`, holds `items` or is
     /// one of them (a list, an operator, a range, the arms of a `switch`, a
     /// value where another type is expected): an item known less well than

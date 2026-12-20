@@ -1584,7 +1584,12 @@ impl<'a> Gates<'_, 'a> {
                 self.field_of(t, e.name().unwrap_or_default())
             }
             ExprOp::Unary | ExprOp::Try | ExprOp::Await => {
-                self.expr_opt(e.operand(), env, &sub(path, "of"))
+                let t = self.expr_opt(e.operand(), env, &sub(path, "of"));
+                if e.get("uop").and_then(Value::as_str) == Some("not") {
+                    t.decides()
+                } else {
+                    t
+                }
             }
             ExprOp::Binary => {
                 let l = self.expr_opt(e.left(), env, &sub(path, "left"));
@@ -1611,7 +1616,13 @@ impl<'a> Gates<'_, 'a> {
                 } else {
                     r
                 });
-                Trace { record: None, ..t }
+                // A comparison, `in`, `and` and `or` give a Bool about their
+                // operands, which is none of them.
+                if super::expr::arithmetic(e) {
+                    Trace { record: None, ..t }
+                } else {
+                    t.decides()
+                }
             }
             ExprOp::Range => {
                 let f = self.expr_opt(e.from(), env, &sub(path, "from"));
@@ -1817,10 +1828,12 @@ impl<'a> Gates<'_, 'a> {
 
     /// The value at `path`, which carries `t`: it holds what the typing found
     /// there that its type does not say ([`super::Typing::hidden`]), and then
-    /// it may be another value than the record literal `t` names.
+    /// it may be another value than the record literal `t` names; a count
+    /// holds nothing.
     #[inline(never)]
     fn kept(&self, t: Trace, path: &str) -> Trace {
         match self.hidden.get(path) {
+            Some(Level::Plain) => t.decides(),
             Some(level) => Trace {
                 holds: weaker_level(t.holds, *level),
                 record: None,

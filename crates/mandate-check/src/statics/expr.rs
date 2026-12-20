@@ -124,7 +124,7 @@ struct Unseen<'t> {
 
 /// Whether the `binary` `e` gives a value made of its operands (`+` of a text
 /// shows the other operand as text), and not a Bool about them.
-fn arithmetic(e: Expr<'_>) -> bool {
+pub(super) fn arithmetic(e: Expr<'_>) -> bool {
     matches!(
         e.get("bop").and_then(Value::as_str),
         Some("+" | "-" | "*" | "/")
@@ -799,7 +799,9 @@ impl<'a> Checker<'a> {
             .or_else(|| fields_of(&ep.inner, self))
         else {
             let v = self.field_unseen(&ep.inner, ep.level, name, &base);
-            if !v.ty.is_named("Int") {
+            if v.ty.is_named("Int") {
+                self.counts(path);
+            } else {
                 self.hides_items(&[&base], &v.ty, path);
             }
             return v;
