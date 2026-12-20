@@ -169,11 +169,11 @@ journal chain. They are not repeated here.
   away with
   `icacls <folder> /inheritance:r /grant:r "<account>:(OI)(CI)F"`, and look
   with `icacls` at what is left on the folder and on each key file in it
-  (`icacls <path> /remove <name>` takes an entry away). If someone else could read the evidence key, `mandate rotate-key` makes
-  another, but the old one's public half stays trusted, for what it signed
-  and for what its reader still signs with it, until you take its file out of
-  `trusted-keys` next to the key; the evidence it signed then no longer
-  verifies.
+  (`icacls <path> /remove <name>` takes an entry away). If someone else could
+  read the evidence key, `mandate rotate-key` makes another, but the old one's
+  public half stays trusted, for what it signed and for what its reader still
+  signs with it, until you take its file out of `trusted-keys` next to the
+  key; the evidence it signed then no longer verifies.
 - **`init` does not look inside an existing `.mandate/`.** A database left
   there by an earlier run that holds `hello-1` makes the printed
   `mandate run … --run-id hello-1` fail with `run_id_taken`. What you can
