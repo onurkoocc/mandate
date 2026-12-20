@@ -1534,7 +1534,13 @@ impl<'a> Gates<'_, 'a> {
             | ExprOp::Bool
             | ExprOp::Money
             | ExprOp::Duration => Trace::NONE,
-            ExprOp::List | ExprOp::Set => self.each(Some(e.item_values()), env, path, "items"),
+            ExprOp::List | ExprOp::Set => {
+                let t = self.each(Some(e.item_values()), env, path, "items");
+                Trace {
+                    record: t.record,
+                    ..self.text_at(t, path)
+                }
+            }
             ExprOp::Template | ExprOp::Prompt => {
                 let prompt = op == ExprOp::Prompt;
                 let mut t = Trace::NONE;
@@ -2447,7 +2453,7 @@ impl<'a> Gates<'_, 'a> {
                 Finding {
                     code: "E0210",
                     message: format!(
-                        "The idempotent_by key of {name} is made from a text that holds {what}: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first."
+                        "The idempotent_by key of {name} holds {what}, in a text or a list whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first."
                     ),
                     facts: JsObject::new(),
                 },
@@ -2493,7 +2499,7 @@ impl<'a> Gates<'_, 'a> {
                     Finding {
                         code,
                         message: format!(
-                            "An argument of {name} is made from a text that holds {what}: a text is no better known than what was put into it, and a critical effect takes only verified values. Verify the value, or the text, first."
+                            "An argument of {name} holds {what}, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first."
                         ),
                         facts: JsObject::new(),
                     },

@@ -94,9 +94,9 @@ impl<'a> Checker<'a> {
             .and_then(Definition::type_expr)
     }
 
-    /// 0.8: the text made at `path` (a template, a `quote`) holds `v`: when
+    /// 0.8: the value made at `path` (a template, a `quote`, a list) holds `v`: when
     /// the type of `v` says it is a model's output or an outside value,
-    /// which `Text` does not, that is kept ([`Checker::hidden`]).
+    /// which its own type does not, that is kept ([`Checker::hidden`]).
     #[inline(never)]
     pub(crate) fn hides(&mut self, v: &Val, path: &str) {
         if !self.at_least(Language::V0_8) || epistemic(&v.ty).level == Level::Verified {
@@ -106,6 +106,22 @@ impl<'a> Checker<'a> {
         if unverified_source(level) {
             let kept = self.hidden.entry(path.to_owned()).or_insert(level);
             *kept = weaker_level(*kept, level);
+        }
+    }
+
+    /// 0.8: the list made at `path`, typed `list` by one of `items`: an item
+    /// known less well than that type says is kept as a text's value is
+    /// ([`Checker::hides`]).
+    #[inline(never)]
+    pub(crate) fn hides_items(&mut self, items: &[Val], list: &Val, path: &str) {
+        if !self.at_least(Language::V0_8) {
+            return;
+        }
+        let said = level_rank(self.provenance(&list.ty));
+        for x in items {
+            if level_rank(self.provenance(&x.ty)) > said {
+                self.hides(x, path);
+            }
         }
     }
 

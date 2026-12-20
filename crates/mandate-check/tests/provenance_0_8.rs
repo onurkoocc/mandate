@@ -556,6 +556,29 @@ fn a_text_holds_what_was_put_into_it() {
             &[NEXT],
         ),
         (
+            "a list typed by its other item",
+            "",
+            from_model!(
+                "  let n = Note { text: id, lines: [id, k] }\n  effect file(n) idempotent_by id"
+            ),
+            &[NEXT],
+        ),
+        (
+            "a list of an outside text in a template and in a key",
+            "",
+            "  let xs = [id, outside]\n  effect send(\"{xs}\") idempotent_by id\n  effect pay(1) idempotent_by xs",
+            &[
+                "MDT-E0211 /defs/Run/body/1/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/2/value/idempotent_by",
+            ],
+        ),
+        (
+            "a list in a list",
+            "",
+            from_model!("  let xs = [[id], [k]]\n  effect send(\"{xs}\") idempotent_by id"),
+            &[NEXT],
+        ),
+        (
             "a record's field",
             "",
             from_model!(
@@ -680,6 +703,14 @@ fn what_was_verified_or_only_decided_is_no_models_text() {
             "",
             from_model!(
                 "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = Note { text: id, lines: n.lines }\n  effect file(m) idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "a list of a verified value",
+            "",
+            from_model!(
+                "  let v = verify k against Short(k)\n  let n = Note { text: id, lines: [id, v] }\n  effect file(n) idempotent_by id"
             ),
             &[],
         ),

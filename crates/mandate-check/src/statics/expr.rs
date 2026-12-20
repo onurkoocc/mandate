@@ -286,6 +286,7 @@ impl<'a> Checker<'a> {
                     .fold(v.made.level(), |l, x| weaker_level(l, self.level_of(x))),
             );
         }
+        self.hides_items(&items, &v, path);
         v
     }
 
