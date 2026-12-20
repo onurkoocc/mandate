@@ -29,7 +29,7 @@ import { lstatSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:
 import { join, posix, resolve } from "node:path";
 import type { Docker } from "./boundary.js";
 import { realDocker } from "./boundary.js";
-import { disallowed } from "./mxc.js";
+import { disallowed, readOnlyMounts } from "./mxc.js";
 import { NO_SANDBOX, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxHost } from "./sandbox.js";
 
 /** Cache directories tools write inside node_modules. */
@@ -94,7 +94,9 @@ export class ContainerHost implements SandboxHost {
 
   async create(policy: MxcPolicy): Promise<string> {
     const handle = `ctr-${++this.n}`;
-    const mounts = [...policy.filesystem.readWrite.map((p) => ({ p: norm(p), rw: true })), ...policy.filesystem.readOnly.map((p) => ({ p: norm(p), rw: false }))]
+    // A read grant at or under a write path gets no read-only mount of its own, which the longest match would pick over the writable one.
+    const writable = policy.filesystem.readWrite.map(norm);
+    const mounts = [...writable.map((p) => ({ p, rw: true })), ...readOnlyMounts(policy.filesystem.readOnly.map(norm), writable).map((p) => ({ p, rw: false }))]
       .filter((m, i, all) => all.findIndex((o) => o.p === m.p) === i)
       .map((m) => ({ ...m, host: hostPath(m.p) }));
     this.sandboxes.set(handle, { policy, mounts, containers: new Map(), stopped: false });

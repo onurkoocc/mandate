@@ -143,6 +143,17 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 
 ### Fixed
 
+- An agent granted `fs.read(P)` and `fs.write(P)` for the same path could
+  not write there in the Linux sandbox: the host passed P to MXC as both
+  read-only and read-write, and Bubblewrap bound it read-only, so a write
+  failed with EROFS. The container host, likewise, mounted a read grant
+  under a write path read-only over the writable mount, so a write there
+  failed. A write grant now covers reading: the Linux, Windows and
+  container hosts mount a read grant that is a write path, or lies under
+  one, writable, and keep a read grant above a write path read-only, as
+  before ([`spec/sandbox.md`](spec/sandbox.md)). An operator's `baseline`
+  is not a grant and stays read-only wherever it lies. The policy is
+  unchanged.
 - A start repeated under a run id, which looked for the run before another
   start of that id wrote it and reached its claim of the working copies only
   after that run had ended, prepared the working copies again. It now finds

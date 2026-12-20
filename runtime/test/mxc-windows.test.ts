@@ -108,6 +108,17 @@ describe("WindowsMxcHost against a fake SDK", () => {
     expect(r!.timeoutMs).toBe(60_000);
   });
 
+  it("grants a path it may both read and write as writable: a write grant covers reading, and a narrower read grant takes nothing from it", async () => {
+    const sdk = new FakeSdk();
+    const host = new WindowsMxcHost({ sdk, build: NEW, toolchain: ["C:\\Program Files\\nodejs"], commands: { node: "C:\\Program Files\\nodejs\\node.exe" } });
+    const { handle } = await sandbox(host, requirement({ read: ["C:/work/repo", "C:/work/task", "C:/work/out/notes"], write: ["C:/work/task", "C:/work/out", "C:/work/repo/src"], exec: [{ command: "node" }] }));
+    expect((await host.execute(handle, { argv: ["node", "-v"] })).exitCode).toBe(0);
+    const [r] = sdk.runs;
+    const granted = r!.filesystem.readonlyPaths.filter((p) => p.startsWith("C:\\work"));
+    expect(granted).toEqual(["C:\\work\\repo"]);
+    expect(r!.filesystem.readwritePaths.slice(1)).toEqual(["C:\\work\\out", "C:\\work\\repo\\src", "C:\\work\\task"]);
+  });
+
   it("runs the file tools through its helper, stages a write's content, and refuses what the policy does not allow", async () => {
     const sdk = new FakeSdk();
     const host = new WindowsMxcHost({ sdk, build: NEW, commands: { node: "node.exe" } });
