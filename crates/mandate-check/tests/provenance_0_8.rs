@@ -1447,3 +1447,75 @@ fn what_a_fallback_gives_is_known_as_the_fallback_is() {
         ),
     ]);
 }
+
+/// A module of `version` with an agent whose skills have bodies: `make`
+/// gives a text of a model's value, also through a function of the module,
+/// and `plain` a text of its own.
+fn helpers(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.helpers @ 1.0\n\nuse std.{{model}}\n\ncapability Mo = model.infer(tier: standard)\n\nfn shown(t: Inferred<Text>) -> Text {{\n  \"{{t}}\"\n}}\n\npub agent Helper {{\n  caps   Mo\n  budget {{ time: 1m }}\n  skill make() -> Text ! {{Model}} {{\n    let k = infer Text from \"What?\"\n    \"{{k}}\"\n  }}\n  skill through() -> Text ! {{Model}} {{\n    let k = infer Text from \"What?\"\n    shown(k)\n  }}\n  skill plain() -> Text ! {{Model}} {{\n    let k = infer Text from \"What?\"\n    \"plain\"\n  }}\n}}\n"
+    )
+}
+
+#[test]
+fn what_a_skill_of_another_module_gives_holds_what_its_body_put_into_it() {
+    for version in ["0.7", "0.8"] {
+        let p = mandate_syntax::load(&helpers(version), SourceKind::Mdt)
+            .program
+            .unwrap();
+        let mut m = mandate_check::Modules::new();
+        m.insert("example.library.helpers".to_owned(), p);
+        let found = |main: &str, body: &str| {
+            let head = HEAD
+                .replacen("mandate @ 0.8", &format!("mandate @ {main}"), 1)
+                .replacen(
+                    "use std.",
+                    "use example.library.helpers.{Helper}\nuse std.",
+                    1,
+                );
+            let opts = CheckOptions {
+                modules: Some(&m),
+                ..CheckOptions::default()
+            };
+            let text = format!("{head}{}", run(body));
+            shown(&check(&text, SourceKind::Mdt, &opts).diagnostics)
+        };
+        for skill in ["make", "through"] {
+            let body =
+                format!("  let t = delegate Helper.{skill}()\n  effect send(t) idempotent_by t");
+            assert_eq!(
+                found("0.8", &body),
+                [
+                    "MDT-E0210 /defs/Run/body/1/value/args/0/value",
+                    "MDT-E0210 /defs/Run/body/1/value/idempotent_by",
+                ],
+                "{skill}, a module of {version}"
+            );
+            if version == "0.7" {
+                assert_eq!(found("0.7", &body), [""; 0], "{skill}, as 0.7");
+            }
+        }
+        let fallback = "  let t = delegate Local.make() supervise degrade(to: Helper)\n  effect send(t) idempotent_by id";
+        let local = "agent Local {\n  caps   M\n  budget { time: 1m }\n  skill make() -> Text ! {} {\n    \"fixed\"\n  }\n  skill through() -> Text ! {} {\n    \"fixed\"\n  }\n}\n\n";
+        let head = format!(
+            "{}{local}",
+            HEAD.replacen(
+                "use std.",
+                "use example.library.helpers.{Helper}\nuse std.",
+                1
+            )
+        );
+        let opts = CheckOptions {
+            modules: Some(&m),
+            ..CheckOptions::default()
+        };
+        let text = format!("{head}{}", run(fallback));
+        assert_eq!(
+            shown(&check(&text, SourceKind::Mdt, &opts).diagnostics),
+            ["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+            "a fallback, a module of {version}"
+        );
+        let plain = "  let t = delegate Helper.plain()\n  effect send(t) idempotent_by id";
+        assert_eq!(found("0.8", plain), [""; 0], "a module of {version}");
+    }
+}

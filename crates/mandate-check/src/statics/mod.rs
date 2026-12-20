@@ -1097,6 +1097,64 @@ impl<'a> Checker<'a> {
             self.reached_elsewhere();
             self.attention_bounds();
         }
+        if self.at_least(Language::V0_8) {
+            self.agents_elsewhere();
+        }
+    }
+
+    /// 0.8: each agent of another module the program may delegate to, through
+    /// any number of other definitions, typed for what the values of its
+    /// skills' bodies hold alone ([`Checker::hides`]): its module's own check
+    /// reports on it, and nothing else this finds is kept.
+    fn agents_elsewhere(&mut self) {
+        let mut queue: Vec<&'a str> = Vec::new();
+        for (_, d) in self.program.definitions() {
+            self.callees_in(d.value(), &mut queue);
+            self.agents_in(d.value(), &mut queue);
+        }
+        let (out, shown, leads) = (
+            std::mem::take(&mut self.out),
+            self.shown.clone(),
+            self.leads.clone(),
+        );
+        self.muted = self.muted.saturating_add(1);
+        let mut next = 0;
+        while let Some(&u) = queue.get(next) {
+            next = next.saturating_add(1);
+            let Some(d) = self.def(u) else { continue };
+            if !self.is_own(u) && d.kind() == Some(DefKind::Agent) {
+                self.check_agent(u, d, &ptr(&[&"defs", &u]));
+            }
+            self.callees_in(d.value(), &mut queue);
+            self.agents_in(d.value(), &mut queue);
+        }
+        self.muted = self.muted.saturating_sub(1);
+        (self.out, self.shown, self.leads) = (out, shown, leads);
+    }
+
+    /// The agents the delegations in `v` may hand their skill to, each once,
+    /// in order.
+    fn agents_in(&self, v: &'a Value, out: &mut Vec<&'a str>) {
+        match v {
+            Value::Array(items) => {
+                for x in items {
+                    self.agents_in(x, out);
+                }
+            }
+            Value::Object(m) => {
+                if let Some(e) = Expr::of(v).filter(|e| e.is(ExprOp::Delegate)) {
+                    for a in gates::delegated_agents(e) {
+                        if self.def_of(a, DefKind::Agent).is_some() && !out.contains(&a) {
+                            out.push(a);
+                        }
+                    }
+                }
+                for (_, x) in m.iter() {
+                    self.agents_in(x, out);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// 0.7: each contract and function of another module that a definition
