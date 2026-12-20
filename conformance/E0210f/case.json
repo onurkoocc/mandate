@@ -1,0 +1,28 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0210f",
+  "kind": "compile",
+  "title": "The idempotent_by key of a critical effect is a model's output; a key made of the workflow's input and a verified value checks.",
+  "spec": [
+    "spec/assurance.md#where-a-key-and-a-template-come-from"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-E0210",
+        "path": "/defs/Run/body/1/value/idempotent_by"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Short/accept/short/by/static"
+      }
+    ]
+  }
+}

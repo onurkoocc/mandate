@@ -402,6 +402,23 @@ without a person being asked is refused (E0240,
 [`spec/assurance.md`](../spec/assurance.md#a-models-output-and-critical-effects)).
 The rule has these limits.
 
+- **Before 0.8 a template drops where its values come from, and a model may
+  make a key.** In a program of 0.1 to 0.7 `"{k}"` is a plain `Text` though
+  `k` is a model's output or an outside value, so a critical effect takes the
+  text where it refuses `k` itself; and nothing checks the `idempotent_by`
+  key, so a model's output can be the key and decide whether a write is sent
+  twice. 0.8 refuses both (E0210, E0211,
+  [`spec/assurance.md`](../spec/assurance.md#where-a-key-and-a-template-come-from)).
+  What you can do before 0.8: verify a value before you put it into a text for
+  a critical effect, and make the key from the workflow's inputs.
+- **What a text holds is followed to critical writes only.** A text that holds
+  a model's output is a `Text` everywhere else: a tool that only reads, a
+  person's question, a file and the workflow's result take it, and
+  `if "{k}" == "yes"` types though `if k == "yes"` does not (a critical effect
+  that such an `if` decides still needs a gate). Where two records that
+  both hold such a text meet, as the arms of a `switch` give them, the
+  compiler takes every field of the result to hold it, so it can refuse a
+  field that does not.
 - **A flow with no critical effect.** It may ask a person only when the model
   is unsure. Three shapes are outside the rule: a branch on a model's
   decision that skips a question in a flow with no critical effect, a

@@ -702,6 +702,9 @@ declares an older version, as the cases of 0.7 on newer modules do.
 | `E0405d` | An `on error` handler after a `let` that binds a name again reads the name's earlier binding, verified against a contract no person approves, which then reaches `git.merge` (`spec/assurance.md`, "`on error` in 0.8") | E0405 |
 | `E0405e` | A `par` that fails binds none of its names: after its handler a branch's name is the branch's value or its earlier binding, which then reaches `git.merge` | E0405 |
 | `E0120h` | The name the `let` an `on error` handles binds is unknown in the handler | E0120 |
+| `E0210f` | The `idempotent_by` key of a critical effect is a field of a model's output; made of the workflow's input and of a verified value it checks (`spec/assurance.md`, "Where a key and a template come from") | E0210 |
+| `E0210g` | A template that holds a model's output reaches a critical effect's argument and key, directly, through a name and through a function; a template of a verified value and a verified template check | E0210 (four times) |
+| `E0211` | A template that holds an outside value reaches a critical effect's argument | E0211 |
 | `E0240` | The self-review program of the release 1.0.0 (`claude/self-review` at `b3132a5`, its library's types and connector written in the file) relabelled 0.8: its `confident` criterion compares a model's finding and may be waived (`waivable_criterion`) | E0240 |
 | `E0240a` | `E0240` with `and f.task == c.task` added to that criterion | E0240 |
 | `E0240b` | `E0240` with `by static false` in that criterion, which is independent though constant, checks | — |

@@ -282,8 +282,15 @@ arguments, at `…/members/<component>` (`E0405c`). The message names the
 rule:
 
 ```
-Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3).
+Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3). Missing here: {missing}.
 ```
+
+`{missing}` is the first of these that holds: `{name} has no parameter of type
+Verified`; `no positional argument stands at that parameter`; `the argument
+there was not verified by a contract a person approves`; `a person may waive
+what the argument there was verified against`; `the argument there is not the
+value the person saw, which is the verify's own value, of a variable given to
+its contract`.
 
 A program of 0.1 to 0.7 keeps the rule and the message it had: any
 `human.approve` in the same frame meets it, and so does a value verified
@@ -486,8 +493,9 @@ makes the `verify` of a value that reads none traced (`E0240g`).
 `critical` or `irreversible` effect, a critical effect of the standard
 library, a connector's write tool) or of a critical member of a change set
 that is read with `peek` is E0240 at the argument (fact `effect`), and not
-E0210; each `peek` keeps its W0207. What `peek` reads stays so through a
-function's value, a record, a branch's value and a length (`E0240i` to
+E0210; so is the `idempotent_by` key of such an effect or of a change set, at
+the key (a change set's fact `effect` is `changeset`). Each `peek` keeps its
+W0207. What `peek` reads stays so through a function's value, a record, a branch's value and a length (`E0240i` to
 `E0240l`, `E0240v`), to a change set's critical member (`E0240w`) and to a
 connector's write tool (`E0240x`), and a variable verified whole against a
 person contract is no longer (`E0240m`).
@@ -495,7 +503,9 @@ person contract is no longer (`E0240m`).
 **`ungrounded_verify`.** A traced `verify` whose contract has no independent
 criterion there, and which asks a person when it is not met (its `on unmet`,
 or the handler its `Rejected` goes to, holds a question), is E0240 at the
-`verify` (fact `contract`): the model decides whether a person is asked.
+`verify` (fact `contract`): the model decides whether a person is asked. The
+way out is an `accept` criterion that no model's output decides, such as a
+test or `human.approve`, as the message says.
 The relabelled `fixtures/attention/maker-checker.mdt` is refused so, for
 `Moved`, at its slot argument.
 
@@ -610,8 +620,8 @@ again. A workflow that passes the limit leaves nothing of what it read, so
 the next workflow that reads the constant walks it and counts it. A
 workflow whose check passes the limit is E0105 at `/defs/<W>`, with the
 message "`W` takes more than 500000 steps in the gate check; the 0.8 limit
-is 500000." and the fact `limit`; nothing in it depends on how far past the
-limit the check went. The walk of that workflow stops once the limit is
+is 500000. Split `W` into smaller workflows." and the fact `limit`; nothing
+in it depends on how far past the limit the check went. The walk of that workflow stops once the limit is
 passed: at the step that passes it, or, for the two pieces of work that
 are charged when they end (the scan for ungrounded verifies and the merge
 of a front), at their end. No E0240 of that workflow is given, whatever was
@@ -703,6 +713,55 @@ a pattern wrote moves to the slot argument it came from or to
 `/defs/W/apply`, as E1904 does. The
 diagnostics come after those of 0.7, and a program that has an error before
 G2 gets none (`E0240q`).
+
+### Where a key and a template come from
+
+In a program of 0.8 or later two more places say what a critical write rests
+on. A *critical write* here is a call of a `critical` or `irreversible` effect,
+declared or of the standard library, a call of a connector's write tool, and a
+change set. The type of a value says where the value comes from; it *holds* a
+model's output when `Inferred<…>`, `Decision<…>` or `DecisionOutcome<…>`
+stands anywhere in it (a field, a type argument, a refinement or a variant's
+payload, through the types it names), and an outside value when
+`Untrusted<…>` does. What stands in a `Verified<…>` was verified with it and
+does not count.
+
+**The key.** The `idempotent_by` key of a critical write holds neither a
+model's output nor an outside value: otherwise it is E0210 at the key
+(`E0210f`). Whoever chooses the key decides whether the write is sent again,
+so a model that writes one key twice, or two keys for one piece of work, would
+decide it. A key read with `peek` is E0240 (`peeked_argument`, above), and
+what the write gives carries the trace of its key as it does its arguments'.
+A key is made of the workflow's inputs, of what the run read by them, or of a
+verified value. An answer of `human.ask` is `Untrusted<Text>`, so it is
+verified before it is a key.
+
+**The template.** A template outside a prompt, and `quote(…)`, give a `Text`
+whatever they are given. The text *holds* what was put into it: a value whose
+type holds a model's output or an outside value, or a text that holds one. A
+list literal is typed by one of its items; it holds what an item known less
+well than that type says holds. A value that holds a model's output so is
+E0210, and one that holds an outside value E0211, at an argument of a critical
+effect or of a critical member of a change set, and either is E0210 at the key
+of a critical write (`E0210g`, `E0211`). What was read with `peek` is E0240 there, in a template or not.
+
+The compiler follows the text where the value itself goes, along the walk of
+the trace (above): through a `let`, whatever type it declares; an operator, a
+list and the item of a `map`; a record and a field of it (a field of a record
+literal holds what that field was given, and the other fields nothing of it);
+the value of a `switch`, an `if`, a `par`, an `on unmet` or an `on error`;
+and a function or a skill with a body, unfolded at each call, of whatever
+module and language. It does not go where a value is only decided by it:
+the arm of a `switch` over it, a length, what a tool, an effect or the standard
+library gives for it, and what a person answers. The value of a `verify` that
+is met holds nothing unverified, whether the value was verified before it was
+put into the text (`"{v}"`) or the text was verified (`verify "{k}" against
+C(…)`, or through a name).
+
+These E0210 and E0211 are given with the diagnostics of G2, at the same places
+and in the same order, after `waivable_criterion` at one place, and like them
+only once every check before them passes. A program of 0.1 to 0.7 has neither
+rule ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md#a-models-decision-and-critical-effects-08)).
 
 ## What the runtime does
 

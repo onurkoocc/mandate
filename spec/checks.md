@@ -71,7 +71,9 @@ uses `Model`.
   effects. Unknown effect names are E0402.
 - Critical effects declare `idempotency required` and are called with
   `idempotent_by` (E0403). Their parameters cannot be `Inferred` or
-  `Untrusted` (E0210, R4).
+  `Untrusted` (E0210, R4). In a program of 0.8 neither can their key, nor a
+  text that holds such a value (E0210, E0211): see
+  [`assurance.md`](assurance.md#where-a-key-and-a-template-come-from).
 - Critical effects run only in workflows, never in a function, a skill or a
   contract (E0408).
 - Irreversible effects need an earlier `human.approve` in the same body, or
