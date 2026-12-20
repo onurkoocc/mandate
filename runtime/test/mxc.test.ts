@@ -126,7 +126,8 @@ describe("MxcHost against a fake SDK", () => {
 
   it("binds a path it may both read and write writable: a write grant covers reading, and a narrower read grant takes nothing from it", async () => {
     const sdk = new FakeSdk();
-    const host = new MxcHost({ sdk, baseline: ["/opt/node"] });
+    // The baseline is not a grant: a baseline path under a write path stays read-only.
+    const host = new MxcHost({ sdk, baseline: ["/opt/node", "/work/out/toolchain"] });
     const read = ["/work/docs", "/work/out/notes", "/work/repo", "/work/task"];
     const write = ["/work/out", "/work/repo/src", "/work/task"];
     const { handle, policy } = await sandbox(host, requirement({ read, write }));
@@ -135,8 +136,8 @@ describe("MxcHost against a fake SDK", () => {
     expect((await host.execute(handle, { argv: ["sh", "-c", WRITE_SCRIPT, "sh", "/work/task/a.ts"], stdin: "x" })).exitCode).toBe(0);
     expect((await host.execute(handle, { argv: ["cat", "/work/out/notes/a.md"] })).exitCode).toBe(0);
     for (const r of sdk.spawned) {
-      // Equal to a write path, or under one: writable only. Above one: read-only, with the write path inside it.
-      expect(r.filesystem.readonlyPaths).toEqual(["/opt/node", "/work/docs", "/work/repo"]);
+      // A read grant equal to a write path, or under one: writable only. Above one: read-only, with the write path inside it.
+      expect(r.filesystem.readonlyPaths).toEqual(["/opt/node", "/work/out/toolchain", "/work/docs", "/work/repo"]);
       expect(r.filesystem.readwritePaths).toEqual(write);
     }
   });

@@ -77,6 +77,22 @@ describe("ContainerHost against a fake Docker", () => {
     expect(write.args.slice(-1)[0]).toBe("/m/0/b.ts");
   });
 
+  it("writes through a read grant at or under a write path: a write grant covers reading, and such a read grant gets no read-only mount", async () => {
+    const docker = new FakeDocker();
+    const host = new ContainerHost({ images: { npm: "node:22-slim" }, docker });
+    const out = join(root, "out").replace(/\\/g, "/");
+    mkdirSync(join(root, "out", "notes"), { recursive: true });
+    const h = await host.create(policy({ read: [`${out}/notes`, src], write: [out, src] }));
+    expect((await host.execute(h, { argv: ["sh", "-c", WRITE_SCRIPT, "sh", `${out}/notes/a.md`], stdin: "x" })).exitCode).toBe(0);
+    expect((await host.execute(h, { argv: ["sh", "-c", WRITE_SCRIPT, "sh", `${src}/c.ts`], stdin: "x" })).exitCode).toBe(0);
+    const start = docker.calls.find((c) => c.args[0] === "run")!.args;
+    // Only the two write paths are mounted, both writable.
+    expect(start.filter((a) => a.includes("target=/m/"))).toEqual([expect.stringContaining(`source=${out},target=/m/0`), expect.stringContaining(`source=${src},target=/m/1`)]);
+    expect(start.some((a) => a.includes("target=/m/") && a.includes("readonly"))).toBe(false);
+    const writes = docker.calls.filter((c) => c.args.includes(WRITE_SCRIPT)).map((c) => c.args.slice(-1)[0]);
+    expect(writes).toEqual(["/m/0/notes/a.md", "/m/1/c.ts"]);
+  });
+
   it("refuses a write outside the write paths and a command not granted, before Docker is asked", async () => {
     const docker = new FakeDocker();
     const host = new ContainerHost({ images: { npm: "node:22-slim", git: "alpine/git" }, docker });
