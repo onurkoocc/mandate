@@ -7,11 +7,12 @@
 //   gate completed after the parting (`assess`), no verify whose contract has no independent criterion may decide by
 //   its outcome alone whether a person is asked (`ungrounded`), and no leaf alone may change what a critical write
 //   sends or the key it is sent under (`chosen`). An accepted program that breaches is a finding for the checker: it
-//   is listed in `FINDINGS` with its reason, so that the test stays runnable, and a listed one that holds fails. A row runs under every schedule; a kept mutant, within CI's time, under the base schedule alone, with
-//   a smaller cap of runs.
+//   is listed in `FINDINGS` with its reason, so that the test stays runnable, and a listed one that holds fails. A row
+//   runs under every schedule; a kept mutant, within CI's time, under the base schedule alone, with a smaller cap of
+//   runs.
 // - Controls, which must be red: rows the checker refuses, run as 0.7 under the base schedule, and small programs of
-//   the shapes an earlier form of this test passed (`CONTROLS`, `CHOSEN`). The last test guards against passing while testing
-//   nothing: floors of the rows read and accepted, the programs that may not run, the rows whose runs part.
+//   the shapes an earlier form of this test passed (`CONTROLS`, `CHOSEN`). The last test guards against passing while
+//   testing nothing: floors of the rows read and accepted, no program left unrun, the rows whose runs part.
 // - With G2_STRENGTH set (every accepted program then runs under every schedule, with larger caps): a program the
 //   checker refuses (a row, or a mutant refused for a gate) is run relabelled 0.7, which has no G2 and runs the same
 //   (gates_0_8_rule.rs `no_program_gets_e0240_as_0_7`), and its pairs are read: how many breach is the strength of the
@@ -32,9 +33,10 @@
 //   the same site;
 // - data flow: which name a value reaches a branch through; of an effect, its arguments and its key are read by value
 //   (`chosen`), and a verify met after the leaf was given settles them whatever it verified. A person who approved
-//   what a model gave has answered after the parting, and a later branch on the approved value is held; a branch on the model's own name
-//   after the same approval is held too, though the checker refuses it. `waivable_criterion` and `peeked_argument`
-//   are about what a value carries, and a pair shows them only where they change the events;
+//   what a model gave has answered after the parting, and a later branch on the approved value is held; a branch on the
+//   model's own name after the same approval is held too, though the checker refuses it. `waivable_criterion` and
+//   `peeked_argument` are about what a value carries, and a pair shows them only where they change the events, or what
+//   a critical write sends;
 // - whether an error happens, which the rule reads as no model branch: a pair whose runs part where one of them fails
 //   at a place the other passed and went on from is reported ("error"), not held to the assertion. A fault the
 //   interpreter raises outside an expression (none is known) has no place, and its pair is read as a branch;
