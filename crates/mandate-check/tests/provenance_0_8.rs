@@ -1115,6 +1115,32 @@ fn a_programs_own_decision_type_is_no_models_output() {
     ]);
 }
 
+/// The known limit of the rule on the key (docs/KNOWN-LIMITS.md): a key only
+/// decided by a model's output is accepted.
+#[test]
+fn a_key_a_model_only_picks_is_accepted() {
+    hold(&[
+        (
+            "a key with a count of a model's text",
+            "",
+            "  let k = infer Text from \"Which text?\"\n  effect pay(1) idempotent_by \"{id}-{len(k)}\"",
+            &[],
+        ),
+        (
+            "a key a policy's outcome picks",
+            "",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let key = switch threshold(d, min_confidence: 0.85) {\n    Confident(m) => \"a\"\n    Uncertain    => \"b\"\n  }\n  effect pay(1) idempotent_by \"{id}-{key}\"",
+            &[],
+        ),
+        (
+            "a key a function picks by a model's text",
+            "fn part(t: Inferred<Text>) -> Text {\n  if len(t) > 3 {\n    \"a\"\n  } else {\n    \"b\"\n  }\n}\n\n",
+            "  let k = infer Text from \"Which text?\"\n  effect pay(1) idempotent_by \"{id}-{part(k)}\"",
+            &[],
+        ),
+    ]);
+}
+
 /// A module of `version` that makes texts of a model's value.
 fn titles(version: &str) -> String {
     format!(

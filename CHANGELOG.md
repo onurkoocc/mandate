@@ -71,10 +71,12 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 - In language 0.8, the `idempotent_by` key of a critical write may hold no
   model's output and no value from outside (`MDT-E0210`), and none read with
   `peek` (`MDT-E0240`, `peeked_argument`): whoever chooses the key decides
-  whether the write is sent again. A text or a list that holds such a value,
-  `"{k}"` for one, is refused at an argument of a critical effect as the value
-  itself is (`MDT-E0210`, `MDT-E0211`), through names, records and functions;
-  verify the value or the text first. The handler of a `verify` whose criterion
+  whether the write is sent again. A value that holds such a value and whose
+  type does not say so, `"{k}"` or `"note: " + [k]` for one, is refused at an
+  argument of a critical effect as the value itself is (`MDT-E0210`,
+  `MDT-E0211`), through names, records and functions; verify the value or the
+  text first. A key that a model's output only picks (`"{id}-{len(k)}"`) is
+  accepted, a known limit. The handler of a `verify` whose criterion
   has a `review()` beside other parts gives a model's value, as `on unmet`
   does. `MDT-E0405` says which of its conditions is missing. Programs of 0.1
   to 0.7 are unchanged

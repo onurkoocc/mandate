@@ -775,6 +775,12 @@ is met holds nothing unverified, whether the value was verified before it was
 put into the text (`"{v}"`) or the text was verified (`verify "{k}" against
 C(…)`, or through a name).
 
+**Known limit.** So a model can still pick a key it does not write, with no
+diagnostic and no question: `idempotent_by "{id}-{len(k)}"`, a `switch` over
+`threshold(d, …)` whose arms give `"a"` or `"b"`, or a function that reads
+`k` and returns one of two texts. Two runs of one input can then make two
+keys, and the write is sent twice.
+
 These E0210 and E0211 are given with the diagnostics of G2, at the same places
 and in the same order, after `waivable_criterion` at one place, and like them
 only once every check before them passes. A program of 0.1 to 0.7 has neither
@@ -1122,6 +1128,9 @@ and the members of a change set keep their key within their run." Cards of
 
 ### Known limits
 
+- The claim is by the key. A key that a model's output only decides ("Where a
+  key and a template come from") can differ in two runs of one input, and
+  then both send the write.
 - `git.open_pr` and the configuration's adapters do not claim: their durable
   target is not where G3 can read it. Members of a change set do not claim.
 - An account is known by its credential's name; binding the same name to
