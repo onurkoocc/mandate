@@ -143,6 +143,13 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
 
 ### Fixed
 
+- An agent granted `fs.read(P)` and `fs.write(P)` for the same path could
+  not write there in the Linux sandbox: the host passed P to MXC as both
+  read-only and read-write, and Bubblewrap bound it read-only, so a write
+  failed with EROFS. A write grant now covers reading: both sandbox hosts
+  bind a read path that is a write path, or lies under one, writable, and
+  keep a read path above a write path read-only, as before
+  ([`spec/sandbox.md`](spec/sandbox.md)). The policy is unchanged.
 - A start repeated under a run id, which looked for the run before another
   start of that id wrote it and reached its claim of the working copies only
   after that run had ended, prepared the working copies again. It now finds

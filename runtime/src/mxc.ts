@@ -384,8 +384,8 @@ export class MxcHost implements SandboxHost {
     if (why) return refused(why);
     const sdk = await this.load();
     if (!sdk) return refused(this.unavailable ?? "MXC is not available");
-    const readonlyPaths = [...(this.o.baseline ?? []), ...policy.filesystem.readOnly];
     const readwritePaths = [...policy.filesystem.readWrite];
+    const readonlyPaths = readOnlyMounts([...(this.o.baseline ?? []), ...policy.filesystem.readOnly], readwritePaths);
     // A granted path checked by name at planning can still lead into a runtime directory through a link.
     for (const p of [...readonlyPaths, ...readwritePaths]) {
       const root = exposedBy(p);
@@ -508,6 +508,18 @@ export function disallowed(policy: MxcPolicy, argv: string[]): string | undefine
   if (!allowed.length) return `${cmd} is not an allowed command in this sandbox`;
   if (!allowed.some((c) => !c.argsPrefix || c.argsPrefix.some((p) => p.every((x, i) => args[i] === x)))) return `${argv.join(" ")} does not start with an allowed argument prefix`;
   return undefined;
+}
+
+/**
+ * The read-only paths a host binds for `readOnly` beside `readWrite`. A write
+ * grant covers reading too, and grants add up: a read-only path that is a
+ * writable path or lies under one is left out, so the writable bind is the one
+ * that holds there (Bubblewrap would otherwise bind it read-only over the
+ * writable one). A read-only path above a writable one stays, with the
+ * writable path writable inside it. The policy keeps both lists as granted.
+ */
+export function readOnlyMounts(readOnly: string[], readWrite: string[]): string[] {
+  return readOnly.filter((p) => !inside(p, readWrite));
 }
 
 /**

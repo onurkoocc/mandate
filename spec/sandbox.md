@@ -81,6 +81,11 @@ such as a component's `test` beside its `src`. The path is inside the
 grant, so creating it adds no authority. A path whose parent is missing
 is not created.
 
+Grants add up, and a write grant covers reading too: a real host binds a
+read path that is a write path, or lies under one, writable, and a read
+path above a write path read-only, with the write path writable inside
+it. The policy keeps both lists as granted.
+
 Before translating, the adapter probes the host (`Probe`, §16.1). It
 refuses the requirement when any of these holds:
 

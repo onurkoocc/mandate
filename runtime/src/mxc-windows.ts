@@ -36,7 +36,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { release, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { disallowed, refused } from "./mxc.js";
+import { disallowed, readOnlyMounts, refused } from "./mxc.js";
 import { helperFile } from "./sandbox-helper.js";
 import { makeWritable, NO_SANDBOX, type Enforceable, type ExecRequest, type ExecResult, type MxcPolicy, type SandboxDenial, type SandboxHost } from "./sandbox.js";
 import { WRITE_SCRIPT } from "./tools.js";
@@ -234,7 +234,7 @@ export class WindowsMxcHost implements SandboxHost {
       const request: WindowsContainerRequest = {
         command: argv.map(winQuote).join(" "),
         filesystem: {
-          readonlyPaths: [...this.toolchain, dirname(this.helper), ...(staged ? [staged] : []), ...sbx.policy.filesystem.readOnly.map(win)],
+          readonlyPaths: [...this.toolchain, dirname(this.helper), ...(staged ? [staged] : []), ...readOnlyMounts(sbx.policy.filesystem.readOnly, sbx.policy.filesystem.readWrite).map(win)],
           readwritePaths: [sbx.scratch, ...sbx.policy.filesystem.readWrite.map(win)],
         },
         network: { egress: { default: "deny" }, ingress: { default: "deny", hostLoopback: "deny" } },
