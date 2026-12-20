@@ -1607,8 +1607,17 @@ impl<'a> Checker<'a> {
         // 0.6: the runtime gives the arm that matches, any of them: the
         // switch's value is their join. Before, the first arm's.
         let joins = self.at_least(Language::V0_6);
+        // A source before 0.8 binds `Confident(x)` as a plain `T`; for a
+        // program of 0.8 it is the model's output it is in a source of 0.8.
+        let plain = matches!(arm, Arm::Confident(_))
+            && self.at_least(Language::V0_8)
+            && !self.source_at_least(path, Language::V0_8);
         for (i, c) in e.cases().enumerate() {
             let since = self.out.len();
+            if plain {
+                self.hidden
+                    .insert(sub_i(path, "cases", i, "/pattern"), Level::Inferred);
+            }
             let binds = self.switch_binds(c, &subj, &arm, path);
             let mut v = self.switch_case(c, frame, binds, path, i);
             self.side(&mut v, since);

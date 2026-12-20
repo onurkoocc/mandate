@@ -1727,8 +1727,9 @@ impl<'a> Gates<'_, 'a> {
                     let mut names = Vec::new();
                     let read_pattern = pattern_names(c.pattern(), &mut names);
                     self.charge(read_pattern.saturating_add(start.len()));
+                    let bound = self.kept(on, &sub_i(path, "cases", i, "/pattern"));
                     for n in names {
-                        scope.insert(n, on);
+                        scope.insert(n, bound);
                     }
                     self.front = start.clone();
                     let arm = self.expr_opt(c.then(), &scope, &sub_i(path, "cases", i, "/then"));

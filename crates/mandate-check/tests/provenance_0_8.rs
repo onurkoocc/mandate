@@ -1331,3 +1331,71 @@ fn another_modules_text_holds_what_was_put_into_it() {
         );
     }
 }
+
+/// A module of `version` whose functions give what the model decided.
+fn modes(version: &str) -> String {
+    format!(
+        "mandate @ {version}\n\nmodule example.library.modes @ 1.0\n\nuse std.decision.{{Choice, threshold}}\n\npub type Mode = Fast | Slow\n\n/// The mode the model is sure of.\npub fn sure(d: Inferred<Decision<Mode>>, other: Mode) -> Mode ! {{}} {{\n  switch threshold(d, min_confidence: 0.85) {{\n    Confident(m) => m\n    Uncertain    => other\n  }}\n}}\n\n/// Its name.\npub fn named(d: Inferred<Decision<Mode>>) -> Text ! {{}} {{\n  switch threshold(d, min_confidence: 0.85) {{\n    Confident(m) => \"mode {{m}}\"\n    Uncertain    => \"none\"\n  }}\n}}\n\n/// A word for it.\npub fn word(d: Inferred<Decision<Mode>>) -> Text ! {{}} {{\n  switch threshold(d, min_confidence: 0.85) {{\n    Confident(Fast) => \"fast\"\n    Confident(m)    => \"slow\"\n    Uncertain       => \"none\"\n  }}\n}}\n"
+    )
+}
+
+/// What the pattern `Confident(m)` of a module before 0.8 binds is of a plain
+/// type, and a model's output for a program of 0.8.
+#[test]
+fn what_an_older_module_takes_out_of_a_decision_is_a_models_output() {
+    let modules = |version: &str| {
+        let p = mandate_syntax::load(&modes(version), SourceKind::Mdt)
+            .program
+            .unwrap();
+        let mut m = mandate_check::Modules::new();
+        m.insert("example.library.modes".to_owned(), p);
+        m
+    };
+    let older = modules("0.7");
+    let found = |version: &str, body: &str| {
+        let head = HEAD
+            .replacen("mandate @ 0.8", &format!("mandate @ {version}"), 1)
+            .replacen("type Mode = Fast | Slow\n", "", 1)
+            .replacen(
+                "use std.",
+                "use example.library.modes.{Mode, sure, named, word}\nuse std.",
+                1,
+            );
+        let body = format!(
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let f = Mode.Fast\n{body}"
+        );
+        let opts = CheckOptions {
+            modules: Some(&older),
+            ..CheckOptions::default()
+        };
+        let text = format!("{head}{}", run(&body));
+        shown(&check(&text, SourceKind::Mdt, &opts).diagnostics)
+    };
+    let alone = check(&modes("0.7"), SourceKind::Mdt, &CheckOptions::default());
+    assert_eq!(shown(&alone.diagnostics), [""; 0]);
+    let refused = [
+        ("  effect send(named(d)) idempotent_by id", "args/0/value"),
+        (
+            "  effect send(\"a\") idempotent_by named(d)",
+            "idempotent_by",
+        ),
+        (
+            "  effect git.revert(sure(d, f)) idempotent_by id",
+            "args/0/value",
+        ),
+        (
+            "  effect send(\"{sure(d, f)}\") idempotent_by id",
+            "args/0/value",
+        ),
+    ];
+    for (body, at) in refused {
+        assert_eq!(
+            found("0.8", body),
+            [format!("MDT-E0210 /defs/Run/body/2/value/{at}")],
+            "{body}"
+        );
+        assert_eq!(found("0.7", body), [""; 0], "{body}, as 0.7");
+    }
+    let decided = "  effect send(word(d)) idempotent_by id";
+    assert_eq!(found("0.8", decided), [""; 0]);
+}
