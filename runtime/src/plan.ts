@@ -81,7 +81,7 @@ import type { Admission, CommandRow, Journal } from "./journal.js";
 import { applications, linkedSubprogram, subprogramNotRunYet, type AmendedCheck, type AmendedInput } from "./package.js";
 import { Fault, Suspend, Violation } from "./signals.js";
 import { authorizerBelowClass, authorizerBelowText, memberWithoutRole, roleCaps } from "./mask.js";
-import { canonical, digest, isObj, type Value } from "./values.js";
+import { canonical, digest, isObj, type Obj, type Value } from "./values.js";
 
 export const CHECK_PROGRAM = "check_program";
 export const SUBMIT_PROGRAM = "submit_program";
@@ -289,15 +289,23 @@ export class WorkerChecker implements ProgramChecker {
         end(false);
         done({ limit: "time", max: ms });
       }, ms);
-      child.on("message", (m: { heap: number } | { id: number; result?: T; error?: string; limit?: OverLimit }) => {
-        if ("heap" in m) {
-          if (m.heap <= heapBytes) return send();
+      let bounded = kept !== undefined;
+      child.on("message", (m: unknown) => {
+        if (!bounded) {
+          const heap = heapOf(m);
+          if (heap !== undefined && heap <= heapBytes) {
+            bounded = true;
+            return send();
+          }
           end(false);
-          return refuse(new Violation("unbounded_checker", `The sub-program checker's worker has a heap limit of ${Math.round(m.heap / MIB)} MB, above the ${heapBytes / MIB} MB the runtime started it with: nothing is checked in it.`));
+          const why = heap === undefined ? "did not say what its heap is limited to" : `has a heap limit of ${Math.round(heap / MIB)} MB, above the ${heapBytes / MIB} MB the runtime started it with`;
+          return refuse(new Violation("unbounded_checker", `The sub-program checker's worker ${why}: nothing is checked in it.`));
         }
-        if (m.id !== id) return;
-        end(true);
-        done(m.result ?? m.limit ?? { failed: m.error ?? "the checker gave no result" });
+        // The answer of an earlier check, which nothing waits for.
+        if (isObj(m as Value) && typeof (m as Obj)["id"] === "number" && (m as Obj)["id"] !== id) return;
+        const answer = answerOf<T>(m);
+        end(answer !== undefined);
+        done(answer ?? { failed: "the checker's worker answered with what is not an answer" });
       });
       child.on("error", failed);
       child.on("exit", (code, signal) => {
@@ -339,6 +347,52 @@ export class WorkerChecker implements ProgramChecker {
   async close(): Promise<void> {
     await Promise.all([...this.idle].map((worker) => this.stop(worker)));
   }
+}
+
+/** The heap limit a worker's first message states: a positive finite number, or none. */
+function heapOf(m: unknown): number | undefined {
+  const heap = isObj(m as Value) ? (m as Obj)["heap"] : undefined;
+  return typeof heap === "number" && Number.isFinite(heap) && heap > 0 ? heap : undefined;
+}
+
+const STOPPED_BY: ReadonlySet<unknown> = new Set<OverLimit["limit"]>(["time", "memory", "size", "depth", "operations"]);
+
+/**
+ * The answer a worker's message holds, or none when it is not of the shape a worker answers in: its process is
+ * another program, and what it sends is read as data. The shape is the message's; what a program in it means is held
+ * to its hash and its facts where it is admitted.
+ */
+function answerOf<T>(m: unknown): T | OverLimit | CheckFailed | undefined {
+  if (!isObj(m as Value)) return undefined;
+  const { id, result, limit, error } = m as Record<string, unknown>;
+  if (typeof id !== "number" || [result, limit, error].filter((x) => x !== undefined).length !== 1) return undefined;
+  if (error !== undefined) return typeof error === "string" ? { failed: error } : undefined;
+  if (limit !== undefined) {
+    const { limit: which, max } = (isObj(limit as Value) ? limit : {}) as Record<string, unknown>;
+    return STOPPED_BY.has(which) && typeof max === "number" && Number.isFinite(max) && max > 0 ? (limit as OverLimit) : undefined;
+  }
+  return isCheck(result) ? (result as T) : undefined;
+}
+
+/** Whether `v` has the shape of a `SubprogramCheck` or an `AmendedCheck`, with the members of each version. */
+function isCheck(v: unknown): boolean {
+  if (!isObj(v as Value)) return false;
+  const c = v as Record<string, unknown>;
+  const object = (x: unknown): boolean => isObj(x as Value);
+  const maybe = (k: string, holds: (x: unknown) => boolean): boolean => c[k] === undefined || c[k] === null || holds(c[k]);
+  const text = (x: unknown): boolean => typeof x === "string";
+  const program = (x: unknown): boolean => object(x) && text((x as Obj)["module"]) && object((x as Obj)["defs"]) && Object.values((x as Obj)["defs"] as Obj).every(object);
+  const diagnostic = (x: unknown): boolean => object(x) && ["code", "severity", "message"].every((k) => text((x as Obj)[k])) && object((x as Obj)["at"]);
+  return (
+    typeof c["ok"] === "boolean" &&
+    Array.isArray(c["diagnostics"]) &&
+    c["diagnostics"].every(diagnostic) &&
+    ["program", "running"].every((k) => maybe(k, program)) &&
+    ["hash", "workflow", "running_hash", "package"].every((k) => maybe(k, text)) &&
+    maybe("shape", (x) => object(x) && text((x as Obj)["pattern"]) && text((x as Obj)["module"])) &&
+    ["diff", "attention"].every((k) => maybe(k, object)) &&
+    maybe("changes", (x) => Array.isArray(x) && x.every(object))
+  );
 }
 
 interface IdleWorker {
