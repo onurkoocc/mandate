@@ -66,7 +66,7 @@ export function factsAtStart(door: FactsDoor, source: FactsSource, workflow: str
 }
 
 /** What makes `facts` not the facts of `workflow`, as a message names it, or undefined. */
-function factsProblem(facts: AttentionFacts | null, workflow: string): string | undefined {
+export function factsProblem(facts: AttentionFacts | null, workflow: string): string | undefined {
   if (facts === null || typeof facts !== "object" || Array.isArray(facts)) return "no attention facts";
   if (facts.format !== ATTENTION_FORMAT) return `attention facts of format ${String(facts.format)}, not ${ATTENTION_FORMAT},`;
   if (facts.workflow !== workflow) return `the attention facts of ${String(facts.workflow)}`;

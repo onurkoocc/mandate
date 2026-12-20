@@ -1136,6 +1136,16 @@ describe("N10: a bounded check", () => {
     '{ id, result: { ok: true, diagnostics: [], program: { module: "m", defs: { A: null } } } }',
     "{ id, result: { ok: true, diagnostics: [], shape: { pattern: 1 } } }",
     '{ id, result: { ok: true, diagnostics: [], attention: "none" } }',
+    '{ id, result: { ok: true, diagnostics: [], attention: { format: "mandate/attention/0.1", workflow: "Fix" } } }',
+    "{ id, result: { ok: false, diagnostics: [], failed: 123 } }",
+    '{ id, result: { ok: false, diagnostics: [], limit: "patience", max: 1 } }',
+    "{ id, result: { ok: false, diagnostics: [], failed: undefined } }",
+    "{ id, result: { ok: true, diagnostics: [], diff: new Map() } }",
+    "{ id, result: { ok: true, diagnostics: [], diff: { at: 1n } } }",
+    "{ id, result: { ok: true, diagnostics: [], diff: { at: NaN } } }",
+    "(() => { const diff = {}; diff.self = diff; return { id, result: { ok: true, diagnostics: [], diff } }; })()",
+    "{ id: NaN, result: { ok: true, diagnostics: [] } }",
+    "{ id: id + 0.5, result: { ok: true, diagnostics: [] } }",
     '{ id, limit: "time" }',
     '{ id, limit: { limit: "patience", max: 1 } }',
     '{ id, limit: { limit: "time", max: "5" } }',
@@ -1162,6 +1172,30 @@ describe("N10: a bounded check", () => {
       expect((refusals(w.told[0]) as Value[][]).map(([code]) => code)).toEqual(["check_failed"]);
       expect(await commandIds(w, "n10-malformed", "program")).toEqual([]);
     } finally {
+      await c.close();
+    }
+  });
+
+  const SUBPROGRAM = '{ ok: true, diagnostics: [], hash: "made-up", workflow: "Fix", program: { module: "m", defs: { Fix: { kind: "workflow" } } } }';
+  const AMENDED = '{ ok: true, diagnostics: [], package: "made-up", diff: {}, program: { module: "m", defs: { W: { kind: "workflow", envelope: "all" } } } }';
+  it.each([
+    ["a check", "n10-unread-check", check(1, fixes(["a"])), SUBPROGRAM, "run"],
+    ["a submission", "n10-unread-submit", submit(1, fixes(["a"])), SUBPROGRAM, "run"],
+    ["an amendment", "n10-unread-amend", [toolUse("a1", "request_amendment", { envelope: {}, reason: "more" })], AMENDED, "asked"],
+  ] as [string, string, Turn, string, string][])("tells the lead of %s whose answer does not read as what it says it is, and does not keep the worker", async (_what, id, turn, result, nothing) => {
+    const c = saying("{ heap: 1 }", `{ id, result: ${result} }`);
+    const w = await planned([turn, finish("went on")], { plan: { checker: c } });
+    const ended = vi.spyOn(ChildProcess.prototype, "kill");
+    try {
+      const r = await run(w, id);
+      expect([state(r), r.result]).toEqual(["succeeded null", "went on"]);
+      expect(refusals(w.told[0])).toEqual([["check_failed", null, { reason: "the checker's answer does not read" }]]);
+      expect(JSON.stringify(w.told[0])).toContain(`Nothing was ${nothing}.`);
+      expect(ended).toHaveBeenCalledWith("SIGKILL");
+      expect(await commandIds(w, id, "program")).toEqual([]);
+      for (const type of ["program_admitted", "amendment_requested"]) expect(await events(w, id, type)).toEqual([]);
+    } finally {
+      ended.mockRestore();
       await c.close();
     }
   });
