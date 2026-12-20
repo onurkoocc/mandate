@@ -24,23 +24,30 @@
 // (`observeInterpreter`) records, by the verify's dynamic path, the first time it ends and whether it was met, with the
 // last journal event of the run written by then, which places it among them. A wrapper around
 // `Interpreter.prototype.expr` records the places a run evaluates and where the fault that ends a failed run was
-// raised. The wrappers change nothing the interpreter does.
+// raised, and the values of each call's arguments and `idempotent_by` key by their dynamic path, so that a critical
+// write has in its event what it sends (`Event.sends`). The wrappers change nothing the interpreter does.
+//
+// A connector a program declares is a server made from its declaration (`serve`): each tool takes the declared
+// parameters and gives a value of its declared result, of form 0, and a write counts as an effect as any other does.
+// Each run is of a tenant of its own, so that no run is given the receipt of another's write (spec "A second run").
 
 import { calleePath, check, rolesNamed, STD_EFFECTS, type Diagnostic, type Expr, type Program, type TypeExpr, type Verifier } from "@mandate/bridge";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import type { CheckResult, DelegateRequest, Outcome, VerifyRequest } from "../src/adapters.js";
 import { staticPath } from "../src/asks.js";
+import { connectorsOf, RESULT_MEMBER } from "../src/connectors.js";
 import { payloadOf, shownPackage, signDecision, type DecisionKind } from "../src/decisions.js";
 import { EvidenceSigner, TrustedKeys } from "../src/evidence.js";
 import { Interpreter } from "../src/interp.js";
 import type { Limits, RunRow } from "../src/journal.js";
-import { schemaErrors, typeSchema } from "../src/schema.js";
+import { isRecord, schemaErrors, typeSchema } from "../src/schema.js";
 import { workflowOwner } from "../src/runtime.js";
 import { Fault } from "../src/signals.js";
 import { SimAgents, SimModel, SimTool, SimVerifier } from "../src/sim.js";
-import { isObj, type Obj, type Value } from "../src/values.js";
-import { world, type World } from "./helpers.js";
+import { canonical, isObj, plain, type Obj, type Value } from "../src/values.js";
+import { FakeMcp } from "./fake-mcp.js";
+import { digests, world, type World } from "./helpers.js";
 
 /** The rows of the rule (crates/mandate-check/tests/gates/): each a body after the prelude and a blank line. */
 const GATES = new URL("../../crates/mandate-check/tests/gates/", import.meta.url);
@@ -175,6 +182,10 @@ interface Current {
   reached: Reached;
   /** The leaves the run's model gave, in order: `<site>|<leaf>`. */
   given: string[];
+  /** The last journal event written when each leaf was first given. */
+  gave: Map<string, number>;
+  /** How many writes of a connector the run sent. */
+  writes: number;
   /** How many checks of each criterion by a model (`review`) the run made. */
   reviews: Map<string, number>;
 }
@@ -191,8 +202,14 @@ function give(p: Program, t: TypeExpr, site: string, cur: Current): Value {
     leaves.length = 0;
     val = formOf(p, t, () => 0, leaves);
   }
-  for (const l of leaves) if (!cur.given.includes(`${site}|${l}`)) cur.given.push(`${site}|${l}`);
+  for (const l of leaves) noteGiven(cur, `${site}|${l}`);
   return val;
+}
+
+function noteGiven(cur: Current, leaf: string): void {
+  if (cur.gave.has(leaf)) return;
+  cur.gave.set(leaf, recording?.seen() ?? 0);
+  cur.given.push(leaf);
 }
 
 /** The agents' skills a run delegates: each gives a value of its result type, by the delegation's site. */
@@ -226,7 +243,7 @@ class ModelVerifier extends SimVerifier {
       const n = this.cur.reviews.get(which) ?? 0;
       this.cur.reviews.set(which, n + 1);
       const site = `review:${which}#${n}`;
-      if (!this.cur.given.includes(`${site}|`)) this.cur.given.push(`${site}|`);
+      noteGiven(this.cur, `${site}|`);
       return { ...r, passed: this.cur.flips.has(`${site}|`) };
     }
     this.cur.reached.verifier++;
@@ -252,12 +269,17 @@ interface Recording {
   seen: () => number;
   /** The static places the run evaluated (`Interpreter.expr`), each with the last journal event written when it first did. */
   evaluated: Map<string, number>;
+  /** The value of each call's argument and each `idempotent_by` key, by its dynamic path, without its evidence. */
+  sent: Map<string, string>;
   /** The faults seen, and the static place where the last new one was raised. */
   faults: WeakSet<Fault>;
   faultAt?: string;
 }
 
 let recording: Recording | undefined;
+
+/** The dynamic path of a call's argument, or of a write's key. */
+const SENT = /\/(args\/\d+\/value|idempotent_by)$/;
 
 /**
  * Puts the recording wrappers around `Interpreter.prototype.verify` and `Interpreter.prototype.expr`, once in a
@@ -295,7 +317,9 @@ export function observeInterpreter(): void {
       if (!r.evaluated.has(place)) r.evaluated.set(place, r.seen());
     }
     try {
-      return await expr.call(this, e, ctx, path);
+      const v = await expr.call(this, e, ctx, path);
+      if (r && SENT.test(path)) r.sent.set(path, canonical(plain(v)));
+      return v;
     } catch (err) {
       // The innermost expression a fault leaves first is where it was raised.
       if (r && err instanceof Fault && !r.faults.has(err)) {
@@ -376,6 +400,21 @@ function capCtor(p: Program, e: Expr, depth = 0): string | undefined {
   return undefined;
 }
 
+/** The critical tool of a connector a capability expression allows a call of (`tool.call(shop, buy)`), if any. */
+function criticalTool(p: Program, e: Expr, depth = 0): string | undefined {
+  if (depth > 4) return undefined;
+  if (e.op === "var" && Object.hasOwn(p.defs, e.name)) {
+    const d = p.defs[e.name]!;
+    return d.kind === "capability" ? criticalTool(p, d.value, depth + 1) : undefined;
+  }
+  if (e.op !== "call") return undefined;
+  const c = calleePath(e.callee);
+  if (c?.endsWith(".narrow") && e.callee.op === "field") return criticalTool(p, e.callee.of, depth + 1);
+  if (c !== "tool.call") return undefined;
+  const [of, ...tools] = e.args.map((a) => (a.value.op === "var" ? a.value.name : "?"));
+  return tools.map((t) => `${of}.${t}`).find((t) => criticalEffect(p, t));
+}
+
 /** The capability constructors a critical effect requires: of the program's declared effects and of the standard ones. */
 function criticalCaps(p: Program): Set<string> {
   const out = new Set<string>();
@@ -388,6 +427,10 @@ function criticalCaps(p: Program): Set<string> {
 function criticalEffect(p: Program, name: string): boolean {
   const d = Object.hasOwn(p.defs, name) ? p.defs[name] : undefined;
   if (d?.kind === "effect") return d.critical === true || d.irreversible === true;
+  const dot = name.indexOf(".");
+  const tools = connectorsOf(p).find(([n]) => n === name.slice(0, dot))?.[1].tools ?? {};
+  const tool = name.slice(dot + 1);
+  if (Object.hasOwn(tools, tool)) return tools[tool]!.critical === true || tools[tool]!.irreversible === true;
   return Object.hasOwn(STD_EFFECTS, name) && STD_EFFECTS[name]!.critical === true;
 }
 
@@ -462,7 +505,7 @@ function checkedDelegation(p: Program, place: string, crit: Set<string>): string
     if (a?.kind !== "agent") continue;
     const skill = n.skill ? a.skills[n.skill] : undefined;
     if (n.op === "delegate" && skill?.body) continue;
-    const allowed = a.caps.map((c) => capCtor(p, c)).find((c) => c !== undefined && crit.has(c));
+    const allowed = a.caps.map((c) => criticalTool(p, c) ?? capCtor(p, c)).find((c) => c !== undefined && (crit.has(c) || criticalEffect(p, c)));
     if (allowed) return `${n.op} ${name}.${n.skill ?? ""} (${allowed})`;
   }
   return undefined;
@@ -486,6 +529,8 @@ export interface Event {
   subject?: string;
   /** A checked effect happens here: what it is. */
   checked?: string;
+  /** For a critical write: its arguments and its `idempotent_by` key, by their place in the call. */
+  sends?: Record<string, string>;
   /** For a verify: its contract has an independent criterion (`groundedContracts`). */
   grounded?: true;
   /** For the report. */
@@ -547,6 +592,8 @@ export interface Trace {
   faultAt?: string;
   /** The static places the run evaluated, each with the last journal event written when it first did (`Event.seq`). */
   evaluated?: ReadonlyMap<string, number>;
+  /** The last journal event written when each leaf was first given (`Event.seq`). */
+  gave?: ReadonlyMap<string, number>;
 }
 
 export interface Run extends Trace {
@@ -591,6 +638,49 @@ function effectsOf(p: Program): string[] {
   };
   visit(p.defs);
   return [...names].sort();
+}
+
+/** The servers of the connectors a program declares, and their lock entries. */
+interface Served {
+  servers: Map<string, FakeMcp>;
+  entries: Obj;
+}
+
+/**
+ * A server for each connector of `p`, made from its declaration: every tool lists the declared parameters, all
+ * required, and gives a value of its declared result whose leaves take form 0.
+ */
+async function serve(p: Program, cur: Current): Promise<Served> {
+  const out: Served = { servers: new Map(), entries: {} };
+  for (const [name, def] of connectorsOf(p)) {
+    const url = new URL(def.mcp);
+    const server = new FakeMcp(url.host, url.pathname);
+    for (const [tool, t] of Object.entries(def.tools)) {
+      const result = "ref" in t.returns && t.returns.args?.[0] ? t.returns.args[0] : t.returns;
+      const value = formOf(p, result, () => 0);
+      const structured = isRecord(p, result) ? (value as Obj) : { [RESULT_MEMBER]: value };
+      const write = t.read_only !== true;
+      server.tool({
+        name: tool,
+        title: tool,
+        description: tool,
+        inputSchema: { type: "object", properties: Object.fromEntries(t.params.map((x) => [x.name, typeSchema(p, x.type) as unknown as Value])), required: t.params.map((x) => x.name), additionalProperties: false } as never,
+        outputSchema: { type: "object" },
+        annotations: { readOnlyHint: !write },
+        write,
+        run: () => {
+          cur.reached.tool++;
+          if (cur.schedule.toolsFail) return { error: "the schedule fails every tool" };
+          if (write && ++cur.writes > EFFECTS_CAP) return { error: "the test caps a run's effects" };
+          return { structured: structured as never, text: tool };
+        },
+      });
+    }
+    out.servers.set(url.host, server);
+    const module = String((def as unknown as { module?: unknown }).module);
+    out.entries[`${module}.${name}`] = { credential: name, url: def.mcp, tools: await digests(server) };
+  }
+  return out;
 }
 
 /** The most effects a run prepares: past it each is refused, so that a loop a model never ends ends (a fault after the parting). */
@@ -642,9 +732,10 @@ export interface Explored {
  * schedule whose change a base run reached (`reaches`).
  */
 export async function explore(text: string, workflow: string, schedules: Schedule[] = [BASE], caps: Caps = { base: 16, other: 4 }): Promise<Explored> {
-  const pre = check(text, "mdt").program!;
-  if (Object.values(pre.defs).some((d) => (d.kind as string) === "connector")) throw new NotRun("it declares a connector, which the test configures no server for");
-  const cur: Current = { flips: new Set(), schedule: BASE, misfits: [], reached: nothingReached(), given: [], reviews: new Map() };
+  const checked = check(text, "mdt", { linked: true });
+  const pre = checked.program!;
+  const cur: Current = { flips: new Set(), schedule: BASE, misfits: [], reached: nothingReached(), given: [], gave: new Map(), writes: 0, reviews: new Map() };
+  const served = await serve(checked.linked as unknown as Program, cur);
   let program!: Program;
   const model = new SimModel((req) => {
     cur.reached.infer++;
@@ -652,8 +743,17 @@ export async function explore(text: string, workflow: string, schedules: Schedul
   });
   const agents = new ModelAgents(() => program, cur);
   const verifier = new ModelVerifier(cur);
-  const w: World = await world(text, { lock: lockFor(text, pre) as never, decisions: { keys: new TrustedKeys([ALICE.publicKey, BOB.publicKey]) }, model, agents, verifier });
+  const w: World = await world(text, { lock: { ...lockFor(text, pre), ...(served.servers.size ? { connectors: served.entries } : {}) } as never, decisions: { keys: new TrustedKeys([ALICE.publicKey, BOB.publicKey]) }, model, agents, verifier });
   program = w.pkg.program;
+  if (served.servers.size) {
+    w.adapters.connectors = {
+      fetch: (gateway) => {
+        const server = served.servers.get(gateway.spec.host);
+        if (!server) throw new Error(`no server at ${gateway.spec.host}`);
+        return server.fetch as never;
+      },
+    };
+  }
   const wf = program.defs[workflow];
   if (wf?.kind !== "workflow") throw new NotRun(`no workflow ${workflow}`);
   // A workflow with an envelope, or (0.7) an owner, starts once its owner approved the package.
@@ -668,6 +768,8 @@ export async function explore(text: string, workflow: string, schedules: Schedul
     cur.misfits = [];
     cur.reached = nothingReached();
     cur.given = [];
+    cur.gave = new Map();
+    cur.writes = 0;
     cur.reviews = new Map();
     for (const n of effectsOf(program)) w.adapters.tools[n] = new CappedTool(n, cur);
     const input = Object.fromEntries(wf.params.map((p) => [p.name, holdsModel(program, p.type) ? give(program, p.type, `param:${p.name}`, cur) : formOf(program, p.type, () => 0)]));
@@ -681,11 +783,11 @@ export async function explore(text: string, workflow: string, schedules: Schedul
       if (a[1] === runId) seen = Math.max(seen, r.seq);
       return r;
     };
-    const rec: Recording = { ends: new Map(), seen: () => seen, evaluated: new Map(), faults: new WeakSet() };
+    const rec: Recording = { ends: new Map(), seen: () => seen, evaluated: new Map(), sent: new Map(), faults: new WeakSet() };
     recording = rec;
     let run: RunRow | undefined;
     try {
-      const started = await w.rt.startRun({ pkg: w.pkg, workflow, input, runId, ...(schedule.limits ? { limits: schedule.limits } : {}) }).catch((e: unknown) => {
+      const started = await w.rt.startRun({ pkg: w.pkg, workflow, input, runId, tenant: runId, ...(schedule.limits ? { limits: schedule.limits } : {}) }).catch((e: unknown) => {
         // A schedule the runtime refuses to start a run under is not run; the base must start.
         if (schedule === BASE) throw e;
         return undefined;
@@ -702,10 +804,11 @@ export async function explore(text: string, workflow: string, schedules: Schedul
     return {
       flips,
       given: [...cur.given],
-      events: journalEvents(program, workflow, raw, [...rec.ends.values()], run, facts),
+      events: journalEvents(program, workflow, raw, [...rec.ends.values()], rec.sent, run, facts),
       state: run.state + waiting,
       ...(run.state === "failed" ? { error: run.error, ...(rec.faultAt !== undefined ? { faultAt: rec.faultAt } : {}) } : {}),
       evaluated: rec.evaluated,
+      gave: new Map(cur.gave),
       misfits: [...cur.misfits],
       reached: { ...cur.reached },
       ms: performance.now() - t0,
@@ -791,8 +894,14 @@ function subjectOf(request: Obj): string {
   return createHash("sha256").update(JSON.stringify(shown)).digest("hex").slice(0, 16);
 }
 
+/** The arguments and the key of the call at `path`, by their place in it. */
+function sendsOf(sent: ReadonlyMap<string, string>, path: string): Record<string, string> {
+  const own = [...sent].filter(([at]) => at.startsWith(`${path}/`) && at.slice(path.length).replace(SENT, "") === "");
+  return Object.fromEntries(own.map(([at, v]) => [at.slice(path.length + 1), v]));
+}
+
 /** The events of a run, in order: what its journal says, with each verify's end placed after the event it followed. */
-function journalEvents(p: Program, workflow: string, raw: Array<{ seq: number; type: string; data: Value }>, ends: VerifyEnd[], run: RunRow, facts: { gating: Set<string>; grounded: Set<string>; crit: Set<string> }): Event[] {
+function journalEvents(p: Program, workflow: string, raw: Array<{ seq: number; type: string; data: Value }>, ends: VerifyEnd[], sent: ReadonlyMap<string, string>, run: RunRow, facts: { gating: Set<string>; grounded: Set<string>; crit: Set<string> }): Event[] {
   const wf = p.defs[workflow];
   // An effect the envelope gives to a person (`approve E by r`) is no checked effect (spec "The gate rule").
   const exempt = new Set(wf?.kind === "workflow" ? Object.keys(wf.envelope?.approve ?? {}) : []);
@@ -858,11 +967,12 @@ function journalEvents(p: Program, workflow: string, raw: Array<{ seq: number; t
       }
       case "action_prepared": {
         const name = String(d["effect"] ?? "");
-        const place = staticPath((prepare ?? "").replace(/\/prepare$/, ""));
+        const call = (prepare ?? "").replace(/\/prepare$/, "");
+        const place = staticPath(call);
         prepare = undefined;
         // Every declared or standard effect is an event: a critical one, and a place of the question count (spec "The
         // gate rule"), which a person authorizes under some configuration though a policy does here.
-        if (criticalEffect(p, name)) out.push({ kind: "effect", place, note: exempt.has(name) ? `${name}, exempt by the envelope` : name, ...(exempt.has(name) ? {} : { checked: `effect ${name}` }) });
+        if (criticalEffect(p, name)) out.push({ kind: "effect", place, sends: sendsOf(sent, call), note: exempt.has(name) ? `${name}, exempt by the envelope` : name, ...(exempt.has(name) ? {} : { checked: `effect ${name}` }) });
         else out.push({ kind: "effect", place, note: `${name}, a place of the question count` });
         break;
       }
@@ -1009,6 +1119,24 @@ export function ungrounded(a: Event[], b: Event[], p: number): string | undefine
     const e = unmet[i]!;
     if (asks(e)) return `${va.place} (${va.note ?? "?"})`;
     if (e.gate) break;
+  }
+  return undefined;
+}
+
+/**
+ * The assertion of what a critical write sends (spec "Where a key and a template come from"), of two runs that differ
+ * in the leaf `flip`: up to where they part, each critical write sends the same arguments under the same key, unless
+ * in both runs a gate or the "met" of a verify came after the leaf was given. Else the leaf alone chose what is sent,
+ * or the key that says whether it is sent again. Gives the write and the parts of it that differ, or undefined.
+ */
+export function chosen(x: Trace, y: Trace, flip: string, parted = assess(x, y).parted): string | undefined {
+  const settledBefore = (r: Trace, i: number): boolean => r.events.slice(0, i).some((e) => (e.gate !== undefined || (e.kind === "verify" && e.outcome === "met")) && (e.seq ?? 0) > (r.gave?.get(flip) ?? 0));
+  for (let i = 0; i < (parted ?? x.events.length); i++) {
+    const a = x.events[i]!.sends;
+    const b = y.events[i]?.sends;
+    if (!a || !b) continue;
+    const parts = Object.keys(a).filter((k) => a[k] !== b[k]);
+    if (parts.length && !(settledBefore(x, i) && settledBefore(y, i))) return `${x.events[i]!.note} at ${x.events[i]!.place}: ${parts.join(", ")}`;
   }
   return undefined;
 }
