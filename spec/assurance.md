@@ -959,17 +959,23 @@ A receipt that does not fit the calling tool's result type holds
 
 A second run never sends while the owner's operation may have left the
 runtime and has not settled. It uses a receipt when the parameters are equal
-(`params_digest`) and the receipt fits: the receipt, carried as the tool
-carries its result (`{"result": receipt}` when the result type is not a
-record), is held to the calling tool's result schema.
+(`params_digest`), the receipt fits and the owner's class is not above its
+own. The receipt, carried as the tool carries its result
+(`{"result": receipt}` when the result type is not a record), is held to the
+calling tool's result schema. The owner's class is the data class of the
+connector of the row's `effect` in the program the owner's run runs; it is
+compared with the class of the calling tool's connector, and the class of a
+program that cannot be read is `restricted`. A receipt shown under a lower
+class than it was obtained under would reach readers the owner's run masks
+it from.
 
 | Found | The second run | Events |
 |---|---|---|
 | no claim, no open old action | claims, prepares as before | `operation_claimed` |
 | no claim, an open old action | stops | `operation_held` (`legacy_open`) |
-| `confirmed`, equal parameters, the receipt fits | uses the receipt | `operation_reused` |
+| `confirmed`, equal parameters, the receipt fits, the owner's class not above | uses the receipt | `operation_reused` |
 | `confirmed`, other parameters | fails, `Rejected(idempotency_conflict)` | `operation_conflict` |
-| `confirmed`, equal parameters, the receipt does not fit | stops | `operation_held` (`receipt_incompatible`) |
+| `confirmed`, equal parameters, the receipt does not fit or the owner's class is above | stops | `operation_held` (`receipt_incompatible`) |
 | `claimed`, the owner's outbox row there and its action unsettled, the same reconciliation contract | asks `Op1`: `applied` confirms the row and the call goes on as on a confirmed row; `not_applied` or `unknown` stops | `operation_reconciled`, then `operation_reused`, `operation_conflict` or `operation_held` |
 | the same, another contract, or one that cannot be read | stops | `operation_held` (`not_reconcilable`) |
 | a take-over holds | takes over | `operation_taken_over` |
@@ -978,7 +984,8 @@ record), is held to the calling tool's result schema.
 Another run's query:
 
 - **The contract.** The run asks only when both sides agree on: the write's
-  retry class, `reconcilable` on both; the `reconcile by` tool's name, its one
+  retry class, `reconcilable` on both; its connector's data class; the
+  `reconcile by` tool's name, its one
   parameter's name and the schema digest the lock pins for it; and the schema
   its answer is held to, with whether it is carried in `result`. The owner's
   side is read from the program the owner's run runs and the lock it was
@@ -1004,9 +1011,10 @@ Another run's query:
   event, the row unchanged.
 
 A claim whose owner is another node of the same run waits for the claim's
-turn of the run's queue, then: a confirmed claim with equal parameters and a
-fitting receipt is used; a confirmed one that does not fit holds; an owner
-proven not applied is taken over; anything else is
+turn of the run's queue, then: a confirmed claim with equal parameters, a
+fitting receipt and a class not above the calling connector's is used; one
+with equal parameters that does not fit, or of a higher class, holds; an
+owner proven not applied is taken over; anything else is
 `Rejected(idempotency_conflict)` without a send.
 
 ### Old actions
@@ -1107,6 +1115,15 @@ and the members of a change set keep their key within their run." Cards of
   does not normalise, or two credential names for one account.
 - Re-pinning a schema does not split the scope: an old receipt that does not
   fit the new result type holds the second run (`receipt_incompatible`).
+- A connector's class does not split the scope either: a run whose connector
+  is of a lower class than the one the receipt was obtained through is held
+  (`receipt_incompatible`) and stays held. No command releases it in this
+  version.
+- The programs of one tenant that call the same tool at the same endpoint
+  with the same credential share their keys. One can take a key before the
+  program it was meant for and hold it up, receive the receipt of its write
+  when the parameters are equal, or learn from
+  `Rejected(idempotency_conflict)` that a key was used.
 - A second run stops on the `reconcile by` tool's `null` answer. A sent
   operation that never settles keeps its business key until its owner settles
   it.
@@ -1133,9 +1150,11 @@ and the members of a change set keep their key within their run." Cards of
   effect in the tenant that has no row yet, whatever its business key, until a
   person settles it; a claim whose row exists is decided by its row, and an
   open old action does not hold it.
-- A claim row removed or changed outside the runtime stops the run of its
-  open action (`bad_connector`) and the action is not sent; a `dispatched`
-  one has no way on in this version, except that a resume reconciles one of a
+- A claim row removed outside the runtime, or whose `claim_key` was changed
+  there, stops the run of its open action (`bad_connector`) and the action
+  is not sent. No other change of a row is looked for: the runtime decides on
+  the row as it stands. A `dispatched` action stopped so has no way on in
+  this version, except that a resume reconciles one of a
   `reconcilable` tool again, an `applied` answer confirms it and an `unknown`
   answer makes it `unknown_outcome` ("Errors").
 

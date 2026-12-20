@@ -288,8 +288,12 @@ lists under nobody is refused there (`unknown_key`).
   expects.
 - **A private key file** must be readable by its owner only; the CLI
   refuses one that is not (`key_not_private`). This is checked by POSIX
-  mode. Windows has no such modes and the CLI does not read ACLs, so there
-  the file is as private as the directory it is in.
+  mode. Windows has no such modes: there `key new`, and `mandate init` for
+  the key it makes, give the file an access control list with the user's
+  entry alone before the key is written in it, and leave no key when they
+  cannot (exit 1; `key new` says `key_not_private`). The CLI does not read
+  the list of a key file it is given, so one that was copied there, or that
+  an earlier version made, is as private as the directory it is in.
 - **`approve-envelope`** signs for the package hash the card shows, in the
   `owner` role of the program's envelope, and hands the approval to the
   runtime ([below](#approving-an-envelope)). It reads the program, its
@@ -785,9 +789,10 @@ what a program needs to start, so a V8 heap flag in the runtime's
 `NODE_OPTIONS` or on its own command line does not reach the worker.
 Before it is sent anything to check, the worker reports the heap limit V8
 gives it, and the runtime holds that to the limit it set: a worker with a
-higher one checks nothing, and the submission or amendment stops the run
-for a person (`unbounded_checker`). A worker that V8 ends for want of
-heap, which is a process that aborts, has reached the `memory` limit.
+higher one, or one that states no limit (a positive, finite number), checks
+nothing, and the submission or amendment stops the run for a person
+(`unbounded_checker`). A worker that V8 ends for want of heap, which is a
+process that aborts, has reached the `memory` limit.
 
 The time limit is held by the runtime's process, which ends the worker,
 and covers the start of a worker when none is kept from an earlier check.
@@ -1000,7 +1005,7 @@ with which key, and why. It changes nothing else and raises no revision.
 | `unsupported_language` | At load: a package with `agents` in a budget that is not an envelope's |
 | `no_agent_loop` | A `plan` on a runtime that has no agent loop, or whose lead is not a bodiless skill of a local agent |
 | `no_checker` | A submission on a runtime whose checker is not installed, or an amendment on one whose checker checks none |
-| `unbounded_checker` | A submission or an amendment on a runtime whose checker's worker reports a heap limit above the one the runtime started it with. Nothing is checked. The run is `attention_required` |
+| `unbounded_checker` | A submission or an amendment on a runtime whose checker's worker reports a heap limit above the one the runtime started it with, or states none. Nothing is checked. The run is `attention_required` |
 | `stale_amendment` | An approval of an amendment that was asked of a package the run no longer has |
 | `program_hash_mismatch` | A stored sub-program that does not hash to what `program_admitted` names |
 
