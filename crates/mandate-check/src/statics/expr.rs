@@ -1818,7 +1818,11 @@ impl<'a> Checker<'a> {
         }
         for (name, whole) in unseen.names {
             let ty = self.part_unseen(&whole);
-            if let Some(v) = binds.get_mut(&name) {
+            // A name the pattern binds twice is the last one, which may be
+            // of a type the checker sees.
+            if let Some(v) = binds.get_mut(&name)
+                && matches!(v.ty, Ty::Unknown)
+            {
                 v.ty = ty;
             }
         }
