@@ -478,7 +478,8 @@ fn type_starts_trace(
         Some(TypeForm::Ref) => {
             // `?` is a type the compiler did not know.
             let name = t.ref_name().unwrap_or("?");
-            if matches!(name, "Inferred" | "Decision" | "DecisionOutcome" | "?") {
+            let own = c.is_own_decision(name, t.args().unwrap_or_default().is_empty());
+            if !own && matches!(name, "Inferred" | "Decision" | "DecisionOutcome" | "?") {
                 return true;
             }
             if t.args().unwrap_or_default().iter().any(|a| part(a, seen)) {

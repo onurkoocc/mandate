@@ -1043,6 +1043,78 @@ fn an_item_of_a_list_of_records_is_any_of_them() {
     ]);
 }
 
+#[test]
+fn a_programs_own_decision_type_is_no_models_output() {
+    hold(&[
+        (
+            "a record of it",
+            "type Decision = { why: Text }\n\n",
+            "  let o = Decision { why: id }\n  effect send(\"{o}\") idempotent_by id\n  effect pay(1) idempotent_by \"{o.why}\"",
+            &[],
+        ),
+        (
+            "a list of it, and one in another type",
+            "type Decision = { why: Text }\n\ntype Log = { last: Decision }\n\n",
+            "  let o = [Decision { why: id }]\n  effect send(\"{o}\") idempotent_by id\n  let l = Log { last: Decision { why: id } }\n  effect send(\"{l}\") idempotent_by id",
+            &[],
+        ),
+        (
+            "an outcome of it",
+            "type DecisionOutcome = { why: Text }\n\n",
+            "  let o = DecisionOutcome { why: id }\n  effect send(\"{o}\") idempotent_by id",
+            &[],
+        ),
+        (
+            "a model's text in it",
+            "type Decision = { why: Text }\n\n",
+            "  let k = infer Text from \"Why?\"\n  let o = Decision { why: \"{k}\" }\n  effect send(\"{o}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a model's decision read with peek",
+            "type Decision = { why: Text }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o: Decision = peek(d)\n  effect send(\"{o}\") idempotent_by id",
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0240 /defs/Run/body/2/value/args/0/value peeked_argument",
+            ],
+        ),
+        (
+            "a policy's outcome",
+            "type DecisionOutcome = { why: Text }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o: DecisionOutcome = threshold(d, min_confidence: 0.85)\n  effect send(\"{o}\") idempotent_by id\n  effect pay(1) idempotent_by o",
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/idempotent_by",
+            ],
+        ),
+        (
+            "a policy's outcome handed to a function",
+            "type DecisionOutcome = { why: Text }\n\nfn shown(o: DecisionOutcome) -> Text {\n  \"{o}\"\n}\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  effect send(shown(threshold(d, min_confidence: 0.85))) idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "a policy's outcome in a record of it",
+            "type DecisionOutcome = { why: Text }\n\ntype Log = { last: DecisionOutcome }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o = Log { last: threshold(d, min_confidence: 0.85) }\n  effect send(\"{o}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a policy's outcome in a list after it",
+            "type DecisionOutcome = { why: Text }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o = [DecisionOutcome { why: id }, threshold(d, min_confidence: 0.85)]\n  effect send(\"{o}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a choice of a program that has its own",
+            "type DecisionOutcome = { why: Text }\n\n",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  let o = switch threshold(d, min_confidence: 0.85) {\n    Confident(m) => \"{m}\"\n    Uncertain    => \"none\"\n  }\n  effect send(\"{o}\") idempotent_by id",
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+    ]);
+}
+
 /// A module of `version` that makes texts of a model's value.
 fn titles(version: &str) -> String {
     format!(

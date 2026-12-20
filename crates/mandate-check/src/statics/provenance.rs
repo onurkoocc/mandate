@@ -39,7 +39,12 @@ impl<'a> Checker<'a> {
                 Ty::Unknown => {}
                 Ty::Named(n) if n.name == "Verified" => {}
                 Ty::Named(n) => {
-                    let l = named_level(&n.name).unwrap_or_else(|| self.def_level(&n.name));
+                    let l = if self.is_own_decision(&n.name, n.args.is_empty()) {
+                        None
+                    } else {
+                        named_level(&n.name)
+                    };
+                    let l = l.unwrap_or_else(|| self.def_level(&n.name));
                     level = weaker_level(level, l);
                     types.extend(n.args.iter());
                 }
@@ -66,7 +71,8 @@ impl<'a> Checker<'a> {
                         continue;
                     }
                     parts.extend(t.args().unwrap_or_default().iter().filter_map(part));
-                    if let Some(l) = named_level(name) {
+                    let own = self.is_own_decision(name, t.args().unwrap_or_default().is_empty());
+                    if let Some(l) = named_level(name).filter(|_| !own) {
                         level = weaker_level(level, l);
                     } else if seen.insert(name) {
                         parts.extend(self.type_def_expr(name));
@@ -87,6 +93,17 @@ impl<'a> Checker<'a> {
         }
         self.def_levels.insert(name.to_owned(), level);
         level
+    }
+
+    /// Whether the type `name`, written with no argument when `bare`, is the
+    /// program's own `Decision` or `DecisionOutcome`. The built-in ones a
+    /// run makes always have an argument, so none is taken for it; one given
+    /// where the program's own is expected is kept ([`Checker::hides_items`]).
+    /// `Inferred` and `Untrusted` are the built-in ones everywhere
+    /// ([`epistemic`]).
+    pub(crate) fn is_own_decision(&self, name: &str, bare: bool) -> bool {
+        bare && matches!(name, "Decision" | "DecisionOutcome")
+            && self.def_of(name, DefKind::Type).is_some()
     }
 
     fn type_def_expr(&self, name: &str) -> Option<TypeExpr<'a>> {

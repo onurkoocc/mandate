@@ -724,7 +724,9 @@ model's output when `Inferred<…>`, `Decision<…>` or `DecisionOutcome<…>`
 stands anywhere in it (a field, a type argument, a refinement or a variant's
 payload, through the types it names), and an outside value when
 `Untrusted<…>` does. What stands in a `Verified<…>` was verified with it and
-does not count.
+does not count. A program's own type named `Decision` or `DecisionOutcome`,
+written with no argument, is the program's and holds what its definition says;
+a model's decision given where it is written is still followed, as below.
 
 **The key.** The `idempotent_by` key of a critical write holds neither a
 model's output nor an outside value: otherwise it is E0210 at the key
