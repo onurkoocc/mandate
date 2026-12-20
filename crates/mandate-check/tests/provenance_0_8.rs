@@ -745,6 +745,304 @@ fn what_was_verified_or_only_decided_is_no_models_text() {
     ]);
 }
 
+#[test]
+fn what_an_operator_makes_holds_its_operands() {
+    hold(&[
+        (
+            "a text and a list",
+            "",
+            from_model!("  effect send(\"note: \" + [k]) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a list in a key",
+            "",
+            from_model!("  effect send(id) idempotent_by id + [k]"),
+            &["MDT-E0210 /defs/Run/body/2/value/idempotent_by"],
+        ),
+        (
+            "an outside text",
+            "",
+            "  effect send(\"note: \" + [outside]) idempotent_by id + [outside]",
+            &[
+                "MDT-E0211 /defs/Run/body/0/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/0/value/idempotent_by",
+            ],
+        ),
+        (
+            "a write tool",
+            "",
+            from_model!("  let r = effect ex.place(1, \"note: \" + [k]) idempotent_by id + [k]"),
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/1/value",
+                "MDT-E0210 /defs/Run/body/2/value/idempotent_by",
+            ],
+        ),
+        (
+            "a change set's key",
+            "",
+            concat!(
+                "  let k = infer Text from \"Which key?\"\n",
+                change_set!("id + [k]")
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/idempotent_by"],
+        ),
+        (
+            "what a map gives",
+            "",
+            "  let ks = map x in [id] max 2 {\n    infer Text from \"Which text?\"\n  }\n  effect send(\"notes: \" + ks) idempotent_by id + ks",
+            &[
+                "MDT-E0210 /defs/Run/body/1/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/1/value/idempotent_by",
+            ],
+        ),
+        (
+            "a chain",
+            "",
+            from_model!(
+                "  effect send(\"a\" + (\"b\" + [k])) idempotent_by id\n  effect send(\"a\" + [k] + \"b\") idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+            ],
+        ),
+        (
+            "a list on the left, in a list",
+            "",
+            from_model!("  let t = \"\" + [[k] + id]\n  effect send(t) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "a record and a list of records",
+            "type Guess = { id: Text, guess: Inferred<Text> }\n\n",
+            from_model!(
+                "  effect send(\"a\" + [Guess { id: id, guess: k }]) idempotent_by id\n  effect send(\"a\" + [c]) idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+            ],
+        ),
+        (
+            "a decision",
+            "",
+            "  let d = infer Choice<Mode> from \"Which mode?\"\n  effect send(\"mode: \" + [d]) idempotent_by id + [d]",
+            &[
+                "MDT-E0210 /defs/Run/body/1/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/1/value/idempotent_by",
+            ],
+        ),
+        (
+            "a number and a list of one",
+            "",
+            from_model!(
+                "  effect pay(1 + [c.risk]) idempotent_by id\n  effect pay(1 - [c.risk]) idempotent_by id\n  effect pay(2 * [c.risk]) idempotent_by id\n  effect pay(8 / [c.risk]) idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/2/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/4/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/5/value/args/0/value",
+            ],
+        ),
+        (
+            "a let of it",
+            "",
+            from_model!("  let t: Text = \"note: \" + [k]\n  effect send(t) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_value_of_a_wider_type_holds_what_went_into_it() {
+    hold(&[
+        (
+            "a range",
+            "",
+            from_model!("  let r = 1..c.risk\n  effect send(\"{r}\") idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "the arms of a switch of two types",
+            "fn pick(o: Outcome<Text>, t: Inferred<Text>) -> Text {\n  switch o {\n    Ok(x)     => [t]\n    Failed(e) => \"none\"\n  }\n}\n\n",
+            from_model!(
+                "  let os = map x in [id] max 1 {\n    x\n  }\n  let rs = map o in os max 1 {\n    pick(o, k)\n  }\n  effect send(\"{rs}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/args/0/value"],
+        ),
+        (
+            "the arms of a switch, as a key",
+            "fn pick(o: Outcome<Text>, t: Inferred<Text>) -> Text {\n  switch o {\n    Ok(x)     => [t]\n    Failed(e) => \"none\"\n  }\n}\n\n",
+            from_model!(
+                "  let os = map x in [id] max 1 {\n    x\n  }\n  let rs = map o in os max 1 {\n    pick(o, k)\n  }\n  effect pay(1) idempotent_by rs"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/idempotent_by"],
+        ),
+        (
+            "the ways of an if of two types",
+            "fn pick(b: Bool, t: Inferred<Text>) -> Text {\n  if b {\n    [t]\n  } else {\n    \"none\"\n  }\n}\n\n",
+            from_model!("  effect send(pick(flag, k)) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "an if without else",
+            "fn pick(b: Bool, t: Inferred<Text>) -> Text {\n  if b {\n    t\n  }\n}\n\n",
+            from_model!("  effect send(pick(flag, k)) idempotent_by id"),
+            &["MDT-E0210 /defs/Run/body/2/value/args/0/value"],
+        ),
+        (
+            "a value and its on error",
+            "",
+            from_model!(
+                "  let t = [k]\n  on error(e) => id\n  effect send(\"{t}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/4/value/args/0/value"],
+        ),
+        (
+            "a value and its on unmet",
+            "",
+            from_model!(
+                "  let t = verify k against Short(k) on unmet(open) => [k]\n  effect send(\"{t}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "a branch of a par and what its name was",
+            "",
+            from_model!(
+                "  let a = id\n  par {\n    a = [k]\n    b = id\n  }\n  on error(e) => \"failed\"\n  effect send(\"{a}\") idempotent_by id\n  effect send(\"{b}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/5/value/args/0/value"],
+        ),
+        (
+            "a prompt",
+            "",
+            from_model!(
+                "  let p = prompt\"\"\"\n  Say {quote(k)}.\n  \"\"\"\n  effect send(\"{p}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "a list in a prompt",
+            "",
+            from_model!(
+                "  let p = prompt\"\"\"\n  Say {[k]}.\n  \"\"\"\n  effect send(\"{p}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/3/value/args/0/value"],
+        ),
+        (
+            "a record of a type with a parameter",
+            "type Box<T> = { v: T }\n\n",
+            from_model!(
+                "  let b = Box { v: [k] }\n  effect send(\"{b}\") idempotent_by id\n  let xs = b.v\n  effect send(\"{xs}\") idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/5/value/args/0/value",
+            ],
+        ),
+        (
+            "a type written without its parameter",
+            "fn shown(xs: List) -> Text {\n  \"{xs}\"\n}\n\n",
+            from_model!(
+                "  let xs: List = [k]\n  effect send(\"{xs}\") idempotent_by id\n  effect send(shown([k])) idempotent_by id"
+            ),
+            &[
+                "MDT-E0210 /defs/Run/body/3/value/args/0/value",
+                "MDT-E0210 /defs/Run/body/4/value/args/0/value",
+            ],
+        ),
+        (
+            "a name inside an error's payload",
+            "",
+            "  let ks = map x in [id] max 1 {\n    infer Text from \"Which text?\"\n  }\n  let ts = map o in ks max 1 {\n    switch o {\n      Ok(t) => \"fine\"\n      Failed(Rejected(m)) => \"{m}\"\n      Failed(e) => \"failed\"\n    }\n  }\n  effect send(\"{ts}\") idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/2/value/args/0/value"],
+        ),
+    ]);
+}
+
+#[test]
+fn a_value_made_of_what_is_known_holds_nothing() {
+    hold(&[
+        (
+            "a verified value",
+            "",
+            from_model!(
+                "  let v = verify k against Short(k)\n  effect send(\"note: \" + [v]) idempotent_by id + [v]"
+            ),
+            &[],
+        ),
+        (
+            "the inputs and a count",
+            "",
+            from_model!(
+                "  effect send(\"note: \" + [id] + len(k)) idempotent_by id + [id]\n  effect pay(1 + len([k])) idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "a range of a count",
+            "",
+            from_model!("  let r = 1..len(k)\n  effect send(\"{r}\") idempotent_by id"),
+            &[],
+        ),
+        (
+            "two types that hold nothing",
+            "type Box<T> = { v: T }\n\nfn pick(o: Outcome<Text>, t: Text) -> Text {\n  switch o {\n    Ok(x)     => [t]\n    Failed(e) => \"none\"\n  }\n}\n\nfn some(b: Bool, t: Text) -> Text {\n  if b {\n    t\n  }\n}\n\n",
+            from_model!(
+                "  let b = Box { v: [id] }\n  let os = map x in [id] max 1 {\n    x\n  }\n  let rs = map o in os max 1 {\n    pick(o, id)\n  }\n  effect send(\"{rs}\") idempotent_by some(flag, id)\n  effect send(\"{b}\") idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "an effect that is not critical",
+            "",
+            from_model!("  effect jot(\"note: \" + [k])"),
+            &[],
+        ),
+    ]);
+}
+
+#[test]
+fn an_item_of_a_list_of_records_is_any_of_them() {
+    hold(&[
+        (
+            "the model's record last",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = infer Note from \"Which note?\"\n  let ls = map x in [n, m] max 1 {\n    x.lines\n  }\n  effect send(\"{ls}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/5/value/args/0/value"],
+        ),
+        (
+            "the model's record first",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = infer Note from \"Which note?\"\n  let ls = map x in [m, n] max 1 {\n    x.lines\n  }\n  effect send(\"{ls}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/5/value/args/0/value"],
+        ),
+        (
+            "the literal alone",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = infer Note from \"Which note?\"\n  let ls = map x in [n] max 1 {\n    x.lines\n  }\n  effect send(\"{ls}\") idempotent_by id"
+            ),
+            &[],
+        ),
+        (
+            "the other field of the literal",
+            "",
+            from_model!(
+                "  let n = Note { text: \"{k}\", lines: [id] }\n  let m = infer Note from \"Which note?\"\n  let ls = map x in [n] max 1 {\n    x.text\n  }\n  effect send(\"{ls}\") idempotent_by id"
+            ),
+            &["MDT-E0210 /defs/Run/body/5/value/args/0/value"],
+        ),
+    ]);
+}
+
 /// A module of `version` that makes texts of a model's value.
 fn titles(version: &str) -> String {
     format!(

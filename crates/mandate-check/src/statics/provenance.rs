@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use mandate_ir::{DefKind, Definition, Expr, Language, Param, TypeExpr, TypeForm, Value, Variant};
 
 use super::{Checker, Frame, Val};
-use crate::ty::{Level, Ty, epistemic, level_rank, show, weaker_level};
+use crate::ty::{Level, Ty, UNKNOWN, epistemic, level_rank, show, weaker_level, with_level};
 
 /// The level of a value whose type is named `name`, when the name says the
 /// value is a model's output or an outside one.
@@ -94,8 +94,8 @@ impl<'a> Checker<'a> {
             .and_then(Definition::type_expr)
     }
 
-    /// 0.8: the value made at `path` (a template, a `quote`, a list) holds `v`: when
-    /// the type of `v` says it is a model's output or an outside value,
+    /// 0.8: the value made at `path` (a template, a `quote`, a list) holds `v`:
+    /// when the type of `v` says it is a model's output or an outside value,
     /// which its own type does not, that is kept ([`Checker::hidden`]).
     #[inline(never)]
     pub(crate) fn hides(&mut self, v: &Val, path: &str) {
@@ -109,20 +109,40 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// 0.8: the list made at `path`, typed `list` by one of `items`: an item
-    /// known less well than that type says is kept as a text's value is
-    /// ([`Checker::hides`]).
+    /// 0.8: the value made at `path`, of type `made`, holds `items` or is
+    /// one of them (a list, an operator, a range, the arms of a `switch`, a
+    /// value where another type is expected): an item known less well than
+    /// that type says is kept as a text's value is ([`Checker::hides`]).
     #[inline(never)]
-    pub(crate) fn hides_items(&mut self, items: &[Val], list: &Val, path: &str) {
+    pub(crate) fn hides_items(&mut self, items: &[&Val], made: &Ty, path: &str) {
         if !self.at_least(Language::V0_8) {
             return;
         }
-        let said = level_rank(self.provenance(&list.ty));
+        let said = level_rank(self.provenance(made));
         for x in items {
             if level_rank(self.provenance(&x.ty)) > said {
                 self.hides(x, path);
             }
         }
+    }
+
+    /// [`Checker::join`] of `a` and `b`, the value of what stands at `path`,
+    /// which holds what the joined type does not say of either.
+    #[inline(never)]
+    pub(crate) fn join_at(&mut self, a: &Val, b: &Val, path: &str) -> Val {
+        let v = self.join(a, b);
+        self.hides_items(&[a, b], &v.ty, path);
+        v
+    }
+
+    /// The type of a part the checker sees no type for, of a value of type
+    /// `whole`: unknown, and in 0.8 known as the weakest part of `whole` is.
+    pub(crate) fn part_unseen(&mut self, whole: &Ty) -> Ty {
+        if !self.at_least(Language::V0_8) {
+            return UNKNOWN;
+        }
+        let level = self.provenance(whole);
+        with_level(UNKNOWN, level, None)
     }
 
     /// The `idempotent_by` key of `name` (at `path`), a critical write when

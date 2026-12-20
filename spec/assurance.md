@@ -738,13 +738,27 @@ verified before it is a key.
 
 **The template.** A template outside a prompt, and `quote(…)`, give a `Text`
 whatever they are given. The text *holds* what was put into it: a value whose
-type holds a model's output or an outside value, or a text that holds one. A
-list literal is typed by one of its items; it holds what an item known less
-well than that type says holds. A value that holds a model's output so is
-E0210, and one that holds an outside value E0211, at an argument of a critical
-effect or of a critical member of a change set, and either is E0210 at the key
-of a critical write (`E0210g`, `E0211`). What was read with `peek` is E0240
-there, in a template or not.
+type holds a model's output or an outside value, or a text that holds one. So
+does every other value whose type says less than the types of what it is made
+of, and it holds what they hold:
+
+- what `+`, `-`, `*` or `/` gives, which has the type of its left operand:
+  `"note: " + [k]` is a `Text` that shows the list;
+- a list literal, which is typed by one of its items;
+- a range, a prompt, and a member of a value whose fields the checker does not
+  see;
+- what may be one of several values (a `switch`, an `if`, an `on unmet`, an
+  `on error`, and the names of a `par` after one) when they have no type in
+  common, the `null` of an `if` without `else` among them;
+- a value given where a type that says less is written: a type named without
+  its argument (`List`), or a field whose type is its record's parameter.
+
+A name that a pattern binds to a part whose type the checker does not see (the
+`m` of `Failed(Rejected(m))`) is known as the weakest part of the whole is.
+A value that holds a model's output so is E0210, and one that holds an outside
+value E0211, at an argument of a critical effect or of a critical member of a
+change set, and either is E0210 at the key of a critical write (`E0210g`,
+`E0211`). What was read with `peek` is E0240 there, in a template or not.
 
 The compiler follows the text where the value itself goes, along the walk of
 the trace (above): through a `let`, whatever type it declares; an operator, a

@@ -124,7 +124,7 @@
           {
             "code": "MDT-E0210",
             "severity": "error",
-            "message": "An argument of send holds a model's output, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
             "at": {
               "path": "/defs/Run/body/1/value/args/0/value",
               "span": [35, 15, 35, 26]
@@ -134,7 +134,7 @@
           {
             "code": "MDT-E0210",
             "severity": "error",
-            "message": "The idempotent_by key of send holds a model's output, in a text or a list whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
+            "message": "The idempotent_by key of send holds a model's output, in a value whose type does not say so: whoever chooses the key decides whether the write is sent again. Make the key from the workflow's inputs, or verify the value first.",
             "at": {
               "path": "/defs/Run/body/2/value/idempotent_by",
               "span": [36, 33, 36, 43]
@@ -144,7 +144,7 @@
           {
             "code": "MDT-E0210",
             "severity": "error",
-            "message": "An argument of send holds a model's output, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
             "at": {
               "path": "/defs/Run/body/4/value/args/0/value",
               "span": [38, 15, 38, 16]
@@ -154,7 +154,7 @@
           {
             "code": "MDT-E0210",
             "severity": "error",
-            "message": "An argument of send holds a model's output, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "message": "An argument of send holds a model's output, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
             "at": {
               "path": "/defs/Run/body/5/value/args/0/value",
               "span": [39, 15, 39, 23]
@@ -191,7 +191,7 @@
           {
             "code": "MDT-E0211",
             "severity": "error",
-            "message": "An argument of send holds a value from outside, in a text or a list whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
+            "message": "An argument of send holds a value from outside, in a value whose type does not say so: a critical effect takes only verified values. Verify the value, or what it was put into, first.",
             "at": {
               "path": "/defs/Run/body/0/value/args/0/value",
               "span": [26, 15, 26, 32]

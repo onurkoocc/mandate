@@ -201,6 +201,10 @@ impl<'a> Checker<'a> {
             self.problem(p, path);
             return;
         }
+        // A parameter that takes anything says nothing of what it is given.
+        if !matches!(expected, Ty::Unknown) {
+            self.hides_items(&[v], expected, path);
+        }
         self.silent_where_verified(v, expected, path);
     }
 
