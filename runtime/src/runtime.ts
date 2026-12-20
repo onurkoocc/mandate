@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { atLeast, attentionFacts, callableConnectors, capsOf, check, domainHash, hashProgram, isProgram06OrLater, LANGUAGE_08, link, linkedProgram, packageHash, references, SANDBOX_DENIALS_FORMAT, sandboxRequirements, workflowBounds, type AttentionFacts, type Budget07, type Def, type DenialReport, type Json, type LibrariesConfig, type Lock, type Modules, type Program, type WorkflowDef } from "@mandate/bridge";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import type { Adapters, Cost, EgressNeed, RunComponents, RunMode, ToolAdapter } from "./adapters.js";
-import { Connectors, ConnectorWrite, connectorsOf, reconcileContract } from "./connectors.js";
+import { Connectors, ConnectorWrite, connectorsOf, receiptClass, reconcileContract } from "./connectors.js";
 import type { WorkspaceComponent } from "./workspace.js";
 import { ArtifactStore, MemoryBlobs, type ArtifactRef } from "./artifacts.js";
 import { ATTENTION_MEDIA_TYPE, factsAtStart, readFacts, type FactsDoor } from "./attention.js";
@@ -1324,7 +1324,15 @@ export class Runtime {
       ...(connectors ? { connectors } : {}),
       ...(attention ? { attention } : {}),
       // 0.8: a run whose row holds an operation scheme claims its keyed writes across runs (spec/assurance.md).
-      ...(typeof scheme === "string" ? { operations: { scheme, contractOf: (ownerRun: string, effect: string) => this.contractOf(ownerRun, effect) } } : {}),
+      ...(typeof scheme === "string"
+        ? {
+            operations: {
+              scheme,
+              contractOf: (ownerRun: string, effect: string) => this.ofOwner(ownerRun, (program, lock) => reconcileContract(program, lock, effect)),
+              classOf: (ownerRun: string, effect: string) => this.ofOwner(ownerRun, (program) => receiptClass(program, effect)),
+            },
+          }
+        : {}),
     });
   }
 
@@ -1339,17 +1347,17 @@ export class Runtime {
   }
 
   /**
-   * Language 0.8: the reconciliation contract of an owner run's effect (spec/assurance.md "Another run's query"),
-   * from the program that run runs and the lock it was packaged with, loaded from the store when this process has not
-   * loaded it. Undefined when that program cannot yield it: its package is gone or refused (a `Violation`), or the
-   * compiler fails on it (a `CompilerFailure`); the second run then holds `not_reconcilable`. An error of the store
-   * itself is thrown on, as everywhere.
+   * Language 0.8: what a second run needs of an owner run's effect, its reconciliation contract (spec/assurance.md
+   * "Another run's query") or its receipt's class, from the program that run runs and the lock it was packaged with,
+   * loaded from the store when this process has not loaded it. Undefined when that program cannot yield it: its
+   * package is gone or refused (a `Violation`), or the compiler fails on it (a `CompilerFailure`); the second run then asks nothing, and takes the receipt for
+   * restricted. An error of the store itself is thrown on, as everywhere.
    */
-  private async contractOf(ownerRun: string, effect: string): Promise<string | undefined> {
+  private async ofOwner<T>(ownerRun: string, read: (program: Program, lock: Lock) => T): Promise<T | undefined> {
     try {
       const run = await this.journal.run(ownerRun);
       const { program, lock } = await this.loaded(run.package_hash, run);
-      return reconcileContract(program, lock, effect);
+      return read(program, lock);
     } catch (e) {
       if (e instanceof Violation || e instanceof CompilerFailure) return undefined;
       throw e;

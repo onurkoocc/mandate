@@ -751,6 +751,77 @@ describe("a re-pinned schema", () => {
   });
 });
 
+describe("a receipt and the class it was obtained under", () => {
+  /** The orders program of 0.8 whose ERP connector is of class `cls`, packaged under the world's lock. */
+  const ofClass = (w: OWorld, cls: string) => buildPackage(check(ordersSource("0.8").replace("  class   internal\n", `  class   ${cls}\n`), "mdt").program!, w.pkg.lock, undefined, undefined);
+  const start = (w: OWorld, rt: Runtime, cls: string, runId: string): Promise<RunRow> => rt.startRun({ pkg: ofClass(w, cls), workflow: "PostOne", input: { m: match("INV-1") }, runId });
+
+  it.each([
+    ["restricted", "internal"],
+    ["restricted", "confidential"],
+    ["internal", "public"],
+  ])("one of a %s connector holds a second run whose connector is %s, in this process and in another: it is not sent and not shown", async (first, second) => {
+    const w = await ordersWorld({ language: "0.8" });
+    expect((await start(w, w.rt, first, "A")).state).toBe("succeeded");
+    for (const [rt, runId] of [[w.rt, "B"], [restarted(w), "C"]] as const) {
+      const b = await start(w, rt, second, runId);
+      expect(b.state).toBe("attention_required");
+      expect((b.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", owner_state: "confirmed", reason: "receipt_incompatible" });
+      expect(await types(w, runId)).toEqual(["operation_scope", "operation_held"]);
+      expect((await rt.resume(runId)).state).toBe("attention_required");
+      expect(JSON.stringify([await rt.journal.run(runId), await w.db.query("select * from commands where run_id = $1", [runId]), await w.db.query("select * from events where run_id = $1", [runId])])).not.toContain("D-INV-1");
+    }
+    expect(posts(w.s)).toHaveLength(1);
+  });
+
+  it.each([
+    ["internal", "internal"],
+    ["internal", "restricted"],
+    ["confidential", "restricted"],
+  ])("one of a %s connector is used by a second run whose connector is %s", async (first, second) => {
+    const w = await ordersWorld({ language: "0.8" });
+    const a = await start(w, w.rt, first, "A");
+    const b = await start(w, restarted(w), second, "B");
+    expect(b.state).toBe("succeeded");
+    expect(b.result).toEqual(a.result);
+    expect(posts(w.s)).toHaveLength(1);
+  });
+
+  it("of an owner whose package cannot be read is taken for restricted", async () => {
+    const w = await ordersWorld({ language: "0.8" });
+    expect((await start(w, w.rt, "public", "A")).state).toBe("succeeded");
+    const rt = restarted(w);
+    const loaded = (rt as unknown as { loaded: (h: string, run?: RunRow) => Promise<unknown> }).loaded.bind(rt);
+    const spy = vi.spyOn(rt as unknown as { loaded: (h: string, run?: RunRow) => Promise<unknown> }, "loaded").mockImplementation(async (h, run) => {
+      if (run?.run_id === "A") throw new CompilerFailure("trap", "link", "made-up trap");
+      return loaded(h, run);
+    });
+    try {
+      expect(((await start(w, rt, "confidential", "B")).attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", reason: "receipt_incompatible" });
+      expect((await start(w, rt, "restricted", "C")).state).toBe("succeeded");
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await rt.resume("B")).state).toBe("succeeded");
+    expect(posts(w.s)).toHaveLength(1);
+  });
+
+  it.each([
+    ["restricted", "internal"],
+    ["internal", "restricted"],
+  ])("an owner of a %s connector that has not settled is not asked by a run whose connector is %s; the owner settles it itself", async (first, second) => {
+    const w = await ordersWorld({ language: "0.8" });
+    w.s.erp.writeFaults.push("lose_response");
+    expect((await start(w, w.rt, first, "A")).state).toBe("attention_required");
+    const b = await start(w, w.rt, second, "B");
+    expect((b.attention as Obj)["operation_held"]).toMatchObject({ owner_run: "A", reason: "not_reconcilable" });
+    expect(finds(w)).toEqual([]);
+    expect((await reconcile(w, "A")).state).toBe("succeeded");
+    expect((await w.rt.resume("B")).state).toBe(second === "restricted" ? "succeeded" : "attention_required");
+    expect(posts(w.s)).toHaveLength(1);
+  });
+});
+
 describe("the named arguments of a write's call", () => {
   it("are every parameter but the key, by name, in a call without the key; undefined when the values do not match in number", async () => {
     const w = await ordersWorld({ language: "0.8" });
@@ -1236,7 +1307,7 @@ describe("the gate outside a commit, when the action moved after its caller read
     const action = await actionOf(w, "A");
     expect(action.state).toBe("confirmed");
     const [row] = await rows(w);
-    const claim = { key: row!["claim_key"] as string, tenant: "made-up", destination: "made-up", paramsDigest: row!["params_digest"] as string, effect: POST, node: "/defs/PostOne/body", fits: () => true, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
+    const claim = { key: row!["claim_key"] as string, tenant: "made-up", destination: "made-up", paramsDigest: row!["params_digest"] as string, effect: POST, node: "/defs/PostOne/body", fits: () => true, above: async () => false, contract: undefined, contractOf: async () => undefined, ask: async () => ({ unknown: "made-up" }) };
     const n = (await events(w, "A")).length;
     const { fence } = await w.rt.journal.run("A");
     for (const [adoptOnly, from] of [[true, "unknown_outcome"], [false, "dispatched"]] as const) {
