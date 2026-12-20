@@ -127,11 +127,8 @@ The rules:
   expected.
 - **R3.** Taint is contagious. Fields of, operators over and records built
   from an `Inferred` value are `Inferred`. Only `verify` removes the taint.
-  A template is a `Text` whatever is put into it; in 0.8 a critical write is
-  refused a text that holds an unverified value
-  ([`assurance.md`](assurance.md#where-a-key-and-a-template-come-from)).
 - **R4.** The parameters of a critical effect accept only `T` or
-  `Verified` values. In 0.8 so does its `idempotent_by` key.
+  `Verified` values.
 - **R5.** A prompt has an instruction region and a data region. `Untrusted`
   and `Inferred` values enter it only through `quote(…)`.
 - **R6.** `peek(v)` reads model output as a plain value, and the compiler
