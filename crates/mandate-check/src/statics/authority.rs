@@ -2012,27 +2012,44 @@ impl<'a> Checker<'a> {
         u.cls = Some(cls);
         u.to = Some(who);
         Self::use_effect(frame, u);
-        let mut ret = self.ty(skill.get("returns").and_then(mandate_ir::TypeExpr::of));
+        let talks = effective.iter().any(|c| c.ctor() == "model.infer");
+        let ret = self.skill_gives(agent, skill, talks);
+        // 0.8: under `degrade` the value may be the fallback's, which may be
+        // known less well than the type of the skill named says.
+        for other in super::gates::delegated_agents(e).into_iter().skip(1) {
+            if let Some(a) = self.def_of(other, DefKind::Agent)
+                && let Some(s) = a.skill(skill_name)
+            {
+                let given = Val::new(self.skill_gives(a, s, true), cls);
+                self.hides_items(&[&given], &ret, path);
+            }
+        }
+        // Model output inherits the highest class of what went in (§5.5).
+        Val::new(ret, cls)
+    }
+
+    /// What a delegation to `skill` of `agent` gives, which may talk to a
+    /// model when `talks`.
+    fn skill_gives(&self, agent: Definition<'a>, skill: &'a Value, talks: bool) -> Ty {
+        let ret = self.ty(skill.get("returns").and_then(mandate_ir::TypeExpr::of));
+        let remote = agent.remote();
         let trusted = remote
             .and_then(|r| r.members().get("trust"))
             .and_then(Value::as_str)
             == Some("trusted");
         if remote.is_some() && !trusted {
-            ret = named("Untrusted", vec![ret]);
-        } else if remote.is_none()
-            && skill.get("body").is_none()
-            && effective.iter().any(|c| c.ctor() == "model.infer")
-        {
+            return named("Untrusted", vec![ret]);
+        }
+        if remote.is_none() && skill.get("body").is_none() && talks {
             // A skill without a body runs as an agent loop, which talks to
             // the model its delegation grants: the result is that model's
             // answer, whatever type the skill declares.
             let lvl = epistemic(&ret).level;
             if lvl == Level::Plain || lvl == Level::Verified {
-                ret = named("Inferred", vec![ret]);
+                return named("Inferred", vec![ret]);
             }
         }
-        // Model output inherits the highest class of what went in (§5.5).
-        Val::new(ret, cls)
+        ret
     }
 
     /// A delegation's arguments against the skill's parameters: their

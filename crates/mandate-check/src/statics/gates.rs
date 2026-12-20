@@ -2189,7 +2189,7 @@ impl<'a> Gates<'_, 'a> {
     /// budget, and a bodiless one is a checked place when what it may use
     /// allows a critical effect; under `supervise escalate` a question
     /// comes after it, back to it and on. Every agent the run may hand the
-    /// skill to counts ([`Gates::delegated_agents`]): the value carries what
+    /// skill to counts ([`delegated_agents`]): the value carries what
     /// each of them gives, and the place is checked when any of them is a
     /// bodiless skill whose capabilities allow a critical effect.
     fn delegate(&mut self, e: Expr<'a>, env: &Env<'a>, path: &str) -> Trace {
@@ -2199,7 +2199,7 @@ impl<'a> Gates<'_, 'a> {
         self.expr_opt(e.timeout(), env, &sub(path, "timeout"));
         self.caps(e.caps(), env, path);
         self.supervise(e.supervise().map(|c| c.args()), env, path);
-        let agents = self.delegated_agents(e);
+        let agents = delegated_agents(e);
         let skill = e.skill();
         let skill_of = |me: &Self, a: &str| {
             skill.and_then(|s| me.c.def_of(a, DefKind::Agent).and_then(|d| d.skill(s)))
@@ -2298,35 +2298,6 @@ impl<'a> Gates<'_, 'a> {
             }
         }
         value
-    }
-
-    /// The agents a `delegate` (or `spawn`) may hand its skill to
-    /// (`interp.ts` `delegate`, 1378, 1398–1400): the one it names, and
-    /// under `supervise degrade(to: F)`, with `F` a name, `F` too, which the
-    /// run sends the same skill with the same arguments once, after an
-    /// attempt fails with `Timeout` or `SkillFailed`. `F`'s own failure is
-    /// the delegation's (1400): it falls back no further. `restart` and
-    /// `escalate` run the agent named again (1391, 1414).
-    fn delegated_agents(&self, e: Expr<'a>) -> Vec<&'a str> {
-        let mut out: Vec<&'a str> = e.agent().into_iter().collect();
-        let fallback = e
-            .supervise()
-            .filter(|s| s.name() == Some("degrade"))
-            .and_then(|s| {
-                s.args()
-                    .iter()
-                    .find(|a| a.get("name").and_then(Value::as_str) == Some("to"))
-            })
-            .and_then(|a| a.get("value"))
-            .and_then(Expr::of)
-            .filter(|x| x.is(ExprOp::Var))
-            .and_then(Expr::name);
-        if let Some(f) = fallback
-            && !out.contains(&f)
-        {
-            out.push(f);
-        }
-        out
     }
 
     /// The critical effects the agent `agent` of a `delegate` or `plan`
@@ -3056,6 +3027,35 @@ fn positional(values: &[Value], args: &[Trace]) -> Vec<Trace> {
         .filter(|(a, _)| is_positional(a))
         .map(|(_, t)| *t)
         .collect()
+}
+
+/// The agents a `delegate` (or `spawn`) may hand its skill to
+/// (`interp.ts` `delegate`, 1378, 1398–1400): the one it names, and
+/// under `supervise degrade(to: F)`, with `F` a name, `F` too, which the
+/// run sends the same skill with the same arguments once, after an
+/// attempt fails with `Timeout` or `SkillFailed`. `F`'s own failure is
+/// the delegation's (1400): it falls back no further. `restart` and
+/// `escalate` run the agent named again (1391, 1414).
+pub(super) fn delegated_agents<'a>(e: Expr<'a>) -> Vec<&'a str> {
+    let mut out: Vec<&'a str> = e.agent().into_iter().collect();
+    let fallback = e
+        .supervise()
+        .filter(|s| s.name() == Some("degrade"))
+        .and_then(|s| {
+            s.args()
+                .iter()
+                .find(|a| a.get("name").and_then(Value::as_str) == Some("to"))
+        })
+        .and_then(|a| a.get("value"))
+        .and_then(Expr::of)
+        .filter(|x| x.is(ExprOp::Var))
+        .and_then(Expr::name);
+    if let Some(f) = fallback
+        && !out.contains(&f)
+    {
+        out.push(f);
+    }
+    out
 }
 
 /// The names `p` binds; how many patterns it read.

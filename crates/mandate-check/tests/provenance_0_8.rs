@@ -1399,3 +1399,51 @@ fn what_an_older_module_takes_out_of_a_decision_is_a_models_output() {
     let decided = "  effect send(word(d)) idempotent_by id";
     assert_eq!(found("0.8", decided), [""; 0]);
 }
+
+/// Agents whose skill `draft` has a body (`Fixed`, `Shown`), is the model's
+/// (`Worker`) or is another party's (`Partner`).
+const DRAFTERS: &str = "agent Fixed {\n  caps   M\n  budget { time: 1m }\n  skill draft() -> Text ! {} {\n    \"fixed\"\n  }\n}\n\nagent Shown {\n  caps   M\n  budget { time: 1m }\n  skill draft() -> Text ! {Model} {\n    let k = infer Text from \"Which text?\"\n    \"{k}\"\n  }\n}\n\nagent Worker {\n  caps   M\n  budget { steps: 4, time: 1m }\n  skill draft() -> Text ! {Model}\n}\n\nagent remote Partner = a2a(\"https://agents.example.com/card.json\")\n  skills {\n    draft() -> Text\n  }\n\n";
+
+#[test]
+fn what_a_fallback_gives_is_known_as_the_fallback_is() {
+    const ARG: &str = "MDT-E0210 /defs/Run/body/1/value/args/0/value";
+    const KEY: &str = "MDT-E0210 /defs/Run/body/1/value/idempotent_by";
+    hold(&[
+        (
+            "a model's, as the argument",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Worker)\n  effect send(t) idempotent_by id",
+            &[ARG],
+        ),
+        (
+            "a model's, as the key",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Worker)\n  effect send(id) idempotent_by t",
+            &[KEY],
+        ),
+        (
+            "another party's",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Partner)\n  effect send(t) idempotent_by id",
+            &["MDT-E0211 /defs/Run/body/1/value/args/0/value"],
+        ),
+        (
+            "a text of a model's in its body",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Shown)\n  effect send(t) idempotent_by id",
+            &[ARG],
+        ),
+        (
+            "a model's, verified",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise degrade(to: Worker)\n  let v = verify t against Short(t)\n  effect send(v) idempotent_by id",
+            &[],
+        ),
+        (
+            "fixed by a body too",
+            DRAFTERS,
+            "  let t = delegate Fixed.draft() supervise restart(max: 2)\n  effect send(t) idempotent_by id",
+            &[],
+        ),
+    ]);
+}
