@@ -75,9 +75,11 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   type does not say so, `"{k}"` or `"note: " + [k]` for one, is refused at an
   argument of a critical effect as the value itself is (`MDT-E0210`,
   `MDT-E0211`), through names, records and functions; verify the value or the
-  text first. A key that a model's output only picks (`"{id}-{len(k)}"`) is
-  accepted, a known limit. The handler of a `verify` whose criterion
-  has a `review()` beside other parts gives a model's value, as `on unmet`
+  text first. So is a model's output or an outside value given to a critical
+  effect's parameter that has no type (`git.revert`, `git.close_pr`, what
+  `git.comment` comments on, the environment of `deploy` and `migrate`). A key that
+  a model's output only picks (`"{id}-{len(k)}"`) is accepted, a known limit.
+  The handler of a `verify` whose criterion has a `review()` beside other parts gives a model's value, as `on unmet`
   does. `MDT-E0405` says which of its conditions is missing. Programs of 0.1
   to 0.7 are unchanged
   ([`spec/assurance.md`](spec/assurance.md#where-a-key-and-a-template-come-from)).

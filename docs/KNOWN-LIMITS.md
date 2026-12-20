@@ -481,6 +481,14 @@ The rule has these limits.
   both hold such a text meet, as the arms of a `switch` give them, the
   compiler takes every field of the result to hold it, so it can refuse a
   field that does not.
+- **An effect that takes anything refuses a whole record for one field.**
+  `git.revert`, `git.close_pr`, what `git.comment` comments on and the
+  environment of `deploy` and `migrate` have no type, so the compiler reads
+  the type of what they are given: a record with an `Untrusted<Text>` field,
+  an issue with its body for one, is E0211 though the effect may read only
+  its number. What you can do: give the field the effect needs, or verify the
+  record first. Before 0.8 these parameters take a model's output and an
+  outside value with no diagnostic; verify the value yourself.
 - **`Inferred` and `Untrusted` are read by name.** A program's own type with
   one of these names is taken for the built-in one, and so is its own
   `Decision` or `DecisionOutcome` with a parameter, so a critical effect

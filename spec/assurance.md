@@ -699,7 +699,9 @@ where a plain `T` is wanted is E0210 (`E0240n`). Closed patterns such as
 that holds the pattern decides, not the program's: a function of a module of
 0.7 that a program of 0.8 reaches binds a plain `T` as it does alone. The
 trace does not depend on it: the name carries the subject's trace whatever
-the module's language.
+the module's language, and in a program of 0.8 it holds a model's output
+("Where a key and a template come from", below), so a critical effect does not
+take what such a function makes of it.
 
 **Where and in which order.** One diagnostic is given for each place, kind
 and criterion; a place inside a function or a contract is the place in the
@@ -762,6 +764,19 @@ value E0211, at an argument of a critical effect or of a critical member of a
 change set, and either is E0210 at the key of a critical write (`E0210g`,
 `E0211`). What was read with `peek` is E0240 there, in a template or not.
 
+**A parameter that takes anything.** Some parameters of the critical effects
+of the standard library have no type: the one of `git.revert` and of
+`git.close_pr`, what `git.comment` comments on, and the environment of
+`deploy` and of `migrate`. They take a value as a typed parameter does: one
+whose type holds a model's output is E0210 and one whose type holds an outside
+value E0211, at the argument, of a call and of a member of a change set
+(`E0210h`); `peek` is E0240 there too. A record is refused for any field its
+type says is from outside, so an issue whose body is `Untrusted<Text>` is
+verified first, or a field of it is given. A verified value is taken, and so is
+a value whose type the checker does not see and nothing known less well went
+into: the pull request `git.open_pr` gave. These two are given with the checks
+of types.
+
 The compiler follows the text where the value itself goes, along the walk of
 the trace (above): through a `let`, whatever type it declares; an operator, a
 list and the item of a `map`; a record and a field of it (a field of a record
@@ -781,9 +796,9 @@ diagnostic and no question: `idempotent_by "{id}-{len(k)}"`, a `switch` over
 `k` and returns one of two texts. Two runs of one input can then make two
 keys, and the write is sent twice.
 
-These E0210 and E0211 are given with the diagnostics of G2, at the same places
-and in the same order, after `waivable_criterion` at one place, and like them
-only once every check before them passes. A program of 0.1 to 0.7 has neither
+The E0210 and E0211 of a text are given with the diagnostics of G2, at the
+same places and in the same order, after `waivable_criterion` at one place,
+and like them only once every check before them passes. A program of 0.1 to 0.7 has neither
 rule ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md#a-models-decision-and-critical-effects-08)).
 
 ## What the runtime does

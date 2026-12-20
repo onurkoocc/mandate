@@ -704,6 +704,7 @@ declares an older version, as the cases of 0.7 on newer modules do.
 | `E0120h` | The name the `let` an `on error` handles binds is unknown in the handler | E0120 |
 | `E0210f` | The `idempotent_by` key of a critical effect is a field of a model's output; made of the workflow's input and of a verified value it checks (`spec/assurance.md`, "Where a key and a template come from") | E0210 |
 | `E0210g` | A template that holds a model's output reaches a critical effect's argument and key, directly, through a name and through a function; a template of a verified value and a verified template check | E0210 (four times) |
+| `E0210h` | A model's output and an outside value reach a critical effect's parameter that has no type (`git.revert`, `git.close_pr`, `git.comment`), also in a change set; a verified value, the pull request `git.open_pr` gave and an input check | E0210 (three times), E0211 |
 | `E0211` | A template that holds an outside value reaches a critical effect's argument | E0211 |
 | `E0240` | The self-review program of the release 1.0.0 (`claude/self-review` at `b3132a5`, its library's types and connector written in the file) relabelled 0.8: its `confident` criterion compares a model's finding and may be waived (`waivable_criterion`) | E0240 |
 | `E0240a` | `E0240` with `and f.task == c.task` added to that criterion | E0240 |
