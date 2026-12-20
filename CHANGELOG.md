@@ -74,7 +74,9 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   arguments are the same, fails with `Rejected(idempotency_conflict)` when
   they differ, and stops for a person (`operation_held`) while the first
   run's write may have left and has not settled, asking the first run's
-  operation key when both runs reconcile alike. The store gains the table
+  operation key when both runs reconcile alike. A receipt obtained through a
+  connector of a higher data class than the later run's is held for a person
+  (`receipt_incompatible`), not used. The store gains the table
   `operations` and the column `runs.operation_scheme`; the journal gains
   eight events `operation_*` and the command kind `reuse`, written only in
   a run of 0.8. A 0.8 run stops on an open action of the same effect left by
@@ -143,7 +145,18 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   `NODE_OPTIONS`, and that reports the limit V8 gives it before it is sent
   anything to check; one with a higher limit checks nothing and stops the
   run for a person (`unbounded_checker`)
-  ([`spec/envelope.md`](spec/envelope.md#limits)).
+  ([`spec/envelope.md`](spec/envelope.md#limits)). A worker whose first
+  message states no limit, or whose answer is not one, is stopped, and
+  nothing it said is used.
+- A host that changed the input, the limits or the authorizations it had
+  handed to `startRun` while the start was under way could have a run of the
+  new values under a manifest that names the old ones. A start now works on a
+  copy taken before it waits for anything.
+- The text `mandate replay`, `shadow-diff`, `test`, `drift`,
+  `verify-decision`, `journal`, `halt`, `lift` and `otel export` print
+  of a run escapes control characters, as the decision screens do, so that a
+  value from a model or a server cannot steer the terminal. `--json` is
+  unchanged.
 
 ## 1.0.0 - 2026-12-01
 

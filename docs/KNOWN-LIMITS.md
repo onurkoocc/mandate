@@ -207,10 +207,15 @@ journal chain. They are not repeated here.
   decision keys can replay them there. In one store this cannot happen.
   What you can do: give each environment its own decision keys. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07).
-- **Replaying a `read_only` run returns `partial`.** A replay does not give
-  back a `would_apply` action, so the replay of a `read_only` run that
-  writes through a connector stops at its first write. A `design` run and a
-  `live` run replay to their result. Reference:
+- **Replaying some runs returns `partial`.** A replay gives back a write
+  only when its action was confirmed. It does not give back a
+  `would_apply` action, so the replay of a `read_only` run that writes
+  through a connector stops at its first write. It does not give back a
+  refused write either: a `live` run whose program handled `Rejected` and
+  went on to succeed replays up to that write and stops there. A `design`
+  run, and a `live` run whose every write was confirmed, replay to their
+  result. What you can do: read such a run's result from the run itself
+  (`mandate status`), not from its replay. Reference:
   [`spec/attention.md`](../spec/attention.md#known-limits-of-07),
   `runtime/src/interp.ts`.
 - **A stop has guarantees but no time bound.** After `mandate halt` nothing
@@ -325,12 +330,12 @@ journal chain. They are not repeated here.
   a key that is not `null`. Reference:
   [`spec/assurance.md`](../spec/assurance.md#scope),
   `runtime/src/interp.ts`.
-- **In 0.8 a claim changed outside the runtime stops its run.** A run's
+- **In 0.8 a claim removed outside the runtime stops its run.** A run's
   claim key does not change between two drives: the endpoint and the
   credential's name come from the run's package lock, and the configuration
   holds only a connector's transport. When the store no longer holds the
-  claim an open action was made under (its row removed or rewritten by hand),
-  nothing is sent and the run stops for a person with `bad_connector`; a
+  claim an open action was made under (its row removed, or its `claim_key`
+  changed, by hand), nothing is sent and the run stops for a person with `bad_connector`; a
   resume stops the same way unless it first reconciles a `dispatched`
   action, as below. A `prepared` action's run ends `cancelled` on
   `mandate cancel`, and an `unknown_outcome` action is reconciled with
@@ -347,7 +352,11 @@ journal chain. They are not repeated here.
   claim, and a row changed from outside that kept its owner is confirmed with
   the action. An `unknown` answer records the action `unknown_outcome` first,
   and the run still stops, now with an action a person can reconcile; only a
-  `not_applied` answer leaves it `dispatched` and stopped as before. What you can
+  `not_applied` answer leaves it `dispatched` and stopped as before. No other
+  change of a row is looked for: the runtime decides on the row as it stands,
+  so a receipt, a state, an owner or a parameter digest written by hand is
+  taken as the claim's own, and can give a run a receipt no server sent, or
+  have a write sent twice or not at all. What you can
   do: leave the table `operations` to the runtime. Reference:
   [`spec/assurance.md`](../spec/assurance.md#errors),
   `runtime/src/journal.ts`.
@@ -358,16 +367,33 @@ journal chain. They are not repeated here.
   has no violation code.
 - **In 0.8 a second run can stay held.** It stops while the first run's write
   may have left and has not settled; on the `reconcile by` tool's `null`
-  answer; when the two runs' reconciliation contracts differ
-  (`not_reconcilable`); on an old receipt that no longer fits a re-pinned
-  result type (`receipt_incompatible`); and when the first run's action went
+  answer; when the two runs' reconciliation contracts or their connectors'
+  classes differ (`not_reconcilable`); on an old receipt that no longer fits a re-pinned
+  result type, or that was obtained through a connector of a higher data class
+  than the second run's (`receipt_incompatible` too; a first run whose package
+  cannot be read counts as `restricted`); and when the first run's action went
   back to `prepared` and was never committed again: no take-over holds and no
   command releases the claim in this version. A worker that dies between
   the hold and the run's state asks the same read-only query again on
   resume. If an adapter's proof that the first operation was not applied was
   wrong, both may be applied. What you can do: settle the first run
-  (`mandate reconcile`, `mandate cancel`) and resume the second. Reference:
+  (`mandate reconcile`, `mandate cancel`) and resume the second; a receipt of
+  a higher class stays held, so declare one class for one server in every
+  program that calls it. Reference:
   [`spec/assurance.md`](../spec/assurance.md#known-limits).
+- **In 0.8 the programs of one tenant share their keys.** A claim is found by
+  the tenant, the destination and the business key, not by the program:
+  another program of the same tenant that calls the same tool at the same
+  endpoint with the same credential can take a key first and hold up the
+  program it was meant for; with the same arguments it receives the first
+  run's receipt, unless its connector's class is lower; and with other
+  arguments it learns from `Rejected(idempotency_conflict)` that the key was
+  used, with the first run's id, its operation key and the digest of its
+  arguments. What you can do: run programs that do not trust each other under
+  tenants of their own, or give each its own credential name; either way their
+  writes no longer share a key, and one piece of work can be sent by both.
+  Reference: [`spec/assurance.md`](../spec/assurance.md#wire-format),
+  `runtime/src/journal.ts`.
 - **A tool's class is what the program declares.** That a tool is
   `read_only` comes from its declaration alone; the descriptions an MCP
   server gives its tools are dropped. A server that asks for the idempotency
