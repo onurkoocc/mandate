@@ -9,7 +9,9 @@ use std::collections::HashSet;
 use mandate_ir::{DefKind, Definition, Expr, Language, Param, TypeExpr, TypeForm, Value, Variant};
 
 use super::{Checker, Frame, Val};
-use crate::ty::{Level, Ty, UNKNOWN, epistemic, level_rank, show, weaker_level, with_level};
+use crate::ty::{
+    Level, Ty, UNKNOWN, epistemic, fields_of, level_rank, show, weaker_level, with_level,
+};
 
 /// The level of a value whose type is named `name`, when the name says the
 /// value is a model's output or an outside one.
@@ -227,19 +229,68 @@ impl<'a> Checker<'a> {
         {
             return;
         }
-        let (code, what) = match self.provenance(&v.ty) {
+        let level = self.provenance(&v.ty);
+        let (code, what) = match level {
             Level::Inferred => ("E0210", "a model's output"),
             Level::Untrusted => ("E0211", "a value from outside"),
             Level::Plain | Level::Verified => return,
         };
+        let (field, way) = match self.field_at(&v.ty, level) {
+            Some((field, ty)) => (
+                format!(", whose field {field} is {}", show(&ty)),
+                "Give it the plain field it needs instead of the whole value, or verify the whole value first.",
+            ),
+            None => (String::new(), "Verify the value first."),
+        };
         self.report(
             code,
             format!(
-                "An argument of {name} is {}, {what}: a critical effect takes only verified values. Verify the value first.",
+                "An argument of {name} is {}{field}, {what}: a critical effect takes only verified values. {way}",
                 show(&v.ty)
             ),
             path,
             None,
         );
+    }
+
+    /// The nearest field of a value of type `ty` whose own type is one of
+    /// `level`, by its names from the value (`body.text`), and that type;
+    /// `None` when no field of a record it is made of is the reason.
+    fn field_at(&self, ty: &Ty, level: Level) -> Option<(String, Ty)> {
+        const MOST: usize = 256;
+        let mut queue: Vec<(String, Ty)> = vec![(String::new(), ty.clone())];
+        let mut next = 0;
+        while let Some((at, t)) = queue.get(next).cloned() {
+            next = next.saturating_add(1);
+            if next > MOST {
+                return None;
+            }
+            if let Ty::Named(n) = &t {
+                if n.name == "Verified" {
+                    continue;
+                }
+                if !self.is_own_decision(&n.name, n.args.is_empty())
+                    && named_level(&n.name) == Some(level)
+                {
+                    return (!at.is_empty()).then_some((at, t));
+                }
+            }
+            match fields_of(&t, self) {
+                Some(fields) => queue.extend(fields.into_iter().map(|(name, f)| {
+                    let at = if at.is_empty() {
+                        name
+                    } else {
+                        format!("{at}.{name}")
+                    };
+                    (at, f)
+                })),
+                None => {
+                    if let Ty::Named(n) = &t {
+                        queue.extend(n.args.iter().map(|a| (at.clone(), a.clone())));
+                    }
+                }
+            }
+        }
+        None
     }
 }

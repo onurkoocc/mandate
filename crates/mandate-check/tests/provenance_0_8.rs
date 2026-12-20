@@ -1673,3 +1673,33 @@ fn a_count_and_a_yes_or_no_are_only_decided_by_what_they_read() {
         ),
     ]);
 }
+
+#[test]
+fn the_message_of_an_untyped_parameter_names_the_field_and_the_ways_out() {
+    let message = |types: &str, body: &str| {
+        let run = run(body).replacen("outside: Untrusted<Text>", "i: Issue", 1);
+        let text = format!("{HEAD}{types}{run}");
+        check(&text, SourceKind::Mdt, &CheckOptions::default())
+            .diagnostics
+            .into_iter()
+            .find(|d| ["MDT-E0210", "MDT-E0211"].contains(&d.code.as_str()))
+            .map(|d| d.message)
+            .unwrap()
+    };
+    let types = "type Body = { text: Untrusted<Text> }\ntype Issue = { id: Text, body: Body }\n\n";
+    assert_eq!(
+        message(types, "  effect git.comment(i, \"seen\") idempotent_by id"),
+        "An argument of git.comment is Issue, whose field body.text is Untrusted<Text>, a value from outside: a critical effect takes only verified values. Give it the plain field it needs instead of the whole value, or verify the whole value first."
+    );
+    assert_eq!(
+        message(types, "  effect git.revert([i]) idempotent_by id"),
+        "An argument of git.revert is List<Issue>, whose field body.text is Untrusted<Text>, a value from outside: a critical effect takes only verified values. Give it the plain field it needs instead of the whole value, or verify the whole value first."
+    );
+    assert_eq!(
+        message(
+            types,
+            from_model!("  effect git.revert(k) idempotent_by id")
+        ),
+        "An argument of git.revert is Inferred<Text>, a model's output: a critical effect takes only verified values. Verify the value first."
+    );
+}
