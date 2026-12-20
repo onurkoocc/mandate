@@ -3,10 +3,14 @@
 // Windows' own, by their full path, with the environment of any process the runtime starts (env.ts).
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, constants, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv } from "./env.js";
+import { Violation } from "./signals.js";
+
+/** Opens a new file for writing that no one else can open while it is open: libuv's flag, which `node:fs` has no name for. */
+export const CREATE_ALONE = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | 0x10000000;
 
 /** SDDL's names for the users it does not write as a SID, and for SYSTEM and the Administrators group. */
 const ALIASES: Readonly<Record<string, string>> = { SY: "S-1-5-18", LS: "S-1-5-19", NS: "S-1-5-20", BA: "S-1-5-32-544" };
@@ -60,5 +64,26 @@ export function ownerOnly(path: string, folder: boolean): void {
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Creates `file` with `text` in it, the user's alone while it is still empty (Windows). When it cannot be made so, or
+ * the text cannot be written, the file is removed and the error thrown. An existing file is never replaced.
+ */
+export function writeAlone(file: string, text: string, restrict: (path: string, folder: boolean) => void = ownerOnly): void {
+  const fd = openSync(file, CREATE_ALONE, 0o600);
+  let written = false;
+  try {
+    try {
+      restrict(file, false);
+    } catch (e) {
+      throw new Violation("key_not_private", `${file} is not written: it could not be made readable by you alone: ${(e as Error).message}`);
+    }
+    writeFileSync(fd, text);
+    written = true;
+  } finally {
+    closeSync(fd);
+    if (!written) unlinkSync(file);
   }
 }

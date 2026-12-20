@@ -157,6 +157,10 @@ its first line (`mandate @ 0.7`), and languages `mandate/0.1` to
   of a run escapes control characters, as the decision screens do, so that a
   value from a model or a server cannot steer the terminal. `--json` is
   unchanged.
+- `mandate key new` on Windows wrote a member's private key with the
+  permissions of its folder, so others than the user could read it there. It
+  now makes the file accessible to the user alone before the key is written,
+  and leaves no key where it cannot (`key_not_private`).
 
 ## 1.0.0 - 2026-12-01
 

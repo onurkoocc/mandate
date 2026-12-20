@@ -149,16 +149,31 @@ journal chain. They are not repeated here.
   `.mandate` that was there is left as it was, whatever its mode. `--dir`
   itself and the folders above it can be links and are not checked. What you
   can do: run `init` in a folder only you write to.
-- **On Windows only the member's key and its folder are yours alone.**
-  `init` gives `.mandate/keys`, when it creates it, and the key file,
-  before the key is written in it, an access control list with one entry,
-  yours. An administrator of the machine can still take them. Where that list
-  cannot be set (a drive without access control lists, such as FAT or exFAT),
-  `init` ends with exit 1 and leaves no key. Everything else takes the
-  permissions of the folder it is made in: `.mandate`, the database and the
-  runtime's evidence key in it, and a key made with `mandate key new`. What
-  you can do: on Windows, run `init` and `mandate key new` in a folder only
-  you can read, such as one in your user profile.
+- **On Windows only a member's key and the folder `init` makes for it are
+  yours alone.** `init` gives `.mandate/keys`, when it creates it, and
+  `init` and `mandate key new` give the key file, before the key is written
+  in it, an access control list with one entry, yours. An administrator of
+  the machine can still take them. Where that list cannot be set (a drive
+  without access control lists, such as FAT or exFAT), both end with exit 1
+  and leave no key. Everything else takes the permissions of the folder it is
+  made in, or keeps its own: a `.mandate/keys` that was there before `init`,
+  the folder `mandate key new` writes in, `.mandate` and the database in it.
+  So does the evidence key, which the runtime makes on first use and
+  `mandate rotate-key` makes again (`evidence.key` in the configuration,
+  `.mandate/evidence.key` by default): whoever can read its folder can read
+  it, and sign evidence and journal anchors as the runtime. A command does not
+  check who can read a key file on Windows, one copied there included. What you
+  can do: on Windows, keep `.mandate` and the evidence key in a folder only
+  the account that runs the runtime can read, such as one in its user profile,
+  set before the first run; for a folder that is there, take the others' access
+  away with
+  `icacls <folder> /inheritance:r /grant:r "<account>:(OI)(CI)F"`, and look
+  with `icacls` at what is left on the folder and on each key file in it
+  (`icacls <path> /remove <name>` takes an entry away). If someone else could read the evidence key, `mandate rotate-key` makes
+  another, but the old one's public half stays trusted, for what it signed
+  and for what its reader still signs with it, until you take its file out of
+  `trusted-keys` next to the key; the evidence it signed then no longer
+  verifies.
 - **`init` does not look inside an existing `.mandate/`.** A database left
   there by an earlier run that holds `hello-1` makes the printed
   `mandate run … --run-id hello-1` fail with `run_id_taken`. What you can

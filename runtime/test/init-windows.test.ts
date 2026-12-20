@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { initProject, main } from "../src/cli.js";
+import { newDecisionKey, readDecisionKey } from "../src/decisions.js";
 import { aclOf, ownerOnly } from "../src/owner-only.js";
 
 const root = mkdtempSync(join(tmpdir(), "mandate-init-windows-"));
@@ -146,6 +147,42 @@ describe.skipIf(process.platform !== "win32")("mandate init on Windows (spec 0.8
       expect(r.error).toContain("could not be made readable by you alone: no access control list here");
       expect(paths(d), last).toEqual([".gitignore"]);
     }
+  });
+
+  it("mandate key new makes the key the user's alone in a folder whose files everyone may read, and leaves that folder as it was", async () => {
+    const d = fresh();
+    icacls(d, "/grant", `*${EVERYONE}:(OI)(CI)RX`);
+    const before = sddl(d);
+    const file = join(d, "ana.key");
+    let out = "";
+    expect(await main(["key", "new", "--out", file], (s) => (out += s), {})).toBe(0);
+    expect(sddl(file)).toBe("D:PAI(A;;FA;;;me)");
+    expect(sddl(d)).toBe(before);
+    expect(readDecisionKey(file).keyId).toBe(/^key (\S+)$/m.exec(out)![1]);
+  });
+
+  it("mandate key new writes the key's bytes only once the file is the user's alone, and leaves no key where it cannot be", () => {
+    const d = fresh();
+    const file = join(d, "ana.key");
+    const empty = (): void => {
+      expect(statSync(file).size).toBe(0);
+      expect(() => openSync(file, "r")).toThrow(/EBUSY|EPERM|EACCES/);
+    };
+    expect(() =>
+      newDecisionKey(file, () => {
+        empty();
+        throw new Error("no access control list here");
+      }),
+    ).toThrow(/key_not_private.*could not be made readable by you alone: no access control list here/);
+    expect(paths(d)).toEqual([]);
+    const key = newDecisionKey(file, (path, folder) => {
+      empty();
+      ownerOnly(path, folder);
+      expect(statSync(file).size).toBe(0);
+    });
+    expect(readDecisionKey(file).keyId).toBe(key.keyId);
+    expect(() => newDecisionKey(file)).toThrow(/key_exists/);
+    expect(readDecisionKey(file).keyId).toBe(key.keyId);
   });
 
   it("holds the list that stands to the user, SYSTEM and Administrators, and reads no other as one", () => {

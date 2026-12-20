@@ -88,7 +88,7 @@ import { driveLoop, MAX_INTERVAL_MS, sleep, TICK_INTERVAL_MS } from "./tick.js";
 import { libraryModules, refuseRevoked } from "./package.js";
 import { buildPackage, Runtime, workflowOwner } from "./runtime.js";
 import { Violation } from "./signals.js";
-import { ownerOnly } from "./owner-only.js";
+import { CREATE_ALONE, ownerOnly } from "./owner-only.js";
 import { shownSafe, terminalDocument, terminalText } from "./terminal.js";
 import { runTests } from "./testing.js";
 import { WATCH_LIMIT, type WaitItem } from "./watch.js";
@@ -1132,9 +1132,6 @@ function entryAt(path: string): Stats | undefined {
   }
 }
 
-/** libuv's flag for a file no one else can open while it is open (Windows only; `node:fs` has no name for it). */
-const UV_FS_O_EXLOCK = 0x10000000;
-
 const errorCode = (e: unknown): string | undefined => (e as NodeJS.ErrnoException).code;
 
 /** Writes all of `text` to `fd`. */
@@ -1233,7 +1230,7 @@ export async function initProject(options: InitOptions, seams: InitSeams = {}): 
     // A file with a mode is a secret's. On Windows a mode keeps no one out: the file is opened so that no one else can
     // open it, and is made the user's alone while it is empty.
     const secret = mode !== undefined && process.platform === "win32";
-    const fd = openSync(path, secret ? fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | UV_FS_O_EXLOCK : "wx", mode ?? 0o666);
+    const fd = openSync(path, secret ? CREATE_ALONE : "wx", mode ?? 0o666);
     createdFiles.push(path);
     try {
       if (secret) alone(path, false);
