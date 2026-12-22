@@ -25,6 +25,8 @@ it("a recorded action cancellation lets another run take over a committed claim"
   expect((await post(w, "held")).state).toBe("attention_required");
   expect(posts(w.s)).toEqual([]);
   const heldEvents = await w.rt.journal.events("held");
+  expect(heldEvents.find((event) => event.type === "operation_held")?.data)
+    .toMatchObject({ owner_run: "owner", owner_operation: ownerAction!.operation_key, reason: "not_applied" });
   expect(Object.keys(heldEvents.find((event) => event.type === "operation_held")?.data ?? {}).sort())
     .toEqual(["claim", "owner_operation", "owner_run", "owner_state", "reason"]);
   expect(Object.keys(heldEvents.find((event) => event.type === "operation_reconciled")?.data ?? {}).sort())
@@ -39,7 +41,9 @@ it("a recorded action cancellation lets another run take over a committed claim"
   expect((await post(w, "successor")).state).toBe("succeeded");
   const successorEvents = await w.rt.journal.events("successor");
   const takeOver = successorEvents.find((event) => event.type === "operation_taken_over");
-  expect(takeOver?.data).toMatchObject({ previous_run: "owner", previous_operation: ownerAction!.operation_key, why: "cancelled" });
+  const [successorAction] = await w.rt.journal.actions("successor");
+  expect(successorAction!.operation_key).not.toBe(ownerAction!.operation_key);
+  expect(takeOver?.data).toMatchObject({ operation: successorAction!.operation_key, previous_run: "owner", previous_operation: ownerAction!.operation_key, why: "cancelled" });
   expect(Object.keys(takeOver?.data ?? {}).sort()).toEqual(["claim", "operation", "params_digest", "previous_operation", "previous_run", "why"]);
   expect(await w.db.query("select owner_run, state from operations")).toEqual([{ owner_run: "successor", state: "confirmed" }]);
   expect(posts(w.s)).toHaveLength(1);

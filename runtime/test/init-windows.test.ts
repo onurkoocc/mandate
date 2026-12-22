@@ -1,7 +1,8 @@
-// `mandate init` on Windows (spec 0.8, G4): a junction where .mandate or .mandate/keys should be is refused as a
-// symbolic link is, since the key would be written where it points, and the cd line init prints carries a --dir as
-// it was given, backslashes and all. Elsewhere the links are symbolic links, in cli.test.ts. The key is the user's
-// alone by its access control list, which stands before its bytes do. The sandbox-windows job of ci.yml runs this file.
+// `mandate init` on Windows (spec 0.8, G4): a junction where .mandate, .mandate/keys or .mandate/decision-keys should be
+// is refused as a symbolic link is, since the key would be written where it points, and the cd line init prints carries
+// a --dir as it was given, backslashes and all. Elsewhere the links are symbolic links, in cli.test.ts. The key is the
+// user's alone by its access control list, which stands before its bytes do. The sandbox-windows job of ci.yml runs
+// this file.
 
 import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
@@ -43,11 +44,11 @@ async function init(...args: string[]): Promise<{ code: number; out: string; err
 }
 
 describe.skipIf(process.platform !== "win32")("mandate init on Windows (spec 0.8, G4)", () => {
-  it("refuses a junction in place of .mandate or .mandate/keys, and writes nothing where it points or in --dir", async () => {
-    for (const rel of [".mandate", ".mandate/keys"]) {
+  it("refuses a junction in place of .mandate, .mandate/keys or .mandate/decision-keys, and writes nothing where it points or in --dir", async () => {
+    for (const rel of [".mandate", ".mandate/keys", ".mandate/decision-keys"]) {
       const d = fresh();
       const target = fresh();
-      if (rel === ".mandate/keys") mkdirSync(join(d, ".mandate"));
+      if (rel !== ".mandate") mkdirSync(join(d, ".mandate"));
       symlinkSync(target, join(d, ...rel.split("/")), "junction");
       expect(lstatSync(join(d, ...rel.split("/"))).isSymbolicLink(), `${rel} is a junction`).toBe(true);
       const before = paths(d);
