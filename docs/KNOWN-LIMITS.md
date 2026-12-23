@@ -193,9 +193,10 @@ journal chain. They are not repeated here.
 
 - **A program that runs as you can sign as you.** A member's private key is
   a plain file, not encrypted: `mandate init` writes it under
-  `.mandate/keys/` in the project folder, and `mandate key new` where you
-  say. Its permissions keep other accounts out, not a program of your own
-  account. A coding agent with a shell that you start under your account can
+  `.mandate/keys/` in the project folder, and `mandate key new` where
+  `--out` says (`mandate.key` in the current folder by default). Its
+  permissions, as Mandate sets them, keep other ordinary accounts out, not
+  an administrator and not a program of your own account. A coding agent with a shell that you start under your account can
   read the key and run `mandate approve` with it, and the signature is then
   the same as yours: neither the runtime nor `verify-journal` can tell who
   used the key. This follows from the file permissions; no test shows it.
