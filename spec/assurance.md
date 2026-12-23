@@ -1,7 +1,8 @@
 # Assurance (0.8)
 
-**Status: in progress.** This page opens language 0.8. A program that begins
-`mandate @ 0.8` is read everywhere that a program of 0.7 is read, and it
+**Status: in progress.** This page opens language 0.8. Language 0.8 is a
+draft: no tagged release carries it, and its rules may still change. A
+program that begins `mandate @ 0.8` is read everywhere that a program of 0.7 is read, and it
 behaves as the same program does under `mandate @ 0.7` but for the rules this
 page states: today the scope of an `on error` handler
 ([below](#on-error-in-08)), a connector's write tool marked `irreversible`
@@ -9,8 +10,10 @@ page states: today the scope of an `on error` handler
 irreversible effect ([below](#e0405-in-08)), G2: a model's own statement
 cannot open the way to a critical effect
 ([below](#a-models-output-and-critical-effects)), whose diagnostic is the one
-code 0.8 adds, `MDT-E0240`, and a write's key held across runs
-([Idempotency across runs](#idempotency-across-runs-rule-g3)). What 0.8
+code 0.8 adds, `MDT-E0240`, where the key, the parameters and a template of a
+critical write come from
+([below](#where-a-key-and-a-template-come-from)), and a write's key held
+across runs ([Idempotency across runs](#idempotency-across-runs-rule-g3)). What 0.8
 will add is added to this page, section by section, with the part that
 implements it. Language 0.8 is read by the Rust compiler alone, as 0.6
 and 0.7 are (the TypeScript reference compiler, since retired, stopped at
