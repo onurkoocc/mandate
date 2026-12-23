@@ -191,6 +191,19 @@ journal chain. They are not repeated here.
 
 ## Promotion and approval
 
+- **A program that runs as you can sign as you.** A member's private key is
+  a plain file, not encrypted: `mandate init` writes it under
+  `.mandate/keys/` in the project folder, and `mandate key new` where you
+  say. Its permissions keep other accounts out, not a program of your own
+  account. A coding agent with a shell that you start under your account can
+  read the key and run `mandate approve` with it, and the signature is then
+  the same as yours: neither the runtime nor `verify-journal` can tell who
+  used the key. This follows from the file permissions; no test shows it.
+  What you can do: run such an agent under another account, in a container
+  or in a virtual machine that cannot read the key, and give no agent that
+  Mandate runs a folder that holds a key. A key kept outside the project
+  (`--key` takes any path) is harder to come across, but a program of your
+  account can still read it.
 - **A promotion is a coarse standing permission.** One signed promotion
   holds for every later run of the same package and workflow in its target
   mode, not for one run. It does not bind what a `design` run did beyond its
