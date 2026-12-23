@@ -9,8 +9,10 @@ page states: today the scope of an `on error` handler
 irreversible effect ([below](#e0405-in-08)), G2: a model's own statement
 cannot open the way to a critical effect
 ([below](#a-models-output-and-critical-effects)), whose diagnostic is the one
-code 0.8 adds, `MDT-E0240`, and a write's key held across runs
-([Idempotency across runs](#idempotency-across-runs-rule-g3)). What 0.8
+code 0.8 adds, `MDT-E0240`, where the key, the parameters and a template of a
+critical write come from
+([below](#where-a-key-and-a-template-come-from)), and a write's key held
+across runs ([Idempotency across runs](#idempotency-across-runs-rule-g3)). What 0.8
 will add is added to this page, section by section, with the part that
 implements it. Language 0.8 is read by the Rust compiler alone, as 0.6
 and 0.7 are (the TypeScript reference compiler, since retired, stopped at

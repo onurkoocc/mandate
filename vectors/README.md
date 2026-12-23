@@ -1670,13 +1670,15 @@ version text and the hashes that carry it changed. It is held by gates of its ow
   of a change set, E0301), `E0405d` and `E0405e` (a name bound again before an `on error` handler,
   E0405), `E0120h` (the handled `let`'s name in its handler, E0120), of a connector's tool
   marked `irreversible`: `E0405`, `E0405a`, `E0405b`, `E0405c` (E0405 in 0.8), `E0101j`,
-  `E1401c`, `E1401d`, `E1505n` and `E1708p`, and `E0240` to `E0240z` (G2: a model's
-  output and critical effects, E0240, with the type of `Confident(x)`, E0210 and E0230)
+  `E1401c`, `E1401d`, `E1505n` and `E1708p`, `E0240` to `E0240z` (G2: a model's
+  output and critical effects, E0240, with the type of `Confident(x)`, E0210 and E0230), and
+  `E0210f` to `E0210j` and `E0211` (where a key, a parameter and a template of a critical write
+  come from, E0210 and E0211)
   (`conformance/README.md`, "Cases of 0.8").
 - **`golden/0.8.json`**: for the 0.8 programs of `fixtures/assurance/` (`minimal.mdt` and `shop.mdt`: two
   programs, 17 outputs each), the digest of each output text, made by the code of
   `golden/0.6.json` (`crates/mandate-testkit/tests/golden_0_8.rs`).
-- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (46 cases) and of the
+- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (52 cases) and of the
   check and `load` of every 0.8 program, in the layout of `diagnostics-0.6/`
   (`crates/mandate-testkit/tests/diagnostics_0_8.rs`; the code is shared with
   `diagnostics_0_6.rs`, `tests/rust_diagnostics/`).
