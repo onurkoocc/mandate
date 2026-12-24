@@ -1,0 +1,33 @@
+{
+ "about": "Keyed values. The 32 byte secret is the SHA-256 of these words.",
+ "words": "made-up ledger value",
+ "values": [
+  {
+   "statement": {
+    "format": "mandate/operation/1.0",
+    "destination": "made-up",
+    "effect": "ledger.write",
+    "key": "payment-42"
+   },
+   "result": "hmac-sha256:dc5e34ada66846fec017137bf3cc232dc458ca5b344015504e8d941fed8e4d5d"
+  },
+  {
+   "statement": {
+    "format": "mandate/idempotency/1.0",
+    "destination": "made-up",
+    "effect": "ledger.write",
+    "key": "payment-42"
+   },
+   "result": "hmac-sha256:49cb19b9f251ed77becf934be3edf9addd3cccb20f8445d2c60c1afbc8572740"
+  },
+  {
+   "statement": {
+    "format": "mandate/operation-params/1.0",
+    "params": {
+     "amount": "1250"
+    }
+   },
+   "result": "hmac-sha256:573591dd7cbae868f30ef4cffe410318384be339e7a82830628e78159307c2dc"
+  }
+ ]
+}
