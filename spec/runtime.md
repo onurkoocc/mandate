@@ -647,7 +647,8 @@ against the skill's result type (`runtime/src/schema.ts`):
   `_@%+=:,./-` with spaces between them, and the call in its right form
   would run: it fits the tool's schema, and the commands, the argument
   prefixes and the working directory of the grant allow it. Any other string
-  is judged as a command's name, as before.
+  is judged as a command's name, as before, once `args` is given; without
+  it the call does not fit the tool's schema.
 
 The same counters and rules hold in both phases of `plan_execute`. A run
 that was in flight under a build before these rules may not resume
@@ -656,7 +657,7 @@ that was in flight under a build before these rules may not resume
 In a run whose main program is of 0.1 to 0.7 one counter of two repairs
 serves the whole loop and is never given back, a reply is looked at for a
 cut-off only when it holds a call, and never under `plan_execute`, and a
-command in one string is judged as a command's name.
+command in one string is judged as a command's name once `args` is given.
 
 The main program's language decides for every loop of the run: for an agent
 of a module of another language, and for the agents of a lead's
