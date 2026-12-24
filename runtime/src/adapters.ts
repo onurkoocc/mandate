@@ -325,7 +325,9 @@ export interface ToolAdapter {
   prepare(params: Value): Promise<{ prepared: true; artifacts?: PreparedFile[] } | { rejected: string }>;
   /**
    * `sent.before` says whether this operation was sent before (a resend after a crash, or after a reconciliation):
-   * an adapter that could prove a first request did nothing cannot prove it of the operation then. `denied`, beside
+   * an adapter that could prove a first request did nothing cannot prove it of the operation then. It is given to a
+   * connector's adapter, and in a run of a package of 0.8 to every adapter; an adapter that wraps another passes it on,
+   * for without it the GitHub adapters answer as in a run of 0.1 to 0.7. `denied`, beside
    * `unknown`, is the egress proxy's reason when it denied the request (a connector's adapter, spec/library.md "Egress").
    */
   execute(action: PreparedAction, auth: AuthorizationContext, operationKey: string, sent?: { before: boolean }): Promise<{ confirmed: Value } | { rejected: string } | { unknown: string; denied?: string }>;

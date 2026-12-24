@@ -17,12 +17,14 @@
 // the operation key, so the effect is reconcilable (§8.9): `reconcile` finds
 // the pull request of the operation and reports it applied if merged, or not
 // applied if it was not, and only then may the merge be sent again, which
-// finds the same branch and pull request.
+// finds the same branch and pull request. In a run of a package of 0.8, a
+// request sent again that is refused leaves the operation unknown, never
+// rejected (github.ts, `outcomeOf`).
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AuthorizationContext, PreparedAction, PreparedFile, ToolAdapter, ToolContract } from "./adapters.js";
-import { answerError, GitHubError, opTag } from "./github.js";
+import { answerError, GitHubError, lookedUp, opTag, outcomeOf, type Sent } from "./github.js";
 import { inside } from "./paths.js";
 import { digest, isObj, type Obj, type Value } from "./values.js";
 
@@ -99,7 +101,11 @@ export class GitHubMerges implements ToolAdapter {
     return { prepared: true, artifacts };
   }
 
-  async execute(action: PreparedAction, auth: AuthorizationContext, operationKey: string): Promise<{ confirmed: Value } | { rejected: string } | { unknown: string }> {
+  async execute(action: PreparedAction, auth: AuthorizationContext, operationKey: string, sent?: { before: boolean }): Promise<{ confirmed: Value } | { rejected: string } | { unknown: string }> {
+    return outcomeOf(await this.attempt(action, auth, operationKey, sent), sent);
+  }
+
+  private async attempt(action: PreparedAction, auth: AuthorizationContext, operationKey: string, sent: Sent): Promise<{ confirmed: Value } | { rejected: string } | { unknown: string }> {
     const m = memberOf(action.params);
     if (typeof m === "string") return { rejected: m };
     const { repo, component } = m.target;
@@ -128,7 +134,7 @@ export class GitHubMerges implements ToolAdapter {
         } catch (e) {
           // Opened by an earlier attempt whose answer was lost.
           if (!(e instanceof GitHubError && e.status === 422)) throw e;
-          pr = await this.pullFrom(repo, branch);
+          pr = await lookedUp(() => this.pullFrom(repo, branch), sent);
           if (!pr) throw e;
         }
       }
@@ -137,7 +143,7 @@ export class GitHubMerges implements ToolAdapter {
         const merged = (await this.call(repo, "PUT", `/pulls/${pr.number}/merge`, { sha: head, merge_method: "merge" })) as { sha?: string; merged?: boolean };
         return { confirmed: receipt(repo, { ...pr, merged: true, merge_commit_sha: merged.sha ?? null }, branch, operationKey) };
       } catch (e) {
-        // 405: not mergeable (a conflict); 409: the head moved since this action's commit. Nothing was merged.
+        // 405: not mergeable (a conflict); 409: the head moved since this action's commit. This request merged nothing.
         if (e instanceof GitHubError && (e.status === 405 || e.status === 409)) return { rejected: e.message };
         throw e;
       }

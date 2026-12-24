@@ -16,6 +16,11 @@
 // the action be sent again. Sending it again reuses the branch and finds an
 // existing pull request instead of opening a second one.
 //
+// A lookup that shows no pull request does not prove that none will be there:
+// the list can be behind, and the first request can still be on its way. In a
+// run of a package of 0.8, a request sent again that is refused therefore
+// leaves the operation unknown, never rejected (`outcomeOf`).
+//
 // The adapter contract (§16.1) also has:
 //   validateBinding  the repository the program names is this adapter's, and
 //                    the token can see it
@@ -62,6 +67,35 @@ export class GitHubError extends Error {
    */
   get definite(): boolean {
     return this.egress === undefined && this.status !== undefined && this.status >= 400 && this.status < 500 && this.status !== 429;
+  }
+}
+
+/**
+ * What the runtime says of the operation's earlier requests (adapters.ts, `execute`). In a run of a package of 0.1 to
+ * 0.7 it says nothing, and a definite refusal rejects the operation whatever was sent before it.
+ */
+export type Sent = { before: boolean } | undefined;
+
+type Outcome = { confirmed: Value } | { rejected: string } | { unknown: string };
+
+/**
+ * An attempt's outcome as the operation's: a refusal says that this request did nothing, and nothing of one the
+ * operation sent before it. Told anything but a plain `false`, the operation counts as sent before.
+ */
+export function outcomeOf(r: Outcome, sent: Sent): Outcome {
+  if (!("rejected" in r) || sent === undefined || sent.before === false) return r;
+  return { unknown: `${r.rejected} (this operation was sent before, and that request may have taken effect)` };
+}
+
+/**
+ * Looks for the pull request that a 422 on its creation says may be there. A lookup that fails found nothing out, so
+ * its status is not a definite refusal of the operation; in a run of 0.1 to 0.7 it is still taken for one.
+ */
+export async function lookedUp<T>(find: () => Promise<T | undefined>, sent: Sent): Promise<T | undefined> {
+  try {
+    return await find();
+  } catch (e) {
+    throw sent === undefined ? e : new GitHubError(undefined, (e as Error).message);
   }
 }
 
@@ -123,7 +157,11 @@ export class GitHubPullRequests implements ToolAdapter {
     return { prepared: true, artifacts };
   }
 
-  async execute(action: PreparedAction, auth: AuthorizationContext, operationKey: string): Promise<{ confirmed: Value } | { rejected: string } | { unknown: string }> {
+  async execute(action: PreparedAction, auth: AuthorizationContext, operationKey: string, sent?: { before: boolean }): Promise<{ confirmed: Value } | { rejected: string } | { unknown: string }> {
+    return outcomeOf(await this.attempt(action, auth, operationKey, sent), sent);
+  }
+
+  private async attempt(action: PreparedAction, auth: AuthorizationContext, operationKey: string, sent: Sent): Promise<{ confirmed: Value } | { rejected: string } | { unknown: string }> {
     const d = draftOf(action.params);
     if (typeof d === "string") return { rejected: d };
     const branch = branchFor(d.issue, operationKey);
@@ -160,7 +198,7 @@ export class GitHubPullRequests implements ToolAdapter {
       } catch (e) {
         // Opened by an earlier attempt whose answer was lost.
         if (e instanceof GitHubError && e.status === 422) {
-          const found = await this.pullFrom(branch);
+          const found = await lookedUp(() => this.pullFrom(branch), sent);
           if (found) return { confirmed: found };
         }
         throw e;

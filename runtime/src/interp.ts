@@ -27,6 +27,7 @@ import {
   inFlightOverlap,
   isProgram06OrLater,
   isProgram07OrLater,
+  LANGUAGE_08,
   leadClasses,
   mapScopes,
   modelTiers,
@@ -2743,9 +2744,10 @@ export class Interpreter {
     const auth = await this.authRow(action);
     const artifacts = await this.actionArtifacts(action);
     const prepared = { effect: action.effect, params: action.params, actionDigest: action.action_digest, operationKey: op, ...(artifacts.length ? { artifacts } : {}) };
-    // A connector's adapter is told whether the operation was sent before: by a worker that died, or before a
-    // reconciliation that found it not applied. Only a first request's refusal proves the operation did nothing.
-    const res = connector ? await tool.execute(prepared, auth, op, { before: !fresh || (await this.sentBefore(op)) }) : await tool.execute(prepared, auth, op);
+    // A connector's adapter, and in 0.8 every adapter, is told whether the operation was sent before: by a worker that
+    // died, or before a reconciliation that found it not applied. Only a first request's refusal proves the operation
+    // did nothing.
+    const res = connector || atLeast(this.o.program.language, LANGUAGE_08) ? await tool.execute(prepared, auth, op, { before: !fresh || (await this.sentBefore(op)) }) : await tool.execute(prepared, auth, op);
     await faults.at("after_execute", { id: action.command_id, kind: "effect" });
     if ("confirmed" in res) {
       const moved = await record("confirmed", { receipt: res.confirmed });
