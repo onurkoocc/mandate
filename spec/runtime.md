@@ -640,7 +640,9 @@ against the skill's result type (`runtime/src/schema.ts`):
 - *A command and its arguments in one string* (`command: "node --test"`) is
   a malformed call, `InvalidArguments`, and not a violation. Its answer shows
   the call in its right form, the command and the list of arguments apart.
-  The runtime does not run that form itself. This holds only when `args` is
+  The runtime does not run that form itself. This holds only when the grant
+  does not list the whole string as a command (`commands: ["npm", "npm test"]`
+  lists `npm test`, which is then that command's name), `args` is
   absent or empty, the string is words of ASCII letters, digits and
   `_@%+=:,./-` with spaces between them, and the call in its right form
   would run: it fits the tool's schema, and the commands, the argument
@@ -654,7 +656,7 @@ that was in flight under a build before these rules may not resume
 In a run whose main program is of 0.1 to 0.7 one counter of two repairs
 serves the whole loop and is never given back, a reply is looked at for a
 cut-off only when it holds a call, and never under `plan_execute`, and a
-command in one string is a command the grant does not give.
+command in one string is judged as a command's name.
 
 The main program's language decides for every loop of the run: for an agent
 of a module of another language, and for the agents of a lead's
@@ -684,6 +686,10 @@ by a build before this rule may replay with the other fault.
 when one of its tool calls returned something the loop had not seen from
 that tool with those arguments. The thresholds come from the agent's
 `progress`, defaulting to 8, 3 and 5 ([`ir.md`](ir.md#what-02-adds)).
+`stall` looks only at turns whose calls were judged: a turn that made no
+call, or whose reply was cut off at the output limit, neither counts towards
+it nor starts the count again. Repairs bound those turns. `plan_execute` does
+not use `stall`.
 
 **plan_execute.** The model is first offered only `submit_plan`, the list
 of tool calls it needs. The runtime checks the whole plan before running
@@ -701,7 +707,10 @@ the results, and is offered only `finish`.
 the same loop, but with the executor's chat (`Adapters.loop.executor`). Its
 turns run in a session of the service, opened as `<delegate>/session` and
 closed as `<delegate>/session/close`. Its tools still run here, in its
-sandbox. Nothing above changes. See [`executors.md`](executors.md).
+sandbox. Nothing above changes, with one exception: the rule for a reply cut
+off at the output limit never applies, because the executor's chat does not
+report a cut-off. A turn ends there with tool calls, as an ended turn, as a
+refusal or with a fault. See [`executors.md`](executors.md).
 
 ## Supervision and `par` (§7.4, §8.7)
 
