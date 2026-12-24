@@ -96,7 +96,7 @@ describe("the chances to repair, in a run of 0.8", () => {
     expect(w.asked).toBe(5);
   });
 
-  it("are used by a refusal before the turn it is in gives them back: a turn can stop the loop though it observed something new, and leaves none used if it did not", async () => {
+  it("are used by a refusal before the turn it is in gives them back: a turn can stop the loop though it observed something new, and leaves none used if it does not stop it", async () => {
     // Turn 1 observes something new and uses one: all are whole after it, so two more are repaired and a third is not.
     const back = await ran("React", [[read("a.txt"), badArgs(1)], [badArgs(2)], [badArgs(3)], [done()]]);
     expect(back.result).toBe("done");
@@ -107,6 +107,10 @@ describe("the chances to repair, in a run of 0.8", () => {
     const stopped = await ran("React", [[badArgs(1)], [badArgs(2)], [badArgs(3), read("a.txt")], [done()]]);
     expect(stopped.failed).toMatchObject({ kind: "InvalidArguments" });
     expect(stopped.host.executions).toEqual([]);
+    // So does one after it: what the turn observed gives the chances back when the turn is over, not before.
+    const after = await ran("React", [[badArgs(1)], [badArgs(2)], [read("a.txt"), badArgs(3)], [done()]]);
+    expect(after.failed).toMatchObject({ kind: "InvalidArguments" });
+    expect(after.host.executions).toHaveLength(1);
   });
 
   it("do not keep a loop that progresses from its steps limit", async () => {
