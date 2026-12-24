@@ -26,6 +26,10 @@ more:
 - The text the person saw is the text the page sent. The record binds that
   text; it cannot show what else was on the screen.
 - `at` is the signer's clock. No rule trusts it.
+- An approval cannot be taken back in 1.0. Without `expires` it holds as long as
+  its key does. Whoever puts an older approved package and its old binding back
+  can run it under its old approval. What ends it is `expires` or the `until`
+  of the key.
 
 ## The record
 
@@ -39,7 +43,8 @@ more:
 | `binding` | the digest of the local binding, or `null` |
 | `run`, `revision`, `command` | the run, the state it was in and the question, or all `null` |
 | `subject` | digest of what is decided |
-| `payload` | commitment to the value that the person gave, or `null` |
+| `terms` | what the person set, in the clear, or `null`; see "Kinds" |
+| `payload` | commitment to the answer that the person gave, or `null` |
 | `shown` | `{"locale","template","text"}`: language of the card, digest of its template, commitment to the full text the person saw |
 | `member`, `role` | who decides and in which role |
 | `key` | id of the signing key |
@@ -60,6 +65,9 @@ more:
 - **DEC-5** (case). `payload` and `shown.text` MUST be commitments under CAN-43
   with the purposes `decision_payload` and `card`. A digest without a salt
   would let a reader guess "yes" or "no" after an erasure.
+- **DEC-65** (vector). A mode, new limits and the answer to `reconcile` stand in
+  `terms` and never behind a commitment. They hold nothing personal, and a
+  reader must see them also when payloads are withheld or erased.
 - **DEC-6** (case). `nonce` MUST come from the system's secure random source
   and be new for each decision.
 
@@ -68,15 +76,20 @@ more:
 "Run" says whether `run`, `revision` and `command` are set. "Package" says the
 same of `package` and `binding`. A member that is not set is `null`.
 
-| Kind | Meaning | Subject | Payload value | Run | Package |
-|---|---|---|---|---|---|
-| `approve` | yes to an action or to a criterion | hash of the `wait_opened` event | none | yes | yes |
-| `decline` | no to an action, a criterion or a raise | same | none | yes | yes |
-| `answer` | the answer to a question | same | the answer, a canonical value | yes | yes |
-| `raise_limits` | new limits | same | the complete new limits | yes | yes |
-| `reconcile` | what became of a send with no answer | same | `{"answer":"applied"}`, `"not_applied"` or `"ask"` | yes | yes |
-| `approve_package` | runs of this package may write | the package digest | `{"mode":"supervised"}` or `"live"` | no | yes |
-| `erase` | erase these payloads | digest of the erasure statement | none | no | no |
+| Kind | Meaning | Subject | Payload value | Terms | Run | Package |
+|---|---|---|---|---|---|---|
+| `approve` | yes to an action or to a criterion | hash of the `wait_opened` event | none | none | yes | yes |
+| `decline` | no to an action, a criterion or a raise | same | none | none | yes | yes |
+| `answer` | the answer to a question | same | the answer, a canonical value | none | yes | yes |
+| `raise_limits` | new limits | same | none | `{"limits":…}`, the complete new limits | yes | yes |
+| `reconcile` | what became of a send with no answer | same | none | `{"answer":"applied"}`, `"not_applied"` or `"unknown"` | yes | yes |
+| `approve_package` | runs of this package may write | the package digest | none | `{"mode":"supervised"}` or `"live"` | no | yes |
+| `erase` | erase these payloads | digest of the erasure statement | none | none | no | no |
+
+`unknown` says that nobody can find out. What each answer does is JNL-83. Limits
+have the shape `{"tokens","steps","asks","seconds","spend":{"USD":"2"}}`, each
+member optional, with decimal text (CAN-22, CAN-23). They are an object of this
+format and not a value of the language.
 
 The hash of the `wait_opened` event covers the request, the action, the
 deadline and every event before it. So one digest binds a decision to all that
@@ -114,7 +127,7 @@ A `webauthn-…` signature also carries `authenticator_data` and
 
 A reader is given the keys it trusts; an envelope never brings its own.
 
-`{"key","member","roles","alg","public_key","protection","rp_id"}`
+`{"key","member","roles","alg","public_key","protection","rp_id","until"}`
 
 - **DEC-20** (vector). `public_key` is SPKI DER whose raw digest is `key`. It
   MUST be the one DER form of a key that fits the table above. Refused as
@@ -122,6 +135,11 @@ A reader is given the keys it trusts; an envelope never brings its own.
 - **DEC-21** (vector). For `ed25519`, `protection` is `software` and `rp_id` is
   `null`. For the others they are `authenticator` and `"localhost"`. Anything
   else is refused as `bad_key`.
+- **DEC-61** (vector). `until` is the last moment at which a decision under this
+  key counts, or `null`. It is compared with the time at which the decision is
+  received or used, not with the signer's `at`. A lost key or one of a member
+  who left gets an `until` and stays on the list, so that older exports still
+  verify. Refused as `key_ended`.
 - **DEC-22** (case). `authenticator` says that the key was registered through
   WebAuthn. A card or report MUST NOT call such a key hardware, because nothing
   here proves it.
@@ -140,8 +158,10 @@ that fails names the refusal.
 |---|---|---|
 | **DEC-30** (vector) | features known, shape fits | see DEC-2, DEC-3 |
 | **DEC-31** (vector) | `record.key` is on the list | `unknown_key` |
+| **DEC-61** | the time is not later than the key's `until` | `key_ended` |
 | **DEC-32** (vector) | the key's member is `record.member` | `wrong_member` |
 | **DEC-33** (vector) | that member holds `record.role` | `role_not_held` |
+| **DEC-64** (vector) | the binding lists `record.key` under `record.role`; see below | `key_not_bound` |
 | **DEC-34** (vector) | `signature.alg` is the `alg` of the key record, and the key record is sound | `alg_mismatch`, `bad_key` |
 | **DEC-35** (vector) | WebAuthn: client data is UTF-8, one JSON object, no name twice | `bad_client_data` |
 | **DEC-36** (vector) | WebAuthn: `type` is `webauthn.get` | `wrong_ceremony` |
@@ -165,6 +185,12 @@ that fails names the refusal.
 | **DEC-54** (vector) | that card hid nothing from the role | `not_visible_to_role` |
 | **DEC-55** (vector) | the decision arrived no later than `expires` | `expired` |
 
+For DEC-64 the runtime takes the binding whose digest is `record.binding`, and
+for `erase` that of the run. So a key that a program adds to the local list
+decides nothing until a person approves a binding that names it. An export holds
+only the digest of the binding: its reader cannot do this step, skips it and
+relies on the roles of its own trust document.
+
 - **DEC-56** (vector). A base64url member with unused bits set is refused as
   `base64url` when it is decoded.
 - **DEC-57** (case). The runtime MUST do all steps, and store the decision with
@@ -174,6 +200,17 @@ that fails names the refusal.
   renewed by the runtime. After it, the person is asked again.
 - **DEC-59** (case). The counter in the authenticator data MUST NOT be a reason
   to refuse. Many authenticators leave it at zero.
+- **DEC-62** (case). The runtime, not the page, MUST make the text of a card. It
+  makes it from the stored request (for `approve_package` the package and the
+  binding, for `erase` the list of payloads), the locale and a template that it
+  holds under the digest `template`. The same input gives the same text. A page
+  shows this text and adds none of its own to it. A decision over another text
+  or an unknown template is `shown_mismatch`. A replay makes each text again and
+  compares it (JNL-39).
+- **DEC-63** (case). In a value on a card, each character that IR-5 refuses MUST
+  be shown as its code, such as `[U+202E]`, in the text that is signed and on
+  the page. A page MUST isolate the writing direction of each value from the
+  text around it.
 - **DEC-60** (case). A page MUST NOT offer to sign a card that hides a field
   from the role.
 

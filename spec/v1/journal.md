@@ -14,7 +14,7 @@ Shapes: [`journal.schema.json`](journal.schema.json). Vectors:
 `vectors/v1/journal/`.
 
 This page gives out the format names `event`, `anchor`, `evidence`, `export`,
-`seal`, `trust`, `operation`, `operation-params` and `idempotency`.
+`seal`, `trust`, `operation` and `idempotency`.
 
 ## What it proves
 
@@ -29,7 +29,14 @@ or reorder an anchored event without a verifier saying so. Limits:
 - Times come from the machine's clock.
 - A verifier cannot compute keyed values (`hmac-sha256:`) again. It checks only
   that they are used in order.
-- `withheld` and `erased` payloads are counted, not judged.
+- `withheld` and `erased` payloads are counted, not judged. What a person set (a
+  mode, limits, the outcome of a send) stands in the signed record in the clear
+  and is always judged.
+- The binding stays home. Whether it named the key of a decision for its role
+  (DEC-64), and how many supervised runs came before (LOCK-15), an export cannot
+  show.
+- **A business key can be guessed also after an erasure** by someone who has the
+  ledger with its secret: the keyed value of an operation stays (JNL-13).
 
 ## Events
 
@@ -69,17 +76,30 @@ A **slot** is `{"commit","of","class"}`. `commit` is a commitment under CAN-43,
 - **JNL-10** (vector). The purposes are `input`, `manifest`, `tariff`, `card`,
   `decision_payload`, `request`, `result`, `detail`, `params`, `receipt`,
   `file` and `subject`. The value under `file` is the raw digest of the file's
-  bytes; under `card` it is the text; elsewhere a canonical value.
+  bytes and under `card` it is a text; a present value of another form is refused
+  as `payload_mismatch`. The value under `manifest` and `tariff` is an object of
+  its own format, and elsewhere a value of the language (CAN-20 to CAN-28). A
+  verifier checks that a value gives its commitment, not that a runtime wrote a
+  good value of the language.
+- **JNL-15** (vector). A payload value and the program MUST NOT be deeper than 60
+  (CAN-7). Refused as `depth`. The same commitment always has the same purpose
+  and class. Refused as `payload_mismatch`.
 - **JNL-11** (case). Value and salt MUST be stored apart from the events, in the
   same database, so that one transaction covers both.
 - **JNL-12** (case). A value that cannot be written in canonical form is not
   stored. The command fails as `unstorable_result`, with the digest of the raw
   bytes in `detail`.
-- **JNL-13** (vector). A key that must be compared inside the ledger is
-  `"hmac-sha256:" + hex(HMAC-SHA-256(secret, format + "\n" + JCS(statement)))`,
-  with a 32 byte secret that never leaves the ledger. `operation` has the
-  statement `{"destination","effect","format","key"}`; `operation-params` has
-  `{"format","params"}`.
+- **JNL-13** (vector). The key of an operation must be found again in later runs,
+  so it cannot have a salt of its own. It is
+  `"hmac-sha256:" + hex(HMAC-SHA-256(secret, format + "\n" + JCS(statement)))`
+  over `{"destination","effect","format","key"}` of format `operation`, with a
+  32 byte secret that never leaves the ledger. It stays after an erasure, because
+  without it a payment could be made twice. Whoever has the secret can then still
+  test a guess, such as an invoice number. The card of an erasure MUST say so.
+- **JNL-16** (case). The parameters of an operation are never a keyed value, only
+  a slot. To compare them the runtime computes the commitment again with the
+  salt of the owner's payload. When that payload is erased they cannot be
+  compared, and the operation is `operation_held` with `params_erased`.
 - **JNL-14** (case). The key sent to another system is the same HMAC over the
   `operation` statement with the format name `idempotency`. So a log over there
   does not name an operation in an export.
@@ -88,26 +108,29 @@ A **slot** is `{"commit","of","class"}`. `commit` is a commitment under CAN-43,
 
 ⚓ marks an event that is anchored. `command` is the id of the step. Amounts are
 `{"tokens","steps","asks","seconds","spend":{"USD":"0.5"}}`, each optional,
-with decimal text (CAN-22). `?` marks a member that may be `null`.
+with decimal text (CAN-22, CAN-23). In limits an absent member means that there
+is no limit. `seconds` counts only the time in the state `running` (IR-56). `?`
+marks a member that may be `null`.
 
 ### State of the run
 
 | Type | Data | From → to |
 |---|---|---|
-| `run_accepted` ⚓ | `features`, `package`, `binding`, `workflow`, `owner`, `mode`, `trigger`, `limits`, `input` ⟨input⟩, `manifest` ⟨manifest⟩, `retention_days`? | none → accepted |
+| `run_accepted` ⚓ | `features`, `package`, `binding`, `workflow`, `owner`, `mode`, `trigger`, `assurance`, `limits`, `input` ⟨input⟩, `manifest` ⟨manifest⟩, `retention_days`? | none → accepted |
 | `run_running` ⚓ | none | accepted, waiting, attention_required → running |
 | `run_waiting` ⚓ | `waits`: the open questions | running → waiting |
 | `run_attention_required` ⚓ | `reason`, `actions`: the open actions, `detail`? ⟨detail⟩ | accepted, running, waiting → attention_required |
 | `run_succeeded` ⚓ | `result` ⟨result⟩, `outputs` [⟨file⟩] | running → end |
 | `run_failed` ⚓ | `fault`, `command`?, `detail`? ⟨detail⟩ | running → end |
 | `run_cancelled` ⚓ | none | any state but the ends → end |
-| `package_approved` ⚓ | `decision`, `mode`, `card`, `payload` ⟨decision_payload⟩, `origin`? | accepted; the package may run in `mode` |
+| `package_approved` ⚓ | `decision`, `mode`, `card`, `origin`? | accepted; the package may run in `mode` |
 | `tariff_recorded` | `tariff` ⟨tariff⟩ | keeps the prices used |
 | `lease_acquired` | `fence`, `reason` | a worker owns the run |
 | `lease_revoked` | `fence`, `reason` | nobody owns it |
 | `cancel_requested` | `by`: `person` or `halt` | nothing more is sent |
 
-`mode` is `test`, `dry_run`, `supervised` or `live`. `trigger` is `manual`. The
+`mode` is `test`, `dry_run`, `supervised` or `live`. `trigger` is `manual`.
+`assurance` holds the three settings in force (LOCK-14). The
 manifest holds the files and folders of the run. A card is
 `{"locale","template","text":⟨card⟩,"hidden"}`, where `hidden` counts the
 fields that the role may not see.
@@ -134,7 +157,7 @@ fields that the role may not see.
 
 | Type | Data | Meaning |
 |---|---|---|
-| `wait_opened` | `command`, `kind`, `role`, `action`?, `request` ⟨request⟩, `deadline`? | a question is open |
+| `wait_opened` | `command`, `kind`, `role`, `action`?, `about`?, `request` ⟨request⟩, `deadline`? | a question is open |
 | `card_shown` | `command`, `card` | what the person was shown |
 | `decision_received` ⚓ | `command`, `decision`, `payload`? ⟨decision_payload⟩, `origin`? | open → decided |
 | `decision_refused` | `command`?, `reason`, `key`? | stays open; `reason` is one of `decision.md` |
@@ -148,6 +171,11 @@ fields that the role may not see.
 | `answer` | a question of the program | `answer` |
 | `budget` | higher limits | `raise_limits`, `decline` |
 | `reconcile` | an open action | `reconcile` |
+
+`about` is set exactly when an `approve` question is about a criterion:
+`{"command","contract","contract_digest","criterion","subject"}`, the command
+that checks it, the digest of the contract's definition (IR-2) and the
+⟨subject⟩ that is judged. Its evidence record has the same members.
 
 ### Actions
 
@@ -163,9 +191,9 @@ visit is **open** from its `action_committed` until something settles it.
 | `action_rejected` | `command`, `visit`, `fault`, `detail`? ⟨detail⟩ | done; the adapter proved that nothing was applied |
 | `action_not_sent` | `command`, `visit` | settles this visit only; not one byte left |
 | `action_unknown` | `command`, `visit`, `detail`? ⟨detail⟩ | the visit stays open |
-| `action_reconciled` | `command`, `answer`, `source`, `decision`?, `receipt`? ⟨receipt⟩ | `applied`: done; `not_applied`: prepared again; `unknown`: no change |
+| `action_reconciled` | `command`, `answer`, `source`, `decision`?, `receipt`? ⟨receipt⟩ | see JNL-83 |
 | `action_cancelled` | `command` | prepared → done, never sent |
-| `action_would_apply` | `command` | prepared → done, in `test` and `dry_run` |
+| `action_would_apply` | `command` | prepared → done, never sent, in `test` and `dry_run` |
 
 `retry` is `idempotent`, `reconcilable` or `non_retryable`.
 
@@ -176,8 +204,8 @@ other run and the hash of its event.
 
 | Type | Data | Meaning |
 |---|---|---|
-| `operation_claimed` | `command`, `operation`, `params` | this action owns the operation |
-| `operation_taken_over` | `command`, `operation`, `params`, `owner_run`, `owner_event`, `reason` | it owns it now; the owner never applied it |
+| `operation_claimed` | `command`, `operation`, `params` ⟨params⟩ | this action owns the operation |
+| `operation_taken_over` | `command`, `operation`, `params` ⟨params⟩, `owner_run`, `owner_event`, `reason` | it owns it now; the owner never applied it |
 | `operation_reused` | `command`, `operation`, `owner_run`, `owner_event`, `receipt` ⟨receipt⟩ | already done; nothing is sent |
 | `operation_conflict` | `command`, `operation`, `owner_run`, `owner_event` | same key, other parameters |
 | `operation_held` | `command`, `operation`, `owner_run`, `owner_event`, `reason` | a person must look |
@@ -196,47 +224,62 @@ result.
 
 - **JNL-20** (vector). The first event is `run_accepted`, and states follow the
   table above. Refused as `run_order`.
-- **JNL-21** (vector). In `accepted` only package, tariff, lease and cancel
-  events may follow. In `waiting` and `attention_required` only questions,
-  decisions and what they cause, leases and cancels; in `attention_required`
-  also `wait_opened`. Refused as `run_order`. After the end only
-  `charge_settled`, `payload_erased` and notes. Refused as `event_after_end`.
+- **JNL-21** (vector). Beside state events, a state allows only the events of this
+  table, and notes in every state. Refused as `run_order`, and after the end as
+  `event_after_end`.
+
+  | State | Events |
+  |---|---|
+  | `accepted` | `package_approved`, `tariff_recorded`, `lease_acquired`, `lease_revoked`, `cancel_requested` |
+  | `running` | all but `package_approved` and `payload_erased` |
+  | `waiting` | `card_shown`, `decision_received`, `decision_refused`, `wait_expired`, `wait_closed`, `limits_raised`, `evidence_recorded`, `action_authorized`, `action_reconciled`, `action_cancelled`, `charge_possible`, `charge_settled`, `lease_acquired`, `lease_revoked`, `cancel_requested` |
+  | `attention_required` | those of `waiting` and `wait_opened` |
+  | the ends | `charge_settled`, `payload_erased` |
+
 - **JNL-22** (vector). A `supervised` or `live` run MUST NOT enter `running`
   before a `package_approved` whose decision signs its package, its binding and
   its mode; an approval of `live` also covers `supervised`. Refused as
-  `package_not_approved`, or as `payload_contradicts` when the event names
-  another mode than the person signed.
+  `package_not_approved`, or as `terms_mismatch` when the event names another
+  mode than the person signed.
 - **JNL-23** (vector). `fence` grows with every `lease_acquired`. `run_running`
   and `action_committed` need a lease, and the latter its current fence.
   Refused as `lease_order`.
 - **JNL-24** (vector). Attempts of a command count from 1. A command is sent
   again only after `command_throttled`, or after `charge_possible` when its lost
-  attempt had a reservation. `cost` `null` and `charge_possible` are settled at
-  most once. A success has a result and no fault; a failure has a fault.
+  attempt had a reservation; its `reserved` is that of the attempt. `cost` `null`
+  and `charge_possible` are settled at most once. A success has a result and no fault; a failure has a fault.
   A map starts and ends once, with no more results than items.
   Refused as `command_order`.
-- **JNL-25** (vector). A question is opened once and ends once.
+- **JNL-25** (vector). A question is opened once and ends once. `action` names an
+  action with an open visit for `reconcile`, a known action or `null` for
+  `approve`, and is `null` for the others.
   `wait_expired` comes after the deadline. `run_waiting` names exactly the open
   questions. Refused as `wait_order`. No question is open at the end of a run.
   Refused as `wait_left_open`.
 - **JNL-26** (vector). `decision_received` needs an open question and passes
   every step of `decision.md` with this context: the question's role, deadline
   and event hash; the event's revision, time, payload and origin; the card of
-  the last `card_shown` with the signed text, shown in the same revision. Each
-  decision is used by one event. Refused as `decision_reused` or by the reason
-  of the step.
+  the last `card_shown` with the signed text, shown in the same revision. Refused
+  by the reason of the step. A decision is received once. After that it is used
+  at most once: an approval by one `action_authorized` or, like a `decline`, by
+  one `evidence_recorded`, new limits by one `limits_raised` and a reconcile
+  answer by one `action_reconciled`. `package_approved` and `payload_erased` use
+  their decision themselves. Refused as `decision_reused`.
 - **JNL-27** (vector). An event that rests on a decision MUST name one received
-  before it, of the right kind and for the same action. Refused as
+  before it, of the right kind and for the same action. A reconcile answer covers
+  only the visits that began before its question was opened. Refused as
   `authorization_missing` for `action_authorized`, otherwise as
   `decision_mismatch`.
-- **JNL-28** (vector). What an event says in the clear MUST equal the signed
-  payload when that payload is present: `mode`, the raised limits, the
-  reconcile answer. Refused as `payload_contradicts`.
-- **JNL-29** (vector). `limits_raised.from` are the limits in force and no
-  member of `to` is lower. Refused as `limits_mismatch`.
+- **JNL-28** (vector). `mode`, `limits_raised.to` and the `answer` of a person
+  MUST equal the `terms` of the signed record. Refused as `terms_mismatch`.
+- **JNL-29** (vector). `limits_raised.from` are the limits in force. `to` has the
+  same members and currencies, so a raise neither adds a limit nor takes one
+  away, and none is lower. Refused as `limits_mismatch`.
 - **JNL-30** (vector). A `static` criterion names no decision. A
-  `human.approve` criterion names the decision on its question and passed
-  exactly when the person approved. Refused as `decision_mismatch`.
+  `human.approve` criterion names the decision on the question whose `about`
+  equals the record's `command`, `contract`, `contract_digest`, `criterion` and
+  `subject`, and passed exactly when the person approved. Refused as
+  `decision_mismatch`.
 - **JNL-31** (vector). `action_prepared.evidence` names evidence that passed.
   Refused as `evidence_missing`.
 - **JNL-32** (vector). An action is sent only when it is authorized, and no
@@ -244,25 +287,47 @@ result.
   `expires`. A policy's always has an end, may be renewed and never covers an
   irreversible action. Refused as `authorization_missing`,
   `authorization_expired`.
+- **JNL-80** (vector). After a `decline` on an action it is neither authorized
+  nor sent again, whoever would authorize it; an open visit is still settled and
+  an action that is not done is cancelled. Refused as `action_declined`.
+- **JNL-81** (vector). In a `supervised` run only a person authorizes an action.
+  Refused as `authorization_missing`.
+- **JNL-84** (vector). An authorization covers one write, however many sends that
+  takes. It stays in force until `expires` after `action_not_sent` and after
+  `not_applied`, because then nothing was written.
 - **JNL-33** (vector). Visits count from 1. While a visit is open, only an
-  `idempotent` action is sent again. Refused as `action_order`,
+  `idempotent` action is sent again. An answer may belong to any open visit, also
+  to an earlier one that is answered late. Refused as `action_order`,
   `resend_forbidden`.
 - **JNL-34** (vector). `action_rejected` is valid only while no other visit is
   open: a refusal of the second send says nothing about the first. After
-  `action_not_sent` an earlier visit stays open. Refused as `action_order`.
+  `action_not_sent` an earlier visit stays open, and a visit that was
+  `action_unknown` never becomes `action_not_sent`. Refused as `action_order`.
+- **JNL-83** (vector). `action_reconciled` needs an open visit. `applied`: the
+  action is done; `receipt` is set exactly when the adapter says so, because a
+  person has none. `not_applied`: all open visits are settled and the action is
+  prepared again. `unknown` from the adapter changes nothing. `unknown` from a
+  person says that nobody can find out: the action is done, is never sent again
+  and its outcome stays unknown. Refused as `action_order`.
 - **JNL-35** (case). `action_not_sent` is written only when the host itself
   knows that no byte left. `action_rejected`, and `not_applied` from an adapter,
   need the adapter's typed answer `not_applied`. Any other error after a send is
   `action_unknown`.
-- **JNL-36** (vector). After `cancel_requested` nothing is sent. Refused as
+- **JNL-36** (vector). After `cancel_requested` nothing is sent: no
+  `action_committed` and no `command_dispatched` of any kind. Refused as
   `send_after_stop`. In `test` and `dry_run` nothing is ever sent. Refused as
   `mode_forbids_send`.
 - **JNL-37** (vector). `run_attention_required.actions` names exactly the
-  actions with an open visit. Refused as `action_order`. No run ends with one.
-  Refused as `open_action_at_end`.
+  actions with an open visit. Refused as `action_order`. At the end of a run
+  every prepared action is done, and a run in which a person answered `unknown`
+  does not end as `run_succeeded`. Refused as `open_action_at_end`.
+- **JNL-82** (vector). At the end of a run an attempt that has a reservation and
+  no answer has its `charge_possible`. A run that succeeds has an answer to every
+  command and an end to every map. Refused as `open_command_at_end`.
 - **JNL-38** (vector). An action with an `operation` is sent only by the
-  command that claimed it or took it over, and an operation has one owner in a
-  run. Refused as `claim_missing`, `claim_order`.
+  command that claimed it or took it over with the same `params` commitment, and
+  an operation has one owner in a run. The owner does not reuse, hold or conflict
+  with its own operation. Refused as `claim_missing`, `claim_order`.
 - **JNL-39** (case). A replay calls no adapter, reads times and salts from the
   journal and compares each event hash. It stops at the first difference as
   `replay_diverged` with its `seq`.
@@ -272,7 +337,8 @@ result.
 - **JNL-40** (vector). For each event marked ⚓ the ledger key signs, in the
   same transaction, the statement
   `{"at","format":"mandate/anchor/1.0","hash","key","ledger","run","seq"}`
-  with `ed25519` (CAN-50, CAN-53). No other event has one. Refused as
+  with `ed25519` (CAN-50, CAN-53). `at` and `hash` are those of the event. No
+  other event has one. Refused as
   `anchor_missing`, `anchor_mismatch`, `anchor_unreferenced`, `unknown_key`,
   `signature_invalid`.
 
@@ -294,6 +360,10 @@ notes may be; the report counts them as `unanchored`.
   `decision`; the record is of this ledger, run and package and not later than
   the event. Refused as `evidence_missing`, `evidence_mismatch`,
   `evidence_unreferenced`.
+- **JNL-48** (vector). The contract of a record and of an `about` stands in the
+  exported program: `contract_digest` is the digest of its definition, it has the
+  criterion with the method that is named, and the question goes to the role that
+  the criterion names. Refused as `contract_mismatch`.
 - **JNL-47** (case). A failed check is recorded like a passed one, in the same
   transaction as its event.
 
@@ -309,10 +379,11 @@ notes may be; the report counts them as `unanchored`.
   `erasure_mismatch`.
 - **JNL-52** (vector). With `reason` `request` the event names an `erase`
   decision of the owner over exactly this list, and its card. With `retention`
-  it names none, and at least `retention_days` days have passed since the end.
-  Refused as `erasure_unauthorized` or by the reason of the decision.
+  `decision`, `card` and `origin` are `null`, and at least `retention_days` days
+  have passed since the end. Refused as `erasure_unauthorized` or by the reason of the decision.
 - **JNL-53** (case). Copies that left the ledger (exports, backups, the files
-  themselves) are outside this rule, and the card says so.
+  themselves) and the keyed value of an operation (JNL-13) are outside this rule,
+  and the card says so.
 
 ## The export
 
@@ -350,15 +421,25 @@ One file. Each line is one JSON object and a line feed (U+000A).
   | `erased` | erased under an event of this run | `null` |
   | `withheld` | the exporter left it out and says so | `null` |
 
-  `enc` is `null`; it is kept for `journal.encrypted_payloads`.
+  `enc` is `null`; it is kept for `journal.encrypted_payloads`. A member that
+  does not fit the state is refused as `shape`.
 - **JNL-64** (vector). Slots cited in events and evidence match the payload
   lines one to one. Refused as `payload_missing`, `payload_unreferenced`. An
   exporter that lacks a payload without an event for it MUST NOT write
   `erased`. Refused as `erasure_unrecorded`.
-- **JNL-65** (vector). The exported package is the one of `run_accepted`: the
-  digest of `document` is `package` and the digest of `program` is
-  `document.program`. Refused as `package_mismatch`. The binding stays home; the
-  export has only its digest.
+- **JNL-65** (vector). `document` has the shape of a package document of
+  [`lock.md`](lock.md), or it is refused like any other line (JNL-60). The
+  exported package is the one of `run_accepted`: the digest of `document` is
+  `package` and the digest of `program` is `document.program`. `package` and
+  `binding` of the header are those of `run_accepted`. Refused as
+  `package_mismatch`. The binding stays home; the export has only its digest.
+- **JNL-68** (vector). The run follows the exported package. The program has one
+  workflow, and `workflow` and `owner` of `run_accepted` are its name and its
+  owner. Refused as `workflow_mismatch`. `limits` has every limit of the
+  workflow's `budget`, a minute as 60 seconds, and none is higher. Refused as
+  `limits_mismatch`. No setting of `assurance` is less strict than that of the
+  package (LOCK-14). Refused as `assurance_loosened`. Beyond this and JNL-48 a
+  verifier does not judge the program by [`ir.md`](ir.md).
 - **JNL-66** (vector). Every decision that an event names is in the file, and no
   other. Refused as `decision_missing`, `decision_unreferenced`.
 - **JNL-67** (case). An export is read from one snapshot of the database, not
@@ -379,15 +460,15 @@ It reads the export and a trust document, and nothing else:
 
 | Step | Checks | Refused as |
 |---|---|---|
-| 1 Read | JNL-60, format, features, event types | above, `unsupported_format`, `unsupported_feature`, `unknown_event` |
+| 1 Read | JNL-15, JNL-60, format, features, event types | above, `unsupported_format`, `unsupported_feature`, `unknown_event` |
 | 2 Seal | JNL-61, JNL-62 | above |
 | 3 Chain | the trusted ledger, JNL-1 to JNL-4 | above |
-| 4 Package | JNL-65 | above |
+| 4 Package | JNL-65, JNL-68 | above |
 | 5 Anchors | JNL-40 | above |
-| 6 Payloads | JNL-63, JNL-64; each `present` value gives its commitment, each `data` its digest; an erased one is really absent | above, `payload_mismatch`, `payload_after_erase`, `erasure_mismatch` |
-| 7 Evidence | JNL-45, JNL-46 | above |
+| 6 Payloads | JNL-10, JNL-15, JNL-63, JNL-64; each `present` value gives its commitment, each `data` its digest; an erased one is really absent | above, `payload_mismatch`, `payload_after_erase`, `erasure_mismatch` |
+| 7 Evidence | JNL-45, JNL-46, JNL-48 | above |
 | 8 Decisions | each `id` is the digest of its record | `decision_mismatch` |
-| 9 Replay | JNL-20 to JNL-38, JNL-52, JNL-66, every step of `decision.md` | above |
+| 9 Replay | JNL-20 to JNL-38, JNL-48 for `about`, JNL-52, JNL-66, JNL-80 to JNL-84, every step of `decision.md` but DEC-64 | above |
 
 - **JNL-72** (vector). The result is one of: `verified` (exit code 0); `broken`
   (1); `unreadable`, when step 1 cannot read the file, and `unsupported`, for an
@@ -395,10 +476,12 @@ It reads the export and a trust document, and nothing else:
 - **JNL-73** (vector). A verified report MUST say: the state and whether it is
   an end, the events, the last anchored `seq` and the events after it, payloads
   present, erased, withheld and given as digest only, decisions by the
-  protection of their keys, evidence, and notes.
+  protection of their keys, evidence, outcomes that a person called unknown, and
+  notes.
 - **JNL-74** (vector). An export of format 0.1 is refused as
-  `unsupported_format`: its first 4096 bytes hold `mandate/journal-export/`. The
-  verifier of release 1.0.0 reads it.
+  `unsupported_format`: its first line is not a JSON object whose `line` is
+  `header`, and its first 4096 bytes hold `mandate/journal-export/`. The verifier
+  of release 1.0.0 reads it.
 - **JNL-75** (case). The verifier MUST NOT share code with the compiler or the
   runtime. What they share is the vectors.
 
@@ -425,8 +508,10 @@ refuses each under JNL-6.
 
 `index.json` lists the exports, why each exists and what the verifier says of
 it with `trust.json`. `keyed.json` holds the values of JNL-13 and JNL-14. The
-package in these exports is a stand-in, not a program. `vectors/v1/make-b.mjs` writes and checks them, and those
-of decisions:
+package in these exports holds a real program, and its digest is computed by the
+readers of the program and of the lock too. The steps in the exports are made up
+and not those of that program. `vectors/v1/make-b.mjs` writes and checks them,
+and those of decisions:
 
 ```
 node vectors/v1/make-b.mjs                compare the files and check them

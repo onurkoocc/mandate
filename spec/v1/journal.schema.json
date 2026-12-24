@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "journal.schema.json",
+ "$id": "https://mandate.dev/spec/v1/journal.schema.json",
  "title": "mandate/event/1.0, mandate/export/1.0 and mandate/trust/1.0: one line of an export",
  "$ref": "#/$defs/line",
  "$defs": {
@@ -13,48 +13,10 @@
    "pattern": "^http://localhost:[1-9][0-9]{0,4}$"
   },
   "currency": {
-   "type": "string",
-   "pattern": "^[A-Z]{3}$"
-  },
-  "decimal": {
-   "type": "string",
-   "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]*[1-9])?$"
+   "$ref": "decision.schema.json#/$defs/currency"
   },
   "amounts": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [],
-   "properties": {
-    "tokens": {
-     "type": "integer",
-     "minimum": 0,
-     "maximum": 9007199254740991
-    },
-    "steps": {
-     "type": "integer",
-     "minimum": 0,
-     "maximum": 9007199254740991
-    },
-    "asks": {
-     "type": "integer",
-     "minimum": 0,
-     "maximum": 9007199254740991
-    },
-    "seconds": {
-     "type": "integer",
-     "minimum": 0,
-     "maximum": 9007199254740991
-    },
-    "spend": {
-     "type": "object",
-     "propertyNames": {
-      "$ref": "#/$defs/currency"
-     },
-     "additionalProperties": {
-      "$ref": "#/$defs/decimal"
-     }
-    }
-   }
+   "$ref": "decision.schema.json#/$defs/amounts"
   },
   "slot": {
    "type": "object",
@@ -1082,8 +1044,7 @@
      "$ref": "decision.schema.json#/$defs/command"
     },
     "contract": {
-     "type": "string",
-     "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,127}$"
+     "$ref": "decision.schema.json#/$defs/type_name"
     },
     "contract_digest": {
      "$ref": "decision.schema.json#/$defs/digest"
@@ -1246,6 +1207,7 @@
     "owner",
     "mode",
     "trigger",
+    "assurance",
     "limits",
     "input",
     "manifest",
@@ -1262,8 +1224,7 @@
      "$ref": "decision.schema.json#/$defs/digest"
     },
     "workflow": {
-     "type": "string",
-     "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,127}$"
+     "$ref": "decision.schema.json#/$defs/type_name"
     },
     "owner": {
      "$ref": "decision.schema.json#/$defs/name"
@@ -1280,6 +1241,9 @@
      "enum": [
       "manual"
      ]
+    },
+    "assurance": {
+     "$ref": "#/$defs/assurance"
     },
     "limits": {
      "$ref": "#/$defs/amounts"
@@ -1333,7 +1297,6 @@
     "decision",
     "mode",
     "card",
-    "payload",
     "origin"
    ],
    "properties": {
@@ -1348,20 +1311,6 @@
     },
     "card": {
      "$ref": "#/$defs/card"
-    },
-    "payload": {
-     "allOf": [
-      {
-       "$ref": "#/$defs/slot"
-      },
-      {
-       "properties": {
-        "of": {
-         "const": "decision_payload"
-        }
-       }
-      }
-     ]
     },
     "origin": {
      "anyOf": [
@@ -1966,6 +1915,7 @@
     "kind",
     "role",
     "action",
+    "about",
     "request",
     "deadline"
    ],
@@ -1988,6 +1938,16 @@
      "anyOf": [
       {
        "$ref": "decision.schema.json#/$defs/command"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "about": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/about"
       },
       {
        "type": "null"
@@ -2171,8 +2131,7 @@
      "$ref": "decision.schema.json#/$defs/command"
     },
     "contract": {
-     "type": "string",
-     "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,127}$"
+     "$ref": "decision.schema.json#/$defs/type_name"
     },
     "criterion": {
      "$ref": "decision.schema.json#/$defs/name"
@@ -2583,7 +2542,18 @@
      "$ref": "#/$defs/mac"
     },
     "params": {
-     "$ref": "#/$defs/mac"
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "params"
+        }
+       }
+      }
+     ]
     }
    }
   },
@@ -2678,7 +2648,8 @@
       "owner_active",
       "receipt_incompatible",
       "not_reconcilable",
-      "unknown_outcome"
+      "unknown_outcome",
+      "params_erased"
      ]
     }
    }
@@ -2702,7 +2673,18 @@
      "$ref": "#/$defs/mac"
     },
     "params": {
-     "$ref": "#/$defs/mac"
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "params"
+        }
+       }
+      }
+     ]
     },
     "owner_run": {
      "$ref": "decision.schema.json#/$defs/run"
@@ -2900,7 +2882,7 @@
      "const": "package"
     },
     "document": {
-     "type": "object"
+     "$ref": "lock.schema.json#/$defs/Package"
     },
     "program": {
      "type": "object"
@@ -3185,6 +3167,48 @@
      }
     }
    ]
+  },
+  "assurance": {
+   "$ref": "lock.schema.json#/$defs/Assurance"
+  },
+  "about": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "contract",
+    "contract_digest",
+    "criterion",
+    "subject"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "contract": {
+     "$ref": "decision.schema.json#/$defs/type_name"
+    },
+    "contract_digest": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "criterion": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "subject": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "subject"
+        }
+       }
+      }
+     ]
+    }
+   }
   }
  }
 }

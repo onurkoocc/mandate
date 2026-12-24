@@ -1,13 +1,18 @@
 import { checkPrimeSync, createHash, createHmac, createPrivateKey, createPublicKey, sign as rawSign, verify as rawVerify } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { strictPoint } from "./canonical/reference.mjs";
+import { LIBRARIES } from "./ir/reference.mjs";
+import { readProgramText } from "./ir/text.mjs";
+import { openSource } from "./lock/reference.mjs";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
 const specDir = fileURLToPath(new URL("../../spec/v1/", import.meta.url));
-const schemas = Object.fromEntries(["decision", "journal"].map((n) => [`${n}.schema.json`, JSON.parse(readFileSync(`${specDir}${n}.schema.json`, "utf8"))]));
+const schemas = Object.fromEntries(["decision", "journal", "lock"].map((n) => [`${n}.schema.json`, JSON.parse(readFileSync(`${specDir}${n}.schema.json`, "utf8"))]));
 
 const MAX_LINE = 16 * 1024 * 1024;
 const MAX_DEPTH = 64;
+const MAX_CARRIED_DEPTH = 60;
 const sha = (...parts) => { const h = createHash("sha256"); for (const p of parts) h.update(p); return h.digest(); };
 const tagged = (b) => `sha256:${b.toString("hex")}`;
 const b64 = (b) => Buffer.from(b).toString("base64url");
@@ -27,6 +32,7 @@ function canon(v, depth = 1) {
   if (Array.isArray(v)) return `[${v.map((x) => canon(x, depth + 1)).join(",")}]`;
   return `{${Object.keys(v).sort().map((k) => `${canon(k)}:${canon(v[k], depth + 1)}`).join(",")}}`;
 }
+const deeper = (v, n) => n < 1 || (typeof v === "object" && v !== null && Object.values(v).some((x) => deeper(x, n - 1)));
 const framed = (value) => Buffer.from(`${value.format}\n${canon(value)}`);
 const digest = (value) => tagged(sha(framed(value)));
 const commitTo = (of, salt, value) => digest({ format: "mandate/commitment/1.0", of, salt, value });
@@ -162,7 +168,10 @@ function publicKey(alg, text, id) {
   if (ALG[alg].type === "rsa" && (d.modulusLength < 2048 || d.modulusLength > 4096 || d.publicExponent !== 65537n)) throw new Refusal("bad_key");
   return key;
 }
-const signatureOk = (alg, key, message, sig) => { try { return rawVerify(ALG[alg].hash, message, key, sig); } catch { return false; } };
+const signatureOk = (alg, key, message, sig) => {
+  try { if (!rawVerify(ALG[alg].hash, message, key, sig)) return false; } catch { return false; }
+  return ALG[alg].type !== "ed25519" || (strictPoint(sig.subarray(0, 32)) && strictPoint(spki(key).subarray(12)));
+};
 
 function topNames(text) {
   const names = [];
@@ -184,20 +193,21 @@ function clientData(bytes) {
   } catch { throw new Refusal("bad_client_data"); }
 }
 
-const HAS_PAYLOAD = new Set(["answer", "raise_limits", "reconcile", "approve_package"]);
 export function checkDecision(envelope, keys, ctx) {
   readFeatures(envelope?.record);
   needShape("decision", "envelope", envelope);
   const { record, signature } = envelope;
-  const wire = (HAS_PAYLOAD.has(record.kind) === (record.payload !== null))
+  const wire = (record.kind === "answer") === (record.payload !== null)
     && (record.kind === "erase") === (record.package === null) && (record.package === null) === (record.binding === null)
     && ["erase", "approve_package"].includes(record.kind) === (record.run === null)
     && (record.run === null) === (record.revision === null) && (record.run === null) === (record.command === null);
   if (!wire) throw new Refusal("shape");
   const entry = keys.find((k) => k.key === record.key);
   if (!entry) throw new Refusal("unknown_key");
+  if (entry.until !== null && ctx.at > entry.until) throw new Refusal("key_ended");
   if (entry.member !== record.member) throw new Refusal("wrong_member");
   if (!entry.roles.includes(record.role)) throw new Refusal("role_not_held");
+  if (ctx.holders !== null && !ctx.holders.includes(record.key)) throw new Refusal("key_not_bound");
   if (signature.alg !== entry.alg) throw new Refusal("alg_mismatch");
   const plain = entry.alg === "ed25519";
   if ((entry.protection === "software") !== plain || (entry.rp_id === null) !== plain) throw new Refusal("bad_key");
@@ -247,7 +257,7 @@ const words = (s) => s.trim().split(/\s+/);
 const WORK = words(`budget_exceeded asks_exhausted violation command_dispatched command_completed command_throttled charge_possible charge_settled map_started map_ended
   action_prepared action_committed action_confirmed action_rejected action_not_sent action_unknown action_would_apply
   operation_claimed operation_reused operation_conflict operation_held operation_taken_over operation_reconciled tariff_recorded`);
-const ANSWER = words("card_shown decision_received decision_refused wait_expired wait_closed limits_raised action_authorized evidence_recorded action_reconciled action_cancelled lease_acquired lease_revoked cancel_requested");
+const ANSWER = words("card_shown decision_received decision_refused wait_expired wait_closed limits_raised action_authorized evidence_recorded action_reconciled action_cancelled charge_possible charge_settled lease_acquired lease_revoked cancel_requested");
 const ALLOWED = {
   accepted: words("package_approved tariff_recorded lease_acquired lease_revoked cancel_requested"),
   running: [...WORK, ...ANSWER, "wait_opened"],
@@ -281,6 +291,7 @@ export function verifyExport(bytes, trust) {
   }
 }
 
+const isHeader = (text) => { try { return JSON.parse(text)?.line === "header"; } catch { return false; } };
 function readLines(bytes) {
   const out = [];
   let start = 0;
@@ -291,6 +302,7 @@ function readLines(bytes) {
     if (end - start > MAX_LINE) throw new Refusal("too_large", null, n);
     let text;
     try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(start, end)); } catch { throw new Refusal("invalid_utf8", null, n); }
+    if (n === 1 && !isHeader(text) && bytes.subarray(0, 4096).includes("mandate/journal-export/")) throw new Refusal("unsupported_format", null, n);
     try {
       let v;
       try { v = JSON.parse(text); } catch { throw new Refusal("syntax"); }
@@ -299,12 +311,10 @@ function readLines(bytes) {
       if (canon(v) !== text) throw new Refusal("not_canonical");
       if (v.line === "event" && typeof v.event?.type === "string" && !v.event.type.startsWith("x_") && !EVENT_TYPES.includes(v.event.type)) throw new Refusal("unknown_event", v.event.seq);
       needShape("journal", "line", v);
+      if (deeper(v.line === "package" ? v.program : v.line === "payload" ? v.value : null, MAX_CARRIED_DEPTH)) throw new Refusal("depth");
       out.push({ v, start, end });
     } catch (e) {
-      if (e instanceof Refusal) {
-        if (n === 1 && bytes.subarray(0, 4096).includes("mandate/journal-export/")) e.reason = "unsupported_format";
-        e.line = n;
-      }
+      if (e instanceof Refusal) e.line = n;
       throw e;
     }
     start = end + 1;
@@ -398,15 +408,18 @@ function verifySteps(bytes, trust) {
     if (p.state !== "present") continue;
     if (commitTo(p.of, p.salt, p.value) !== p.commit) throw new Refusal("payload_mismatch", slot.seq);
     if (p.data !== null && tagged(sha(unb64(p.data))) !== p.value) throw new Refusal("payload_mismatch", slot.seq);
+    if (p.of === "card" ? typeof p.value !== "string" : p.of === "file" && !/^sha256:[0-9a-f]{64}$/.test(p.value)) throw new Refusal("payload_mismatch", slot.seq);
     if (p.of === "file" && p.data === null) tally.digest_only += 1;
     payload.set(p.commit, p.value);
   }
   for (const [c, s] of cited) if (!by.payload.some((p) => p.commit === c)) throw new Refusal("payload_missing", s.seq);
 
+  const contracts = contractsOf(by.package[0].program);
   const evidence = new Map();
   for (const l of by.evidence) {
     if (digest(l.record) !== l.id || evidence.has(l.id)) throw new Refusal("evidence_mismatch");
     signedBy(l.record, l.sig, "unknown_key", "signature_invalid");
+    if (!contracts(l.record, l.record.method === "static" ? "static" : "human")) throw new Refusal("contract_mismatch");
     evidence.set(l.id, l.record);
   }
   const seenEvidence = new Set();
@@ -424,20 +437,42 @@ function verifySteps(bytes, trust) {
     if (digest(l.envelope.record) !== l.id || decisions.has(l.id)) throw new Refusal("decision_mismatch");
     decisions.set(l.id, l.envelope);
   }
-  const report = replay(events, header, trust, decisions, payload, evidence, cited);
+  const report = replay(events, header, trust, decisions, evidence, cited, contracts);
   return { ...report, events: events.length, anchored_through: last, unanchored: events.length - last, payloads: tally, evidence: evidence.size };
 }
 
+function contractsOf(program) {
+  return (x, method, role = null) => {
+    const definition = Object.hasOwn(program.defs, x.contract) ? program.defs[x.contract] : null;
+    if (definition?.kind !== "contract" || !Array.isArray(definition.accept)) return false;
+    const by = definition.accept.find((a) => a?.name === x.criterion)?.by;
+    return by?.method === method && (role === null || by.role === role) && digest({ format: "mandate/definition/1.0", definition, name: x.contract }) === x.contract_digest;
+  };
+}
+function withinBudget(limits, budget) {
+  const whole = [["seconds", budget?.time_minutes * 60], ["tokens", budget?.tokens], ["asks", budget?.asks]];
+  if (whole.some(([k, max]) => max !== undefined && !(limits[k] <= max))) return false;
+  if (budget.spend === undefined) return true;
+  const { amount, currency } = budget.spend ?? {};
+  const given = limits.spend?.[currency];
+  return typeof amount === "string" && /^[0-9]+([.][0-9]{1,18})?$/.test(amount) && given !== undefined && cents(given) <= cents(amount);
+}
+const asStrict = (a, b) => (b.retest === "auto" || a.retest === "stop") && a.sample_rows >= b.sample_rows && a.supervised_runs >= b.supervised_runs;
 function checkPackage(line, header, accepted) {
   if (header.package !== accepted.package || header.binding !== accepted.binding) throw new Refusal("package_mismatch", 1);
   if (packageDigest(line) !== header.package) throw new Refusal("package_mismatch", 1);
+  const { defs } = line.program;
+  const flows = defs !== null && typeof defs === "object" ? Object.entries(defs).filter(([, d]) => d?.kind === "workflow") : [];
+  if (flows.length !== 1 || flows[0][0] !== accepted.workflow || flows[0][1].owner !== accepted.owner) throw new Refusal("workflow_mismatch", 1);
+  if (!withinBudget(accepted.limits, flows[0][1].budget)) throw new Refusal("limits_mismatch", 1);
+  if (!asStrict(accepted.assurance, line.document.assurance)) throw new Refusal("assurance_loosened", 1);
 }
 const packageDigest = (line) => {
   if (line.document.program !== digest(line.program)) throw new Refusal("package_mismatch", 1);
   return digest(line.document);
 };
 
-function replay(events, header, trust, decisions, payload, evidence, cited) {
+function replay(events, header, trust, decisions, evidence, cited, contracts) {
   let state = null;
   let fence = 0;
   let leased = false;
@@ -455,6 +490,7 @@ function replay(events, header, trust, decisions, payload, evidence, cited) {
   const used = new Set();
   const protection = { authenticator: 0, software: 0 };
   let notes = 0;
+  let unknown = 0;
 
   for (const e of events) {
     const { type, data: d, seq } = e;
@@ -464,9 +500,17 @@ function replay(events, header, trust, decisions, payload, evidence, cited) {
       need(envelope, "decision_missing");
       need(!used.has(id), "decision_reused");
       used.add(id);
-      try { checkDecision(envelope, trust.member_keys, { ledger: header.ledger, at: e.at, ...ctx }); } catch (x) { if (x instanceof Refusal) x.seq = seq; throw x; }
+      try { checkDecision(envelope, trust.member_keys, { holders: null, ledger: header.ledger, at: e.at, ...ctx }); } catch (x) { if (x instanceof Refusal) x.seq = seq; throw x; }
       protection[trust.member_keys.find((k) => k.key === envelope.record.key).protection] += 1;
       return envelope.record;
+    };
+    const spend = (id, fits, reason) => {
+      const g = received.get(id);
+      need(g, reason);
+      need(!g.spent, "decision_reused");
+      need(fits(g), reason);
+      g.spent = true;
+      return g;
     };
     const cardOf = (c) => ({ shown: { locale: c.locale, template: c.template, text: c.text.commit }, hidden: c.hidden });
     const openWaits = () => [...waits].filter(([, w]) => w.open).map(([k]) => k);
@@ -489,7 +533,9 @@ function replay(events, header, trust, decisions, payload, evidence, cited) {
       if (type === "run_attention_required") need(setEq(d.actions, openActions()), "action_order");
       if (TERMINAL.has(state)) {
         need(openWaits().length === 0, "wait_left_open");
-        need(openActions().length === 0, "open_action_at_end");
+        need([...actions.values()].every((a) => a.done) && (state !== "succeeded" || unknown === 0), "open_action_at_end");
+        for (const c of commands.values()) need(c.state !== "dispatched" || Object.keys(c.reserved).length === 0 || c.possible === c.attempt, "open_command_at_end");
+        if (state === "succeeded") need([...commands.values()].every((c) => ["succeeded", "failed"].includes(c.state)) && [...maps.values()].every((m) => m === null), "open_command_at_end");
         endedAt = e.at;
       }
       continue;
@@ -501,8 +547,8 @@ function replay(events, header, trust, decisions, payload, evidence, cited) {
 
     switch (type) {
       case "package_approved": {
-        const p = decide(d.decision, { kinds: ["approve_package"], role: accepted.owner, package: header.package, binding: header.binding, run: null, command: null, revision: null, subject: header.package, payload: d.payload.commit, expires: decisions.get(d.decision)?.record.expires ?? null, origin: d.origin, ...cardOf(d.card) });
-        need(p && (!payload.has(d.payload.commit) || same(payload.get(d.payload.commit), { mode: d.mode })), "payload_contradicts");
+        const p = decide(d.decision, { kinds: ["approve_package"], role: accepted.owner, package: header.package, binding: header.binding, run: null, command: null, revision: null, subject: header.package, payload: null, expires: decisions.get(d.decision)?.record.expires ?? null, origin: d.origin, ...cardOf(d.card) });
+        need(p.terms.mode === d.mode, "terms_mismatch");
         approved = d.mode;
         break;
       }
@@ -510,6 +556,7 @@ function replay(events, header, trust, decisions, payload, evidence, cited) {
       case "lease_revoked": need(leased && d.fence === fence, "lease_order"); leased = false; break;
       case "cancel_requested": stopping = true; break;
       case "command_dispatched": {
+        need(!stopping, "send_after_stop");
         need(d.attempt === (c?.attempt ?? 0) + 1, "command_order");
         need(!c || c.state === "throttled" || (c.state === "dispatched" && (Object.keys(c.reserved).length === 0 || c.possible === c.attempt)), "command_order");
         commands.set(d.command, { ...c, state: "dispatched", attempt: d.attempt, reserved: d.reserved, charges: c?.charges ?? new Set() });
@@ -532,7 +579,9 @@ function replay(events, header, trust, decisions, payload, evidence, cited) {
       case "wait_opened":
         need(!w, "wait_order");
         need(d.kind === "reconcile" ? actions.get(d.action)?.open.size > 0 : d.action === null || (d.kind === "approve" && actions.has(d.action)), "wait_order");
-        waits.set(d.command, { ...d, open: true, hash: e.hash, cards: [] });
+        need((d.about !== null) === (d.kind === "approve" && d.action === null), "wait_order");
+        need(d.about === null || contracts(d.about, "human", d.role), "contract_mismatch");
+        waits.set(d.command, { ...d, open: true, hash: e.hash, cards: [], visits: actions.get(d.action)?.visits });
         break;
       case "card_shown": need(w?.open, "wait_order"); w.cards.push({ ...d.card, revision: e.revision }); break;
       case "decision_received": {
@@ -543,75 +592,74 @@ function replay(events, header, trust, decisions, payload, evidence, cited) {
         const r = decide(d.decision, { kinds: KINDS[w.kind], role: w.role, package: header.package, binding: header.binding, run: header.run, command: d.command, revision: e.revision, subject: w.hash, payload: d.payload?.commit ?? null, expires: w.deadline, origin: d.origin, ...cardOf(card) });
         need(card.revision === e.revision, "stale_revision");
         w.open = false;
-        received.set(d.decision, { record: r, wait: w, value: payload.get(r.payload) });
+        received.set(d.decision, { record: r, wait: w, spent: false });
+        if (r.kind === "decline" && w.action !== null) actions.get(w.action).declined = true;
         break;
       }
       case "wait_expired": need(w?.open && w.deadline !== null && e.at > w.deadline, "wait_order"); w.open = false; break;
       case "wait_closed": need(w?.open, "wait_order"); w.open = false; break;
       case "limits_raised": {
-        const g = received.get(d.decision);
-        need(g?.record.kind === "raise_limits" && !g.spent, "decision_mismatch");
-        g.spent = true;
+        const g = spend(d.decision, (x) => x.record.kind === "raise_limits", "decision_mismatch");
         need(same(d.from, limits) && raises(d.from, d.to), "limits_mismatch");
-        need(g.value === undefined || same(g.value, d.to), "payload_contradicts");
+        need(same(g.record.terms, { limits: d.to }), "terms_mismatch");
         limits = d.to;
         break;
       }
       case "evidence_recorded": {
-        const g = received.get(d.decision);
+        const r = evidence.get(d.evidence);
+        const about = { command: r.command, contract: r.contract, contract_digest: r.contract_digest, criterion: r.criterion, subject: r.subject };
         if (d.method === "static") need(d.decision === null, "decision_mismatch");
-        else need(g && g.wait.kind === "approve" && g.wait.action === null && d.passed === (g.record.kind === "approve"), "decision_mismatch");
+        else spend(d.decision, (g) => g.wait.about !== null && same(g.wait.about, about) && d.passed === (g.record.kind === "approve"), "decision_mismatch");
         break;
       }
       case "action_prepared":
         need(!a, "action_order");
         need(d.evidence.every((id) => evidence.get(id)?.passed), "evidence_missing");
-        actions.set(d.command, { ...d, visits: 0, open: new Set(), auth: null, done: false });
+        actions.set(d.command, { ...d, visits: 0, open: new Set(), auth: null, done: false, declined: false, lost: new Set() });
         break;
       case "action_authorized": {
         need(a && !a.done, "action_order");
-        if (d.by === "policy") need(d.decision === null && d.expires !== null && !a.irreversible, "authorization_missing");
-        else {
-          const g = received.get(d.decision);
-          need(g?.record.kind === "approve" && g.wait.action === d.command && g.record.expires === d.expires, "authorization_missing");
-        }
+        need(!a.declined, "action_declined");
+        if (d.by === "policy") need(d.decision === null && d.expires !== null && !a.irreversible && accepted.mode !== "supervised", "authorization_missing");
+        else spend(d.decision, (g) => g.record.kind === "approve" && g.wait.action === d.command && g.record.expires === d.expires, "authorization_missing");
         a.auth = d;
         break;
       }
       case "action_committed":
         need(a && !a.done && d.visit === a.visits + 1, "action_order");
         need(!["test", "dry_run"].includes(accepted.mode), "mode_forbids_send");
+        need(!a.declined, "action_declined");
         need(a.auth, "authorization_missing");
         need(a.auth.expires === null || e.at <= a.auth.expires, "authorization_expired");
         need(leased && d.fence === fence, "lease_order");
         need(!stopping, "send_after_stop");
         need(a.open.size === 0 || a.retry === "idempotent", "resend_forbidden");
-        need(a.operation === null || claims.get(a.operation) === d.command, "claim_missing");
+        need(a.operation === null || (claims.get(a.operation)?.command === d.command && claims.get(a.operation).params === a.params.commit), "claim_missing");
         a.visits += 1; a.open.add(d.visit);
         break;
-      case "action_confirmed": need(a?.open.has(d.visit) && d.visit === a.visits, "action_order"); a.open.clear(); a.done = true; break;
+      case "action_confirmed": need(a?.open.has(d.visit), "action_order"); a.open.clear(); a.done = true; break;
       case "action_rejected": need(a?.open.has(d.visit) && a.open.size === 1, "action_order"); a.open.clear(); a.done = true; break;
-      case "action_not_sent": need(a?.open.delete(d.visit) && d.visit === a.visits, "action_order"); break;
-      case "action_unknown": need(a?.open.has(d.visit) && d.visit === a.visits, "action_order"); break;
+      case "action_not_sent": need(a?.open.delete(d.visit) && !a.lost.has(d.visit), "action_order"); break;
+      case "action_unknown": need(a?.open.has(d.visit), "action_order"); a.lost.add(d.visit); break;
       case "action_reconciled": {
         need(a?.open.size > 0, "action_order");
-        need((d.answer === "applied") === (d.receipt !== null), "action_order");
+        need((d.answer === "applied" && d.source === "adapter") === (d.receipt !== null), "action_order");
         if (d.source === "person") {
-          const g = received.get(d.decision);
-          need(g?.record.kind === "reconcile" && g.wait.action === d.command && d.answer !== "unknown", "decision_mismatch");
-          need(g.value === undefined || same(g.value, { answer: d.answer }), "payload_contradicts");
+          const g = spend(d.decision, (x) => x.record.kind === "reconcile" && x.wait.action === d.command && x.wait.visits === a.visits, "decision_mismatch");
+          need(g.record.terms.answer === d.answer, "terms_mismatch");
         } else need(d.decision === null, "decision_mismatch");
-        if (d.answer !== "unknown") a.open.clear();
-        if (d.answer === "applied") a.done = true;
+        if (d.answer !== "unknown" || d.source === "person") a.open.clear();
+        if (d.answer === "applied" || (d.answer === "unknown" && d.source === "person")) a.done = true;
+        if (d.answer === "unknown" && d.source === "person") unknown += 1;
         break;
       }
       case "action_cancelled": need(a && !a.done && a.open.size === 0, "action_order"); a.done = true; break;
-      case "action_would_apply": need(a && !a.done && a.visits === 0 && ["test", "dry_run"].includes(accepted.mode), "action_order"); a.done = true; break;
+      case "action_would_apply": need(a && !a.done && !a.declined && a.visits === 0 && ["test", "dry_run"].includes(accepted.mode), "action_order"); a.done = true; break;
       case "operation_claimed":
-      case "operation_taken_over": need(!claims.has(d.operation), "claim_order"); claims.set(d.operation, d.command); break;
+      case "operation_taken_over": need(!claims.has(d.operation), "claim_order"); claims.set(d.operation, { command: d.command, params: d.params.commit }); break;
       case "operation_reused":
       case "operation_conflict":
-      case "operation_held": need(!claims.has(d.operation) || claims.get(d.operation) !== d.command, "claim_order"); break;
+      case "operation_held": need(!claims.has(d.operation) || claims.get(d.operation).command !== d.command, "claim_order"); break;
       case "payload_erased": {
         if (d.reason === "request") {
           need(d.decision !== null && d.card !== null, "erasure_unauthorized");
@@ -624,7 +672,7 @@ function replay(events, header, trust, decisions, payload, evidence, cited) {
     }
   }
   if (used.size !== decisions.size) throw new Refusal("decision_unreferenced");
-  return { state, final: TERMINAL.has(state), decisions: used.size, protection, notes };
+  return { state, final: TERMINAL.has(state), decisions: used.size, protection, notes, unknown_outcomes: unknown };
 }
 
 const cents = (t) => { const [i, f = ""] = t.split("."); return BigInt(i + f.padEnd(18, "0")); };
@@ -640,31 +688,81 @@ const LEDGER = `ldg_${seed("ledger").toString("hex").slice(0, 32)}`;
 const OTHER_LEDGER = `ldg_${seed("another ledger").toString("hex").slice(0, 32)}`;
 const ORIGIN = "http://localhost:56091";
 const LEDGER_SECRET = seed("ledger value");
-const program = { format: "mandate/program/1.0", note: "a stand-in: this vector does not test programs" };
-const packageDoc = { format: "mandate/package/1.0", program: digest(program), portable: null };
-const PACKAGE = digest(packageDoc);
+const TEXT = `mandate @ 1.0
+module office.match @ 1.0
+use adapters.excel.{sheet, write_new_workbook}
+use adapters.text.{read_text_folder}
+use std.table.{check, infer_each, select}
+role owner "Owner"
+role accounting "Accounting"
+role mainBoss "Chief"
+input invoices: Folder "Invoices"
+output reports: Folder "Reports"
+type Choice = enum { pay "Pay", dispute "Dispute" }
+type Total = { total: Money<TRY> "Total" }
+contract SameAmount(e: Reading<Document, Total>) {
+  accept amount "The total stands in the document" by static mentions(e.row.text, e.value.total)
+}
+contract Seen(rows: Table<Total>) {
+  accept seen "Accounting agrees" by human.approve(role: accounting)
+  accept totalOk "The chief agrees" by human.approve(role: mainBoss)
+}
+workflow MatchInvoices(month: Month) -> Receipt
+  owner owner
+  caps [fs.read(invoices), fs.write_new(reports), model.infer(max_class: confidential)]
+  budget { time: 30m, tokens: 200k, spend: 2.00 USD, asks: 5 }
+{
+  let d = read_text_folder(invoices)
+  ignore(d.rejected, "listed by the reader")
+  let r = infer_each(d.rows, as: Total, give: x => x.text, prompt: "Write the total.")
+  ignore(r.failed, "read by hand")
+  let c = check(r.done, SameAmount)
+  ignore(c.open, "read by hand")
+  if ask(role: accounting, question: "Pay F-2 too?", answer: Choice) == Choice.dispute { stop "disputed" }
+  let rows = select(c.accepted, e => e.value)
+  verify rows against Seen(rows)
+  write_new_workbook(reports, "result-{month}.xlsx", [sheet("Totals", rows)])
+}
+`;
+const TABLE = { format: "mandate/library/1.0", name: "std.table", version: "1.0.0", requires: {}, modules: {}, intrinsics: Object.keys(LIBRARIES["std.table"]).sort() };
+const packaged = (text) => {
+  const program = readProgramText(text);
+  const pins = {
+    libraries: { "std.table": { digest: digest(TABLE), version: "1.0.0" } },
+    adapters: Object.fromEntries(["adapters.excel", "adapters.text"].map((n) => [n, { manifest: tagged(seed(n)), version: "1.0.0" }])),
+    assurance: { retest: "stop", sample_rows: 10, supervised_runs: 3 },
+    isolation: "defined",
+  };
+  const document = { format: "mandate/package/1.0", program: digest(program), ...pins };
+  const source = { format: "mandate/source/1.0", program, portable: { format: "mandate/portable/1.0", ...pins, lineage: null, signatures: [] } };
+  if (openSource(Buffer.from(canon(source)), [TABLE]).package_digest !== digest(document)) throw new Error("the two readers give two package digests");
+  return { program, document, package: digest(document) };
+};
+const MAIN = packaged(TEXT);
+const PACKAGE = MAIN.package;
+const contractDigest = (name) => digest({ format: "mandate/definition/1.0", definition: MAIN.program.defs[name], name });
 const BINDING = tagged(seed("binding"));
 const TEMPLATE = tagged(seed("card template"));
 const ADAPTER = tagged(seed("adapter"));
 const mac = (name, value) => `hmac-sha256:${createHmac("sha256", LEDGER_SECRET).update(framed({ format: `mandate/${name}/1.0`, ...value })).digest("hex")}`;
 const operation = (key) => mac("operation", { destination: "made-up", effect: "ledger.write", key });
-const paramsMac = (params) => mac("operation-params", { params });
 
 const signers = {};
-const member = (name, alg, maker, who, roles) => {
+const member = (name, alg, maker, who, roles, until = null) => {
   const k = maker(`${name} key`);
   const plain = alg === "ed25519";
-  signers[name] = { ...k, entry: { key: tagged(sha(k.public)), member: who, roles, alg, public_key: b64(k.public), protection: plain ? "software" : "authenticator", rp_id: plain ? null : "localhost" } };
+  signers[name] = { ...k, entry: { key: tagged(sha(k.public)), member: who, roles, alg, public_key: b64(k.public), protection: plain ? "software" : "authenticator", rp_id: plain ? null : "localhost", until } };
 };
-member("es256", "webauthn-es256", ecKey, "member_one", ["owner", "accounting"]);
+member("es256", "webauthn-es256", ecKey, "member_one", ["owner", "accounting", "mainBoss"]);
 member("rs256", "webauthn-rs256", rsaKey, "member_two", ["accounting"]);
 member("touch_ed25519", "webauthn-ed25519", edKey, "member_three", ["owner", "accounting"]);
 member("ed25519", "ed25519", edKey, "member_four", ["accounting"]);
+member("ended", "ed25519", edKey, "member_six", ["owner", "accounting"], "2026-11-30T00:00:00.000Z");
 member("stranger", "ed25519", edKey, "member_five", ["owner", "accounting"]);
 const ledgerKey = edKey("ledger key");
 const strangeKey = edKey("strange ledger key");
 const LEDGER_KEY = tagged(sha(ledgerKey.public));
-const known = ["es256", "rs256", "touch_ed25519", "ed25519"].map((n) => signers[n].entry);
+const known = ["es256", "rs256", "touch_ed25519", "ed25519", "ended"].map((n) => signers[n].entry);
 const TRUST = { format: "mandate/trust/1.0", ledger: LEDGER, ledger_keys: [{ key: LEDGER_KEY, public_key: b64(ledgerKey.public) }], member_keys: known };
 
 function envelopeOf(record, signer, how = {}) {
@@ -681,10 +779,10 @@ function envelopeOf(record, signer, how = {}) {
 }
 
 class Run {
-  constructor({ name = "run", mode = "live", ledger = LEDGER, retention = null, limits = { asks: 5, seconds: 1800, spend: { USD: "2" }, tokens: 200000 }, features = [], pkg = PACKAGE } = {}) {
-    Object.assign(this, { ledger, mode, events: [], anchors: [], decisions: [], evidence: [], payloads: new Map(), now: T0, revision: 0, salts: 0, nonces: 0, name, waits: {}, limits });
+  constructor({ name = "run", mode = "live", ledger = LEDGER, retention = null, limits = { asks: 5, seconds: 1800, spend: { USD: "2" }, tokens: 200000 }, features = [], source = MAIN, owner = "owner", assurance = source.document.assurance } = {}) {
+    Object.assign(this, { source, owner, package: source.package, ledger, mode, events: [], anchors: [], decisions: [], evidence: [], payloads: new Map(), now: T0, revision: 0, salts: 0, nonces: 0, name, waits: {}, limits });
     this.run = `run_${seed(name).toString("hex").slice(0, 32)}`;
-    this.ev("run_accepted", { features, package: pkg, binding: BINDING, workflow: "MatchInvoices", owner: "owner", mode, trigger: "manual", limits, input: this.slot("input", { month: { $month: "2026-11" } }), manifest: this.slot("manifest", { invoices: "C:/made-up/invoices" }), retention_days: retention });
+    this.ev("run_accepted", { features, package: this.package, binding: BINDING, workflow: "MatchInvoices", owner, mode, trigger: "manual", assurance, limits, input: this.slot("input", { month: { $month: "2026-11" } }), manifest: this.slot("manifest", { invoices: "C:/made-up/invoices" }), retention_days: retention });
   }
   slot(of, value, bytes = null, cls = "confidential") {
     this.salts += 1;
@@ -710,7 +808,7 @@ class Run {
   sign(fields, card, signer, how = {}) {
     this.nonces += 1;
     const s = signers[signer];
-    const record = { format: "mandate/decision/1.0", features: [], ledger: this.ledger, package: PACKAGE, binding: BINDING, run: null, revision: null, command: null, payload: null, shown: { locale: card.locale, template: card.template, text: card.text.commit }, member: s.entry.member, role: "accounting", key: s.entry.key, nonce: seed(`${this.name} nonce ${this.nonces}`).toString("hex"), at: time(this.now), expires: null, ...fields, ...how.record };
+    const record = { format: "mandate/decision/1.0", features: [], ledger: this.ledger, package: this.package, binding: BINDING, run: null, revision: null, command: null, terms: null, payload: null, shown: { locale: card.locale, template: card.template, text: card.text.commit }, member: s.entry.member, role: "accounting", key: s.entry.key, nonce: seed(`${this.name} nonce ${this.nonces}`).toString("hex"), at: time(this.now), expires: null, ...fields, ...how.record };
     const envelope = envelopeOf(record, s, how);
     how.after?.(envelope);
     const id = digest(envelope.record);
@@ -719,10 +817,9 @@ class Run {
   }
   approvePackage(how = {}) {
     const card = this.card("Kargo fişlerini eşleştirir. En çok 2,00 USD harcar.");
-    const payload = this.slot("decision_payload", { mode: how.signedMode ?? this.mode });
     const signer = how.signer ?? "es256";
-    const decision = this.sign({ kind: "approve_package", role: "owner", subject: PACKAGE, payload: payload.commit }, card, signer, how);
-    return this.ev("package_approved", { decision, mode: this.mode, card, payload, origin: signers[signer].entry.alg === "ed25519" ? null : ORIGIN });
+    const decision = this.sign({ kind: "approve_package", role: this.owner, subject: this.package, terms: { mode: how.signedMode ?? this.mode } }, card, signer, how);
+    return this.ev("package_approved", { decision, mode: this.mode, card, origin: signers[signer].entry.alg === "ed25519" ? null : ORIGIN });
   }
   start(how = {}) {
     if (["live", "supervised"].includes(this.mode) && !how.skipApproval) this.approvePackage(how);
@@ -737,16 +834,19 @@ class Run {
     if (result === undefined) return;
     this.ev("command_completed", { command, attempt, outcome: "succeeded", fault: null, result: this.slot("result", result), cost });
   }
-  prove(command, criterion, method, passed, decision = null) {
-    const record = { format: "mandate/evidence/1.0", features: [], ledger: this.ledger, run: this.run, package: PACKAGE, command, contract: "SameAmount", contract_digest: tagged(seed("contract")), criterion, method, passed, subject: this.slot("subject", { invoice: "F-1", total: { $currency: "TRY", $money: "1250" } }), detail: null, decision, at: time(this.now), key: LEDGER_KEY };
+  about(command, contract, criterion) { return { command, contract, contract_digest: contractDigest(contract), criterion, subject: this.slot("subject", { rows: 1 }) }; }
+  proveSeen(about, passed, decision) { return this.prove(about.command, about.criterion, "human.approve", passed, decision, about); }
+  prove(command, criterion, method, passed, decision = null, about = null) {
+    const { contract, contract_digest, subject } = about ?? { contract: "SameAmount", contract_digest: contractDigest("SameAmount"), subject: this.slot("subject", { invoice: "F-1", total: { $currency: "TRY", $money: "1250" } }) };
+    const record = { format: "mandate/evidence/1.0", features: [], ledger: this.ledger, run: this.run, package: this.package, command, contract, contract_digest, criterion, method, passed, subject, detail: null, decision, at: time(this.now), key: LEDGER_KEY };
     const id = digest(record);
     this.evidence.push({ line: "evidence", id, record, sig: b64(ledgerKey.sign(framed(record))) });
     this.ev("evidence_recorded", { evidence: id, command, contract: record.contract, criterion, method, passed, decision });
     return id;
   }
-  open(command, kind, text, { action = null, minutes = 60, hidden = 0, role = "accounting", unseen = false } = {}) {
+  open(command, kind, text, { action = null, minutes = 60, hidden = 0, role = "accounting", unseen = false, about = null } = {}) {
     const deadline = minutes === null ? null : time(this.now + minutes * 60000);
-    const e = this.ev("wait_opened", { command, kind, role, action, request: this.slot("request", { text }), deadline });
+    const e = this.ev("wait_opened", { command, kind, role, action, about, request: this.slot("request", { text }), deadline });
     const w = { subject: this.events.at(-1).hash, deadline };
     this.waits[command] = w;
     this.hold ??= [];
@@ -757,10 +857,11 @@ class Run {
   show() { for (const f of this.hold.splice(0)) f(); }
   decide(command, kind, signer, value, how = {}) {
     const w = this.waits[command];
-    const payload = value === undefined ? null : this.slot("decision_payload", value);
+    const payload = kind === "answer" ? this.slot("decision_payload", value) : null;
+    const terms = kind === "answer" ? null : (value ?? null);
     const origin = signers[signer].entry.alg === "ed25519" ? null : ORIGIN;
     const card = w.card ?? this.card("görülmedi");
-    const id = this.sign({ kind, run: this.run, revision: w.revision ?? this.revision, command, subject: w.subject, payload: payload?.commit ?? null, expires: w.deadline }, card, signer, how);
+    const id = this.sign({ kind, run: this.run, revision: w.revision ?? this.revision, command, subject: w.subject, terms, payload: payload?.commit ?? null, expires: w.deadline }, card, signer, how);
     if (how.late) this.now += how.late;
     this.ev("decision_received", { command, decision: id, payload, origin });
     return id;
@@ -775,8 +876,8 @@ class Run {
   wipe(commit, state = "erased") { Object.assign(this.payloads.get(commit), { state, salt: null, value: null, data: null }); }
   lines() {
     const payloads = [...this.payloads.values()].sort((a, b) => (a.commit < b.commit ? -1 : 1));
-    const header = { line: "header", format: "mandate/export/1.0", features: [], ledger: this.ledger, run: this.run, package: PACKAGE, binding: BINDING, exported_at: time(this.now + 60000), counts: {} };
-    return copy([header, { line: "package", document: packageDoc, program }, ...this.events, ...this.anchors, ...this.decisions, ...this.evidence, ...payloads]);
+    const header = { line: "header", format: "mandate/export/1.0", features: [], ledger: this.ledger, run: this.run, package: this.package, binding: BINDING, exported_at: time(this.now + 60000), counts: {} };
+    return copy([header, { line: "package", document: this.source.document, program: this.source.program }, ...this.events, ...this.anchors, ...this.decisions, ...this.evidence, ...payloads]);
   }
 }
 
@@ -798,21 +899,23 @@ function fullRun(name, how = {}) {
   r.failed = r.prove("/check[0]", "amount", "static", false);
   const proof = r.prove("/check[1]", "amount", "static", true);
   r.open("/ask", "answer", "F-2 için ne yapılsın?");
-  r.open("/verify/person", "approve", "Tutar 1.250,00 TL. Uygun mu?");
+  const about = r.about("/verify", "Seen", "seen");
+  r.open("/verify/person", "approve", "Tutar 1.250,00 TL. Uygun mu?", { about });
   r.pause(["/ask", "/verify/person"]);
   r.decide("/ask", "answer", "ed25519", { $enum: "Choice.pay" }, how.answer);
   const yes = r.decide("/verify/person", "approve", "rs256", undefined, how.verify);
-  r.prove("/verify", "seen", "human.approve", true, yes);
+  r.proveSeen(about, true, yes);
   r.ev("run_running");
   const params = { file: "sonuc.xlsx", rows: 1 };
   const op = operation("sonuc-2026-11");
-  r.ev("operation_claimed", { command: "/write", operation: op, params: paramsMac(params) });
-  r.ev("action_prepared", { command: "/write", operation: op, effect: "fs.write_new", adapter: ADAPTER, irreversible: false, retry: "reconcilable", params: r.slot("params", params), files: [r.file("made-up workbook\n")], evidence: [how.badProof ? r.failed : proof] });
+  const write = r.slot("params", params);
+  r.ev("operation_claimed", { command: "/write", operation: op, params: how.otherClaim ? r.slot("params", { ...params, rows: 2 }) : write });
+  r.ev("action_prepared", { command: "/write", operation: op, effect: "fs.write_new", adapter: ADAPTER, irreversible: false, retry: "reconcilable", params: write, files: [r.file("made-up workbook\n")], evidence: [how.badProof ? r.failed : proof] });
   r.open("/write/authorize", "approve", "sonuc.xlsx yazılacak: 1 satır, toplam 1.250,00 TL.", { action: "/write", hidden: how.hidden ?? 0, unseen: how.unseen });
   r.pause(["/write/authorize"]);
   how.beforeApprove?.(r);
   const go = r.decide("/write/authorize", how.kind ?? "approve", "touch_ed25519", undefined, how.approve);
-  r.ev("action_authorized", { command: "/write", by: "person", decision: go, expires: r.waits["/write/authorize"].deadline });
+  r.ev("action_authorized", { command: "/write", ...(how.policy ? { by: "policy", decision: null } : { by: "person", decision: go }), expires: r.waits["/write/authorize"].deadline });
   r.ev("run_running");
   if (how.skipDispatch) return r;
   r.ev("action_committed", { command: "/write", visit: 1, fence: 1 }, how.commit);
@@ -824,7 +927,7 @@ function fullRun(name, how = {}) {
 }
 
 function hardRun(name, how = {}) {
-  const r = new Run({ name, limits: { asks: 5, spend: { USD: "1" }, tokens: 1000 } });
+  const r = new Run({ name, limits: { asks: 5, seconds: 1800, spend: { USD: "1" }, tokens: 1000 } });
   r.start();
   r.command("/one", "infer", { text: "made-up" }, undefined, null, { reserved: { spend: { USD: "0.5" } } });
   r.ev("command_throttled", { command: "/one", attempt: 1 });
@@ -838,15 +941,16 @@ function hardRun(name, how = {}) {
   r.open("/budget@1", "budget", "Harcama sınırı doldu. 2,00 USD olsun mu?", { minutes: null, role: "accounting" });
   r.pause(["/budget@1"]);
   r.ev("decision_refused", { command: "/budget@1", reason: "signature_invalid", key: null });
-  const to = { asks: 5, spend: { USD: "2" }, tokens: 1000 };
-  const more = r.decide("/budget@1", "raise_limits", "es256", to);
+  const to = how.signedTo ?? { asks: 5, seconds: 1800, spend: { USD: "2" }, tokens: 1000 };
+  const more = r.decide("/budget@1", "raise_limits", "es256", { limits: to });
   r.ev("limits_raised", { decision: more, from: r.limits, to: how.to ?? to });
   r.ev("run_running");
   const op = operation("payment-42");
   const owner = { owner_run: `run_${seed("owner run").toString("hex").slice(0, 32)}`, owner_event: tagged(seed("owner event")) };
   r.ev("operation_reconciled", { command: "/send", operation: op, ...owner, answer: "not_applied" });
-  r.ev("operation_taken_over", { command: "/send", operation: op, params: paramsMac({ amount: "1250" }), ...owner, reason: "owner_cancelled" });
-  r.ev("action_prepared", { command: "/send", operation: op, effect: "ledger.write", adapter: ADAPTER, irreversible: how.irreversible ?? false, retry: how.retry ?? "non_retryable", params: r.slot("params", { amount: "1250" }), files: [], evidence: [] });
+  const params = r.slot("params", { amount: "1250" });
+  r.ev("operation_taken_over", { command: "/send", operation: op, params, ...owner, reason: "owner_cancelled" });
+  r.ev("action_prepared", { command: "/send", operation: op, effect: "ledger.write", adapter: ADAPTER, irreversible: how.irreversible ?? false, retry: how.retry ?? "non_retryable", params, files: [], evidence: [] });
   const allow = (minutes) => r.ev("action_authorized", { command: "/send", by: "policy", decision: null, expires: time(r.now + minutes * 60000) });
   allow(15);
   r.ev("action_committed", { command: "/send", visit: 1, fence: 2 });
@@ -859,8 +963,8 @@ function hardRun(name, how = {}) {
   r.open("/send/reconcile", "reconcile", "Gönderim yapıldı mı?", { action: "/send" });
   r.ev("run_attention_required", { reason: "open_actions", actions: ["/send"], detail: null });
   r.show();
-  const no = r.decide("/send/reconcile", "reconcile", "rs256", { answer: "not_applied" });
-  r.ev("action_reconciled", { command: "/send", answer: how.contradict ? "applied" : "not_applied", source: "person", decision: no, receipt: how.contradict ? r.slot("receipt", {}) : null });
+  const no = r.decide("/send/reconcile", "reconcile", "rs256", { answer: how.receipt ? "applied" : "not_applied" });
+  r.ev("action_reconciled", { command: "/send", answer: how.contradict || how.receipt ? "applied" : "not_applied", source: "person", decision: no, receipt: how.receipt ? r.slot("receipt", {}) : null });
   r.ev("lease_acquired", { fence: 3, reason: "resume" });
   r.ev("run_running");
   allow(15);
@@ -964,7 +1068,7 @@ function journalCases() {
   no("foreign-ledger", "A complete export of another ledger, signed with the same key.", "ledger_mismatch", fullRun("foreign", { options: { ledger: OTHER_LEDGER } }));
   no("foreign-event", "One event of another run.", "run_mismatch", changed(full, (l) => { eventLine(l, "run_running").event.run = `run_${"0".repeat(32)}`; }), seqOf(full, "run_running"));
   no("wrong-revision", "An event claims a later state of the run.", "revision_mismatch", changed(full, (l) => { eventLine(l, "map_started").event.revision = 3; rehash(l, seqOf(full, "map_started")); }), seqOf(full, "map_started"));
-  no("other-package", "The package in the file is not the one the run began with.", "package_mismatch", changed(full, (l) => { l[1].program.note = "another program"; l[1].document.program = digest(l[1].program); }), 1);
+  no("other-package", "The package in the file is not the one the run began with.", "package_mismatch", changed(full, (l) => { l[1].program.version = "1.1"; l[1].document.program = digest(l[1].program); }), 1);
   const bare = new Run({ name: "no-anchor", mode: "dry_run" });
   bare.ev("lease_acquired", { fence: 1, reason: "start" });
   bare.ev("run_running", {}, { noAnchor: true });
@@ -1002,7 +1106,7 @@ function journalCases() {
 
   no("dropped-decision", "The signed answer of a person is left out.", "decision_missing", changed(full, (l) => l.filter((x) => x.id !== full.decisions[1].id)), seqOf(full, "decision_received"));
   const extra = fullRun("extra-decision");
-  extra.sign({ kind: "approve_package", role: "owner", subject: PACKAGE, payload: tagged(seed("nothing")) }, extra.card("made-up"), "es256");
+  extra.sign({ kind: "approve_package", role: "owner", subject: PACKAGE, terms: { mode: "live" } }, extra.card("made-up"), "es256");
   extra.payloads.delete(extra.decisions.at(-1).envelope.record.shown.text);
   no("extra-decision", "A decision that no event names.", "decision_unreferenced", extra);
   no("no-user-verification", "The authenticator did not verify the person.", "user_not_verified", fullRun("no-uv", { approve: { flags: 1 } }));
@@ -1016,14 +1120,14 @@ function journalCases() {
   no("hidden-field", "Approved while a field was hidden from the role.", "not_visible_to_role", fullRun("hidden", { hidden: 1 }));
   no("late-decision", "Decided after the time shown to the person.", "expired", fullRun("late-decision", { approve: { late: 61 * 60000 } }));
   no("late-send", "Sent after the approval ended.", "authorization_expired", fullRun("late-send", { commit: { wait: 61 * 60000 } }));
-  no("declined-and-sent", "The person declined and the action was authorized.", "authorization_missing", fullRun("declined", { kind: "decline" }));
+  no("declined-and-sent", "The person declined and the action was authorized.", "action_declined", fullRun("declined", { kind: "decline" }));
   no("package-not-approved", "A live run began without an approval of its package.", "package_not_approved", fullRun("not-approved", { start: { skipApproval: true } }));
-  no("other-mode", "The person approved supervised runs and the event says live.", "payload_contradicts", fullRun("other-mode", { start: { signedMode: "supervised" } }));
+  no("other-mode", "The person approved supervised runs and the event says live.", "terms_mismatch", fullRun("other-mode", { start: { signedMode: "supervised" } }));
 
-  no("limits-beyond-decision", "The budget was raised further than the person signed.", "payload_contradicts", hardRun("limits", { to: { asks: 5, spend: { USD: "3" }, tokens: 1000 } }));
+  no("limits-beyond-decision", "The budget was raised further than the person signed.", "terms_mismatch", hardRun("limits", { to: { asks: 5, seconds: 1800, spend: { USD: "2000" }, tokens: 1000 } }));
   no("blind-resend", "A send with no answer is sent again though its class forbids it.", "resend_forbidden", hardRun("blind", { blindResend: true }));
   no("open-action-at-end", "The run ends as succeeded while a send has no answer.", "open_action_at_end", hardRun("open-end", { endOpen: true }));
-  no("contradicted-person", "The person said not applied and the journal says applied.", "payload_contradicts", hardRun("contradict", { contradict: true }));
+  no("contradicted-person", "The person said not applied and the journal says applied.", "terms_mismatch", hardRun("contradict", { contradict: true }));
   no("old-fence", "A send under a lease that was taken over.", "lease_order", hardRun("old-fence", { oldFence: true }));
   no("irreversible-by-policy", "An irreversible action without a person.", "authorization_missing", hardRun("irreversible", { irreversible: true }));
   no("lost-charge", "A paid call is sent again and its first charge is not kept.", "command_order", hardRun("lost-charge", { skipPossible: true }));
@@ -1043,7 +1147,7 @@ function journalCases() {
   no("confirmed-twice", "One send is confirmed twice.", "action_order", simple("twice", (x) => { prepared(x); send(x); for (let i = 0; i < 2; i += 1) x.ev("action_confirmed", { command: "/a", visit: 1, receipt: x.slot("receipt", {}) }); }), 10);
   no("send-after-stop", "Something is sent after the run was asked to stop.", "send_after_stop", simple("after-stop", (x) => { prepared(x); x.ev("cancel_requested", { by: "person" }); send(x); }), 9);
   no("claim-missing", "A keyed action is sent without its claim.", "claim_missing", simple("no-claim", (x) => { prepared(x, { operation: operation("k") }); send(x); }), 8);
-  no("claimed-twice", "Two commands claim one operation.", "claim_order", simple("claims", (x) => { for (const command of ["/a", "/b"]) x.ev("operation_claimed", { command, operation: operation("k"), params: paramsMac({}) }); }), 7);
+  no("claimed-twice", "Two commands claim one operation.", "claim_order", simple("claims", (x) => { for (const command of ["/a", "/b"]) x.ev("operation_claimed", { command, operation: operation("k"), params: x.slot("params", {}) }); }), 7);
   no("wrong-state-order", "A run goes from accepted to succeeded.", "run_order", (() => { const x = new Run({ name: "order" }); x.ev("run_succeeded", { result: x.slot("result", null), outputs: [] }); return x; })(), 2);
   no("decision-reused", "One decision is used for two events.", "decision_reused", (() => { const x = new Run({ name: "reuse" }); const e = x.approvePackage(); x.ev("package_approved", copy(e.data)); return x; })(), 3);
   no("changed-decision-id", "A decision line carries another id.", "decision_mismatch", changed(full, (l) => { l.find((x) => x.line === "decision").id = tagged(seed("another id")); }));
@@ -1055,8 +1159,67 @@ function journalCases() {
   unread("bad-time", "30 February.", "time", changed(full, (l) => { eventLine(l, "lease_acquired").event.at = "2026-02-30T09:00:00.000Z"; }));
   unread("not-json", "A line that is not JSON.", "syntax", Buffer.concat([good, Buffer.from("{\n")]));
   const deep = (n) => { let v = 0; for (let i = 0; i < n; i += 1) v = [v]; return v; };
-  ok("deepest", "A payload value as deep as a line allows.", simple("deepest", (x) => x.ev("violation", { command: null, code: "made_up", detail: x.slot("detail", deep(62)) })));
-  unread("too-deep", "A value one deeper.", "depth", Buffer.concat([good, Buffer.from(`${JSON.stringify(deep(64))}\n`)]));
+  ok("deepest", "A payload value as deep as a line allows.", simple("deepest", (x) => x.ev("violation", { command: null, code: "made_up", detail: x.slot("detail", deep(59)) })));
+  unread("too-deep-payload", "A payload value one deeper.", "depth", simple("too-deep-payload", (x) => x.ev("violation", { command: null, code: "made_up", detail: x.slot("detail", deep(60)) })));
+  unread("too-deep", "A line deeper than any document may be.", "depth", Buffer.concat([good, Buffer.from(`${JSON.stringify(deep(64))}\n`)]));
+
+
+  ok("supervised", "A supervised run: a person authorizes the write.", fullRun("supervised", { options: { mode: "supervised" } }), { state: "succeeded" });
+  no("supervised-by-policy", "In a supervised run the write is authorized by a policy.", "authorization_missing", fullRun("supervised-policy", { options: { mode: "supervised" }, policy: true }));
+  no("declined-sent-by-policy", "The person declined and a policy authorized the same action.", "action_declined", fullRun("declined-policy", { kind: "decline", policy: true }));
+  no("other-claim", "The action is sent with other parameters than those of its claim.", "claim_missing", fullRun("other-claim", { otherClaim: true }));
+  no("ended-key", "Signed with a key whose time has ended.", "key_ended", fullRun("ended-key", { start: { signer: "ended" } }), 2);
+  no("other-owner", "The run names another owner than the program, and that role approves the package.", "workflow_mismatch", fullRun("other-owner", { options: { owner: "accounting" }, start: { signer: "ed25519" } }), 1);
+  no("assurance-loosened", "The run shows fewer rows than the package asks for.", "assurance_loosened", fullRun("loosened", { options: { assurance: { retest: "stop", sample_rows: 9, supervised_runs: 3 } } }), 1);
+  ok("assurance-stricter", "The computer asks for more than the package.", new Run({ name: "stricter", mode: "dry_run", assurance: { retest: "stop", sample_rows: 50, supervised_runs: 3 } }), { state: "accepted" });
+  no("limits-over-budget", "The run begins with a higher limit than the program has.", "limits_mismatch", new Run({ name: "over-budget", mode: "dry_run", limits: { asks: 5, seconds: 1800, spend: { USD: "2.01" }, tokens: 200000 } }), 1);
+  no("limit-left-out", "The run begins without the time limit of the program.", "limits_mismatch", new Run({ name: "left-out", mode: "dry_run", limits: { asks: 5, spend: { USD: "2" }, tokens: 200000 } }), 1);
+  no("limit-dropped", "A raise takes a limit away. The person signed it.", "limits_mismatch", (() => { const to = { asks: 5, seconds: 1800, spend: { USD: "2" } }; return hardRun("dropped-limit", { signedTo: to, to }); })());
+  unread("other-package-shape", "The package document has a member that lock.md does not define.", "unknown_field", changed(full, (l) => { l[1].document.portable = null; }));
+  no("receipt-of-a-person", "A person's answer carries a receipt.", "action_order", hardRun("person-receipt", { receipt: true }));
+  no("card-not-text", "The text of a card is an object.", "payload_mismatch", simple("card-object", (x) => { x.open("/ask", "answer", { text: "Bir?" }); x.pause(["/ask"]); }), 8);
+
+  const criterion = (name, steps, seen = "seen", role = "accounting") => simple(name, (x) => { const about = x.about("/v", "Seen", seen); x.open("/v/person", "approve", "Uygun mu?", { about, role }); x.pause(["/v/person"]); const yes = x.decide("/v/person", "approve", "es256", undefined, { record: { role } }); steps(x, about, yes); });
+  ok("capital-inside", "A role and a criterion with a capital inside their names.", criterion("capital", (x, about, yes) => x.proveSeen(about, true, yes), "totalOk", "mainBoss"), { state: "waiting", evidence: 1 });
+  no("approval-for-other-criterion", "An approval of one criterion is used for another.", "decision_mismatch", criterion("other-criterion", (x, about, yes) => x.proveSeen({ ...about, criterion: "totalOk" }, true, yes)), 10);
+  no("approval-for-other-subject", "An approval is used for another value.", "decision_mismatch", criterion("other-subject", (x, about, yes) => x.proveSeen({ ...about, subject: x.slot("subject", { rows: 2 }) }, true, yes)), 10);
+  no("approval-used-twice", "One approval gives two evidence records.", "decision_reused", criterion("approval-twice", (x, about, yes) => { x.proveSeen(about, true, yes); x.proveSeen(about, true, yes); }), 11);
+  no("other-contract", "Evidence for a contract that the program does not have in this form.", "contract_mismatch", simple("other-contract", (x) => x.prove("/c", "amount", "static", true, null, { contract: "SameAmount", contract_digest: tagged(seed("another contract")), subject: x.slot("subject", {}) })));
+  no("question-for-other-role", "A criterion is put to another role than the contract names.", "contract_mismatch", criterion("other-role", () => {}, "totalOk"), 6);
+
+  const settle = (x, visit, answer, signer = "rs256") => { const at = `/a/reconcile@${visit}`; x.open(at, "reconcile", "Gönderim yapıldı mı?", { action: "/a" }); x.ev("run_attention_required", { reason: "open_actions", actions: ["/a"], detail: null }); x.show(); return x.decide(at, "reconcile", signer, { answer }); };
+  const reconciled = (x, answer, decision) => x.ev("action_reconciled", { command: "/a", answer, source: "person", decision, receipt: null });
+  const lost = (x, visit) => x.ev("action_unknown", { command: "/a", visit, detail: null });
+  const receipt = (x, visit) => x.ev("action_confirmed", { command: "/a", visit, receipt: x.slot("receipt", {}) });
+  no("reconcile-used-twice", "The answer about the first send is used for the second.", "decision_reused", simple("reconcile-twice", (x) => { prepared(x, { retry: "non_retryable" }); send(x); lost(x, 1); const no1 = settle(x, 1, "not_applied"); reconciled(x, "not_applied", no1); x.ev("run_running"); send(x, 2); lost(x, 2); reconciled(x, "not_applied", no1); }), 18);
+  no("reconcile-of-earlier-send", "A send that began after the question is settled by its answer.", "decision_mismatch", simple("reconcile-earlier", (x) => { prepared(x); send(x); x.open("/a/reconcile@1", "reconcile", "Gönderim yapıldı mı?", { action: "/a" }); send(x, 2); x.ev("run_attention_required", { reason: "open_actions", actions: ["/a"], detail: null }); x.show(); reconciled(x, "not_applied", x.decide("/a/reconcile@1", "reconcile", "rs256", { answer: "not_applied" })); }));
+  ok("approval-covers-resend", "The approval still holds after a person says that nothing was applied.", simple("covers-resend", (x) => {
+    x.ev("action_prepared", { command: "/a", operation: null, effect: "ledger.write", adapter: ADAPTER, irreversible: true, retry: "non_retryable", params: x.slot("params", {}), files: [], evidence: [] });
+    x.open("/a/authorize", "approve", "Gönderilsin mi?", { action: "/a" });
+    x.pause(["/a/authorize"]);
+    const go = x.decide("/a/authorize", "approve", "es256");
+    x.ev("action_authorized", { command: "/a", by: "person", decision: go, expires: x.waits["/a/authorize"].deadline });
+    x.ev("run_running");
+    send(x); lost(x, 1); reconciled(x, "not_applied", settle(x, 1, "not_applied")); x.ev("run_running"); send(x, 2); receipt(x, 2);
+  }), { state: "running" });
+  const nobodyKnows = (name, end) => simple(name, (x) => { prepared(x, { retry: "non_retryable" }); send(x); lost(x, 1); reconciled(x, "unknown", settle(x, 1, "unknown")); x.ev("run_running"); end(x); });
+  const unknownEnd = nobodyKnows("unknown-end", (x) => x.ev("run_failed", { fault: "unknown_outcome", command: "/a", detail: null }));
+  unknownEnd.erase([inputOf(unknownEnd)]);
+  ok("outcome-never-known", "A person signs that nobody can know the outcome; the run ends and its payloads can be erased.", unknownEnd, { state: "failed", unknown_outcomes: 1, payloads_erased: 1 });
+  no("unknown-as-success", "A run with an outcome that nobody knows ends as succeeded.", "open_action_at_end", nobodyKnows("unknown-success", (x) => x.ev("run_succeeded", { result: x.slot("result", null), outputs: [] })));
+  const asked = (name, answer, held) => simple(name, (x) => { prepared(x, { retry: "reconcilable" }); send(x); lost(x, 1); x.ev("action_reconciled", { command: "/a", answer, source: "adapter", decision: null, receipt: held ? x.slot("receipt", {}) : null }); });
+  ok("adapter-says-applied", "The adapter finds the first send and gives its receipt.", asked("adapter-applied", "applied", true), { state: "running" });
+  no("applied-without-receipt", "The adapter says applied and gives no receipt.", "action_order", asked("adapter-no-receipt", "applied", false), 10);
+  no("one-commitment-two-classes", "One payload is confidential in one event and public in another.", "payload_mismatch", simple("two-classes", (x) => { const s = x.slot("detail", "made-up"); x.ev("x_note", { detail: s }); x.ev("x_note", { detail: { ...s, class: "public" } }); }), 7);
+  ok("late-answer", "The answer to the first send arrives after the second.", simple("late-answer", (x) => { prepared(x); send(x); send(x, 2); receipt(x, 1); }), { state: "running" });
+  no("unknown-then-not-sent", "A send without an answer is later called not sent.", "action_order", simple("lost-not-sent", (x) => { prepared(x); send(x); lost(x, 1); x.ev("action_not_sent", { command: "/a", visit: 1 }); }), 10);
+  no("prepared-at-end", "The run ends with an action that was neither sent nor cancelled.", "open_action_at_end", simple("prepared-end", (x) => { prepared(x); x.ev("run_succeeded", { result: x.slot("result", null), outputs: [] }); }), 8);
+  const paid = (x) => x.command("/one", "infer", { text: "made-up" }, undefined, null, { reserved: { spend: { USD: "1" } } });
+  no("lost-charge-at-end", "The run ends while a paid call has no answer, and nobody says that it may have cost something.", "open_command_at_end", simple("lost-at-end", (x) => { paid(x); x.ev("run_failed", { fault: "made_up", command: "/one", detail: null }); }), 7);
+  ok("possible-charge-at-end", "The same with the possible charge written down.", simple("possible-at-end", (x) => { paid(x); x.ev("charge_possible", { command: "/one", attempt: 1, reserved: { spend: { USD: "1" } } }); x.ev("run_failed", { fault: "made_up", command: "/one", detail: null }); }), { state: "failed" });
+  no("infer-after-stop", "A model is called after the run was asked to stop.", "send_after_stop", simple("infer-stop", (x) => { x.ev("cancel_requested", { by: "person" }); paid(x); }), 7);
+  no("work-while-waiting", "A step begins while the run waits.", "run_order", simple("work-waiting", (x) => { x.open("/ask", "answer", "Bir?"); x.pause(["/ask"]); x.command("/clock", "clock", {}, null); }), 9);
+  ok("old-name-inside", "The program's own text holds the name of the old export format.", new Run({ name: "old-name", mode: "dry_run", source: packaged(TEXT.replace("Accounting agrees", "mandate/journal-export/0.1")) }), { state: "accepted" });
 
   unsupported("unknown-feature", "The run needs a feature this format only reserves.", "unsupported_feature", new Run({ name: "feature", features: ["journal.schedule"] }));
   unsupported("unknown-export-feature", "The export needs an unknown feature.", "unsupported_feature", changed(full, (l) => { l[0].features = ["export.made_up"]; }));
@@ -1071,8 +1234,8 @@ function decisionCases() {
   const list = [];
   const shown = { locale: "tr-TR", template: TEMPLATE, text: tagged(seed("card text")) };
   const base = { ledger: LEDGER, package: PACKAGE, binding: BINDING, run: `run_${seed("decision run").toString("hex").slice(0, 32)}`, revision: 3, command: "/write/authorize", subject: tagged(seed("wait event")), payload: null, expires: time(T0 + 3600000) };
-  const context = { ...base, kinds: ["approve", "decline"], role: "accounting", shown, hidden: 0, origin: ORIGIN, at: time(T0 + 60000) };
-  const make = (signer, how = {}) => envelopeOf({ format: "mandate/decision/1.0", features: [], kind: "approve", ...base, shown: copy(shown), member: signers[signer].entry.member, role: "accounting", key: signers[signer].entry.key, nonce: seed("decision nonce").toString("hex"), at: time(T0), ...how.record }, signers[signer], how);
+  const context = { ...base, kinds: ["approve", "decline"], role: "accounting", shown, hidden: 0, holders: null, origin: ORIGIN, at: time(T0 + 60000) };
+  const make = (signer, how = {}) => envelopeOf({ format: "mandate/decision/1.0", features: [], kind: "approve", terms: null, ...base, shown: copy(shown), member: signers[signer].entry.member, role: "accounting", key: signers[signer].entry.key, nonce: seed("decision nonce").toString("hex"), at: time(T0), ...how.record }, signers[signer], how);
   const put = (name, why, envelope, reason = null, ctx = {}, keys = "known") => list.push({ name, why, envelope, context: { ...context, ...(envelope.signature.alg === "ed25519" ? { origin: null } : {}), ...ctx }, keys, expect: reason === null ? { result: "accepted", id: digest(envelope.record) } : { result: "refused", reason } });
   const broken = (signer, edit, how) => { const e = make(signer, how); edit(e); return e; };
   const client = (s) => JSON.parse(Buffer.from(s.signature.client_data_json, "base64url"));
@@ -1128,6 +1291,18 @@ function decisionCases() {
     ["wrong-card", "Signed over another card.", { shown: { ...shown, locale: "en-US" } }, "shown_mismatch"],
     ["wrong-kind", "An erasure in answer to an approval question.", { kind: "erase", package: null, binding: null, run: null, revision: null, command: null }, "wrong_kind"],
   ]) put(name, why, make("ed25519", { record }), reason);
+  put("raised-limits", "New limits stand in the record in the clear.", make("ed25519", { record: { kind: "raise_limits", terms: { limits: { spend: { USD: "2" } } } } }), null, { kinds: ["raise_limits", "decline"] });
+  put("reconciled", "What became of a send, in the clear.", make("ed25519", { record: { kind: "reconcile", terms: { answer: "unknown" } } }), null, { kinds: ["reconcile"] });
+  put("terms-missing", "New limits that the record does not name.", make("ed25519", { record: { kind: "raise_limits" } }), "shape", { kinds: ["raise_limits"] });
+  put("terms-as-payload", "New limits behind a commitment, where a reader cannot see them.", make("ed25519", { record: { kind: "raise_limits", payload: tagged(seed("limits")), terms: { limits: {} } } }), "shape", { kinds: ["raise_limits"], payload: tagged(seed("limits")) });
+  put("terms-on-approval", "An approval that carries terms.", make("ed25519", { record: { terms: { mode: "live" } } }), "shape");
+  put("terms-of-other-kind", "A reconcile answer that the format does not have.", make("ed25519", { record: { kind: "reconcile", terms: { answer: "ask" } } }), "shape", { kinds: ["reconcile"] });
+  put("capital-inside", "A role with a capital inside its name.", make("es256", { record: { role: "mainBoss" } }), null, { role: "mainBoss" });
+  put("bound-key", "The binding lists the key under the role.", make("ed25519"), null, { holders: [signers.ed25519.entry.key] });
+  put("key-not-bound", "The key is on the list of the computer, but the approved binding does not name it for the role.", make("ed25519"), "key_not_bound", { holders: [signers.es256.entry.key] });
+  put("key-ended", "The time of the key has ended.", make("ended"), "key_ended");
+  put("key-before-its-end", "The same key before its end.", make("ended"), null, { at: "2026-11-30T00:00:00.000Z" });
+  put("small-order-r", "An Ed25519 signature whose R is a point of small order.", broken("ed25519", (e) => { e.signature.sig = b64(Buffer.concat([Buffer.from([1]), Buffer.alloc(63)])); }), "signature_invalid");
   put("payload-mismatch", "The answer is not the one signed.", make("ed25519", { record: { kind: "answer", payload: tagged(seed("yes")) } }), "payload_mismatch", { kinds: ["answer"], payload: tagged(seed("no")) });
   put("other-role", "The question was for another role.", make("es256"), "wrong_role", { role: "owner" });
   put("expired", "Received after the deadline.", make("ed25519"), "expired", { at: time(T0 + 3600001) });
@@ -1148,7 +1323,7 @@ function browserVectors(stored) {
   return stored.signatures.length;
 }
 
-const KEYED = [["operation", { destination: "made-up", effect: "ledger.write", key: "payment-42" }], ["idempotency", { destination: "made-up", effect: "ledger.write", key: "payment-42" }], ["operation-params", { params: { amount: "1250" } }]];
+const KEYED = [["operation", { destination: "made-up", effect: "ledger.write", key: "payment-42" }], ["idempotency", { destination: "made-up", effect: "ledger.write", key: "payment-42" }]];
 const keyed = () => ({ about: "Keyed values. The 32 byte secret is the SHA-256 of these words.", words: "made-up ledger value", values: KEYED.map(([name, rest]) => ({ statement: { format: `mandate/${name}/1.0`, ...rest }, result: mac(name, rest) })) });
 const text = (v) => `${JSON.stringify(v, null, 1)}\n`;
 function build() {
@@ -1164,6 +1339,9 @@ function build() {
   files.set("decision/cases.json", Buffer.from(text({ about: "One decision each, with what the reader expects. Written and checked by make-b.mjs.", keys, cases: list })));
   return files;
 }
+
+const namePattern = JSON.parse(readFileSync(`${specDir}ir.schema.json`, "utf8")).$defs.Name.pattern;
+if (schemas["decision.schema.json"].$defs.name.pattern !== namePattern || schemas["lock.schema.json"].$defs.Name.pattern !== namePattern) throw new Error("the formats do not agree on what a name is");
 
 const problems = [];
 const problem = (p) => problems.push(p);

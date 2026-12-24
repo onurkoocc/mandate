@@ -462,7 +462,7 @@
    "why": "The person declined and the action was authorized.",
    "expect": {
     "result": "broken",
-    "reason": "authorization_missing"
+    "reason": "action_declined"
    }
   },
   {
@@ -478,7 +478,7 @@
    "why": "The person approved supervised runs and the event says live.",
    "expect": {
     "result": "broken",
-    "reason": "payload_contradicts"
+    "reason": "terms_mismatch"
    }
   },
   {
@@ -486,7 +486,7 @@
    "why": "The budget was raised further than the person signed.",
    "expect": {
     "result": "broken",
-    "reason": "payload_contradicts"
+    "reason": "terms_mismatch"
    }
   },
   {
@@ -510,7 +510,7 @@
    "why": "The person said not applied and the journal says applied.",
    "expect": {
     "result": "broken",
-    "reason": "payload_contradicts"
+    "reason": "terms_mismatch"
    }
   },
   {
@@ -722,11 +722,328 @@
    }
   },
   {
-   "file": "too-deep.ndjson",
-   "why": "A value one deeper.",
+   "file": "too-deep-payload.ndjson",
+   "why": "A payload value one deeper.",
    "expect": {
     "result": "unreadable",
     "reason": "depth"
+   }
+  },
+  {
+   "file": "too-deep.ndjson",
+   "why": "A line deeper than any document may be.",
+   "expect": {
+    "result": "unreadable",
+    "reason": "depth"
+   }
+  },
+  {
+   "file": "supervised.ndjson",
+   "why": "A supervised run: a person authorizes the write.",
+   "expect": {
+    "result": "verified",
+    "state": "succeeded"
+   }
+  },
+  {
+   "file": "supervised-by-policy.ndjson",
+   "why": "In a supervised run the write is authorized by a policy.",
+   "expect": {
+    "result": "broken",
+    "reason": "authorization_missing"
+   }
+  },
+  {
+   "file": "declined-sent-by-policy.ndjson",
+   "why": "The person declined and a policy authorized the same action.",
+   "expect": {
+    "result": "broken",
+    "reason": "action_declined"
+   }
+  },
+  {
+   "file": "other-claim.ndjson",
+   "why": "The action is sent with other parameters than those of its claim.",
+   "expect": {
+    "result": "broken",
+    "reason": "claim_missing"
+   }
+  },
+  {
+   "file": "ended-key.ndjson",
+   "why": "Signed with a key whose time has ended.",
+   "expect": {
+    "result": "broken",
+    "reason": "key_ended",
+    "seq": 2
+   }
+  },
+  {
+   "file": "other-owner.ndjson",
+   "why": "The run names another owner than the program, and that role approves the package.",
+   "expect": {
+    "result": "broken",
+    "reason": "workflow_mismatch",
+    "seq": 1
+   }
+  },
+  {
+   "file": "assurance-loosened.ndjson",
+   "why": "The run shows fewer rows than the package asks for.",
+   "expect": {
+    "result": "broken",
+    "reason": "assurance_loosened",
+    "seq": 1
+   }
+  },
+  {
+   "file": "assurance-stricter.ndjson",
+   "why": "The computer asks for more than the package.",
+   "expect": {
+    "result": "verified",
+    "state": "accepted"
+   }
+  },
+  {
+   "file": "limits-over-budget.ndjson",
+   "why": "The run begins with a higher limit than the program has.",
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 1
+   }
+  },
+  {
+   "file": "limit-left-out.ndjson",
+   "why": "The run begins without the time limit of the program.",
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 1
+   }
+  },
+  {
+   "file": "limit-dropped.ndjson",
+   "why": "A raise takes a limit away. The person signed it.",
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch"
+   }
+  },
+  {
+   "file": "other-package-shape.ndjson",
+   "why": "The package document has a member that lock.md does not define.",
+   "expect": {
+    "result": "unreadable",
+    "reason": "unknown_field"
+   }
+  },
+  {
+   "file": "receipt-of-a-person.ndjson",
+   "why": "A person's answer carries a receipt.",
+   "expect": {
+    "result": "broken",
+    "reason": "action_order"
+   }
+  },
+  {
+   "file": "card-not-text.ndjson",
+   "why": "The text of a card is an object.",
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 8
+   }
+  },
+  {
+   "file": "capital-inside.ndjson",
+   "why": "A role and a criterion with a capital inside their names.",
+   "expect": {
+    "result": "verified",
+    "state": "waiting",
+    "evidence": 1
+   }
+  },
+  {
+   "file": "approval-for-other-criterion.ndjson",
+   "why": "An approval of one criterion is used for another.",
+   "expect": {
+    "result": "broken",
+    "reason": "decision_mismatch",
+    "seq": 10
+   }
+  },
+  {
+   "file": "approval-for-other-subject.ndjson",
+   "why": "An approval is used for another value.",
+   "expect": {
+    "result": "broken",
+    "reason": "decision_mismatch",
+    "seq": 10
+   }
+  },
+  {
+   "file": "approval-used-twice.ndjson",
+   "why": "One approval gives two evidence records.",
+   "expect": {
+    "result": "broken",
+    "reason": "decision_reused",
+    "seq": 11
+   }
+  },
+  {
+   "file": "other-contract.ndjson",
+   "why": "Evidence for a contract that the program does not have in this form.",
+   "expect": {
+    "result": "broken",
+    "reason": "contract_mismatch"
+   }
+  },
+  {
+   "file": "question-for-other-role.ndjson",
+   "why": "A criterion is put to another role than the contract names.",
+   "expect": {
+    "result": "broken",
+    "reason": "contract_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "reconcile-used-twice.ndjson",
+   "why": "The answer about the first send is used for the second.",
+   "expect": {
+    "result": "broken",
+    "reason": "decision_reused",
+    "seq": 18
+   }
+  },
+  {
+   "file": "reconcile-of-earlier-send.ndjson",
+   "why": "A send that began after the question is settled by its answer.",
+   "expect": {
+    "result": "broken",
+    "reason": "decision_mismatch"
+   }
+  },
+  {
+   "file": "approval-covers-resend.ndjson",
+   "why": "The approval still holds after a person says that nothing was applied.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "outcome-never-known.ndjson",
+   "why": "A person signs that nobody can know the outcome; the run ends and its payloads can be erased.",
+   "expect": {
+    "result": "verified",
+    "state": "failed",
+    "unknown_outcomes": 1,
+    "payloads_erased": 1
+   }
+  },
+  {
+   "file": "unknown-as-success.ndjson",
+   "why": "A run with an outcome that nobody knows ends as succeeded.",
+   "expect": {
+    "result": "broken",
+    "reason": "open_action_at_end"
+   }
+  },
+  {
+   "file": "adapter-says-applied.ndjson",
+   "why": "The adapter finds the first send and gives its receipt.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "applied-without-receipt.ndjson",
+   "why": "The adapter says applied and gives no receipt.",
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "one-commitment-two-classes.ndjson",
+   "why": "One payload is confidential in one event and public in another.",
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "late-answer.ndjson",
+   "why": "The answer to the first send arrives after the second.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "unknown-then-not-sent.ndjson",
+   "why": "A send without an answer is later called not sent.",
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "prepared-at-end.ndjson",
+   "why": "The run ends with an action that was neither sent nor cancelled.",
+   "expect": {
+    "result": "broken",
+    "reason": "open_action_at_end",
+    "seq": 8
+   }
+  },
+  {
+   "file": "lost-charge-at-end.ndjson",
+   "why": "The run ends while a paid call has no answer, and nobody says that it may have cost something.",
+   "expect": {
+    "result": "broken",
+    "reason": "open_command_at_end",
+    "seq": 7
+   }
+  },
+  {
+   "file": "possible-charge-at-end.ndjson",
+   "why": "The same with the possible charge written down.",
+   "expect": {
+    "result": "verified",
+    "state": "failed"
+   }
+  },
+  {
+   "file": "infer-after-stop.ndjson",
+   "why": "A model is called after the run was asked to stop.",
+   "expect": {
+    "result": "broken",
+    "reason": "send_after_stop",
+    "seq": 7
+   }
+  },
+  {
+   "file": "work-while-waiting.ndjson",
+   "why": "A step begins while the run waits.",
+   "expect": {
+    "result": "broken",
+    "reason": "run_order",
+    "seq": 9
+   }
+  },
+  {
+   "file": "old-name-inside.ndjson",
+   "why": "The program's own text holds the name of the old export format.",
+   "expect": {
+    "result": "verified",
+    "state": "accepted"
    }
   },
   {
