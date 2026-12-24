@@ -1,0 +1,1163 @@
+{
+ "format": "mandate/harvest-manifest/0.1",
+ "commit": "d5804dd38a4787b2b0857af88e3375de9292b087",
+ "platform": "win32",
+ "runtime": {
+  "amend.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 24,
+   "why": "changing an envelope during a run"
+  },
+  "anthropic.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "unit",
+   "cases": 10,
+   "why": "the model adapter"
+  },
+  "artifacts.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 5,
+   "why": "the blob store and what binds evidence to files"
+  },
+  "asks.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 39,
+   "why": "the bound on how many questions a run asks"
+  },
+  "attention-acceptance.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 7,
+   "why": "one story over a mocked control module",
+   "loop": "kept"
+  },
+  "attention-connectors.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 21,
+   "why": "bound connectors, with rules that differ between 0.6 and 0.7"
+  },
+  "attention-invoices.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 3,
+   "why": "the invoice scenario from start to end"
+  },
+  "attention-live-kit.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 14,
+   "why": "checks of a live session"
+  },
+  "attention.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 14,
+   "why": "the gate between language versions"
+  },
+  "audience.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 5,
+   "why": "the system model"
+  },
+  "authorizer-class.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "run",
+   "cases": 5,
+   "why": "roles"
+  },
+  "boundary-acceptance.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 13,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "boundary-live-check.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 9,
+   "why": "checks of a live session"
+  },
+  "boundary.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 13,
+   "why": "the system model"
+  },
+  "broker.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 9,
+   "why": "the system model"
+  },
+  "budget.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 12,
+   "why": "reservation, settlement and the order of branches"
+  },
+  "cancel-race.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 13,
+   "why": "a cancel against a dispatch, held at barriers"
+  },
+  "changeset.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 8,
+   "why": "the system model"
+  },
+  "child-env.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "unit",
+   "cases": 7,
+   "why": "the environment of a child process"
+  },
+  "classes.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 9,
+   "why": "tests that read the sources"
+  },
+  "cli-amend.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 3,
+   "why": "changing an envelope during a run"
+  },
+  "cli-asks.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 2,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-decisions.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 4,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-envelope.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 2,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-halt.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 3,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-journal.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 9,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-library.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 6,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-person-amend.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 1,
+   "why": "changing an envelope during a run"
+  },
+  "cli-person-invoices.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 2,
+   "why": "the invoice scenario on the command line"
+  },
+  "cli-person.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 26,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-promote.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 2,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-refusals.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 2,
+   "why": "tests that read the sources"
+  },
+  "cli-review.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 8,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-terminal.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "unit",
+   "cases": 5,
+   "why": "control characters in a terminal"
+  },
+  "cli-tick.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 7,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli-views.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 1,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "cli.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "cli",
+   "cases": 35,
+   "why": "the command line: arguments, exit code and the state it leaves"
+  },
+  "compiler-failure.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 23,
+   "why": "the WebAssembly bridge"
+  },
+  "connectors.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 62,
+   "why": "reads and writes of a connector, moved from HTTP to stdio"
+  },
+  "container.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 8,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "decisions.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 29,
+   "why": "which signed decisions are taken and which are refused"
+  },
+  "demo.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 2,
+   "why": "sub-programs written during a run"
+  },
+  "effects.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 14,
+   "why": "the effect state machine"
+  },
+  "egress-admin.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "none",
+   "cases": 23,
+   "why": "network egress, over real sockets"
+  },
+  "egress-cli.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "none",
+   "cases": 2,
+   "why": "network egress, over real sockets"
+  },
+  "egress-connect-timeout.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "none",
+   "cases": 2,
+   "why": "network egress, over real sockets"
+  },
+  "egress-connector.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "none",
+   "cases": 31,
+   "why": "network egress, over real sockets"
+  },
+  "egress-forward.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "unit",
+   "cases": 62,
+   "why": "the forward proxy's rules for a request"
+  },
+  "egress-gateway.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "none",
+   "cases": 9,
+   "why": "network egress, over real sockets"
+  },
+  "egress-gateways.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "none",
+   "cases": 21,
+   "why": "network egress, over real sockets"
+  },
+  "egress-mcp.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "none",
+   "cases": 4,
+   "why": "network egress, over real sockets"
+  },
+  "egress-tls.test.ts": {
+   "class": "later",
+   "phase": 2,
+   "take": "none",
+   "cases": 1,
+   "why": "network egress, over real sockets"
+  },
+  "enforce.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 4,
+   "why": "timeouts and postconditions"
+  },
+  "envelope.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 42,
+   "why": "the owner's approval and the limits it carries"
+  },
+  "environment.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 2,
+   "why": "the system model"
+  },
+  "evidence.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 5,
+   "why": "evidence records and their signatures"
+  },
+  "fail-closed.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 9,
+   "why": "what the runtime cannot enforce it refuses"
+  },
+  "fitness.test.ts": {
+   "class": "later",
+   "phase": 3,
+   "take": "none",
+   "cases": 22,
+   "why": "the check of the host"
+  },
+  "fixbug.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 9,
+   "why": "a contract with checks and an approval"
+  },
+  "g2-oracle.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 218,
+   "why": "every answer of a model tried against the gates",
+   "max_runs": 2
+  },
+  "gate3.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 1,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "gate4.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 10,
+   "why": "a hostile world"
+  },
+  "gates-load.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 4,
+   "why": "packages refused at load"
+  },
+  "github.test.ts": {
+   "class": "later",
+   "phase": 5,
+   "take": "run",
+   "cases": 7,
+   "why": "a write to GitHub"
+  },
+  "governance.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 5,
+   "why": "the system model"
+  },
+  "halt-revoke.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 14,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "halt.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 16,
+   "why": "stopping runs and tenants"
+  },
+  "init-windows.test.ts": {
+   "class": "later",
+   "phase": 3,
+   "take": "none",
+   "cases": 10,
+   "why": "key files, replaced by the key store"
+  },
+  "irreversible-tool.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 5,
+   "why": "approval of a tool call that cannot be undone"
+  },
+  "irreversible-value.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 2,
+   "why": "approval of a value that cannot be undone"
+  },
+  "isolation.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 12,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "journal-cases.test.ts": {
+   "class": "infrastructure",
+   "take": "unit",
+   "cases": 17,
+   "why": "vectors of the 0.1 journal"
+  },
+  "journal-chain.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 3,
+   "why": "the hash chain"
+  },
+  "journal-hash.test.ts": {
+   "class": "infrastructure",
+   "take": "unit",
+   "cases": 4,
+   "why": "vectors of the 0.1 journal"
+  },
+  "journal-verify.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 28,
+   "why": "a damaged journal is found"
+  },
+  "ladder.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 25,
+   "why": "design, read_only and live"
+  },
+  "language-0_8.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 8,
+   "why": "the gate between language versions"
+  },
+  "language.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 13,
+   "why": "the gate between language versions"
+  },
+  "ledger.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 24,
+   "why": "sub-programs written during a run"
+  },
+  "library-acceptance.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 10,
+   "why": "the sixty invoice acceptance program",
+   "loop": "kept"
+  },
+  "library-upgrade.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "selected",
+   "cases": 1,
+   "why": "a library update"
+  },
+  "library.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 44,
+   "why": "loading and revoking libraries"
+  },
+  "live-managed-agents.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 1,
+   "why": "Managed Agents"
+  },
+  "live.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 3,
+   "why": "a real model, which costs money"
+  },
+  "loop.test.ts": {
+   "class": "later",
+   "phase": "later",
+   "take": "selected",
+   "cases": 13,
+   "why": "the tool-using agent loop, outside phase 1"
+  },
+  "managed-agents.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 14,
+   "why": "Managed Agents"
+  },
+  "map.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 36,
+   "why": "one body per item, results in input order"
+  },
+  "mcp-client.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "unit",
+   "cases": 54,
+   "why": "how an answer of a tool server is classified"
+  },
+  "messages.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 7,
+   "why": "duplicate messages and package checks at load"
+  },
+  "mxc-windows.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 22,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "mxc.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 33,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "notify-plan.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 2,
+   "why": "sub-programs written during a run"
+  },
+  "notify.test.ts": {
+   "class": "later",
+   "phase": 3,
+   "take": "run",
+   "cases": 104,
+   "why": "notifications"
+  },
+  "onboard.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 10,
+   "why": "the system model"
+  },
+  "operations-claims.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 4,
+   "why": "who may take over a write"
+  },
+  "operations-cli.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 1,
+   "why": "the output bytes of released versions"
+  },
+  "operations-ground.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 23,
+   "why": "the behaviour of 0.7 that 0.8 replaced"
+  },
+  "operations-nullkey.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 4,
+   "why": "a write with an empty business key"
+  },
+  "operations-rest.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 72,
+   "why": "a write happens once across runs, races and refusals"
+  },
+  "operations.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 59,
+   "why": "a write happens once across runs"
+  },
+  "otel-collector.test.ts": {
+   "class": "package",
+   "phase": 6,
+   "take": "none",
+   "cases": 1,
+   "why": "OpenTelemetry, a package of its own"
+  },
+  "otel.test.ts": {
+   "class": "package",
+   "phase": 6,
+   "take": "none",
+   "cases": 44,
+   "why": "OpenTelemetry, a package of its own"
+  },
+  "paths.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "unit",
+   "cases": 7,
+   "why": "paths that leave their folder"
+  },
+  "pins.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 5,
+   "why": "sub-programs written during a run"
+  },
+  "plan.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 116,
+   "why": "sub-programs written during a run"
+  },
+  "projection.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 26,
+   "why": "what a person is shown and what is masked"
+  },
+  "readonly-commands.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 12,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "recovery.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 14,
+   "why": "crash recovery and replay"
+  },
+  "repeated-start.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 7,
+   "why": "a start that is sent twice"
+  },
+  "review.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 49,
+   "why": "a batch of questions and its waivers"
+  },
+  "role-less-member.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "run",
+   "cases": 3,
+   "why": "roles"
+  },
+  "sandbox-egress.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 39,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "sandbox-helper.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 5,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "sandbox.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "none",
+   "cases": 7,
+   "why": "isolation by a sandbox on a real host"
+  },
+  "seam.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 4,
+   "why": "tests that read the sources"
+  },
+  "shapes.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 21,
+   "why": "sub-programs written during a run"
+  },
+  "specdiff.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 8,
+   "why": "the system model"
+  },
+  "stages.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 20,
+   "why": "stages and reports"
+  },
+  "start-handoff.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 30,
+   "why": "a start whose hand-off is lost"
+  },
+  "superset-0.7/cli-library.test.ts": {
+   "class": "duplicate",
+   "take": "none",
+   "cases": 6,
+   "why": "runs cli-library.test.ts again under the label 0.7"
+  },
+  "superset-0.7/cli-review.test.ts": {
+   "class": "duplicate",
+   "take": "none",
+   "cases": 8,
+   "why": "runs cli-review.test.ts again under the label 0.7"
+  },
+  "superset-0.7/connectors.test.ts": {
+   "class": "duplicate",
+   "take": "none",
+   "cases": 62,
+   "why": "runs connectors.test.ts again under the label 0.7"
+  },
+  "superset-0.7/library-acceptance.test.ts": {
+   "class": "duplicate",
+   "take": "none",
+   "cases": 10,
+   "why": "runs library-acceptance.test.ts again under the label 0.7"
+  },
+  "superset-0.7/library-upgrade.test.ts": {
+   "class": "duplicate",
+   "take": "none",
+   "cases": 1,
+   "why": "runs library-upgrade.test.ts again under the label 0.7"
+  },
+  "superset-0.7/library.test.ts": {
+   "class": "duplicate",
+   "take": "none",
+   "cases": 44,
+   "why": "runs library.test.ts again under the label 0.7"
+  },
+  "superset-0.7/review.test.ts": {
+   "class": "duplicate",
+   "take": "none",
+   "cases": 49,
+   "why": "runs review.test.ts again under the label 0.7"
+  },
+  "supervision.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "selected",
+   "cases": 9,
+   "why": "restart, throttling and escalation"
+  },
+  "system.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 2,
+   "why": "the system model"
+  },
+  "temporal.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 20,
+   "why": "the Temporal scheduler"
+  },
+  "tests-signed.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 3,
+   "why": "the program's own tests with signed decisions"
+  },
+  "tests.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 3,
+   "why": "the program's own tests"
+  },
+  "tick.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 13,
+   "why": "the driver of waiting runs"
+  },
+  "tools.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 12,
+   "why": "tools of the agent loop, without a run of their own"
+  },
+  "upgrade-0_8.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 5,
+   "why": "upgrading a released store"
+  },
+  "upgrade-connectors-record.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 3,
+   "why": "upgrading a released store"
+  },
+  "upgrade-connectors.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 21,
+   "why": "upgrading a released store"
+  },
+  "upgrade-record.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 1,
+   "why": "upgrading a released store"
+  },
+  "verifier-process.test.ts": {
+   "class": "later",
+   "phase": "later",
+   "take": "selected",
+   "cases": 29,
+   "why": "a verifier in a process of its own, for which the plan names no phase"
+  },
+  "verifier.test.ts": {
+   "class": "later",
+   "phase": 5,
+   "take": "none",
+   "cases": 8,
+   "why": "running a project's test command"
+  },
+  "views-default.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 6,
+   "why": "the output bytes of released versions"
+  },
+  "views-envelope.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 14,
+   "why": "sub-programs written during a run"
+  },
+  "views-role.test.ts": {
+   "class": "later",
+   "phase": 4,
+   "take": "run",
+   "cases": 16,
+   "why": "roles"
+  },
+  "views.test.ts": {
+   "class": "kept",
+   "phase": 1,
+   "take": "run",
+   "cases": 7,
+   "why": "the view of a run"
+  },
+  "violation-seam.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 1,
+   "why": "tools of the agent loop, without a run of their own"
+  },
+  "violations.test.ts": {
+   "class": "later",
+   "phase": "later",
+   "take": "selected",
+   "cases": 12,
+   "why": "what the tool-using agent loop may not do"
+  },
+  "workspace.test.ts": {
+   "class": "cut",
+   "take": "none",
+   "cases": 6,
+   "why": "the system model"
+  }
+ },
+ "bridge": {
+  "acs-opa.test.ts": {
+   "class": "package",
+   "take": "none",
+   "cases": 1,
+   "why": "the policy package"
+  },
+  "cli-replay.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 24,
+   "why": "recorded calls the native binary is held to as well"
+  },
+  "connectors.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 7,
+   "why": "tool digests, already in vectors/tool-digest"
+  },
+  "corpus.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 2,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "facade-shape.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 9,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "facade.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 14,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "host.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 32,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "library.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 12,
+   "why": "the gate of language 0.6"
+  },
+  "mcp-replay.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 6,
+   "why": "recorded calls the native binary is held to as well"
+  },
+  "no-compiler-mode.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 1,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "node-rust-entry.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 3,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "provenance.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 7,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "refusal.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 3,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "release-version.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 14,
+   "why": "one version number everywhere"
+  },
+  "seam.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 9,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "session.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 18,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  },
+  "timing.test.ts": {
+   "class": "infrastructure",
+   "take": "none",
+   "cases": 2,
+   "why": "the WebAssembly bridge, which goes with the runtime"
+  }
+ },
+ "rules": [
+  {
+   "file": "asks.test.ts",
+   "match": "^sub-programs and amendments",
+   "class": "cut",
+   "why": "sub-programs written during a run"
+  },
+  {
+   "file": "asks.test.ts",
+   "match": "^the test of the sources",
+   "class": "infrastructure",
+   "why": "reads the sources"
+  },
+  {
+   "file": "asks.test.ts",
+   "match": "> governance: ",
+   "class": "cut",
+   "why": "classes of files with owners"
+  },
+  {
+   "file": "envelope.test.ts",
+   "match": "^approve E by r, in an environment",
+   "class": "cut",
+   "why": "the system model"
+  },
+  {
+   "file": "envelope.test.ts",
+   "match": "a degrade fallback$",
+   "class": "cut",
+   "why": "a fallback agent"
+  },
+  {
+   "file": "irreversible-value.test.ts",
+   "match": "an environment's human tier",
+   "class": "cut",
+   "why": "the system model"
+  },
+  {
+   "file": "library.test.ts",
+   "match": "reads the components and the remote agents",
+   "class": "cut",
+   "why": "the system model and remote agents"
+  },
+  {
+   "file": "library.test.ts",
+   "match": "> refuses an amendment of a program",
+   "class": "cut",
+   "why": "sub-programs written during a run"
+  },
+  {
+   "file": "start-handoff.test.ts",
+   "match": "^a program that works on components",
+   "class": "cut",
+   "why": "the system model"
+  },
+  {
+   "file": "supervision.test.ts",
+   "match": "^degrade\\(to: F\\)",
+   "class": "cut",
+   "why": "a fallback agent"
+  },
+  {
+   "file": "fail-closed.test.ts",
+   "match": "its delegation's sandbox|^a sandbox requirement",
+   "class": "later",
+   "phase": 4,
+   "why": "isolation by a sandbox"
+  }
+ ],
+ "unstable": [
+  {
+   "file": "halt.test.ts",
+   "test": "a halt of every tenant > ends the open runs of every tenant and refuses their starts; a tenant's own halt covers only that tenant",
+   "wordless": true,
+   "why": "two halts of one millisecond: the refusal names one or the other, so its text is left out"
+  }
+ ]
+}
