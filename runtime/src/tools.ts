@@ -15,7 +15,7 @@ import { posix } from "node:path";
 import type { CapVal, SandboxRequirement } from "@mandate/bridge";
 import type { ToolSpec } from "./adapters.js";
 import type { ExecRequest, ExecResult } from "./sandbox.js";
-import type { JsonSchema } from "./schema.js";
+import { schemaErrors, type JsonSchema } from "./schema.js";
 import { canonical, type Value } from "./values.js";
 
 /** Longest tool output a model sees; the rest is cut and marked. */
@@ -192,6 +192,34 @@ export function commandFor(tools: AgentTools, name: string, input: Record<string
     }
   }
   return new Denied(`there is no tool ${name}`, "malformed");
+}
+
+/** A word a shell reads as it is written: no quote, escape, expansion, operator or glob in it. */
+const PLAIN_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;
+
+/**
+ * The call a `run` with its command and arguments in one string (`command: "node --test"`) should have been, or
+ * undefined when it is not one. It is one only when there is one way to read it and the runtime would take that call:
+ *
+ * - `args` is absent or empty: with arguments in both places it is not known which of them were meant;
+ * - the string is plain words with spaces between them. One with a quote, an operator or a line break is not split:
+ *   `npm test && rm -rf /` begins with an allowed command, and asks for another;
+ * - the call apart fits the tool's schema and passes every check of `commandFor`: the commands, the argument prefixes
+ *   and the working directory.
+ *
+ * It serves the judgement and the message only. No caller may run what it returns.
+ */
+export function apartFromArgs(tools: AgentTools, input: Record<string, unknown>): Record<string, unknown> | undefined {
+  const { command, args } = input;
+  if (typeof command !== "string" || !(args === undefined || (Array.isArray(args) && !args.length))) return undefined;
+  // A command the grant lists with a space in its name is that command.
+  if (tools.scope.exec.some((e) => e.command === command)) return undefined;
+  const [first, ...rest] = command.split(" ").filter((w) => w !== "");
+  if (first === undefined || !rest.length || ![first, ...rest].every((w) => PLAIN_WORD.test(w))) return undefined;
+  const apart = { ...input, command: first, args: rest };
+  const run = tools.specs.find((s) => s.name === "run");
+  if (!run || schemaErrors(run.input_schema as JsonSchema, apart as Value).length) return undefined;
+  return commandFor(tools, "run", apart) instanceof Denied ? undefined : apart;
 }
 
 /** What the model is told a tool did. `grep` finding nothing is not an error. */

@@ -823,9 +823,10 @@ rule ([`docs/KNOWN-LIMITS.md`](../docs/KNOWN-LIMITS.md#a-models-decision-and-cri
 The runtime loads a package of language 0.8 with the rules it has for 0.7,
 and what 0.8 adds above: a connector's write tool marked `irreversible` is
 an irreversible effect, authorized by a person by default, and the card
-notes that a tool's class is declared; and a keyed write is claimed across
-runs, with the card's sentences on it ("Idempotency across runs"). A package
-of an
+notes that a tool's class is declared; a keyed write is claimed across
+runs, with the card's sentences on it ("Idempotency across runs"); and an
+agent's loop counts its repairs by kind
+([`runtime.md`](runtime.md#agent-loops-82), **Repairs**). A package of an
 earlier language is loaded and run as before. A package whose language is
 unknown (`mandate/0.9`) is rejected at load. A package's modules are each
 verified under the rules of their own language, so a 0.7 package that holds

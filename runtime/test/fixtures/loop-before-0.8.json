@@ -1,0 +1,2942 @@
+{
+ "0.2: ends well": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/0/tool/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:af155c78154535335b0f8c8c5c0dbb6cb350ca941266b385194e32bbcc79ffd3",
+   "/defs/React/body/0/value/step/1/tool/0 tool succeeded sha256:635416181205e6c2884e1e4e66f579398710d7512c5a2661754894956c42f976",
+   "/defs/React/body/0/value/step/1/tool/1 tool succeeded sha256:41532fe54be2813ed9bd7be92579c19bdf4f5ec98b6a7053f8b6368bf3e14678",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:255d175476c1f87fd7da06839012aaaabdca15696e46bc123043cd275374c8f3"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:4b4bacf181dd4f9e833f50670023850292991217fba044b42d8cda0a3e5c5c63",
+   "command_completed sha256:607db9af0b49673ac73ecf0af1d042611baf6956feb829d489ee103cba075230",
+   "command_dispatched sha256:4f1207a1d1dac82b65d3a5dd0f1916ac2e2bf61e8c7d5279034a0ac5b0eb6794",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_dispatched sha256:fc5ff9e8e75475f85d68443372d1eb0e5029e0656ee583d152ee1cdfd0550156",
+   "command_completed sha256:5efd16d04073dbd6debbac553ee8995a6e558ba4b5713740c3bcdcbc091ef37d",
+   "command_dispatched sha256:0a53913df7b2fa4452a700fb500810cd40457b593dcca1362be2ca840336a1b5",
+   "command_completed sha256:dd9b7a28bd5e31f98b12b04b0aa7e0420a8c3595f496be6c35fddd74b3f3105a",
+   "command_dispatched sha256:dba0648a41fbb5d7ebb571745f87ddf0c20d93c8951b370bfee106e7a1374b84",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_completed sha256:5a73d38ffd3dd340e73ce52d3b30fce88013cd784ef6437c9ffe59377111e0c8",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:2d9bc75f1d00271abf6f87524e054048bc5aec1fee195345369cf4eb6e9af2cd",
+   "sha256:19edf85e6318b9c294f077050a6cb9249698361161d7ad7553675a4245ffb998"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "r-a.txt",
+      "name": "read_file",
+      "input": {
+       "path": "/work/repo/a.txt"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "r-a.txt",
+      "content": "made-up a.txt"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "w-a.js",
+      "name": "write_file",
+      "input": {
+       "path": "src/a.js",
+       "content": "made-up"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "x-8a425825",
+      "name": "run",
+      "input": {
+       "command": "node",
+       "args": [
+        "--test"
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "w-a.js",
+      "content": "written"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-8a425825",
+      "content": "exit code 0\npass 1\n"
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: clock-steps-1": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "SchemaMismatch",
+     "detail": "the model's reply was cut off at the output limit",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/React/body/0/value delegate failed sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/0/tool/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:af155c78154535335b0f8c8c5c0dbb6cb350ca941266b385194e32bbcc79ffd3",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:ed115bd596b438c64cde540dc6d3e0ae44eb0da8c62f72b271c7cc80ce1ef12b",
+   "/defs/React/body/0/value/step/3 turn succeeded sha256:57dda63f84a31234f06f0c9c42a84c9b2417e789befd10af8a443ddfd37353bf"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:4b4bacf181dd4f9e833f50670023850292991217fba044b42d8cda0a3e5c5c63",
+   "command_completed sha256:607db9af0b49673ac73ecf0af1d042611baf6956feb829d489ee103cba075230",
+   "command_dispatched sha256:4f1207a1d1dac82b65d3a5dd0f1916ac2e2bf61e8c7d5279034a0ac5b0eb6794",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/1/tool/0",
+     "agent": "Fixer",
+     "count": 1,
+     "detail": "run: node --test is not a command you may run (node)",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:83f9919254b0a6fe8069faf7160d8e09f9c41bd1f520c7458fa4413bed8ba93f",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/2/tool/0",
+     "agent": "Fixer",
+     "count": 2,
+     "detail": "run: node --test is not a command you may run (node)",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:de84a7a7e4f9cec9a10c29a008a5f8be0f0f3e52499a3904f664bb16bc03abb8",
+   "command_completed sha256:47bf3e3ad1231e42f2fc5a4e61ca460cd50632db74763b4dbd3ce080de4641e8",
+   "command_completed sha256:9aa4174f595f244b111699024b9312a9aa1e027c2358833bcffc7c5288f19cf0",
+   "run_failed sha256:6d5650f10ac752c1dcc3c6d516e1f30c0180ba7d187987232a95ad755d5f674a"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:2d9bc75f1d00271abf6f87524e054048bc5aec1fee195345369cf4eb6e9af2cd",
+   "sha256:d8f2dabfb4ac149c9e4ef09bdafec3d1eddc373fc1cdbe626d437c1104169b4d",
+   "sha256:e8a16846bfe582df1e9d684809ffb23ae2d5a6f6c06aa933c1a55d9124762f62"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "r-a.txt",
+      "name": "read_file",
+      "input": {
+       "path": "/work/repo/a.txt"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "r-a.txt",
+      "content": "made-up a.txt"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-7fc3c0b2",
+      "name": "run",
+      "input": {
+       "command": "node --test",
+       "args": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-7fc3c0b2",
+      "content": "Refused: node --test is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-7fc3c0b2",
+      "name": "run",
+      "input": {
+       "command": "node --test",
+       "args": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-7fc3c0b2",
+      "content": "Refused: node --test is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: one of each kind": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "SchemaMismatch",
+     "detail": "the result does not fit Text: / must be string",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/React/body/0/value delegate failed sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:20652cb74af5cb05978e264fef383be12cac01d41dd3e91d4b2bb2405bf419af",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:2f8018ffd58a9375d6e01be4dd4cf76a98476fc5df5515a9cce8cb274feea4be"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:719a4ac20fe859c6c7f02e0799d36266a57773b4cca4bd8875d05cb6df7c7dc0",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_dispatched sha256:d6e513e6302de3f4815d9b42809ccd875773a6758f1aea3c14923feab6e5f5bd",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_completed sha256:b3080305d38c487380b0081f9297849424bdec112bf976ee4962ca5d09442abe",
+   "run_failed sha256:63681680997ef20cb5221040d5b96dc93111d10c5cf741f4011d43d40c50ca48"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:a537b06084cabb50926bc154e682ebccdd19b7736f20458272d2126f1def5680",
+   "sha256:bb27a5bfbc83a98b1ea1b6fed6b2bca376e7fb2afe850bf95c5221df80e2b756"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "t",
+      "name": "edit_file",
+      "input": {}
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "t",
+      "content": "There is no tool edit_file. You have: read_file, list_dir, grep, write_file, run, finish.",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-b08895f4",
+      "name": "run",
+      "input": {
+       "command": "node"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-b08895f4",
+      "content": "Invalid arguments: / must have required property 'args'",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: a turn that observes something new between them": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "InvalidTool",
+     "detail": "there is no tool edit_file",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/React/body/0/value delegate failed sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:09b0002bff6963bb7df11ac2ae5d2ab6b511e7dba16ae605c82fdbef314c1801",
+   "/defs/React/body/0/value/step/1/tool/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:faf1a3eb34d27b32c4ff65cfba6d9c00615e50c25c7853374234933a754348b0",
+   "/defs/React/body/0/value/step/3 turn succeeded sha256:7d2ec3f7b928d48fc678b4634959f0388ea3a737ddd5a4978422f0e88b143117",
+   "/defs/React/body/0/value/step/3/tool/0 tool succeeded sha256:604a61b9570bb872af10715ebb31895d313b6b6cd02f7d8597e71fd32595ff7a",
+   "/defs/React/body/0/value/step/4 turn succeeded sha256:d2f737ece9593ea7b951105831680155a6863bb25e77945c2e75643f0aa7c988"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/0/tool/0",
+     "agent": "Fixer",
+     "count": 1,
+     "detail": "run: node --test is not a command you may run (node)",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:59adf56d012e736a7257f505ad4344a77a5d43c7c2317cd03dfd6481456fc384",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_dispatched sha256:fc5ff9e8e75475f85d68443372d1eb0e5029e0656ee583d152ee1cdfd0550156",
+   "command_completed sha256:5efd16d04073dbd6debbac553ee8995a6e558ba4b5713740c3bcdcbc091ef37d",
+   "command_dispatched sha256:83f9919254b0a6fe8069faf7160d8e09f9c41bd1f520c7458fa4413bed8ba93f",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_dispatched sha256:c3bc5fe4e8764796efb8960ab3e7db9818473ac0af4caa3ca832cba76578099f",
+   "command_completed sha256:47bf3e3ad1231e42f2fc5a4e61ca460cd50632db74763b4dbd3ce080de4641e8",
+   "command_dispatched sha256:a09c277dfcc4e10b65fd735bf88b3919211e109a0fb63a022fe68a081c1dd308",
+   "command_completed sha256:a430a71cf62261ce43086a0913ca754f47716f762541b7ed2f92e77e68121e83",
+   "command_dispatched sha256:003ae1ec295be3634d9ef6745ccf5a2e6fb8c0bd4fff42be4cd589729df4f027",
+   "command_completed sha256:b9622a40721336dcd485e868375b8e7f3183efb5cd11f8b22297a061a0160aff",
+   "command_completed sha256:58f6a2ef288cbb7c9e24c198e8dc67c79a7a3bf092607fb825b0ee807690c67f",
+   "run_failed sha256:34446c68f1c3edb942fd9a2d8400aa8a6d2c59e259a2a821b29d079a8f8c2cbb"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:a7201fac09815f6e3bd9cc461369d0a08744eda208f06c9047e6757c3c57688b",
+   "sha256:5568fedd54bdef6b894fe44963a8b172771802f456fbb696d56230d762a3aeed",
+   "sha256:fae4580018dec797dcadf635e323f617ab8b8634ed5ec53d1bf587e497556802",
+   "sha256:5a54dc21e389170a031e09b08dd28f2b2197d09320a3fbaafaea7c1dab0de772"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-7fc3c0b2",
+      "name": "run",
+      "input": {
+       "command": "node --test",
+       "args": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-7fc3c0b2",
+      "content": "Refused: node --test is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "r-a.txt",
+      "name": "read_file",
+      "input": {
+       "path": "/work/repo/a.txt"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "r-a.txt",
+      "content": "made-up a.txt"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "done",
+      "name": "finish",
+      "input": {
+       "result": 1
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "done",
+      "content": "The result does not fit the schema: / must be string. Call finish again with a corrected result.",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "r-b.txt",
+      "name": "read_file",
+      "input": {
+       "path": "/work/repo/b.txt"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "r-b.txt",
+      "content": "made-up b.txt"
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: the same kind three times": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "SchemaMismatch",
+     "detail": "the result does not fit Text: / must be string",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/React/body/0/value delegate failed sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:a6642a541838758bc71f6020cd75036719b241db3c8e144829d2e1061bf651d3",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:0838182d77eb92112846f3b7f3a3756e4ca65c61fd5b8ce404940c13a5c0e3fb"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:770c9a8ab96359f38b6c7b9fc8dab25c265dd78b7f133517ceb66e6388d10268",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_dispatched sha256:3aa484bcec6e4add5546ef8320c4ac14995cf8e33b5c258070d6a9ab4ee4566e",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_completed sha256:b3080305d38c487380b0081f9297849424bdec112bf976ee4962ca5d09442abe",
+   "run_failed sha256:63681680997ef20cb5221040d5b96dc93111d10c5cf741f4011d43d40c50ca48"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:c8157282d6b045c6b051d56788db3c47b102ea2b2b6799158789d81b0e6818d9",
+   "sha256:a213001d171146b855205b402752901ea3b1c7573de777eebca38c47deacf90d"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "done",
+      "name": "finish",
+      "input": {
+       "result": 1
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "done",
+      "content": "The result does not fit the schema: / must be string. Call finish again with a corrected result.",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "done",
+      "name": "finish",
+      "input": {
+       "result": 2
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "done",
+      "content": "The result does not fit the schema: / must be string. Call finish again with a corrected result.",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: arguments outside the grant": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:1d443110dcb950eb51f68c51da36e4ccc7f7ad0fddfa4f012a281d405c79f660",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:1b7b86ad756103c6e4d2d434da0870aaaf53f7bc6cb50066bdb1333f478be07c"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/0/tool/0",
+     "agent": "Fixer",
+     "count": 1,
+     "detail": "run: node -e 1 does not start with an allowed argument prefix",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:d0b538c84acee0a1cb2dc39ac095adafc255289d49106c3cd83636f632910ac1",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/1/tool/0",
+     "agent": "Fixer",
+     "count": 2,
+     "detail": "run: node -e 1 is not a command you may run (node)",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:6cebdb2ea0247295c7d0843eae4fed93e3f4ec4412ff96128094a60be9c8c5af",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_completed sha256:5f9852799135e35163d9e18006377adb6f0fda09063d04b158e617dc5a80107d",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:285b0c74e43b2415e51985a688954b99b8025fcde081e9a3e05e3a034fc2dbbd",
+   "sha256:a56d95b503cd6e688952340a22b8511ec49405fdc28b7cff3a2d96bad00eead4"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-fc4c1ba1",
+      "name": "run",
+      "input": {
+       "command": "node",
+       "args": [
+        "-e",
+        "1"
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-fc4c1ba1",
+      "content": "Refused: node -e 1 does not start with an allowed argument prefix",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-3d43610b",
+      "name": "run",
+      "input": {
+       "command": "node -e 1",
+       "args": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-3d43610b",
+      "content": "Refused: node -e 1 is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: one string without args": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:4eeed1af42889cff4ca50e04a31c44631bdc51317f44f1cd2954cfe1dce7b92e"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:9818d8b00fe7d7fb97db0e1e2adfbe6df0a424f2c3b0bc389b4f00d1f6ac9de1",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:eff103ca6c350cbe13998f505b94ab610430381bcfd7bb268e475b244c558cfd",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:cfa15bccbeae82c5a29b11922ff68835a630ae3d780b04eb03dd17625fb2150f"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-202a21d1",
+      "name": "run",
+      "input": {
+       "command": "node --test"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-202a21d1",
+      "content": "Invalid arguments: / must have required property 'args'",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: a call cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:123cfd664da8c569308e2470a0f375787032a94affa45d6f4a50990fadce0dbc"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:0a1f9a1b432b5932eb2df63e045b88b4d7cd9274f891648dde0825691288bad1",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:eff103ca6c350cbe13998f505b94ab610430381bcfd7bb268e475b244c558cfd",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:bb866ad6cf3f5b3c154c4588691435ccc8e97d61ed8c8f5dfa904b340edeb2b7"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "I will"
+     },
+     {
+      "type": "tool_use",
+      "id": "w-a.js",
+      "name": "write_file",
+      "input": {
+       "path": "src/a.js",
+       "content": "made-up"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "w-a.js",
+      "content": "Your reply was cut off at the output limit; this call did not run. Make smaller steps.",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: finish cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:8118741a84240a03dd68354bdd17b27793dcfb05e15c9d1013d7e89074a99ee4"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:076cf53a6be5f9b5d972dc157f5bfc1f493470302093a332dbe003075cfa6503",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:eff103ca6c350cbe13998f505b94ab610430381bcfd7bb268e475b244c558cfd",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:189f6828d3548582c282e1f131dca5430f2e8715bb8a1f8f0d9a310d70763a1a"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "done",
+      "name": "finish",
+      "input": {
+       "result": "half"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "done",
+      "content": "Your reply was cut off at the output limit; this call did not run. Make smaller steps.",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: text cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:f05a55815314157786a816f5b5a2def5c1be54ce1f9c7b410df4e88bf1d8e338"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:6c26a719d106850c8fb9482386bd9a2e6c46f94309f44641dc2fc82dc14409db",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:eff103ca6c350cbe13998f505b94ab610430381bcfd7bb268e475b244c558cfd",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:a80201eb56eed78818824e3352b9f4fd5a4a4f8be9cc09da97897d170138b03e"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "I will"
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Call finish with your result when you are done."
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: an empty reply cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:25ca79eeefd5f4e2761fa99e58382917112dad752d4e82aded37e929115e7b48"
+  ],
+  "events": [
+   "run_accepted sha256:0900381bf85d0f4262f17d29ff03403202c7368a7fa3448913a3fb24cd037e86",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:553c6b9e7fb642321a7fc1f87eec95047ab7723d771c599f31436759b8f0b8e1",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:eff103ca6c350cbe13998f505b94ab610430381bcfd7bb268e475b244c558cfd",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:1d3400088bbb2ab8fa3e247220412991d88906b777f597ef48e4a7413c6b9cbd"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": []
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Call finish with your result when you are done."
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: a plan ends well": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/plan/1 tool succeeded sha256:41532fe54be2813ed9bd7be92579c19bdf4f5ec98b6a7053f8b6368bf3e14678",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:a68b6fb038980c91178a6b7c3e44f261c0d9c25ab6ae2192cbaf35e0c691b009"
+  ],
+  "events": [
+   "run_accepted sha256:f06877110db66777845ee384497d01772ea147209c9ed50cd573c02d20114016",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:f2c8cb815fbad41cf2a1e32e7611b329212d3ba43a1b03cc83adad2478fcc232",
+   "command_completed sha256:5d836bcac1b0bd42e69dc50d8c0c5931afff49268d36e321ea4e8dd135687609",
+   "command_dispatched sha256:2da1e4ed7f1a1ceb8af8b71a5164653fb7c058924a0cbefb989c9d188f19b7a5",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_completed sha256:00d6a4f7d646e6c45c8bd90569910c24f03eff544edba28755d97af1afc65d54",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:88572a13a9da71afda707e8c2825a728c95263ed1f5452b797ba3b6dab1e7528"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        },
+        {
+         "tool": "run",
+         "input": {
+          "command": "node",
+          "args": [
+           "--test"
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"},{\"result\":\"exit code 0\\npass 1\\n\",\"step\":1,\"tool\":\"run\"}]"
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: a plan cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:30fb8b92ba00f5a6655b41fafbd85e3a743d359ef70ae3bc670d5d4b3f1b05ce",
+   "/defs/Plan/body/0/value/step/2 turn succeeded sha256:e50541cf7f81bad745dab8de2437e086e1fccd7ed85f318a230ae54553c49a8e"
+  ],
+  "events": [
+   "run_accepted sha256:f06877110db66777845ee384497d01772ea147209c9ed50cd573c02d20114016",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:2322ca40192931655dafa3c89ba26d1980f04bfc33900672440873a32425bc3c",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_dispatched sha256:e0a544d6a3647ffb71a829ebf4aad2d7642b341aaf4e780580d694cee26734a3",
+   "command_completed sha256:50f554790ce5def9d2d96d92592a035d06a39a3d75bd775b3dc2cfa67e14502b",
+   "command_completed sha256:2830cc55122af1d45bebaa46dfdcfe58e532f4930d2adb3a3b74e48990b39cfb",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:fdc0b7721ed8ed4639ac42763f0b7f8cf0c80de8ad3490cbf4f01612b6f8784d",
+   "sha256:74d16af1f7212c5ebb0e28ff382ae792c4fe96a18e79d279949413b8f50c5a4d"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"}]"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "Only finish can be called now.",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: the finish of a plan cut off": {
+  "state": "succeeded",
+  "result": "half",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:30fb8b92ba00f5a6655b41fafbd85e3a743d359ef70ae3bc670d5d4b3f1b05ce"
+  ],
+  "events": [
+   "run_accepted sha256:f06877110db66777845ee384497d01772ea147209c9ed50cd573c02d20114016",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:2322ca40192931655dafa3c89ba26d1980f04bfc33900672440873a32425bc3c",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_completed sha256:3f775f24b7948d101a941bd1a8c30ae3e3f70bf88131e3a4d6c41e050c4f5364",
+   "run_succeeded sha256:f70d22be3903941ba9dbc933c034ae4597db807f0b630d79e7497ca5b0de1bf9"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:fdc0b7721ed8ed4639ac42763f0b7f8cf0c80de8ad3490cbf4f01612b6f8784d"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"}]"
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: empty replies cut off around a plan": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:e0d505d440420f1da2ddbaf3ad816448ac2c18d317839abb386e9e3844fcb188",
+   "/defs/Plan/body/0/value/step/2 turn succeeded sha256:0189c01258fde4c5729bce4b317f387a38a8b7ef2d0200673430c22b05bd2177",
+   "/defs/Plan/body/0/value/step/3 turn succeeded sha256:cf68279e9ebca32add76992ae830cd706f94110243c5670a466b1eb39d7631aa"
+  ],
+  "events": [
+   "run_accepted sha256:f06877110db66777845ee384497d01772ea147209c9ed50cd573c02d20114016",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:c57d85da9dfd867059d4f06b901f383a33a0dfcc3a7079a385cceb8170cc641e",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:e888a788d09893d8108f87e2f3340a038342a1aa25886129d86aabc675155c52",
+   "command_completed sha256:50f554790ce5def9d2d96d92592a035d06a39a3d75bd775b3dc2cfa67e14502b",
+   "command_dispatched sha256:93fc318b7e23460661e906cdcea906364c437ffee2c2e92f41f7339e5589f3ce",
+   "command_completed sha256:751dccb5a74c547f7451a2477ee9efb0d868e54240f6474fda6e30baf18adc71",
+   "command_completed sha256:6a06bd50bc16988ed0f9cbec666568ceed5b02c60c6cd7fc34d0880944e11643",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:eacfa6ef9ceafa3f50105dfa29ffbd800e4f4a8141e8475bdd1613e119e87f5e",
+   "sha256:0eaaf16b98e16b598b89a903b8eb5a01ea6dd94bacb5ca18b2bd7ebfdcae147d",
+   "sha256:002b68e9189fb16e3d0025dd43d91d226a57f97f540d35f1e0103746bfb279de"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": []
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Call submit_plan with your plan."
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"}]"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": []
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Call finish with your result."
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: a plan with a command in one string": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:4883b9a87ba6923cb3f1b98b5ec35976c8bf84f74c601018a5cc16dc7f01c049",
+   "/defs/Plan/body/0/value/step/2 turn succeeded sha256:e5d1eb1ccb629179c2615e6f264ff282a3aa1ef68ebadd740959feec12a61c03"
+  ],
+  "events": [
+   "run_accepted sha256:f06877110db66777845ee384497d01772ea147209c9ed50cd573c02d20114016",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/Plan/body/0/value/step/0/plan/0",
+     "agent": "Planner",
+     "count": 1,
+     "detail": "run: node --test is not a command you may run (node)",
+     "delegate": "/defs/Plan/body/0/value"
+    }
+   },
+   "command_dispatched sha256:47e3caff315bf46f2c5bd24d6d032e0f81e61aeda5d6028ef81685c7eb5252ad",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:edc3e25891ea785d8c41d6b1a83008406d3c76f7b734129a20fa5ed11765fdf4",
+   "command_completed sha256:50f554790ce5def9d2d96d92592a035d06a39a3d75bd775b3dc2cfa67e14502b",
+   "command_completed sha256:2830cc55122af1d45bebaa46dfdcfe58e532f4930d2adb3a3b74e48990b39cfb",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:0ded8b4b8500e058eeeabb1c3b749d9b9a733565f55fd7873905f4c4fc11a297",
+   "sha256:aef5bf85d232c0f511ec94221009b1d635bf67da698e78a4c3a5e03063bf668e"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "run",
+         "input": {
+          "command": "node --test",
+          "args": []
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "The plan was not run:\n- step 0 (run): node --test is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"}]"
+     }
+    ]
+   }
+  ]
+ },
+ "0.2: plans wrong in two kinds": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "InvalidTool",
+     "detail": "step 0: there is no tool \"edit_file\"; you have read_file, list_dir, grep, write_file, run",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/Plan/body/0/value delegate failed sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:b3f1180924c20c9a947587e8c1ea12b525ffd5561d8d4569a2f68f4bf9298d9a",
+   "/defs/Plan/body/0/value/step/2 turn succeeded sha256:7335ab38d7848a5f48bb1d5561b28f08a326caa144470cbea416a2fa80a1ef2c"
+  ],
+  "events": [
+   "run_accepted sha256:f06877110db66777845ee384497d01772ea147209c9ed50cd573c02d20114016",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:47e3caff315bf46f2c5bd24d6d032e0f81e61aeda5d6028ef81685c7eb5252ad",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_dispatched sha256:45bdca3186e7798d456e4c40258dd7a7ec70014a0fba0f5091b714bd72481794",
+   "command_completed sha256:50f554790ce5def9d2d96d92592a035d06a39a3d75bd775b3dc2cfa67e14502b",
+   "command_completed sha256:aa4cbdd5d5af06b0e103bf4af4f1f1c54bff6bbe1a3941739975c9d640148236",
+   "run_failed sha256:4d9c1394c9609cab3585b7def88bf67a44e2ada610d7a8ab709a71ad50705c7a"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:e3ca71166049fed5bde2465c6c94b31735a729f0a90e1b49f0b80827d3983fc6",
+   "sha256:f55719cd7043786d7f4c361531f19283ed4d1cdbfb3f40dff6a8ed7398266080"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "edit_file",
+         "input": {}
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "The plan was not run:\n- step 0: there is no tool \"edit_file\"; you have read_file, list_dir, grep, write_file, run",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "The plan was not run:\n- the plan has no steps",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: ends well": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/0/tool/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:af155c78154535335b0f8c8c5c0dbb6cb350ca941266b385194e32bbcc79ffd3",
+   "/defs/React/body/0/value/step/1/tool/0 tool succeeded sha256:635416181205e6c2884e1e4e66f579398710d7512c5a2661754894956c42f976",
+   "/defs/React/body/0/value/step/1/tool/1 tool succeeded sha256:41532fe54be2813ed9bd7be92579c19bdf4f5ec98b6a7053f8b6368bf3e14678",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:255d175476c1f87fd7da06839012aaaabdca15696e46bc123043cd275374c8f3"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:4b4bacf181dd4f9e833f50670023850292991217fba044b42d8cda0a3e5c5c63",
+   "command_completed sha256:607db9af0b49673ac73ecf0af1d042611baf6956feb829d489ee103cba075230",
+   "command_dispatched sha256:4f1207a1d1dac82b65d3a5dd0f1916ac2e2bf61e8c7d5279034a0ac5b0eb6794",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_dispatched sha256:fc5ff9e8e75475f85d68443372d1eb0e5029e0656ee583d152ee1cdfd0550156",
+   "command_completed sha256:5efd16d04073dbd6debbac553ee8995a6e558ba4b5713740c3bcdcbc091ef37d",
+   "command_dispatched sha256:0a53913df7b2fa4452a700fb500810cd40457b593dcca1362be2ca840336a1b5",
+   "command_completed sha256:dd9b7a28bd5e31f98b12b04b0aa7e0420a8c3595f496be6c35fddd74b3f3105a",
+   "command_dispatched sha256:dba0648a41fbb5d7ebb571745f87ddf0c20d93c8951b370bfee106e7a1374b84",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_completed sha256:10af52c3c5a3d692a693c45ec973a3d111b9ee9918062d986aeb9a6fb21cf1a5",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:2d9bc75f1d00271abf6f87524e054048bc5aec1fee195345369cf4eb6e9af2cd",
+   "sha256:19edf85e6318b9c294f077050a6cb9249698361161d7ad7553675a4245ffb998"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "r-a.txt",
+      "name": "read_file",
+      "input": {
+       "path": "/work/repo/a.txt"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "r-a.txt",
+      "content": "made-up a.txt"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "w-a.js",
+      "name": "write_file",
+      "input": {
+       "path": "src/a.js",
+       "content": "made-up"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "x-8a425825",
+      "name": "run",
+      "input": {
+       "command": "node",
+       "args": [
+        "--test"
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "w-a.js",
+      "content": "written"
+     },
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-8a425825",
+      "content": "exit code 0\npass 1\n"
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: clock-steps-1": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "SchemaMismatch",
+     "detail": "the model's reply was cut off at the output limit",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/React/body/0/value delegate failed sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/0/tool/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:af155c78154535335b0f8c8c5c0dbb6cb350ca941266b385194e32bbcc79ffd3",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:ed115bd596b438c64cde540dc6d3e0ae44eb0da8c62f72b271c7cc80ce1ef12b",
+   "/defs/React/body/0/value/step/3 turn succeeded sha256:57dda63f84a31234f06f0c9c42a84c9b2417e789befd10af8a443ddfd37353bf"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:4b4bacf181dd4f9e833f50670023850292991217fba044b42d8cda0a3e5c5c63",
+   "command_completed sha256:607db9af0b49673ac73ecf0af1d042611baf6956feb829d489ee103cba075230",
+   "command_dispatched sha256:4f1207a1d1dac82b65d3a5dd0f1916ac2e2bf61e8c7d5279034a0ac5b0eb6794",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/1/tool/0",
+     "agent": "Fixer",
+     "count": 1,
+     "detail": "run: node --test is not a command you may run (node)",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:83f9919254b0a6fe8069faf7160d8e09f9c41bd1f520c7458fa4413bed8ba93f",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/2/tool/0",
+     "agent": "Fixer",
+     "count": 2,
+     "detail": "run: node --test is not a command you may run (node)",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:de84a7a7e4f9cec9a10c29a008a5f8be0f0f3e52499a3904f664bb16bc03abb8",
+   "command_completed sha256:47bf3e3ad1231e42f2fc5a4e61ca460cd50632db74763b4dbd3ce080de4641e8",
+   "command_completed sha256:be0d98308756ca73d534577475f05d6e9baf9ccc0cc0f0f91b743931e236837a",
+   "run_failed sha256:6d5650f10ac752c1dcc3c6d516e1f30c0180ba7d187987232a95ad755d5f674a"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:2d9bc75f1d00271abf6f87524e054048bc5aec1fee195345369cf4eb6e9af2cd",
+   "sha256:d8f2dabfb4ac149c9e4ef09bdafec3d1eddc373fc1cdbe626d437c1104169b4d",
+   "sha256:e8a16846bfe582df1e9d684809ffb23ae2d5a6f6c06aa933c1a55d9124762f62"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "r-a.txt",
+      "name": "read_file",
+      "input": {
+       "path": "/work/repo/a.txt"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "r-a.txt",
+      "content": "made-up a.txt"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-7fc3c0b2",
+      "name": "run",
+      "input": {
+       "command": "node --test",
+       "args": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-7fc3c0b2",
+      "content": "Refused: node --test is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-7fc3c0b2",
+      "name": "run",
+      "input": {
+       "command": "node --test",
+       "args": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-7fc3c0b2",
+      "content": "Refused: node --test is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: one of each kind": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "SchemaMismatch",
+     "detail": "the result does not fit Text: / must be string",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/React/body/0/value delegate failed sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:20652cb74af5cb05978e264fef383be12cac01d41dd3e91d4b2bb2405bf419af",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:2f8018ffd58a9375d6e01be4dd4cf76a98476fc5df5515a9cce8cb274feea4be"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:719a4ac20fe859c6c7f02e0799d36266a57773b4cca4bd8875d05cb6df7c7dc0",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_dispatched sha256:d6e513e6302de3f4815d9b42809ccd875773a6758f1aea3c14923feab6e5f5bd",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_completed sha256:ed87399fe948946b64f19e567e9bc4927736b5db253c7c6ae23593754ea23ca3",
+   "run_failed sha256:63681680997ef20cb5221040d5b96dc93111d10c5cf741f4011d43d40c50ca48"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:a537b06084cabb50926bc154e682ebccdd19b7736f20458272d2126f1def5680",
+   "sha256:bb27a5bfbc83a98b1ea1b6fed6b2bca376e7fb2afe850bf95c5221df80e2b756"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "t",
+      "name": "edit_file",
+      "input": {}
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "t",
+      "content": "There is no tool edit_file. You have: read_file, list_dir, grep, write_file, run, finish.",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-b08895f4",
+      "name": "run",
+      "input": {
+       "command": "node"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-b08895f4",
+      "content": "Invalid arguments: / must have required property 'args'",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: a turn that observes something new between them": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "InvalidTool",
+     "detail": "there is no tool edit_file",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/React/body/0/value delegate failed sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:09b0002bff6963bb7df11ac2ae5d2ab6b511e7dba16ae605c82fdbef314c1801",
+   "/defs/React/body/0/value/step/1/tool/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:faf1a3eb34d27b32c4ff65cfba6d9c00615e50c25c7853374234933a754348b0",
+   "/defs/React/body/0/value/step/3 turn succeeded sha256:7d2ec3f7b928d48fc678b4634959f0388ea3a737ddd5a4978422f0e88b143117",
+   "/defs/React/body/0/value/step/3/tool/0 tool succeeded sha256:604a61b9570bb872af10715ebb31895d313b6b6cd02f7d8597e71fd32595ff7a",
+   "/defs/React/body/0/value/step/4 turn succeeded sha256:d2f737ece9593ea7b951105831680155a6863bb25e77945c2e75643f0aa7c988"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/0/tool/0",
+     "agent": "Fixer",
+     "count": 1,
+     "detail": "run: node --test is not a command you may run (node)",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:59adf56d012e736a7257f505ad4344a77a5d43c7c2317cd03dfd6481456fc384",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_dispatched sha256:fc5ff9e8e75475f85d68443372d1eb0e5029e0656ee583d152ee1cdfd0550156",
+   "command_completed sha256:5efd16d04073dbd6debbac553ee8995a6e558ba4b5713740c3bcdcbc091ef37d",
+   "command_dispatched sha256:83f9919254b0a6fe8069faf7160d8e09f9c41bd1f520c7458fa4413bed8ba93f",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_dispatched sha256:c3bc5fe4e8764796efb8960ab3e7db9818473ac0af4caa3ca832cba76578099f",
+   "command_completed sha256:47bf3e3ad1231e42f2fc5a4e61ca460cd50632db74763b4dbd3ce080de4641e8",
+   "command_dispatched sha256:a09c277dfcc4e10b65fd735bf88b3919211e109a0fb63a022fe68a081c1dd308",
+   "command_completed sha256:a430a71cf62261ce43086a0913ca754f47716f762541b7ed2f92e77e68121e83",
+   "command_dispatched sha256:003ae1ec295be3634d9ef6745ccf5a2e6fb8c0bd4fff42be4cd589729df4f027",
+   "command_completed sha256:b9622a40721336dcd485e868375b8e7f3183efb5cd11f8b22297a061a0160aff",
+   "command_completed sha256:bae17f437fd02efc92432f18e8b235047ae864e451c720ad71e2cdece70689f3",
+   "run_failed sha256:34446c68f1c3edb942fd9a2d8400aa8a6d2c59e259a2a821b29d079a8f8c2cbb"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:a7201fac09815f6e3bd9cc461369d0a08744eda208f06c9047e6757c3c57688b",
+   "sha256:5568fedd54bdef6b894fe44963a8b172771802f456fbb696d56230d762a3aeed",
+   "sha256:fae4580018dec797dcadf635e323f617ab8b8634ed5ec53d1bf587e497556802",
+   "sha256:5a54dc21e389170a031e09b08dd28f2b2197d09320a3fbaafaea7c1dab0de772"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-7fc3c0b2",
+      "name": "run",
+      "input": {
+       "command": "node --test",
+       "args": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-7fc3c0b2",
+      "content": "Refused: node --test is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "r-a.txt",
+      "name": "read_file",
+      "input": {
+       "path": "/work/repo/a.txt"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "r-a.txt",
+      "content": "made-up a.txt"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "done",
+      "name": "finish",
+      "input": {
+       "result": 1
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "done",
+      "content": "The result does not fit the schema: / must be string. Call finish again with a corrected result.",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "r-b.txt",
+      "name": "read_file",
+      "input": {
+       "path": "/work/repo/b.txt"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "r-b.txt",
+      "content": "made-up b.txt"
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: the same kind three times": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "SchemaMismatch",
+     "detail": "the result does not fit Text: / must be string",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/React/body/0/value delegate failed sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:a6642a541838758bc71f6020cd75036719b241db3c8e144829d2e1061bf651d3",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:0838182d77eb92112846f3b7f3a3756e4ca65c61fd5b8ce404940c13a5c0e3fb"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:770c9a8ab96359f38b6c7b9fc8dab25c265dd78b7f133517ceb66e6388d10268",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_dispatched sha256:3aa484bcec6e4add5546ef8320c4ac14995cf8e33b5c258070d6a9ab4ee4566e",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_completed sha256:ed87399fe948946b64f19e567e9bc4927736b5db253c7c6ae23593754ea23ca3",
+   "run_failed sha256:63681680997ef20cb5221040d5b96dc93111d10c5cf741f4011d43d40c50ca48"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:c8157282d6b045c6b051d56788db3c47b102ea2b2b6799158789d81b0e6818d9",
+   "sha256:a213001d171146b855205b402752901ea3b1c7573de777eebca38c47deacf90d"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "done",
+      "name": "finish",
+      "input": {
+       "result": 1
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "done",
+      "content": "The result does not fit the schema: / must be string. Call finish again with a corrected result.",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "done",
+      "name": "finish",
+      "input": {
+       "result": 2
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "done",
+      "content": "The result does not fit the schema: / must be string. Call finish again with a corrected result.",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: arguments outside the grant": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:1d443110dcb950eb51f68c51da36e4ccc7f7ad0fddfa4f012a281d405c79f660",
+   "/defs/React/body/0/value/step/2 turn succeeded sha256:1b7b86ad756103c6e4d2d434da0870aaaf53f7bc6cb50066bdb1333f478be07c"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/0/tool/0",
+     "agent": "Fixer",
+     "count": 1,
+     "detail": "run: node -e 1 does not start with an allowed argument prefix",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:d0b538c84acee0a1cb2dc39ac095adafc255289d49106c3cd83636f632910ac1",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/React/body/0/value/step/1/tool/0",
+     "agent": "Fixer",
+     "count": 2,
+     "detail": "run: node -e 1 is not a command you may run (node)",
+     "delegate": "/defs/React/body/0/value"
+    }
+   },
+   "command_dispatched sha256:6cebdb2ea0247295c7d0843eae4fed93e3f4ec4412ff96128094a60be9c8c5af",
+   "command_completed sha256:45b11c215abf5bd2cbae8d77b4303c2fa96b5a30f77018b8e4c3a1602b17920b",
+   "command_completed sha256:e90f7b5944b36f83fea0c5af924524250508455fe46554f14dd8b4b4746df87e",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:285b0c74e43b2415e51985a688954b99b8025fcde081e9a3e05e3a034fc2dbbd",
+   "sha256:a56d95b503cd6e688952340a22b8511ec49405fdc28b7cff3a2d96bad00eead4"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-fc4c1ba1",
+      "name": "run",
+      "input": {
+       "command": "node",
+       "args": [
+        "-e",
+        "1"
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-fc4c1ba1",
+      "content": "Refused: node -e 1 does not start with an allowed argument prefix",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-3d43610b",
+      "name": "run",
+      "input": {
+       "command": "node -e 1",
+       "args": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-3d43610b",
+      "content": "Refused: node -e 1 is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: one string without args": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:4eeed1af42889cff4ca50e04a31c44631bdc51317f44f1cd2954cfe1dce7b92e"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:9818d8b00fe7d7fb97db0e1e2adfbe6df0a424f2c3b0bc389b4f00d1f6ac9de1",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:2e91c9b35c44f07d917d4b5a4ca3a1095cd4573ccd91917917a51b238e2a3e8e",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:cfa15bccbeae82c5a29b11922ff68835a630ae3d780b04eb03dd17625fb2150f"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "x-202a21d1",
+      "name": "run",
+      "input": {
+       "command": "node --test"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "x-202a21d1",
+      "content": "Invalid arguments: / must have required property 'args'",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: a call cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:123cfd664da8c569308e2470a0f375787032a94affa45d6f4a50990fadce0dbc"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:0a1f9a1b432b5932eb2df63e045b88b4d7cd9274f891648dde0825691288bad1",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:2e91c9b35c44f07d917d4b5a4ca3a1095cd4573ccd91917917a51b238e2a3e8e",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:bb866ad6cf3f5b3c154c4588691435ccc8e97d61ed8c8f5dfa904b340edeb2b7"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "I will"
+     },
+     {
+      "type": "tool_use",
+      "id": "w-a.js",
+      "name": "write_file",
+      "input": {
+       "path": "src/a.js",
+       "content": "made-up"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "w-a.js",
+      "content": "Your reply was cut off at the output limit; this call did not run. Make smaller steps.",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: finish cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:8118741a84240a03dd68354bdd17b27793dcfb05e15c9d1013d7e89074a99ee4"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:076cf53a6be5f9b5d972dc157f5bfc1f493470302093a332dbe003075cfa6503",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:2e91c9b35c44f07d917d4b5a4ca3a1095cd4573ccd91917917a51b238e2a3e8e",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:189f6828d3548582c282e1f131dca5430f2e8715bb8a1f8f0d9a310d70763a1a"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "done",
+      "name": "finish",
+      "input": {
+       "result": "half"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "done",
+      "content": "Your reply was cut off at the output limit; this call did not run. Make smaller steps.",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: text cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:f05a55815314157786a816f5b5a2def5c1be54ce1f9c7b410df4e88bf1d8e338"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:6c26a719d106850c8fb9482386bd9a2e6c46f94309f44641dc2fc82dc14409db",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:2e91c9b35c44f07d917d4b5a4ca3a1095cd4573ccd91917917a51b238e2a3e8e",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:a80201eb56eed78818824e3352b9f4fd5a4a4f8be9cc09da97897d170138b03e"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "I will"
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Call finish with your result when you are done."
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: an empty reply cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/React/body/0/value delegate succeeded sha256:6d3b1a99ce3068181727d2d1837b4e2c27e34f796b1d2c78659652cda67be45f",
+   "/defs/React/body/0/value/step/0 turn succeeded sha256:966c4c831c4e734d50665eb2839802f6f800e3aa427ee5017a840509ab6dcf9e",
+   "/defs/React/body/0/value/step/1 turn succeeded sha256:25ca79eeefd5f4e2761fa99e58382917112dad752d4e82aded37e929115e7b48"
+  ],
+  "events": [
+   "run_accepted sha256:3363da92e65377e16b7ffba75529feb1254322961807b53fc42d8dd67ae3d76e",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:a0af0a85acbd580a65299af1cc6522fc706bfb26e2acd2714f27b185e7869c68",
+   "command_dispatched sha256:e4bf938218bbeef51ff4ec9b8bf17dfb9d024f6ee2795637e7c311a27b4cdc93",
+   "command_completed sha256:fcb6b69f93d2f3fdce7dbdb318d29de311a2a0dd33eeb0d79ea169946473290f",
+   "command_dispatched sha256:553c6b9e7fb642321a7fc1f87eec95047ab7723d771c599f31436759b8f0b8e1",
+   "command_completed sha256:1a5ee52e5228aaefac3f1c5451b5f78b2b5e3dab20515f7894f539a23e156f4b",
+   "command_completed sha256:2e91c9b35c44f07d917d4b5a4ca3a1095cd4573ccd91917917a51b238e2a3e8e",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:78fc8af2e40ecfd6c79ee3ba27c520f7c890abee8edccf36f15011146b5b195a",
+   "sha256:1d3400088bbb2ab8fa3e247220412991d88906b777f597ef48e4a7413c6b9cbd"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": []
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Call finish with your result when you are done."
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: a plan ends well": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/plan/1 tool succeeded sha256:41532fe54be2813ed9bd7be92579c19bdf4f5ec98b6a7053f8b6368bf3e14678",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:a68b6fb038980c91178a6b7c3e44f261c0d9c25ab6ae2192cbaf35e0c691b009"
+  ],
+  "events": [
+   "run_accepted sha256:feec878f2e3eeb4c208c435e6008af497d961cd68a624a0e3e07fa7bbd47bcef",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:f2c8cb815fbad41cf2a1e32e7611b329212d3ba43a1b03cc83adad2478fcc232",
+   "command_completed sha256:5d836bcac1b0bd42e69dc50d8c0c5931afff49268d36e321ea4e8dd135687609",
+   "command_dispatched sha256:2da1e4ed7f1a1ceb8af8b71a5164653fb7c058924a0cbefb989c9d188f19b7a5",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_completed sha256:9cb09201c6177d53bd3d608b1defd0920480449bf71ddf09689d73fedefdd025",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:88572a13a9da71afda707e8c2825a728c95263ed1f5452b797ba3b6dab1e7528"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        },
+        {
+         "tool": "run",
+         "input": {
+          "command": "node",
+          "args": [
+           "--test"
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"},{\"result\":\"exit code 0\\npass 1\\n\",\"step\":1,\"tool\":\"run\"}]"
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: a plan cut off": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:30fb8b92ba00f5a6655b41fafbd85e3a743d359ef70ae3bc670d5d4b3f1b05ce",
+   "/defs/Plan/body/0/value/step/2 turn succeeded sha256:e50541cf7f81bad745dab8de2437e086e1fccd7ed85f318a230ae54553c49a8e"
+  ],
+  "events": [
+   "run_accepted sha256:feec878f2e3eeb4c208c435e6008af497d961cd68a624a0e3e07fa7bbd47bcef",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:2322ca40192931655dafa3c89ba26d1980f04bfc33900672440873a32425bc3c",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_dispatched sha256:e0a544d6a3647ffb71a829ebf4aad2d7642b341aaf4e780580d694cee26734a3",
+   "command_completed sha256:50f554790ce5def9d2d96d92592a035d06a39a3d75bd775b3dc2cfa67e14502b",
+   "command_completed sha256:6a345d55894b16daac2e1714d7b6478cad5801007606e766733398661c1dbc24",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:fdc0b7721ed8ed4639ac42763f0b7f8cf0c80de8ad3490cbf4f01612b6f8784d",
+   "sha256:74d16af1f7212c5ebb0e28ff382ae792c4fe96a18e79d279949413b8f50c5a4d"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"}]"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "Only finish can be called now.",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: the finish of a plan cut off": {
+  "state": "succeeded",
+  "result": "half",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:30fb8b92ba00f5a6655b41fafbd85e3a743d359ef70ae3bc670d5d4b3f1b05ce"
+  ],
+  "events": [
+   "run_accepted sha256:feec878f2e3eeb4c208c435e6008af497d961cd68a624a0e3e07fa7bbd47bcef",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:2322ca40192931655dafa3c89ba26d1980f04bfc33900672440873a32425bc3c",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_completed sha256:ae462f4dd094a9db53bb1337882b39ec67c90dec3337878ae39a45675051dec4",
+   "run_succeeded sha256:f70d22be3903941ba9dbc933c034ae4597db807f0b630d79e7497ca5b0de1bf9"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:fdc0b7721ed8ed4639ac42763f0b7f8cf0c80de8ad3490cbf4f01612b6f8784d"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"}]"
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: empty replies cut off around a plan": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:e0d505d440420f1da2ddbaf3ad816448ac2c18d317839abb386e9e3844fcb188",
+   "/defs/Plan/body/0/value/step/2 turn succeeded sha256:0189c01258fde4c5729bce4b317f387a38a8b7ef2d0200673430c22b05bd2177",
+   "/defs/Plan/body/0/value/step/3 turn succeeded sha256:cf68279e9ebca32add76992ae830cd706f94110243c5670a466b1eb39d7631aa"
+  ],
+  "events": [
+   "run_accepted sha256:feec878f2e3eeb4c208c435e6008af497d961cd68a624a0e3e07fa7bbd47bcef",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:c57d85da9dfd867059d4f06b901f383a33a0dfcc3a7079a385cceb8170cc641e",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:e888a788d09893d8108f87e2f3340a038342a1aa25886129d86aabc675155c52",
+   "command_completed sha256:50f554790ce5def9d2d96d92592a035d06a39a3d75bd775b3dc2cfa67e14502b",
+   "command_dispatched sha256:93fc318b7e23460661e906cdcea906364c437ffee2c2e92f41f7339e5589f3ce",
+   "command_completed sha256:751dccb5a74c547f7451a2477ee9efb0d868e54240f6474fda6e30baf18adc71",
+   "command_completed sha256:53b8bc32cf06146c0ce3324d6a840098f285a36369c6b5d3f3e0963d73d477e9",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:eacfa6ef9ceafa3f50105dfa29ffbd800e4f4a8141e8475bdd1613e119e87f5e",
+   "sha256:0eaaf16b98e16b598b89a903b8eb5a01ea6dd94bacb5ca18b2bd7ebfdcae147d",
+   "sha256:002b68e9189fb16e3d0025dd43d91d226a57f97f540d35f1e0103746bfb279de"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": []
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Call submit_plan with your plan."
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"}]"
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": []
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Call finish with your result."
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: a plan with a command in one string": {
+  "state": "succeeded",
+  "result": "done",
+  "error": null,
+  "commands": [
+   "/defs/Plan/body/0/value delegate succeeded sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/plan/0 tool succeeded sha256:e0f618bb919017cefd4b37a94056151338e6439c8edb8c7b1fb65c1525e265b8",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:4883b9a87ba6923cb3f1b98b5ec35976c8bf84f74c601018a5cc16dc7f01c049",
+   "/defs/Plan/body/0/value/step/2 turn succeeded sha256:e5d1eb1ccb629179c2615e6f264ff282a3aa1ef68ebadd740959feec12a61c03"
+  ],
+  "events": [
+   "run_accepted sha256:feec878f2e3eeb4c208c435e6008af497d961cd68a624a0e3e07fa7bbd47bcef",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   {
+    "violation": {
+     "kind": "authority_denied",
+     "step": "/defs/Plan/body/0/value/step/0/plan/0",
+     "agent": "Planner",
+     "count": 1,
+     "detail": "run: node --test is not a command you may run (node)",
+     "delegate": "/defs/Plan/body/0/value"
+    }
+   },
+   "command_dispatched sha256:47e3caff315bf46f2c5bd24d6d032e0f81e61aeda5d6028ef81685c7eb5252ad",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_dispatched sha256:5821eaf07a4db3e599811f57bf8b1873f2d13f446872943d0fd210139e9c5957",
+   "command_completed sha256:fcc592a33fc8f7819f8d04a495b0dff4f3d895f372ae4cf0b2f8ce983a85bbed",
+   "command_dispatched sha256:edc3e25891ea785d8c41d6b1a83008406d3c76f7b734129a20fa5ed11765fdf4",
+   "command_completed sha256:50f554790ce5def9d2d96d92592a035d06a39a3d75bd775b3dc2cfa67e14502b",
+   "command_completed sha256:6a345d55894b16daac2e1714d7b6478cad5801007606e766733398661c1dbc24",
+   "run_succeeded sha256:f581485ea58e349bc9a064e81161d418dce5566aa8ec1d8896a63b0ca23a66b7"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:0ded8b4b8500e058eeeabb1c3b749d9b9a733565f55fd7873905f4c4fc11a297",
+   "sha256:aef5bf85d232c0f511ec94221009b1d635bf67da698e78a4c3a5e03063bf668e"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "run",
+         "input": {
+          "command": "node --test",
+          "args": []
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "The plan was not run:\n- step 0 (run): node --test is not a command you may run (node)",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "read_file",
+         "input": {
+          "path": "/work/repo/a.txt"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "[{\"result\":\"made-up a.txt\",\"step\":0,\"tool\":\"read_file\"}]"
+     }
+    ]
+   }
+  ]
+ },
+ "0.7: plans wrong in two kinds": {
+  "state": "failed",
+  "result": null,
+  "error": {
+   "$tag": "SkillFailed",
+   "$args": [
+    {
+     "kind": "InvalidTool",
+     "detail": "step 0: there is no tool \"edit_file\"; you have read_file, list_dir, grep, write_file, run",
+     "partial": {
+      "written": []
+     }
+    }
+   ]
+  },
+  "commands": [
+   "/defs/Plan/body/0/value delegate failed sha256:845ce51b7dcdb4b6c2619595336b1705c2ac63623c2b43f8d6d2a47541118cdb",
+   "/defs/Plan/body/0/value/step/0 turn succeeded sha256:e277e960908955013fd0affcba396eb8d7ac5e243e9bed789fd3f05fd36ce64c",
+   "/defs/Plan/body/0/value/step/1 turn succeeded sha256:b3f1180924c20c9a947587e8c1ea12b525ffd5561d8d4569a2f68f4bf9298d9a",
+   "/defs/Plan/body/0/value/step/2 turn succeeded sha256:7335ab38d7848a5f48bb1d5561b28f08a326caa144470cbea416a2fa80a1ef2c"
+  ],
+  "events": [
+   "run_accepted sha256:feec878f2e3eeb4c208c435e6008af497d961cd68a624a0e3e07fa7bbd47bcef",
+   "lease_acquired sha256:13dec4de68718d8c7ae84bf94f962a719670514e0c97eb4930f83baf265e7bf6",
+   "run_running sha256:e221f983f79ca73765378fb7c03e8c6b1e54322f4f93d9d85ee1f41bb467b4f7",
+   "command_dispatched sha256:2b283fdaac74c3e97238a8cf7c2b2f5fc6f5633bfca363c1a4803938de79e119",
+   "command_dispatched sha256:a9f5fc6f5c713707e4f8394bc4226e271da5f199064e5d9b6f887704adef429f",
+   "command_completed sha256:eff31f09cf62eadf0cc0e41da86474ccc12a129435d3f565dab840711948f5fb",
+   "command_dispatched sha256:47e3caff315bf46f2c5bd24d6d032e0f81e61aeda5d6028ef81685c7eb5252ad",
+   "command_completed sha256:aaeb9df6ee9259bcbd4f02853d180e30d3e8e7e9845cb1e45d0f5bee4438b0ca",
+   "command_dispatched sha256:45bdca3186e7798d456e4c40258dd7a7ec70014a0fba0f5091b714bd72481794",
+   "command_completed sha256:50f554790ce5def9d2d96d92592a035d06a39a3d75bd775b3dc2cfa67e14502b",
+   "command_completed sha256:37810eb8a7c6368b767eddbd9863e648f2c9c685c1f1076e46a23d48220b4a0e",
+   "run_failed sha256:4d9c1394c9609cab3585b7def88bf67a44e2ada610d7a8ab709a71ad50705c7a"
+  ],
+  "requests": [
+   "sha256:481908a00db388125c72fca9d8568de71854de8e298829faefccd3fb8231ce1b",
+   "sha256:e3ca71166049fed5bde2465c6c94b31735a729f0a90e1b49f0b80827d3983fc6",
+   "sha256:f55719cd7043786d7f4c361531f19283ed4d1cdbfb3f40dff6a8ed7398266080"
+  ],
+  "conversation": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": [
+        {
+         "tool": "edit_file",
+         "input": {}
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "The plan was not run:\n- step 0: there is no tool \"edit_file\"; you have read_file, list_dir, grep, write_file, run",
+      "is_error": true
+     }
+    ]
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "plan",
+      "name": "submit_plan",
+      "input": {
+       "steps": []
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result",
+      "tool_use_id": "plan",
+      "content": "The plan was not run:\n- the plan has no steps",
+      "is_error": true
+     }
+    ]
+   }
+  ]
+ }
+}

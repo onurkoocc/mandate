@@ -614,8 +614,51 @@ against the skill's result type (`runtime/src/schema.ts`):
 - A result that does not fit goes back to the model to repair.
 - So do a tool the agent does not have, and arguments outside the schema
   or the grant.
-- The model may repair at most twice (`MAX_REPAIRS`). A third time ends
-  the loop.
+- The model may repair a limited number of times; see **Repairs**.
+
+**Repairs.** In a run whose main program is of 0.8 or later:
+
+- *By kind.* `SchemaMismatch`, `InvalidTool` and `InvalidArguments` are
+  counted apart. The model may repair each at most twice (`MAX_REPAIRS`); a
+  third of one kind ends the loop with that kind. Every refused call counts,
+  also when one turn holds several.
+- *A reply cut off at the output limit* has a counter of its own, also of
+  two, and its third ends the loop as `SchemaMismatch`. It is judged before
+  anything in the reply: none of its calls runs, `finish` and a submitted
+  plan included, and no violation is recorded for them. A cut-off reply that
+  holds no call, or nothing, is one too, and not a turn that ended without
+  `finish`. An empty one is not kept in the conversation. The model is told
+  to make smaller steps.
+- *Progress gives the chances back.* After a turn that observed something
+  new, in the sense `Stuck` uses (below), all four counters are zero. The
+  turn is judged whole first: a refusal in it is counted when it is met and,
+  if it is the third, ends the loop there, whatever else the turn holds;
+  else the turn's own refusals are forgotten with the earlier ones. A turn
+  that observed nothing new gives nothing back, so a loop without progress
+  is never repaired more than twice for one kind. A loop that progresses is
+  ended by its steps and its budget.
+- *A command and its arguments in one string* (`command: "node --test"`) is
+  a malformed call, `InvalidArguments`, and not a violation. Its answer shows
+  the call in its right form, the command and the list of arguments apart.
+  The runtime does not run that form itself. This holds only when `args` is
+  absent or empty, the string is words of ASCII letters, digits and
+  `_@%+=:,./-` with spaces between them, and the call in its right form
+  would run: it fits the tool's schema, and the commands, the argument
+  prefixes and the working directory of the grant allow it. Any other string
+  is judged as a command's name, as before.
+
+The same counters and rules hold in both phases of `plan_execute`. A run
+that was in flight under a build before these rules may not resume
+(`nondeterministic_replay`); a finished one replays from its record.
+
+In a run whose main program is of 0.1 to 0.7 one counter of two repairs
+serves the whole loop and is never given back, a reply is looked at for a
+cut-off only when it holds a call, and never under `plan_execute`, and a
+command in one string is a command the grant does not give.
+
+The main program's language decides for every loop of the run: for an agent
+of a module of another language, and for the agents of a lead's
+sub-program, whose language is its parent's.
 
 The loop stops with `SkillFailed(kind, detail, partial)` (§8.7):
 
@@ -623,7 +666,7 @@ The loop stops with `SkillFailed(kind, detail, partial)` (§8.7):
 |---|---|
 | `Stuck` | The same tool and arguments `repeats` times in the last `window` calls; the call is not run (V11). Or `stall` turns in a row that observed nothing new |
 | `StepLimit` | The agent's steps, tokens or spend cannot cover another turn |
-| `SchemaMismatch`, `InvalidTool`, `InvalidArguments` | Still wrong after the repairs |
+| `SchemaMismatch`, `InvalidTool`, `InvalidArguments` | Still wrong after the repairs; a reply cut off too often is a `SchemaMismatch` |
 | `ContextExhausted` | The conversation is over the locked input limit |
 | `Refused` | The model declined |
 
@@ -650,8 +693,8 @@ any of it:
 - every argument fits the tool's schema and the grant;
 - the plan is no longer than the agent's `steps` limit.
 
-A rejected plan never runs (V16). The model may repair it; a third rejected
-plan ends the loop. A checked plan then runs step by step. The model sees
+A rejected plan never runs (V16). The model may repair it, as **Repairs**
+says; a rejected plan counts once, as the kind of its first problem. A checked plan then runs step by step. The model sees
 the results, and is offered only `finish`.
 
 **On an executor.** An agent the lock binds to Claude Managed Agents runs

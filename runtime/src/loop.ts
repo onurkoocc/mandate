@@ -28,6 +28,10 @@
 //   ContextExhausted  the conversation is over the locked input limit
 //   Refused           the model declined
 //
+// In a run whose main program is of 0.8 or later each of the three repaired kinds has MAX_REPAIRS chances of its own,
+// a reply cut off at the output limit has as many of its own (and still stops as SchemaMismatch), and a turn that
+// observed something new gives them all back. An earlier program has MAX_REPAIRS chances for the whole loop.
+//
 // When a parallel sibling fails (fail_fast), the loop stops before its next
 // step and leaves its delegation in flight, so if the run goes on, after a
 // person raised its budget for example, the loop resumes from the journal.
@@ -35,13 +39,13 @@
 // `partial` lists the files the loop wrote, so a person or a restart can use
 // them.
 
-import type { CapVal, LoopStrategy, Param, Program, Progress, SandboxRequirement, TypeExpr } from "@mandate/bridge";
+import { atLeast, LANGUAGE_08, type CapVal, type LoopStrategy, type Param, type Program, type Progress, type SandboxRequirement, type TypeExpr } from "@mandate/bridge";
 import type { ChatModel, Cost, Outcome, ToolSpec, TurnRequest } from "./adapters.js";
 import type { ViolationKind } from "./journal.js";
 import { SandboxRefused, SESSION_ENDED, type ExecRequest, type ExecResult, type MxcAdapter } from "./sandbox.js";
 import { schemaErrors, typeSchema, type JsonSchema } from "./schema.js";
 import { Fault } from "./signals.js";
-import { callKey, commandFor, Denied, FINISH, SUBMIT_PLAN, toolResult, toolsFor, type AgentTools } from "./tools.js";
+import { apartFromArgs, callKey, commandFor, Denied, FINISH, SUBMIT_PLAN, toolResult, toolsFor, type AgentTools } from "./tools.js";
 import { canonical, digest, escapeAngles, isObj, type Value } from "./values.js";
 
 /** How often a model may get a malformed result, tool or argument back and try again. */
@@ -121,6 +125,10 @@ export interface LoopIO {
 
 type Block = { [k: string]: Value };
 type ToolUse = { id: string; name: string; input: Record<string, unknown> };
+type Turn = { uses: ToolUse[]; stop: string | null };
+
+/** The counter of the replies cut off at the output limit (0.8), beside the counters named by the kinds of `Stop`. */
+const CUT_OFF = "cut off";
 
 class Stop {
   constructor(
@@ -179,7 +187,16 @@ class Loop {
   private readonly recent: string[] = [];
   private readonly observed = new Set<string>();
   private readonly written = new Set<string>();
+  /** Every repair of the loop, for its summary; before 0.8 also what MAX_REPAIRS bounds. */
   private repairs = 0;
+  /**
+   * Whether the loop follows the rules of 0.8 (spec/runtime.md "Repairs"). The language is the run's main program's:
+   * definitions of a module are linked into it, and a lead's sub-program is held to its parent's language (E1705).
+   * Every difference from a loop of 0.1 to 0.7, whose requests and journal must not change, is a branch on this field.
+   */
+  private readonly from08: boolean;
+  /** 0.8: the repairs since the last turn that observed something new, by kind. */
+  private readonly counted = new Map<string, number>();
   private stall = 0;
   private turns = 0;
   private toolCalls = 0;
@@ -194,6 +211,7 @@ class Loop {
     private readonly tools: AgentTools,
     private readonly resultSchema: JsonSchema,
   ) {
+    this.from08 = atLeast(task.program.language, LANGUAGE_08);
     this.system = systemPrompt(task, tools);
     this.messages.push({ role: "user", content: [{ type: "text", text: taskText(task) }] });
   }
@@ -246,6 +264,7 @@ class Loop {
     if (this.task.strategy === "plan_execute") return this.planExecute();
     for (let n = 0; ; n++) {
       const turn = await this.turn(`step/${n}`, this.tools.specs);
+      if (this.cutOff(turn)) continue;
       const uses = turn.uses;
       if (!uses.length) {
         this.repair("SchemaMismatch", "the model ended its turn without calling finish");
@@ -254,7 +273,7 @@ class Loop {
       }
       if (turn.stop === "max_tokens") {
         this.repair("SchemaMismatch", "the model's reply was cut off at the output limit");
-        this.answer(uses.map((u) => error(u.id, "Your reply was cut off at the output limit; this call did not run. Make smaller steps.")));
+        this.answer(uses.map(notRun));
         continue;
       }
       const results: Value[] = [];
@@ -271,6 +290,7 @@ class Loop {
         progressed ||= r.observedNew;
         results.push(r.block);
       }
+      if (progressed) this.renew();
       this.checkStall(progressed);
       this.answer(results);
     }
@@ -281,7 +301,7 @@ class Loop {
    * The plan is checked before anything runs: each tool must be one the agent
    * has, its arguments must fit the tool's schema and the agent's grant, and
    * it must fit in the steps left. A rejected plan is never run (V16); the
-   * model may repair it MAX_REPAIRS times. A checked plan runs step by step,
+   * model may repair it, as any other call. A checked plan runs step by step,
    * and the model then sees the results and calls `finish`.
    */
   private async planExecute(): Promise<Value> {
@@ -303,6 +323,7 @@ class Loop {
     let n = 0;
     for (; ; n++) {
       const turn = await this.turn(`step/${n}`, [planTool]);
+      if (this.cutOff(turn)) continue;
       const use = turn.uses.find((u) => u.name === SUBMIT_PLAN);
       const others = turn.uses.filter((u) => u !== use).map((u) => error(u.id, `Only ${SUBMIT_PLAN} can be called now.`));
       if (!use) {
@@ -319,17 +340,21 @@ class Loop {
         continue;
       }
       const outputs: Value[] = [];
+      let progressed = false;
       for (let i = 0; i < steps.length; i++) {
         const s = steps[i] as { tool: string; input: Record<string, unknown> };
         const r = await this.call({ id: `${use.id}#${i}`, name: s.tool, input: s.input }, `plan/${i}`);
+        progressed ||= r.observedNew;
         outputs.push({ step: i, tool: s.tool, result: r.block["content"] ?? null, ...(r.block["is_error"] ? { is_error: true } : {}) });
       }
+      if (progressed) this.renew();
       this.answer([{ type: "tool_result", tool_use_id: use.id, content: canonical(outputs) }, ...others]);
       break;
     }
     const finish = this.tools.specs.find((s) => s.name === FINISH)!;
     for (n++; ; n++) {
       const turn = await this.turn(`step/${n}`, [finish]);
+      if (this.cutOff(turn)) continue;
       const use = turn.uses.find((u) => u.name === FINISH);
       if (!use) {
         this.repair("SchemaMismatch", "the model did not call finish after its plan ran");
@@ -360,6 +385,11 @@ class Loop {
         continue;
       }
       const input = isObj((s.input ?? null) as Value) ? (s.input as Record<string, unknown>) : {};
+      const joined = this.joined(name, input);
+      if (joined) {
+        problems.push({ kind: "InvalidArguments", text: `step ${i} (${name}): ${joined}` });
+        continue;
+      }
       const spec = this.tools.specs.find((t) => t.name === name)!;
       const errs = schemaErrors(spec.input_schema as JsonSchema, input as Value);
       if (errs.length) problems.push({ kind: "InvalidArguments", text: `step ${i} (${name}): ${errs.join(", ")}` });
@@ -382,7 +412,7 @@ class Loop {
 
   // ── one model turn ────────────────────────────────────────────────────
 
-  private async turn(where: string, tools: ToolSpec[]): Promise<{ uses: ToolUse[]; stop: string | null }> {
+  private async turn(where: string, tools: ToolSpec[]): Promise<Turn> {
     const t = this.task;
     const req: TurnRequest = {
       tier: t.tier,
@@ -416,6 +446,22 @@ class Loop {
     return { uses, stop };
   }
 
+  /**
+   * 0.8: a reply cut off at the output limit is judged as that and as nothing else, whatever it holds: none of its
+   * calls runs, a `finish` or a plan that happens to be whole among them, since what the model meant to say is not
+   * known. True when the turn was one, and has been answered.
+   */
+  private cutOff(turn: Turn): boolean {
+    if (!this.from08 || turn.stop !== "max_tokens") return false;
+    this.repair("SchemaMismatch", "the model's reply was cut off at the output limit", CUT_OFF);
+    // An empty reply leaves no message behind: a model API refuses a conversation with an empty one before its end.
+    const reply = this.messages.at(-1) as Block;
+    if (!(reply["content"] as Value[]).length) this.messages.pop();
+    if (turn.uses.length) this.answer(turn.uses.map(notRun));
+    else this.say("Your reply was cut off at the output limit. Make smaller steps.");
+    return true;
+  }
+
   // ── tool calls ────────────────────────────────────────────────────────
 
   private async call(u: ToolUse, where: string): Promise<{ block: Block; observedNew: boolean }> {
@@ -431,6 +477,11 @@ class Loop {
     const seen = this.recent.slice(-(window - 1)).filter((k) => k === key).length;
     if (seen + 1 >= repeats) throw new Stop("Stuck", `${u.name} was called with the same arguments ${repeats} times in the last ${window} calls`);
     this.recent.push(key);
+    const joined = this.joined(u.name, u.input);
+    if (joined) {
+      this.repair("InvalidArguments", `${u.name}: ${joined}`);
+      return { block: error(u.id, `Invalid arguments: ${joined}`), observedNew: false };
+    }
     const spec = this.tools.specs.find((s) => s.name === u.name)!;
     const errs = schemaErrors(spec.input_schema as JsonSchema, u.input as Value);
     if (errs.length) {
@@ -471,6 +522,17 @@ class Loop {
     const observedNew = !this.observed.has(observation);
     this.observed.add(observation);
     return { block: { type: "tool_result", tool_use_id: u.id, content: r.content, ...(r.isError ? { is_error: true } : {}) }, observedNew };
+  }
+
+  /**
+   * 0.8: what is wrong with a `run` that has the command and its arguments in one string, with the call it should have
+   * been; undefined for any other call. It is malformed, not an attempt to cross the grant, so no violation is
+   * recorded, and it is not run in the form shown: the model sends that itself. The form is canonical text, because a
+   * resumed loop may read the input from the journal with its members in another order.
+   */
+  private joined(name: string, input: Record<string, unknown>): string | undefined {
+    const apart = this.from08 && name === "run" ? apartFromArgs(this.tools, input) : undefined;
+    return apart && `command names the command alone, and args lists its arguments one by one: ${canonical(apart as Value)}`;
   }
 
   /**
@@ -538,8 +600,21 @@ class Loop {
     if (this.stall >= this.task.progress.stall) throw new Stop("Stuck", `${this.stall} turns in a row observed nothing new`);
   }
 
-  private repair(kind: string, detail: string): void {
-    if (++this.repairs > MAX_REPAIRS) throw new Stop(kind, detail);
+  /** Uses one of the chances of `counter`, or stops the loop with `kind` when none is left. */
+  private repair(kind: string, detail: string, counter = kind): void {
+    this.repairs++;
+    const n = (this.counted.get(counter) ?? 0) + 1;
+    this.counted.set(counter, n);
+    if ((this.from08 ? n : this.repairs) > MAX_REPAIRS) throw new Stop(kind, detail);
+  }
+
+  /**
+   * 0.8: gives every chance back after a turn that observed something new. Only when the whole turn has been judged:
+   * a refusal in it uses its chance first and may stop the loop, and a turn that observed nothing new gives none back,
+   * so a loop without progress never has more than MAX_REPAIRS of a kind.
+   */
+  private renew(): void {
+    this.counted.clear();
   }
 
   private say(text: string): void {
@@ -553,6 +628,11 @@ class Loop {
 
 function error(toolUseId: string, content: string): Block {
   return { type: "tool_result", tool_use_id: toolUseId, content, is_error: true };
+}
+
+/** The answer to a call of a reply that was cut off at the output limit. */
+function notRun(u: ToolUse): Block {
+  return error(u.id, "Your reply was cut off at the output limit; this call did not run. Make smaller steps.");
 }
 
 function systemPrompt(task: LoopTask, tools: AgentTools): string {

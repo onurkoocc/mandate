@@ -4,7 +4,7 @@
 
 import { capsOf, check, linkedProgram, requirementFor, type CapVal } from "@mandate/bridge";
 import { describe, expect, it } from "vitest";
-import { commandFor, Denied, plainHttpHosts, toolsFor } from "../src/tools.js";
+import { apartFromArgs, commandFor, Denied, plainHttpHosts, toolsFor } from "../src/tools.js";
 import { BEFORE_HTTP_SENTENCE } from "./tools-before-http-sentence.js";
 
 const SYSTEM = `mandate @ 0.3
@@ -118,6 +118,41 @@ capability TW = component.exec(web, test)
 capability TA = component.exec(api, test)`, ["R", "TW", "TA"]), { type: "string" });
     expect(commandFor(two, "run", { command: "npm", args: ["test"] })).toMatchObject({ kind: "malformed" });
     expect(commandFor(two, "run", { command: "npm", args: ["test"], cwd: "/work" })).toMatchObject({ kind: "authority" });
+  });
+});
+
+describe("a command with its arguments in one string (spec/runtime.md \"Agent loops\", Repairs)", () => {
+  const exec = (command: string[], argsPrefix?: string[][]): CapVal => ({ ctor: "exec", scope: command, ...(argsPrefix ? { argsPrefix } : {}) }) as unknown as CapVal;
+  const tools = toolsFor([{ ctor: "fs.read", scope: ["/work/repo"] } as unknown as CapVal, exec(["mvn"], [["-q", "test"]]), exec(["node"]), exec(["my tool"])], { type: "string" });
+  const apart = (input: Record<string, unknown>) => apartFromArgs(tools, input);
+
+  it("is the call the runtime would take, with the words of the string apart", () => {
+    expect(apart({ command: "mvn -q test -o", args: [] })).toEqual({ command: "mvn", args: ["-q", "test", "-o"] });
+    expect(apart({ command: "mvn -q test" })).toEqual({ command: "mvn", args: ["-q", "test"] });
+    expect(apart({ command: "  node   --test=a/b.js ", args: [] })).toEqual({ command: "node", args: ["--test=a/b.js"] });
+  });
+
+  it("is not one when the call apart fails a check of the grant", () => {
+    for (const command of ["rm -rf /", "mvn deploy", "mvn -q", "/usr/bin/node --test", "my tool --x"]) expect(apart({ command, args: [] }), command).toBeUndefined();
+  });
+
+  it("is not one when it can be read another way, or is no such string", () => {
+    for (const command of ['node "a b"', "node 'a'", "node a\\ b", "node a;rm b", "node a && rm b", "node a | rm", "node a > b", "node $A", "node `a`", "node *.js", "node ~/a", "node a\nrm b", "node\ta", "node a\n", "A=b node a", "node é", "node", "node ", "", " ", "my tool"]) {
+      expect(apart({ command, args: [] }), JSON.stringify(command)).toBeUndefined();
+    }
+    for (const args of [["--test"], [""], "--test", null, {}]) expect(apart({ command: "node a", args }), JSON.stringify(args)).toBeUndefined();
+    expect(apart({ command: 1, args: [] })).toBeUndefined();
+    expect(apart({ command: "node a", args: [], timeout: 1 })).toBeUndefined();
+    expect(apartFromArgs(toolsFor([], { type: "string" }), { command: "node a", args: [] })).toBeUndefined();
+  });
+
+  it("needs the working directory the grant gives: the one of several must be named, and be one of them", () => {
+    const two = toolsFor(grants(`capability R = component.read(web, api)
+capability TW = component.exec(web, test)
+capability TA = component.exec(api, test)`, ["R", "TW", "TA"]), { type: "string" });
+    expect(apartFromArgs(two, { command: "npm test", args: [] })).toBeUndefined();
+    expect(apartFromArgs(two, { command: "npm test", args: [], cwd: "/work" })).toBeUndefined();
+    expect(apartFromArgs(two, { command: "npm test", args: [], cwd: "/work/web" })).toEqual({ command: "npm", args: ["test"], cwd: "/work/web" });
   });
 });
 

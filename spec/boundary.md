@@ -908,10 +908,12 @@ was granted, and the runtime refused.
 
 - **What is not one.** A tool call refused for its input: an argument
   missing or of the wrong type, a working copy it must name and did not,
-  arguments outside the tool's schema, a tool the agent does not have. It
-  is only repaired, as before. Nor is the interpreter's `PolicyDenied`
-  (a sandbox the host cannot enforce, a scope outside a capability): that
-  is the program's error, not the agent's attempt. A call outside the
+  arguments outside the tool's schema, a tool the agent does not have; and
+  in a run whose main program is of 0.8 or later, a command written with its
+  arguments in one string, when the grant gives the same call with them apart
+  ([`runtime.md`](runtime.md#agent-loops-82), **Repairs**). It is only
+  repaired, as before. Nor is the interpreter's `PolicyDenied` (a sandbox
+  the host cannot enforce, a scope outside a capability): that is the program's error, not the agent's attempt. A call outside the
   grant and malformed besides is `authority_denied`: the grant is checked
   first.
 - **Once per step (INV-28).** It is written under the run's row lock and
@@ -919,7 +921,8 @@ was granted, and the runtime refused.
   and `count` is taken under the same lock. A resumed run that comes to the
   same refusal again writes and counts nothing; a replay writes nothing.
 - **When.** Before the model is told, and before the refusal counts as one
-  of the loop's repairs (`MAX_REPAIRS`).
+  of the loop's repairs (`MAX_REPAIRS`). A loop that progresses gets its
+  repairs back (0.8) but not its violations: they count for the run.
 - **Every language.** It is written for a package of every language
   version.
 - **The limit.** `violations.limit` in the runtime's configuration, a whole
