@@ -1,0 +1,13 @@
+{
+ "format": "mandate/vectors/1.0",
+ "page": "spec/v1/canonical.md",
+ "about": "Bytes that a format calls canonical.",
+ "cases": [
+  {"name":"canonical","rules":["CAN-13"],"input":"{\"a\":1,\"b\":\"ş\"}","canonical":"{\"a\":1,\"b\":\"ş\"}"},
+  {"name":"a space","rules":["CAN-13"],"input":"{\"a\": 1}","refused":"not_canonical"},
+  {"name":"members out of order","rules":["CAN-13"],"input":"{\"b\":1,\"a\":1}","refused":"not_canonical"},
+  {"name":"an escape that is not needed","rules":["CAN-13"],"input":"\"\\u0061\"","refused":"not_canonical"},
+  {"name":"an upper case hex digit","rules":["CAN-13"],"input":"\"\\u001F\"","refused":"not_canonical"},
+  {"name":"a line break at the end","rules":["CAN-13"],"input":"1\n","refused":"not_canonical"}
+ ]
+}

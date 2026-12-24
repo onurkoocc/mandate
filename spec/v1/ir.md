@@ -1,0 +1,489 @@
+# IR 1.0
+
+The IR is the program. It is one JSON document, and the `.mdt` text is a
+way to write it. Both directions keep the program's digest.
+
+Status: draft. The format is permanent once the project owner approves it.
+
+It is read, written and hashed by [`canonical.md`](canonical.md), whose
+page also says how rules are marked. Its shape is
+[`ir.schema.json`](ir.schema.json), its vectors are in `vectors/v1/ir/`.
+The schema gives the shape; the rules below give the rest, and both bind
+every reader, the runtime included. A program written by hand as IR gets no
+softer check than one written as text.
+
+## Document
+
+```json
+{"format":"mandate/program/1.0","module":"office.freight","version":"1.0",
+ "features":["ask","infer"],"uses":[{"from":"std.table","names":["filter"]}],
+ "defs":{"clerk":{"kind":"role","label":"Clerk"}}}
+```
+
+- **IR-1** (vector). The document MUST have the shape of the schema. A member
+  the schema does not define is `unknown_field`, a missing one
+  `missing_field`, an unknown node `unknown_kind`, `unknown_op`,
+  `unknown_step`, `unknown_method` or `unknown_capability`, and any other
+  difference `wrong_shape`.
+- **IR-2** (vector). The program digest P is the digest of the whole document
+  (CAN-40). The digest of one definition is that of
+  `{"format":"mandate/definition/1.0","definition":…,"name":…}`.
+- **IR-3** (vector). What has no order is an object or a sorted list without
+  repeats: `defs`, named arguments, `features`, `uses` (by `from`), `names`,
+  and `caps` (by the canonical text of each). Refused as `not_sorted` or
+  `duplicate_item`. Everything else keeps its written order, which has a
+  meaning: fields are columns, criteria and choices are shown in order.
+- **IR-4** (vector). A document over 1 MiB is refused as `size`, and one with
+  more than 256 definitions as `too_many_definitions`.
+- **IR-5** (vector). A text in a program MUST NOT hold a control character
+  other than tab and line feed, nor a character that a reader does not see or
+  that changes the direction or the lines of writing: U+00AD, U+034F, U+061C,
+  U+115F, U+1160, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200F, U+2028 to
+  U+202E, U+2060 to U+206F, U+3164, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to
+  U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A, U+E0000 to U+E0FFF. Refused as
+  `text_control`. Letters that only look alike are not refused. How a card shows
+  such characters in the data of a run is DEC-63 of
+  [`decision.md`](decision.md).
+- **IR-6** (vector). A program MUST have exactly one workflow. Refused as
+  `workflow_count`.
+- **IR-7** (vector). A program MUST NOT be deeper than 60 (CAN-7). Refused as
+  `depth`.
+
+## Features
+
+- **IR-10** (vector). `features` MUST name exactly what the program uses, no
+  less (`feature_missing`) and no more (`feature_unused`). The compiler
+  computes it; the text has no spelling for it.
+- **IR-11** (vector). A reader MUST look at `format` and `features` before
+  anything else and refuse a name it does not know as `unsupported_feature`
+  with that name. So an old reader says what it lacks instead of naming a
+  strange field.
+
+| Feature | Used when |
+|---|---|
+| `approve` | a contract has a `human` criterion |
+| `ask` | `ask` or `ask_each` is called |
+| `infer` | `infer_each` is called |
+
+These names are kept for later phases. No 1.0 reader accepts them, and no
+other meaning may take them.
+
+| Feature | What it will bring | Where it will stand |
+|---|---|---|
+| `http_connector` | a service described in the program | definition kind `connector` |
+| `schedule` | a run started by time | definition kind `schedule` |
+| `sql_query` | a fixed query a person approves | definition kind `query` |
+| `learned_rule` | an answer turned into a rule | definition kind `rule` |
+| `wasm_step` | an isolated code step | definition kind `wasm` |
+| `agent` | a model that uses tools | definition kind `agent` |
+| `effect` | a write to an outside system, with verified parameters | definition kind `effect` |
+| `blind_reread` | a second reading that does not see the first | criterion method `reread` |
+| `role_escalation` | a deadline that passes a question on | role member `escalate` |
+| `parallel` | a bound on work done at once | budget member `parallel` |
+| `module_export` | definitions another module may use | definition member `export` |
+| `adapter_operation` | an operation outside the table of functions | call |
+
+- **IR-12** (vector). A node from the last column MUST be refused as
+  `unsupported_feature` with the feature's name, also when `features` does not
+  list it. A call is the exception: an unknown function is `unknown_function`.
+
+## Names
+
+- **IR-20** (vector). Names are ASCII, 1 to 64 letters, digits and `_`. Types,
+  contracts and the workflow start with a capital; every other name starts
+  with a small letter, except that a constant may be written all in capitals.
+  Refused as `wrong_shape`.
+- **IR-21** (vector). A definition, a parameter or a `let` MUST NOT take a
+  keyword, a rounding mode, the name of another definition, or a name already
+  visible where it stands. A definition also MUST NOT take a built-in type, a
+  currency code, or, for a `fn`, a built-in function. Refused as `name_taken`.
+  Nothing hides anything.
+- **IR-22** (vector). Every name MUST resolve: a value to a parameter, an
+  earlier `let` or a constant (`unresolved_name`), a type to a built-in type
+  or a record or enum of the program (`unknown_type`), an enum value to its
+  enum (`unknown_enum_value`), a call to a function (`unknown_function`), a
+  field of a typed record to the record (`unknown_record_field`).
+- **IR-23** (vector). Definitions MUST NOT refer to themselves, directly or
+  through others: no recursive type, constant or function. Refused as `cycle`.
+  With no loop in the language, every run ends.
+- **IR-24** (vector). `uses` MUST list exactly the library functions that are
+  called, under the library that owns them. Refused as `not_imported`,
+  `unused_import` or `unknown_import`. Built-in types and the functions of the
+  first table below need no `use` and take none.
+
+The keywords are `against`, `and`, `else`, `false`, `if`, `ignore`, `in`,
+`let`, `not`, `or`, `stop`, `switch`, `true` and `verify`. Other words of the
+text form, such as `owner` or `by`, are names wherever a name is expected.
+
+## Types
+
+A type is `{"name"}` with `args` for its parameters or `currency` for its
+currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
+
+| Types | |
+|---|---|
+| `Bool` `Int` `Dec` `Text` `Date` `Month` `Currency` | plain values |
+| `Money` or `Money<C>` | any currency, or one |
+| `Option<T>` `List<T>` `Table<T>` | a table is a list whose rows carry their origin; one may stand for the other |
+| `SourceRef` | where a row came from, `r.source` |
+| `Receipt` | a written file |
+| `Pair<L, R>` | `left: L`, `right: R` |
+| `Ambiguous<L, R>` | `key`, `left: Table<L>`, `right: Table<R>`, `unmet: List<Text>` |
+| `Reading<R, T>` | `row: R`, `value: T`, the value not yet accepted |
+| `Open<T>` | `row: T`, `unmet: List<Text>` |
+| `Answered<T, A>` | `row: T`, `answer: A` |
+| `Rejected` | `source: SourceRef`, `reason: Text`, `raw: Text` |
+| `Document` | `name: Text`, `text: Text` |
+| `EInvoice<C>` | `invoice_no`, `kind: InvoiceKind`, `issue_date: Date`, `seller_vkn`, `seller_name`, and `net`, `vat`, `total: Money<C>` |
+| `InvoiceKind` | enum `sale`, `refund` |
+
+- **IR-30** (vector). A type MUST have the arguments the table gives it.
+  Refused as `type_arguments`.
+- **IR-31** (case). `Int` widens to `Dec` where a `Dec` is expected. No other
+  type changes by itself.
+- **IR-32** (vector). A field of a `record` that is named `source` MUST have the
+  type `SourceRef`. Refused as `reserved_field`. The same holds for a record
+  without a type. So `r.source` always is an origin: the field if the row's type
+  has one, else the origin that the row itself carries.
+
+## Definitions
+
+| Kind | Members |
+|---|---|
+| `role` | `label` |
+| `input` | `type` `File` or `Folder`, `label`, `class` |
+| `output` | `type` `Folder`, `label` |
+| `record` | `fields`: `name`, `type`, optional `label`, `currency_label`, `where` |
+| `enum` | `values`: `name`, optional `label` |
+| `const` | `type`, `value` |
+| `contract` | `params`, `accept`: `name`, `label`, `by` |
+| `fn` | `params`, `returns`, `body` |
+| `workflow` | `params`, `returns`, `owner`, `caps`, `budget`, `body` |
+
+- **IR-40** (vector). A field, value or criterion MUST NOT appear twice in one
+  definition (`duplicate_item`), nor two columns or choices with one label
+  (`duplicate_label`). A label equal to the name is left out
+  (`redundant_label`).
+- **IR-41** (vector). `currency_label` stands only on a plain `Money`. Refused
+  as `currency_label`.
+- **IR-42** (vector). A workflow MUST have an `owner`, and the owner MUST be a
+  role of the program. The owner approves the program before it runs.
+- **IR-43** (vector). `class` is always written in the IR: `public`,
+  `internal`, `confidential` or `restricted`. The text may leave out
+  `confidential`.
+- **IR-44** (vector). Constants, `where`, `fn` bodies, static criteria and
+  function values are pure: they MUST NOT ask a person, call a model, read or
+  write a file, or verify against a human criterion. Refused as `not_pure`.
+  This holds for a function value in the body of the workflow too: it runs once
+  for each row, and IR-54 would count its question once.
+- **IR-45** (case). A `where` sees every field of its record. It is applied to
+  each value of the record however it was made; on an `Option` field it is
+  applied to the value inside, and not to `None`. A row from a file that fails
+  is rejected; anywhere else a failure stops the run.
+- **IR-46** (case). A run's parameters, inputs and outputs are bound when it
+  starts. A path never enters the program.
+
+### Authority and budget
+
+- **IR-50** (vector). `caps` MUST hold exactly what the body uses: `fs.read`
+  for each input read, `fs.write_new` for each output written, one
+  `model.infer` if a model is called. Refused as `capability_missing` or
+  `capability_unused`.
+- **IR-51** (vector). `max_class` MUST be `public`, `internal` or
+  `confidential`.
+- **IR-52** (case). Data of a class above `max_class` MUST NOT reach a model,
+  and `restricted` data never does. A value made from several has the highest
+  class of them.
+- **IR-53** (vector). `budget` MUST have `time_minutes`; `tokens` and `spend`
+  exactly when a model is called; `asks` exactly when a person is asked or
+  approves by criterion. Refused as `budget_missing` or `budget_unused`.
+- **IR-54** (vector). `asks` MUST NOT be below the sum of every `max` of
+  `ask_each`, one for each `ask`, and one for each human criterion of each
+  `verify`. Refused as `asks_too_low`.
+- **IR-56** (case). `time_minutes` counts the time in which the run works, not
+  the time in which it waits for a person: the clock runs while the state of the
+  run is `running` ([`journal.md`](journal.md)). How long a question stays open
+  is its own deadline.
+- **IR-55** (case). A run that reaches a limit stops with the limit's name
+  before the step that would pass it. A question about a budget counts against
+  `asks` too.
+
+## Bodies
+
+A body is `{"steps":[…],"result":expression}`.
+
+| Step | Text |
+|---|---|
+| `let` | `let name = value` |
+| `verify` | `verify x against C(x)` |
+| `write` | a call that writes a file |
+| `ignore` | `ignore(value, "reason")` |
+| `stop_if` | `if cond { stop "reason" }` |
+
+- **IR-60** (vector). There is no other step, so no value is computed and
+  dropped: text that does so is refused as `dropped_value`.
+- **IR-61** (vector). A write stands only as a step or as the result of the
+  workflow. Refused as `wrong_place`.
+- **IR-62** (vector). `unique`, `match_exact`, `check`, `infer_each` and the
+  reads return sets. Such a call MUST be given a name by `let`
+  (`set_expected`), and each of its sets MUST be used or ignored after it
+  (`set_unused`). No row is lost in silence.
+- **IR-63** (vector). `ignore` takes any expression, a set of a named result or
+  a table made from one, and a constant reason that is not empty. An ignored
+  value is shown on the card as an assumption.
+- **IR-64** (vector). `stop` stands only as the result of a branch, an arm or a
+  body. Refused as `wrong_place`.
+- **IR-65** (case). A stop ends the run with its reason and with no file
+  written. Files are written together when the body has ended.
+
+## Expressions
+
+| `op` | Members | Text |
+|---|---|---|
+| `bool` `int` `dec` `text` | `value` | `true`, `12`, `0.2`, `"a"` |
+| `money` | `amount`, `currency` | `750.00 TRY` |
+| `date` `month` | `value` | `date("2026-12-31")`, `month("2026-12")` |
+| `currency` | `code` | `TRY` |
+| `template` | `parts`, texts and expressions | `"no {r.no}"` |
+| `none` `some` | `value` for `some` | `None`, `Some(x)` |
+| `enum` | `type`, `value` | `Choice.pay` |
+| `name` | `name` | `x`, `VAT` |
+| `list` | `items` | `[a, b]` |
+| `record` | `type` if it has one, `fields`: `name` and `value`, or `spread` | `T { a: 1, ...r }`, `{ a: 1 }` |
+| `field` | `of`, `name` | `r.a` |
+| `unary` | `fn` `-` or `not`, `value` | `-x`, `not x` |
+| `binary` | `fn`, `left`, `right` | `a + b` |
+| `if` | `cond`, `then`, `else`, both bodies | `if c { a } else { b }` |
+| `switch` | `on`, `arms`: `case`, `bind` for `Some`, `value` | `switch x { Some(v) => v, None => 0 }` |
+| `stop` | `reason` | `stop "why"` |
+| `verify` | `value`, `against`, `args` | `verify x against C(x)` |
+| `call` | `fn`, `args`, `named` | `f(a, b: c)` |
+
+Only as an argument: `lambda` (`params`, `body`), `type`, `contract`,
+`rounding`, `side`, and a `name` that means a role, an input or an output.
+
+- **IR-70** (vector). A literal MUST NOT be negative; `-5` is `unary` on `5`.
+  Refused as `negative_literal`. Its text, date and currency follow CAN-22 to
+  CAN-26.
+- **IR-71** (vector). A template MUST hold at least one expression, no empty
+  text and no two texts side by side. Refused as `template_form`.
+- **IR-72** (vector). A `switch` MUST name each case once, and `Some` with
+  `None` or enum values only. Refused as `switch_cases`.
+- **IR-73** (case). A `switch` on an enum MUST name every value of it. There is
+  no arm for the rest.
+- **IR-74** (case). A condition MUST be a `Bool`, and nothing else counts as
+  true. This is checked again in the run.
+- **IR-75** (case). In a record, `spread` copies the fields that the record's
+  type has and no written field gives. A field that nothing gives, or that two
+  spreads give, is refused. A record without a type takes every field.
+- **IR-76** (case). Evaluation goes in order: steps, left before right, list
+  items and record fields as written, positional arguments and then named ones
+  by name. `and`, `or`, `if` and `switch` evaluate only what they need.
+
+### Operators
+
+- **IR-80** (case). An operator MUST have a row here for the types it meets,
+  in the compiler and in the run.
+
+| Operator | Types |
+|---|---|
+| `+` `-` `*`, unary `-` | `Int`, `Dec`; exact |
+| `+` `-`, unary `-` | `Money` of one currency; exact |
+| `*` | `Money` and `Int`, either side; exact |
+| `+` | two tables or lists of one type: the rows of the left, then of the right |
+| `==` `!=` | two values of one type, not `Option`; `Money` of two currencies is unequal |
+| `<` `<=` `>` `>=` | `Int`, `Dec`, `Date`, `Month`, `Money` of one currency |
+| `in` | a value and a list of its type |
+| `and` `or` `not` | `Bool` |
+
+- **IR-81** (case). There is no `/`, no `Money * Dec` and no `+` on `Text`.
+- **IR-82** (case). A result that `Int`, `Dec` or `Money` cannot hold, a
+  division by zero, `+`, `-` or an order between two currencies, and the `sum`
+  of an empty table over a plain `Money`, whose zero has no currency, MUST stop
+  the run under the names `overflow`, `division_by_zero`, `currency_mismatch`
+  and `empty_sum`. Nothing wraps, saturates or rounds.
+- **IR-83** (case). An `Option` MUST be opened by `or_else`, `must`, `is_some`,
+  `is_none` or `switch` before it is used in arithmetic, a comparison, a key or
+  a text.
+
+## Functions
+
+- **IR-90** (vector). A call MUST give each parameter of the function once,
+  positional ones first and the rest by name, and nothing more. Refused as
+  `argument_count` or `unknown_argument`. For a `fn` of the program an argument
+  may be given either way.
+- **IR-91** (vector). An argument that is not a value MUST be of the kind the
+  tables give. Refused as `wrong_argument`, or `wrong_place` if it stands
+  where a value belongs.
+
+In the tables `f` is a function value of one parameter, `mode` a rounding
+mode, `"…"` a constant text and `T` a type. Optional arguments have a `?`.
+
+Built in:
+
+| Function | Result |
+|---|---|
+| `portion(m, a, b, mode)` | `m × a ÷ b`, rounded to the smallest unit of the currency |
+| `ratio(a, b, digits, mode)` | `a ÷ b` as `Dec`; two amounts of one currency or two numbers |
+| `round(d, digits, mode)` | `Dec` with that many digits |
+| `convert(m, rate, CUR, mode)` | `m × rate` in `CUR`, rounded to its smallest unit |
+| `currency(m)` `abs(x)` | the currency; the absolute value of an `Int`, `Dec` or `Money` |
+| `div(a, b)` `mod(a, b)` | `Int` division rounded down, and what is left: `a == div(a, b) * b + mod(a, b)` |
+| `add_days(d, n)` `days_between(a, b)` | a `Date`; `b − a` in days |
+| `month_of(d)` `first_day(m)` `last_day(m)` `add_months(d, n)` | `add_months` gives the last day of the month when the day does not exist |
+| `workdays(a, b, holidays)` | days from `a` to `b`, both counted, without Saturday, Sunday and the listed days |
+| `trim` `upper` `lower` `lower_en` `normalize` `digits` | see IR-94 |
+| `slice(t, a, b)` `len(x)` | from character `a` up to `b`, counted from 0; `len` also counts rows |
+| `contains(t, p)` `starts_with(t, p)` `replace(t, a, b)` `join(list, sep)` | exact text; an empty `p` is found nowhere, an empty `a` replaces nothing |
+| `mentions(t, v)` | see IR-95 |
+| `or_else(o, v)` `must(o, reason)` `is_some(o)` `is_none(o)` | `must` stops the run on `None` |
+| `ask(role:, question:, answer: T)` | one question to a person |
+
+`std.table`:
+
+| Function | Result |
+|---|---|
+| `filter(t, f)` `select(t, f)` | rows for which `f` is true; one row or value for each row |
+| `sort(t, key, …)` | keys are `f` or `desc(f)`; equal rows keep their order |
+| `group(t, by: f, as: (k, g) => row)` | one row for each key, in order of first appearance |
+| `unique(t, by: f)` | `.kept` the first of each key, `.repeated` the later ones |
+| `sum(t, f)` `min(t, f)` `max(t, f)` `first(t)` `any(t, f)` `all(t, f)` | on an empty table `sum` is zero (IR-82 for plain `Money`), `min`, `max` and `first` are `None`, `any` is false, `all` is true |
+| `match_exact(l, r, left_key: f, right_key: f, accept?: C, many?: left)` | `.matched`, `.only_left`, `.only_right`, `.ambiguous`; see IR-97 |
+| `check(t, C)` | `.accepted` rows, `.open` rows with the labels they do not meet |
+| `ask_each(t, role:, question: f, answer: T, max: n)` | rows with answers |
+| `infer_each(t, as: T, give: f, prompt: "…")` | `.done`, `.failed` with `row` and `reason` |
+
+Adapters:
+
+| Library | Functions |
+|---|---|
+| `adapters.excel` | `read_sheet(input, "…", as: T)`, `sheet(name, t)`, `write_new_workbook(output, name, [sheet(…), …])` |
+| `adapters.csv` | `read_csv(input, as: T)`, `write_new_csv(output, name, t)` |
+| `adapters.efatura` | `read_efatura(input, currency: CUR)` |
+| `adapters.text` | `read_text_folder(input)` |
+| `adapters.tr_checks` | `valid_vkn(t)`, `valid_tckn(t)`, `valid_iban(t)` |
+
+Every read returns `.rows` and `.rejected`.
+
+- **IR-92** (vector). `accept` takes a contract of two parameters, `check` a
+  contract of one, and neither may have a human criterion. Refused as
+  `contract_parameters` or `human_criterion`. `verify` gives as many arguments
+  as its contract has parameters.
+- **IR-99** (vector). The `value` of a `verify` MUST be one of its `args`: the
+  same expression, compared as canonical text. Refused as `verify_value`. It is
+  evaluated once. So a contract never releases a value that it was not given.
+- **IR-93** (vector). An answer is an enum of the program, `Bool`, `Money<C>`,
+  `Date`, `Int` or `Text`. Refused as `answer_type`. There is no default
+  answer.
+- **IR-94** (case). `upper` and `lower` follow the Turkish rules of Unicode
+  16.0 (`i` with `İ`, `ı` with `I`), `lower_en` the rules without a language.
+  `trim` removes white space at both ends, `normalize` also makes inner white
+  space one space and applies `lower`, `digits` keeps only `0` to `9`. A
+  character is one Unicode scalar value.
+- **IR-95** (case). `mentions` is true when the value stands in the text as a
+  whole word: a number or amount as `1250.00`, `1250,00` or `1.250,00`, a date
+  as `31.12.2026` or `2026-12-31`, a text letter by letter. An empty value is
+  found nowhere.
+- **IR-96** (vector). Text and enum labels are sorted by the Turkish alphabet,
+  never by the settings of the computer. Characters rank in this order: ASCII
+  signs by code point, digits, the letters
+  `a b c ç d e f g ğ h ı i j k l m n o ö p q r s ş t u ü v w x y z`, then the
+  rest by code point. `â`, `î` and `û` rank as `a`, `i` and `u`. Two texts that
+  rank alike are ordered at their first different character: small before
+  capital, without the hat before with it. `Bool` sorts `false` first.
+- **IR-97** (case). In `match_exact` a key that is single on both sides matches
+  if `accept` holds, and is `ambiguous` with the unmet labels if not. A key on
+  both sides that repeats on one is `ambiguous`; with `many: left` only a
+  repeat on the right is. A row whose key is missing on the other side is in
+  `only_left` or `only_right`, repeated or not. Every row is in exactly one
+  set, except that with `many: left` a right row may match several left rows;
+  then each left row is judged alone, and one that `accept` does not hold for is
+  an `ambiguous` row of its own.
+- **IR-89** (case). The order of rows is part of the result, because questions,
+  command ids and files follow it. `matched` and `only_left` keep the order of
+  the left table and `only_right` that of the right. `ambiguous` is ordered by
+  the first left row of each, and its `left` and `right` keep the order of their
+  tables. Every other function that gives rows keeps the order of its input,
+  except `sort`; `group` is ordered by the first row of each group.
+- **IR-98** (case). A row keeps its origins through every table function. A
+  grouped row has the origins of its whole group.
+
+## Trust
+
+- **IR-100** (case). `value` of a `Reading` is model output that nobody has
+  accepted. It MUST NOT reach a condition, a filter, a calculation, a key or a
+  file. It may only be shown, and be tested by the contract that `check` or
+  `verify` names.
+- **IR-101** (case). It becomes usable when `check` accepts the row, when
+  `verify` passes, or when a person has answered on the row. `verify` releases
+  its `value` and no other argument. The runtime
+  applies this to every program, also one that did not come from the compiler.
+- **IR-102** (case). A model gets the fixed `prompt` and what `give` returns for
+  one row, with no tool and no other row. Its answer MUST fit `T`: a value that
+  does not, or that is missing where `T` has no `Option`, puts the row in
+  `.failed`. An empty `Text` is a value.
+- **IR-103** (case). A person is asked only after every static criterion holds,
+  and sees the whole row or every value of the contract. A question whose row
+  cannot be shown in full is not asked.
+- **IR-104** (case). `ask_each` with more rows than `max` stops the run before
+  the first question.
+
+## Text form
+
+- **IR-110** (vector). A program starts with `mandate @ 1.0`; only comments may
+  stand before it. A text
+  without it, or with another version, MUST be refused as
+  `unsupported_language`. No older version is read or converted.
+- **IR-111** (vector). A text is UTF-8 without a byte order mark, up to 1 MiB,
+  and keeps IR-5 throughout, comments included. Line ends may be LF or CRLF
+  and mean nothing, except that they end a comment.
+- **IR-112** (vector). A text literal stands on one line. Its escapes are `\"`,
+  `\\`, `\{` and `\n`; any other is refused as `escape`. A `}` needs none.
+- **IR-113** (vector). Between `{` and `}` in a text stands one expression, as
+  it would stand outside. Quotes inside it are plain: `"{join(x, ", ")}"`.
+- **IR-114** (vector). Text that differs only in layout, comments, the order of
+  definitions, the order of `use` lists or `caps`, trailing commas, or zeros
+  at the end of a fraction gives the same IR. `else if` is `else` with an `if`
+  as its result.
+- **IR-115** (vector). A name in a `use` list that is never called is dropped,
+  and the compiler says so. A called one that is not listed is refused as
+  `not_imported`.
+- **IR-116** (case). Printing an IR as text and reading it back MUST give the
+  same P. Every node has a spelling, and the grammar has no spelling without a
+  node.
+- **IR-117** (vector). Text outside the grammar is refused as `syntax`.
+
+```text
+program    = "mandate" "@" "1.0" "module" path "@" version { definition }
+definition = "use" path "." "{" names "}"
+           | "role" name text
+           | "input" name ":" ( "File" | "Folder" ) text [ "class" name ]
+           | "output" name ":" "Folder" text
+           | "type" Name "=" "{" fields "}" | "type" Name "=" "enum" "{" values "}"
+           | "const" name ":" type "=" expr
+           | "contract" Name params "{" { criterion } "}"
+           | "fn" name params "->" type body
+           | "workflow" Name params "->" type "owner" name "caps" "[" caps "]"
+             "budget" "{" limits "}" body
+field      = name ":" type [ text ] [ "currency" text ] [ "where" expr ]
+value      = name [ text ]
+criterion  = "accept" name text "by" ( "static" expr | "human" "." "approve" "(" "role" ":" name ")" )
+params     = "(" [ name ":" type { "," name ":" type } ] ")"
+type       = Name [ "<" ( CUR | type { "," type } ) ">" ]
+cap        = ( "fs.read" | "fs.write_new" ) "(" name ")" | "model.infer" "(" "max_class" ":" name ")"
+limit      = "time" ":" count ( "m" | "h" | "d" ) | "tokens" ":" count [ "k" ]
+           | "spend" ":" number CUR | "asks" ":" count
+body       = "{" { step } expr "}"
+step       = "let" name "=" expr | verify | write
+           | "ignore" "(" expr "," text ")" | "if" expr "{" "stop" expr "}"
+expr       = or | name "=>" expr | "(" names ")" "=>" expr
+or         = and { "or" and }          and = not { "and" not }
+not        = "not" not | compare       compare = sum [ op sum ]
+sum        = product { ( "+" | "-" ) product }
+product    = minus { "*" minus }       minus = "-" minus | postfix
+postfix    = primary { "." name }
+```
+
+An expression is read as far as it goes: a new line does not end it. In the
+head of `if` and `switch` a `{` opens the block, so a record there stands in
+parentheses. A capital name before a point is an enum, unless it is a constant.

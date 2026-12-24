@@ -1,0 +1,295 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mandate.dev/spec/v1/lock.schema.json",
+  "title": "Mandate split lock 1.0",
+  "description": "The closed shapes of the documents of spec/v1/lock.md. Order, pins, digests and signatures are checked by the rules of the page.",
+  "oneOf": [
+    { "$ref": "#/$defs/Portable" },
+    { "$ref": "#/$defs/Source" },
+    { "$ref": "#/$defs/Package" },
+    { "$ref": "#/$defs/Preparer" },
+    { "$ref": "#/$defs/Library" },
+    { "$ref": "#/$defs/Adapter" },
+    { "$ref": "#/$defs/Binding" },
+    { "$ref": "#/$defs/Tariff" }
+  ],
+  "$defs": {
+    "Digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "Time": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$" },
+    "Amount": { "type": "string", "pattern": "^(0|[1-9][0-9]*|(0|[1-9][0-9]*)\\.[0-9]{0,17}[1-9])$" },
+    "Currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "Name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },
+    "Path": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+    "Version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)){1,2}$" },
+    "Label": { "type": "string", "minLength": 1 },
+    "SecretName": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+    "Libraries": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "digest", "version" ],
+        "properties": { "digest": { "$ref": "#/$defs/Digest" }, "version": { "$ref": "#/$defs/Version" } }
+      }
+    },
+    "Adapters": {
+      "type": "object",
+      "propertyNames": { "pattern": "^adapters(\\.[a-z][a-z0-9_]*)+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "manifest", "version" ],
+        "properties": { "manifest": { "$ref": "#/$defs/Digest" }, "version": { "$ref": "#/$defs/Version" } }
+      }
+    },
+    "Assurance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "retest", "sample_rows", "supervised_runs" ],
+      "properties": {
+        "retest": { "enum": [ "auto", "stop" ] },
+        "sample_rows": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "supervised_runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      }
+    },
+    "Signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "at", "public_key", "scheme", "signature" ],
+      "properties": {
+        "at": { "$ref": "#/$defs/Time" },
+        "public_key": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+        "scheme": { "const": "ed25519" },
+        "signature": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" }
+      }
+    },
+    "Portable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "format", "libraries", "adapters", "assurance", "isolation", "lineage", "signatures" ],
+      "properties": {
+        "format": { "const": "mandate/portable/1.0" },
+        "libraries": { "$ref": "#/$defs/Libraries" },
+        "adapters": { "$ref": "#/$defs/Adapters" },
+        "assurance": { "$ref": "#/$defs/Assurance" },
+        "isolation": { "const": "defined" },
+        "lineage": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Digest" } ] },
+        "signatures": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/Signature" } }
+      }
+    },
+    "Source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "format", "portable", "program" ],
+      "properties": {
+        "format": { "const": "mandate/source/1.0" },
+        "portable": { "$ref": "#/$defs/Portable" },
+        "program": { "type": "object" }
+      }
+    },
+    "Package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "format", "program", "libraries", "adapters", "assurance", "isolation" ],
+      "properties": {
+        "format": { "const": "mandate/package/1.0" },
+        "program": { "$ref": "#/$defs/Digest" },
+        "libraries": { "$ref": "#/$defs/Libraries" },
+        "adapters": { "$ref": "#/$defs/Adapters" },
+        "assurance": { "$ref": "#/$defs/Assurance" },
+        "isolation": { "const": "defined" }
+      }
+    },
+    "Preparer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "format", "at", "key", "lineage", "package" ],
+      "properties": {
+        "format": { "const": "mandate/preparer/1.0" },
+        "at": { "$ref": "#/$defs/Time" },
+        "key": { "$ref": "#/$defs/Digest" },
+        "lineage": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Digest" } ] },
+        "package": { "$ref": "#/$defs/Digest" }
+      }
+    },
+    "Library": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "format", "name", "version", "requires", "modules", "intrinsics" ],
+      "properties": {
+        "format": { "const": "mandate/library/1.0" },
+        "name": { "$ref": "#/$defs/Path" },
+        "version": { "$ref": "#/$defs/Version" },
+        "requires": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+          "additionalProperties": { "$ref": "#/$defs/Digest" }
+        },
+        "modules": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+          "additionalProperties": { "$ref": "#/$defs/Digest" }
+        },
+        "intrinsics": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/Name" } }
+      }
+    },
+    "Operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "effect",
+        "retry",
+        "key",
+        "reconcile",
+        "touches",
+        "input_schema",
+        "output_schema",
+        "time_ms",
+        "output_bytes"
+      ],
+      "properties": {
+        "effect": { "enum": [ "read_only", "write", "irreversible" ] },
+        "retry": { "enum": [ "read_only", "idempotent", "reconcilable", "non_retryable" ] },
+        "key": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Name" } ] },
+        "reconcile": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Name" } ] },
+        "touches": { "type": "array", "uniqueItems": true, "items": { "enum": [ "input", "output" ] } },
+        "input_schema": { "type": "object" },
+        "output_schema": { "type": "object" },
+        "time_ms": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "output_bytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      }
+    },
+    "Adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "format", "name", "version", "targets", "operations", "destinations", "secrets", "isolation" ],
+      "properties": {
+        "format": { "const": "mandate/adapter/1.0" },
+        "name": { "type": "string", "pattern": "^adapters(\\.[a-z][a-z0-9_]*)+$" },
+        "version": { "$ref": "#/$defs/Version" },
+        "targets": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^(linux-aarch64|linux-x86_64|macos-aarch64|macos-x86_64|windows-x86_64)$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "bytes", "digest" ],
+            "properties": {
+              "bytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+              "digest": { "$ref": "#/$defs/Digest" }
+            }
+          }
+        },
+        "operations": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/Operation" }
+        },
+        "destinations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [ "company", "country", "host" ],
+            "properties": {
+              "company": { "$ref": "#/$defs/Label" },
+              "country": { "type": "string", "pattern": "^[A-Z]{2}$" },
+              "host": { "type": "string", "pattern": "^[a-z0-9.-]+$" }
+            }
+          }
+        },
+        "secrets": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/SecretName" } },
+        "isolation": { "const": "defined" }
+      }
+    },
+    "Model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "provider", "endpoint", "model", "revision", "effort", "max_output_tokens", "secret", "destination" ],
+      "properties": {
+        "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "endpoint": { "$ref": "#/$defs/Label" },
+        "model": { "$ref": "#/$defs/Label" },
+        "revision": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Label" } ] },
+        "effort": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Label" } ] },
+        "max_output_tokens": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "secret": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Label" } ] },
+        "destination": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [ "company", "country" ],
+              "properties": {
+                "company": { "$ref": "#/$defs/Label" },
+                "country": { "type": "string", "pattern": "^[A-Z]{2}$" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "format", "package", "model", "roles", "secrets" ],
+      "properties": {
+        "format": { "const": "mandate/binding/1.0" },
+        "package": { "$ref": "#/$defs/Digest" },
+        "model": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Model" } ] },
+        "roles": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },
+          "additionalProperties": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Digest" } }
+        },
+        "secrets": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+            "additionalProperties": { "$ref": "#/$defs/Label" }
+          }
+        }
+      }
+    },
+    "Band": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "from", "to", "input", "output", "cache_read", "cache_write" ],
+      "properties": {
+        "from": { "type": "integer", "minimum": 0, "maximum": 1440 },
+        "to": { "type": "integer", "minimum": 0, "maximum": 1440 },
+        "input": { "$ref": "#/$defs/Amount" },
+        "output": { "$ref": "#/$defs/Amount" },
+        "cache_read": { "$ref": "#/$defs/Amount" },
+        "cache_write": { "$ref": "#/$defs/Amount" }
+      }
+    },
+    "Tariff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "format", "provider", "model", "currency", "source", "as_of", "bands" ],
+      "properties": {
+        "format": { "const": "mandate/tariff/1.0" },
+        "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "model": { "$ref": "#/$defs/Label" },
+        "currency": { "$ref": "#/$defs/Currency" },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "ref" ],
+          "properties": { "kind": { "enum": [ "endpoint", "table" ] }, "ref": { "$ref": "#/$defs/Label" } }
+        },
+        "as_of": { "$ref": "#/$defs/Time" },
+        "bands": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Band" } }
+      }
+    }
+  }
+}

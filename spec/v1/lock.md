@@ -1,0 +1,246 @@
+# Split lock 1.0
+
+What a program needs is split by who may see it and what changes it.
+
+| Part | Holds | Lives | Digest |
+|---|---|---|---|
+| program | the IR | the `.mdt` file | P |
+| portable part | libraries, adapters, protection, isolation | the end of the `.mdt` file | in K |
+| local binding | model, secrets by name, who holds a role | this computer | B |
+| tariff | prices | this computer | T, in neither |
+| run | files, folders, parameters | the journal of the run | in neither |
+
+A person approves K and B. The same file has the same K on every computer.
+
+Status: draft. The format is permanent once the project owner approves it.
+
+It follows [`canonical.md`](canonical.md), whose page also says how rules are
+marked. Its shapes are the definitions of [`lock.schema.json`](lock.schema.json),
+its vectors are in `vectors/v1/lock/`.
+
+## The end of the `.mdt` file
+
+```text
+mandate @ 1.0
+…
+--- mandate portable 1.0
+{"adapters":{…},"assurance":{…},"format":"mandate/portable/1.0",…}
+```
+
+- **LOCK-1** (vector). The portable part starts at the first line that is
+  exactly `--- mandate portable 1.0`. The text before that line is the
+  program. The line is part of the syntax, not a comment, so a formatter keeps
+  it.
+- **LOCK-2** (vector). After that line stands one JSON object in canonical form
+  (CAN-13) on one line, then at most one line end (LF or CRLF), then nothing.
+  Refused as `not_canonical` or `trailer`.
+- **LOCK-3** (vector). A line that starts with `--- mandate` and is not the line
+  of LOCK-1 is refused as `unsupported_trailer`.
+- **LOCK-4** (vector). A file without a portable part is a program, not a
+  package. It has a P and no K. It MUST NOT run (`not_locked`).
+- **LOCK-5** (vector). As JSON the same two parts travel as
+  `{"format":"mandate/source/1.0","portable":…,"program":…}`. Both ways give
+  the same P and K. The limit of 1 MiB holds for the program and for the
+  portable part, each alone.
+- **LOCK-6** (vector). The portable part MUST NOT be deeper than 60 (CAN-7).
+  Refused as `depth`.
+
+## Portable part
+
+| Member | Meaning |
+|---|---|
+| `libraries` | name → `version`, `digest` |
+| `adapters` | name → `version`, `manifest` |
+| `assurance` | protection settings |
+| `isolation` | `defined` |
+| `lineage` | K of the version before this one, or `null` |
+| `signatures` | signatures of those who prepared the file |
+
+- **LOCK-10** (vector). The shape is closed, as in CAN-8. A name of a later
+  phase is refused as `unsupported_feature`: `shadow` and `question_rate` in
+  `assurance`, `models_by_step` in a binding.
+- **LOCK-11** (vector). `libraries` and `adapters` MUST pin exactly what the
+  program's `uses` name, and what those libraries require in turn. A name that
+  starts with `adapters.` is an adapter, any other a library. Refused as
+  `pin_missing` or `pin_unused`.
+- **LOCK-12** (vector). `isolation` says what the package needs. `defined` is
+  the only step that 1.0 has. `isolated` is a known word and is refused as
+  `unavailable_isolation`: a computer that cannot give it does not start.
+
+### Protection
+
+| Setting | Meaning | Stricter |
+|---|---|---|
+| `supervised_runs` | how many first runs show every result to a person before writing | higher |
+| `sample_rows` | how many rows decided without a person are shown for a check in each run, 0 to 1000 | higher |
+| `retest` | when the model changes: `auto` runs the saved tests again, `stop` asks | `stop` |
+
+- **LOCK-13** (vector). The three settings are always written. They are part of
+  K, so loosening one needs a new approval.
+- **LOCK-14** (vector). A setting of the user or of the computer applies only
+  where it is stricter. The effective value is the strictest of the three. It
+  is worked out when the run starts and recorded as `assurance` in the event
+  `run_accepted`; it changes neither K nor B.
+- **LOCK-15** (case). While fewer than `supervised_runs` runs of a package have
+  succeeded in the mode `supervised` on this computer, the runtime MUST NOT
+  start it in the mode `live`. One export cannot show this count.
+
+## Digests
+
+```text
+P = digest(program)
+K = digest({"format":"mandate/package/1.0","program":P,
+            "libraries":…,"adapters":…,"assurance":…,"isolation":…})
+B = digest(binding)            and the binding holds K
+T = digest(tariff)
+```
+
+- **LOCK-20** (vector). K covers the program, every library, every adapter, the
+  protection and the isolation. It does not cover `lineage`, `signatures`, the
+  binding or a tariff.
+- **LOCK-21** (vector). A change to any member that K covers MUST give another
+  K, and the old approval no longer holds.
+- **LOCK-22** (vector). The same content MUST give the same K, whoever signed it
+  and whatever version came before.
+- **LOCK-23** (case). A decision carries K and B in separate members. A run
+  starts only if both are those of a valid approval.
+- **LOCK-24** (case). No path, person's name or secret may stand in a portable
+  part. A path stands in neither B nor K; it belongs to the run.
+
+## Libraries
+
+A library is `{"format":"mandate/library/1.0","name","version","requires",
+"intrinsics","modules"}`. `requires` maps a library to its digest, `modules` a
+module's name to its P, and `intrinsics` lists functions that the language
+itself carries out.
+
+- **LOCK-30** (vector). The digest of a library is the digest of this document.
+  A loaded library whose digest is not the pinned one is refused as
+  `library_mismatch` with its name.
+- **LOCK-31** (vector). Only `std.table` has `intrinsics`: the functions that
+  [`ir.md`](ir.md) lists for it, sorted. Refused as `intrinsics`. So a change
+  of its meaning is a change of its digest.
+- **LOCK-32** (vector). A library that is required MUST be pinned with the
+  digest that `requires` names. Refused as `pin_missing` or
+  `library_mismatch`.
+
+## Adapters
+
+An adapter is a program of its own that speaks MCP over standard input and
+output. Its manifest is a document, and the package pins the digest of it.
+
+| Member | Meaning |
+|---|---|
+| `name`, `version` | which adapter |
+| `targets` | for each system the `digest` and `bytes` of its program |
+| `operations` | name → `effect`, `retry`, `key`, `reconcile`, `touches`, `input_schema`, `output_schema`, `time_ms`, `output_bytes` |
+| `destinations` | outside parties that data goes to: `host`, `company`, `country` |
+| `secrets` | names of the secrets it needs |
+| `isolation` | `defined` |
+
+- **LOCK-40** (vector). Every member MUST be present. An empty list says "none".
+- **LOCK-41** (vector). `targets` maps `<system>-<machine>` (`windows-x86_64`,
+  `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`) to the raw
+  digest and size of the program's file. Adding a system changes the manifest,
+  so all systems of one version are published together, and K stays the same
+  on each of them.
+- **LOCK-42** (case). Before each start the host MUST compare the manifest with
+  the pin, and the size and digest of the file it starts with the target of
+  this computer. Refused as `adapter_mismatch` or `adapter_target` with the
+  adapter's name.
+- **LOCK-43** (case). The tools the adapter lists MUST be the manifest's
+  operations with canonically equal schemas. Refused as `adapter_tools`.
+- **LOCK-44** (vector). `effect` is `read_only`, `write` or `irreversible`.
+  `retry` is `read_only`, `idempotent`, `reconcilable` or `non_retryable`, and
+  `read_only` exactly when `effect` is. `key` names the member of the input
+  that carries the business key; it MUST be set for `idempotent` and
+  `reconcilable`. `reconcile` names a `read_only` operation of the same
+  manifest exactly for `reconcilable`. Otherwise both are `null`. Refused as
+  `operation`.
+- **LOCK-45** (vector). `touches` lists, sorted, what kinds of place the
+  operation is given: `input`, `output`. A `read_only` operation MUST NOT touch
+  an output. Refused as `operation`.
+- **LOCK-46** (case). A schema holds only integers. Amounts, decimals and dates
+  travel as text, in the forms of CAN-22 to CAN-26.
+
+## Local binding
+
+| Member | Meaning |
+|---|---|
+| `package` | K |
+| `model` | `null`, or `provider`, `endpoint`, `model`, `revision`, `effort`, `max_output_tokens`, `secret`, `destination` |
+| `roles` | role → key ids of those who hold it |
+| `secrets` | adapter → its secret's name → the name of the entry in this computer's safe |
+
+- **LOCK-50** (vector). B is the digest of this document. Another model, another
+  holder of a role or another package gives another B; the file and K stay as
+  they are.
+- **LOCK-51** (vector). `model` MUST be set exactly when the program has the
+  feature `infer`. Refused as `binding`. `endpoint` is an `https` address, or
+  `http` on `localhost`, `127.0.0.1` or `[::1]`, without a user name, query or
+  fragment. `revision`, `effort` and `secret` may be `null`.
+  `destination` is `null` for a model on this computer and otherwise names the
+  company and the country the data goes to.
+- **LOCK-56** (case). `revision` is the most exact name that the service gives of
+  what answers: the digest of the weights, or else the model name that its
+  answers carry. It is read when the binding is made and compared with each
+  answer; another one stops the run as `model_changed`, and `retest` applies.
+  `null` says that the service gives none. Then a change behind the same name is
+  not noticed, and the card says so.
+- **LOCK-52** (vector). `roles` MUST name exactly the roles of the program, each
+  with at least one key id (CAN-52), sorted. Refused as `binding`.
+- **LOCK-53** (vector). `secrets` MUST name exactly the adapters that need
+  secrets, and all of their names. Refused as `binding`.
+- **LOCK-54** (case). A binding holds the name of a secret and never its value.
+- **LOCK-55** (vector). `package` MUST be the K of the package it is used with.
+  Refused as `binding_package`.
+
+## Tariff
+
+A tariff gives the prices of one model: `provider`, `model`, `currency`,
+`source` (`kind` `endpoint` or `table`, and `ref`), `as_of` (a time) and
+`bands`. A band has `from` and `to` as minutes of the UTC day and prices for a
+million tokens: `input`, `output`, `cache_read`, `cache_write`.
+
+- **LOCK-60** (vector). Prices are decimal text (CAN-22, CAN-23), not negative,
+  and may be finer than the smallest unit of the currency. The bands MUST cover
+  0 to 1440 in order, without a gap or an overlap. Refused as `tariff`.
+- **LOCK-61** (vector). A new tariff MUST NOT change K or B. The approval signs
+  the limit, not the price.
+- **LOCK-62** (vector). A call is reserved at the highest price of any band for
+  each kind of token, with input at the highest of `input`, `cache_read` and
+  `cache_write`. The cost is
+  `ceil((tokens_in × price_in + tokens_out × price_out))` in millionths of the
+  currency, worked out exactly and rounded up once.
+- **LOCK-63** (case). A run with a model and a `spend` limit MUST NOT start
+  without a tariff for that model in the currency of the limit
+  (`no_tariff`). The tariff it uses is recorded in its journal.
+
+## Signature of the preparer
+
+An entry of `signatures` is `{"at","public_key","scheme","signature"}`. It
+signs the statement
+
+```text
+{"format":"mandate/preparer/1.0","at":at,"key":key id,"lineage":lineage,"package":K}
+```
+
+- **LOCK-70** (vector). The statement is not stored: a reader builds it from the
+  file. So a changed program, pin, protection, lineage or time MUST fail as
+  `signature_invalid` (CAN-53).
+- **LOCK-71** (vector). `scheme` is `ed25519`. `webauthn` is kept and refused as
+  `unsupported_feature`; any other is `unknown_scheme`.
+- **LOCK-72** (vector). One key signs once, and entries are sorted by key id.
+  Refused as `duplicate_item` or `not_sorted`.
+- **LOCK-73** (vector). Adding or removing a signature MUST NOT change K.
+- **LOCK-74** (case). A signature says who prepared the file. It is never an
+  approval to run it.
+- **LOCK-75** (case). The signature covers the program, not its comments. A tool
+  that shows a signed file to a person shows the text printed from the IR, and
+  marks comments as not signed.
+
+A record that withdraws a version is a document of its own, not a member of the
+file. Its name `mandate/revocation/1.0` is kept. So 1.0 cannot withdraw a
+version or an approval: an older file that is put back together with its old
+binding runs under its old approval until that expires or its key ends
+([`decision.md`](decision.md), "What a decision proves").

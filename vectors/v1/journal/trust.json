@@ -1,0 +1,76 @@
+{
+ "format": "mandate/trust/1.0",
+ "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+ "ledger_keys": [
+  {
+   "key": "sha256:53c8dbdedd47357127e48583440a7ecf432c77677a36762732f74b19ef38177c",
+   "public_key": "MCowBQYDK2VwAyEAP-nsov1Im9n7dexlB0bY2NQn1TIR7TvF9Y_uKDO4u5c"
+  }
+ ],
+ "member_keys": [
+  {
+   "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+   "member": "member_one",
+   "roles": [
+    "owner",
+    "accounting",
+    "mainBoss"
+   ],
+   "alg": "webauthn-es256",
+   "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2_P5hZzh8FlZS1frMvXgroyYL8knsD8hU0UTyuaX0ttEV9ZVRE0U-hRiT6RDFgCrisXn_GRS8jY0Gyp7HnQBjA",
+   "protection": "authenticator",
+   "rp_id": "localhost",
+   "until": null
+  },
+  {
+   "key": "sha256:1fd182aeb539ae4ca766411de11cdc618787b8cc222ca57fb7ca62f42a149d5d",
+   "member": "member_two",
+   "roles": [
+    "accounting"
+   ],
+   "alg": "webauthn-rs256",
+   "public_key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyNpaJzsWPv4UAnu_kHhZvHMjrC2OSbCDNCl4v5l3GHcreMTkO_CIH-81xnAUhN5ZKjUgIqcSjKjYl-KcAUBiccgdiszhydgRb9oUADdJQLmW1qjMYVvoF9XIjliWAnFczlWAZjioj1ANKHZLjOSmhBVwiU-qPfGIJdt2yiae7PfakN_Lg2Ueihu50I-IFvkX0vSSPKjCAWfJo0K4IFzNKcByU2yMnSqZ279zXPjQ9ie-e8mAuMLg1DzIjS0dpd1eCE6SOwJ1Xfbt18Uz0hm18FK094j9Ib8M9yzIUpGGbGwzwjcANALdg7aATjGpWOFXTG5MI9-Slh5JV2prttN8pQIDAQAB",
+   "protection": "authenticator",
+   "rp_id": "localhost",
+   "until": null
+  },
+  {
+   "key": "sha256:f4f92e791cbd713e4a09dbe9dc1f8a4d189a0f2e7852749eae454fd493b42068",
+   "member": "member_three",
+   "roles": [
+    "owner",
+    "accounting"
+   ],
+   "alg": "webauthn-ed25519",
+   "public_key": "MCowBQYDK2VwAyEAtKn78pQRqYhZ9a9dUVwnCLbVdl7eCZlE73MJYm-5mYA",
+   "protection": "authenticator",
+   "rp_id": "localhost",
+   "until": null
+  },
+  {
+   "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+   "member": "member_four",
+   "roles": [
+    "accounting"
+   ],
+   "alg": "ed25519",
+   "public_key": "MCowBQYDK2VwAyEAMOiLIeTqNp7I5b5eXJTSMTEYqJioElK8wTWIVhc8qlo",
+   "protection": "software",
+   "rp_id": null,
+   "until": null
+  },
+  {
+   "key": "sha256:9bf782760399adbe8d996cf7fcc58fcf6ab5b0d547d37e56970d662f6405d616",
+   "member": "member_six",
+   "roles": [
+    "owner",
+    "accounting"
+   ],
+   "alg": "ed25519",
+   "public_key": "MCowBQYDK2VwAyEAz5IRdI7t0le9cH4iH49MHORzo5Z5JTwR9wjTHnSReNo",
+   "protection": "software",
+   "rp_id": null,
+   "until": "2026-11-30T00:00:00.000Z"
+  }
+ ]
+}

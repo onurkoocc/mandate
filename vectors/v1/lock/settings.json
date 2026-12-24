@@ -1,0 +1,9 @@
+{
+ "format": "mandate/vectors/1.0",
+ "page": "spec/v1/lock.md",
+ "about": "The settings of the package, the user and the computer, and the ones in force.",
+ "cases": [
+  {"name":"the strictest of each","rules":["LOCK-14"],"settings":[{"retest":"stop","sample_rows":10,"supervised_runs":3},{"retest":"auto","sample_rows":50,"supervised_runs":0},{"retest":"auto","sample_rows":0,"supervised_runs":5}],"in_force":"{\"retest\":\"stop\",\"sample_rows\":50,\"supervised_runs\":5}"},
+  {"name":"looser settings change nothing","rules":["LOCK-14"],"settings":[{"retest":"stop","sample_rows":10,"supervised_runs":3},{"retest":"auto","sample_rows":0,"supervised_runs":0}],"in_force":"{\"retest\":\"stop\",\"sample_rows\":10,\"supervised_runs\":3}"}
+ ]
+}

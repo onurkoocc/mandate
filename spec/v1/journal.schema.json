@@ -1,0 +1,3214 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://mandate.dev/spec/v1/journal.schema.json",
+ "title": "mandate/event/1.0, mandate/export/1.0 and mandate/trust/1.0: one line of an export",
+ "$ref": "#/$defs/line",
+ "$defs": {
+  "mac": {
+   "type": "string",
+   "pattern": "^hmac-sha256:[0-9a-f]{64}$"
+  },
+  "origin": {
+   "type": "string",
+   "pattern": "^http://localhost:[1-9][0-9]{0,4}$"
+  },
+  "currency": {
+   "$ref": "decision.schema.json#/$defs/currency"
+  },
+  "amounts": {
+   "$ref": "decision.schema.json#/$defs/amounts"
+  },
+  "slot": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "commit",
+    "of",
+    "class"
+   ],
+   "properties": {
+    "commit": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "of": {
+     "enum": [
+      "input",
+      "manifest",
+      "tariff",
+      "card",
+      "decision_payload",
+      "request",
+      "result",
+      "detail",
+      "params",
+      "receipt",
+      "file",
+      "subject"
+     ]
+    },
+    "class": {
+     "enum": [
+      "public",
+      "internal",
+      "confidential",
+      "restricted"
+     ]
+    }
+   }
+  },
+  "card": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "locale",
+    "template",
+    "text",
+    "hidden"
+   ],
+   "properties": {
+    "locale": {
+     "$ref": "decision.schema.json#/$defs/locale"
+    },
+    "template": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "text": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "card"
+        }
+       }
+      }
+     ]
+    },
+    "hidden": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    }
+   }
+  },
+  "event": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "format",
+    "ledger",
+    "run",
+    "seq",
+    "revision",
+    "at",
+    "prev",
+    "type",
+    "data"
+   ],
+   "properties": {
+    "format": {
+     "const": "mandate/event/1.0"
+    },
+    "ledger": {
+     "$ref": "decision.schema.json#/$defs/ledger"
+    },
+    "run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "at": {
+     "$ref": "decision.schema.json#/$defs/time"
+    },
+    "prev": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "type": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "data": {
+     "type": "object"
+    }
+   },
+   "allOf": [
+    {
+     "properties": {
+      "type": {
+       "anyOf": [
+        {
+         "enum": [
+          "run_accepted",
+          "package_approved",
+          "tariff_recorded",
+          "lease_acquired",
+          "lease_revoked",
+          "run_running",
+          "run_waiting",
+          "run_attention_required",
+          "run_succeeded",
+          "run_failed",
+          "run_cancelled",
+          "cancel_requested",
+          "budget_exceeded",
+          "limits_raised",
+          "asks_exhausted",
+          "violation",
+          "command_dispatched",
+          "command_completed",
+          "command_throttled",
+          "charge_possible",
+          "charge_settled",
+          "map_started",
+          "map_ended",
+          "wait_opened",
+          "card_shown",
+          "decision_received",
+          "decision_refused",
+          "wait_expired",
+          "wait_closed",
+          "evidence_recorded",
+          "action_prepared",
+          "action_authorized",
+          "action_committed",
+          "action_confirmed",
+          "action_rejected",
+          "action_not_sent",
+          "action_unknown",
+          "action_reconciled",
+          "action_cancelled",
+          "action_would_apply",
+          "operation_claimed",
+          "operation_reused",
+          "operation_conflict",
+          "operation_held",
+          "operation_taken_over",
+          "operation_reconciled",
+          "payload_erased"
+         ]
+        },
+        {
+         "pattern": "^x_"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run_accepted"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_run_accepted"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "package_approved"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_package_approved"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "tariff_recorded"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_tariff_recorded"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "lease_acquired"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_lease_acquired"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "lease_revoked"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_lease_revoked"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run_running"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_run_running"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run_waiting"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_run_waiting"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run_attention_required"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_run_attention_required"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run_succeeded"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_run_succeeded"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run_failed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_run_failed"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "run_cancelled"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_run_cancelled"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "cancel_requested"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_cancel_requested"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "budget_exceeded"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_budget_exceeded"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "limits_raised"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_limits_raised"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "asks_exhausted"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_asks_exhausted"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "violation"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_violation"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "command_dispatched"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_command_dispatched"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "command_completed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_command_completed"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "command_throttled"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_command_throttled"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "charge_possible"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_charge_possible"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "charge_settled"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_charge_settled"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "map_started"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_map_started"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "map_ended"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_map_ended"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "wait_opened"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_wait_opened"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "card_shown"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_card_shown"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "decision_received"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_decision_received"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "decision_refused"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_decision_refused"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "wait_expired"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_wait_expired"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "wait_closed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_wait_closed"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "evidence_recorded"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_evidence_recorded"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_prepared"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_prepared"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_authorized"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_authorized"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_committed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_committed"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_confirmed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_confirmed"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_rejected"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_rejected"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_not_sent"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_not_sent"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_unknown"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_unknown"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_reconciled"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_reconciled"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_cancelled"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_cancelled"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "action_would_apply"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_action_would_apply"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "operation_claimed"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_operation_claimed"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "operation_reused"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_operation_reused"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "operation_conflict"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_operation_conflict"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "operation_held"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_operation_held"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "operation_taken_over"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_operation_taken_over"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "operation_reconciled"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_operation_reconciled"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "payload_erased"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_payload_erased"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "anchor": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "format",
+    "ledger",
+    "run",
+    "seq",
+    "hash",
+    "at",
+    "key"
+   ],
+   "properties": {
+    "format": {
+     "const": "mandate/anchor/1.0"
+    },
+    "ledger": {
+     "$ref": "decision.schema.json#/$defs/ledger"
+    },
+    "run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "hash": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "at": {
+     "$ref": "decision.schema.json#/$defs/time"
+    },
+    "key": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    }
+   }
+  },
+  "evidence": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "format",
+    "features",
+    "ledger",
+    "run",
+    "package",
+    "command",
+    "contract",
+    "contract_digest",
+    "criterion",
+    "method",
+    "passed",
+    "subject",
+    "detail",
+    "decision",
+    "at",
+    "key"
+   ],
+   "properties": {
+    "format": {
+     "const": "mandate/evidence/1.0"
+    },
+    "features": {
+     "$ref": "decision.schema.json#/$defs/features"
+    },
+    "ledger": {
+     "$ref": "decision.schema.json#/$defs/ledger"
+    },
+    "run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "package": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "contract": {
+     "$ref": "decision.schema.json#/$defs/type_name"
+    },
+    "contract_digest": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "criterion": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "method": {
+     "enum": [
+      "static",
+      "human.approve"
+     ]
+    },
+    "passed": {
+     "type": "boolean"
+    },
+    "subject": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "subject"
+        }
+       }
+      }
+     ]
+    },
+    "detail": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "detail"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "decision": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at": {
+     "$ref": "decision.schema.json#/$defs/time"
+    },
+    "key": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    }
+   }
+  },
+  "seal": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "format",
+    "ledger",
+    "run",
+    "lines",
+    "digest",
+    "at",
+    "key"
+   ],
+   "properties": {
+    "format": {
+     "const": "mandate/seal/1.0"
+    },
+    "ledger": {
+     "$ref": "decision.schema.json#/$defs/ledger"
+    },
+    "run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "lines": {
+     "type": "integer",
+     "minimum": 4,
+     "maximum": 9007199254740991
+    },
+    "digest": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "at": {
+     "$ref": "decision.schema.json#/$defs/time"
+    },
+    "key": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    }
+   }
+  },
+  "trust": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "format",
+    "ledger",
+    "ledger_keys",
+    "member_keys"
+   ],
+   "properties": {
+    "format": {
+     "const": "mandate/trust/1.0"
+    },
+    "ledger": {
+     "$ref": "decision.schema.json#/$defs/ledger"
+    },
+    "ledger_keys": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "key",
+       "public_key"
+      ],
+      "properties": {
+       "key": {
+        "$ref": "decision.schema.json#/$defs/digest"
+       },
+       "public_key": {
+        "$ref": "decision.schema.json#/$defs/base64url"
+       }
+      }
+     },
+     "minItems": 1
+    },
+    "member_keys": {
+     "type": "array",
+     "items": {
+      "$ref": "decision.schema.json#/$defs/key"
+     }
+    }
+   }
+  },
+  "data_run_accepted": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "features",
+    "package",
+    "binding",
+    "workflow",
+    "owner",
+    "mode",
+    "trigger",
+    "assurance",
+    "limits",
+    "input",
+    "manifest",
+    "retention_days"
+   ],
+   "properties": {
+    "features": {
+     "$ref": "decision.schema.json#/$defs/features"
+    },
+    "package": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "binding": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "workflow": {
+     "$ref": "decision.schema.json#/$defs/type_name"
+    },
+    "owner": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "mode": {
+     "enum": [
+      "test",
+      "dry_run",
+      "supervised",
+      "live"
+     ]
+    },
+    "trigger": {
+     "enum": [
+      "manual"
+     ]
+    },
+    "assurance": {
+     "$ref": "#/$defs/assurance"
+    },
+    "limits": {
+     "$ref": "#/$defs/amounts"
+    },
+    "input": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "input"
+        }
+       }
+      }
+     ]
+    },
+    "manifest": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "manifest"
+        }
+       }
+      }
+     ]
+    },
+    "retention_days": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 9007199254740991
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_package_approved": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "decision",
+    "mode",
+    "card",
+    "origin"
+   ],
+   "properties": {
+    "decision": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "mode": {
+     "enum": [
+      "supervised",
+      "live"
+     ]
+    },
+    "card": {
+     "$ref": "#/$defs/card"
+    },
+    "origin": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/origin"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_tariff_recorded": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "tariff"
+   ],
+   "properties": {
+    "tariff": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "tariff"
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "data_lease_acquired": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fence",
+    "reason"
+   ],
+   "properties": {
+    "fence": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "reason": {
+     "enum": [
+      "start",
+      "resume",
+      "takeover"
+     ]
+    }
+   }
+  },
+  "data_lease_revoked": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fence",
+    "reason"
+   ],
+   "properties": {
+    "fence": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "reason": {
+     "enum": [
+      "cancel",
+      "halt",
+      "stale"
+     ]
+    }
+   }
+  },
+  "data_run_running": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [],
+   "properties": {}
+  },
+  "data_run_waiting": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "waits"
+   ],
+   "properties": {
+    "waits": {
+     "type": "array",
+     "items": {
+      "$ref": "decision.schema.json#/$defs/command"
+     },
+     "minItems": 1,
+     "uniqueItems": true
+    }
+   }
+  },
+  "data_run_attention_required": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "reason",
+    "actions",
+    "detail"
+   ],
+   "properties": {
+    "reason": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "actions": {
+     "type": "array",
+     "items": {
+      "$ref": "decision.schema.json#/$defs/command"
+     },
+     "uniqueItems": true
+    },
+    "detail": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "detail"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_run_succeeded": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "result",
+    "outputs"
+   ],
+   "properties": {
+    "result": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "result"
+        }
+       }
+      }
+     ]
+    },
+    "outputs": {
+     "type": "array",
+     "items": {
+      "allOf": [
+       {
+        "$ref": "#/$defs/slot"
+       },
+       {
+        "properties": {
+         "of": {
+          "const": "file"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  "data_run_failed": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fault",
+    "command",
+    "detail"
+   ],
+   "properties": {
+    "fault": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "command": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/command"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "detail": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "detail"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_run_cancelled": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [],
+   "properties": {}
+  },
+  "data_cancel_requested": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "by"
+   ],
+   "properties": {
+    "by": {
+     "enum": [
+      "person",
+      "halt"
+     ]
+    }
+   }
+  },
+  "data_budget_exceeded": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "episode",
+    "dimension",
+    "currency"
+   ],
+   "properties": {
+    "episode": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "dimension": {
+     "enum": [
+      "tokens",
+      "steps",
+      "asks",
+      "seconds",
+      "spend"
+     ]
+    },
+    "currency": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/currency"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_limits_raised": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "decision",
+    "from",
+    "to"
+   ],
+   "properties": {
+    "decision": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "from": {
+     "$ref": "#/$defs/amounts"
+    },
+    "to": {
+     "$ref": "#/$defs/amounts"
+    }
+   }
+  },
+  "data_asks_exhausted": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "limit"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    }
+   }
+  },
+  "data_violation": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "code",
+    "detail"
+   ],
+   "properties": {
+    "command": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/command"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "code": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "detail": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "detail"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_command_dispatched": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "attempt",
+    "kind",
+    "request",
+    "reserved"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "attempt": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "kind": {
+     "enum": [
+      "adapter",
+      "infer",
+      "file",
+      "clock",
+      "random"
+     ]
+    },
+    "request": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "request"
+        }
+       }
+      }
+     ]
+    },
+    "reserved": {
+     "$ref": "#/$defs/amounts"
+    }
+   }
+  },
+  "data_command_completed": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "attempt",
+    "outcome",
+    "fault",
+    "result",
+    "cost"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "attempt": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "outcome": {
+     "enum": [
+      "succeeded",
+      "failed"
+     ]
+    },
+    "fault": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/name"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "result": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "result"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "cost": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/amounts"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_command_throttled": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "attempt"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "attempt": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    }
+   }
+  },
+  "data_charge_possible": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "attempt",
+    "reserved"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "attempt": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "reserved": {
+     "$ref": "#/$defs/amounts"
+    }
+   }
+  },
+  "data_charge_settled": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "attempt",
+    "cost"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "attempt": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "cost": {
+     "$ref": "#/$defs/amounts"
+    }
+   }
+  },
+  "data_map_started": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "items",
+    "parallel"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "items": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    },
+    "parallel": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    }
+   }
+  },
+  "data_map_ended": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "succeeded",
+    "failed"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "succeeded": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    },
+    "failed": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    }
+   }
+  },
+  "data_wait_opened": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "kind",
+    "role",
+    "action",
+    "about",
+    "request",
+    "deadline"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "kind": {
+     "enum": [
+      "approve",
+      "answer",
+      "budget",
+      "reconcile"
+     ]
+    },
+    "role": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "action": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/command"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "about": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/about"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "request": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "request"
+        }
+       }
+      }
+     ]
+    },
+    "deadline": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/time"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_card_shown": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "card"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "card": {
+     "$ref": "#/$defs/card"
+    }
+   }
+  },
+  "data_decision_received": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "decision",
+    "payload",
+    "origin"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "decision": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "payload": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "decision_payload"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "origin": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/origin"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_decision_refused": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "reason",
+    "key"
+   ],
+   "properties": {
+    "command": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/command"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "key": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_wait_expired": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    }
+   }
+  },
+  "data_wait_closed": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "reason"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "reason": {
+     "enum": [
+      "cancelled",
+      "halted",
+      "run_ended"
+     ]
+    }
+   }
+  },
+  "data_evidence_recorded": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "evidence",
+    "command",
+    "contract",
+    "criterion",
+    "method",
+    "passed",
+    "decision"
+   ],
+   "properties": {
+    "evidence": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "contract": {
+     "$ref": "decision.schema.json#/$defs/type_name"
+    },
+    "criterion": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "method": {
+     "enum": [
+      "static",
+      "human.approve"
+     ]
+    },
+    "passed": {
+     "type": "boolean"
+    },
+    "decision": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_action_prepared": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "operation",
+    "effect",
+    "adapter",
+    "irreversible",
+    "retry",
+    "params",
+    "files",
+    "evidence"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "operation": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/mac"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "effect": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "adapter": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "irreversible": {
+     "type": "boolean"
+    },
+    "retry": {
+     "enum": [
+      "idempotent",
+      "reconcilable",
+      "non_retryable"
+     ]
+    },
+    "params": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "params"
+        }
+       }
+      }
+     ]
+    },
+    "files": {
+     "type": "array",
+     "items": {
+      "allOf": [
+       {
+        "$ref": "#/$defs/slot"
+       },
+       {
+        "properties": {
+         "of": {
+          "const": "file"
+         }
+        }
+       }
+      ]
+     }
+    },
+    "evidence": {
+     "type": "array",
+     "items": {
+      "$ref": "decision.schema.json#/$defs/digest"
+     },
+     "uniqueItems": true
+    }
+   }
+  },
+  "data_action_authorized": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "by",
+    "decision",
+    "expires"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "by": {
+     "enum": [
+      "person",
+      "policy"
+     ]
+    },
+    "decision": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "expires": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/time"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_action_committed": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "visit",
+    "fence"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "visit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "fence": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    }
+   }
+  },
+  "data_action_confirmed": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "visit",
+    "receipt"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "visit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "receipt": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "receipt"
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "data_action_rejected": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "visit",
+    "fault",
+    "detail"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "visit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "fault": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "detail": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "detail"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_action_not_sent": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "visit"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "visit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    }
+   }
+  },
+  "data_action_unknown": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "visit",
+    "detail"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "visit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991
+    },
+    "detail": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "detail"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_action_reconciled": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "answer",
+    "source",
+    "decision",
+    "receipt"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "answer": {
+     "enum": [
+      "applied",
+      "not_applied",
+      "unknown"
+     ]
+    },
+    "source": {
+     "enum": [
+      "adapter",
+      "person"
+     ]
+    },
+    "decision": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "receipt": {
+     "anyOf": [
+      {
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "receipt"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "data_action_cancelled": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    }
+   }
+  },
+  "data_action_would_apply": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    }
+   }
+  },
+  "data_operation_claimed": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "operation",
+    "params"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "operation": {
+     "$ref": "#/$defs/mac"
+    },
+    "params": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "params"
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "data_operation_reused": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "operation",
+    "owner_run",
+    "owner_event",
+    "receipt"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "operation": {
+     "$ref": "#/$defs/mac"
+    },
+    "owner_run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "owner_event": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "receipt": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "receipt"
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "data_operation_conflict": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "operation",
+    "owner_run",
+    "owner_event"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "operation": {
+     "$ref": "#/$defs/mac"
+    },
+    "owner_run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "owner_event": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    }
+   }
+  },
+  "data_operation_held": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "operation",
+    "owner_run",
+    "owner_event",
+    "reason"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "operation": {
+     "$ref": "#/$defs/mac"
+    },
+    "owner_run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "owner_event": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "reason": {
+     "enum": [
+      "owner_active",
+      "receipt_incompatible",
+      "not_reconcilable",
+      "unknown_outcome",
+      "params_erased"
+     ]
+    }
+   }
+  },
+  "data_operation_taken_over": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "operation",
+    "params",
+    "owner_run",
+    "owner_event",
+    "reason"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "operation": {
+     "$ref": "#/$defs/mac"
+    },
+    "params": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "params"
+        }
+       }
+      }
+     ]
+    },
+    "owner_run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "owner_event": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "reason": {
+     "enum": [
+      "owner_rejected",
+      "owner_cancelled",
+      "never_committed"
+     ]
+    }
+   }
+  },
+  "data_operation_reconciled": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "operation",
+    "owner_run",
+    "owner_event",
+    "answer"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "operation": {
+     "$ref": "#/$defs/mac"
+    },
+    "owner_run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "owner_event": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "answer": {
+     "enum": [
+      "applied",
+      "not_applied",
+      "unknown"
+     ]
+    }
+   }
+  },
+  "data_payload_erased": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "commits",
+    "reason",
+    "decision",
+    "card",
+    "origin"
+   ],
+   "properties": {
+    "commits": {
+     "type": "array",
+     "items": {
+      "$ref": "decision.schema.json#/$defs/digest"
+     },
+     "minItems": 1,
+     "uniqueItems": true
+    },
+    "reason": {
+     "enum": [
+      "request",
+      "retention"
+     ]
+    },
+    "decision": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "card": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/card"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "origin": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/origin"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "line_header": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "line",
+    "format",
+    "features",
+    "ledger",
+    "run",
+    "package",
+    "binding",
+    "exported_at",
+    "counts"
+   ],
+   "properties": {
+    "line": {
+     "const": "header"
+    },
+    "format": {
+     "const": "mandate/export/1.0"
+    },
+    "features": {
+     "$ref": "decision.schema.json#/$defs/features"
+    },
+    "ledger": {
+     "$ref": "decision.schema.json#/$defs/ledger"
+    },
+    "run": {
+     "$ref": "decision.schema.json#/$defs/run"
+    },
+    "package": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "binding": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "exported_at": {
+     "$ref": "decision.schema.json#/$defs/time"
+    },
+    "counts": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "events",
+      "anchors",
+      "decisions",
+      "evidence",
+      "payloads"
+     ],
+     "properties": {
+      "events": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 9007199254740991
+      },
+      "anchors": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 9007199254740991
+      },
+      "decisions": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "evidence": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "payloads": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      }
+     }
+    }
+   }
+  },
+  "line_package": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "line",
+    "document",
+    "program"
+   ],
+   "properties": {
+    "line": {
+     "const": "package"
+    },
+    "document": {
+     "$ref": "lock.schema.json#/$defs/Package"
+    },
+    "program": {
+     "type": "object"
+    }
+   }
+  },
+  "line_event": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "line",
+    "event",
+    "hash"
+   ],
+   "properties": {
+    "line": {
+     "const": "event"
+    },
+    "event": {
+     "$ref": "#/$defs/event"
+    },
+    "hash": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    }
+   }
+  },
+  "line_anchor": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "line",
+    "statement",
+    "sig"
+   ],
+   "properties": {
+    "line": {
+     "const": "anchor"
+    },
+    "statement": {
+     "$ref": "#/$defs/anchor"
+    },
+    "sig": {
+     "$ref": "decision.schema.json#/$defs/base64url"
+    }
+   }
+  },
+  "line_decision": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "line",
+    "id",
+    "envelope"
+   ],
+   "properties": {
+    "line": {
+     "const": "decision"
+    },
+    "id": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "envelope": {
+     "$ref": "decision.schema.json#/$defs/envelope"
+    }
+   }
+  },
+  "line_evidence": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "line",
+    "id",
+    "record",
+    "sig"
+   ],
+   "properties": {
+    "line": {
+     "const": "evidence"
+    },
+    "id": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "record": {
+     "$ref": "#/$defs/evidence"
+    },
+    "sig": {
+     "$ref": "decision.schema.json#/$defs/base64url"
+    }
+   }
+  },
+  "line_payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "line",
+    "commit",
+    "state",
+    "of",
+    "salt",
+    "value",
+    "data",
+    "enc"
+   ],
+   "properties": {
+    "line": {
+     "const": "payload"
+    },
+    "commit": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "state": {
+     "enum": [
+      "present",
+      "erased",
+      "withheld"
+     ]
+    },
+    "of": {
+     "$ref": "#/$defs/slot/properties/of"
+    },
+    "salt": {
+     "anyOf": [
+      {
+       "$ref": "decision.schema.json#/$defs/hex32"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "value": true,
+    "data": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]*$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "enc": {
+     "type": "null"
+    }
+   }
+  },
+  "line_seal": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "line",
+    "statement",
+    "sig"
+   ],
+   "properties": {
+    "line": {
+     "const": "seal"
+    },
+    "statement": {
+     "$ref": "#/$defs/seal"
+    },
+    "sig": {
+     "$ref": "decision.schema.json#/$defs/base64url"
+    }
+   }
+  },
+  "line": {
+   "type": "object",
+   "required": [
+    "line"
+   ],
+   "properties": {
+    "line": {
+     "enum": [
+      "header",
+      "package",
+      "event",
+      "anchor",
+      "decision",
+      "evidence",
+      "payload",
+      "seal"
+     ]
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "line": {
+        "const": "header"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/line_header"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "line": {
+        "const": "package"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/line_package"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "line": {
+        "const": "event"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/line_event"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "line": {
+        "const": "anchor"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/line_anchor"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "line": {
+        "const": "decision"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/line_decision"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "line": {
+        "const": "evidence"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/line_evidence"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "line": {
+        "const": "payload"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/line_payload"
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "line": {
+        "const": "seal"
+       }
+      }
+     },
+     "then": {
+      "$ref": "#/$defs/line_seal"
+     }
+    }
+   ]
+  },
+  "assurance": {
+   "$ref": "lock.schema.json#/$defs/Assurance"
+  },
+  "about": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "command",
+    "contract",
+    "contract_digest",
+    "criterion",
+    "subject"
+   ],
+   "properties": {
+    "command": {
+     "$ref": "decision.schema.json#/$defs/command"
+    },
+    "contract": {
+     "$ref": "decision.schema.json#/$defs/type_name"
+    },
+    "contract_digest": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "criterion": {
+     "$ref": "decision.schema.json#/$defs/name"
+    },
+    "subject": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/slot"
+      },
+      {
+       "properties": {
+        "of": {
+         "const": "subject"
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

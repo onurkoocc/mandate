@@ -1,0 +1,581 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mandate.dev/spec/v1/ir.schema.json",
+  "title": "Mandate IR 1.0",
+  "description": "The closed shape of a mandate/program/1.0 document (spec/v1/ir.md). Names, order, features, authority and budgets are checked by the rules of the page.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [ "format", "module", "version", "features", "uses", "defs" ],
+  "properties": {
+    "format": { "const": "mandate/program/1.0" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+    "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)){1,2}$" },
+    "features": { "type": "array", "uniqueItems": true, "items": { "enum": [ "approve", "ask", "infer" ] } },
+    "uses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "from", "names" ],
+        "properties": {
+          "from": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
+          "names": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Name" } }
+        }
+      }
+    },
+    "defs": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" },
+      "additionalProperties": { "$ref": "#/$defs/Definition" }
+    }
+  },
+  "$defs": {
+    "Name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },
+    "ValueName": { "type": "string", "pattern": "^([a-z][A-Za-z0-9_]{0,63}|[A-Z][A-Z0-9_]{0,63})$" },
+    "TypeName": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9_]{0,63}$" },
+    "Label": { "type": "string", "minLength": 1 },
+    "Amount": { "type": "string", "pattern": "^(0|[1-9][0-9]*|(0|[1-9][0-9]*)\\.[0-9]{0,17}[1-9])$" },
+    "Currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "Type": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "name" ],
+      "properties": {
+        "name": { "$ref": "#/$defs/TypeName" },
+        "currency": { "$ref": "#/$defs/Currency" },
+        "args": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Type" } }
+      }
+    },
+    "Params": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [ "name", "type" ],
+        "properties": { "name": { "$ref": "#/$defs/Name" }, "type": { "$ref": "#/$defs/Type" } }
+      }
+    },
+    "Definition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "label" ],
+          "properties": { "kind": { "const": "role" }, "label": { "$ref": "#/$defs/Label" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "type", "label", "class" ],
+          "properties": {
+            "kind": { "const": "input" },
+            "type": { "enum": [ "File", "Folder" ] },
+            "label": { "$ref": "#/$defs/Label" },
+            "class": { "enum": [ "public", "internal", "confidential", "restricted" ] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "type", "label" ],
+          "properties": {
+            "kind": { "const": "output" },
+            "type": { "const": "Folder" },
+            "label": { "$ref": "#/$defs/Label" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "fields" ],
+          "properties": {
+            "kind": { "const": "record" },
+            "fields": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [ "name", "type" ],
+                "properties": {
+                  "name": { "$ref": "#/$defs/Name" },
+                  "type": { "$ref": "#/$defs/Type" },
+                  "label": { "$ref": "#/$defs/Label" },
+                  "currency_label": { "$ref": "#/$defs/Label" },
+                  "where": { "$ref": "#/$defs/Expression" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "values" ],
+          "properties": {
+            "kind": { "const": "enum" },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [ "name" ],
+                "properties": { "name": { "$ref": "#/$defs/Name" }, "label": { "$ref": "#/$defs/Label" } }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "type", "value" ],
+          "properties": {
+            "kind": { "const": "const" },
+            "type": { "$ref": "#/$defs/Type" },
+            "value": { "$ref": "#/$defs/Expression" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "params", "accept" ],
+          "properties": {
+            "kind": { "const": "contract" },
+            "params": { "$ref": "#/$defs/Params" },
+            "accept": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [ "name", "label", "by" ],
+                "properties": {
+                  "name": { "$ref": "#/$defs/Name" },
+                  "label": { "$ref": "#/$defs/Label" },
+                  "by": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [ "method", "test" ],
+                        "properties": { "method": { "const": "static" }, "test": { "$ref": "#/$defs/Expression" } }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [ "method", "role" ],
+                        "properties": { "method": { "const": "human" }, "role": { "$ref": "#/$defs/Name" } }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "params", "returns", "body" ],
+          "properties": {
+            "kind": { "const": "fn" },
+            "params": { "$ref": "#/$defs/Params" },
+            "returns": { "$ref": "#/$defs/Type" },
+            "body": { "$ref": "#/$defs/Body" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "kind", "params", "returns", "owner", "caps", "budget", "body" ],
+          "properties": {
+            "kind": { "const": "workflow" },
+            "params": { "$ref": "#/$defs/Params" },
+            "returns": { "$ref": "#/$defs/Type" },
+            "owner": { "$ref": "#/$defs/Name" },
+            "caps": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/Capability" } },
+            "budget": { "$ref": "#/$defs/Budget" },
+            "body": { "$ref": "#/$defs/Body" }
+          }
+        }
+      ]
+    },
+    "Capability": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "cap", "place" ],
+          "properties": { "cap": { "enum": [ "fs.read", "fs.write_new" ] }, "place": { "$ref": "#/$defs/Name" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "cap", "max_class" ],
+          "properties": {
+            "cap": { "const": "model.infer" },
+            "max_class": { "enum": [ "public", "internal", "confidential" ] }
+          }
+        }
+      ]
+    },
+    "Budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "time_minutes" ],
+      "properties": {
+        "time_minutes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "tokens": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "spend": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "amount", "currency" ],
+          "properties": { "amount": { "$ref": "#/$defs/Amount" }, "currency": { "$ref": "#/$defs/Currency" } }
+        },
+        "asks": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      }
+    },
+    "Body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "steps", "result" ],
+      "properties": {
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/Step" } },
+        "result": { "$ref": "#/$defs/Expression" }
+      }
+    },
+    "Step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "do", "name", "value" ],
+          "properties": {
+            "do": { "const": "let" },
+            "name": { "$ref": "#/$defs/Name" },
+            "value": { "$ref": "#/$defs/Expression" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "do", "value" ],
+          "properties": { "do": { "const": "verify" }, "value": { "$ref": "#/$defs/Verify" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "do", "value" ],
+          "properties": { "do": { "const": "write" }, "value": { "$ref": "#/$defs/Call" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "do", "value", "reason" ],
+          "properties": {
+            "do": { "const": "ignore" },
+            "value": { "$ref": "#/$defs/Expression" },
+            "reason": { "$ref": "#/$defs/Label" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "do", "cond", "reason" ],
+          "properties": {
+            "do": { "const": "stop_if" },
+            "cond": { "$ref": "#/$defs/Expression" },
+            "reason": { "$ref": "#/$defs/Message" }
+          }
+        }
+      ]
+    },
+    "Text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "op", "value" ],
+      "properties": { "op": { "const": "text" }, "value": { "type": "string" } }
+    },
+    "Template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "op", "parts" ],
+      "properties": {
+        "op": { "const": "template" },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "oneOf": [ { "$ref": "#/$defs/Label" }, { "$ref": "#/$defs/Expression" } ] }
+        }
+      }
+    },
+    "Message": { "oneOf": [ { "$ref": "#/$defs/Text" }, { "$ref": "#/$defs/Template" } ] },
+    "Verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "op", "value", "against", "args" ],
+      "properties": {
+        "op": { "const": "verify" },
+        "value": { "$ref": "#/$defs/Expression" },
+        "against": { "$ref": "#/$defs/TypeName" },
+        "args": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Expression" } }
+      }
+    },
+    "Call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "op", "fn", "args" ],
+      "properties": {
+        "op": { "const": "call" },
+        "fn": { "$ref": "#/$defs/Name" },
+        "args": { "type": "array", "items": { "$ref": "#/$defs/Argument" } },
+        "named": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/Argument" }
+        }
+      }
+    },
+    "Expression": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "value" ],
+          "properties": { "op": { "const": "bool" }, "value": { "type": "boolean" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "value" ],
+          "properties": {
+            "op": { "const": "int" },
+            "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "value" ],
+          "properties": { "op": { "const": "dec" }, "value": { "$ref": "#/$defs/Amount" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "amount", "currency" ],
+          "properties": {
+            "op": { "const": "money" },
+            "amount": { "$ref": "#/$defs/Amount" },
+            "currency": { "$ref": "#/$defs/Currency" }
+          }
+        },
+        { "$ref": "#/$defs/Text" },
+        { "$ref": "#/$defs/Template" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "value" ],
+          "properties": {
+            "op": { "const": "date" },
+            "value": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "value" ],
+          "properties": {
+            "op": { "const": "month" },
+            "value": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "code" ],
+          "properties": { "op": { "const": "currency" }, "code": { "$ref": "#/$defs/Currency" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op" ],
+          "properties": { "op": { "const": "none" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "value" ],
+          "properties": { "op": { "const": "some" }, "value": { "$ref": "#/$defs/Expression" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "type", "value" ],
+          "properties": {
+            "op": { "const": "enum" },
+            "type": { "$ref": "#/$defs/TypeName" },
+            "value": { "$ref": "#/$defs/Name" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "name" ],
+          "properties": { "op": { "const": "name" }, "name": { "$ref": "#/$defs/ValueName" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "items" ],
+          "properties": {
+            "op": { "const": "list" },
+            "items": { "type": "array", "items": { "$ref": "#/$defs/Expression" } }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "fields" ],
+          "properties": {
+            "op": { "const": "record" },
+            "type": { "$ref": "#/$defs/TypeName" },
+            "fields": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [ "name", "value" ],
+                    "properties": { "name": { "$ref": "#/$defs/Name" }, "value": { "$ref": "#/$defs/Expression" } }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [ "spread" ],
+                    "properties": { "spread": { "$ref": "#/$defs/Expression" } }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "of", "name" ],
+          "properties": {
+            "op": { "const": "field" },
+            "of": { "$ref": "#/$defs/Expression" },
+            "name": { "$ref": "#/$defs/Name" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "fn", "value" ],
+          "properties": {
+            "op": { "const": "unary" },
+            "fn": { "enum": [ "-", "not" ] },
+            "value": { "$ref": "#/$defs/Expression" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "fn", "left", "right" ],
+          "properties": {
+            "op": { "const": "binary" },
+            "fn": { "enum": [ "+", "-", "*", "==", "!=", "<", "<=", ">", ">=", "in", "and", "or" ] },
+            "left": { "$ref": "#/$defs/Expression" },
+            "right": { "$ref": "#/$defs/Expression" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "cond", "then", "else" ],
+          "properties": {
+            "op": { "const": "if" },
+            "cond": { "$ref": "#/$defs/Expression" },
+            "then": { "$ref": "#/$defs/Body" },
+            "else": { "$ref": "#/$defs/Body" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "on", "arms" ],
+          "properties": {
+            "op": { "const": "switch" },
+            "on": { "$ref": "#/$defs/Expression" },
+            "arms": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [ "case", "value" ],
+                "properties": {
+                  "case": { "type": "string", "pattern": "^(Some|None|[a-z][A-Za-z0-9_]{0,63})$" },
+                  "bind": { "$ref": "#/$defs/Name" },
+                  "value": { "$ref": "#/$defs/Expression" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "reason" ],
+          "properties": { "op": { "const": "stop" }, "reason": { "$ref": "#/$defs/Message" } }
+        },
+        { "$ref": "#/$defs/Verify" },
+        { "$ref": "#/$defs/Call" }
+      ]
+    },
+    "Argument": {
+      "oneOf": [
+        { "$ref": "#/$defs/Expression" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "params", "body" ],
+          "properties": {
+            "op": { "const": "lambda" },
+            "params": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Name" } },
+            "body": { "$ref": "#/$defs/Expression" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "name" ],
+          "properties": { "op": { "const": "contract" }, "name": { "$ref": "#/$defs/TypeName" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "mode" ],
+          "properties": { "op": { "const": "rounding" }, "mode": { "enum": [ "down", "half_even", "half_up" ] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "side" ],
+          "properties": { "op": { "const": "side" }, "side": { "const": "left" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "op", "type" ],
+          "properties": { "op": { "const": "type" }, "type": { "$ref": "#/$defs/Type" } }
+        }
+      ]
+    }
+  }
+}

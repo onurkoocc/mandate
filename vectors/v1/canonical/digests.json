@@ -1,0 +1,14 @@
+{
+ "format": "mandate/vectors/1.0",
+ "page": "spec/v1/canonical.md",
+ "about": "`document` is hashed under its format name, `bytes` as raw UTF-8 text, and `digest` is only checked for its form.",
+ "cases": [
+  {"name":"a document","rules":["CAN-40"],"document":{"format":"mandate/test/1.0","b":[1,"é"],"a":{"😀":null}},"digest":"sha256:ddcbd80eb5d2d6edac2e03dd1b0de7030414cdbd1d50749d4127b81b95a370d8"},
+  {"name":"the same content under another name","rules":["CAN-40"],"document":{"format":"mandate/other/1.0","b":[1,"é"],"a":{"😀":null}},"digest":"sha256:0f0f7f00ad1230a07cf10acb2eadf0361549e73fc182ff46b834170639cbd6bb"},
+  {"name":"raw bytes, the FIPS 180-4 example","rules":["CAN-41"],"bytes":"abc","digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+  {"name":"the form of a digest","rules":["CAN-42"],"digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+  {"name":"upper case","rules":["CAN-42"],"digest":"sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","refused":"digest"},
+  {"name":"no prefix","rules":["CAN-42"],"digest":"0000000000000000000000000000000000000000000000000000000000000000","refused":"digest"},
+  {"name":"63 digits","rules":["CAN-42"],"digest":"sha256:000000000000000000000000000000000000000000000000000000000000000","refused":"digest"}
+ ]
+}

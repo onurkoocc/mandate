@@ -1,0 +1,10 @@
+{
+ "format": "mandate/vectors/1.0",
+ "page": "spec/v1/ir.md",
+ "about": "Lists of texts, sorted by the Turkish alphabet.",
+ "cases": [
+  {"name":"letters","rules":["IR-96"],"list":["z","şeker","sepet","çay","cam","ırmak","ilk","iğne","ön","on","üzüm","un","dal","hız"],"sorted":["cam","çay","dal","hız","ırmak","iğne","ilk","on","ön","sepet","şeker","un","üzüm","z"]},
+  {"name":"small, capital and hats","rules":["IR-96"],"list":["Kar","kar","kâr","KÂR","KAR","kara","İlk","ilk","Ilık","ılık"],"sorted":["ılık","Ilık","ilk","İlk","kar","kâr","Kar","KAR","KÂR","kara"]},
+  {"name":"signs, digits, letters, the rest","rules":["IR-96"],"list":["ß","a","9","10","-1"," a","","Ж","a-1","a1","aa"],"sorted":[""," a","-1","10","9","a","a-1","a1","aa","ß","Ж"]}
+ ]
+}

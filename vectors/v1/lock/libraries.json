@@ -1,0 +1,12 @@
+{
+ "format": "mandate/vectors/1.0",
+ "page": "spec/v1/lock.md",
+ "about": "Library documents and their digests.",
+ "cases": [
+  {"name":"std.table","rules":["LOCK-30","LOCK-31"],"library":{"format":"mandate/library/1.0","name":"std.table","version":"1.0.0","requires":{},"modules":{},"intrinsics":["all","any","ask_each","check","desc","filter","first","group","infer_each","match_exact","max","min","select","sort","sum","unique"]},"digest":"sha256:28f9309fb4ea46a791292ce7d2b47b02035d96691887c2a65d8ec1597bb8ad45"},
+  {"name":"a library that requires another","rules":["LOCK-30"],"library":{"format":"mandate/library/1.0","name":"std.more","version":"1.0.0","requires":{"std.table":"sha256:28f9309fb4ea46a791292ce7d2b47b02035d96691887c2a65d8ec1597bb8ad45"},"modules":{},"intrinsics":[]},"digest":"sha256:d559ba78b39f9cf9affabdfc4ca0de26c8a2c355470ac8df3c5af3b805e943f0"},
+  {"name":"std.table without one of its functions","rules":["LOCK-31"],"library":{"format":"mandate/library/1.0","name":"std.table","version":"1.0.0","requires":{},"modules":{},"intrinsics":["any","ask_each","check","desc","filter","first","group","infer_each","match_exact","max","min","select","sort","sum","unique"]},"refused":"intrinsics"},
+  {"name":"another library with functions of the language","rules":["LOCK-31"],"library":{"format":"mandate/library/1.0","name":"std.more","version":"1.0.0","requires":{"std.table":"sha256:28f9309fb4ea46a791292ce7d2b47b02035d96691887c2a65d8ec1597bb8ad45"},"modules":{},"intrinsics":["sum"]},"refused":"intrinsics"},
+  {"name":"a requirement without a digest","rules":["LOCK-30"],"library":{"format":"mandate/library/1.0","name":"std.more","version":"1.0.0","requires":{"std.table":"1.0.0"},"modules":{},"intrinsics":[]},"refused":"digest"}
+ ]
+}
