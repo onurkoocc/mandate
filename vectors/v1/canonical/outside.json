@@ -1,0 +1,196 @@
+{
+ "format": "mandate/vectors/1.0",
+ "page": "spec/v1/canonical.md",
+ "about": "JSON text from a model, an adapter or a file. `as` is the type the number is read as.",
+ "cases": [
+  {
+   "name": "1.50 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "1.50",
+   "canonical": "{\"$dec\":\"1.5\"}"
+  },
+  {
+   "name": "1e3 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "1e3",
+   "canonical": "{\"$dec\":\"1000\"}"
+  },
+  {
+   "name": "-0.0 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "-0.0",
+   "canonical": "{\"$dec\":\"0\"}"
+  },
+  {
+   "name": "0e999999999999 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "0e999999999999",
+   "canonical": "{\"$dec\":\"0\"}"
+  },
+  {
+   "name": "0.1 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "0.1",
+   "canonical": "{\"$dec\":\"0.1\"}"
+  },
+  {
+   "name": "-12.340E1 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "-12.340E1",
+   "canonical": "{\"$dec\":\"-123.4\"}"
+  },
+  {
+   "name": "1.5e-3 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "1.5e-3",
+   "canonical": "{\"$dec\":\"0.0015\"}"
+  },
+  {
+   "name": "100 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "100",
+   "canonical": "{\"$dec\":\"100\"}"
+  },
+  {
+   "name": "9007199254740993 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "9007199254740993",
+   "canonical": "{\"$dec\":\"9007199254740993\"}"
+  },
+  {
+   "name": "1e-18 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "1e-18",
+   "canonical": "{\"$dec\":\"0.000000000000000001\"}"
+  },
+  {
+   "name": "170141183460469231731687303715884105727.0 as Dec",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "170141183460469231731687303715884105727.0",
+   "canonical": "{\"$dec\":\"170141183460469231731687303715884105727\"}"
+  },
+  {
+   "name": "a digit that a double would lose",
+   "rules": [
+    "CAN-30"
+   ],
+   "as": "Dec",
+   "input": "0.10000000000000001",
+   "canonical": "{\"$dec\":\"0.10000000000000001\"}"
+  },
+  {
+   "name": "1e-19 as Dec",
+   "rules": [
+    "CAN-31"
+   ],
+   "as": "Dec",
+   "input": "1e-19",
+   "refused": "decimal_scale"
+  },
+  {
+   "name": "1e39 as Dec",
+   "rules": [
+    "CAN-31"
+   ],
+   "as": "Dec",
+   "input": "1e39",
+   "refused": "decimal_range"
+  },
+  {
+   "name": "a very large exponent",
+   "rules": [
+    "CAN-31"
+   ],
+   "as": "Dec",
+   "input": "1e999999999999",
+   "refused": "decimal_range"
+  },
+  {
+   "name": "a very small exponent",
+   "rules": [
+    "CAN-31"
+   ],
+   "as": "Dec",
+   "input": "1e-999999999999",
+   "refused": "decimal_scale"
+  },
+  {
+   "name": "5.0 as Int",
+   "rules": [
+    "CAN-32"
+   ],
+   "as": "Int",
+   "input": "5.0",
+   "canonical": "5"
+  },
+  {
+   "name": "5.5 as Int",
+   "rules": [
+    "CAN-32"
+   ],
+   "as": "Int",
+   "input": "5.5",
+   "refused": "not_whole"
+  },
+  {
+   "name": "2^53 as Int",
+   "rules": [
+    "CAN-32"
+   ],
+   "as": "Int",
+   "input": "9007199254740992",
+   "refused": "number_range"
+  },
+  {
+   "name": "an outside object that poses as a tagged value",
+   "rules": [
+    "CAN-33"
+   ],
+   "as": "Dec",
+   "input": "{\"a\":{\"$dec\":\"1\"}}",
+   "refused": "reserved_name"
+  },
+  {
+   "name": "the same, escaped",
+   "rules": [
+    "CAN-33"
+   ],
+   "as": "Dec",
+   "input": "{\"\\u0024some\":1}",
+   "refused": "reserved_name"
+  }
+ ]
+}

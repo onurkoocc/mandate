@@ -1,0 +1,56 @@
+{
+ "format": "mandate/vectors/1.0",
+ "page": "spec/v1/canonical.md",
+ "about": "Commitment documents as text.",
+ "cases": [
+  {
+   "name": "a commitment",
+   "rules": [
+    "CAN-40",
+    "CAN-43"
+   ],
+   "input": "{\"format\":\"mandate/commitment/1.0\",\"of\":\"answer\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":\"made-up\"}",
+   "digest": "sha256:8b628976238a9cc5bb98d8060b1f61172843134a151dfd34002e15b6c06c199b"
+  },
+  {
+   "name": "another salt gives another digest",
+   "rules": [
+    "CAN-43"
+   ],
+   "input": "{\"format\":\"mandate/commitment/1.0\",\"of\":\"answer\",\"salt\":\"1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f\",\"value\":\"made-up\"}",
+   "digest": "sha256:901659ac356d7a52b6e885238b6c863c106c6a59e1d02f15ec14295a6176e27f"
+  },
+  {
+   "name": "another purpose gives another digest",
+   "rules": [
+    "CAN-43"
+   ],
+   "input": "{\"format\":\"mandate/commitment/1.0\",\"of\":\"payload\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":\"made-up\"}",
+   "digest": "sha256:b1fcee4a18de36af06744374c6e139afc48ce6c56be8cd9b522cddeb816424fc"
+  },
+  {
+   "name": "a member the format does not define",
+   "rules": [
+    "CAN-8"
+   ],
+   "input": "{\"format\":\"mandate/commitment/1.0\",\"note\":\"x\",\"of\":\"answer\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":1}",
+   "refused": "unknown_field"
+  },
+  {
+   "name": "a member missing",
+   "rules": [
+    "CAN-8"
+   ],
+   "input": "{\"format\":\"mandate/commitment/1.0\",\"of\":\"answer\",\"value\":1}",
+   "refused": "missing_field"
+  },
+  {
+   "name": "a later format",
+   "rules": [
+    "CAN-9"
+   ],
+   "input": "{\"format\":\"mandate/commitment/2.0\",\"of\":\"answer\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":1}",
+   "refused": "unsupported_format"
+  }
+ ]
+}

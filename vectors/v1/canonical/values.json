@@ -1,0 +1,823 @@
+{
+ "format": "mandate/vectors/1.0",
+ "page": "spec/v1/canonical.md",
+ "about": "Values of the language, with the digest of their commitment for the purpose `test` and a salt of zeros.",
+ "cases": [
+  {
+   "name": "Bool, Int, Text",
+   "rules": [
+    "CAN-43"
+   ],
+   "value": [
+    true,
+    -12,
+    "İş"
+   ],
+   "canonical": "[true,-12,\"İş\"]",
+   "commitment": "sha256:d37506c5895c7cb4f3d1fa17c080b330e0b6a933565fce026f5ff2cb4fbec83f"
+  },
+  {
+   "name": "Dec",
+   "rules": [
+    "CAN-20",
+    "CAN-22"
+   ],
+   "value": [
+    {
+     "$dec": "0.5"
+    },
+    {
+     "$dec": "-12"
+    },
+    {
+     "$dec": "0"
+    },
+    {
+     "$dec": "-0.05"
+    },
+    {
+     "$dec": "100"
+    }
+   ],
+   "canonical": "[{\"$dec\":\"0.5\"},{\"$dec\":\"-12\"},{\"$dec\":\"0\"},{\"$dec\":\"-0.05\"},{\"$dec\":\"100\"}]",
+   "commitment": "sha256:309a852ef0db38816b5a22cc52ee8b4fe7c1adf8daddaeb25e047b9fbb0b281a"
+  },
+  {
+   "name": "Dec with 18 digits after the point",
+   "rules": [
+    "CAN-23"
+   ],
+   "value": {
+    "$dec": "0.000000000000000001"
+   },
+   "canonical": "{\"$dec\":\"0.000000000000000001\"}",
+   "commitment": "sha256:8eab068f301e4437d39f537db4143322bf26b29bdd2d4f5e8290e47fdbf7ea5f"
+  },
+  {
+   "name": "the greatest Dec",
+   "rules": [
+    "CAN-23"
+   ],
+   "value": {
+    "$dec": "170141183460469231731687303715884105727"
+   },
+   "canonical": "{\"$dec\":\"170141183460469231731687303715884105727\"}",
+   "commitment": "sha256:5a909de8603136880ec514e6e9c0dca6a46c486cc2a5342c468f89c8b6a0f7c1"
+  },
+  {
+   "name": "the least Dec at scale 18",
+   "rules": [
+    "CAN-23"
+   ],
+   "value": {
+    "$dec": "-170141183460469231731.687303715884105727"
+   },
+   "canonical": "{\"$dec\":\"-170141183460469231731.687303715884105727\"}",
+   "commitment": "sha256:1e05e3232f3fff744b00621696d355e5c2031d16c2d37a46edd9a8fb0220a813"
+  },
+  {
+   "name": "Money in currencies of 2, 0 and 3 digits",
+   "rules": [
+    "CAN-24"
+   ],
+   "value": [
+    {
+     "$money": "750.5",
+     "$currency": "TRY"
+    },
+    {
+     "$money": "-1200",
+     "$currency": "JPY"
+    },
+    {
+     "$money": "1.125",
+     "$currency": "KWD"
+    }
+   ],
+   "canonical": "[{\"$currency\":\"TRY\",\"$money\":\"750.5\"},{\"$currency\":\"JPY\",\"$money\":\"-1200\"},{\"$currency\":\"KWD\",\"$money\":\"1.125\"}]",
+   "commitment": "sha256:312e093cb152ddd7abce2466ba7f20d9879555ad5741ba036a86bde502b1f977"
+  },
+  {
+   "name": "Currency",
+   "rules": [
+    "CAN-20",
+    "CAN-25"
+   ],
+   "value": {
+    "$currency": "USD"
+   },
+   "canonical": "{\"$currency\":\"USD\"}",
+   "commitment": "sha256:25870249a8ae3ba4bcd0e0e54e34b87990149f1bb14664c32ac9e494ac7e7a99"
+  },
+  {
+   "name": "Date and Month",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": [
+    {
+     "$date": "2028-02-29"
+    },
+    {
+     "$date": "2000-02-29"
+    },
+    {
+     "$date": "0001-01-01"
+    },
+    {
+     "$date": "9999-12-31"
+    },
+    {
+     "$month": "2026-12"
+    }
+   ],
+   "canonical": "[{\"$date\":\"2028-02-29\"},{\"$date\":\"2000-02-29\"},{\"$date\":\"0001-01-01\"},{\"$date\":\"9999-12-31\"},{\"$month\":\"2026-12\"}]",
+   "commitment": "sha256:6a6b920b867ea8b35648367446343705f7ce2022ad2d2d0557e4fb621619fec3"
+  },
+  {
+   "name": "an enum value",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": {
+    "$enum": "Choice.pay"
+   },
+   "canonical": "{\"$enum\":\"Choice.pay\"}",
+   "commitment": "sha256:fa591abfed7f1fd639b24f40265c5988bfc0222cc3e9f234b56b2e783100705a"
+  },
+  {
+   "name": "None, Some and Some(None)",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": [
+    null,
+    {
+     "$some": 1
+    },
+    {
+     "$some": null
+    }
+   ],
+   "canonical": "[null,{\"$some\":1},{\"$some\":null}]",
+   "commitment": "sha256:c92ca0af3c936a4d770c867bd4d847d878e527d46a1af9baedce69a5895d67ad"
+  },
+  {
+   "name": "a record",
+   "rules": [
+    "CAN-21"
+   ],
+   "value": {
+    "total": {
+     "$money": "10",
+     "$currency": "EUR"
+    },
+    "code": "A-1"
+   },
+   "canonical": "{\"code\":\"A-1\",\"total\":{\"$currency\":\"EUR\",\"$money\":\"10\"}}",
+   "commitment": "sha256:7ab65b45d2ca952c2af85756442649cadfed5039d3ecb498c2aa1346929fb19d"
+  },
+  {
+   "name": "a row with origins",
+   "rules": [
+    "CAN-27",
+    "CAN-28"
+   ],
+   "value": {
+    "$row": {
+     "code": "A-1"
+    },
+    "$source": [
+     {
+      "input": "shipments",
+      "name": "list.xlsx",
+      "part": "Sevkiyat",
+      "row": 12
+     },
+     {
+      "input": "slips",
+      "name": "01.txt"
+     }
+    ]
+   },
+   "canonical": "{\"$row\":{\"code\":\"A-1\"},\"$source\":[{\"input\":\"shipments\",\"name\":\"list.xlsx\",\"part\":\"Sevkiyat\",\"row\":12},{\"input\":\"slips\",\"name\":\"01.txt\"}]}",
+   "commitment": "sha256:688466c71576d43debc020b8145fa7d09740530ebc03abe766568b6146feeb50"
+  },
+  {
+   "name": "a SourceRef",
+   "rules": [
+    "CAN-27"
+   ],
+   "value": {
+    "$source": [
+     {
+      "input": "slips",
+      "name": "01.txt"
+     }
+    ]
+   },
+   "canonical": "{\"$source\":[{\"input\":\"slips\",\"name\":\"01.txt\"}]}",
+   "commitment": "sha256:510bd713e09f40d88b75c0524c3ce4556dc29a18d33c5be7352106bc3a79bb5c"
+  },
+  {
+   "name": "unaccepted model output",
+   "rules": [
+    "CAN-28"
+   ],
+   "value": {
+    "$inferred": {
+     "code": "A-1",
+     "fee": {
+      "$some": {
+       "$money": "1",
+       "$currency": "TRY"
+      }
+     }
+    }
+   },
+   "canonical": "{\"$inferred\":{\"code\":\"A-1\",\"fee\":{\"$some\":{\"$currency\":\"TRY\",\"$money\":\"1\"}}}}",
+   "commitment": "sha256:36fb280f72768c70cd5e9b3666b9e817da63db544f23cee9de54e79ad9c9cc79"
+  },
+  {
+   "name": "a Receipt",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": {
+    "$receipt": {
+     "bytes": 4096,
+     "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+     "file": "freight-2026-12.xlsx",
+     "output": "reports"
+    }
+   },
+   "canonical": "{\"$receipt\":{\"bytes\":4096,\"digest\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"file\":\"freight-2026-12.xlsx\",\"output\":\"reports\"}}",
+   "commitment": "sha256:2e93d215ebc802c07355f24d5b19faee7c45e48e823317605e43049992320065"
+  },
+  {
+   "name": "an unknown tag",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": {
+    "$time": "10:00"
+   },
+   "refused": "unknown_tag"
+  },
+  {
+   "name": "a tag beside a field",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": {
+    "$dec": "1",
+    "a": 1
+   },
+   "refused": "tag_shape"
+  },
+  {
+   "name": "two tags that do not belong together",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": {
+    "$dec": "1",
+    "$some": 1
+   },
+   "refused": "tag_shape"
+  },
+  {
+   "name": "Money without a currency",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": {
+    "$money": "1"
+   },
+   "refused": "tag_shape"
+  },
+  {
+   "name": "a Dec as a number",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": {
+    "$dec": 1
+   },
+   "refused": "tag_shape"
+  },
+  {
+   "name": "an enum value without its type",
+   "rules": [
+    "CAN-20"
+   ],
+   "value": {
+    "$enum": "pay"
+   },
+   "refused": "tag_shape"
+  },
+  {
+   "name": "a field with a capital",
+   "rules": [
+    "CAN-21"
+   ],
+   "value": {
+    "Code": 1
+   },
+   "refused": "field_name"
+  },
+  {
+   "name": "a field outside ASCII",
+   "rules": [
+    "CAN-21"
+   ],
+   "value": {
+    "ücret": 1
+   },
+   "refused": "field_name"
+  },
+  {
+   "name": "a field of 65 characters",
+   "rules": [
+    "CAN-21"
+   ],
+   "value": {
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+   },
+   "refused": "field_name"
+  },
+  {
+   "name": "decimal text \"0.50\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "0.50"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"00.5\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "00.5"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \".5\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": ".5"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"5.\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "5."
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"2.0\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "2.0"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"-0\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "-0"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"-0.0\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "-0.0"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"+1\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "+1"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"1e3\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "1e3"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"1,5\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "1,5"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \" 1\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": " 1"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": ""
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "decimal text \"١\"",
+   "rules": [
+    "CAN-22"
+   ],
+   "value": {
+    "$dec": "١"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "19 digits after the point",
+   "rules": [
+    "CAN-23"
+   ],
+   "value": {
+    "$dec": "0.0000000000000000001"
+   },
+   "refused": "decimal_scale"
+  },
+  {
+   "name": "one above the greatest Dec",
+   "rules": [
+    "CAN-23"
+   ],
+   "value": {
+    "$dec": "170141183460469231731687303715884105728"
+   },
+   "refused": "decimal_range"
+  },
+  {
+   "name": "one below the least Dec at scale 18",
+   "rules": [
+    "CAN-23"
+   ],
+   "value": {
+    "$dec": "-170141183460469231731.687303715884105728"
+   },
+   "refused": "decimal_range"
+  },
+  {
+   "name": "half a kuruş",
+   "rules": [
+    "CAN-24"
+   ],
+   "value": {
+    "$money": "1.005",
+    "$currency": "TRY"
+   },
+   "refused": "money_scale"
+  },
+  {
+   "name": "a part of a yen",
+   "rules": [
+    "CAN-24"
+   ],
+   "value": {
+    "$money": "0.5",
+    "$currency": "JPY"
+   },
+   "refused": "money_scale"
+  },
+  {
+   "name": "Money with a zero at the end",
+   "rules": [
+    "CAN-24"
+   ],
+   "value": {
+    "$money": "750.50",
+    "$currency": "TRY"
+   },
+   "refused": "decimal_form"
+  },
+  {
+   "name": "a currency that does not exist",
+   "rules": [
+    "CAN-25"
+   ],
+   "value": {
+    "$currency": "ABC"
+   },
+   "refused": "currency"
+  },
+  {
+   "name": "a metal is not a currency",
+   "rules": [
+    "CAN-25"
+   ],
+   "value": {
+    "$money": "1",
+    "$currency": "XAU"
+   },
+   "refused": "currency"
+  },
+  {
+   "name": "a currency in lower case",
+   "rules": [
+    "CAN-25"
+   ],
+   "value": {
+    "$currency": "try"
+   },
+   "refused": "currency"
+  },
+  {
+   "name": "date 2026-02-29",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "2026-02-29"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 1900-02-29",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "1900-02-29"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 2026-04-31",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "2026-04-31"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 2026-13-01",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "2026-13-01"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 2026-00-10",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "2026-00-10"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 2026-01-00",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "2026-01-00"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 0000-01-01",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "0000-01-01"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 2026-1-1",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "2026-1-1"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 31.12.2026",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "31.12.2026"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "date 2026-12-31Z",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$date": "2026-12-31Z"
+   },
+   "refused": "date"
+  },
+  {
+   "name": "month 2026-13",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$month": "2026-13"
+   },
+   "refused": "month"
+  },
+  {
+   "name": "month 2026-00",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$month": "2026-00"
+   },
+   "refused": "month"
+  },
+  {
+   "name": "month 2026-1",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$month": "2026-1"
+   },
+   "refused": "month"
+  },
+  {
+   "name": "month 0000-01",
+   "rules": [
+    "CAN-26"
+   ],
+   "value": {
+    "$month": "0000-01"
+   },
+   "refused": "month"
+  },
+  {
+   "name": "no origin",
+   "rules": [
+    "CAN-27"
+   ],
+   "value": {
+    "$source": []
+   },
+   "refused": "origin"
+  },
+  {
+   "name": "one origin twice",
+   "rules": [
+    "CAN-27"
+   ],
+   "value": {
+    "$source": [
+     {
+      "input": "slips",
+      "name": "01.txt"
+     },
+     {
+      "input": "slips",
+      "name": "01.txt"
+     }
+    ]
+   },
+   "refused": "origin"
+  },
+  {
+   "name": "row 0",
+   "rules": [
+    "CAN-27"
+   ],
+   "value": {
+    "$source": [
+     {
+      "input": "slips",
+      "name": "01.txt",
+      "row": 0
+     }
+    ]
+   },
+   "refused": "origin"
+  },
+  {
+   "name": "an origin with a path",
+   "rules": [
+    "CAN-27"
+   ],
+   "value": {
+    "$source": [
+     {
+      "input": "slips",
+      "name": "01.txt",
+      "path": "made-up"
+     }
+    ]
+   },
+   "refused": "origin"
+  },
+  {
+   "name": "a row that is a list",
+   "rules": [
+    "CAN-28"
+   ],
+   "value": {
+    "$row": [
+     1
+    ],
+    "$source": [
+     {
+      "input": "slips",
+      "name": "01.txt"
+     }
+    ]
+   },
+   "refused": "tag_shape"
+  },
+  {
+   "name": "a row that is a tagged value",
+   "rules": [
+    "CAN-28"
+   ],
+   "value": {
+    "$row": {
+     "$dec": "1"
+    },
+    "$source": [
+     {
+      "input": "slips",
+      "name": "01.txt"
+     }
+    ]
+   },
+   "refused": "tag_shape"
+  },
+  {
+   "name": "model output marked twice",
+   "rules": [
+    "CAN-28"
+   ],
+   "value": {
+    "$inferred": {
+     "$inferred": 1
+    }
+   },
+   "refused": "tag_shape"
+  }
+ ]
+}

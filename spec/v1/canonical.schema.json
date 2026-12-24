@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mandate.dev/spec/v1/canonical.schema.json",
+  "title": "Mandate canonical value 1.0",
+  "description": "The shape of a value (spec/v1/canonical.md, Values). Ranges, calendars and currencies are checked by the rules of the page.",
+  "$ref": "#/$defs/Value",
+  "$defs": {
+    "Digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "Time": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$" },
+    "Decimal": { "type": "string", "pattern": "^(0|-?[1-9][0-9]*|-?(0|[1-9][0-9]*)\\.[0-9]{0,17}[1-9])$" },
+    "Currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "Origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "name"],
+      "properties": {
+        "input": { "type": "string", "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },
+        "name": { "type": "string", "minLength": 1 },
+        "part": { "type": "string" },
+        "row": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "Origins": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Origin" } },
+    "Record": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },
+      "additionalProperties": { "$ref": "#/$defs/Value" }
+    },
+    "Value": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+        { "type": "string" },
+        { "type": "array", "items": { "$ref": "#/$defs/Value" } },
+        { "$ref": "#/$defs/Record" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$dec"],
+          "properties": { "$dec": { "$ref": "#/$defs/Decimal" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$currency"],
+          "properties": { "$currency": { "$ref": "#/$defs/Currency" }, "$money": { "$ref": "#/$defs/Decimal" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$date"],
+          "properties": { "$date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$month"],
+          "properties": { "$month": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$enum"],
+          "properties": {
+            "$enum": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9_]{0,63}\\.[a-z][A-Za-z0-9_]{0,63}$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$some"],
+          "properties": { "$some": { "$ref": "#/$defs/Value" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$source"],
+          "properties": { "$row": { "$ref": "#/$defs/Record" }, "$source": { "$ref": "#/$defs/Origins" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$inferred"],
+          "properties": {
+            "$inferred": {
+              "$ref": "#/$defs/Value",
+              "not": { "type": "object", "required": ["$inferred"] }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["$receipt"],
+          "properties": {
+            "$receipt": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bytes", "digest", "file", "output"],
+              "properties": {
+                "bytes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "digest": { "$ref": "#/$defs/Digest" },
+                "file": { "type": "string", "minLength": 1 },
+                "output": { "type": "string", "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
