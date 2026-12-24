@@ -126,6 +126,7 @@ const files = {
     no("an unknown member", ["LOCK-10"], file(change(portable, ["note"], "x")), "unknown_field"),
     no("a tariff in the file", ["LOCK-10"], file(change(portable, ["tariff"], {})), "unknown_field"),
     no("a member missing", ["LOCK-10"], file(change(portable, ["lineage"], undefined)), "missing_field"),
+    no("a portable part that is too deep", ["LOCK-6"], file(change(portable, ["lineage"], JSON.parse("[".repeat(60) + "]".repeat(60)))), "depth"),
     no("a setting missing", ["LOCK-13"], file(change(portable, ["assurance", "retest"], undefined)), "missing_field"),
     no("the kept setting shadow", ["LOCK-10"], file(change(portable, ["assurance", "shadow"], true)), "unsupported_feature"),
     no("the kept setting question_rate", ["LOCK-10"], file(change(portable, ["assurance", "question_rate"], 1)), "unsupported_feature"),
@@ -240,7 +241,7 @@ const adapters = {
 const holder = c.rawDigest(c.fromBase64url(one.publicKey));
 const binding = { format: "mandate/binding/1.0", package: K, model: null, roles: { clerk: [holder] }, secrets: {} };
 const near = {
-  provider: "openai_compatible", endpoint: "http://localhost:11434/v1", model: "made-up-model", effort: null, max_output_tokens: 4096, secret: null, destination: null,
+  provider: "openai_compatible", endpoint: "http://localhost:11434/v1", model: "made-up-model", effort: null, max_output_tokens: 4096, revision: null, secret: null, destination: null,
 };
 const far = { ...near, endpoint: "https://api.example.com/v1", secret: "made-up", destination: { company: "Made-up Inc.", country: "US" } };
 const need = (over = {}) => ({ features: [], roles: ["clerk"], package: K, adapter_secrets: {}, ...over });
@@ -261,10 +262,13 @@ const bindings = {
     { name: "another holder of the role", rules: ["LOCK-50"], needs: need(), binding: { ...binding, roles: { clerk: [older] } } },
     { name: "a model on this computer", rules: ["LOCK-50", "LOCK-51"], needs: infer, binding: { ...binding, model: near } },
     { name: "another model", rules: ["LOCK-50", "LOCK-51"], needs: infer, binding: { ...binding, model: { ...near, model: "made-up-model-2" } } },
+    { name: "other weights under the same name", rules: ["LOCK-50", "LOCK-51"], needs: infer, binding: { ...binding, model: { ...near, revision: "made-up-model-2026-12-01" } } },
+    { name: "a role with a capital inside", rules: ["LOCK-52"], needs: need({ roles: ["mainBoss"] }), binding: { ...binding, roles: { mainBoss: [holder] } } },
     { name: "a model elsewhere", rules: ["LOCK-51"], needs: infer, binding: { ...binding, model: far } },
     { name: "the secret of an adapter", rules: ["LOCK-53"], needs: secret, binding: { ...binding, secrets: { "adapters.csv": { API_KEY: "made-up" } } } },
     no("a binding for another package", ["LOCK-55"], { needs: need(), binding: { ...binding, package: older } }, "binding_package"),
     no("a model missing", ["LOCK-51"], { needs: infer, binding }, "binding"),
+    no("a model that does not say its revision", ["LOCK-51"], { needs: infer, binding: change({ ...binding, model: near }, ["model", "revision"], undefined) }, "missing_field"),
     no("a model that nothing needs", ["LOCK-51"], { needs: need(), binding: { ...binding, model: near } }, "binding"),
     no("http to another computer", ["LOCK-51"], { needs: infer, binding: { ...binding, model: { ...far, endpoint: "http://api.example.com/v1" } } }, "binding"),
     no("a user name in the address", ["LOCK-51"], { needs: infer, binding: { ...binding, model: { ...far, endpoint: "https://someone@api.example.com/v1" } } }, "binding"),

@@ -209,11 +209,12 @@
     "Model": {
       "type": "object",
       "additionalProperties": false,
-      "required": [ "provider", "endpoint", "model", "effort", "max_output_tokens", "secret", "destination" ],
+      "required": [ "provider", "endpoint", "model", "revision", "effort", "max_output_tokens", "secret", "destination" ],
       "properties": {
         "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "endpoint": { "$ref": "#/$defs/Label" },
         "model": { "$ref": "#/$defs/Label" },
+        "revision": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Label" } ] },
         "effort": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Label" } ] },
         "max_output_tokens": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
         "secret": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Label" } ] },

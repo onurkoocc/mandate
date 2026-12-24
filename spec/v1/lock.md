@@ -42,6 +42,8 @@ mandate @ 1.0
   `{"format":"mandate/source/1.0","portable":…,"program":…}`. Both ways give
   the same P and K. The limit of 1 MiB holds for the program and for the
   portable part, each alone.
+- **LOCK-6** (vector). The portable part MUST NOT be deeper than 60 (CAN-7).
+  Refused as `depth`.
 
 ## Portable part
 
@@ -77,8 +79,11 @@ mandate @ 1.0
   K, so loosening one needs a new approval.
 - **LOCK-14** (vector). A setting of the user or of the computer applies only
   where it is stricter. The effective value is the strictest of the three. It
-  is worked out when the run starts and recorded there; it changes neither K
-  nor B.
+  is worked out when the run starts and recorded as `assurance` in the event
+  `run_accepted`; it changes neither K nor B.
+- **LOCK-15** (case). While fewer than `supervised_runs` runs of a package have
+  succeeded in the mode `supervised` on this computer, the runtime MUST NOT
+  start it in the mode `live`. One export cannot show this count.
 
 ## Digests
 
@@ -163,7 +168,7 @@ output. Its manifest is a document, and the package pins the digest of it.
 | Member | Meaning |
 |---|---|
 | `package` | K |
-| `model` | `null`, or `provider`, `endpoint`, `model`, `effort`, `max_output_tokens`, `secret`, `destination` |
+| `model` | `null`, or `provider`, `endpoint`, `model`, `revision`, `effort`, `max_output_tokens`, `secret`, `destination` |
 | `roles` | role → key ids of those who hold it |
 | `secrets` | adapter → its secret's name → the name of the entry in this computer's safe |
 
@@ -173,9 +178,15 @@ output. Its manifest is a document, and the package pins the digest of it.
 - **LOCK-51** (vector). `model` MUST be set exactly when the program has the
   feature `infer`. Refused as `binding`. `endpoint` is an `https` address, or
   `http` on `localhost`, `127.0.0.1` or `[::1]`, without a user name, query or
-  fragment. `effort` and `secret` may be `null`. `destination` is `null` for a
-  model on this computer and otherwise names the company and the country the
-  data goes to.
+  fragment. `revision`, `effort` and `secret` may be `null`.
+  `destination` is `null` for a model on this computer and otherwise names the
+  company and the country the data goes to.
+- **LOCK-56** (case). `revision` is the most exact name that the service gives of
+  what answers: the digest of the weights, or else the model name that its
+  answers carry. It is read when the binding is made and compared with each
+  answer; another one stops the run as `model_changed`, and `retest` applies.
+  `null` says that the service gives none. Then a change behind the same name is
+  not noticed, and the card says so.
 - **LOCK-52** (vector). `roles` MUST name exactly the roles of the program, each
   with at least one key id (CAN-52), sorted. Refused as `binding`.
 - **LOCK-53** (vector). `secrets` MUST name exactly the adapters that need
@@ -229,4 +240,7 @@ signs the statement
   marks comments as not signed.
 
 A record that withdraws a version is a document of its own, not a member of the
-file. Its name `mandate/revocation/1.0` is kept.
+file. Its name `mandate/revocation/1.0` is kept. So 1.0 cannot withdraw a
+version or an approval: an older file that is put back together with its old
+binding runs under its old approval until that expires or its key ends
+([`decision.md`](decision.md), "What a decision proves").

@@ -1,5 +1,5 @@
 import {
-  Refusal, checkDigest, compareUtf16, decimal, digest, fromBase64url, has, isObject, money, parse, rawDigest, readCanonical, refuse, time, verifyEd25519, write,
+  Refusal, checkCarried, checkDigest, compareUtf16, decimal, digest, fromBase64url, has, isObject, money, parse, rawDigest, readCanonical, refuse, time, verifyEd25519, write,
 } from "../canonical/reference.mjs";
 import { LIBRARIES, NAME, PATH, VERSION, array, checkProgram, programDigest, shape, sortedSet, string } from "../ir/reference.mjs";
 import { decodeText, readProgramText } from "../ir/text.mjs";
@@ -44,6 +44,7 @@ function decodeAny(bytes) {
 }
 
 export function checkPortable(d) {
+  checkCarried(d);
   format(d, "portable");
   shape(d, ["adapters", "assurance", "format", "isolation", "libraries", "lineage", "signatures"]);
   for (const [kind, member] of [["libraries", "digest"], ["adapters", "manifest"]]) {
@@ -209,7 +210,8 @@ export function checkBinding(d) {
   checkDigest(d.package);
   if (d.model !== null) {
     const m = d.model;
-    shape(m, ["destination", "effort", "endpoint", "max_output_tokens", "model", "provider", "secret"]);
+    shape(m, ["destination", "effort", "endpoint", "max_output_tokens", "model", "provider", "revision", "secret"]);
+    if (m.revision !== null) filled(m.revision);
     string(m.provider, /^[a-z][a-z0-9_]*$/);
     filled(m.model);
     if (m.effort !== null) filled(m.effort);
