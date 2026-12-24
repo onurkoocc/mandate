@@ -36,11 +36,18 @@ softer check than one written as text.
 - **IR-4** (vector). A document over 1 MiB is refused as `size`, and one with
   more than 256 definitions as `too_many_definitions`.
 - **IR-5** (vector). A text in a program MUST NOT hold a control character
-  other than tab and line feed, nor a character that changes the direction of
-  writing (U+202A to U+202E, U+2066 to U+2069). Refused as `text_control`.
-  What a person reads on the card is what runs.
+  other than tab and line feed, nor a character that a reader does not see or
+  that changes the direction or the lines of writing: U+00AD, U+034F, U+061C,
+  U+115F, U+1160, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200F, U+2028 to
+  U+202E, U+2060 to U+206F, U+3164, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to
+  U+FFFB, U+1BCA0 to U+1BCA3, U+1D173 to U+1D17A, U+E0000 to U+E0FFF. Refused as
+  `text_control`. Letters that only look alike are not refused. How a card shows
+  such characters in the data of a run is DEC-63 of
+  [`decision.md`](decision.md).
 - **IR-6** (vector). A program MUST have exactly one workflow. Refused as
   `workflow_count`.
+- **IR-7** (vector). A program MUST NOT be deeper than 60 (CAN-7). Refused as
+  `depth`.
 
 ## Features
 
@@ -134,6 +141,10 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
   Refused as `type_arguments`.
 - **IR-31** (case). `Int` widens to `Dec` where a `Dec` is expected. No other
   type changes by itself.
+- **IR-32** (vector). A field of a `record` that is named `source` MUST have the
+  type `SourceRef`. Refused as `reserved_field`. The same holds for a record
+  without a type. So `r.source` always is an origin: the field if the row's type
+  has one, else the origin that the row itself carries.
 
 ## Definitions
 
@@ -163,6 +174,8 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 - **IR-44** (vector). Constants, `where`, `fn` bodies, static criteria and
   function values are pure: they MUST NOT ask a person, call a model, read or
   write a file, or verify against a human criterion. Refused as `not_pure`.
+  This holds for a function value in the body of the workflow too: it runs once
+  for each row, and IR-54 would count its question once.
 - **IR-45** (case). A `where` sees every field of its record. It is applied to
   each value of the record however it was made; on an `Option` field it is
   applied to the value inside, and not to `None`. A row from a file that fails
@@ -187,6 +200,10 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 - **IR-54** (vector). `asks` MUST NOT be below the sum of every `max` of
   `ask_each`, one for each `ask`, and one for each human criterion of each
   `verify`. Refused as `asks_too_low`.
+- **IR-56** (case). `time_minutes` counts the time in which the run works, not
+  the time in which it waits for a person: the clock runs while the state of the
+  run is `running` ([`journal.md`](journal.md)). How long a question stays open
+  is its own deadline.
 - **IR-55** (case). A run that reaches a limit stops with the limit's name
   before the step that would pass it. A question about a budget counts against
   `asks` too.
@@ -281,9 +298,10 @@ Only as an argument: `lambda` (`params`, `body`), `type`, `contract`,
 
 - **IR-81** (case). There is no `/`, no `Money * Dec` and no `+` on `Text`.
 - **IR-82** (case). A result that `Int`, `Dec` or `Money` cannot hold, a
-  division by zero, and `+`, `-` or an order between two currencies MUST stop
-  the run under the names `overflow`, `division_by_zero` and
-  `currency_mismatch`. Nothing wraps, saturates or rounds.
+  division by zero, `+`, `-` or an order between two currencies, and the `sum`
+  of an empty table over a plain `Money`, whose zero has no currency, MUST stop
+  the run under the names `overflow`, `division_by_zero`, `currency_mismatch`
+  and `empty_sum`. Nothing wraps, saturates or rounds.
 - **IR-83** (case). An `Option` MUST be opened by `or_else`, `must`, `is_some`,
   `is_none` or `switch` before it is used in arithmetic, a comparison, a key or
   a text.
@@ -329,7 +347,7 @@ Built in:
 | `sort(t, key, …)` | keys are `f` or `desc(f)`; equal rows keep their order |
 | `group(t, by: f, as: (k, g) => row)` | one row for each key, in order of first appearance |
 | `unique(t, by: f)` | `.kept` the first of each key, `.repeated` the later ones |
-| `sum(t, f)` `min(t, f)` `max(t, f)` `first(t)` `any(t, f)` `all(t, f)` | on an empty table `sum` is zero, `min`, `max` and `first` are `None`, `any` is false, `all` is true |
+| `sum(t, f)` `min(t, f)` `max(t, f)` `first(t)` `any(t, f)` `all(t, f)` | on an empty table `sum` is zero (IR-82 for plain `Money`), `min`, `max` and `first` are `None`, `any` is false, `all` is true |
 | `match_exact(l, r, left_key: f, right_key: f, accept?: C, many?: left)` | `.matched`, `.only_left`, `.only_right`, `.ambiguous`; see IR-97 |
 | `check(t, C)` | `.accepted` rows, `.open` rows with the labels they do not meet |
 | `ask_each(t, role:, question: f, answer: T, max: n)` | rows with answers |
@@ -351,6 +369,9 @@ Every read returns `.rows` and `.rejected`.
   contract of one, and neither may have a human criterion. Refused as
   `contract_parameters` or `human_criterion`. `verify` gives as many arguments
   as its contract has parameters.
+- **IR-99** (vector). The `value` of a `verify` MUST be one of its `args`: the
+  same expression, compared as canonical text. Refused as `verify_value`. It is
+  evaluated once. So a contract never releases a value that it was not given.
 - **IR-93** (vector). An answer is an enum of the program, `Bool`, `Money<C>`,
   `Date`, `Int` or `Text`. Refused as `answer_type`. There is no default
   answer.
@@ -375,7 +396,15 @@ Every read returns `.rows` and `.rejected`.
   both sides that repeats on one is `ambiguous`; with `many: left` only a
   repeat on the right is. A row whose key is missing on the other side is in
   `only_left` or `only_right`, repeated or not. Every row is in exactly one
-  set.
+  set, except that with `many: left` a right row may match several left rows;
+  then each left row is judged alone, and one that `accept` does not hold for is
+  an `ambiguous` row of its own.
+- **IR-89** (case). The order of rows is part of the result, because questions,
+  command ids and files follow it. `matched` and `only_left` keep the order of
+  the left table and `only_right` that of the right. `ambiguous` is ordered by
+  the first left row of each, and its `left` and `right` keep the order of their
+  tables. Every other function that gives rows keeps the order of its input,
+  except `sort`; `group` is ordered by the first row of each group.
 - **IR-98** (case). A row keeps its origins through every table function. A
   grouped row has the origins of its whole group.
 
@@ -386,7 +415,8 @@ Every read returns `.rows` and `.rejected`.
   file. It may only be shown, and be tested by the contract that `check` or
   `verify` names.
 - **IR-101** (case). It becomes usable when `check` accepts the row, when
-  `verify` passes, or when a person has answered on the row. The runtime
+  `verify` passes, or when a person has answered on the row. `verify` releases
+  its `value` and no other argument. The runtime
   applies this to every program, also one that did not come from the compiler.
 - **IR-102** (case). A model gets the fixed `prompt` and what `give` returns for
   one row, with no tool and no other row. Its answer MUST fit `T`: a value that

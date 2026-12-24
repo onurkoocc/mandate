@@ -1,4 +1,4 @@
-import { MINOR, checkDigest, compareUtf16, date, decimal, digest, has, isObject, money, month, parse, refuse, write } from "../canonical/reference.mjs";
+import { MINOR, checkCarried, checkDigest, compareUtf16, date, decimal, digest, has, isObject, money, month, parse, refuse, write } from "../canonical/reference.mjs";
 
 export const FORMAT = "mandate/program/1.0";
 export const NAME = /^[a-z][A-Za-z0-9_]{0,63}$/;
@@ -117,15 +117,18 @@ export function sortedSet(list, key = (x) => x) {
     if (d > 0) refuse("not_sorted", key(list[i]));
   }
 }
+export const INVISIBLE =
+  /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/u;
 export function plainText(s) {
   if (typeof s !== "string") refuse("wrong_shape", "a text expected");
-  if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(s)) refuse("text_control");
+  if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(s) || INVISIBLE.test(s)) refuse("text_control");
   return s;
 }
 const label = (s) => (plainText(s) === "" ? refuse("wrong_shape", "an empty label") : s);
 
 export function checkProgram(p) {
   if (!isObject(p)) refuse("wrong_shape");
+  checkCarried(p);
   if (!has(p, "format")) refuse("missing_field", "format");
   if (p.format !== FORMAT) refuse("unsupported_format", String(p.format));
   if (Array.isArray(p.features)) {
@@ -196,7 +199,7 @@ export function checkProgram(p) {
       fresh(inner, n);
       inner.add(n);
     }
-    expr(e.body, inner, { ...cx, workflow: false, tail: false });
+    expr(e.body, inner, { pure: true, workflow: false, tail: false });
   };
   const contract = (e, count) => {
     if (!isObject(e) || e.op !== "contract") refuse("wrong_argument", "a contract expected");
@@ -473,12 +476,12 @@ export function checkProgram(p) {
         return message(e.reason, scope, cx);
       case "verify": {
         shape(e, ["against", "args", "op", "value"]);
-        sub(e.value);
         const c = def(string(e.against, TYPE_NAME));
         if (c?.kind !== "contract") refuse("unresolved_name", e.against);
         refer(e.against);
         if (array(e.args).length !== array(c.params).length) refuse("contract_parameters", e.against);
         e.args.forEach(sub);
+        if (!e.args.some((x) => write(x) === write(e.value))) refuse("verify_value", e.against);
         const human = c.accept.filter((a) => a.by?.method === "human").length;
         if (human && cx.pure) refuse("not_pure", e.against);
         people.asks += human;
@@ -601,6 +604,7 @@ export function checkProgram(p) {
         const fields = items(d.fields, (x) => {
           shape(x, ["name", "type"], ["currency_label", "label", "where"]);
           type(x.type);
+          if (x.name === "source" && x.type.name !== "SourceRef") refuse("reserved_field", "source");
           if (has(x, "currency_label") && !(x.type.name === "Money" && !has(x.type, "currency"))) refuse("currency_label", x.name);
         });
         for (const x of d.fields) if (has(x, "where")) expr(x.where, fields, { pure: true });

@@ -1,12 +1,12 @@
 import { compareUtf16, has, refuse, write } from "../canonical/reference.mjs";
-import { FEATURES, FORMAT, FUNCTIONS, KEYWORDS, ROUNDING, checkProgram, isCurrency } from "./reference.mjs";
+import { FEATURES, FORMAT, FUNCTIONS, INVISIBLE, KEYWORDS, ROUNDING, checkProgram, isCurrency } from "./reference.mjs";
 
 const WRITES = ["write_new_csv", "write_new_workbook"];
 const HOOK_WORDS = {
   agent: "agent", connector: "http_connector", effect: "effect", pub: "module_export", query: "sql_query",
   rule: "learned_rule", schedule: "schedule", wasm: "wasm_step",
 };
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 
 export function decodeText(bytes) {
   if (bytes.length > 1048576) refuse("size");
@@ -575,7 +575,7 @@ class Parser {
 }
 
 export function readProgramText(s) {
-  if (CONTROL.test(s)) refuse("text_control");
+  if (CONTROL.test(s) || INVISIBLE.test(s)) refuse("text_control");
   const p = new Parser(lex(s, 0, false).tokens).program();
   const plain = JSON.parse(write(p));
   checkProgram(plain);

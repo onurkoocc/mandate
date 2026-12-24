@@ -64,6 +64,18 @@ const inConst = (value) => change(["defs", "LIMIT", "value"], value);
 const no = (n, rules, program, refused) => ({ name: n, rules, program, refused });
 const type = (t) => change(["defs", "LIMIT", "type"], t);
 
+const nested = (n) => {
+  let e = int(1);
+  for (let i = 0; i < n; i++) e = { op: "unary", fn: "-", value: e };
+  return e;
+};
+const camel = (() => {
+  const p = small();
+  p.defs.mainBoss = { kind: "role", label: "Chief" };
+  p.defs.Good.accept.push({ name: "totalOk", label: "The total is right", by: { method: "human", role: "mainBoss" } });
+  p.features = ["approve"];
+  return p;
+})();
 const HOOK = [
   ...[["connector", "http_connector"], ["schedule", "schedule"], ["query", "sql_query"], ["rule", "learned_rule"], ["wasm", "wasm_step"], ["agent", "agent"], ["effect", "effect"]].map(([kind, f]) =>
     no(`the kept definition ${kind}`, ["IR-12"], change(["defs", "later"], { kind }), "unsupported_feature")),
@@ -114,6 +126,13 @@ const programs = {
     no("caps out of order", ["IR-3"], change([...W, "caps"], [...small().defs.Small.caps].reverse()), "not_sorted"),
     no("257 definitions", ["IR-4"], many, "too_many_definitions"),
     no("a character that turns the direction of writing", ["IR-5"], change(["defs", "clerk", "label"], "Cl\u202eerk"), "text_control"),
+    no("a zero-width space", ["IR-5"], inConst(text("a\u200bb")), "text_control"),
+    no("a mark that turns the writing", ["IR-5"], inConst(text("a\u200f")), "text_control"),
+    no("a line separator", ["IR-5"], inConst(text("a\u2028b")), "text_control"),
+    no("a character of the tag block", ["IR-5"], inConst(text("a\u{e0041}")), "text_control"),
+    { name: "as deep as a program may be", rules: ["IR-7"], program: inConst(nested(55)) },
+    no("one deeper", ["IR-7"], inConst(nested(56)), "depth"),
+    { name: "a role and a criterion with a capital inside", rules: ["IR-20"], program: camel },
     no("a bell in a literal", ["IR-5"], inConst(text("a\u0007")), "text_control"),
     no("no workflow", ["IR-6"], change(["defs", "Small"], undefined), "workflow_count"),
     no("two workflows", ["IR-6"], change(["defs", "Other"], small().defs.Small), "workflow_count"),
@@ -151,6 +170,7 @@ const programs = {
     no("two columns with one label", ["IR-40"], change([...ROW, 1, "label"], "No"), "duplicate_label"),
     no("a label equal to the name", ["IR-40"], change([...ROW, 1, "label"], "sum"), "redundant_label"),
     no("a currency column for one currency", ["IR-41"], change([...ROW, 1, "currency_label"], "Unit"), "currency_label"),
+    no("a field source that is no origin", ["IR-32"], change([...ROW, 0, "name"], "source"), "reserved_field"),
     no("no owner", ["IR-42"], change([...W, "owner"], undefined), "missing_field"),
     no("an owner that is no role", ["IR-42"], change([...W, "owner"], "list"), "unresolved_name"),
     no("an input without its class", ["IR-43"], change(["defs", "list", "class"], undefined), "missing_field"),
@@ -204,6 +224,10 @@ const asks = (n, limits, extra, refused) => ({
   text: add(HUMAN, ", ask_each").replace("time: 5m", `time: 5m${limits}`).replace("  ignore(u.rep", () => `${ASK}\n${extra}  ignore(u.rep`),
   ...(refused ? { refused } : {}),
 });
+const verified = (n, step, refused) => ({
+  name: n, rules: ["IR-99"], text: add('contract Any(t: Table<Row>, n: Int) { accept n "Some" by static len(t) < n }\n').replace("  ignore(u.rep", `  ${step}\n  ignore(u.rep`),
+  ...(refused ? { refused } : {}),
+});
 const texts = {
   file: "ir/texts.json",
   about: "Program texts and the IR they stand for. `base64` stands in for `text` where the bytes are not text.",
@@ -248,6 +272,19 @@ const texts = {
     V("a text over two lines", ["IR-112"], '  let x = "a\n  b"', { refused: "syntax" }),
     V("an unknown escape", ["IR-112"], '  let x = "\\t"', { refused: "escape" }),
     V("two expressions in one pair of braces", ["IR-113"], '  let x = "{1 2}"', { refused: "syntax" }),
+    { name: "a field source that holds the origin", rules: ["IR-32"], text: SMALL.replace("type Kind", "type From = { source: SourceRef }\ntype Kind") },
+    ...[
+      ["an ask", 'ask(role: clerk, question: "?", answer: Bool)', ""],
+      ["an ask_each", 'len(ask_each(u.kept, role: clerk, question: x => "?", answer: Bool, max: 1))', ", ask_each"],
+      ["a human criterion", "verify r against Seen(r)", ""],
+    ].map(([n, e, use]) => ({
+      name: `${n} inside a function value`, rules: ["IR-44"], refused: "not_pure",
+      text: add(HUMAN, `, select${use}`).replace("time: 5m", "time: 5m, asks: 1").replace("  ignore(u.rep", () => `  let k = select(u.kept, r => { a: ${e} })\n  ignore(u.rep`),
+    })),
+    verified("the verified value is an argument", "verify u.kept against Any(u.kept, 1)"),
+    verified("the verified value is the second argument", "verify 1 against Any(u.kept, 1)"),
+    verified("a value that the contract never sees", "verify u.kept against Any([], 1)", "verify_value"),
+    verified("an equal value that is written in another way", "verify 1 + 1 against Any(u.kept, 2)", "verify_value"),
     V("a value that is dropped", ["IR-60"], "  twice(2)", { refused: "dropped_value" }),
     V("an if without else that does not stop", ["IR-117"], "  if LIMIT == 1 { 2 }", { refused: "syntax" }),
     V("a division", ["IR-117"], "  let x = 4 / 2", { refused: "syntax" }),
@@ -264,7 +301,7 @@ const texts = {
     asks("five questions", ", asks: 5", "", null),
     asks("questions without a limit", "", "", "budget_missing"),
     asks("a limit below the questions", ", asks: 4", "", "asks_too_low"),
-    asks("a criterion that asks counts too", ", asks: 5", '  verify t.rejected against Seen(Row { no: "1", sum: 0 TRY })\n', "asks_too_low"),
+    asks("a criterion that asks counts too", ", asks: 5", '  verify Row { no: "1", sum: 0 TRY } against Seen(Row { no: "1", sum: 0 TRY })\n', "asks_too_low"),
   ],
 };
 const runText = texts.run;
