@@ -7,7 +7,7 @@
   "spec": [
     "spec/checks.md#budgets-86"
   ],
-  "language": "mandate/0.1",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"

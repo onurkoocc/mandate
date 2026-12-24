@@ -3,11 +3,11 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E0711",
   "kind": "compile",
-  "title": "An await is refused in a program of 0.6: nothing is spawned to wait for, and the runtime has no await.",
+  "title": "An await is refused: nothing is spawned to wait for, and the runtime has no await.",
   "spec": [
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"

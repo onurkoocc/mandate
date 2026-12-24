@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A human.ask in a map's body is refused at the call: each item would wait for a person on its own.",
   "spec": ["spec/envelope.md#map", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../E1702/program.mdt", "kind": "mdt" },
   "patch": [
     {

@@ -8,7 +8,7 @@
     "spec/ir.md#hashing",
     "spec/core.md#1-programs"
   ],
-  "language": "mandate/0.1",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"
@@ -17,12 +17,12 @@
     "ok": true,
     "diagnostics": [],
     "hashes": {
-      "program": "sha256:e487ef0797464c32304cdfda10bafe7cf6c05ef0814d3e6441c9b66f5f9fecea",
+      "program": "sha256:4f345dcb55f242f0eddd1e4706c7ab4fcfe752e758a28e88b146ca190e7d88c1",
       "defs": {
-        "A": "sha256:f3a581979f922d07eca4f01c8eff22d2bf950b8e68070553f66edeb67cb28c6e",
-        "M": "sha256:226f2d7856eeb5b4e6717ec71baec503c5a6a5ba9ea3ac2c41564b31382f78e2",
-        "R": "sha256:ccd1d3970abc97635fb9c778b8e7b6b965b76c762a1c838c266af1804842fec7",
-        "T": "sha256:f8a83ed4e3ab00626694ba0ce762417e1607dca3e5cd7c7326a4705a71fe5ddf"
+        "A": "sha256:48e495f9ebb98c9c16576550d4d00238a6560794435b59df6e7477aefde5cfb3",
+        "M": "sha256:7b28dc917bc9a3bae546dd33515cda318ecddfa7a980a0a12cb798afa37da6c0",
+        "R": "sha256:85ab1426e9a699f43cc7d5ff80ea3cda8e7df4eeefe433fb6c813e1b63c93931",
+        "T": "sha256:315f948021f0bcf215c2ad3256db754ef1d15b702803f35f69d4de51f4a6deb6"
       }
     }
   }

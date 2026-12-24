@@ -8,7 +8,7 @@
     "spec/library.md#humanreview",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../H06/program.mdt",
     "kind": "mdt"

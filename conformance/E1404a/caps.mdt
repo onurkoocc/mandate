@@ -1,7 +1,7 @@
-// A module of 0.6 with a connector and a capability over it, which the
+// A module of 0.8 with a connector and a capability over it, which the
 // program of E1404a lists; the connector itself it does not list.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.caps @ 0.1
 

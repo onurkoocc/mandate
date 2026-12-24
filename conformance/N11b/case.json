@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "An amendment that drops a shape the envelope lists narrows what the lead may submit: E1709 with the dimension shapes.",
   "spec": ["spec/library.md#shapes", "spec/envelope.md#amendments-n04", "spec/library.md#diagnostics-and-conformance-cases"],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": { "file": "../N11/parent.mdt", "kind": "mdt" },
   "amendment": {
     "workflow": "Run",

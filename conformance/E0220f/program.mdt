@@ -2,7 +2,7 @@
 // it, by a model that may receive internal data at most (spec/checks.md "Data
 // classes").
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.classes @ 0.1
 

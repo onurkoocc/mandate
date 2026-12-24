@@ -9,7 +9,7 @@
     "spec/library.md#the-authority-signature",
     "spec/library.md#mandate-add-upgrade-and-publish"
   ],
-  "language": "mandate/0.7",
+  "language": "mandate/0.8",
   "library": {
     "op": "publish",
     "source": "versions/1.1.0",

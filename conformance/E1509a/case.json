@@ -7,7 +7,7 @@
   "spec": [
     "spec/attention.md#static-rules"
   ],
-  "language": "mandate/0.7",
+  "language": "mandate/0.8",
   "input": {
     "file": "../E1509/program.mdt",
     "kind": "mdt"

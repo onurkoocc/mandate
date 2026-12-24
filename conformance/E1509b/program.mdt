@@ -1,9 +1,9 @@
-// A program of language 0.7 whose criteria are met by `test.verify` and by
+// A program of language 0.8 whose criteria are met by `test.verify` and by
 // `test.suite` joined to it with `and`: a callee path that only ends in a
 // reserved name is not one (spec/attention.md "Static rules", E1509), and it
 // checks.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module example.reserved @ 0.1
 

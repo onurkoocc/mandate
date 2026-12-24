@@ -9,7 +9,7 @@
     "spec/library.md#the-authority-signature",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "library": {
     "op": "publish",
     "source": "next",

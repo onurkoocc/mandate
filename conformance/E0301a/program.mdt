@@ -1,11 +1,8 @@
 // An effect with two requirements, a directory and a repository. The
-// workflow holds the directory and not the repository: before 0.6 the
-// checker compares only the constructor of the first `requires caps` (in the
-// canonical order, the directory's), so the program of 0.5 (E0301b) checks; a
-// program of 0.6 compares every capability of every `requires caps` by
-// coverage, scope included (B12, spec/library.md "requires caps (B12)").
+// workflow holds the directory and not the repository. Every capability of
+// every `requires caps` is compared by coverage, scope included (B12, spec/library.md "requires caps (B12)").
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.publish @ 0.1
 

@@ -1,3 +1,5 @@
+mandate @ 0.8
+
 module m @ 0.1
 fn fake(t: Text) -> Inferred<Receipt<Text>> ! {Model} {
   infer Receipt<Text> from quote(t)

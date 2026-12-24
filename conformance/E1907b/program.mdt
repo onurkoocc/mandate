@@ -1,6 +1,6 @@
 // A function that asks, then verifies against a contract whose require calls
 // it again: a recursion through a contract (spec/attention.md "The algebra").
-mandate @ 0.7
+mandate @ 0.8
 
 module example.recursion @ 0.1
 

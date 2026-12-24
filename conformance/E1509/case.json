@@ -3,12 +3,12 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E1509",
   "kind": "compile",
-  "title": "A criterion of a program of 0.7 whose verifier calls `waiver` is refused: the runtime keeps the name for its own records (a mutation: a function added and the call renamed to it).",
+  "title": "A criterion of a program of 0.8 whose verifier calls `waiver` is refused: the runtime keeps the name for its own records (a mutation: a function added and the call renamed to it).",
   "spec": [
     "spec/attention.md#static-rules",
     "spec/attention.md#carry-over-from-06"
   ],
-  "language": "mandate/0.7",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"

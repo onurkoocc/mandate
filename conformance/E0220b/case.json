@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A delegation in the body of a skill the workflow delegates to is held to the envelope's data class, where the data first has the higher class.",
   "spec": ["spec/envelope.md#what-it-declares", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../E0220/program.mdt", "kind": "mdt" },
   "patch": [
     {

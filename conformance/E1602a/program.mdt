@@ -1,11 +1,11 @@
-// A program of language 0.6 that names the `pub` type and constants of a
-// 0.6 module it is given through its `use` list. It checks. In 0.6 a name of
+// A program of language 0.8 that names the `pub` type and constants of a
+// 0.8 module it is given through its `use` list. It checks. In 0.8 a name of
 // a module that is not the standard library's is named through that list
 // alone, and is the definition it names: E1602a writes one with the
 // module's path instead, E1604c imports the module without a list, and
 // E0120, E0120a and E0120b use a listed name as what its kind is not.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.library.qualified @ 0.1
 

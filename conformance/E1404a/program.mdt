@@ -1,7 +1,7 @@
 // A program that lists ErpRead from example.caps and writes a tool.call of
 // its connector, which it does not list (E1404).
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.reach @ 0.1
 

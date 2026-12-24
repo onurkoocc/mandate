@@ -1,8 +1,8 @@
-// A module of language 0.6 with definitions that are `pub` and definitions
+// A module of language 0.8 with definitions that are `pub` and definitions
 // that are not: another module may name only the first (spec/library.md
-// "`pub` and visibility"). The import cases of 0.6 share it.
+// "`pub` and visibility"). The import cases of 0.8 share it.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.library.types @ 1.0
 

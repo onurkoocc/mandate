@@ -1,6 +1,6 @@
 // conformance/T01/program.mdt with a handler that runs a write tool (E1405).
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.erp @ 0.1
 

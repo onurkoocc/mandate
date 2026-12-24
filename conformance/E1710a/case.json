@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A lead's sub-program that defines a type named Each and applies Each means its own definition, not the pattern the envelope lists under that name: E1710.",
   "spec": ["spec/library.md#shapes", "spec/envelope.md#the-sub-program", "spec/library.md#diagnostics-and-conformance-cases"],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": { "file": "../N11/parent.mdt", "kind": "mdt" },
   "subprogram": {
     "workflow": "Run",

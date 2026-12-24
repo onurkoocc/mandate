@@ -1,4 +1,4 @@
-mandate @ 0.3
+mandate @ 0.8
 module m @ 0.1
 use std.{fs}
 capability R = fs.read("/repo")

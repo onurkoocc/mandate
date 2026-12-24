@@ -1,4 +1,4 @@
-// A program of 0.7 whose one workflow shows confidential data (an `Item` is
+// A program of 0.8 whose one workflow shows confidential data (an `Item` is
 // classified confidential) to people every way a workflow written out can:
 // a review that escalates, an approval a contract asks, a question and a
 // report. Its lock (mandate.lock.json) gives the accountant and the finance
@@ -7,7 +7,7 @@
 // or of its lock (E1909e), each:
 // one site that shows the data to the observer instead.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module example.attention.shown @ 0.1
 
@@ -28,10 +28,11 @@ agent Matcher {
   skill match(it: Item) -> Inferred<Item> ! {Model}
 }
 
-/// An item is matched; any of the three may waive it.
+/// No item counts as matched until a person says so: any of the three may
+/// waive it.
 contract Fits(it: Item, out: Item) {
   accept same "The item is matched"
-    by static true
+    by static false
     waive by accountant, finance_lead, observer
 }
 

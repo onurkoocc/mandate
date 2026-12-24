@@ -1,7 +1,7 @@
 // Changes opened all at once, a switch picking either the change as it was
 // given or no change: the switch is a list of unverified changes.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 

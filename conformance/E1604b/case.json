@@ -3,11 +3,11 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E1604b",
   "kind": "compile",
-  "title": "A 0.6 program whose imports are std itself, std.decision and a module it is given checks.",
+  "title": "A 0.8 program whose imports are std itself, std.decision and a module it is given checks.",
   "spec": [
     "spec/library.md#closed-imports"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"

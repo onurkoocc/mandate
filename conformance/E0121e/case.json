@@ -3,13 +3,13 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E0121e",
   "kind": "compile",
-  "title": "In a program of 0.6 no definition takes the root of a standard module: a connector named human with a tool review would make human.review(…) that tool, which no review rule holds (a mutation: the connector added).",
+  "title": "In a program of 0.8 no definition takes the root of a standard module: a connector named human with a tool review would make human.review(…) that tool, which no review rule holds (a mutation: the connector added).",
   "spec": [
     "spec/library.md#humanreview",
     "spec/library.md#closed-imports",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../H06/program.mdt",
     "kind": "mdt"

@@ -7,18 +7,18 @@
   "spec": [
     "spec/ir.md#reading-ir"
   ],
-  "language": "mandate/0.1",
+  "language": "mandate/0.8",
   "input": {
-    "text": "{\"language\":\"mandate/0.1\",\"module\":\"m\",\"version\":\"0.1\",\"defs\":{\"x\":{\"kind\":\"const\",\"value\":{\"op\":\"dec\",\"value\":\"0.850\"}}}}",
+    "text": "{\"language\":\"mandate/0.8\",\"module\":\"m\",\"version\":\"0.1\",\"defs\":{\"x\":{\"kind\":\"const\",\"value\":{\"op\":\"dec\",\"value\":\"0.850\"}}}}",
     "kind": "json"
   },
   "expect": {
     "ok": true,
     "diagnostics": [],
     "hashes": {
-      "program": "sha256:e545604837e5c8262fa3bc3cf241d51e027c47355a9afc277c01d8254a374fda",
+      "program": "sha256:0dbc1f190ccd7c5f29b6b019929bb2748460804d4877ab20e6f06f36675bf805",
       "defs": {
-        "x": "sha256:9457a80f2b322e77057d8082699d23c7051c39732f60d6f9c64b23cd79958efc"
+        "x": "sha256:e12c30592ec7d37fdf0685a3c507b28022b36081eea94b54efe11fa4b733bc4b"
       }
     }
   }

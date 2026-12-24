@@ -1,4 +1,4 @@
-// A program of 0.6 whose workflow plans under an envelope with shapes
+// A program of 0.8 whose workflow plans under an envelope with shapes
 // (spec/library.md "shapes"), the parent of the cases of shapes: the lead's
 // sub-programs may apply Each, which the program defines, or FanOutMerge of
 // std.patterns, and nothing else. Spare is a pattern of the program the
@@ -6,7 +6,7 @@
 // imports (E1710b); Batch is a type of std.patterns, which no shape may
 // name (E1711a).
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.shaped @ 0.1
 

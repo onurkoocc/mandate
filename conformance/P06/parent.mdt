@@ -1,9 +1,9 @@
-// A program of 0.6 whose workflow plans under an envelope, and defines a
+// A program of 0.8 whose workflow plans under an envelope, and defines a
 // pattern its lead's sub-programs may apply (P06, P06a): every item looked at
 // by a skill the application names, side by side. A sub-program that applies
 // it is held to the envelope by its expansion.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.lead @ 0.1
 

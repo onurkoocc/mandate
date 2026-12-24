@@ -9,7 +9,7 @@
     "spec/core.md#21-how-a-value-is-known",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../P02/program.mdt",
     "kind": "mdt"

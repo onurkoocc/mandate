@@ -3,12 +3,12 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E0121",
   "kind": "compile",
-  "title": "In a program of 0.6 no definition takes the name of a built-in effect: an effect named Tool would decide what covers every read-only tool's call.",
+  "title": "In a program of 0.8 no definition takes the name of a built-in effect: an effect named Tool would decide what covers every read-only tool's call.",
   "spec": [
     "spec/library.md#toolcall",
     "spec/core.md"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../T01/program.mdt",
     "kind": "mdt"

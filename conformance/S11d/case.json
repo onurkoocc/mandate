@@ -7,9 +7,9 @@
   "spec": [
     "spec/ir.md#reading-ir"
   ],
-  "language": "mandate/0.1",
+  "language": "mandate/0.8",
   "input": {
-    "text": "{\"language\":\"mandate/0.1\",\"module\":\"m\",\"version\":\"0.1\",\"defs\":{\"N\":{\"kind\":\"const\",\"value\":{\"op\":\"int\",\"value\":1.0}}}}",
+    "text": "{\"language\":\"mandate/0.8\",\"module\":\"m\",\"version\":\"0.1\",\"defs\":{\"N\":{\"kind\":\"const\",\"value\":{\"op\":\"int\",\"value\":1.0}}}}",
     "kind": "json"
   },
   "expect": {

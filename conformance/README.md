@@ -782,13 +782,13 @@ The gate prints what it ran, and the `journal` cases, which are not compile
 cases, as skipped:
 
 ```
-conformance cases: ran 543, passed 543, pending 0
+conformance cases: ran 566, passed 566, pending 0
 conformance cases: of the 0 pending, 0 give only what the TypeScript gives, in its order, and 0 are excluded by rule
   skipped 16: journal cases: a run's journal, which crates/verify-journal checks
-  of them 418 of language mandate/0.6, mandate/0.7, which only the Rust reads, each expectation written by hand
+  of them 530 of language mandate/0.6, mandate/0.7, mandate/0.8, which only the Rust reads, each expectation written by hand
 ```
 
-(559 cases: 543 `compile`, 267 of them of language 0.6 and 151 of 0.7, and 16 `journal`; no case
+(582 cases: 566 `compile`, 402 of them of language 0.8, 107 of 0.7 and 21 of 0.6, and 16 `journal`; no case
 has the kind `run` yet.) A case
 that fails is named as `<door> @ conformance/<id> [codes]` with every
 difference. `pending` is the number of cases a list in the test holds back; the

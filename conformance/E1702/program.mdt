@@ -4,7 +4,7 @@
 // checks. The cases E1702, E1702a, E1703, E1708, E1708a, E0320a and E0501b
 // each change the map.
 
-mandate @ 0.4
+mandate @ 0.8
 
 module example.maps @ 0.1
 

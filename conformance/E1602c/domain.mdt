@@ -1,0 +1,10 @@
+// A module whose every definition is `pub`: what keeps E1602c's program from
+// naming them is only that it names them with the module's path.
+
+mandate @ 0.8
+
+module example.older.domain @ 0.1
+
+pub type Ticket = { id: Text, title: Text }
+
+pub let MAX_TICKETS: Int = 10

@@ -3,12 +3,12 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E1708b",
   "kind": "compile",
-  "title": "A batch commit step checks in a program of 0.6: a connector's write tool and a declared critical effect in a map's body, not irreversible, handed to no person, idempotent by the item's own key, one item at a time, in no other map.",
+  "title": "A batch commit step checks in a program of 0.8: a connector's write tool and a declared critical effect in a map's body, not irreversible, handed to no person, idempotent by the item's own key, one item at a time, in no other map.",
   "spec": [
     "spec/library.md#the-batch-commit-step",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"

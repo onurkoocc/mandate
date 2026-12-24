@@ -1,8 +1,8 @@
-// acme.owners 1.1.0, a library of 0.7 (L11): 1.0.0 with the clerk as the
+// acme.owners 1.1.0, a library of 0.8 (L11): 1.0.0 with the clerk as the
 // workflow's owner, a role it already asks: its authority signature does
 // not widen, and who approves it changed, so a minor version is refused.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module acme.owners @ 1.0
 

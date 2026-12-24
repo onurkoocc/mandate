@@ -9,7 +9,7 @@
     "spec/core.md#1-programs",
     "spec/ir.md#reading-ir"
   ],
-  "language": "mandate/0.1",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.ir.json",
     "kind": "json"
@@ -18,9 +18,9 @@
     "ok": true,
     "diagnostics": [],
     "hashes": {
-      "program": "sha256:f7fb5a0572391d61a485f5ac3dacc1b6732044799b375241b4b7d6c303e0b0ab",
+      "program": "sha256:1a01374985d4c8fd33fbd20171af4bad468b602d6d9d1b27a01b0f100adc29ad",
       "defs": {
-        "G": "sha256:af2fdd48b987139f27fa76cb1dfc8d5f0ff6145ecde733366dbf9efbab04594a"
+        "G": "sha256:16fd6c601a7477c228edec07763e480058930f70d20a48b700cdb21b0f71c6b1"
       }
     }
   }

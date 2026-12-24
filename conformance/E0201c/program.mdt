@@ -1,7 +1,7 @@
-// A change landed through a record whose field is declared Verified and is
+// A change opened through a record whose field is declared Verified and is
 // given the change as it was given.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 
@@ -33,6 +33,6 @@ workflow Land(change: Change) -> Bool
 {
   let approved = human.approve(role: reviewer)
   let held = Holder { m: change }
-  effect git.merge(held.m) idempotent_by change.branch
+  effect git.open_pr(held.m) idempotent_by change.branch
   true
 }

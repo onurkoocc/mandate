@@ -1,7 +1,7 @@
 // An effect whose second requirement is no capability constructor, so it
-// stands for no capability: in a program of 0.6 nothing covers it (B12).
+// stands for no capability: nothing covers it (B12).
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.publish @ 0.1
 

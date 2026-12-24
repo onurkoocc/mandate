@@ -1,7 +1,7 @@
 // The review program of H06 (spec/library.md "human.review"), with an extern whose result is a record with a Review in a field.
 // Only the runtime makes a Review or a Declined (E0213).
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.review @ 0.1
 
@@ -48,13 +48,14 @@ fn near(a: Int, b: Int, pct: Int) -> Bool ! {} {
   a * 100 <= b * (100 + pct) and a * 100 >= b * (100 - pct)
 }
 
-/// A match names its invoice's vendor; its total may be off by more than 2%
-/// when the accountant or the finance lead waives it.
+/// A match names its invoice's vendor; an invoice of an unusual total passes
+/// when the accountant or the finance lead waives that. What may be waived reads
+/// no model's output (E0240).
 contract Matched(inv: Invoice, m: Match) {
   accept vendor "The invoice's vendor is the order's vendor"
     by static inv.vendor_id == m.order.vendor_id
-  accept totals "The total is within 2% of the order's"
-    by static near(inv.total_cents, m.order.total_cents, 2)
+  accept totals "The invoice's total is within half of the usual 1000.00"
+    by static near(inv.total_cents, 100000, 50)
     waive by accountant, finance_lead
 }
 

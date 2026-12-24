@@ -8,7 +8,7 @@
     "spec/library.md#the-batch-commit-step",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../E1708b/program.mdt",
     "kind": "mdt"
@@ -21,28 +21,122 @@
     },
     {
       "op": "add",
-      "path": "/defs/FileAll/body/1",
+      "path": "/defs/file_draft/params/1",
       "value": {
-        "op": "expr",
-        "value": {
-          "op": "call",
-          "callee": {
-            "op": "field",
-            "of": {
-              "op": "var",
-              "name": "human"
-            },
-            "name": "approve"
-          },
+        "name": "cleared",
+        "type": {
+          "ref": "Verified",
           "args": [
             {
-              "name": "role",
+              "ref": "List",
+              "args": [
+                {
+                  "ref": "Outcome",
+                  "args": [
+                    {
+                      "ref": "Receipt",
+                      "args": [
+                        {
+                          "ref": "DraftId"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/defs/Cleared",
+      "value": {
+        "kind": "contract",
+        "params": [
+          {
+            "name": "posted",
+            "type": {
+              "ref": "List",
+              "args": [
+                {
+                  "ref": "Outcome",
+                  "args": [
+                    {
+                      "ref": "Receipt",
+                      "args": [
+                        {
+                          "ref": "DraftId"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "accept": {
+          "cleared": {
+            "description": "The clerk clears what was posted",
+            "by": {
+              "call": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "human"
+                  },
+                  "name": "approve"
+                },
+                "args": [
+                  {
+                    "name": "role",
+                    "value": {
+                      "op": "var",
+                      "name": "clerk"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/defs/FileAll/body/1",
+      "value": {
+        "op": "let",
+        "name": "cleared",
+        "value": {
+          "op": "verify",
+          "value": {
+            "op": "var",
+            "name": "posted"
+          },
+          "contract": "Cleared",
+          "args": [
+            {
               "value": {
                 "op": "var",
-                "name": "clerk"
+                "name": "posted"
               }
             }
           ]
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/defs/FileAll/body/2/value/body/1/value/args/1",
+      "value": {
+        "value": {
+          "op": "var",
+          "name": "cleared"
         }
       }
     }

@@ -1,7 +1,7 @@
 // acme.reports 1.2.0: 1.0.0 whose report also counts the keys of the vault,
 // so that its highest class rises from internal to confidential; see 1.0.0.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module acme.reports @ 1.0
 

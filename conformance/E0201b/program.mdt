@@ -1,7 +1,7 @@
 // A function that declares a verified change and ends with an if whose else
 // gives the change as it was given.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 

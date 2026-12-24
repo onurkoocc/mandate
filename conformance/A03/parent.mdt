@@ -1,4 +1,4 @@
-// A program of 0.7 whose workflow plans under an envelope with shapes
+// A program of 0.8 whose workflow plans under an envelope with shapes
 // (spec/attention.md "Sub-programs and amendments"), the parent of the
 // cases of what a sub-program may show: the lead's sub-programs may apply
 // Each, whose body has two stages and tells the role its application binds
@@ -6,7 +6,7 @@
 // (A03); one that writes a stage or a report of its own is refused
 // (E1705b, E1705c).
 
-mandate @ 0.7
+mandate @ 0.8
 
 module example.shaped @ 0.1
 

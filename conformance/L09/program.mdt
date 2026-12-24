@@ -1,9 +1,9 @@
-// A program of 0.6 that applies std.patterns' FanOutMerge to a constant list
+// A program of 0.8 that applies std.patterns' FanOutMerge to a constant list
 // of repositories (L09): the value of a `const List<Item>` slot, a list of
 // record literals, held to the slot's type part by part where it is applied.
 // It checks; E1305i and E1305j give the slot what does not fit.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.fan @ 0.1
 

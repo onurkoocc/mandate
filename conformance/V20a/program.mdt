@@ -1,3 +1,5 @@
+mandate @ 0.8
+
 module m @ 0.1
 fn open(p: Path) -> Bool { true }
 let a0 = open("src/a.ts")

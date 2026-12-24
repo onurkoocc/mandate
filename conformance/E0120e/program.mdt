@@ -1,7 +1,7 @@
-// A change landed after a question to a variable named human: the runtime
+// A change opened after a question to a variable named human: the runtime
 // would call human.ask by its path, and the answer would be typed by nothing.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 
@@ -33,6 +33,6 @@ workflow Land(change: Change) -> Bool
   let approved = human.approve(role: reviewer)
   let human = change
   let answer = human.ask("Merge it?")
-  effect git.merge(answer) idempotent_by change.branch
+  effect git.open_pr(answer) idempotent_by change.branch
   true
 }

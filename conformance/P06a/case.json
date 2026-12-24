@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A lead's sub-program is held to its envelope by the expansion of the pattern it applies: a width of 6 runs more items at once than the envelope's max_concurrent, E1703 at that argument.",
   "spec": ["spec/library.md#expansion", "spec/envelope.md#the-sub-program", "spec/library.md#diagnostics-and-conformance-cases"],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": { "file": "../P06/parent.mdt", "kind": "mdt" },
   "subprogram": {
     "workflow": "Run",

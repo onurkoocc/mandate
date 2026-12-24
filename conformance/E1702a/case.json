@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A map with no max and no budget inside an envelope is refused at the map when its body starts no delegation, since the envelope's agents do not bound it.",
   "spec": ["spec/envelope.md#map", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../E1702/program.mdt", "kind": "mdt" },
   "patch": [
     { "op": "remove", "path": "/defs/Run/body/0/value/max" },

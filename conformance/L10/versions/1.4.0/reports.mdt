@@ -1,7 +1,7 @@
 // acme.reports 1.4.0: 1.0.0 whose pattern tells its other role slot, a
 // governance change (spec/attention.md "Reports are governance"); see 1.0.0.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module acme.reports @ 1.0
 

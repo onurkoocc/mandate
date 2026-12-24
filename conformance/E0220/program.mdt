@@ -5,7 +5,7 @@
 // program checks. The cases E0220, E0220a and E0220b each change the last
 // step of W.
 
-mandate @ 0.4
+mandate @ 0.8
 
 module example.classes @ 0.1
 

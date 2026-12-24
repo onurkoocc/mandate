@@ -3,7 +3,7 @@
 // the pattern's stages and its report, to the owner's role. Only its
 // definitions are read.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module example.shaped.plan_1 @ 0.1
 

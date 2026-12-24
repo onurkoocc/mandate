@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "distinct_from that names a role no earlier approval of the same criterion asked is refused.",
   "spec": ["spec/envelope.md#distinct_from", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "program.mdt", "kind": "mdt" },
   "expect": {
     "ok": false,

@@ -3,12 +3,12 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E1604a",
   "kind": "compile",
-  "title": "A 0.6 program may import std.patterns, which is built into the compiler, with no module given; a name its list brings that the library does not define is refused at the list.",
+  "title": "A 0.8 program may import std.patterns, which is built into the compiler, with no module given; a name its list brings that the library does not define is refused at the list.",
   "spec": [
     "spec/library.md#closed-imports",
     "spec/library.md#stdpatterns"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../E1602/program.mdt",
     "kind": "mdt"

@@ -3,12 +3,12 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E1708i",
   "kind": "compile",
-  "title": "A change set in a map's body is refused in a program of 0.6 as before: a member of a change set is never a batch commit step.",
+  "title": "A change set in a map's body is refused: a member of a change set is never a batch commit step, even one that lands what a person approved before the map.",
   "spec": [
     "spec/library.md#the-batch-commit-step",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"
@@ -18,9 +18,9 @@
     "diagnostics": [
       {
         "code": "MDT-E1708",
-        "path": "/defs/LandAll/body/0/value/body/1/value",
+        "path": "/defs/LandAll/body/1/value/body/0/value",
         "facts": {
-          "map": "/defs/LandAll/body/0/value",
+          "map": "/defs/LandAll/body/1/value",
           "kind": "critical_effect",
           "what": "changeset",
           "condition": "change_set"

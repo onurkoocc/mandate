@@ -3,7 +3,7 @@
 // and its envelope does not list among its shapes. Only its definitions are
 // read.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.shaped.plan_1 @ 0.1
 

@@ -4,9 +4,9 @@
   "libraries": {
     "acme.reports": {
       "version": "1.0.0",
-      "digest": "sha256:4ad78b5eeb83d85c5efc09996cb2153fd5b6d0153d9fc553f801edd0878acec6",
+      "digest": "sha256:dff0dbfd9319d183d137dd05f30a3c820a4b508feb731871bfaa2fef5cb8fed9",
       "modules": {
-        "acme.reports": "sha256:6d92bed121b0c7b6098b81dd782365f88e04da06ecb00291e30083a288ca2135"
+        "acme.reports": "sha256:72322535dd847c85ae748ab31aa2bf68f5d28408baa08738d6edc762a8c45a18"
       }
     }
   }

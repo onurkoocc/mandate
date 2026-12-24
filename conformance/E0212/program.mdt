@@ -1,7 +1,7 @@
 // A change opened by an effect that takes a change verified against Named,
 // given one verified against Small through x?.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 

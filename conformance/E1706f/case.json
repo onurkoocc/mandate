@@ -3,12 +3,12 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E1706f",
   "kind": "compile",
-  "title": "In 0.6 too a call of a function is of the class of what the function returns (since 2026-11-18): a lead's sub-program whose function reads a confidential row and hands back its text, given to a delegation under an envelope whose spawn.max_class is public, is not admitted (as 0.6 was released it was).",
+  "title": "A call of a function is of the class of what the function returns: a lead's sub-program whose function reads a confidential row and hands back its text, given to a delegation under an envelope whose spawn.max_class is public, is not admitted.",
   "spec": [
     "spec/attention.md#static-rules",
     "spec/envelope.md#the-sub-program"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": { "file": "parent.mdt", "kind": "mdt" },
   "subprogram": {
     "workflow": "Run",

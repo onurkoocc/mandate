@@ -3,12 +3,12 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E1602",
   "kind": "compile",
-  "title": "A 0.6 program that names in a use list a definition of a 0.6 module that is not pub is refused at the name.",
+  "title": "A 0.8 program that names in a use list a definition of a 0.8 module that is not pub is refused at the name.",
   "spec": [
     "spec/library.md#pub-and-visibility",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"

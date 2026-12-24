@@ -7,9 +7,9 @@
   "spec": [
     "spec/library.md#doc-lines"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
-    "text": "mandate @ 0.6\n\nmodule example.docs @ 0.1\n\n/// Followed by a blank line.\n\ntype Greeting = Text\n",
+    "text": "mandate @ 0.8\n\nmodule example.docs @ 0.1\n\n/// Followed by a blank line.\n\ntype Greeting = Text\n",
     "kind": "mdt"
   },
   "expect": {

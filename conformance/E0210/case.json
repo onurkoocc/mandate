@@ -8,7 +8,7 @@
     "spec/library.md#expansion",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../P02/program.mdt",
     "kind": "mdt"
@@ -44,14 +44,10 @@
       "value": {
         "op": "field",
         "of": {
-          "op": "field",
-          "of": {
-            "op": "var",
-            "name": "v"
-          },
-          "name": "value"
+          "op": "var",
+          "name": "v"
         },
-        "name": "key"
+        "name": "index"
       }
     }
   ],

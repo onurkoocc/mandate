@@ -1,7 +1,7 @@
-// A module of 0.6 with a connector of its own, which the check is given and
+// A module of 0.8 with a connector of its own, which the check is given and
 // the program of T01 does not import.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.crm @ 0.1
 

@@ -1,10 +1,10 @@
-// A program of 0.6 with a connector of its own, in each of its three uses
+// A program of 0.8 with a connector of its own, in each of its three uses
 // (spec/library.md "Three uses"): a read in a workflow's body, a read-only
 // tool an agent's loop holds, and a write as a critical effect. It checks;
 // the cases of the connectors' rules (T01, T02, T06, E1401 to E1408) are
 // one change of it each.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.erp @ 0.1
 

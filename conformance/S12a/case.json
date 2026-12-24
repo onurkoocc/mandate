@@ -7,7 +7,7 @@
   "spec": [
     "spec/ir.md#patches"
   ],
-  "language": "mandate/0.1",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"
@@ -33,7 +33,7 @@
         "path": "",
         "facts": {
           "base": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-          "current": "sha256:de7fd275a70b581fb60d4486cad1c4f16857b61daa4a7024fed523ee1dc05a25"
+          "current": "sha256:c879990214ab3fe9ed9ef7ee9989d2ff532692c2abd357659a82a0b12072f497"
         }
       }
     ]

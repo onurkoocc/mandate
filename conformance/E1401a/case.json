@@ -7,7 +7,7 @@
   "spec": [
     "spec/library.md#tool-classes"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../T01/program.mdt",
     "kind": "mdt"

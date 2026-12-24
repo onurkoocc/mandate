@@ -8,7 +8,7 @@
     "spec/library.md#three-uses",
     "spec/library.md#the-lock-binding-and-schema-digests"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../T01/program.mdt",
     "kind": "mdt"

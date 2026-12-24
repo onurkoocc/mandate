@@ -8,7 +8,7 @@
     "spec/library.md#the-batch-commit-step",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../E1708b/program.mdt",
     "kind": "mdt"

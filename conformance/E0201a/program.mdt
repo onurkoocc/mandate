@@ -1,7 +1,7 @@
 // The program of H08, the first verify's handler giving the change as it
 // was given: the verify is that value or the verified one.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 

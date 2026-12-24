@@ -1,7 +1,7 @@
 // A lead's sub-program whose own function reads a confidential row and hands
 // back its text, typed Text, which its workflow hands to a delegation.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.reads.plan_1 @ 0.1
 

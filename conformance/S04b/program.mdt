@@ -1,5 +1,5 @@
 // A cycle of calls that goes through two contracts' require: f → C → g → D → f.
-mandate @ 0.7
+mandate @ 0.8
 
 module example.recursion @ 0.1
 

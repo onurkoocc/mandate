@@ -1,6 +1,6 @@
 // A change landed after an await, which the runtime does not have.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 

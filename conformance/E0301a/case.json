@@ -3,12 +3,12 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E0301a",
   "kind": "compile",
-  "title": "In a 0.6 program every capability of every requires caps of an effect is compared by coverage, scope included: a second requirement no capability covers is refused (B12).",
+  "title": "In a 0.8 program every capability of every requires caps of an effect is compared by coverage, scope included: a second requirement no capability covers is refused (B12).",
   "spec": [
     "spec/library.md#requires-caps-b12",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"

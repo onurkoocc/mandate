@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A lead's sub-program that applies MakerChecker, a pattern of std.patterns its parent imports and the envelope does not list, is not one of the shapes: E1710 before anything else of it is checked.",
   "spec": ["spec/library.md#shapes", "spec/envelope.md#the-sub-program", "spec/library.md#diagnostics-and-conformance-cases"],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": { "file": "../N11/parent.mdt", "kind": "mdt" },
   "subprogram": {
     "workflow": "Run",

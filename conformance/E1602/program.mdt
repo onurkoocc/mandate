@@ -1,8 +1,8 @@
-// A program of language 0.6 that imports the `pub` type of a 0.6 module it
-// is given, and std. It checks; the import cases of 0.6 change it by one
+// A program of language 0.8 that imports the `pub` type of a 0.8 module it
+// is given, and std. It checks; the import cases of 0.8 change it by one
 // operation each.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.library.reader @ 0.1
 

@@ -1,6 +1,6 @@
 // A function that reads a confidential row itself and hands back its text,
-// typed Text. In 0.7 the call is of the class of what the function returns.
-mandate @ 0.7
+// typed Text. The call is of the class of what the function returns.
+mandate @ 0.8
 
 module example.reads @ 0.1
 

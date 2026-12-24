@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A map with no max in a workflow without an envelope is refused at the map.",
   "spec": ["spec/envelope.md#map", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "program.mdt", "kind": "mdt" },
   "patch": [
     { "op": "remove", "path": "/defs/Run/envelope" },

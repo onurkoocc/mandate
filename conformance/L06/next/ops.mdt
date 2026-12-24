@@ -4,7 +4,7 @@
 // budget of the workflow Inventory; 1.2.0 raises the class of the connector
 // store; 2.0.0 is 1.1.0 as a major version.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module acme.ops @ 1.0
 

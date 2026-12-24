@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A delegation inside a function is held to the envelope's data class where the workflow's body calls the function.",
   "spec": ["spec/envelope.md#what-it-declares", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../E0220/program.mdt", "kind": "mdt" },
   "patch": [
     {

@@ -8,7 +8,7 @@
     "spec/attention.md#stdpatterns-200",
     "spec/library.md#mandate-add-upgrade-and-publish"
   ],
-  "language": "mandate/0.7",
+  "language": "mandate/0.8",
   "lock": "mandate.lock.json",
   "library": {
     "op": "upgrade",

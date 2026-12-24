@@ -1,3 +1,5 @@
+mandate @ 0.8
+
 module m @ 0.1
 use std.{model}
 type Record = { name: Text } classified restricted

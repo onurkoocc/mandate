@@ -2,7 +2,7 @@
 // and one report more, to the clerk: both reasons for a major version,
 // which a minor version's refusal names both.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module acme.owners @ 1.0
 

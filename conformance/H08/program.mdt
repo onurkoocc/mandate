@@ -1,8 +1,8 @@
 // A change opened twice, once it names its branch and once it is small, each
 // verify handing what is unmet to a person: an escalation, a pause. The one
-// exception to the joins of 0.6; E0201a is the same with another handler.
+// exception to the joins; E0201a is the same with another handler.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 

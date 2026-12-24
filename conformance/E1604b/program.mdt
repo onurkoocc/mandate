@@ -1,7 +1,7 @@
-// A program of language 0.6 whose every import is closed: std itself,
+// A program of language 0.8 whose every import is closed: std itself,
 // std.decision, and a module the check is given.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.library.closed @ 0.1
 

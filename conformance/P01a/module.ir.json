@@ -1,5 +1,5 @@
 {
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "module": "example.library.every",
   "version": "1.0",
   "defs": {

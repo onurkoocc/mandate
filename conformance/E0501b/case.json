@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A map whose budget for an item is smaller than what its body hands out is refused at the map's budget.",
   "spec": ["spec/envelope.md#map", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../E1702/program.mdt", "kind": "mdt" },
   "patch": [{ "op": "replace", "path": "/defs/Run/body/0/value/budget/steps", "value": 4 }],
   "expect": {

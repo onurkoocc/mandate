@@ -1,12 +1,12 @@
 // A change set in a map's body (spec/library.md "The batch commit step"):
-// a member of a change set is never a batch commit step, so a program of 0.6
-// refuses it as 0.4 does, with the condition named.
+// a member of a change set is never a batch commit step. The architect
+// approves the plan it lands before the map, so nothing else refuses it.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.batches @ 0.1
 
-use std.{component, git}
+use std.{component, git, human}
 
 role architect "Architect"
 
@@ -25,17 +25,19 @@ type Plan = { summary: Text }
 contract PlanAccepted(plan: Plan) {
   accept summarized "The plan says what changes"
     by static len(plan.summary) >= 1
+  accept seen "The architect approves the plan"
+    by human.approve(role: architect)
 }
 
-/// Lands each task's plan as a change set of its own.
-workflow LandAll(tasks: List<Text>) -> Bool
+/// Lands the plan once for each task, each time as a change set of its own.
+workflow LandAll(tasks: List<Text>, plan: Plan) -> Bool
   caps   Repos
   budget { time: 1h }
 {
+  let accepted = verify plan against PlanAccepted(plan)
   let landed = map t in tasks max 3 {
-    let plan = verify Plan { summary: t } against PlanAccepted(Plan { summary: t })
-    changeset(plan) {
-      member app = git.merge(plan)
+    changeset(accepted) {
+      member app = git.merge(accepted)
       order app
       approve role "architect"
     } idempotent_by t

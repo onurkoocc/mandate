@@ -2,7 +2,7 @@
 // someone other than the one who approved as `accountant`, but no approval
 // before it in the criterion asks that role (spec/envelope.md "distinct_from").
 
-mandate @ 0.4
+mandate @ 0.8
 
 module example.payments @ 0.1
 

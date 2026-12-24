@@ -1,6 +1,6 @@
 // conformance/T01/program.mdt with the tool find_draft declared twice (E1402).
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.erp @ 0.1
 

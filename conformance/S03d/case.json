@@ -7,7 +7,7 @@
   "spec": [
     "spec/diagnostics.md"
   ],
-  "language": "mandate/0.3",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"

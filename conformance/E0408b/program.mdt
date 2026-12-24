@@ -1,6 +1,6 @@
 // A change landed by a workflow whose ensures closes a pull request.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.small @ 0.1
 

@@ -3,7 +3,7 @@
 // Each, which then means the sub-program's definition, not the parent's
 // pattern. Only its definitions are read.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.shaped.plan_1 @ 0.1
 

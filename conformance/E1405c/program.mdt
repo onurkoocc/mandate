@@ -1,7 +1,7 @@
 // conformance/T01/program.mdt with a contract whose static criterion calls a
 // read-only tool (E1405).
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.erp @ 0.1
 

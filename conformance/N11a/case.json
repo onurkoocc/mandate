@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A shape that is not a pattern, an agent of the program (a mutation: the first shape), is refused at the name.",
   "spec": ["spec/library.md#shapes", "spec/library.md#diagnostics-and-conformance-cases"],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": { "file": "../N11/parent.mdt", "kind": "mdt" },
   "patch": [{ "op": "replace", "path": "/defs/Run/envelope/shapes/0", "value": "Worker" }],
   "expect": {

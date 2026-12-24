@@ -8,7 +8,7 @@
     "spec/library.md#closed-imports",
     "spec/library.md#stdpatterns"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../E1602/program.mdt",
     "kind": "mdt"

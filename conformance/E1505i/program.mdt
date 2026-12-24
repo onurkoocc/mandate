@@ -1,7 +1,7 @@
 // The release program of E1505, the change it merges given through
 // `pause and` (spec/library.md "waive by").
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.release @ 0.1
 
@@ -20,20 +20,19 @@ contract Small(c: Change) {
   accept small "The change is small"
     by static c.risk < 3
     waive by owner
+  accept seen "The reviewer approves the change"
+    by human.approve(role: reviewer)
 }
 
 /// A change names the branch it merges.
 contract Named(c: Change) {
   accept named "The change names its branch"
     by static len(c.branch) >= 1
+  accept seen "The reviewer approves the change"
+    by human.approve(role: reviewer)
 }
 
-/// The change, as it was given.
-fn same(c: Verified<Change>) -> Verified<Change> ! {} {
-  c
-}
-
-effect tag_release(name: Text) -> Receipt<Text>
+effect tag_release(name: Text, c: Verified<Change>) -> Receipt<Text>
   requires caps git.pr("example/app")
   critical
   irreversible
@@ -48,7 +47,7 @@ workflow Ship(change: Change, mode: Mode) -> Bool
   let named = verify change against Named(change)
   let approved = human.approve(role: reviewer)
   let pick = pause and small
-  effect git.merge(same(pick)) idempotent_by change.branch
-  effect tag_release(change.branch) idempotent_by change.branch
+  effect git.merge(pick) idempotent_by change.branch
+  effect tag_release(change.branch, named) idempotent_by change.branch
   true
 }

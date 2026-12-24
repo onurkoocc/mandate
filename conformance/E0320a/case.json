@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A map with par above 1 whose items are all granted the same write scope is refused at the map.",
   "spec": ["spec/envelope.md#map", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../E1702/program.mdt", "kind": "mdt" },
   "patch": [{ "op": "remove", "path": "/defs/Run/body/0/value/caps" }],
   "expect": {

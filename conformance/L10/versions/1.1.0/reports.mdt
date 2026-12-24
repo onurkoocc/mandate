@@ -1,7 +1,7 @@
 // acme.reports 1.1.0: 1.0.0 with one more report of the workflow, a governance
 // change (spec/attention.md "Reports are governance"); see 1.0.0/reports.mdt.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module acme.reports @ 1.0
 

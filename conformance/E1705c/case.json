@@ -8,7 +8,7 @@
     "spec/attention.md#sub-programs-and-amendments",
     "spec/attention.md#report"
   ],
-  "language": "mandate/0.7",
+  "language": "mandate/0.8",
   "input": {
     "file": "../A03/parent.mdt",
     "kind": "mdt"

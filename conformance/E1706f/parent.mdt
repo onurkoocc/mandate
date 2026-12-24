@@ -3,7 +3,7 @@
 // lead's sub-program is sub.mdt beside it (spec/attention.md "The class of a
 // function's result", 2026-11-18).
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.reads @ 0.1
 

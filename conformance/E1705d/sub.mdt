@@ -1,7 +1,7 @@
 // The definitions of a lead's sub-program of A03/parent.mdt (E1705d): a
 // workflow that names an owner of its own. Only its definitions are read.
 
-mandate @ 0.7
+mandate @ 0.8
 
 module example.shaped.plan_1 @ 0.1
 
