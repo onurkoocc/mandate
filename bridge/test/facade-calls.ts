@@ -47,6 +47,12 @@ export function shape(v: unknown): string {
 
 const read = (p: string): string => readFileSync(join(repoRoot, p), "utf8");
 
+/** conformance/ as it was before the cases of 0.1 to 0.7 were written in 0.8. */
+const BEFORE_08 = join("history", "pre-0.8", "conformance");
+
+/** The cases of text that does not read: of no version, so not in that copy, and unchanged in conformance/. */
+const OF_NO_VERSION = ["E0108", "S02b", "S11j"];
+
 /** A program's source with what it is read with. */
 interface Source {
   label: string;
@@ -108,15 +114,16 @@ export function runCalls(f: Record<string, Fn>): { seen: Record<string, Seen>; f
   };
 
   /**
-   * The programs of conformance/'s compile cases, with their modules and lock. A case whose `language` is 0.8 or later
+   * The programs of the compile cases of conformance/ as they were when the record was made (history/pre-0.8: the
+   * cases of 0.1 to 0.7 are now written in 0.8), with their modules and lock. A case whose `language` is 0.8 or later
    * is left out (the program's header is not looked at): the facade's record is of the cases that were there when it
    * was recorded, and a case that adds 0.8 behaviour does not change it. An unknown version is in no order of
    * `atLeast`, so a case of one (S02a, `mandate/0.9`) stays in.
    */
   const cases = (): Source[] => {
     const out: Source[] = [];
-    for (const id of readdirSync(join(repoRoot, "conformance")).sort()) {
-      const file = join("conformance", id, "case.json");
+    for (const id of [...readdirSync(join(repoRoot, BEFORE_08)), ...OF_NO_VERSION].sort()) {
+      const file = join(OF_NO_VERSION.includes(id) ? "conformance" : BEFORE_08, id, "case.json");
       if (!existsSync(join(repoRoot, file))) continue;
       const c = JSON.parse(read(file)) as { kind: string; language?: string; input?: { file?: string; text?: string; kind: "mdt" | "json" }; modules?: string[]; lock?: string | null };
       if (c.kind !== "compile" || !c.input) continue;

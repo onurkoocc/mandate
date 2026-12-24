@@ -120,13 +120,13 @@ fn the_door_reads_what_the_vectors_cannot_hold() {
 
 // ----------------------------------------------------------- callable_connectors
 
-const OWN: &str = "conformance/T01/program.mdt";
+const OWN: &str = "history/pre-0.8/conformance/T01/program.mdt";
 const DRAFTS: &str = "fixtures/library/drafts.mdt";
 const TYPES: &str = "fixtures/library/acme.connectors/types.mdt";
 const CONNECTORS: &str = "fixtures/library/acme.connectors/connectors.mdt";
 /// A lock with no connector in it, so that every connector the package can
 /// call is E1407 `no_entry`.
-const LOCK: &str = "conformance/E1407/mandate.lock.json";
+const LOCK: &str = "history/pre-0.8/conformance/E1407/mandate.lock.json";
 
 fn modules() -> Modules {
     let texts: Vec<(String, String)> = [TYPES, CONNECTORS]

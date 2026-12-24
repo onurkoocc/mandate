@@ -49,7 +49,7 @@ use mandate_ir::{
     JsObject, JsValue, Value, parse, sort_utf16, stringify, stringify_pretty, utf16_len,
 };
 use mandate_syntax::{SourceKind, load};
-use mandate_testkit::{compare_text, read_json, run_gate, sha256};
+use mandate_testkit::{before_0_8, compare_text, read_json, run_gate, sha256};
 use mandate_views::{diff_doc, to_html, to_markdown};
 
 /// The pairs the Rust does not give yet: none. What the list is for now: a
@@ -168,7 +168,8 @@ struct ModuleCache(BTreeMap<Vec<String>, Modules>);
 impl ModuleCache {
     fn get(&mut self, files: &[String]) -> Result<&Modules, String> {
         if !self.0.contains_key(files) {
-            self.0.insert(files.to_vec(), modules_of(files, files)?);
+            let read: Vec<String> = files.iter().map(|f| before_0_8(f)).collect();
+            self.0.insert(files.to_vec(), modules_of(&read, files)?);
         }
         self.0.get(files).ok_or_else(|| "no modules".to_owned())
     }
@@ -189,7 +190,7 @@ fn side(v: &Value) -> Result<(String, SourceKind), String> {
     let kind = kind_named(v.get("kind").and_then(Value::as_str).unwrap_or("mdt"));
     let text = match v.get("text").and_then(Value::as_str) {
         Some(t) => t.to_owned(),
-        None => read_source(text(v, "file")?)?,
+        None => read_source(&before_0_8(text(v, "file")?))?,
     };
     Ok((text, kind))
 }
@@ -230,7 +231,7 @@ fn programs(case: &Value, modules: &Modules) -> Result<(Value, Value), String> {
     if let Some(id) = after_side.get("patch_of").and_then(Value::as_str) {
         // A conformance case that patches a program: the base is the program as it loads (a patch
         // may be what makes it check), the after is the patched program, checked.
-        let case_file = read_json(&format!("conformance/{id}/case.json"))?;
+        let case_file = read_json(&before_0_8(&format!("conformance/{id}/case.json")))?;
         let patch = case_file
             .get("patch")
             .and_then(Value::as_array)
@@ -256,7 +257,7 @@ fn programs(case: &Value, modules: &Modules) -> Result<(Value, Value), String> {
         return Ok((base, after));
     }
     if let Some(id) = after_side.get("amend_of").and_then(Value::as_str) {
-        let case_file = read_json(&format!("conformance/{id}/case.json"))?;
+        let case_file = read_json(&before_0_8(&format!("conformance/{id}/case.json")))?;
         let amendment = case_file
             .get("amendment")
             .ok_or("the case has no amendment")?;
@@ -288,7 +289,7 @@ fn lock_of(r: Option<&Value>) -> Result<Option<Value>, String> {
         return Ok(None);
     };
     let lock = match r.get("file").and_then(Value::as_str) {
-        Some(file) => read_json(file)?,
+        Some(file) => read_json(&before_0_8(file))?,
         None => {
             parse(text(r, "text")?)
                 .map_err(|_| "a lock is not strict JSON".to_owned())?

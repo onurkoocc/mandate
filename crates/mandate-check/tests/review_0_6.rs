@@ -23,9 +23,9 @@ use mandate_ir::{JsValue, Language, Value};
 use mandate_syntax::{SourceKind, load};
 use mandate_testkit::read_text;
 
-const REVIEW: &str = "conformance/H06/program.mdt";
-const RELEASE: &str = "conformance/E1505/program.mdt";
-const COMMIT: &str = "conformance/E1708b/program.mdt";
+const REVIEW: &str = "history/pre-0.8/conformance/H06/program.mdt";
+const RELEASE: &str = "history/pre-0.8/conformance/E1505/program.mdt";
+const COMMIT: &str = "history/pre-0.8/conformance/E1708b/program.mdt";
 const FIXTURE: &str = "fixtures/library/review.mdt";
 
 /// The two modules of the acme.connectors fixture, loaded.
@@ -515,7 +515,7 @@ fn a_waiver_a_type_names_is_held_by_the_type() {
 /// member, and not the set's plan, may rest on a waiver (E1505).
 #[test]
 fn a_change_sets_irreversible_member_takes_nothing_a_waiver_rests_on() {
-    let text = read_text("conformance/E1708i/program.mdt").unwrap();
+    let text = read_text("history/pre-0.8/conformance/E1708i/program.mdt").unwrap();
     // The change set after the map, as one action: it checks.
     let after = changed(
         &text,

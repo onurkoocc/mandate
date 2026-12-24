@@ -36,7 +36,8 @@ use mandate_ir::codes::{self, Reference};
 use mandate_ir::{Language, Value, canonicalize, parse};
 use mandate_syntax::SourceKind;
 use mandate_testkit::{
-    compare_text, conformance_cases, files, read_json, repo_path, run_gate, sha256, subdirectories,
+    before_0_8, cases_before_0_8, compare_text, files, read_json, repo_path, run_gate, sha256,
+    subdirectories,
 };
 
 /// A program of 0.5 that imports a module its check is not given, or a
@@ -242,7 +243,7 @@ fn every_0_5_fixture_under_the_0_6_header_gives_what_it_gives_as_0_5() {
 #[test]
 fn every_0_5_conformance_case_under_the_0_6_header_gives_what_it_gives_as_0_5() {
     let mut items: Vec<(String, String)> = Vec::new();
-    for (id, case) in conformance_cases().unwrap() {
+    for (id, case) in cases_before_0_8().unwrap() {
         let door_is_check = ["amendment", "subprogram", "base"]
             .iter()
             .all(|k| case.get(k).is_none());
@@ -257,7 +258,8 @@ fn every_0_5_conformance_case_under_the_0_6_header_gives_what_it_gives_as_0_5() 
     let names: Vec<String> = items.iter().map(|(n, _)| n.clone()).collect();
     exceptions_all_seen(&names, "0.5 cases as 0.6");
     let gate = run_gate("0.5 cases as 0.6", &[], items, |id| {
-        let dir = format!("conformance/{id}");
+        let name = format!("conformance/{id}");
+        let dir = before_0_8(&name);
         let case = read_json(&format!("{dir}/case.json"))?;
         let input = case.get("input").ok_or("no input")?;
         let kind = kind_named(input.get("kind").and_then(Value::as_str).unwrap_or("mdt"));
@@ -284,7 +286,7 @@ fn every_0_5_conformance_case_under_the_0_6_header_gives_what_it_gives_as_0_5() 
         let module_files: Vec<String> = names.iter().map(|m| repo_path(&dir, m)).collect();
         let modules = modules_of(&module_files, &names)?;
         let given: Vec<String> = modules.keys().map(str::to_owned).collect();
-        if excepted(&dir, &rules_of(&text, kind, &given))? {
+        if excepted(&name, &rules_of(&text, kind, &given))? {
             return Ok(());
         }
         let lock = case
@@ -308,7 +310,7 @@ fn every_0_5_conformance_case_under_the_0_6_header_gives_what_it_gives_as_0_5() 
 /// expects.
 fn codes_of_0_6_cases() -> Vec<(String, BTreeSet<String>)> {
     let mut out = Vec::new();
-    for (id, case) in conformance_cases().unwrap() {
+    for (id, case) in cases_before_0_8().unwrap() {
         let language = case.get("language").and_then(Value::as_str);
         if language != Some(Language::V0_6.as_str()) {
             continue;

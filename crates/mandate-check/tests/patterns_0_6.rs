@@ -324,7 +324,7 @@ fn a_pattern_that_names_what_its_module_imports_is_refused_where_it_is_applied()
 #[test]
 fn the_static_checks_refuse_a_workflow_that_was_not_expanded() {
     let p = mandate_syntax::load(
-        &read_text("conformance/P02/program.mdt").unwrap(),
+        &read_text("history/pre-0.8/conformance/P02/program.mdt").unwrap(),
         SourceKind::Mdt,
     )
     .program
@@ -482,7 +482,7 @@ fn the_roles_an_expansion_asks_are_roles_the_program_names() {
     // is no role site (its role is held by E1507), so neither names one.
     let file = |f: &str| defs(&read_text(f).unwrap());
     assert_eq!(
-        mandate_check::roles_named(&file("conformance/P02/program.mdt")),
+        mandate_check::roles_named(&file("history/pre-0.8/conformance/P02/program.mdt")),
         mandate_check::roles_named(&file(REVIEW))
     );
 }
@@ -492,7 +492,7 @@ fn the_roles_an_expansion_asks_are_roles_the_program_names() {
 /// expansion is that of the workflow it becomes.
 #[test]
 fn the_static_cost_of_an_application_is_that_of_its_expansion() {
-    let text = read_text("conformance/P02/program.mdt").unwrap();
+    let text = read_text("history/pre-0.8/conformance/P02/program.mdt").unwrap();
     let p = mandate_syntax::load(&text, SourceKind::Mdt)
         .program
         .unwrap();
@@ -512,10 +512,12 @@ fn the_static_cost_of_an_application_is_that_of_its_expansion() {
 /// diagnostic is.
 #[test]
 fn a_refused_expansion_is_not_given_and_its_cost_is_at_places_of_the_program() {
-    let text = read_text("conformance/P02/program.mdt").unwrap().replace(
-        "budget { spend: 20 USD, time: 2h }",
-        "budget { spend: 5 USD, time: 2h }",
-    );
+    let text = read_text("history/pre-0.8/conformance/P02/program.mdt")
+        .unwrap()
+        .replace(
+            "budget { spend: 20 USD, time: 2h }",
+            "budget { spend: 5 USD, time: 2h }",
+        );
     let r = check_with(&text, SourceKind::Mdt, None);
     assert!(!r.ok);
     assert!(r.expanded.is_none());
@@ -867,7 +869,7 @@ fn a_name_the_pattern_s_module_does_not_know_is_never_the_applying_program_s() {
 /// the application with the pattern's own path.
 #[test]
 fn every_diagnostic_of_an_expansion_is_at_a_path_of_the_program() {
-    let text = read_text("conformance/P02/program.mdt").unwrap();
+    let text = read_text("history/pre-0.8/conformance/P02/program.mdt").unwrap();
     for (from, to) in [
         // A deadline of no Duration: at the argument.
         ("deadline: 1d", "deadline: 0ms"),
@@ -906,7 +908,7 @@ fn every_diagnostic_of_an_expansion_is_at_a_path_of_the_program() {
 /// applies is a behavior change.
 #[test]
 fn a_change_of_an_application_or_of_its_pattern_is_a_governance_change() {
-    let text = read_text("conformance/P02/program.mdt").unwrap();
+    let text = read_text("history/pre-0.8/conformance/P02/program.mdt").unwrap();
     let ir = |t: &str| mandate_syntax::load(t, SourceKind::Mdt).program.unwrap();
     let before = ir(&text);
     let kinds = |after: &str| -> Vec<String> {
@@ -1011,7 +1013,7 @@ fn an_application_written_the_same_that_means_another_is_a_governance_change() {
             .collect()
     };
     // A constant an argument names, raised.
-    let p02 = read_text("conformance/P02/program.mdt").unwrap();
+    let p02 = read_text("history/pre-0.8/conformance/P02/program.mdt").unwrap();
     let with_n = |n: u32| {
         p02.replace("max_items: 60", "max_items: N")
             .replace("type DraftId", &format!("let N: Int = {n}\n\ntype DraftId"))

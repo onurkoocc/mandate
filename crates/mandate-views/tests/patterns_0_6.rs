@@ -54,7 +54,7 @@ fn text(v: &JsValue) -> String {
 
 #[test]
 fn a_workflow_that_applies_a_local_pattern_is_shown_as_its_expansion() {
-    let p = program("conformance/P02/program.mdt");
+    let p = program("history/pre-0.8/conformance/P02/program.mdt");
     let arch = text(&architecture(&p).to_js());
     assert!(arch.contains("Matcher.match"), "{arch}");
     let auth = text(&authority(&p).to_js());

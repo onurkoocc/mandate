@@ -892,7 +892,7 @@ fn the_facts_of_a_sub_program_of_a_parent_that_pins_2_0_0() {
 
 /// The library of a version directory of `conformance/L10/versions/`.
 fn reports_library(version: &str) -> mandate_check::library::LibrarySource {
-    let dir = format!("conformance/L10/versions/{version}");
+    let dir = format!("history/pre-0.8/conformance/L10/versions/{version}");
     mandate_check::library::LibrarySource {
         manifest: read_text(&format!("{dir}/mandate.library.json")).unwrap(),
         files: vec![(

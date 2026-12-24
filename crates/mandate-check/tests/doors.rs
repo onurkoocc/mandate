@@ -84,7 +84,7 @@ impl Inputs {
             );
         }
         let mut text = match p.get("file").and_then(Value::as_str) {
-            Some(file) => read_text(file).unwrap(),
+            Some(file) => read_text(&mandate_testkit::before_0_8(file)).unwrap(),
             None => {
                 let lines: Vec<&str> = p
                     .get("mdt")

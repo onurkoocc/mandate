@@ -206,6 +206,47 @@ pub fn conformance_cases() -> Result<Vec<(String, Value)>, String> {
     })
 }
 
+/// Where the cases stand as they were before language 0.8 took the place of
+/// 0.1 to 0.7 in `conformance/`: a copy of the folder, beside the
+/// `fixtures/` its cases name. The gates that hold how the compiler reads
+/// 0.1 to 0.7 take their cases from here, since the case of a name is a
+/// program of 0.8 in `conformance/`.
+const CONFORMANCE_BEFORE_0_8: &str = "history/pre-0.8/conformance";
+
+/// The cases of text that does not read, which are of no version: the copy
+/// does not hold them (`history/pre-0.8/README.md`), and they stand in
+/// `conformance/` unchanged.
+const OF_NO_VERSION: [&str; 3] = ["E0108", "S02b", "S11j"];
+
+/// Every case as it was before language 0.8 took the place of 0.1 to 0.7 in
+/// `conformance/`, as [`conformance_cases`] gives those of today. The files
+/// of each stand where [`before_0_8`] says.
+///
+/// # Errors
+///
+/// As [`conformance_cases`].
+pub fn cases_before_0_8() -> Result<Vec<(String, Value)>, String> {
+    let mut ids = subdirectories(CONFORMANCE_BEFORE_0_8)?;
+    ids.extend(OF_NO_VERSION.map(str::to_owned));
+    ids.sort();
+    cases_among(ids, |id| {
+        read_json(&before_0_8(&format!("conformance/{id}/case.json")))
+    })
+}
+
+/// Where the repository file `rel` stands for a gate that holds how the
+/// compiler reads 0.1 to 0.7: a file of `conformance/` in the copy of it as
+/// it was, any other where it is.
+#[must_use]
+pub fn before_0_8(rel: &str) -> String {
+    match rel.strip_prefix("conformance/") {
+        Some(rest) if !OF_NO_VERSION.contains(&rest.split('/').next().unwrap_or(rest)) => {
+            format!("{CONFORMANCE_BEFORE_0_8}/{rest}")
+        }
+        _ => rel.to_owned(),
+    }
+}
+
 /// [`conformance_cases`], of the directories `names`, each case read by `read`.
 fn cases_among(
     mut names: Vec<String>,

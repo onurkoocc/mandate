@@ -23,8 +23,8 @@ use mandate_ir::{Value, stringify};
 use mandate_syntax::SourceKind;
 use mandate_testkit::{read_json, read_text};
 
-const PROGRAM: &str = "conformance/A05/program.mdt";
-const LOCK: &str = "conformance/A05/mandate.lock.json";
+const PROGRAM: &str = "history/pre-0.8/conformance/A05/program.mdt";
+const LOCK: &str = "history/pre-0.8/conformance/A05/mandate.lock.json";
 const ASK: &str = r#"let answer = human.ask("Is {it.key} right?", role: accountant)"#;
 
 fn checked_with(text: &str, lock: &Value) -> CheckResult {

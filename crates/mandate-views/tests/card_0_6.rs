@@ -146,7 +146,7 @@ fn the_card_names_the_pattern_and_the_library_the_lock_pins() {
         "{doc:?}"
     );
     // A pattern the program defines is its own.
-    let local = program("conformance/P02/program.mdt");
+    let local = program("history/pre-0.8/conformance/P02/program.mdt");
     let names = envelope_workflows(&local);
     let doc = card_doc(&local, &names[0], None, None).unwrap();
     assert!(
@@ -568,7 +568,7 @@ workflow Write = MakerChecker<Brief, Draft>(
 #[test]
 fn a_pattern_with_a_value_slot_is_named_and_its_constant_is_not_printed() {
     // `FanOutMerge` over a constant list of two repositories.
-    let fan = program("conformance/L09/program.mdt");
+    let fan = program("history/pre-0.8/conformance/L09/program.mdt");
     let doc = card_doc(&fan, "MigrateAll", None, None).unwrap();
     assert!(has_p(
         &doc,

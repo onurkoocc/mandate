@@ -29,8 +29,8 @@ const MIGRATE_LOCK: &str = "fixtures/library/migrate-all.lock.json";
 const FAN_OUT: &str = "fixtures/library/migrate-all.plans/fan-out.mdt";
 const MAKER_CHECKER: &str = "fixtures/library/migrate-all.plans/maker-checker.mdt";
 const WRITTEN_OUT: &str = "fixtures/library/migrate-all.plans/written-out.mdt";
-const SHAPED: &str = "conformance/N11/parent.mdt";
-const UNSHAPED: &str = "conformance/P06/parent.mdt";
+const SHAPED: &str = "history/pre-0.8/conformance/N11/parent.mdt";
+const UNSHAPED: &str = "history/pre-0.8/conformance/P06/parent.mdt";
 
 fn check_text(text: &str, lock: Option<&Value>) -> CheckResult {
     check(

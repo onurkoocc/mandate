@@ -64,7 +64,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use mandate_ir::{JsValue, Language, Value, stringify};
 use mandate_syntax::SourceKind;
 use mandate_testkit::rust_vectors::programs_0_7;
-use mandate_testkit::{compare_text, conformance_cases, read_json, run_gate};
+use mandate_testkit::{
+    before_0_8, cases_before_0_8, compare_text, conformance_cases, read_json, run_gate,
+};
 
 /// The compile cases of 0.7 whose door has no program to relabel: the
 /// library cases (`add`, `upgrade`, `publish`, `verify`), by directory. The
@@ -1567,7 +1569,7 @@ enum Kind {
 /// a door that checks a parent first, and the case's program is the entry's
 /// parent, which as 0.7 checks without errors and as 0.8 is refused
 /// with exactly the entry's diagnostics besides what it gets as 0.7.
-fn parent_refused(id: &str, case: &Value, door: &str, entry: &Refused) -> Result<(), String> {
+fn parent_refused(dir: &str, case: &Value, door: &str, entry: &Refused) -> Result<(), String> {
     let at = |what: String| format!("{} (row of {}): {what}", entry.case, entry.slice);
     // Only a case whose door needs its parent checked first: a sub-program
     // or an amendment. A case of its own is compared, never left out.
@@ -1584,10 +1586,10 @@ fn parent_refused(id: &str, case: &Value, door: &str, entry: &Refused) -> Result
     if file.strip_prefix("../../") != Some(entry.parent) {
         return Err(at(format!("the parent is {file}, not {}", entry.parent)));
     }
-    let as_0_7 = rust_diagnostics::result_of_text(id, case, "check", &rust_diagnostics::as_it_is)?
+    let as_0_7 = rust_diagnostics::result_of_text(dir, case, "check", &rust_diagnostics::as_it_is)?
         .ok_or("no parent as 0.7")?;
     let as_0_8 =
-        rust_diagnostics::result_of_text(id, case, "check", &as_0_8)?.ok_or("no parent as 0.8")?;
+        rust_diagnostics::result_of_text(dir, case, "check", &as_0_8)?.ok_or("no parent as 0.8")?;
     if !matches!(as_0_7.get("ok"), Some(JsValue::Bool(true))) {
         return Err(at("the parent as 0.7 is refused".to_owned()));
     }
@@ -1629,7 +1631,7 @@ fn parent_refused(id: &str, case: &Value, door: &str, entry: &Refused) -> Result
 
 fn cases_gate(allowed: &mut Allowed) {
     let mut items: Vec<(String, String)> = Vec::new();
-    for (id, case) in conformance_cases().unwrap() {
+    for (id, case) in cases_before_0_8().unwrap() {
         if case.get("language").and_then(Value::as_str) == Some(Language::V0_7.as_str())
             && case.get("kind").and_then(Value::as_str) == Some("compile")
         {
@@ -1643,21 +1645,22 @@ fn cases_gate(allowed: &mut Allowed) {
     let mut kinds: BTreeMap<String, Kind> = BTreeMap::new();
     let mut by_door: BTreeMap<&str, usize> = BTreeMap::new();
     let gate = run_gate("0.7 cases as 0.8", &[], items, |id| {
-        let case = read_json(&format!("conformance/{id}/case.json"))?;
+        let dir = before_0_8(&format!("conformance/{id}"));
+        let case = read_json(&format!("{dir}/case.json"))?;
         let door = rust_diagnostics::door_of(&case);
         if door == "library" {
             kinds.insert(id.clone(), Kind::Library);
             return Ok(());
         }
         let as_0_7 =
-            rust_diagnostics::result_of_text(id, &case, door, &rust_diagnostics::as_it_is)?
+            rust_diagnostics::result_of_text(&dir, &case, door, &rust_diagnostics::as_it_is)?
                 .ok_or("no result")?;
         if let Some(entry) = refused.iter().find(|r| r.case == id.as_str()) {
-            parent_refused(id, &case, door, entry)?;
+            parent_refused(&dir, &case, door, entry)?;
             kinds.insert(id.clone(), Kind::ParentRefused);
             return Ok(());
         }
-        let Some(as_0_8) = rust_diagnostics::result_of_text(id, &case, door, &as_0_8)? else {
+        let Some(as_0_8) = rust_diagnostics::result_of_text(&dir, &case, door, &as_0_8)? else {
             kinds.insert(id.clone(), Kind::NotOf07);
             return Ok(());
         };

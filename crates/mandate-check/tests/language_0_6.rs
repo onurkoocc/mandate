@@ -25,7 +25,7 @@ use mandate_testkit::read_text;
 /// The module `example.library.types` of the conformance cases: `pub`
 /// `Invoice` and `LIMIT`, and `Note` and `SECRET`, which are not `pub`.
 fn types_text() -> String {
-    read_text("conformance/E1602/types.mdt").unwrap()
+    read_text("history/pre-0.8/conformance/E1602/types.mdt").unwrap()
 }
 
 /// Modules loaded together, each checked against the others: the modules
@@ -149,7 +149,7 @@ fn json(v: &Value) -> String {
 #[test]
 fn a_patch_is_held_to_the_visibility_of_the_modules_it_is_given() {
     let types = ir(&types_text());
-    let program = ir(&read_text("conformance/E1602/program.mdt").unwrap());
+    let program = ir(&read_text("history/pre-0.8/conformance/E1602/program.mdt").unwrap());
     let base = hash_program(&program).program;
     let input = |names: &str| {
         format!(
@@ -239,7 +239,7 @@ fn a_sub_program_names_every_definition_of_its_parent() {
 
 #[test]
 fn a_changed_doc_is_a_behavior_change_and_never_a_governance_one() {
-    let before = ir(&read_text("conformance/P01/module.mdt").unwrap());
+    let before = ir(&read_text("history/pre-0.8/conformance/P01/module.mdt").unwrap());
     let mut after = before.clone();
     let set_doc = |p: &mut Value, name: &str, doc: &str| {
         if let Value::Object(program) = p

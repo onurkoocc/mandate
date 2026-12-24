@@ -39,8 +39,8 @@ use mandate_check::Modules;
 use mandate_ir::{Diagnostic, JsValue, Value, stringify, stringify_pretty};
 use mandate_syntax::{SourceKind, kind_of, load};
 use mandate_testkit::{
-    Miss, check_pending, compare_text, item_name, omission, read_json, repo_path, result_codes,
-    run_held_gate, rust_only, stored_cases, stored_programs,
+    Miss, before_0_8, check_pending, compare_text, item_name, omission, read_json, repo_path,
+    result_codes, run_held_gate, rust_only, stored_cases, stored_programs,
 };
 
 /// The items the Rust compiler does not give yet: none. What the list is for
@@ -120,7 +120,8 @@ fn output_of(slot: &str) -> String {
 fn items() -> Vec<(String, Item)> {
     let mut out = Vec::new();
     for c in stored_cases().expect("the conformance vectors") {
-        let dir = format!("conformance/{}", c.name);
+        let name = format!("conformance/{}", c.name);
+        let dir = before_0_8(&name);
         let (codes, expected) = match (&c.result, &c.text) {
             (Some(v), _) => (result_codes(v), value_text(v)),
             (None, Some(t)) => (
@@ -134,7 +135,7 @@ fn items() -> Vec<(String, Item)> {
             None => String::new(),
         };
         out.push((
-            item_name(&c.door, &dir, &codes),
+            item_name(&c.door, &name, &codes),
             Item::Case {
                 door: c.door.clone(),
                 modules: c.modules.iter().map(|m| repo_path(&dir, m)).collect(),

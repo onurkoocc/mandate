@@ -462,7 +462,7 @@ fn a_pattern_reads_to_its_ir_and_prints_back() {
         b.get("returns").map(canonicalize).as_deref(),
         Some(r#"{"args":[{"ref":"Out"},{"ref":"R"}],"ref":"Batch"}"#)
     );
-    round_trip(&mandate_testkit::read_text("conformance/P02/program.mdt").unwrap());
+    round_trip(&mandate_testkit::read_text("history/pre-0.8/conformance/P02/program.mdt").unwrap());
 }
 
 /// An application (spec/library.md "Application") is the whole definition

@@ -27,7 +27,7 @@ use crate::outputs;
 use mandate_ir::{Diagnostic, JsObject, JsValue, Value};
 use mandate_syntax::{SourceKind, kind_of, load};
 use mandate_testkit::rust_vectors::vector_text;
-use mandate_testkit::{conformance_cases, parse_json, repo_path};
+use mandate_testkit::{before_0_8, cases_before_0_8, conformance_cases, parse_json, repo_path};
 
 /// The front door of a case, as `doorOf` names it.
 pub fn door_of(case: &Value) -> &'static str {
@@ -72,13 +72,13 @@ pub fn as_it_is(text: &str, _kind: SourceKind) -> Result<Option<String>, String>
 }
 
 /// What the case's door returns, as the vectors store it.
-fn result_of(id: &str, case: &Value, door: &str) -> Result<JsValue, String> {
-    result_of_text(id, case, door, &as_it_is)?
+fn result_of(dir: &str, case: &Value, door: &str) -> Result<JsValue, String> {
+    result_of_text(dir, case, door, &as_it_is)?
         .ok_or_else(|| "the case has no program text".to_owned())
 }
 
-/// What the case's door returns when the program it checks is read by
-/// `text_of`: the program of a `check` case, the patched program of a
+/// What the door of the case in the directory `dir` returns when the program
+/// it checks is read by `text_of`: the program of a `check` case, the patched program of a
 /// `check_patched` one (as JSON IR), the program a patch applies to, and the
 /// parent of a sub-program or an amendment. `None` when `text_of` gives
 /// none. A library case has no program: its door's result as it is.
@@ -87,12 +87,12 @@ fn result_of(id: &str, case: &Value, door: &str) -> Result<JsValue, String> {
 ///
 /// What keeps the case from being run, or `text_of`'s error.
 pub fn result_of_text(
-    id: &str,
+    dir: &str,
     case: &Value,
     door: &str,
     text_of: TextOf<'_>,
 ) -> Result<Option<JsValue>, String> {
-    result_of_text_given(id, case, door, text_of, None)
+    result_of_text_given(dir, case, door, text_of, None)
 }
 
 /// [`result_of_text`] of a program of 0.6 relabelled 0.7 by `text_of`: the
@@ -105,29 +105,28 @@ pub fn result_of_text(
 ///
 /// As [`result_of_text`].
 pub fn result_of_relabelled(
-    id: &str,
+    dir: &str,
     case: &Value,
     door: &str,
     text_of: TextOf<'_>,
 ) -> Result<Option<(JsValue, bool)>, String> {
     let given = std::cell::Cell::new(false);
-    let r = result_of_text_given(id, case, door, text_of, Some(&given))?;
+    let r = result_of_text_given(dir, case, door, text_of, Some(&given))?;
     Ok(r.map(|v| (v, given.get())))
 }
 
 fn result_of_text_given(
-    id: &str,
+    dir: &str,
     case: &Value,
     door: &str,
     text_of: TextOf<'_>,
     relabelled: Option<&std::cell::Cell<bool>>,
 ) -> Result<Option<JsValue>, String> {
-    let dir = format!("conformance/{id}");
     // What the program checked is given besides its modules, when it is a
     // relabelled one.
     let more = |text: &str, kind: SourceKind| {
         let more = relabelled.and_then(|_| {
-            crate::common::relabelled_modules(text, kind, &case_libraries(&dir, case))
+            crate::common::relabelled_modules(text, kind, &case_libraries(dir, case))
         });
         if let (Some(given), true) = (relabelled, more.is_some()) {
             given.set(true);
@@ -135,7 +134,7 @@ fn result_of_text_given(
         more
     };
     if door == "library" {
-        let r = run_library_case(&dir, case)?;
+        let r = run_library_case(dir, case)?;
         return parse_json(r.text.as_bytes()).map(|v| Some(JsValue::from(&v)));
     }
     let input = case.get("input").ok_or("no input")?;
@@ -143,17 +142,17 @@ fn result_of_text_given(
     let text = match input.get("text").and_then(Value::as_str) {
         Some(t) => t.to_owned(),
         None => read_source(&repo_path(
-            &dir,
+            dir,
             input.get("file").and_then(Value::as_str).ok_or("no file")?,
         ))?,
     };
     let names = strings(case.get("modules"));
-    let files: Vec<String> = names.iter().map(|m| repo_path(&dir, m)).collect();
+    let files: Vec<String> = names.iter().map(|m| repo_path(dir, m)).collect();
     let modules = modules_of(&files, &names)?;
     let lock = case
         .get("lock")
         .and_then(Value::as_str)
-        .map(|l| repo_path(&dir, l));
+        .map(|l| repo_path(dir, l));
     let door_value = |text: &str| parse_json(text.as_bytes()).map(|v| Some(JsValue::from(&v)));
     match door {
         "check_subprogram" | "check_amendment" => {
@@ -162,7 +161,7 @@ fn result_of_text_given(
             };
             // 0.6: a parent whose lock pins libraries is checked with them, and
             // the door is handed their modules as the package carries them.
-            let libraries = case_libraries(&dir, case);
+            let libraries = case_libraries(dir, case);
             let modules = crate::common::with_more(Some(&modules), more(&text, kind).as_ref())
                 .unwrap_or(modules);
             let parent = check_with_libraries(&text, kind, Some(&modules), None, &libraries, None)?;
@@ -171,7 +170,7 @@ fn result_of_text_given(
                 return Err("the parent must check without errors".to_owned());
             };
             let r = match case.get("subprogram") {
-                Some(s) => run_subprogram(&subprogram_case(&dir, s, program)?, program, &modules)?,
+                Some(s) => run_subprogram(&subprogram_case(dir, s, program)?, program, &modules)?,
                 None => run_amendment(
                     case.get("amendment").ok_or("no amendment")?,
                     program,
@@ -206,7 +205,7 @@ fn result_of_text_given(
                     (text, kind)
                 }
             };
-            let revoked = case_config(&dir, case)?.map(|c| c.revoked().clone());
+            let revoked = case_config(dir, case)?.map(|c| c.revoked().clone());
             let modules = crate::common::with_more(Some(&modules), more(&text, kind).as_ref())
                 .unwrap_or(modules);
             Ok(Some(
@@ -215,7 +214,7 @@ fn result_of_text_given(
                     kind,
                     Some(&modules),
                     lock.as_deref(),
-                    &case_libraries(&dir, case),
+                    &case_libraries(dir, case),
                     revoked.as_ref(),
                 )?
                 .to_js(),
@@ -267,14 +266,23 @@ pub fn hold(v: &Vectors<'_>) {
     // The compile cases of the language, by name.
     let mut cases: Vec<JsValue> = Vec::new();
     let mut by_door: BTreeMap<&str, usize> = BTreeMap::new();
-    for (id, case) in conformance_cases().expect("the conformance cases") {
+    // Those of a version before 0.8 are the cases as they were.
+    let today = v.language == "mandate/0.8";
+    let all = if today {
+        conformance_cases()
+    } else {
+        cases_before_0_8()
+    };
+    for (id, case) in all.expect("the conformance cases") {
         let ours = case.get("language").and_then(Value::as_str) == Some(v.language);
         if !ours || case.get("kind").and_then(Value::as_str) != Some("compile") {
             continue;
         }
         let door = door_of(&case);
         *by_door.entry(door).or_default() += 1;
-        let result = match result_of(&id, &case, door) {
+        let name = format!("conformance/{id}");
+        let dir = if today { name } else { before_0_8(&name) };
+        let result = match result_of(&dir, &case, door) {
             Ok(r) => r,
             Err(e) => {
                 problems.push(format!("conformance/{id}: {e}"));

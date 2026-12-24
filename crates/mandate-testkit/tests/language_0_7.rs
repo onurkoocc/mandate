@@ -64,7 +64,7 @@ use mandate_ir::codes::{self, Reference};
 use mandate_ir::{JsValue, Language, Value, stringify};
 use mandate_syntax::SourceKind;
 use mandate_testkit::rust_vectors::programs_0_6;
-use mandate_testkit::{compare_text, conformance_cases, read_json, run_gate};
+use mandate_testkit::{before_0_8, cases_before_0_8, compare_text, read_json, run_gate};
 
 /// The compile cases of 0.6 whose door has no program to relabel: the
 /// library cases (`add`, `upgrade`, `publish`, `verify`), by directory. The
@@ -282,7 +282,7 @@ enum Kind {
 #[test]
 fn every_0_6_conformance_case_under_the_0_7_header_gives_what_it_gives_as_0_6() {
     let mut items: Vec<(String, String)> = Vec::new();
-    for (id, case) in conformance_cases().unwrap() {
+    for (id, case) in cases_before_0_8().unwrap() {
         if case.get("language").and_then(Value::as_str) == Some(Language::V0_6.as_str())
             && case.get("kind").and_then(Value::as_str) == Some("compile")
         {
@@ -294,17 +294,18 @@ fn every_0_6_conformance_case_under_the_0_7_header_gives_what_it_gives_as_0_6() 
     let mut by_door: BTreeMap<&str, usize> = BTreeMap::new();
     let mut pinned_1_0_0: Vec<String> = Vec::new();
     let gate = run_gate("0.6 cases as 0.7", &[], items, |id| {
-        let case = read_json(&format!("conformance/{id}/case.json"))?;
+        let dir = before_0_8(&format!("conformance/{id}"));
+        let case = read_json(&format!("{dir}/case.json"))?;
         let door = rust_diagnostics::door_of(&case);
         if door == "library" {
             kinds.insert(id.clone(), Kind::Library);
             return Ok(());
         }
         let as_0_6 =
-            rust_diagnostics::result_of_text(id, &case, door, &rust_diagnostics::as_it_is)?
+            rust_diagnostics::result_of_text(&dir, &case, door, &rust_diagnostics::as_it_is)?
                 .ok_or("no result")?;
         let Some((as_0_7, pinned)) =
-            rust_diagnostics::result_of_relabelled(id, &case, door, &as_0_7)?
+            rust_diagnostics::result_of_relabelled(&dir, &case, door, &as_0_7)?
         else {
             kinds.insert(id.clone(), Kind::NotOf06);
             return Ok(());
@@ -368,7 +369,7 @@ fn without_case<'a>(added: &[&'a str], cases: &[(String, BTreeSet<String>)]) -> 
 /// expects.
 fn codes_of_0_7_cases() -> Vec<(String, BTreeSet<String>)> {
     let mut out = Vec::new();
-    for (id, case) in conformance_cases().unwrap() {
+    for (id, case) in cases_before_0_8().unwrap() {
         if case.get("language").and_then(Value::as_str) != Some(Language::V0_7.as_str()) {
             continue;
         }

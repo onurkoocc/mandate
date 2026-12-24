@@ -32,7 +32,7 @@ use mandate_testkit::read_text;
 const TYPES: &str = "fixtures/library/acme.connectors/types.mdt";
 const CONNECTORS: &str = "fixtures/library/acme.connectors/connectors.mdt";
 const DRAFTS: &str = "fixtures/library/drafts.mdt";
-const OWN: &str = "conformance/T01/program.mdt";
+const OWN: &str = "history/pre-0.8/conformance/T01/program.mdt";
 
 /// The two modules of the acme.connectors fixture, loaded.
 fn modules() -> Modules {
