@@ -1,0 +1,44 @@
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{component, git, human, model, test, tool}
+use std.decision.{Choice, threshold}
+
+role clerk "Clerk"
+
+capability M = model.infer(tier: standard)
+
+capability MD = model.infer(tier: decision)
+
+capability PR = git.pr("example/app")
+
+type Change = { branch: Text, risk: Int }
+
+type Mode = Fast | Slow
+
+effect pay(amount: Int) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  idempotency required
+
+fn pick_text(b: Bool) -> Text ! {Human}
+{
+  if b {
+    human.ask("Go on?", role: clerk)
+  }
+  "x"
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps    M, MD, PR
+  budget { time: 1h }
+{
+  let t = quote(flag)
+  on error(e) => pick_text(len(quote(e)) > 3)
+  loop max_iter 2 {
+    effect pay(1)
+      idempotent_by "k"
+  }
+  true
+}

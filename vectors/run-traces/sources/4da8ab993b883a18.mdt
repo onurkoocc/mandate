@@ -1,0 +1,33 @@
+module t @ 0.1
+
+use std.{fs, human}
+
+capability Notes = fs.read("/notes")
+
+workflow Ask(n: Int) -> Untrusted<Text>
+  caps    Notes
+{
+  human.ask("why?")
+}
+
+test "answered" {
+  with handlers {
+    Human = answer("because")
+  }
+  run Ask(1) expect ok
+}
+
+test "no fixture" {
+  run Ask(fixtures.nothing_here) expect ok
+}
+
+test "unanswered" {
+  run Ask(1) expect ok
+}
+
+test "unknown handler" {
+  with handlers {
+    Net = record_traffic()
+  }
+  run Ask(1) expect ok
+}

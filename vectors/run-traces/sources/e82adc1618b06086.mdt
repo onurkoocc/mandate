@@ -1,0 +1,34 @@
+mandate @ 0.6
+
+module example.unrun @ 0.1
+
+use std.{human, model}
+
+role lead "Lead"
+
+role reviewer "Reviewer"
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+type Item = { key: Text, n: Int }
+
+contract Fine(i: Item, o: Item) {
+  accept same "The key is kept"
+    by static o.key == i.key
+    waive by reviewer
+}
+
+agent Worker {
+  role   "Works on one item."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill work(i: Item) -> Inferred<Item> ! {Model}
+}
+
+workflow W(i: Item) -> Item
+  caps    ModelStd
+  budget { time: 30m, steps: 20 }
+{
+  let out = delegate Worker.work(i)
+  verify out against Fine(i, out)
+}

@@ -1,0 +1,41 @@
+mandate @ 0.6
+
+module example.maker @ 0.1
+
+use std.{human, model}
+use std.patterns.{MakerChecker}
+
+role editor "Editor"
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+type Draft = { text: Text }
+
+contract Fine(topic: Text, d: Draft) {
+  accept said "The draft says something"
+    by static d.text != ""
+}
+
+agent Critic {
+  role   "Looks for what is wrong with a draft."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill review(topic: Text, d: Inferred<Draft>) -> Inferred<Draft> ! {Model}
+}
+
+agent Writer {
+  role   "Writes a draft on a topic."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill write(topic: Text) -> Inferred<Draft> ! {Model}
+}
+
+/// Writes a draft on tea, and has it checked.
+workflow Make = MakerChecker<Text, Draft>(
+    input: "tea",
+    make: Writer.write,
+    check: Critic.review,
+    accepted: Fine,
+    owner: editor)
+  caps    ModelStd
+  budget { time: 10m, steps: 8 }

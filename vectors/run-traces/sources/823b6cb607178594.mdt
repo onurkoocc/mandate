@@ -1,0 +1,42 @@
+mandate @ 0.3
+
+module acme.tasks.two @ 0.1
+
+use acme.system.{core, mcp}
+use std.{component, model}
+
+capability CoreRead = component.read(core)
+
+capability CoreSrc = component.write(core, "src")
+
+capability McpRead = component.read(mcp)
+
+capability McpSrc = component.write(mcp, "src", "test")
+
+capability McpTest = component.exec(mcp, test)
+
+capability Model = model.infer(tier: standard)
+
+type Patch = { files: List<Path> }
+
+agent CoreDev {
+  caps   CoreRead, CoreSrc, Model
+  budget { time: 10m, steps: 10 }
+  skill change(task: Text) -> Inferred<Patch> ! {Fs.Read, Fs.Write, Model}
+}
+
+agent McpDev {
+  caps   McpRead, McpSrc, McpTest, Model
+  budget { time: 10m, steps: 10 }
+  skill change(task: Text) -> Inferred<Patch> ! {Exec, Fs.Read, Fs.Write, Model}
+}
+
+workflow Change(task: Text) -> Text
+  caps    CoreRead, CoreSrc, McpRead, McpSrc, McpTest, Model
+{
+  par {
+    mcp_patch = delegate McpDev.change(task)
+    core_patch = delegate CoreDev.change(task)
+  }
+  "done"
+}

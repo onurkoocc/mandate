@@ -1,0 +1,14 @@
+mandate @ 0.3
+
+module cli.show @ 0.1
+
+use std.{fs, human}
+
+capability Note = fs.read("/tmp/notes")
+
+workflow Ask() -> Untrusted<Text>
+  caps    Note
+  budget { spend: 1 USD }
+{
+  human.ask("Ship it?", role: "operator")
+}

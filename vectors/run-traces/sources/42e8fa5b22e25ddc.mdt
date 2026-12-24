@@ -1,0 +1,43 @@
+mandate @ 0.6
+
+module example.commit @ 0.1
+
+use std.{fs, human}
+
+role clerk "Clerk"
+
+role owner "Owner"
+
+capability Files = fs.write("/work/drafts")
+
+type Draft = { invoice_no: Text, total_cents: Int }
+
+type DraftId = { draft_id: Text }
+
+effect file_draft(d: Verified<Draft>) -> Receipt<DraftId>
+  requires caps fs.write("/work/drafts")
+  critical
+  idempotency required
+
+/// A draft has a total above zero.
+contract Drafted(d: Draft) {
+  accept positive "The total is above zero"
+    by static d.total_cents > 0
+}
+
+/// Posts each draft to the ERP, and files each, every one an action of its
+/// own, authorized by policy.
+workflow FileAll(drafts: List<Draft>) -> Bool
+  envelope {
+    owner   owner
+    caps    Files
+    budget  { time: 1h, agents: 1 }
+  }
+{
+  let filed = map d in drafts max 20 {
+    let checked = verify d against Drafted(d)
+    effect file_draft(checked)
+      idempotent_by d.invoice_no
+  }
+  true
+}

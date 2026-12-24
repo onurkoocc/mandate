@@ -1,0 +1,23 @@
+mandate @ 0.6
+
+module example.two @ 0.1
+
+use acme.two.{text_of}
+use acme.two.types.{Note}
+use std.{model}
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+agent Greeter {
+  role   "Writes one line of greeting."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill greet(name: Text) -> Inferred<Text> ! {Model}
+}
+
+workflow Greet(input: Note) -> Inferred<Text>
+  caps    ModelStd
+  budget { time: 5m, steps: 4 }
+{
+  delegate Greeter.greet(text_of(input))
+}

@@ -1,0 +1,27 @@
+mandate @ 0.6
+
+module example.local @ 0.1
+
+use std.{model}
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+agent Greeter {
+  role   "Writes one line of greeting."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill greet(name: Text) -> Inferred<Text> ! {Model}
+}
+
+/// Asks once, and gives the answer.
+pattern Ask<In, Out>(
+  work: skill(In) -> Inferred<Out>
+) (input: In) -> Inferred<Out>
+{
+  delegate work(input)
+}
+
+workflow Greet = Ask<Text, Text>(
+    work: Greeter.greet)
+  caps    ModelStd
+  budget { time: 5m, steps: 4 }

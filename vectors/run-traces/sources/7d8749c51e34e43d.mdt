@@ -1,0 +1,53 @@
+module test.halt @ 0.1
+
+use company.domain.{Issue, PullRequestDraft}
+use std.{fs, git, human, model, test}
+
+capability ModelStd = model.infer(tier: standard)
+
+capability PR = git.pr("company/backend")
+
+agent Worker {
+  caps   ModelStd
+  budget { tokens: 1k, steps: 5 }
+  skill fix(issue: Issue) -> Inferred<Text> ! {Model}
+}
+
+workflow Ask(issue: Issue) -> Untrusted<Text>
+  caps    ModelStd
+{
+  human.ask("Proceed?")
+}
+
+workflow Fix(issue: Issue) -> Inferred<Text>
+  caps    ModelStd
+  budget { tokens: 10k, steps: 20 }
+{
+  delegate Worker.fix(issue)
+}
+
+workflow Follow(issue: Issue) -> Inferred<Text>
+  caps    ModelStd, PR
+  budget { tokens: 10k, steps: 20 }
+{
+  effect git.comment(issue, "fixed")
+    idempotent_by issue.id
+  delegate Worker.fix(issue)
+}
+
+workflow Notify(issue: Issue) -> Bool
+  caps    ModelStd, PR
+  budget { tokens: 10k, steps: 20 }
+{
+  let note = delegate Worker.fix(issue)
+  effect git.comment(issue, "fixed")
+    idempotent_by issue.id
+  true
+}
+
+workflow Retry(issue: Issue) -> Inferred<Text>
+  caps    ModelStd
+  budget { tokens: 10k, steps: 20 }
+{
+  delegate Worker.fix(issue) supervise restart(max: 2, backoff: 30s)
+}

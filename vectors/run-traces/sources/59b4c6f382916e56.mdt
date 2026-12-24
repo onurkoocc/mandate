@@ -1,0 +1,17 @@
+mandate @ 0.6
+
+module example.probe.imp @ 0.1
+
+use example.lib.{C, Note, accountant}
+use std.{human, model}
+
+role finance_lead "Finance lead"
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+workflow W(n: Note) -> Verified<Note, C>
+  caps    ModelStd
+  budget { steps: 2 }
+{
+  verify n against C(n, "finance_lead")
+}

@@ -1,0 +1,40 @@
+mandate @ 0.2
+
+module guarded @ 0.1
+
+use std.{exec, fs, model}
+
+capability Build = exec(commands: ["mvn"], args_prefix: [["-q", "test"]])
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repo")
+
+capability SrcWrite = fs.write("/work/repo/src")
+
+agent Fixer {
+  caps   Build, ModelStd, RepoRead, SrcWrite
+  budget { tokens: 100k, spend: 1 USD, steps: 12 }
+  skill apply(task: Text) -> Inferred<Text> ! {Exec, Fs.Read, Fs.Write, Model}
+}
+
+agent Reader {
+  caps   ModelStd, RepoRead
+  budget { tokens: 100k, spend: 1 USD, steps: 6 }
+  loop   plan_execute
+  skill look(task: Text) -> Inferred<Text> ! {Fs.Read, Model}
+}
+
+workflow Fix(task: Text) -> Inferred<Text>
+  caps    Build, ModelStd, RepoRead, SrcWrite
+  budget { spend: 2 USD }
+{
+  delegate Fixer.apply(task)
+}
+
+workflow Look(task: Text) -> Inferred<Text>
+  caps    ModelStd, RepoRead
+  budget { spend: 2 USD }
+{
+  delegate Reader.look(task)
+}

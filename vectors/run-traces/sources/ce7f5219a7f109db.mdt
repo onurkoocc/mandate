@@ -1,0 +1,26 @@
+mandate @ 0.7
+
+module example.kv @ 0.1
+
+use std.{model, tool}
+
+/// A store of words.
+connector kv = mcp("https://kv.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool all() -> Untrusted<Map<Text, Text>>
+    read_only
+}
+
+capability Kv = tool.call(kv, all)
+
+capability ModelStd = model.infer(tier: standard)
+
+/// Reads the store.
+workflow Read() -> Untrusted<Map<Text, Text>>
+  caps    Kv
+  budget { time: 10m }
+{
+  kv.all()
+}

@@ -1,0 +1,63 @@
+mandate @ 0.6
+
+module company.migrations @ 0.1
+
+use std.{exec, fs, git, human, model}
+use std.patterns.{FanOutMerge, MakerChecker}
+
+role platform_lead "Platform lead"
+
+role release_manager "Release manager"
+
+capability Build = exec(commands: ["npm"], args_prefix: [["ci"], ["test"]])
+
+capability Merge = git.pr("company/backend", "company/frontend")
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repos")
+
+capability SrcWrite = fs.write("/work/repos")
+
+type Repo = { name: Text, root: Path }
+
+type Summary = { migrated: List<Text>, left: List<Text>, notes: Text }
+
+contract Moved(repo: Repo, s: Summary) {
+  accept moved "The migrator reports what it moved"
+    by static len(s.migrated) >= 1
+  accept nothing_left "Nothing of the repository is left to move"
+    by static len(s.left) == 0
+  accept release_approved "The release manager accepts the change"
+    by human.approve(role: release_manager)
+}
+
+agent Lead {
+  role   "Plans what is left after the bulk migration and writes sub-programs for it."
+  caps   ModelStd, RepoRead
+  budget { tokens: 2M, spend: 10 USD, steps: 40 }
+  skill finish(repos: List<Repo>, done: List<Outcome<Inferred<Summary>>>) -> Inferred<Summary> ! {Fs.Read, Model}
+}
+
+agent Migrator {
+  role   "Moves one repository to the new logging API."
+  caps   Build, ModelStd, RepoRead, SrcWrite
+  budget { tokens: 400k, time: 20m, spend: 0.5 USD, steps: 12 }
+  skill migrate(repo: Repo) -> Inferred<Summary> ! {Exec, Fs.Read, Fs.Write, Model}
+}
+
+workflow MigrateAll(repos: List<Repo>) -> Inferred<Summary>
+  envelope {
+    owner   platform_lead
+    caps    Build, Merge, ModelStd, RepoRead, SrcWrite
+    budget  { tokens: 80M, time: 6h, spend: 120 USD, steps: 2000, agents: 200 }
+    spawn   { max_concurrent: 16, max_class: internal }
+    approve git.merge by release_manager
+    shapes  [Nope]
+  }
+{
+  let done = map repo in repos max 150 par 16 with caps SrcWrite.narrow(repo.root) {
+    delegate Migrator.migrate(repo)
+  }
+  plan Lead.finish(repos, done) within envelope
+}

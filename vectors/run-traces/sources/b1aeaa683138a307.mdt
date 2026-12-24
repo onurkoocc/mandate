@@ -1,0 +1,28 @@
+module test.eq @ 0.1
+
+use company.domain.{Issue}
+use std.{model}
+
+capability ModelStd = model.infer(tier: standard)
+
+type Pair = { a: Int, zz: Int }
+
+contract Seen(p: Pair) {
+  accept shown "Shown"
+    by static true
+}
+
+agent Worker {
+  caps   ModelStd
+  budget { tokens: 1k, steps: 5 }
+  skill fix(issue: Issue) -> Inferred<Pair> ! {Model}
+}
+
+workflow Same(issue: Issue) -> Bool
+  caps    ModelStd
+  budget { tokens: 10k, steps: 20 }
+{
+  let p = delegate Worker.fix(issue)
+  let v = verify p against Seen(p)
+  v == Pair { a: 2, zz: 1 } and [v] == [Pair { zz: 1, a: 2 }] and v in [Pair { a: 2, zz: 1 }]
+}

@@ -1,0 +1,51 @@
+mandate @ 0.6
+
+module test.nested @ 0.1
+
+use std.{fs, human}
+
+capability Notes = fs.write("/work/notes")
+
+type Change = { branch: Text, risk: Int }
+
+effect note_all(cs: List<Verified<Change, Named>>) -> Receipt<Text>
+  requires caps fs.write("/work/notes")
+  critical
+  idempotency required
+
+effect note_one(c: Verified<Change, Named>) -> Receipt<Text>
+  requires caps fs.write("/work/notes")
+  critical
+  idempotency required
+
+/// A change names its branch.
+contract Named(c: Change) {
+  accept named "The change names its branch"
+    by static len(c.branch) >= 1
+}
+
+/// Notes two changes as one list: one that is named, and one that is named or what a person answers for it.
+workflow NoteAll(a: Change, b: Change) -> Bool
+  caps    Notes
+  budget { time: 1h }
+{
+  let first = verify a against Named(a)
+  let second = verify b against Named(b)
+    on unmet(u) => escalate human("Is it named?")
+  effect note_all([first, second])
+    idempotent_by b.branch
+  true
+}
+
+/// Notes one change that is named, or what a person answers for it.
+workflow NoteOne(a: Change, b: Change) -> Bool
+  caps    Notes
+  budget { time: 1h }
+{
+  let first = verify a against Named(a)
+  let second = verify b against Named(b)
+    on unmet(u) => escalate human("Is it named?")
+  effect note_one(second)
+    idempotent_by b.branch
+  true
+}

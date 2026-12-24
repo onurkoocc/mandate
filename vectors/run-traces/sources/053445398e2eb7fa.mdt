@@ -1,0 +1,23 @@
+mandate @ 0.5
+
+module test.b28 @ 0.1
+
+use std.{model}
+
+capability ModelStd = model.infer(tier: standard)
+
+type Note = { text: Text }
+
+agent Reader {
+  role   "Reads a note."
+  caps   ModelStd
+  budget { tokens: 20k, steps: 4 }
+  skill look(n: Note) -> Inferred<Text> ! {Model}
+}
+
+workflow W(n: Note) -> Inferred<Text>
+  caps    ModelStd
+  budget { tokens: 40k, time: 10m, steps: 8 }
+{
+  delegate Reader.look(n)
+}

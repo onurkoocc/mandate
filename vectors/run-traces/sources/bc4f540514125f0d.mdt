@@ -1,0 +1,54 @@
+mandate @ 0.6
+
+module test.attention.notify @ 0.1
+
+use std.{fs, human, model}
+
+role accountant "Accountant"
+
+role finance_lead "Finance lead"
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+type Invoice = { invoice_no: Text, vendor_id: Text, total_cents: Int }
+
+type Match = { invoice_no: Text, vendor_id: Text, total_cents: Int }
+
+fn near(a: Int, b: Int, pct: Int) -> Bool ! {}
+{
+  a * 100 <= b * (100 + pct) and a * 100 >= b * (100 - pct)
+}
+
+contract Matched(inv: Invoice, m: Match) {
+  accept same_invoice "The match is for this invoice"
+    by static m.invoice_no == inv.invoice_no
+  accept totals "The total is within 2% of the invoice's"
+    by static near(m.total_cents, inv.total_cents, 2)
+    waive by accountant, finance_lead
+}
+
+agent Matcher {
+  role   "Matches one invoice."
+  caps   ModelStd
+  budget { tokens: 6k, steps: 2 }
+  skill match(inv: Invoice) -> Inferred<Match> ! {Model}
+}
+
+workflow Fail(inv: Invoice) -> Inferred<Match>
+  caps    ModelStd
+  budget { time: 1h }
+{
+  delegate Matcher.match(inv)
+}
+
+workflow ReviewAll(items: List<Invoice>) -> Int
+  caps    ModelStd
+  budget { time: 7d }
+{
+  let checked = map it in items max 10 par 2 {
+    let out = delegate Matcher.match(it)
+    verify out against Matched(it, out)
+  }
+  let reviewed = human.review(checked, role: accountant, deadline: 1d, escalate_to: finance_lead)
+  len(reviewed.accepted)
+}

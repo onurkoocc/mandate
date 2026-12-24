@@ -1,0 +1,61 @@
+mandate @ 0.7
+
+module cli.person @ 0.1
+
+use std.{fs, human}
+
+role accountant "Accountant"
+
+role finance_lead "Finance lead"
+
+role reviewer "Reviewer <b>one</b>"
+
+capability Notes = fs.read("/work/notes")
+
+type Item = { n: Int, key: Text }
+
+type Note = { text: Text }
+
+type Secret = Text classified confidential
+
+contract Approved(n: Note) {
+  accept ok "The reviewer approved <i>it</i>"
+    by human.approve(role: reviewer, deadline: 1h)
+}
+
+contract Small(i: Item) {
+  accept keyed "The item has a key"
+    by static len(i.key) >= 1
+  accept small "The item is small"
+    by static i.n < 10
+    waive by accountant, finance_lead
+}
+
+/// Asks the reviewer about a secret.
+workflow Ask(name: Text, secret: Secret) -> Untrusted<Text>
+  caps    []
+  budget { time: 5m, steps: 4 }
+{
+  stage first "Ask <i>about</i> it"
+  let a = human.ask("Is {secret} right for {name}?", role: reviewer)
+  a
+}
+
+workflow Check(items: List<Item>) -> Int
+  caps    Notes
+  budget { time: 1h }
+{
+  let checked = map it in items max 5 {
+    verify it against Small(it)
+  }
+  let reviewed = human.review(checked, role: accountant, deadline: 1d)
+  len(reviewed.accepted)
+}
+
+workflow Ship(n: Note) -> Text
+  caps    Notes
+  budget { time: 1h }
+{
+  let checked = verify n against Approved(n)
+  "shipped"
+}

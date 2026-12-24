@@ -1,0 +1,26 @@
+mandate @ 0.4
+
+module cli.signed @ 0.1
+
+use std.{fs, human}
+
+role code_owner "Code owner"
+
+role reviewer "Reviewer"
+
+capability Note = fs.read("/tmp/notes")
+
+type Draft = { title: Text }
+
+contract Approved(d: Draft) {
+  accept approved "Two people approved"
+    by human.approve(role: code_owner) and human.approve(role: reviewer, distinct_from: code_owner)
+}
+
+workflow Ship(d: Draft) -> Untrusted<Text>
+  caps    Note
+{
+  let reason = human.ask("Why ship it?", role: reviewer)
+  let checked = verify d against Approved(d)
+  reason
+}

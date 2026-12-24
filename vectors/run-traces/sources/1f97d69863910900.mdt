@@ -1,0 +1,120 @@
+mandate @ 0.2
+
+module company.devflow @ 0.1
+
+use company.domain.{Issue, Patch, PullRequest, PullRequestDraft, TestSet}
+use std.{exec, fs, git, human, model, net, test}
+
+capability Build = exec(commands: ["mvn"], args_prefix: [["-q", "test"], ["-q", "verify"]])
+
+capability ModelEco = model.infer(tier: economy)
+
+capability ModelStd = model.infer(tier: standard)
+
+capability PR = git.pr("company/backend")
+
+capability RepoRead = fs.read("/work/repo")
+
+capability SrcWrite = fs.write("/work/repo/src")
+
+capability TestWrite = fs.write("/work/repo/test")
+
+type Finding = { file: Path, line: Int where line >= 1, claim: Text, evidence: EvidenceRef }
+
+type FixPlan = { risks: List<Text>, steps: List<Text> where len(steps) in 1..12, touches: Set<Path> }
+
+type Review = { blocking: Bool, counterexamples: List<Text> }
+
+contract FixAccepted(issue: Issue, pr: PullRequestDraft) {
+  require issue.reproducible
+  accept suite_green "The existing test suite passes"
+    by test.suite(["unit", "integration"])
+  accept owner_approved "The code owner approved"
+    by human.approve(role: "code_owner")
+  accept regression_test "A regression test fails before the fix and passes after it"
+    by test.red_then_green(pr.patch, pr.tests)
+  accept scope_respected "The change stays inside the task scope"
+    by static pr.patch.files ⊆ issue.scope
+  accept no_blocking_review "Independent review found no blocking issue"
+    by static not pr.review.blocking and review(model: standard, isolated)
+}
+
+agent Explorer {
+  role   "Finds where the bug is, with evidence. Does not change code."
+  caps   ModelStd, RepoRead
+  budget { tokens: 1680k, time: 15m, spend: 10.56 USD, steps: 12 }
+  skill locate(issue: Issue) -> Inferred<List<Finding>> ! {Fs.Read, Model}
+}
+
+agent Implementer {
+  role   "Applies the plan, only in the files it may change."
+  caps   Build, ModelStd, RepoRead, SrcWrite
+  budget { tokens: 2800k, time: 45m, spend: 17.6 USD, steps: 20 }
+  skill apply(plan: Inferred<FixPlan>) -> Inferred<Patch> ! {Exec, Fs.Read, Fs.Write, Model}
+}
+
+agent Planner {
+  role   "Turns findings into the smallest fix plan, split by behavior."
+  caps   ModelStd
+  budget { tokens: 560k, spend: 3.52 USD, steps: 4 }
+  skill plan(issue: Issue, findings: Inferred<List<Finding>>) -> Inferred<FixPlan> ! {Model}
+}
+
+agent Reviewer {
+  role   "Looks for counterexamples to the diff: concurrency, repeated messages, partial failure, unauthorized users."
+  caps   ModelStd, RepoRead
+  budget { tokens: 1120k, spend: 7.04 USD, steps: 8 }
+  skill counterexamples(patch: Inferred<Patch>, tests: Inferred<TestSet>) -> Inferred<Review> ! {Fs.Read, Model}
+}
+
+agent TestWriter {
+  role   "Writes the regression test that catches the bug."
+  caps   Build, ModelStd, RepoRead, TestWrite
+  budget { tokens: 1680k, time: 20m, spend: 10.56 USD, steps: 12 }
+  skill regression(issue: Issue) -> Inferred<TestSet> ! {Exec, Fs.Read, Fs.Write, Model}
+}
+
+workflow FixBug(issue: Issue) -> PullRequest
+  caps    Build, ModelStd, PR, RepoRead, SrcWrite, TestWrite
+  budget { time: 3h, spend: 50 USD }
+{
+  let findings = delegate Explorer.locate(issue)
+  let plan = delegate Planner.plan(issue, findings)
+  par {
+    patch = delegate Implementer.apply(plan)
+    tests = delegate TestWriter.regression(issue)
+  }
+  let review = delegate Reviewer.counterexamples(patch, tests) isolated
+  let draft = PullRequestDraft { issue, patch, tests, review }
+  let checked = verify draft against FixAccepted(issue, draft)
+    on unmet(c) => escalate human("Open acceptance criteria: {c}")
+  effect git.open_pr(checked)
+    idempotent_by issue.id
+    compensate    git.close_pr
+}
+
+on budget_exceeded in FixBug => pause and human.ask("Budget exceeded. Continue or cancel?")
+
+test "FixBug happy path" {
+  with handlers {
+    Fs = memfs("fixtures/repo-snapshot"),
+    git = fake_git(),
+    Time = fixed_clock("2026-10-07T21:00:00Z"),
+    Human = auto_approve(role: "code_owner"),
+    Model = replay("fixtures/fixbug-01.jsonl"),
+    Verify = pass_all()
+  }
+  run FixBug(fixtures.issue_42) expect ok
+}
+
+test "FixBug with a failing suite asks a person" {
+  with handlers {
+    Fs = memfs("fixtures/repo-snapshot"),
+    git = fake_git(),
+    Time = fixed_clock("2026-10-07T21:00:00Z"),
+    Human = auto_approve(role: "code_owner"),
+    Model = replay("fixtures/fixbug-01.jsonl"),
+    Verify = results(suite_green: false)
+  }
+  run FixBug(fixtures.issue_42) expect waiting
+}

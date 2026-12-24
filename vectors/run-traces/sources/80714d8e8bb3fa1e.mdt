@@ -1,0 +1,72 @@
+mandate @ 0.8
+
+module acme.shop @ 0.1
+
+use std.{human, tool}
+
+role clerk "Clerk"
+
+role owner "Owner"
+
+/// The ERP, where a draft invoice is posted.
+connector erp = mcp("https://erp.acme.example/mcp")
+  version "2.3"
+  class   internal
+{
+  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>
+    read_only
+
+  tool post_draft_invoice(m: Verified<Match>, key: Text) -> Receipt<DraftId>
+    critical
+    irreversible
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_draft_invoice
+}
+
+capability ErpDraft = tool.call(erp, post_draft_invoice)
+
+type DraftId = { draft_id: Text }
+
+type Match = { invoice_no: Text, order: Order }
+
+type Order = { order_no: Text, vendor_id: Text, total_cents: Int }
+
+/// A match the clerk approves.
+contract Approved(m: Match) {
+  accept approved "The clerk approves the match"
+    by human.approve(role: clerk)
+}
+
+/// A match the clerk approves, its total near the order's unless waived.
+contract Loose(m: Match) {
+  accept approved "The clerk approves the match"
+    by human.approve(role: clerk)
+  accept near "The total is the order's"
+    by static m.order.total_cents >= 0
+    waive by clerk
+}
+
+/// Posts one match once the clerk approved it.
+workflow PostOne(m: Match) -> Receipt<DraftId>
+  caps    ErpDraft
+  budget { time: 10m }
+{
+  let checked = verify m against Approved(m)
+  effect erp.post_draft_invoice(checked)
+    idempotent_by m.invoice_no
+}
+
+/// Posts one match, under an envelope that names who authorizes the post.
+workflow PostUnder(m: Match) -> Receipt<DraftId>
+  envelope {
+    owner   owner
+    caps    ErpDraft
+    budget  { time: 1h, agents: 1 }
+    approve erp.post_draft_invoice by clerk
+  }
+{
+  let checked = verify m against Approved(m)
+  effect erp.post_draft_invoice(checked)
+    idempotent_by m.invoice_no
+}

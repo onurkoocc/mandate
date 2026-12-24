@@ -1,0 +1,14 @@
+mandate @ 0.6
+
+module example.stock @ 0.1
+
+use acme.ops.{Item, StoreRead, store}
+use std.{tool}
+
+/// Lists the items of the store.
+workflow Stock() -> Untrusted<List<Item>>
+  caps    StoreRead
+  budget { time: 30m }
+{
+  store.list_items()
+}

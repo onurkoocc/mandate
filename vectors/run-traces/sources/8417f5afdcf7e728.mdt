@@ -1,0 +1,31 @@
+mandate @ 0.6
+
+module example.unrun @ 0.1
+
+use std.{human, model}
+
+role lead "Lead"
+
+role reviewer "Reviewer"
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+type Item = { key: Text, n: Int }
+
+agent Worker {
+  role   "Works on one item."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill work(i: Item) -> Inferred<Item> ! {Model}
+}
+
+workflow W(i: Item) -> Inferred<Item>
+  envelope {
+    owner   reviewer
+    caps    ModelStd
+    budget  { time: 30m, steps: 20, agents: 2 }
+    shapes  [FanOutMerge]
+  }
+{
+  delegate Worker.work(i)
+}

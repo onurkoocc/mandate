@@ -1,0 +1,15 @@
+mandate @ 0.4
+
+module cli.plain @ 0.1
+
+use std.{fs, human}
+
+role reviewer "Reviewer"
+
+capability Note = fs.read("/tmp/notes")
+
+workflow Ask(title: Text) -> Untrusted<Text>
+  caps    Note
+{
+  human.ask("Why?", role: reviewer)
+}

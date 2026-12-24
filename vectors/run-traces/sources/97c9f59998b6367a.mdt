@@ -1,0 +1,32 @@
+mandate @ 0.7
+
+module test.parallel.faults @ 0.1
+
+use std.{model}
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+agent Patcher {
+  role   "Writes the patch."
+  caps   ModelStd
+  budget { steps: 4 }
+  skill patch(task: Text) -> Inferred<Text> ! {Model}
+}
+
+agent Tester {
+  role   "Writes the test."
+  caps   ModelStd
+  budget { steps: 6 }
+  skill test(task: Text) -> Inferred<Text> ! {Model}
+}
+
+workflow Both(task: Text) -> Inferred<Text>
+  caps    ModelStd
+  budget { time: 1h, steps: 20 }
+{
+  par {
+    patch = delegate Patcher.patch(task)
+    tests = delegate Tester.test(task)
+  }
+  patch
+}

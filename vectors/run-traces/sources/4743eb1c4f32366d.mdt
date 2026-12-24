@@ -1,0 +1,50 @@
+mandate @ 0.6
+
+module test.undone @ 0.1
+
+use std.{fs, human}
+
+role owner "Owner"
+
+role reviewer "Reviewer"
+
+capability Tags = fs.write("/work/tags")
+
+type Change = { branch: Text, risk: Int }
+
+effect tag_release(c: Verified<Change>) -> Receipt<Text>
+  requires caps fs.write("/work/tags")
+  critical
+  irreversible
+  idempotency required
+
+/// A change names its branch, and a reviewer approves it.
+contract Named(c: Change) {
+  accept named "The change names its branch"
+    by static len(c.branch) >= 1
+  accept approved "A reviewer approves it"
+    by human.approve(role: reviewer)
+}
+
+/// A change is small, or its owner waives that.
+contract Small(c: Change) {
+  accept small "The change is small"
+    by static c.risk < 3
+    waive by owner
+}
+
+/// Reviews the changes, then tags the release of the one that is named, or of what a person answers for it.
+workflow Ship(changes: List<Change>, c: Change) -> Bool
+  caps    Tags
+  budget { time: 1h }
+{
+  let checked = map x in changes max 5 {
+    verify x against Small(x)
+  }
+  let reviewed = human.review(checked, role: owner, deadline: 1h)
+  let named = verify c against Named(c)
+    on unmet(u) => escalate human("Which change is named?")
+  effect tag_release(named)
+    idempotent_by c.branch
+  true
+}

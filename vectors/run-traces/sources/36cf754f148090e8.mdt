@@ -1,0 +1,22 @@
+module test.ops @ 0.1
+
+use company.domain.{Issue, PullRequestDraft}
+use std.{fs, git, human, model, test}
+
+capability ModelStd = model.infer(tier: standard)
+
+capability PR = git.pr("company/backend")
+
+agent Worker {
+  caps   ModelStd
+  budget { tokens: 1k, steps: 5 }
+  skill fix(issue: Issue) -> Inferred<Text> ! {Model}
+  skill test(issue: Issue) -> Inferred<Text> ! {Model}
+}
+
+workflow Retry(issue: Issue) -> Inferred<Text>
+  caps    ModelStd
+  budget { tokens: 10k, steps: 20 }
+{
+  delegate Worker.fix(issue) supervise restart(max: 2, backoff: 30s)
+}

@@ -1,0 +1,53 @@
+module supervise @ 0.1
+
+use std.{fs, model}
+
+capability ModelEco = model.infer(tier: economy)
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repo")
+
+capability SrcRead = fs.read("/work/repo/src")
+
+type Issue = { id: Text, reproducible: Bool }
+
+agent Cheap {
+  caps   ModelEco, SrcRead
+  budget { tokens: 10k, spend: 1 USD, steps: 5 }
+  skill fix(issue: Issue) -> Inferred<Text> ! {Fs.Read, Model}
+}
+
+agent Worker {
+  caps   ModelEco, ModelStd, RepoRead
+  budget { tokens: 10k, spend: 2 USD, steps: 5 }
+  skill fix(issue: Issue) -> Inferred<Text> ! {Fs.Read, Model}
+}
+
+workflow Ask(issue: Issue) -> Inferred<Text>
+  caps    ModelStd
+  budget { tokens: 10k }
+{
+  infer Text from quote(issue) using ModelStd
+}
+
+workflow Degraded(issue: Issue) -> Inferred<Text>
+  caps    ModelEco, ModelStd, RepoRead
+  budget { spend: 10 USD }
+{
+  delegate Worker.fix(issue) supervise degrade(to: Cheap)
+}
+
+workflow Escalated(issue: Issue) -> Inferred<Text>
+  caps    ModelEco, ModelStd, RepoRead
+  budget { spend: 10 USD }
+{
+  delegate Worker.fix(issue) supervise escalate(human, role: "lead")
+}
+
+workflow Retried(issue: Issue) -> Inferred<Text>
+  caps    ModelEco, ModelStd, RepoRead
+  budget { spend: 10 USD }
+{
+  delegate Worker.fix(issue) supervise restart(max: 1)
+}

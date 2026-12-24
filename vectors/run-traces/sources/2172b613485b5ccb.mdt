@@ -1,0 +1,17 @@
+mandate @ 0.7
+
+module cli.ladder @ 0.1
+
+use std.{fs}
+
+role accountant "Accountant"
+
+capability Note = fs.read("/tmp/notes")
+
+workflow Close(title: Text) -> Bool
+  owner   accountant
+  caps    Note
+  budget { steps: 2 }
+{
+  true
+}

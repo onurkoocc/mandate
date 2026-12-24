@@ -1,0 +1,58 @@
+mandate @ 0.8
+
+module test.orders @ 0.1
+
+use std.{human, tool}
+
+role clerk "Clerk"
+
+role owner "Owner"
+
+/// The ERP: finds and posts draft invoices.
+connector erp = mcp("https://erp.acme.example/mcp")
+  version "2.3"
+  class   internal
+{
+  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>
+    read_only
+
+  tool post_draft_invoice(m: Verified<Match>, key: Text) -> Receipt<DraftId>
+    critical
+    irreversible
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_draft_invoice
+
+  tool delete_draft_invoice(id: DraftId, key: Text) -> Receipt<DraftId>
+    critical
+    idempotency key key
+    retry_class idempotent
+}
+
+capability ErpDelete = tool.call(erp, delete_draft_invoice)
+
+capability ErpDraft = tool.call(erp, post_draft_invoice)
+
+/// A draft invoice in the ERP.
+type DraftId = { draft_id: Text }
+
+/// An invoice matched to an open order of its vendor.
+type Match = { invoice_no: Text, order: Order }
+
+/// An open order of a vendor.
+type Order = { order_no: Text, vendor_id: Text, total_cents: Int }
+
+contract Approved(m: Match) {
+  accept approved "The clerk approves the match"
+    by human.approve(role: clerk)
+}
+
+/// Posts one match as a draft.
+workflow PostOne(m: Match) -> Receipt<DraftId>
+  caps    ErpDraft
+  budget { time: 10m }
+{
+  let checked = verify m against Approved(m)
+  effect erp.post_draft_invoice(checked)
+    idempotent_by m.invoice_no
+}

@@ -1,0 +1,17 @@
+mandate @ 0.6
+
+module live.probe @ 0.1
+
+use std.{model}
+
+capability ModelStd = model.infer(tier: standard)
+
+type Answer = { capital: Text }
+
+/// Asks for a country's capital.
+workflow Ask(country: Text) -> Inferred<Answer>
+  caps    ModelStd
+  budget { tokens: 200k, spend: 1 USD }
+{
+  infer Answer from quote(country)
+}

@@ -1,0 +1,30 @@
+mandate @ 0.7
+
+module cli.escalate @ 0.1
+
+use std.{fs, human}
+
+role accountant "Accountant"
+
+role finance_lead "Finance lead"
+
+capability Notes = fs.read("/work/notes")
+
+type Item = { n: Int, key: Text }
+
+contract Small(i: Item) {
+  accept small "The item is small"
+    by static i.n < 10
+    waive by accountant, finance_lead
+}
+
+workflow Check(items: List<Item>) -> Int
+  caps    Notes
+  budget { time: 1h }
+{
+  let checked = map it in items max 5 {
+    verify it against Small(it)
+  }
+  let reviewed = human.review(checked, role: accountant, deadline: 1d, escalate_to: finance_lead)
+  len(reviewed.accepted)
+}

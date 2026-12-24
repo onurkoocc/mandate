@@ -1,0 +1,15 @@
+mandate @ 0.6
+
+module test.repeat @ 0.1
+
+use acme.connectors.{mailbox}
+use acme.connectors.types.{Invoice}
+use std.{tool}
+
+capability Inbox = tool.call(mailbox, list_invoices)
+
+workflow ReadInbox() -> Untrusted<List<Invoice>>
+  caps    Inbox
+{
+  mailbox.list_invoices()
+}

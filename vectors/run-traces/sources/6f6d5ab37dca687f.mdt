@@ -1,0 +1,37 @@
+mandate @ 0.7
+
+module cli.tick @ 0.1
+
+use std.{fs, human}
+
+role reviewer "Reviewer"
+
+capability Notes = fs.read("/work/notes")
+
+type Note = { text: Text }
+
+contract Approved(n: Note) {
+  accept ok "The reviewer approved"
+    by human.approve(role: reviewer, deadline: 1h)
+}
+
+contract Hurried(n: Note) {
+  accept ok "The reviewer approved at once"
+    by human.approve(role: reviewer, deadline: 300ms)
+}
+
+workflow Rush(n: Note) -> Text
+  caps    Notes
+  budget { time: 1h }
+{
+  let checked = verify n against Hurried(n)
+  "rushed"
+}
+
+workflow Ship(n: Note) -> Text
+  caps    Notes
+  budget { time: 1h }
+{
+  let checked = verify n against Approved(n)
+  "shipped"
+}

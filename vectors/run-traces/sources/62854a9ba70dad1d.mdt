@@ -1,0 +1,44 @@
+mandate @ 0.7
+
+module example.attention.waive @ 0.1
+
+use std.{human, model}
+
+role reviewer "Reviewer"
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+type Batch = { accepted: Int, failed: List<Int> }
+
+type Item = { no: No, total: Int }
+
+type No = Text classified internal
+
+/// A match names its item; its total may differ when the reviewer waives it.
+contract Fits(it: Item, m: Item) {
+  accept same "The match is for this item"
+    by static m.no == it.no
+  accept totals "The totals are equal"
+    by static m.total == it.total
+    waive by reviewer
+}
+
+agent Matcher {
+  role   "Matches one item."
+  caps   ModelStd
+  budget { tokens: 6k, steps: 2 }
+  skill match(it: Item) -> Inferred<Item> ! {Model}
+}
+
+/// Matches each item and asks the reviewer about the rest.
+workflow Waive(items: List<Item>) -> Batch
+  caps    ModelStd
+  budget { time: 2h }
+{
+  let checked = map it in items max 4 par 2 {
+    let out = delegate Matcher.match(it)
+    verify out against Fits(it, out)
+  }
+  let reviewed = human.review(checked, role: reviewer, deadline: 1d)
+  Batch { accepted: len(reviewed.accepted), failed: reviewed.failed }
+}

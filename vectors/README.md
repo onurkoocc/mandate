@@ -1716,6 +1716,73 @@ The versions the Rust compiler reads list `mandate/0.8` in E0103 (the message an
 `vectors/mcp/limits.json`, changed by that and by nothing else (S02h's unknown version
 is now `mandate/0.9`), as did `bridge/test/facade-shape.json`'s record of `load` and `check`.
 
+## run-traces/: what the TypeScript runtime did
+
+Traces of the runtime in `runtime/` as its own tests drive it, at the commit
+`index.json` names. They are evidence for the runtime written in Rust: the twin of a
+program, given the same answers from outside, must do the same, or the difference must
+have a row in `deviations.json`. A trace is not a rule. Where a trace and the
+specification differ, the specification holds.
+
+| File | Holds |
+|---|---|
+| `<test file>/<case>.json` | one trace, `mandate/run-trace/0.1` |
+| `sources/` | the programs, the libraries and the large inputs the traces name by digest |
+| `index.json` | every trace: its test, class, phase, use, flags, SHA-256 and deviations |
+| `EXCLUDED.json` | every test case without a trace, and why |
+| `deviations.json` | the known differences: a defect of the TypeScript, a new format, or a feature that is cut |
+| `coverage.json` | the event types and action transitions the traces reach, and those they do not |
+
+A trace has `given` (the programs, the steps the test took, and what the adapters
+answered, in order), `seen` (what each step gave, the calls made, and the runs, events,
+actions and records at the end), `sites` (the names of the program's commands) and
+`servers` (the addresses of the tool servers).
+Identifiers, digests and keys are renamed in the order they appear (`run1`, `op1`,
+`dig1`), and times are relative to the first clock. The files are canonical JSON
+(RFC 8785) in ASCII, and a line feed.
+
+- `given.runtimes`: every runtime of the test and how it was set up, and `runtime` in a
+  step says which took it (`uses`: the runtimes a command made for itself). It holds how
+  decisions are taken and whose the keys are (no `member`: no lock names the key), the
+  evidence keys, the timers, the store of artifacts, the adapters there are and the
+  class of each tool. `rate_limits`, `violation_limit`, `plan_check_ms`, `libraries`
+  and `evidence.in_process_methods` are there only when they were set. `same_as` is one
+  runtime whose settings the test changed.
+- `P1#2`: a package with the digest of `P1` and another content.
+- `use`: an `oracle` can be compared step by step. `evidence` cannot be replayed as
+  it is, and its flags say why: the test wrote to the store (`tampered`), called below
+  the runtime's doors (`driven_below_the_api`), replaced a part (`mocked`,
+  `patched:*`), ran steps at once (`concurrent`), shares a setup, gave a function or an
+  object the recorder cannot write down (`unrecorded_argument`), gave a value too large to
+  keep (`given_cut`), or depends on something outside that is not recorded
+  (`outside_not_recorded`, `adapter_not_recorded`): the egress proxy, or the host's own tools.
+- `phase`: the phase of the main plan that needs the behaviour. `later` is a kept
+  behaviour with no phase yet, the agent loop with tools among them.
+- `order: partial`: branches of a `par` or a `map` are sorted by branch. Their order
+  against each other means nothing.
+- The counters `revision` and `fence` are left out of what is seen, and stay in a
+  decision that was given. A twin takes the revision from its own run.
+- `raw` holds the text of an error. It is never compared.
+- `$source` names a file of `sources/`. `$large` is a value left out for its size: its
+  length in characters, and its SHA-256. `$utf8` is a value of bytes, written as text; in
+  `$latin1` each character is one byte.
+
+`runtime/harvest/run.mjs` writes the folder. It runs the tests unmodified, with a
+recorder around the runtime's entry points, and `runtime/harvest/manifest.json` gives
+every test file its class. It fails when a file or a case is not accounted for, when a
+test fails, or when a trace holds a path or a name of the host. After `npm ci` and
+`npm run build`:
+
+```sh
+node runtime/harvest/run.mjs --check   # harvest again and compare with what is here
+node runtime/harvest/run.mjs           # harvest and write
+```
+
+The traces were recorded on Windows. A case that skips itself there is in
+`EXCLUDED.json`. CI does not harvest.
+The tag `ts-runtime-final` names the last commit that holds both the TypeScript runtime and
+this tool as the traces were made.
+
 ## Where the Rust compiler is not held to the TypeScript
 
 ### What "the same diagnostics" means

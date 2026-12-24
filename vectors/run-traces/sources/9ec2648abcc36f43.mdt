@@ -1,0 +1,39 @@
+mandate @ 0.6
+
+module example.kv @ 0.1
+
+use std.{tool}
+
+/// A store of words.
+connector kv = mcp("https://kv.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool all() -> Untrusted<Map<Text, Text>>
+    read_only
+
+  tool total() -> Untrusted<Int>
+    read_only
+
+  tool stat() -> Untrusted<Stat>
+    read_only
+
+  tool odd() -> Untrusted<Odd>
+    read_only
+}
+
+capability Kv = tool.call(kv, all)
+
+type Odd = { n: Int where n != 3 }
+
+type Pair = { a: Text, b: Text }
+
+type Stat = { pct: Int where pct in 0..100, name: Text where len(name) in 1..4, tags: Set<Text>, pairs: Set<Pair> }
+
+/// Reads the store.
+workflow Read() -> Untrusted<Map<Text, Text>>
+  caps    Kv
+  budget { time: 10m }
+{
+  kv.all()
+}

@@ -1,0 +1,21 @@
+mandate @ 0.7
+
+module test.ladder_tests @ 0.1
+
+use std.{fs}
+
+role accountant "Accountant"
+
+capability Note = fs.read("/tmp/notes")
+
+workflow Close(title: Text) -> Bool
+  owner   accountant
+  caps    Note
+  budget { steps: 2 }
+{
+  true
+}
+
+test "it closes" {
+  run Close("Q3") expect ok
+}
