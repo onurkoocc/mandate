@@ -790,14 +790,51 @@ The rule has these limits.
   request leaves the action `unknown_outcome`, also when GitHub really refuses
   it, because the first request may have taken effect or may still be on its
   way. The same holds after a worker that stopped between the commit and the
-  answer, even if it had sent nothing. Such an action does not close by
-  itself. What you can do: look at the repository for a pull request from the
-  operation's branch, then reconcile the action (`mandate reconcile`), which
-  sends the request again when it finds nothing applied, or cancel the run.
-  A run of a package of 0.1 to 0.7 still records such an action `rejected`,
-  although the pull request or the merge can exist. Reference:
-  [`spec/runtime.md`](../spec/runtime.md#gitopen_pr-on-github),
-  `runtime/src/github.ts` (`outcomeOf`), `runtime/src/github-merge.ts`.
+  answer, even if it had sent nothing, and after a first request that the
+  egress proxy denied, although that one never reached GitHub. Such an action
+  does not close by itself. What you can do: look at the repository for a
+  pull request from the operation's branch, then reconcile the action
+  (`mandate reconcile`), or cancel the run. A reconciliation that finds the
+  pull request, or the merge, confirms the action. One that finds nothing
+  applied sends the request again, but only while the action's authorization
+  is valid (the next entry). A run of a package of 0.1 to 0.7 still records
+  such an action `rejected`, although the pull request or the merge can
+  exist. The runtime tells an adapter that the operation was sent before, and
+  does not check what the adapter makes of it: another adapter that answers
+  `rejected` to a request sent again is recorded `rejected`, and a wrapper
+  that does not pass the argument on brings the old behaviour back.
+  Reference: [`spec/runtime.md`](../spec/runtime.md#gitopen_pr-on-github),
+  `runtime/src/github.ts` (`outcomeOf`), `runtime/src/github-merge.ts`,
+  `runtime/src/adapters.ts` (`ToolAdapter.execute`).
+- **A reconciliation more than 15 minutes later can end the run `failed`
+  although the pull request exists.** An authorization, given by policy or by
+  a person, is valid for 15 minutes from when it was first given (code that
+  starts a run can set another time, `authorizationTtlMs`), and a
+  reconciliation does not renew it. When the answer to `git.open_pr` or
+  `git.merge` was lost and a later reconciliation finds nothing applied, the
+  request is not sent again: the run ends `failed` with
+  `Rejected(authorization_expired)`, and the action stays `prepared` with the
+  detail `not_applied`. A change set with a member already applied stops as
+  `changeset_partial` instead. GitHub's list can be behind, so the pull
+  request or the merge can exist all the same. This holds in every language
+  version. What you can do: look at the repository before you reconcile. When
+  the pull request or the merge is there, reconcile once GitHub's list of
+  pull requests shows it. Reference: `runtime/src/interp.ts`
+  (`DEFAULT_AUTHORIZATION_TTL_MS`), `runtime/src/runtime.ts`
+  (`decideAction`), `runtime/src/journal.ts` (`authorization_expired`).
+- **A merge whose answer was lost can be made a second time.** When the
+  answer to `git.merge` was lost, and both the reconciliation and the lookup
+  of the request sent again are behind and show no pull request, the adapter
+  puts a new commit on the operation's branch and asks for a new pull request.
+  GitHub refuses a second one while the first is open, but the first is
+  merged: where GitHub allows a new pull request from that branch, it is
+  opened and merged too, and the journal names only the second. The fake
+  GitHub of the repository's tests refuses it (422), so no test shows this.
+  This holds in every language version. What you can do: before you reconcile
+  a `git.merge`, check on GitHub that no pull request from the operation's
+  branch was merged. When one was, wait until the list of pull requests shows
+  it. Reference: `runtime/src/github-merge.ts` (`attempt`),
+  `runtime/test/fake-github.ts`.
 - **A cancel can record `cancelled` although the pull request or the merge
   exists.** To cancel an action whose outcome is unknown, the GitHub adapters
   look for the pull request of the operation, and take a lookup that does not

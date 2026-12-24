@@ -12,14 +12,15 @@
 // <op> comes from the operation key, so the same operation always names the
 // same branch. That makes the effect reconcilable (§8.9): after a lost
 // response, `reconcile` looks for a pull request from a branch of this
-// operation and reports it applied, or proves it was not, and only then may
-// the action be sent again. Sending it again reuses the branch and finds an
-// existing pull request instead of opening a second one.
+// operation and reports the action applied, or not applied when it finds
+// none, and only then may the action be sent again. Sending it again looks
+// once more, and otherwise reuses the branch, from which GitHub refuses a
+// second pull request while the first is open.
 //
-// A lookup that shows no pull request does not prove that none will be there:
-// the list can be behind, and the first request can still be on its way. In a
-// run of a package of 0.8, a request sent again that is refused therefore
-// leaves the operation unknown, never rejected (`outcomeOf`).
+// A lookup that shows no pull request does not prove that none is or will be
+// there: the list can be behind, and the first request can still be on its
+// way. In a run of a package of 0.8, a request sent again that is refused
+// therefore leaves the operation unknown, never rejected (`outcomeOf`).
 //
 // The adapter contract (§16.1) also has:
 //   validateBinding  the repository the program names is this adapter's, and

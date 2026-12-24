@@ -16,10 +16,10 @@
 // moved after the action was prepared is refused, not merged. <op> comes from
 // the operation key, so the effect is reconcilable (§8.9): `reconcile` finds
 // the pull request of the operation and reports it applied if merged, or not
-// applied if it was not, and only then may the merge be sent again, which
-// finds the same branch and pull request. In a run of a package of 0.8, a
-// request sent again that is refused leaves the operation unknown, never
-// rejected (github.ts, `outcomeOf`).
+// applied if it was not or none is shown, and only then may the merge be sent
+// again, which uses the same branch, and the pull request if the lookup shows
+// it. In a run of a package of 0.8, a request sent again that is refused
+// leaves the operation unknown, never rejected (github.ts, `outcomeOf`).
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

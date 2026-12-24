@@ -281,7 +281,7 @@ died after commit. The adapter's retry class then decides what happens:
 | Retry class | On resume |
 |---|---|
 | `idempotent` | Sent again under the same operation key; the remote system applies it once |
-| `reconcilable` | The system of record is asked first; sent only with proof it was not applied |
+| `reconcilable` | The system of record is asked first; sent again only when it reports the action not applied. How much that report proves depends on the system ([GitHub](#gitopen_pr-on-github)) |
 | `non_retryable` | Never sent again; the action becomes `unknown_outcome` |
 
 An `unknown_outcome` is never retried blindly. The run needs attention
@@ -333,10 +333,23 @@ authorization.
 The effect is `reconcilable`:
 
 - `Reconcile` looks for a pull request from a branch of the operation, and
-  reports it applied, or proves it was not.
-- Sending the action again reuses the branch, and finds an existing pull
-  request instead of opening a second one.
-- After a lost response there is one pull request.
+  reports the action applied, or not applied when it finds none. GitHub's
+  list can be behind, and an earlier request can still be on its way, so
+  finding none does not prove that none exists or will exist.
+- Sending the action again looks for the pull request once more, and
+  confirms the action with the one it finds. When it finds none, it points
+  the same branch at a new commit and asks GitHub for a pull request.
+- After a lost response, GitHub keeps a second pull request from being
+  opened while the first is open: it refuses another from the same branch
+  into the same base (422). When the first was already closed or merged and
+  the lookups do not show it, a second one can be opened.
+- A definite refusal is an answer of GitHub's own with a 4xx status other
+  than 429. In a run whose main program is of 0.8 or later, it makes the
+  action `rejected` only when the operation was not sent before. After an
+  earlier request it leaves the action `unknown_outcome`, because it says
+  nothing about that request. So does a lookup that fails after a 422, on a
+  first request too. In a run of 0.1 to 0.7, a definite refusal makes the
+  action `rejected` in every case.
 
 `Prepare` refuses a file outside the working copy, or one that is not in
 it. `Cancel` is too late once a pull request exists.
@@ -1557,7 +1570,11 @@ component; [`system.md`](system.md#change-sets) has the semantics.
   `mandate reconcile` (ReconcileAction) on the stopped member's operation
   resumes the run.
 - **`git.merge`** (`GitHubMerges`): configured with `"github": { "repos": […] }`
-  and MANDATE_GITHUB_TOKEN. Its retry class is `reconcilable`.
+  and MANDATE_GITHUB_TOKEN. Its retry class is `reconcilable`. `Reconcile`
+  reports the member applied when its pull request is merged, and not
+  applied when it finds none or one that is not merged, which proves as
+  little as for [`git.open_pr`](#gitopen_pr-on-github). A refusal, 405 (not
+  mergeable) and 409 (the head moved) among them, is taken as it is there.
 
 ## Boundary verifier
 
