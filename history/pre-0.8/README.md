@@ -36,14 +36,16 @@ no language version changes), the three cases of text that does not read
 (`E0108`, `S02b`, `S11j`), `fixtures/fixbug-target/seed/` and
 `fixtures/attention/live/` (a sample project and a kit for a live session).
 
-Also not here, and to be read at the tag:
+Also not here, and to be read at commit `4b8d4bfc`, which the history of the
+tag contains (a later commit may already have changed them):
 
 - the normative text of the old languages, `spec/*.md`;
 - the test data of the Rust crates, under `crates/*/tests/` (`data`, `doors`,
   `front`, `gates`, `json_doors`, `lock` and others). Part of it was recorded
   from the retired TypeScript compiler, so a later tree cannot make it again;
-- the recorded states and calls of the TypeScript tests,
-  `runtime/test/fixtures/upgrade-1.0.0*.json` and `bridge/test/*.json`.
+- the recorded states, views and calls of the TypeScript tests:
+  `runtime/test/fixtures/upgrade-1.0.0*.json`,
+  `runtime/test/fixtures/default-views.json` and `bridge/test/*.json`.
 
 The four more are `S02a` (an unknown version, 0.9) and `E1603c`, `E1609d` and
 `E1609e` (programs of 0.8 that read older modules).
