@@ -39,7 +39,8 @@ for (const name of ["canonical", "ir", "lock"]) {
       out.push({ ...input, ...result });
     }
     total += out.length;
-    const text = `${JSON.stringify({ format: "mandate/vectors/1.0", page: `spec/v1/${page}`, about: g.about, cases: out }, null, 1)}\n`;
+    const head = JSON.stringify({ format: "mandate/vectors/1.0", page: `spec/v1/${page}`, about: g.about }, null, 1).slice(0, -2);
+    const text = `${head},\n "cases": [\n${out.map((x) => `  ${JSON.stringify(x)}`).join(",\n")}\n ]\n}\n`;
     const target = new URL(g.file, here);
     if (!check) writeFileSync(target, text);
     else if (!existsSync(target) || readFileSync(target, "utf8") !== text) problems.push(`${g.file} is not what this script writes`);

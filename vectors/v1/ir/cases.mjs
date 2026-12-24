@@ -1,0 +1,320 @@
+import { readFileSync } from "node:fs";
+import * as c from "../canonical/reference.mjs";
+import { loadSchema, matches } from "../canonical/schema.mjs";
+import { FEATURES, FUNCTIONS, KEYWORDS, TYPES, compareText, definitionDigest, programDigest, readProgram } from "./reference.mjs";
+import { decodeText, readProgramText } from "./text.mjs";
+
+const schema = loadSchema("ir.schema.json");
+const file = (n) => readFileSync(new URL(n, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const SHAPE = new Set([
+  "unknown_field", "missing_field", "unknown_kind", "unknown_op", "unknown_step", "unknown_method", "unknown_capability",
+  "wrong_shape", "unsupported_format", "negative_literal", "duplicate_item", "wrong_place",
+]);
+const schemaAgrees = (p, reason) => {
+  const ok = matches(schema, p);
+  if (!reason && !ok) return "the schema refuses a valid program";
+  if (reason && SHAPE.has(reason) && ok && !LATER.has(reason)) return `the schema accepts a program refused as ${reason}`;
+  return null;
+};
+const LATER = new Set(["duplicate_item", "wrong_place", "wrong_shape"]);
+
+const HEAD = "mandate @ 1.0\nmodule office.small @ 1.0\n";
+const SMALL = `${HEAD}use std.table.{unique}
+use adapters.csv.{read_csv, write_new_csv}
+role clerk "Clerk"
+input list: File "List"
+output out: Folder "Out"
+type Row = { no: Text "No", sum: Money<TRY> }
+type Kind = enum { a, b "B" }
+const LIMIT: Int = 5
+contract Good(r: Row) { accept no "It has a number" by static len(r.no) > 0 }
+fn twice(n: Int) -> Int { n * 2 }
+workflow Small(day: Date) -> Receipt
+  owner clerk
+  caps [fs.read(list), fs.write_new(out)]
+  budget { time: 5m }
+{
+  let t = read_csv(list, as: Row)
+  let u = unique(t.rows, by: r => r.no)
+  ignore(t.rejected, "none expected")
+  ignore(u.repeated, "seen before")
+  write_new_csv(out, "a-{day}.csv", u.kept)
+}
+`;
+const small = () => readProgramText(SMALL);
+const at = (p, path) => path.reduce((o, k) => (o === undefined ? undefined : o[k]), p);
+const change = (path, value) => {
+  const p = small();
+  const o = at(p, path.slice(0, -1));
+  const k = path.at(-1);
+  if (value === undefined) Array.isArray(o) ? o.splice(k, 1) : delete o[k];
+  else o[k] = value;
+  return p;
+};
+const W = ["defs", "Small"];
+const STEPS = [...W, "body", "steps"];
+const ROW = ["defs", "Row", "fields"];
+const TEST = ["defs", "Good", "accept", 0, "by", "test"];
+const int = (value) => ({ op: "int", value });
+const name = (n) => ({ op: "name", name: n });
+const call = (fn, args, named) => ({ op: "call", fn, args, ...(named ? { named } : {}) });
+const text = (value) => ({ op: "text", value });
+const result = (e) => ({ steps: [], result: e });
+const inConst = (value) => change(["defs", "LIMIT", "value"], value);
+const no = (n, rules, program, refused) => ({ name: n, rules, program, refused });
+const type = (t) => change(["defs", "LIMIT", "type"], t);
+
+const HOOK = [
+  ...[["connector", "http_connector"], ["schedule", "schedule"], ["query", "sql_query"], ["rule", "learned_rule"], ["wasm", "wasm_step"], ["agent", "agent"], ["effect", "effect"]].map(([kind, f]) =>
+    no(`the kept definition ${kind}`, ["IR-12"], change(["defs", "later"], { kind }), "unsupported_feature")),
+  no("the kept method reread", ["IR-12"], change(["defs", "Good", "accept", 0, "by"], { method: "reread" }), "unsupported_feature"),
+  no("the kept role member escalate", ["IR-12"], change(["defs", "clerk", "escalate"], {}), "unsupported_feature"),
+  no("the kept budget member parallel", ["IR-12"], change([...W, "budget", "parallel"], 4), "unsupported_feature"),
+  no("the kept definition member export", ["IR-12"], change(["defs", "twice", "export"], true), "unsupported_feature"),
+];
+const moved = (() => {
+  const p = small();
+  p.uses.reverse();
+  return p;
+})();
+const many = (() => {
+  const p = small();
+  for (let i = 0; i < 250; i++) p.defs[`c${i}`] = { kind: "const", type: { name: "Int" }, value: int(i) };
+  return p;
+})();
+const programs = {
+  file: "ir/programs.json",
+  about: "IR documents. A valid one has its program digest and the digest of each definition.",
+  run: (x) => {
+    const p = readProgram(Buffer.from(c.write(x.program), "utf8"));
+    return {
+      digest: programDigest(p),
+      definitions: Object.fromEntries(Object.keys(p.defs).sort(c.compareUtf16).map((n) => [n, definitionDigest(p, n)])),
+    };
+  },
+  also: (x, reason) => schemaAgrees(x.program, reason),
+  cases: [
+    { name: "a small program", rules: ["IR-2", "IR-6", "IR-42", "IR-50"], program: small() },
+    no("an unknown member", ["IR-1"], change(["comment"], "x"), "unknown_field"),
+    no("an unknown member deep inside", ["IR-1"], change([...STEPS, 0, "value", "retry"], 3), "unknown_field"),
+    no("a missing member", ["IR-1"], change(["uses"], undefined), "missing_field"),
+    no("an optional member written as null", ["IR-1"], change([...ROW, 1, "label"], null), "wrong_shape"),
+    no("a later format", ["IR-11"], change(["format"], "mandate/program/2.0"), "unsupported_format"),
+    no("an old program", ["IR-11"], { language: "mandate/0.8", module: "a.b", version: "1.0", defs: {} }, "missing_field"),
+    no("an unknown kind", ["IR-1"], change(["defs", "x"], { kind: "component" }), "unknown_kind"),
+    no("an unknown expression", ["IR-1"], inConst({ op: "delegate" }), "unknown_op"),
+    no("an unknown step", ["IR-1"], change([...STEPS, 0], { do: "loop" }), "unknown_step"),
+    no("an unknown method", ["IR-1"], change(["defs", "Good", "accept", 0, "by"], { method: "review" }), "unknown_method"),
+    no("an unknown capability", ["IR-1"], change([...W, "caps", 0], { cap: "exec" }), "unknown_capability"),
+    no("a division sign", ["IR-1"], inConst({ op: "binary", fn: "/", left: int(1), right: int(2) }), "wrong_shape"),
+    no("features out of order", ["IR-3"], change(["features"], ["infer", "ask"]), "not_sorted"),
+    no("a feature twice", ["IR-3"], change(["features"], ["ask", "ask"]), "duplicate_item"),
+    no("uses out of order", ["IR-3"], moved, "not_sorted"),
+    no("names of a use out of order", ["IR-3"], change(["uses", 0, "names"], ["write_new_csv", "read_csv"]), "not_sorted"),
+    no("caps out of order", ["IR-3"], change([...W, "caps"], [...small().defs.Small.caps].reverse()), "not_sorted"),
+    no("257 definitions", ["IR-4"], many, "too_many_definitions"),
+    no("a character that turns the direction of writing", ["IR-5"], change(["defs", "clerk", "label"], "Cl\u202eerk"), "text_control"),
+    no("a bell in a literal", ["IR-5"], inConst(text("a\u0007")), "text_control"),
+    no("no workflow", ["IR-6"], change(["defs", "Small"], undefined), "workflow_count"),
+    no("two workflows", ["IR-6"], change(["defs", "Other"], small().defs.Small), "workflow_count"),
+    no("a feature that is not used", ["IR-10"], change(["features"], ["ask"]), "feature_unused"),
+    no("a kept feature", ["IR-11"], change(["features"], ["schedule"]), "unsupported_feature"),
+    no("an unknown feature is named before an unknown member", ["IR-11"], { ...change(["features"], ["made_up"]), extra: 1 }, "unsupported_feature"),
+    ...HOOK,
+    no("a role with a capital", ["IR-20"], change(["defs", "Boss"], { kind: "role", label: "x" }), "wrong_shape"),
+    no("a type with a small letter", ["IR-20"], change(["defs", "row"], small().defs.Row), "wrong_shape"),
+    no("a name outside ASCII", ["IR-20"], change([...ROW, 0, "name"], "\u00fccret"), "wrong_shape"),
+    no("a keyword as a name", ["IR-21"], change(["defs", "stop"], { kind: "role", label: "x" }), "name_taken"),
+    no("a let that takes a function's name", ["IR-21"], change([...STEPS, 0, "name"], "twice"), "name_taken"),
+    no("a function parameter that hides a let", ["IR-21"], change([...STEPS, 1, "value", "named", "by", "params"], ["t"]), "name_taken"),
+    no("a type named like a built-in one", ["IR-21"], change(["defs", "Pair"], small().defs.Row), "name_taken"),
+    no("a type named like a currency", ["IR-21"], change(["defs", "USD"], small().defs.Row), "name_taken"),
+    no("a function named like a built-in one", ["IR-21"], change(["defs", "sum"], small().defs.twice), "name_taken"),
+    no("an unknown value", ["IR-22"], change([...W, "body", "result", "args", 2], name("nothing")), "unresolved_name"),
+    no("a let used before it stands", ["IR-22"], change([...STEPS, 0, "value", "args", 1], undefined) && change([...STEPS, 0], { do: "ignore", reason: "x", value: name("u") }), "unresolved_name"),
+    no("an unknown type", ["IR-22"], type({ name: "Float" }), "unknown_type"),
+    no("a contract as a type", ["IR-22"], type({ name: "Good" }), "unknown_type"),
+    no("an unknown enum value", ["IR-22"], inConst({ op: "enum", type: "Kind", value: "c" }), "unknown_enum_value"),
+    no("an unknown function", ["IR-22"], inConst(call("now", [])), "unknown_function"),
+    no("an unknown field of a typed record", ["IR-22"], inConst({ op: "record", type: "Row", fields: [{ name: "x", value: int(1) }] }), "unknown_record_field"),
+    no("a constant made from itself", ["IR-23"], inConst(name("LIMIT")), "cycle"),
+    no("a function that calls itself", ["IR-23"], change(["defs", "twice", "body"], result(call("twice", [name("n")]))), "cycle"),
+    no("a record inside itself, through a list", ["IR-23"], change([...ROW, 0, "type"], { name: "List", args: [{ name: "Row" }] }), "cycle"),
+    no("a library function without its use", ["IR-24"], change(["uses", 1], undefined), "not_imported"),
+    no("a use that is not called", ["IR-24"], change(["uses", 1, "names"], ["filter", "unique"]), "unused_import"),
+    no("a use of the wrong library", ["IR-24"], change(["uses", 1, "from"], "std.tables"), "unknown_import"),
+    no("an Option without its argument", ["IR-30"], type({ name: "Option" }), "type_arguments"),
+    no("an Int with an argument", ["IR-30"], type({ name: "Int", args: [{ name: "Int" }] }), "type_arguments"),
+    no("a List with a currency", ["IR-30"], type({ name: "List", currency: "TRY" }), "type_arguments"),
+    no("an EInvoice without a currency", ["IR-30"], type({ name: "EInvoice" }), "type_arguments"),
+    no("a field twice", ["IR-40"], change([...ROW, 1, "name"], "no"), "duplicate_item"),
+    no("two columns with one label", ["IR-40"], change([...ROW, 1, "label"], "No"), "duplicate_label"),
+    no("a label equal to the name", ["IR-40"], change([...ROW, 1, "label"], "sum"), "redundant_label"),
+    no("a currency column for one currency", ["IR-41"], change([...ROW, 1, "currency_label"], "Unit"), "currency_label"),
+    no("no owner", ["IR-42"], change([...W, "owner"], undefined), "missing_field"),
+    no("an owner that is no role", ["IR-42"], change([...W, "owner"], "list"), "unresolved_name"),
+    no("an input without its class", ["IR-43"], change(["defs", "list", "class"], undefined), "missing_field"),
+    no("an unknown class", ["IR-43"], change(["defs", "list", "class"], "secret"), "wrong_shape"),
+    no("a function that asks", ["IR-44"], change(["defs", "twice", "body"], result(call("ask", [], { role: name("clerk"), question: text("?"), answer: { op: "type", type: { name: "Int" } } }))), "not_pure"),
+    no("a read without its capability", ["IR-50"], change([...W, "caps", 0], undefined), "capability_missing"),
+    no("a capability that nothing uses", ["IR-50"], change([...W, "caps", 2], { cap: "model.infer", max_class: "public" }), "capability_unused"),
+    no("a model for restricted data", ["IR-51"], change([...W, "caps", 2], { cap: "model.infer", max_class: "restricted" }), "wrong_shape"),
+    no("no time limit", ["IR-53"], change([...W, "budget"], {}), "missing_field"),
+    no("tokens without a model", ["IR-53"], change([...W, "budget", "tokens"], 1000), "budget_unused"),
+    no("a write inside a let", ["IR-61"], change([...STEPS, 4], { do: "let", name: "w", value: small().defs.Small.body.result }), "wrong_place"),
+    no("a set that nothing uses", ["IR-62"], change([...STEPS, 3], undefined), "set_unused"),
+    no("a result with sets used whole", ["IR-62"], change([...STEPS, 3, "value"], name("u")), "set_expected"),
+    no("a set taken from a call without a name", ["IR-62"], change([...STEPS, 4], { do: "ignore", reason: "x", value: { op: "field", name: "kept", of: call("unique", [{ op: "list", items: [] }], { by: { op: "lambda", params: ["r"], body: name("r") } }) } }), "set_expected"),
+    no("an ignore without a reason", ["IR-63"], change([...STEPS, 3, "reason"], ""), "wrong_shape"),
+    no("a stop inside a sum", ["IR-64"], inConst({ op: "binary", fn: "+", left: int(1), right: { op: "stop", reason: text("x") } }), "wrong_place"),
+    no("a negative Int", ["IR-70"], inConst(int(-5)), "negative_literal"),
+    no("a negative Dec", ["IR-70"], inConst({ op: "dec", value: "-0.5" }), "negative_literal"),
+    no("a Dec with a zero at the end", ["IR-70"], inConst({ op: "dec", value: "0.20" }), "decimal_form"),
+    no("an amount finer than its currency", ["IR-70"], inConst({ op: "money", amount: "1.005", currency: "TRY" }), "money_scale"),
+    no("a day that does not exist", ["IR-70"], inConst({ op: "date", value: "2026-02-30" }), "date"),
+    no("a template of one text", ["IR-71"], inConst({ op: "template", parts: ["a"] }), "template_form"),
+    no("a template with two texts side by side", ["IR-71"], inConst({ op: "template", parts: ["a", "b", int(1)] }), "template_form"),
+    no("Some without None", ["IR-72"], inConst({ op: "switch", on: int(1), arms: [{ case: "Some", bind: "v", value: int(1) }] }), "switch_cases"),
+    no("a case twice", ["IR-72"], inConst({ op: "switch", on: int(1), arms: [{ case: "a", value: int(1) }, { case: "a", value: int(2) }] }), "switch_cases"),
+    no("None beside an enum value", ["IR-72"], inConst({ op: "switch", on: int(1), arms: [{ case: "None", value: int(1) }, { case: "a", value: int(2) }] }), "switch_cases"),
+    no("an argument missing", ["IR-90"], inConst(call("div", [int(1)])), "argument_count"),
+    no("an argument too many", ["IR-90"], inConst(call("abs", [int(1), int(2)])), "argument_count"),
+    no("a parameter given twice", ["IR-90"], inConst(call("twice", [int(1)], { n: int(2) })), "argument_count"),
+    no("a parameter that does not exist", ["IR-90"], inConst(call("twice", [], { m: int(2) })), "unknown_argument"),
+    no("a rounding mode missing", ["IR-91"], inConst(call("round", [int(1), int(2), int(3)])), "wrong_argument"),
+    no("a function value as a value", ["IR-91"], inConst({ op: "lambda", params: ["x"], body: name("x") }), "wrong_place"),
+    no("an output read as an input", ["IR-91"], change([...STEPS, 0, "value", "args", 0], name("out")), "wrong_argument"),
+    no("an input as a value", ["IR-91"], change([...STEPS, 2, "value"], name("list")), "wrong_place"),
+  ],
+};
+
+const V = (n, rules, body, more = {}) => ({ name: n, rules, text: SMALL.replace("  ignore(t.rejected", `${body}\n  ignore(t.rejected`), ...more });
+const swap = (n, rules, a, b, more = {}) => {
+  if (!SMALL.includes(a)) throw new Error(`${n}: ${a} is not in the text`);
+  return { name: n, rules, text: SMALL.replace(a, () => b), ...more };
+};
+const same = { expect: { digest: programDigest(small()) } };
+const bytes = (s) => Buffer.from(s, "utf8");
+const TWO = "contract Two(a: Row, b: Row) { accept no \"Same\" by static a.no == b.no }\n";
+const HUMAN = "contract Seen(r: Row) { accept ok \"Fine\" by human.approve(role: clerk) }\n";
+const add = (defs, use = "") => SMALL.replace("const LIMIT", () => `${defs}const LIMIT`).replace("{unique}", `{unique${use}}`);
+const ASK = '  let a = ask_each(u.kept, role: clerk, question: r => "{r.no}?", answer: Kind, max: 5)';
+const asks = (n, limits, extra, refused) => ({
+  name: n, rules: refused === "asks_too_low" ? ["IR-54"] : ["IR-53"],
+  text: add(HUMAN, ", ask_each").replace("time: 5m", `time: 5m${limits}`).replace("  ignore(u.rep", () => `${ASK}\n${extra}  ignore(u.rep`),
+  ...(refused ? { refused } : {}),
+});
+const texts = {
+  file: "ir/texts.json",
+  about: "Program texts and the IR they stand for. `base64` stands in for `text` where the bytes are not text.",
+  run: (x) => {
+    const p = readProgramText(decodeText(x.base64 ? Buffer.from(x.base64, "base64") : bytes(x.text)));
+    return { digest: programDigest(p), ...(x.expect ? {} : { program: p }) };
+  },
+  also: (x, reason) => {
+    if (reason) return null;
+    const p = readProgramText(decodeText(bytes(x.text)));
+    if (c.write(readProgram(bytes(c.write(p)))) !== c.write(p)) return "the IR does not read back";
+    return schemaAgrees(p, null);
+  },
+  cases: [
+    { name: "the freight program", rules: ["IR-2", "IR-10", "IR-24"], text: file("freight.mdt") },
+    { name: "a program with every other construct", rules: ["IR-2", "IR-10", "IR-54", "IR-92", "IR-93", "IR-113"], text: file("tour.mdt") },
+    { name: "the small program", rules: ["IR-114"], text: SMALL },
+    { name: "CRLF line ends", rules: ["IR-111", "IR-114"], text: SMALL.replaceAll("\n", "\r\n"), ...same },
+    { name: "on few lines, with comments", rules: ["IR-114"], text: `// made up\n${SMALL.replace(/\n(?!module)/g, " ")}// end`, ...same },
+    swap("definitions in another order", ["IR-114"], 'role clerk "Clerk"\ninput list: File "List"\n', 'input list: File "List" class confidential\nrole clerk "Clerk"\n', same),
+    swap("caps in another order, a trailing comma", ["IR-114"], "[fs.read(list), fs.write_new(out)]", "[fs.write_new(out), fs.read(list),]", same),
+    swap("a label equal to the name", ["IR-114"], "sum: Money<TRY>", 'sum: Money<TRY> "sum"', same),
+    swap("an hour in minutes", ["IR-114"], "time: 5m", "time: 60m", { expect: { digest: programDigest(change([...W, "budget", "time_minutes"], 60)) } }),
+    swap("the same hour", ["IR-114"], "time: 5m", "time: 1h", { expect: { digest: programDigest(change([...W, "budget", "time_minutes"], 60)) } }),
+    swap("a use that is never called", ["IR-115"], "{unique}", "{unique, filter}", same),
+    { name: "a use of a library that is never called", rules: ["IR-115"], text: SMALL.replace("role", "use adapters.excel.{sheet}\nrole"), ...same },
+    V("zeros at the end of a fraction", ["IR-114"], "  let x = 1.50 + 2.0"),
+    V("else if and else with an if", ["IR-114"], "  let x = if LIMIT == 1 { 1 } else if LIMIT == 2 { 2 } else { if LIMIT == 3 { 3 } else { 4 } }"),
+    V("escapes", ["IR-112"], '  let x = "\\"\\\\\\{\\n}"'),
+    V("quotes inside an expression inside a text", ["IR-113"], '  let x = "<{join(["a", "{LIMIT}"], ", ")}>"'),
+    V("a call goes on over a new line", ["IR-117"], "  let x = 1\n  - 2"),
+    V("arguments of a fn by name", ["IR-90"], "  let x = twice(n: 2)"),
+    V("ignore of a table made from a set", ["IR-63"], '  let k = u.kept\n  ignore(k + u.repeated, "a table, not a set")'),
+    V("words that are names", ["IR-21"], "  let owner = 1\n  let by = owner + 1\n  let max = by"),
+    { name: "no first line", rules: ["IR-110"], text: SMALL.slice(14), refused: "unsupported_language" },
+    swap("version 0.8", ["IR-110"], "@ 1.0", "@ 0.8", { refused: "unsupported_language" }),
+    swap("version 1.1", ["IR-110"], "@ 1.0", "@ 1.1", { refused: "unsupported_language" }),
+    { name: "invalid UTF-8", rules: ["IR-111"], base64: Buffer.concat([bytes(SMALL), Buffer.from([0x2f, 0x2f, 0xff])]).toString("base64"), refused: "invalid_utf8" },
+    { name: "a byte order mark", rules: ["IR-111"], base64: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes(SMALL)]).toString("base64"), refused: "byte_order_mark" },
+    { name: "a turned comment", rules: ["IR-111", "IR-5"], text: `${SMALL}// \u202e made up`, refused: "text_control" },
+    { name: "a text over 1 MiB", rules: ["IR-4"], padding: 1048577, refused: "size" },
+    V("a text over two lines", ["IR-112"], '  let x = "a\n  b"', { refused: "syntax" }),
+    V("an unknown escape", ["IR-112"], '  let x = "\\t"', { refused: "escape" }),
+    V("two expressions in one pair of braces", ["IR-113"], '  let x = "{1 2}"', { refused: "syntax" }),
+    V("a value that is dropped", ["IR-60"], "  twice(2)", { refused: "dropped_value" }),
+    V("an if without else that does not stop", ["IR-117"], "  if LIMIT == 1 { 2 }", { refused: "syntax" }),
+    V("a division", ["IR-117"], "  let x = 4 / 2", { refused: "syntax" }),
+    V("a chain of comparisons", ["IR-117"], "  let x = 1 < 2 < 3", { refused: "syntax" }),
+    V("a loop", ["IR-117"], "  for r in t.rows { r }", { refused: "dropped_value" }),
+    V("a positional argument after a named one", ["IR-117"], "  let x = twice(n: 1, 2)", { refused: "syntax" }),
+    V("a function that is not listed", ["IR-115"], "  let x = first(u.kept)", { refused: "not_imported" }),
+    V("an ignore whose reason is computed", ["IR-63"], '  ignore(1, "{LIMIT}")', { refused: "syntax" }),
+    swap("no owner", ["IR-42"], "  owner clerk\n", "", { refused: "missing_field" }),
+    { name: "a kept definition", rules: ["IR-12"], text: `${SMALL}schedule Monthly { }`, refused: "unsupported_feature" },
+    { name: "a contract of two in check", rules: ["IR-92"], text: add(TWO, ", check").replace("  ignore(u.rep", "  let k = check(u.kept, Two)\n  ignore(u.rep"), refused: "contract_parameters" },
+    { name: "a human criterion in check", rules: ["IR-92"], text: add(HUMAN, ", check").replace("  ignore(u.rep", "  let k = check(u.kept, Seen)\n  ignore(u.rep"), refused: "human_criterion" },
+    { name: "a record as an answer", rules: ["IR-93"], text: add("", ", ask_each").replace("time: 5m", "time: 5m, asks: 5").replace("  ignore(u.rep", () => `${ASK.replace("Kind", "Row")}\n  ignore(u.rep`), refused: "answer_type" },
+    asks("five questions", ", asks: 5", "", null),
+    asks("questions without a limit", "", "", "budget_missing"),
+    asks("a limit below the questions", ", asks: 4", "", "asks_too_low"),
+    asks("a criterion that asks counts too", ", asks: 5", '  verify t.rejected against Seen(Row { no: "1", sum: 0 TRY })\n', "asks_too_low"),
+  ],
+};
+const runText = texts.run;
+texts.run = (x) => (x.padding ? decodeText(bytes(" ".repeat(x.padding))) : runText(x));
+
+const order = {
+  file: "ir/order.json",
+  about: "Lists of texts, sorted by the Turkish alphabet.",
+  run: (x) => ({ sorted: [...x.list].sort(compareText) }),
+  also: (x) => (c.write([...x.list].reverse().sort(compareText)) === c.write([...x.list].sort(compareText)) ? null : "the order depends on the input"),
+  cases: [
+    { name: "letters", rules: ["IR-96"], list: ["z", "\u015feker", "sepet", "\u00e7ay", "cam", "\u0131rmak", "ilk", "i\u011fne", "\u00f6n", "on", "\u00fcz\u00fcm", "un", "dal", "h\u0131z"] },
+    { name: "small, capital and hats", rules: ["IR-96"], list: ["Kar", "kar", "k\u00e2r", "K\u00c2R", "KAR", "kara", "\u0130lk", "ilk", "Il\u0131k", "\u0131l\u0131k"] },
+    { name: "signs, digits, letters, the rest", rules: ["IR-96"], list: ["\u00df", "a", "9", "10", "-1", " a", "", "\u0416", "a-1", "a1", "aa"] },
+  ],
+};
+const sorted = ["\u00e7ay"];
+if (compareText("cam", sorted[0]) >= 0 || compareText("\u0131", "i") >= 0 || compareText("k\u00e2r", "kara") >= 0) throw new Error("the text order is wrong");
+
+const found = { op: new Set(), do: new Set(), kind: new Set(), fn: new Set(), type: new Set(), feature: new Set() };
+const collect = (x) => {
+  if (typeof x !== "object" || x === null) return;
+  if (typeof x.op === "string") found.op.add(x.op);
+  if (typeof x.do === "string") found.do.add(x.do);
+  if (typeof x.kind === "string") found.kind.add(x.kind);
+  if (x.op === "call") found.fn.add(x.fn);
+  if (typeof x.name === "string" && c.has(TYPES, x.name)) found.type.add(x.name);
+  Object.values(x).forEach(collect);
+};
+const all = new Set(texts.cases.filter((x) => x.text && !x.refused).map((x) => x.text));
+for (const t of all) {
+  const p = readProgramText(t);
+  p.features.forEach((f) => found.feature.add(f));
+  collect(p);
+}
+const consts = (key) => {
+  const out = new Set();
+  const walk = (x) => {
+    if (typeof x !== "object" || x === null) return;
+    const v = x.properties?.[key]?.const;
+    if (v) out.add(v);
+    Object.values(x).forEach(walk);
+  };
+  walk(schema.$defs);
+  return out;
+};
+const want = { op: consts("op"), do: consts("do"), kind: consts("kind"), fn: Object.keys(FUNCTIONS), type: ["Bool", "Int", "Dec", "Text", "Date", "Month", "Currency", "Money", "Option", "List", "Table", "SourceRef", "Receipt", "Reading", "Document", "InvoiceKind"], feature: FEATURES };
+for (const [k, list] of Object.entries(want)) for (const n of list) if (!found[k].has(n)) throw new Error(`no text uses the ${k} ${n}`);
+if (KEYWORDS.length !== 14) throw new Error("the page lists 14 keywords");
+
+export const page = "ir.md";
+export const schemas = ["ir.schema.json"];
+export const groups = [programs, texts, order];

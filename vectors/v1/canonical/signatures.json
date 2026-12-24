@@ -3,126 +3,14 @@
  "page": "spec/v1/canonical.md",
  "about": "Ed25519 signatures over a statement.",
  "cases": [
-  {
-   "name": "a valid signature",
-   "rules": [
-    "CAN-50",
-    "CAN-51",
-    "CAN-52",
-    "CAN-53"
-   ],
-   "public_key": "MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/test/1.0",
-    "at": "2026-12-25T10:00:00.000Z"
-   },
-   "signature": "iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg",
-   "signed_bytes": "bWFuZGF0ZS90ZXN0LzEuMAp7ImF0IjoiMjAyNi0xMi0yNVQxMDowMDowMC4wMDBaIiwiZm9ybWF0IjoibWFuZGF0ZS90ZXN0LzEuMCJ9",
-   "key_id": "sha256:fe9022979f3f538ee58f88fdc6d373775828d2135bc68005823ca26b425f6c23"
-  },
-  {
-   "name": "one member of the statement changed",
-   "rules": [
-    "CAN-50"
-   ],
-   "public_key": "MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/test/1.0",
-    "at": "2026-12-25T10:00:00.001Z"
-   },
-   "signature": "iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg",
-   "refused": "signature_invalid"
-  },
-  {
-   "name": "the format name changed",
-   "rules": [
-    "CAN-50"
-   ],
-   "public_key": "MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/other/1.0",
-    "at": "2026-12-25T10:00:00.000Z"
-   },
-   "signature": "iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg",
-   "refused": "signature_invalid"
-  },
-  {
-   "name": "one bit of the signature changed",
-   "rules": [
-    "CAN-53"
-   ],
-   "public_key": "MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/test/1.0",
-    "at": "2026-12-25T10:00:00.000Z"
-   },
-   "signature": "iCuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg",
-   "refused": "signature_invalid"
-  },
-  {
-   "name": "the group order added to S",
-   "rules": [
-    "CAN-53"
-   ],
-   "public_key": "MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/test/1.0",
-    "at": "2026-12-25T10:00:00.000Z"
-   },
-   "signature": "iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6OFZzUWxFzricqBeXiLhkj5EAlU2bb1RKKva0otkysGg",
-   "refused": "signature_invalid"
-  },
-  {
-   "name": "a key without its SPKI header",
-   "rules": [
-    "CAN-53"
-   ],
-   "public_key": "DWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/test/1.0",
-    "at": "2026-12-25T10:00:00.000Z"
-   },
-   "signature": "iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg",
-   "refused": "signature_invalid"
-  },
-  {
-   "name": "padding",
-   "rules": [
-    "CAN-51"
-   ],
-   "public_key": "MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/test/1.0",
-    "at": "2026-12-25T10:00:00.000Z"
-   },
-   "signature": "iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg==",
-   "refused": "base64url"
-  },
-  {
-   "name": "the plain base64 alphabet",
-   "rules": [
-    "CAN-51"
-   ],
-   "public_key": "MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/test/1.0",
-    "at": "2026-12-25T10:00:00.000Z"
-   },
-   "signature": "+SuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg",
-   "refused": "base64url"
-  },
-  {
-   "name": "an unused bit that is set",
-   "rules": [
-    "CAN-51"
-   ],
-   "public_key": "MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA",
-   "statement": {
-    "format": "mandate/test/1.0",
-    "at": "2026-12-25T10:00:00.000Z"
-   },
-   "signature": "iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCh",
-   "refused": "base64url"
-  }
+  {"name":"a valid signature","rules":["CAN-50","CAN-51","CAN-52","CAN-53"],"public_key":"MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/test/1.0","at":"2026-12-25T10:00:00.000Z"},"signature":"iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg","signed_bytes":"bWFuZGF0ZS90ZXN0LzEuMAp7ImF0IjoiMjAyNi0xMi0yNVQxMDowMDowMC4wMDBaIiwiZm9ybWF0IjoibWFuZGF0ZS90ZXN0LzEuMCJ9","key_id":"sha256:fe9022979f3f538ee58f88fdc6d373775828d2135bc68005823ca26b425f6c23"},
+  {"name":"one member of the statement changed","rules":["CAN-50"],"public_key":"MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/test/1.0","at":"2026-12-25T10:00:00.001Z"},"signature":"iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg","refused":"signature_invalid"},
+  {"name":"the format name changed","rules":["CAN-50"],"public_key":"MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/other/1.0","at":"2026-12-25T10:00:00.000Z"},"signature":"iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg","refused":"signature_invalid"},
+  {"name":"one bit of the signature changed","rules":["CAN-53"],"public_key":"MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/test/1.0","at":"2026-12-25T10:00:00.000Z"},"signature":"iCuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg","refused":"signature_invalid"},
+  {"name":"the group order added to S","rules":["CAN-53"],"public_key":"MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/test/1.0","at":"2026-12-25T10:00:00.000Z"},"signature":"iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6OFZzUWxFzricqBeXiLhkj5EAlU2bb1RKKva0otkysGg","refused":"signature_invalid"},
+  {"name":"a key without its SPKI header","rules":["CAN-53"],"public_key":"DWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/test/1.0","at":"2026-12-25T10:00:00.000Z"},"signature":"iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg","refused":"signature_invalid"},
+  {"name":"padding","rules":["CAN-51"],"public_key":"MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/test/1.0","at":"2026-12-25T10:00:00.000Z"},"signature":"iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg==","refused":"base64url"},
+  {"name":"the plain base64 alphabet","rules":["CAN-51"],"public_key":"MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/test/1.0","at":"2026-12-25T10:00:00.000Z"},"signature":"+SuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCg","refused":"base64url"},
+  {"name":"an unused bit that is set","rules":["CAN-51"],"public_key":"MCowBQYDK2VwAyEADWPA0JaUe2ICMe6_5-VkQ0m7LKwEEP3UE5jRNO2mGoA","statement":{"format":"mandate/test/1.0","at":"2026-12-25T10:00:00.000Z"},"signature":"iSuhlAq11UmDUC9QZB8HerTwj5jsGZmRbPTpkApBsC6hQaZ3Qa5gVlGNDUIENToO5EAlU2bb1RKKva0otkysCh","refused":"base64url"}
  ]
 }

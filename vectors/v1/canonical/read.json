@@ -3,295 +3,41 @@
  "page": "spec/v1/canonical.md",
  "about": "Bytes and the canonical text of the value they hold. `base64` stands in for `input` where the bytes are not text.",
  "cases": [
-  {
-   "name": "white space and member order go",
-   "rules": [
-    "CAN-2",
-    "CAN-10"
-   ],
-   "input": " { \"b\" : 1 ,\r\n\t\"a\":[ true,false , null ] } ",
-   "canonical": "{\"a\":[true,false,null],\"b\":1}"
-  },
-  {
-   "name": "invalid UTF-8",
-   "rules": [
-    "CAN-1"
-   ],
-   "base64": "Iv8i",
-   "refused": "invalid_utf8"
-  },
-  {
-   "name": "a surrogate written in UTF-8",
-   "rules": [
-    "CAN-1"
-   ],
-   "base64": "Iu2ggCI=",
-   "refused": "invalid_utf8"
-  },
-  {
-   "name": "an overlong form",
-   "rules": [
-    "CAN-1"
-   ],
-   "base64": "IsCvIg==",
-   "refused": "invalid_utf8"
-  },
-  {
-   "name": "a byte order mark",
-   "rules": [
-    "CAN-1"
-   ],
-   "base64": "77u/MQ==",
-   "refused": "byte_order_mark"
-  },
-  {
-   "name": "no value",
-   "rules": [
-    "CAN-2"
-   ],
-   "input": "",
-   "refused": "syntax"
-  },
-  {
-   "name": "two values",
-   "rules": [
-    "CAN-2"
-   ],
-   "input": "1 2",
-   "refused": "syntax"
-  },
-  {
-   "name": "a trailing comma",
-   "rules": [
-    "CAN-2"
-   ],
-   "input": "[1,]",
-   "refused": "syntax"
-  },
-  {
-   "name": "a comment",
-   "rules": [
-    "CAN-2"
-   ],
-   "input": "1 // one",
-   "refused": "syntax"
-  },
-  {
-   "name": "a leading zero",
-   "rules": [
-    "CAN-2"
-   ],
-   "input": "01",
-   "refused": "syntax"
-  },
-  {
-   "name": "a leading plus",
-   "rules": [
-    "CAN-2"
-   ],
-   "input": "+1",
-   "refused": "syntax"
-  },
-  {
-   "name": "a raw tab in a string",
-   "rules": [
-    "CAN-2"
-   ],
-   "input": "\"a\tb\"",
-   "refused": "syntax"
-  },
-  {
-   "name": "a no-break space outside a string",
-   "rules": [
-    "CAN-2"
-   ],
-   "input": " 1",
-   "refused": "syntax"
-  },
-  {
-   "name": "one name twice",
-   "rules": [
-    "CAN-3"
-   ],
-   "input": "{\"a\":1,\"a\":1}",
-   "refused": "duplicate_name"
-  },
-  {
-   "name": "one name twice, once escaped",
-   "rules": [
-    "CAN-3"
-   ],
-   "input": "{\"a\":1,\"\\u0061\":2}",
-   "refused": "duplicate_name"
-  },
-  {
-   "name": "__proto__ is a name like any other",
-   "rules": [
-    "CAN-3"
-   ],
-   "input": "{\"__proto__\":1,\"a\":2}",
-   "canonical": "{\"__proto__\":1,\"a\":2}"
-  },
-  {
-   "name": "__proto__ twice",
-   "rules": [
-    "CAN-3"
-   ],
-   "input": "{\"__proto__\":1,\"__proto__\":2}",
-   "refused": "duplicate_name"
-  },
-  {
-   "name": "a lone high surrogate",
-   "rules": [
-    "CAN-4"
-   ],
-   "input": "\"\\ud83d\"",
-   "refused": "lone_surrogate"
-  },
-  {
-   "name": "surrogates in the wrong order",
-   "rules": [
-    "CAN-4"
-   ],
-   "input": "\"\\ude00\\ud83d\"",
-   "refused": "lone_surrogate"
-  },
-  {
-   "name": "a lone surrogate in a name",
-   "rules": [
-    "CAN-4"
-   ],
-   "input": "{\"\\udc00\":1}",
-   "refused": "lone_surrogate"
-  },
-  {
-   "name": "an escaped pair is one character",
-   "rules": [
-    "CAN-4",
-    "CAN-11"
-   ],
-   "input": "\"\\ud83d\\ude00\"",
-   "canonical": "\"😀\""
-  },
-  {
-   "name": "a fraction",
-   "rules": [
-    "CAN-5"
-   ],
-   "input": "1.5",
-   "refused": "number_form"
-  },
-  {
-   "name": "a whole number with a point",
-   "rules": [
-    "CAN-5"
-   ],
-   "input": "1.0",
-   "refused": "number_form"
-  },
-  {
-   "name": "an exponent",
-   "rules": [
-    "CAN-5"
-   ],
-   "input": "1e3",
-   "refused": "number_form"
-  },
-  {
-   "name": "negative zero",
-   "rules": [
-    "CAN-5"
-   ],
-   "input": "-0",
-   "refused": "number_form"
-  },
-  {
-   "name": "the greatest number",
-   "rules": [
-    "CAN-6"
-   ],
-   "input": "9007199254740991",
-   "canonical": "9007199254740991"
-  },
-  {
-   "name": "the least number",
-   "rules": [
-    "CAN-6"
-   ],
-   "input": "-9007199254740991",
-   "canonical": "-9007199254740991"
-  },
-  {
-   "name": "one above the greatest",
-   "rules": [
-    "CAN-6"
-   ],
-   "input": "9007199254740992",
-   "refused": "number_range"
-  },
-  {
-   "name": "one below the least",
-   "rules": [
-    "CAN-6"
-   ],
-   "input": "-9007199254740992",
-   "refused": "number_range"
-  },
-  {
-   "name": "depth 64",
-   "rules": [
-    "CAN-7"
-   ],
-   "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
-   "canonical": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
-  },
-  {
-   "name": "depth 65",
-   "rules": [
-    "CAN-7"
-   ],
-   "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
-   "refused": "depth"
-  },
-  {
-   "name": "a number at depth 65",
-   "rules": [
-    "CAN-7"
-   ],
-   "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
-   "refused": "depth"
-  },
-  {
-   "name": "names sort by UTF-16 code units, not by code points",
-   "rules": [
-    "CAN-10"
-   ],
-   "input": "{\"\\uffff\":1,\"\\ue000\":2,\"😀\":3,\"é\":4,\"z\":5,\"\":6,\"B\":7,\"a\":8,\"10\":9,\"9\":10}",
-   "canonical": "{\"\":6,\"10\":9,\"9\":10,\"B\":7,\"a\":8,\"z\":5,\"é\":4,\"😀\":3,\"\":2,\"￿\":1}"
-  },
-  {
-   "name": "short escapes",
-   "rules": [
-    "CAN-11"
-   ],
-   "input": "\"\\u0022\\u005c\\u002f\\u0008\\u0009\\u000a\\u000c\\u000d\"",
-   "canonical": "\"\\\"\\\\/\\b\\t\\n\\f\\r\""
-  },
-  {
-   "name": "other control characters, and DEL as it is",
-   "rules": [
-    "CAN-11"
-   ],
-   "input": "\"\\u0000\\u001F\\u007f\\u2028\"",
-   "canonical": "\"\\u0000\\u001f \""
-  },
-  {
-   "name": "a letter and its decomposed form stay apart",
-   "rules": [
-    "CAN-12"
-   ],
-   "input": "{\"é\":1,\"e\\u0301\":2}",
-   "canonical": "{\"é\":2,\"é\":1}"
-  }
+  {"name":"white space and member order go","rules":["CAN-2","CAN-10"],"input":" { \"b\" : 1 ,\r\n\t\"a\":[ true,false , null ] } ","canonical":"{\"a\":[true,false,null],\"b\":1}"},
+  {"name":"invalid UTF-8","rules":["CAN-1"],"base64":"Iv8i","refused":"invalid_utf8"},
+  {"name":"a surrogate written in UTF-8","rules":["CAN-1"],"base64":"Iu2ggCI=","refused":"invalid_utf8"},
+  {"name":"an overlong form","rules":["CAN-1"],"base64":"IsCvIg==","refused":"invalid_utf8"},
+  {"name":"a byte order mark","rules":["CAN-1"],"base64":"77u/MQ==","refused":"byte_order_mark"},
+  {"name":"no value","rules":["CAN-2"],"input":"","refused":"syntax"},
+  {"name":"two values","rules":["CAN-2"],"input":"1 2","refused":"syntax"},
+  {"name":"a trailing comma","rules":["CAN-2"],"input":"[1,]","refused":"syntax"},
+  {"name":"a comment","rules":["CAN-2"],"input":"1 // one","refused":"syntax"},
+  {"name":"a leading zero","rules":["CAN-2"],"input":"01","refused":"syntax"},
+  {"name":"a leading plus","rules":["CAN-2"],"input":"+1","refused":"syntax"},
+  {"name":"a raw tab in a string","rules":["CAN-2"],"input":"\"a\tb\"","refused":"syntax"},
+  {"name":"a no-break space outside a string","rules":["CAN-2"],"input":" 1","refused":"syntax"},
+  {"name":"one name twice","rules":["CAN-3"],"input":"{\"a\":1,\"a\":1}","refused":"duplicate_name"},
+  {"name":"one name twice, once escaped","rules":["CAN-3"],"input":"{\"a\":1,\"\\u0061\":2}","refused":"duplicate_name"},
+  {"name":"__proto__ is a name like any other","rules":["CAN-3"],"input":"{\"__proto__\":1,\"a\":2}","canonical":"{\"__proto__\":1,\"a\":2}"},
+  {"name":"__proto__ twice","rules":["CAN-3"],"input":"{\"__proto__\":1,\"__proto__\":2}","refused":"duplicate_name"},
+  {"name":"a lone high surrogate","rules":["CAN-4"],"input":"\"\\ud83d\"","refused":"lone_surrogate"},
+  {"name":"surrogates in the wrong order","rules":["CAN-4"],"input":"\"\\ude00\\ud83d\"","refused":"lone_surrogate"},
+  {"name":"a lone surrogate in a name","rules":["CAN-4"],"input":"{\"\\udc00\":1}","refused":"lone_surrogate"},
+  {"name":"an escaped pair is one character","rules":["CAN-4","CAN-11"],"input":"\"\\ud83d\\ude00\"","canonical":"\"😀\""},
+  {"name":"a fraction","rules":["CAN-5"],"input":"1.5","refused":"number_form"},
+  {"name":"a whole number with a point","rules":["CAN-5"],"input":"1.0","refused":"number_form"},
+  {"name":"an exponent","rules":["CAN-5"],"input":"1e3","refused":"number_form"},
+  {"name":"negative zero","rules":["CAN-5"],"input":"-0","refused":"number_form"},
+  {"name":"the greatest number","rules":["CAN-6"],"input":"9007199254740991","canonical":"9007199254740991"},
+  {"name":"the least number","rules":["CAN-6"],"input":"-9007199254740991","canonical":"-9007199254740991"},
+  {"name":"one above the greatest","rules":["CAN-6"],"input":"9007199254740992","refused":"number_range"},
+  {"name":"one below the least","rules":["CAN-6"],"input":"-9007199254740992","refused":"number_range"},
+  {"name":"depth 64","rules":["CAN-7"],"input":"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]","canonical":"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"},
+  {"name":"depth 65","rules":["CAN-7"],"input":"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]","refused":"depth"},
+  {"name":"a number at depth 65","rules":["CAN-7"],"input":"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]","refused":"depth"},
+  {"name":"names sort by UTF-16 code units, not by code points","rules":["CAN-10"],"input":"{\"\\uffff\":1,\"\\ue000\":2,\"😀\":3,\"é\":4,\"z\":5,\"\":6,\"B\":7,\"a\":8,\"10\":9,\"9\":10}","canonical":"{\"\":6,\"10\":9,\"9\":10,\"B\":7,\"a\":8,\"z\":5,\"é\":4,\"😀\":3,\"\":2,\"￿\":1}"},
+  {"name":"short escapes","rules":["CAN-11"],"input":"\"\\u0022\\u005c\\u002f\\u0008\\u0009\\u000a\\u000c\\u000d\"","canonical":"\"\\\"\\\\/\\b\\t\\n\\f\\r\""},
+  {"name":"other control characters, and DEL as it is","rules":["CAN-11"],"input":"\"\\u0000\\u001F\\u007f\\u2028\"","canonical":"\"\\u0000\\u001f \""},
+  {"name":"a letter and its decomposed form stay apart","rules":["CAN-12"],"input":"{\"é\":1,\"e\\u0301\":2}","canonical":"{\"é\":2,\"é\":1}"}
  ]
 }

@@ -1,0 +1,50 @@
+mandate @ 1.0
+module office.freight @ 1.0
+use std.table.{match_exact, select, filter, first, check, ask_each, infer_each}
+use adapters.excel.{read_sheet, sheet, write_new_workbook}
+use adapters.text.{read_text_folder}
+
+role  logistics "Logistics clerk"
+input  shipments: File   "Shipment list"
+input  slips:     Folder "Freight slips" class confidential
+output reports:   Folder "Results"
+
+type Shipment = { code: Text "Takip No", agreed: Money<TRY> "Anlaşılan Ücret", kg: Dec "Ağırlık" where kg > 0 }
+type Slip     = { code: Text, fee: Money<TRY> }
+type Line     = { code: Text "Takip No", fee: Money<TRY> "Ücret", how: How "Yol" }
+type How      = enum { rule "Rule", person "Person" }
+type Choice   = enum { pay "Pay", dispute "Dispute" }
+
+// Does the slip really say what the model read?
+contract OnSlip(e: Reading<Document, Slip>) {
+  accept code "The number is on the slip" by static mentions(e.row.text, e.value.code)
+  accept fee  "The fee is on the slip"    by static mentions(e.row.text, e.value.fee)
+}
+contract SameFee(s: Shipment, p: Slip) {
+  accept fee "The fee is the agreed one" by static s.agreed == p.fee
+}
+fn line(code: Text, fee: Money<TRY>, how: How) -> Line { Line { code: code, fee: fee, how: how } }
+
+workflow CheckFreight(month: Month) -> Receipt
+  owner  logistics
+  caps   [fs.read(shipments), fs.read(slips), fs.write_new(reports), model.infer(max_class: confidential)]
+  budget { time: 20m, tokens: 200k, spend: 2.00 USD, asks: 20 }
+{
+  let list  = read_sheet(shipments, "Sevkiyat", as: Shipment)
+  let docs  = read_text_folder(slips)
+  let read  = infer_each(docs.rows, as: Slip, give: d => d.text, prompt: "Write the tracking number and the total fee of the slip.")
+  let ok    = check(read.done, OnSlip)
+  let m     = match_exact(list.rows, select(ok.accepted, e => e.value),
+                left_key: s => s.code, right_key: p => p.code, accept: SameFee)
+  let asked = ask_each(m.ambiguous, role: logistics, answer: Choice, max: 20,
+                question: a => "{a.key}: the fee differs or there are several slips. Pay the first one?")
+  let paid  = select(m.matched, x => line(x.left.code, x.right.fee, How.rule))
+           + select(filter(asked, a => a.answer == Choice.pay), a => line(a.row.key, must(first(a.row.right), "no slip").fee, How.person))
+  write_new_workbook(reports, "freight-{month}.xlsx", [
+    sheet("To pay", paid),
+    sheet("Dispute", select(filter(asked, a => a.answer == Choice.dispute), a => { code: a.row.key })),
+    sheet("No slip", m.only_left), sheet("Not listed", m.only_right),
+    sheet("Not read", select(ok.open, o => { slip: o.row.row.name, reason: join(o.unmet, "; ") })
+                    + select(read.failed, f => { slip: f.row.name, reason: f.reason })),
+    sheet("Unreadable rows", list.rejected + docs.rejected) ])
+}
