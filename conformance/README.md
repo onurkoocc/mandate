@@ -398,7 +398,7 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `E1507i` | A review whose `escalate_to` names no role definition | E1507 |
 | `E1504` | A criterion met by `human.approve` with a waiver (a mutation: a contract added) | E1504 |
 | `E1504a` | A criterion whose method includes `human.approve` through `and`, with a waiver | E1504 |
-| `E1505` | A value verified against a contract with a waiver as an argument of `git.merge`, after an approval (a mutation of a program that checks) | E1505 |
+| `E1505` | A value verified against a contract with a waiver as an argument of a declared irreversible effect, after an approval (a mutation of a program that checks) | E1505 |
 | `E1505a` | The same through a `let` whose declared type names no contract | E1505 |
 | `E1505b` | A field of such a value as an argument of a declared irreversible effect | E1505 |
 | `E1505c` | What a function gives back of such a value | E1505 |
@@ -426,7 +426,7 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `E0213d` | A record literal of an alias of `Review` | E0213 |
 | `E0213e` | An `infer` whose target is an alias of `Review` | E0213 |
 | `E0213f` | A declared effect whose result is a union with a `Declined` in a variant | E0213 |
-| `E1505h` | A value a waiver may rest on, given by a later arm of a `switch`, as an argument of `git.merge` | E1505 |
+| `E1505h` | A value a waiver may rest on, given by a later arm of a `switch`, as an argument of a declared irreversible effect | E1505 |
 | `E1505i` | The same through `pause and x` | E1505 |
 | `E1505j` | The same through a block that ends with a `let` | E1505 |
 | `E1505k` | The same through a block that ends with an `if` | E1505 |
@@ -797,10 +797,10 @@ it runs natively (CI's `rust` job), not under WebAssembly.
 
 **`mandate-ir`.** `crates/mandate-ir/tests/conformance.rs` runs, with the Rust
 crate alone, the cases that need only the strict JSON reader and the hashes, and
-counts the rest as skipped, with the reason (it prints `ran 7, skipped 165 (of
-172)`). It runs a `compile` case with a JSON input and none of `patch`,
+counts the rest as skipped, with the reason; it prints how many it ran and
+skipped. It reads the cases here and those in `history/pre-0.8/conformance/`. It runs a `compile` case with a JSON input and none of `patch`,
 `modules`, `lock`, `subprogram`, `amendment` and `base`, when it expects `ok`
-with `hashes` and no diagnostics (P01a, S10a, S10b, S11a, S11b, S11m): the
+with `hashes` and no diagnostics (here P01a, S10a, S10b, S11a, S11b, S11m): the
 reader must accept the input with no diagnostic and the hashes must be the
 case's.
 

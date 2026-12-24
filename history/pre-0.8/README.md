@@ -5,9 +5,10 @@ it before it kept language 0.8 alone: the conformance cases, the files they
 read, the stored results (vectors), and the schemas of the program and the
 lock. It is a record. The compiler still reads these languages, and until
 it does not, the tests of how it reads them take the cases from here
-(`cases_before_0_8` in `crates/mandate-testkit/src/lib.rs`,
-`bridge/test/facade-calls.ts`). Nothing else in the build reads it, and the packages and archives the project builds for a release do
-not hold it. The source archives that GitHub makes of a release by itself are
+(for example through `cases_before_0_8` in
+`crates/mandate-testkit/src/lib.rs` and in `bridge/test/facade-calls.ts`).
+Nothing but tests reads it, and the packages and archives the project builds
+for a release do not hold it. The source archives that GitHub makes of a release by itself are
 the whole tree, and so hold it.
 
 Every file is a byte-for-byte copy from commit
