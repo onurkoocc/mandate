@@ -10,7 +10,7 @@
   ],
   "language": "mandate/0.7",
   "input": {
-    "file": "../E1602/program.mdt",
+    "file": "program.mdt",
     "kind": "mdt"
   },
   "modules": [
