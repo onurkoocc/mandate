@@ -9,6 +9,10 @@ environment.
   `scripts/wasi-test.mjs` sets to `/repo`) or else from this crate's
   directory; `read_bytes`, `read_text`, `read_json` (with `mandate-ir`'s
   strict reader), `parse_json`, `subdirectories`, `files`.
+- `conformance_cases()`: every case of `conformance/`, its directory's name and
+  its `case.json`, sorted by name. A test that walks the folder takes its cases
+  from here: it leaves out `conformance/run/`, and a directory whose `case.json`
+  is missing or does not read is an error.
 - `sha256(text)`: `sha256:<hex>`, as the golden file writes a digest.
 - `Golden`: `vectors/golden/outputs.json`, by program and output name
   (`programs`, `output_names`, `outputs`, `digest`).

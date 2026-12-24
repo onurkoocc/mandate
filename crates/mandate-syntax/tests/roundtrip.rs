@@ -28,7 +28,7 @@
 
 use mandate_ir::{Value, canonicalize, has_errors};
 use mandate_syntax::{SourceKind, load, print_program};
-use mandate_testkit::{files, read_json, read_text, run_gate, subdirectories};
+use mandate_testkit::{conformance_cases, files, read_json, read_text, run_gate, subdirectories};
 
 /// Files that do not round trip, by path, with the reason. None.
 const PENDING: &[&str] = &[];
@@ -49,6 +49,15 @@ fn mdt_files_below(dir: &str) -> Vec<String> {
         .expect("a directory listing")
         .into_iter()
         .flat_map(|sub| mdt_files(&format!("{dir}/{sub}")))
+        .collect()
+}
+
+/// The `.mdt` files in the directories of the conformance cases.
+fn mdt_files_of_the_cases() -> Vec<String> {
+    conformance_cases()
+        .expect("the conformance cases")
+        .into_iter()
+        .flat_map(|(id, _)| mdt_files(&format!("conformance/{id}")))
         .collect()
 }
 
@@ -107,7 +116,7 @@ fn round_trip(path: &str) -> Result<(), String> {
 fn fmt_round_trips() {
     let mut paths: Vec<String> = Vec::new();
     paths.extend(mdt_files_below("fixtures"));
-    paths.extend(mdt_files_below("conformance"));
+    paths.extend(mdt_files_of_the_cases());
     let mut problems: Vec<String> = Vec::new();
     let mut excluded: Vec<(String, Vec<String>)> = Vec::new();
     let mut programs: Vec<String> = Vec::new();

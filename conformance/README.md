@@ -26,7 +26,9 @@ own input files (`program.mdt` or `program.ir.json`, module files,
 The name `run` directly under `conformance/` is reserved: `conformance/run/` is
 no case but the place of the runtime's own cases, whose format is another one,
 and the readers of the cases described here pass over it. Every other directory
-is a case, and one without a `case.json` that reads fails the tests.
+is a case. One whose `case.json` is missing or does not read fails the Rust
+tests; the TypeScript tests that read the cases pass over a directory without a
+`case.json`.
 
 ## Fields of case.json
 
