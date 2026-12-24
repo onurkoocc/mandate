@@ -348,8 +348,10 @@ The effect is `reconcilable`:
   action `rejected` only when the operation was not sent before. After an
   earlier request it leaves the action `unknown_outcome`, because it says
   nothing about that request. So does a lookup that fails after a 422, on a
-  first request too. In a run of 0.1 to 0.7, a definite refusal makes the
-  action `rejected` in every case.
+  first request too. A 422 on the pull request is followed by another lookup,
+  and one it finds confirms the action, in every version. In a run of 0.1 to
+  0.7, any other definite refusal that ends the attempt makes the action
+  `rejected`, whatever was sent before.
 
 `Prepare` refuses a file outside the working copy, or one that is not in
 it. `Cancel` is too late once a pull request exists.

@@ -813,7 +813,8 @@ The rule has these limits.
   reconciliation does not renew it. When the answer to `git.open_pr` or
   `git.merge` was lost and a later reconciliation finds nothing applied, the
   request is not sent again: the run ends `failed` with
-  `Rejected(authorization_expired)`, and the action stays `prepared` with the
+  `Rejected(authorization_expired)`, unless the program handles `Rejected`,
+  and the action stays `prepared` with the
   detail `not_applied`. A change set with a member already applied stops as
   `changeset_partial` instead. GitHub's list can be behind, so the pull
   request or the merge can exist all the same. This holds in every language
