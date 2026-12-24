@@ -1,0 +1,338 @@
+import * as c from "../canonical/reference.mjs";
+import { testKey } from "../canonical/cases.mjs";
+import { loadSchema, matches } from "../canonical/schema.mjs";
+import { LIBRARIES } from "../ir/reference.mjs";
+import { readProgramText } from "../ir/text.mjs";
+import * as l from "./reference.mjs";
+
+const schema = loadSchema("lock.schema.json");
+const SHAPE = new Set(["unknown_field", "missing_field", "wrong_shape", "unsupported_feature", "unavailable_isolation", "unknown_scheme", "unsupported_format", "digest", "decimal_form"]);
+const agrees = (d, reason) => {
+  const ok = matches(schema, d);
+  if (!reason && !ok) return "the schema refuses a valid document";
+  if (reason && SHAPE.has(reason) && ok) return `the schema accepts a document refused as ${reason}`;
+  return null;
+};
+const copy = (v) => JSON.parse(JSON.stringify(v));
+const change = (base, path, value) => {
+  const d = copy(base);
+  const o = path.slice(0, -1).reduce((x, k) => x[k], d);
+  if (value === undefined) delete o[path.at(-1)];
+  else o[path.at(-1)] = value;
+  return d;
+};
+const no = (name, rules, input, refused) => ({ name, rules, ...input, refused });
+const utf8 = (s) => Buffer.from(s, "utf8");
+const distinct = () => {
+  const seen = new Map();
+  return (k, name) => {
+    if (seen.has(k) && seen.get(k) !== name) return `the digest is that of ${seen.get(k)}`;
+    seen.set(k, name);
+    return null;
+  };
+};
+
+const TEXT = `mandate @ 1.0
+module office.copy @ 1.0
+use std.table.{unique}
+use adapters.csv.{read_csv, write_new_csv}
+role clerk "Clerk"
+input list: File "List"
+output out: Folder "Out"
+type Row = { no: Text "No" }
+workflow Copy() -> Receipt
+  owner clerk
+  caps [fs.read(list), fs.write_new(out)]
+  budget { time: 5m }
+{
+  let t = read_csv(list, as: Row)
+  let u = unique(t.rows, by: r => r.no)
+  ignore(t.rejected, "none expected")
+  ignore(u.repeated, "seen before")
+  write_new_csv(out, "copy.csv", u.kept)
+}
+`;
+const program = readProgramText(TEXT);
+const table = {
+  format: "mandate/library/1.0", name: "std.table", version: "1.0.0", requires: {}, modules: {},
+  intrinsics: Object.keys(LIBRARIES["std.table"]).sort(c.compareUtf16),
+};
+const manifest = {
+  format: "mandate/adapter/1.0", name: "adapters.csv", version: "1.0.0", isolation: "defined", destinations: [], secrets: [],
+  targets: Object.fromEntries(["linux-x86_64", "macos-aarch64", "windows-x86_64"].map((t) => [t, { bytes: 1000, digest: c.rawDigest(utf8(`made-up ${t}`)) }])),
+  operations: {
+    read_csv: {
+      effect: "read_only", retry: "read_only", key: null, reconcile: null, touches: ["input"], time_ms: 60000, output_bytes: 16777216,
+      input_schema: { type: "object", properties: { file: { type: "string" } } }, output_schema: { type: "object" },
+    },
+    write_new_csv: {
+      effect: "write", retry: "non_retryable", key: null, reconcile: null, touches: ["output"], time_ms: 60000, output_bytes: 65536,
+      input_schema: { type: "object", properties: { name: { type: "string" }, rows: { type: "array" } } }, output_schema: { type: "object" },
+    },
+  },
+};
+const portable = {
+  format: "mandate/portable/1.0",
+  libraries: { "std.table": { digest: c.digest(table), version: "1.0.0" } },
+  adapters: { "adapters.csv": { manifest: c.digest(manifest), version: "1.0.0" } },
+  assurance: { retest: "stop", sample_rows: 10, supervised_runs: 3 },
+  isolation: "defined",
+  lineage: null,
+  signatures: [],
+};
+const base = l.packageDocument(program, portable);
+const K = c.digest(base);
+const older = c.rawDigest(utf8("made-up older version"));
+const one = testKey("made-up preparer");
+const two = testKey("made-up second preparer");
+const signed = (d, ...keys) => {
+  const out = copy(d);
+  const k = c.digest(l.packageDocument(program, out));
+  out.signatures = keys
+    .map((key) => {
+      const s = { at: "2026-12-25T10:00:00.000Z", public_key: key.publicKey, scheme: "ed25519" };
+      return { ...s, signature: key.sign(l.statement(k, out, s)) };
+    })
+    .sort((a, b) => c.compareUtf16(l.keyId(a), l.keyId(b)));
+  return out;
+};
+const file = (d, text = TEXT) => ({ text: `${text}--- mandate portable 1.0\n${c.write(d)}\n` });
+const sameK = { expect: { package_digest: K } };
+const withOne = signed(portable, one);
+const both = signed({ ...portable, lineage: older }, one, two);
+const middle = { ...table, name: "std.more", intrinsics: [], requires: { "std.table": c.digest(table) } };
+
+const files = {
+  file: "lock/files.json",
+  about: "`.mdt` files with their portable part. The reader has loaded the library std.table of libraries.json.",
+  run: (x) => l.openText(utf8(x.text), [table]),
+  also: (x, reason) => (reason ? null : agrees(JSON.parse(l.split(utf8(x.text)).portable), null)),
+  cases: [
+    { name: "a file without signatures", rules: ["LOCK-1", "LOCK-2", "LOCK-11", "LOCK-13", "LOCK-20"], ...file(portable), ...sameK },
+    { name: "no line end at the end", rules: ["LOCK-2"], text: file(portable).text.slice(0, -1), ...sameK },
+    { name: "CRLF line ends", rules: ["LOCK-2"], text: file(portable).text.replaceAll("\n", "\r\n"), ...sameK },
+    { name: "a comment in the program", rules: ["LOCK-22"], ...file(withOne, `// made up\n${TEXT}`), ...sameK },
+    { name: "one signature", rules: ["LOCK-20", "LOCK-70", "LOCK-73"], ...file(withOne), ...sameK },
+    { name: "two signatures and an earlier version", rules: ["LOCK-20", "LOCK-22", "LOCK-72", "LOCK-73"], ...file(both), ...sameK },
+    no("no portable part", ["LOCK-4"], { text: TEXT }, "not_locked"),
+    no("a later portable part", ["LOCK-3"], { text: file(portable).text.replace("portable 1.0", "portable 2.0") }, "unsupported_trailer"),
+    no("a space after the line", ["LOCK-3"], { text: file(portable).text.replace("portable 1.0", "portable 1.0 ") }, "unsupported_trailer"),
+    no("the line without an object", ["LOCK-2"], { text: `${TEXT}--- mandate portable 1.0\n` }, "trailer"),
+    no("text after the object", ["LOCK-2"], { text: `${file(portable).text}// more\n` }, "trailer"),
+    no("two portable parts", ["LOCK-2"], { text: file(portable).text + file(portable, "").text }, "trailer"),
+    no("two line ends at the end", ["LOCK-2"], { text: `${file(portable).text}\n` }, "trailer"),
+    no("an object that is not canonical", ["LOCK-2"], { text: file(portable).text.replace('{"adapters"', '{ "adapters"') }, "not_canonical"),
+    no("a file with no program", ["LOCK-1"], file(portable, ""), "unsupported_language"),
+    no("an unknown member", ["LOCK-10"], file(change(portable, ["note"], "x")), "unknown_field"),
+    no("a tariff in the file", ["LOCK-10"], file(change(portable, ["tariff"], {})), "unknown_field"),
+    no("a member missing", ["LOCK-10"], file(change(portable, ["lineage"], undefined)), "missing_field"),
+    no("a setting missing", ["LOCK-13"], file(change(portable, ["assurance", "retest"], undefined)), "missing_field"),
+    no("the kept setting shadow", ["LOCK-10"], file(change(portable, ["assurance", "shadow"], true)), "unsupported_feature"),
+    no("the kept setting question_rate", ["LOCK-10"], file(change(portable, ["assurance", "question_rate"], 1)), "unsupported_feature"),
+    no("isolation that 1.0 cannot give", ["LOCK-12"], file(change(portable, ["isolation"], "isolated")), "unavailable_isolation"),
+    no("a library without its pin", ["LOCK-11"], file(change(portable, ["libraries"], {})), "pin_missing"),
+    no("an adapter without its pin", ["LOCK-11"], file(change(portable, ["adapters"], {})), "pin_missing"),
+    no("a pin that nothing uses", ["LOCK-11"], file(change(portable, ["adapters", "adapters.excel"], portable.adapters["adapters.csv"])), "pin_unused"),
+    no("a loaded library that is not the pinned one", ["LOCK-30"], file(change(portable, ["libraries", "std.table", "digest"], older)), "library_mismatch"),
+    no("a signature of another scheme", ["LOCK-71"], file(change(withOne, ["signatures", 0, "scheme"], "rsa")), "unknown_scheme"),
+    no("the kept scheme webauthn", ["LOCK-71"], file(change(withOne, ["signatures", 0, "scheme"], "webauthn")), "unsupported_feature"),
+    no("one key twice", ["LOCK-72"], file({ ...withOne, signatures: [withOne.signatures[0], withOne.signatures[0]] }), "duplicate_item"),
+    no("signatures out of order", ["LOCK-72"], file({ ...both, signatures: [...both.signatures].reverse() }), "not_sorted"),
+    no("the program changed after signing", ["LOCK-70"], file(withOne, TEXT.replace("copy.csv", "c0py.csv")), "signature_invalid"),
+    no("an adapter changed after signing", ["LOCK-70"], file(change(withOne, ["adapters", "adapters.csv", "manifest"], older)), "signature_invalid"),
+    no("a protection loosened after signing", ["LOCK-70"], file(change(withOne, ["assurance", "sample_rows"], 9)), "signature_invalid"),
+    no("the earlier version changed after signing", ["LOCK-70"], file(change(withOne, ["lineage"], older)), "signature_invalid"),
+    no("the time changed after signing", ["LOCK-70"], file(change(withOne, ["signatures", 0, "at"], "2026-12-25T10:00:00.001Z")), "signature_invalid"),
+    no("the key changed after signing", ["LOCK-70"], file(change(withOne, ["signatures", 0, "public_key"], two.publicKey)), "signature_invalid"),
+  ],
+};
+
+const ownK = distinct();
+const other = (name, path, value) => ({ name, rules: ["LOCK-21"], document: change(base, path, value) });
+const packages = {
+  file: "lock/packages.json",
+  about: "Package documents. Each differs from the first in one member, and every digest is another one.",
+  run: (x) => ({ package_digest: c.digest(x.document) }),
+  also: (x) => agrees(x.document, null) ?? ownK(c.digest(x.document), x.name),
+  cases: [
+    { name: "the package of files.json", rules: ["LOCK-20"], document: base, ...sameK },
+    other("another program", ["program"], older),
+    other("another library", ["libraries", "std.table", "digest"], older),
+    other("another version of a library", ["libraries", "std.table", "version"], "1.0.1"),
+    other("another adapter", ["adapters", "adapters.csv", "manifest"], older),
+    other("another version of an adapter", ["adapters", "adapters.csv", "version"], "1.0.1"),
+    other("fewer supervised runs", ["assurance", "supervised_runs"], 2),
+    other("fewer rows shown", ["assurance", "sample_rows"], 9),
+    other("tests run again without asking", ["assurance", "retest"], "auto"),
+  ],
+};
+
+const source = (d) => ({ document: { format: "mandate/source/1.0", portable: d, program } });
+const sources = {
+  file: "lock/sources.json",
+  about: "The same two parts as one JSON document.",
+  run: (x) => l.openSource(utf8(c.write(x.document)), [table]),
+  also: (x, reason) => agrees(x.document, reason),
+  cases: [
+    { name: "without signatures", rules: ["LOCK-5"], ...source(portable), ...sameK },
+    { name: "with signatures", rules: ["LOCK-5"], ...source(both), ...sameK },
+    no("without the portable part", ["LOCK-5"], { document: { format: "mandate/source/1.0", program } }, "missing_field"),
+    no("a later format", ["LOCK-5"], { document: { ...source(portable).document, format: "mandate/source/2.0" } }, "unsupported_format"),
+  ],
+};
+
+const libraries = {
+  file: "lock/libraries.json",
+  about: "Library documents and their digests.",
+  run: (x) => ({ digest: l.libraryDigest(x.library) }),
+  also: (x, reason) => agrees(x.library, reason),
+  cases: [
+    { name: "std.table", rules: ["LOCK-30", "LOCK-31"], library: table },
+    { name: "a library that requires another", rules: ["LOCK-30"], library: middle },
+    no("std.table without one of its functions", ["LOCK-31"], { library: { ...table, intrinsics: table.intrinsics.slice(1) } }, "intrinsics"),
+    no("another library with functions of the language", ["LOCK-31"], { library: { ...middle, intrinsics: ["sum"] } }, "intrinsics"),
+    no("a requirement without a digest", ["LOCK-30"], { library: { ...middle, requires: { "std.table": "1.0.0" } } }, "digest"),
+  ],
+};
+const pins = (...libs) => Object.fromEntries(libs.map((x) => [x.name, { digest: c.digest(x), version: x.version }]));
+const closure = {
+  file: "lock/closure.json",
+  about: "What a program uses, the library pins of its file, and the library documents the reader has loaded.",
+  run: (x) => {
+    l.checkPins({ uses: x.uses.map((from) => ({ from })) }, { libraries: x.pins, adapters: {} }, x.loaded);
+    return {};
+  },
+  cases: [
+    { name: "a required library is pinned too", rules: ["LOCK-11", "LOCK-32"], uses: ["std.more"], pins: pins(middle, table), loaded: [middle, table] },
+    no("a required library without its pin", ["LOCK-32"], { uses: ["std.more"], pins: pins(middle), loaded: [middle, table] }, "pin_missing"),
+    no("a required library pinned with another digest", ["LOCK-32"], { uses: ["std.more"], pins: { ...pins(middle), "std.table": { digest: older, version: "1.0.0" } }, loaded: [middle, table] }, "library_mismatch"),
+  ],
+};
+
+const OP = (path, value) => ({ manifest: change(manifest, ["operations", ...path], value) });
+const keyed = change(manifest, ["operations", "write_new_csv"], { ...manifest.operations.write_new_csv, retry: "reconcilable", key: "name", reconcile: "read_csv" });
+const adapters = {
+  file: "lock/adapters.json",
+  about: "Adapter manifests and the digests a package pins.",
+  run: (x) => {
+    l.checkAdapter(x.manifest);
+    return { digest: c.digest(x.manifest) };
+  },
+  also: (x, reason) => agrees(x.manifest, reason),
+  cases: [
+    { name: "a manifest", rules: ["LOCK-40", "LOCK-41"], manifest },
+    { name: "an operation with a key and a way to reconcile", rules: ["LOCK-44"], manifest: keyed },
+    { name: "an outside party and a secret", rules: ["LOCK-40"], manifest: { ...manifest, destinations: [{ company: "Made-up Inc.", country: "US", host: "api.example.com" }], secrets: ["API_KEY"] } },
+    no("no list of destinations", ["LOCK-40"], { manifest: change(manifest, ["destinations"], undefined) }, "missing_field"),
+    no("no limit of time", ["LOCK-40"], OP(["read_csv", "time_ms"], undefined), "missing_field"),
+    no("an adapter that needs isolation", ["LOCK-12"], { manifest: { ...manifest, isolation: "isolated" } }, "unavailable_isolation"),
+    no("no target", ["LOCK-41"], { manifest: { ...manifest, targets: {} } }, "wrong_shape"),
+    no("an unknown target", ["LOCK-41"], { manifest: { ...manifest, targets: { "other-x86_64": manifest.targets["linux-x86_64"] } } }, "wrong_shape"),
+    no("a size of zero", ["LOCK-41"], { manifest: change(manifest, ["targets", "linux-x86_64", "bytes"], 0) }, "wrong_shape"),
+    no("a write that says it only reads", ["LOCK-44"], OP(["write_new_csv", "retry"], "read_only"), "operation"),
+    no("idempotent without a key", ["LOCK-44"], OP(["write_new_csv", "retry"], "idempotent"), "operation"),
+    no("a key that is no input", ["LOCK-44"], { manifest: change(keyed, ["operations", "write_new_csv", "key"], "number") }, "operation"),
+    no("reconciled by a write", ["LOCK-44"], { manifest: change(keyed, ["operations", "write_new_csv", "reconcile"], "write_new_csv") }, "operation"),
+    no("a read that touches an output", ["LOCK-45"], OP(["read_csv", "touches"], ["output"]), "operation"),
+  ],
+};
+
+const holder = c.rawDigest(c.fromBase64url(one.publicKey));
+const binding = { format: "mandate/binding/1.0", package: K, model: null, roles: { clerk: [holder] }, secrets: {} };
+const near = {
+  provider: "openai_compatible", endpoint: "http://localhost:11434/v1", model: "made-up-model", effort: null, max_output_tokens: 4096, secret: null, destination: null,
+};
+const far = { ...near, endpoint: "https://api.example.com/v1", secret: "made-up", destination: { company: "Made-up Inc.", country: "US" } };
+const need = (over = {}) => ({ features: [], roles: ["clerk"], package: K, adapter_secrets: {}, ...over });
+const infer = need({ features: ["infer"] });
+const secret = need({ adapter_secrets: { "adapters.csv": ["API_KEY"] } });
+const ownB = distinct();
+const bindings = {
+  file: "lock/bindings.json",
+  about: "Local bindings, against what the package needs. Every valid one has its own digest.",
+  run: (x) => {
+    const p = { features: x.needs.features, defs: Object.fromEntries(x.needs.roles.map((n) => [n, { kind: "role" }])) };
+    const from = Object.entries(x.needs.adapter_secrets).map(([name, secrets]) => ({ name, secrets }));
+    return { digest: l.bind(p, x.needs.package, from, x.binding) };
+  },
+  also: (x, reason) => agrees(x.binding, reason) ?? (reason ? null : ownB(c.digest(x.binding), x.name)),
+  cases: [
+    { name: "no model", rules: ["LOCK-50", "LOCK-52"], needs: need(), binding },
+    { name: "another holder of the role", rules: ["LOCK-50"], needs: need(), binding: { ...binding, roles: { clerk: [older] } } },
+    { name: "a model on this computer", rules: ["LOCK-50", "LOCK-51"], needs: infer, binding: { ...binding, model: near } },
+    { name: "another model", rules: ["LOCK-50", "LOCK-51"], needs: infer, binding: { ...binding, model: { ...near, model: "made-up-model-2" } } },
+    { name: "a model elsewhere", rules: ["LOCK-51"], needs: infer, binding: { ...binding, model: far } },
+    { name: "the secret of an adapter", rules: ["LOCK-53"], needs: secret, binding: { ...binding, secrets: { "adapters.csv": { API_KEY: "made-up" } } } },
+    no("a binding for another package", ["LOCK-55"], { needs: need(), binding: { ...binding, package: older } }, "binding_package"),
+    no("a model missing", ["LOCK-51"], { needs: infer, binding }, "binding"),
+    no("a model that nothing needs", ["LOCK-51"], { needs: need(), binding: { ...binding, model: near } }, "binding"),
+    no("http to another computer", ["LOCK-51"], { needs: infer, binding: { ...binding, model: { ...far, endpoint: "http://api.example.com/v1" } } }, "binding"),
+    no("a user name in the address", ["LOCK-51"], { needs: infer, binding: { ...binding, model: { ...far, endpoint: "https://someone@api.example.com/v1" } } }, "binding"),
+    no("a model elsewhere that does not say where", ["LOCK-51"], { needs: infer, binding: { ...binding, model: { ...far, destination: null } } }, "binding"),
+    no("a role without a holder", ["LOCK-52"], { needs: need(), binding: { ...binding, roles: {} } }, "binding"),
+    no("a role the program does not have", ["LOCK-52"], { needs: need(), binding: { ...binding, roles: { clerk: [holder], chief: [holder] } } }, "binding"),
+    no("a secret missing", ["LOCK-53"], { needs: secret, binding }, "binding"),
+    no("the kept member models_by_step", ["LOCK-10"], { needs: need(), binding: { ...binding, models_by_step: {} } }, "unsupported_feature"),
+    no("a path in a binding", ["LOCK-10"], { needs: need(), binding: { ...binding, inputs: { list: "made-up" } } }, "unknown_field"),
+  ],
+};
+
+const band = (from, to, x = {}) => ({ from, to, input: "0.27", output: "1.1", cache_read: "0.07", cache_write: "0.27", ...x });
+const tariff = {
+  format: "mandate/tariff/1.0", provider: "made_up", model: "made-up-model", currency: "USD",
+  source: { kind: "table", ref: "made-up price list" }, as_of: "2026-12-25T00:00:00.000Z",
+  bands: [band(0, 990, { input: "0.54", output: "2.2" }), band(990, 1440)],
+};
+const banded = (...bands) => ({ tariff: { ...tariff, bands } });
+const tariffs = {
+  file: "lock/tariffs.json",
+  about: "Tariffs, their digests, and what a call reserves in millionths of the currency.",
+  run: (x) => {
+    const micros = l.reserve(x.tariff, x.tokens_in ?? 0, x.tokens_out ?? 0);
+    return { digest: c.digest(x.tariff), reserved_micros: micros };
+  },
+  also: (x, reason) => agrees(x.tariff, reason),
+  cases: [
+    { name: "two bands, the highest price counts", rules: ["LOCK-60", "LOCK-62"], tariff, tokens_in: 1000, tokens_out: 100, expect: { reserved_micros: 760 } },
+    { name: "rounded up once, after the sum", rules: ["LOCK-62"], ...banded(band(0, 1440, { input: "0.3", cache_write: "0.3", output: "0.3" })), tokens_in: 1, tokens_out: 1, expect: { reserved_micros: 1 } },
+    { name: "a sum that a double would round up", rules: ["LOCK-62"], ...banded(band(0, 1440, { input: "0.8", cache_write: "0.8", output: "0.6" })), tokens_in: 3, tokens_out: 1, expect: { reserved_micros: 3 } },
+    { name: "writing to the cache costs more than input", rules: ["LOCK-62"], ...banded(band(0, 1440, { input: "3", cache_write: "3.75", output: "15" })), tokens_in: 1000, tokens_out: 1000, expect: { reserved_micros: 18750 } },
+    { name: "nothing used", rules: ["LOCK-62"], tariff, tokens_in: 0, tokens_out: 0, expect: { reserved_micros: 0 } },
+    no("a gap between bands", ["LOCK-60"], banded(band(0, 600), band(601, 1440)), "tariff"),
+    no("bands that overlap", ["LOCK-60"], banded(band(0, 600), band(599, 1440)), "tariff"),
+    no("a day that ends early", ["LOCK-60"], banded(band(0, 1439)), "tariff"),
+    no("a negative price", ["LOCK-60"], banded(band(0, 1440, { input: "-1" })), "tariff"),
+    no("a price with a zero at the end", ["LOCK-60"], banded(band(0, 1440, { input: "3.00" })), "decimal_form"),
+    no("a price without its source", ["LOCK-60"], { tariff: change(tariff, ["source"], undefined) }, "missing_field"),
+  ],
+};
+
+const settings = {
+  file: "lock/settings.json",
+  about: "The settings of the package, the user and the computer, and the ones in force.",
+  run: (x) => ({ in_force: c.write(l.strictest(...x.settings)) }),
+  cases: [
+    { name: "the strictest of each", rules: ["LOCK-14"], settings: [portable.assurance, { retest: "auto", sample_rows: 50, supervised_runs: 0 }, { retest: "auto", sample_rows: 0, supervised_runs: 5 }], expect: { in_force: '{"retest":"stop","sample_rows":50,"supervised_runs":5}' } },
+    { name: "looser settings change nothing", rules: ["LOCK-14"], settings: [portable.assurance, { retest: "auto", sample_rows: 0, supervised_runs: 0 }], expect: { in_force: '{"retest":"stop","sample_rows":10,"supervised_runs":3}' } },
+  ],
+};
+
+const separate = {
+  file: "lock/separate.json",
+  about: "K, B and T of one package with a model and a tariff.",
+  run: (x) => {
+    const b = { ...binding, model: x.model };
+    l.checkBinding(b);
+    l.checkTariff(x.tariff);
+    return { K: b.package, B: c.digest(b), T: c.digest(x.tariff) };
+  },
+  cases: [
+    { name: "a model and its tariff", rules: ["LOCK-61"], model: near, tariff, expect: { K } },
+    { name: "a new tariff changes only T", rules: ["LOCK-61"], model: near, tariff: { ...tariff, as_of: "2026-12-26T00:00:00.000Z" }, expect: { K, B: c.digest({ ...binding, model: near }) } },
+    { name: "a new model changes only B", rules: ["LOCK-50"], model: { ...near, model: "made-up-model-2" }, tariff, expect: { K, T: c.digest(tariff) } },
+  ],
+};
+
+export const page = "lock.md";
+export const schemas = ["lock.schema.json"];
+export const groups = [files, packages, sources, libraries, closure, adapters, bindings, tariffs, settings, separate];
