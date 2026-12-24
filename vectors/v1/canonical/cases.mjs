@@ -236,6 +236,26 @@ const addOrder = (t) => {
   for (let i = 32; i < 64; i++, s >>= 8n) b[i] = Number(s & 255n);
   return b.toString("base64url");
 };
+const { ORDER, add, bytes32, decode, encode, little, times: multiply } = c.curve;
+const hash = (...parts) => createHash("sha512").update(Buffer.concat(parts)).digest();
+const base = decode(Buffer.concat([Buffer.from([0x58]), Buffer.alloc(31, 0x66)]));
+const secret = (word) => {
+  const h = hash(createHash("sha256").update(word).digest()).subarray(0, 32);
+  h[0] &= 248;
+  h[31] = (h[31] & 127) | 64;
+  return little(h);
+};
+const raw = (t) => Buffer.from(t, "base64url").subarray(12);
+const spki = (point) => Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), point]).toString("base64url");
+const crafted = (key, commit, r, a) => {
+  const k = little(hash(commit, key, c.signedBytes(statement))) % ORDER;
+  return { public_key: spki(key), statement, signature: Buffer.concat([commit, bytes32((r + k * a) % ORDER)]).toString("base64url") };
+};
+const ours = raw(signer.publicKey);
+const own = secret("made-up signer");
+if (!encode(multiply(base, own)).equals(ours)) throw new Error("the curve is wrong");
+const seven = multiply(base, 7n);
+const NEUTRAL = bytes32(1n);
 const signatures = {
   file: "canonical/signatures.json",
   about: "Ed25519 signatures over a statement.",
@@ -252,6 +272,11 @@ const signatures = {
     { name: "the format name changed", rules: ["CAN-50"], public_key: signer.publicKey, statement: { ...statement, format: "mandate/other/1.0" }, signature: good, refused: "signature_invalid" },
     { name: "one bit of the signature changed", rules: ["CAN-53"], public_key: signer.publicKey, statement, signature: flip(good), refused: "signature_invalid" },
     { name: "the group order added to S", rules: ["CAN-53"], public_key: signer.publicKey, statement, signature: addOrder(good), refused: "signature_invalid" },
+    { name: "a public key of small order, which signs everything", rules: ["CAN-55"], ...crafted(NEUTRAL, encode(seven), 7n, 0n), refused: "signature_invalid" },
+    { name: "a public key whose y is not below the prime", rules: ["CAN-55"], ...crafted(bytes32(2n ** 255n - 18n), encode(seven), 7n, 0n), refused: "signature_invalid" },
+    { name: "an R of small order", rules: ["CAN-55"], ...crafted(ours, NEUTRAL, 0n, own), refused: "signature_invalid" },
+    { name: "valid only in the form with the cofactor", rules: ["CAN-55"], ...crafted(ours, encode(add(seven, [0n, 2n ** 255n - 20n])), 7n, own), refused: "signature_invalid" },
+    { name: "the same signature without the added point", rules: ["CAN-55"], ...crafted(ours, encode(seven), 7n, own) },
     { name: "a key without its SPKI header", rules: ["CAN-53"], public_key: Buffer.from(signer.publicKey, "base64url").subarray(12).toString("base64url"), statement, signature: good, refused: "signature_invalid" },
     { name: "padding", rules: ["CAN-51"], public_key: signer.publicKey, statement, signature: `${good}==`, refused: "base64url" },
     { name: "the plain base64 alphabet", rules: ["CAN-51"], public_key: signer.publicKey, statement, signature: `+${good.slice(1)}`, refused: "base64url" },

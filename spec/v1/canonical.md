@@ -37,7 +37,9 @@ vector has one fault.
   `number_range`.
 - **CAN-7** (vector). The outermost value is at depth 1 and a value inside an
   array or an object is one deeper. A value deeper than 64 MUST be refused as
-  `depth`.
+  `depth`. What travels inside other documents (a program, the portable part, a
+  payload value) MUST NOT be deeper than 60, counted from itself, so that it
+  still fits there.
 - **CAN-8** (vector). A document MUST be refused when it holds a member that
   its format does not define, as `unknown_field` with the member's name, and
   when it lacks a member that its format requires, as `missing_field`. No
@@ -120,6 +122,9 @@ name that starts with `$` is a tagged value; every other object is a record.
 Two values of one type are equal when their canonical texts are equal, after
 the origins of rows are left out. An `Int` that meets a `Dec` is widened first.
 
+These rules hold for values of the language. A member that a format defines
+itself, such as limits by currency code, has the shape of that format's schema.
+
 ## Numbers from outside
 
 A model, an adapter or a file may send a JSON number with a fraction.
@@ -153,7 +158,8 @@ A model, an adapter or a file may send a JSON number with a fraction.
   from 32 bytes of the system's secure random source, new for each
   commitment.
 - **CAN-44** (case). A value that may be personal MUST enter a journal or a
-  decision only as a salted commitment, never as a plain digest.
+  decision only as a salted commitment, never as a plain digest. The one
+  exception is the key of an operation (JNL-13), whose limit is stated there.
 
 A format name is `mandate/<name>/1.0`. One name has one meaning. These pages
 give them out:
@@ -180,5 +186,11 @@ The decision and journal pages list their own names.
   with a 44 byte SPKI key and a 64 byte signature. A verifier MUST refuse a
   signature whose `S` is not below the group order. A failure is
   `signature_invalid`.
+- **CAN-55** (vector). Two correct verifiers MUST agree on every Ed25519
+  signature, so the strict form is the only one. The public key and `R` MUST be
+  canonical encodings of points (`y` below 2^255 − 19, no sign on `x` = 0) that
+  are not of small order. The equation is `[S]B = R + [k]A`, without the
+  cofactor. Refused as `signature_invalid`. This holds for every signature with
+  an Ed25519 key, WebAuthn included.
 - **CAN-54** (case). A signature's bytes MUST NOT serve as an identity or as a
   key of uniqueness, because one statement can have several valid signatures.

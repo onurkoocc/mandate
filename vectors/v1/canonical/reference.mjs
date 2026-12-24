@@ -17,6 +17,7 @@ export const MINOR = JSON.parse(
 ).minor_digits;
 
 const MAX_DEPTH = 64;
+const MAX_CARRIED_DEPTH = 60;
 const MAX_COEFFICIENT = 2n ** 127n - 1n;
 const MAX_SCALE = 18;
 const NUMBER = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
@@ -139,6 +140,9 @@ export function parse(bytes, { number = readInteger, name = () => {} } = {}) {
   if (i !== s.length) refuse("syntax", "text after the value");
   return out;
 }
+
+const deeper = (v, n) => n < 1 || (typeof v === "object" && v !== null && Object.values(v).some((x) => deeper(x, n - 1)));
+export const checkCarried = (v) => (deeper(v, MAX_CARRIED_DEPTH) ? refuse("depth", "a carried document") : v);
 
 const SHORT = { "\b": "\\b", "\t": "\\t", "\n": "\\n", "\f": "\\f", "\r": "\\r", '"': '\\"', "\\": "\\\\" };
 const quote = (s) => {
@@ -355,13 +359,53 @@ export function fromBase64url(text) {
 }
 const ED25519_SPKI = Buffer.from("302a300506032b6570032100", "hex");
 const ORDER = 2n ** 252n + 27742317777372353535851937790883648493n;
+const Q = 2n ** 255n - 19n;
+const field = (a) => ((a % Q) + Q) % Q;
+const power = (b, e) => {
+  let r = 1n;
+  for (let x = field(b); e > 0n; e >>= 1n, x = (x * x) % Q) if (e & 1n) r = (r * x) % Q;
+  return r;
+};
+const inverse = (a) => power(a, Q - 2n);
+const D = field(-121665n * inverse(121666n));
+const ROOT = power(2n, (Q - 1n) / 4n);
+const little = (bytes) => BigInt(`0x${Buffer.from(bytes).reverse().toString("hex")}`);
+const bytes32 = (n) => Buffer.from(n.toString(16).padStart(64, "0"), "hex").reverse();
+export const curve = {
+  ORDER,
+  little,
+  bytes32,
+  decode(bytes) {
+    const n = little(bytes);
+    const y = n & (2n ** 255n - 1n);
+    if (y >= Q) return null;
+    const square = field((y * y - 1n) * inverse(D * y * y + 1n));
+    let x = power(square, (Q + 3n) / 8n);
+    if ((x * x) % Q !== square) x = (x * ROOT) % Q;
+    if ((x * x) % Q !== square || (x === 0n && n >> 255n === 1n)) return null;
+    return [(x & 1n) === n >> 255n ? x : field(-x), y];
+  },
+  encode: ([x, y]) => bytes32(y | ((x & 1n) << 255n)),
+  add([a, b], [c, d]) {
+    const t = D * a * b * c * d;
+    return [field((a * d + b * c) * inverse(1n + t)), field((b * d + a * c) * inverse(1n - t))];
+  },
+  times(p, k) {
+    let r = [0n, 1n];
+    for (; k > 0n; k >>= 1n, p = curve.add(p, p)) if (k & 1n) r = curve.add(r, p);
+    return r;
+  },
+};
+export const strictPoint = (bytes) => {
+  const p = curve.decode(bytes);
+  return p !== null && curve.encode(curve.times(p, 8n)).compare(bytes32(1n)) !== 0;
+};
 export function verifyEd25519(publicKey, signature, statement) {
   const key = fromBase64url(publicKey);
   const sig = fromBase64url(signature);
   const invalid = () => refuse("signature_invalid");
   if (key.length !== 44 || !key.subarray(0, 12).equals(ED25519_SPKI) || sig.length !== 64) invalid();
-  const s = BigInt(`0x${Buffer.from(sig.subarray(32)).reverse().toString("hex")}`);
-  if (s >= ORDER) invalid();
+  if (little(sig.subarray(32)) >= ORDER || !strictPoint(key.subarray(12)) || !strictPoint(sig.subarray(0, 32))) invalid();
   let ok = false;
   try {
     ok = verify(null, signedBytes(statement), createPublicKey({ key, format: "der", type: "spki" }), sig);
