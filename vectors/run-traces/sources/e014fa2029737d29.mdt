@@ -1,0 +1,15 @@
+mandate @ 0.6
+
+module example.lib @ 0.1
+
+use std.{human}
+
+pub role accountant "Accountant"
+
+pub type Note = { text: Text }
+
+/// The role that approves is named by a parameter of a role's name.
+pub contract C(n: Note, accountant: Text) {
+  accept ok "approved"
+    by human.approve(role: accountant)
+}

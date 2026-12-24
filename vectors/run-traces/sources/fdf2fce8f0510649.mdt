@@ -1,0 +1,14 @@
+mandate @ 0.2
+
+module cli.terminal @ 0.1
+
+use std.{fs}
+
+capability Note = fs.read("/tmp/notes")
+
+workflow Hello(name: Text) -> Text
+  caps    Note
+  budget { time: 1m }
+{
+  name
+}

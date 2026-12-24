@@ -1,0 +1,18 @@
+mandate @ 0.7
+
+module cli.asks @ 0.1
+
+use std.{human}
+
+role accountant "Accountant"
+
+workflow Ask(note: Text) -> Text
+  caps    []
+  budget { steps: 4, asks: 3 }
+{
+  let a = human.ask("Is {note} right?", role: accountant)
+  if len(note) > 3 {
+    human.ask("Long: {note}?", role: accountant)
+  }
+  "done"
+}

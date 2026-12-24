@@ -1,0 +1,21 @@
+mandate @ 0.2
+
+module g12 @ 0.1
+
+use std.{net}
+
+capability Billing = net.https(hosts: ["billing.partner.example"])
+
+agent remote BillingAgent = a2a("https://billing.partner.example/.well-known/agent-card.json")
+  version "1.0"
+  trust untrusted
+  caps Billing
+  skills {
+    quote(order: Text) -> Text
+  }
+
+workflow Quote(order: Text) -> Untrusted<Text>
+  caps    Billing
+{
+  delegate BillingAgent.quote(order)
+}

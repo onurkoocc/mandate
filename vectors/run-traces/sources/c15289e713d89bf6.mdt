@@ -1,0 +1,57 @@
+mandate @ 0.7
+
+module example.attention.owner @ 0.1
+
+use std.{human, model}
+
+role accountant "Accountant"
+
+role finance_lead "Finance lead"
+
+capability ModelStd = model.infer(tier: standard, max_class: confidential)
+
+type Item = { name: Text }
+
+agent Writer {
+  role   "Writes one line about an item."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill write(i: Item) -> Inferred<Text> ! {Model}
+}
+
+/// Has `work` write a line about one item, tells `checker` how long it is,
+/// and asks `checker` whether it will do.
+pattern Line(
+  work: skill(Item) -> Inferred<Text>,
+  checker: role
+) -> Untrusted<Text>
+{
+  stage write "Write the line"
+  let line = delegate work(Item { name: "a" })
+  report to checker "Line written" { words: len(line) }
+
+  stage check "Check the line"
+  human.ask("Will {line} do?", role: checker)
+}
+
+/// The pattern applied, the accountant asked: the finance lead approves its
+/// card and signs its promotions.
+workflow Check = Line(
+    work: Writer.write,
+    checker: accountant)
+  owner   finance_lead
+  caps    ModelStd
+  budget { time: 10m, steps: 6 }
+
+/// Writes one line about an item and tells the accountant how long it is.
+/// The accountant approves its card and signs its promotions.
+workflow Describe(name: Text) -> Inferred<Text>
+  owner   accountant
+  caps    ModelStd
+  budget { time: 5m, steps: 4 }
+{
+  stage write "Write the line"
+  let line = delegate Writer.write(Item { name })
+  report to accountant "Line written" { words: len(line) }
+  line
+}

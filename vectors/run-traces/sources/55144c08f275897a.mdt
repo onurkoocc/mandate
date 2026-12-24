@@ -1,0 +1,22 @@
+mandate @ 0.2
+
+module g4 @ 0.1
+
+use std.{fs, model}
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repo")
+
+agent Reader {
+  caps   ModelStd, RepoRead
+  budget { tokens: 100k, spend: 1 USD, steps: 6 }
+  skill look(task: Text) -> Inferred<Text> ! {Fs.Read, Model}
+}
+
+workflow Look(task: Text) -> Inferred<Text>
+  caps    ModelStd, RepoRead
+  budget { spend: 2 USD }
+{
+  delegate Reader.look(task) with caps RepoRead.narrow("/work/repo/src")
+}

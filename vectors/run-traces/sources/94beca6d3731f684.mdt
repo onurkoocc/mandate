@@ -1,0 +1,95 @@
+mandate @ 0.7
+
+module example.attention.run @ 0.1
+
+use std.{human, model}
+
+role auditor "Auditor"
+
+role observer "Observer"
+
+role reviewer "Reviewer"
+
+capability ModelStd = model.infer(tier: standard, max_class: confidential)
+
+type Note = { text: Text, words: Int }
+
+type Secret = Text classified confidential
+
+contract Said(name: Text, line: Text) {
+  accept said "The greeting is not empty"
+    by static line != ""
+}
+
+agent Greeter {
+  role   "Writes one line of greeting."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill greet(name: Text) -> Inferred<Text> ! {Model}
+  skill note(name: Text) -> Inferred<Note> ! {Model}
+  skill fail(name: Text) -> Inferred<Text> ! {Model}
+}
+
+/// A report of one large value, and how long it is.
+workflow Big(text: Text) -> Int
+  caps    ModelStd
+  budget { time: 5m, steps: 1 }
+{
+  stage only "Count the text"
+  report to reviewer "Counted" { text: text, chars: len(text) }
+  len(text)
+}
+
+/// A stage, and a step in it that fails.
+workflow Fails(name: Text) -> Inferred<Text>
+  caps    ModelStd
+  budget { time: 5m, steps: 2 }
+{
+  stage try "Try once"
+  delegate Greeter.fail(name)
+}
+
+/// A report of a field of what the greeter gave, which it may not have.
+workflow Field(name: Text) -> Int
+  caps    ModelStd
+  budget { time: 5m, steps: 2 }
+{
+  let note = delegate Greeter.note(name)
+  report to reviewer "Noted" { words: note.words }
+  1
+}
+
+workflow Greet(name: Text, secret: Secret) -> Verified<Text, Said>
+  caps    ModelStd
+  budget { time: 5m, steps: 8 }
+{
+  stage draft "Write the greeting"
+  let line = delegate Greeter.greet(name)
+  report to reviewer "Greeting drafted" {
+    draft: line,
+    words: len(line),
+    name: name,
+    both: "{line} for {name}",
+    note: Note { text: name, words: len(line) },
+    secret: secret
+  }
+
+  stage check "Check the greeting"
+  let ok = verify line against Said(name, line)
+  let why = human.ask("Why this greeting?", role: reviewer)
+  loop max_iter 2 {
+    report to auditor "One round" { greeting: ok, why: why }
+  }
+  report to reviewer "Greeting checked" { greeting: ok, why: why }
+  ok
+}
+
+/// The same field, read by a statement that is not a report.
+workflow Plain(name: Text) -> Int
+  caps    ModelStd
+  budget { time: 5m, steps: 2 }
+{
+  let note = delegate Greeter.note(name)
+  let words = note.words
+  1
+}

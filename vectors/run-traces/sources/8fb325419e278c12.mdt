@@ -1,0 +1,34 @@
+mandate @ 0.6
+
+module test.pair @ 0.1
+
+use std.{fs}
+
+capability Notes = fs.read("/work/notes")
+
+type Item = { key: Text, n: Int }
+
+/// An item is not negative, is under the limit, is within ten of it, and has a key.
+contract Pair(x: Item, limit: Int) {
+  require x.n >= 0
+  accept small "It is under the limit"
+    by static x.n < limit
+  accept wide "It is within ten of the limit"
+    by static x.n > limit - 10
+  accept named "It has a key"
+    by static len(x.key) >= 1
+}
+
+/// Verifies an item once and another twice, against two limits, and goes on whatever they meet.
+workflow Probe(a: Item, b: Item) -> Bool
+  caps    Notes
+  budget { time: 1h }
+{
+  let one = verify a against Pair(a, 3)
+    on unmet(u) => false
+  let two = verify b against Pair(b, 3)
+    on unmet(u) => false
+  let three = verify b against Pair(b, 20)
+    on unmet(u) => false
+  true
+}

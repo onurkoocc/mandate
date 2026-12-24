@@ -1,0 +1,53 @@
+mandate @ 0.3
+
+module t.named @ 0.1
+
+use std.{fs, human}
+
+capability Note = fs.read("/tmp/notes")
+
+contract Approved(t: Text) {
+  accept approved "Two people approved"
+    by human.approve(role: "code_owner") and human.approve(role: "reviewer")
+}
+
+workflow Ask(t: Text) -> Untrusted<Text>
+  caps    Note
+{
+  human.ask("Go on?", role: "reviewer")
+}
+
+workflow Ship(t: Text) -> Text
+  caps    Note
+{
+  let checked = verify t against Approved(t)
+  "shipped"
+}
+
+test "both approve" {
+  with handlers {
+    Human = auto_approve()
+  }
+  run Ship("v1") expect ok
+}
+
+test "both decline" {
+  with handlers {
+    Human = auto_decline()
+  }
+  run Ship("v1") expect failed
+}
+
+test "a reviewer answers" {
+  with handlers {
+    Human = answer("yes")
+  }
+  run Ask("v1") expect ok
+}
+
+test "the code owner alone" {
+  with handlers {
+    Human = auto_approve(role: "code_owner")
+  }
+  run Ship("v1") expect waiting
+}

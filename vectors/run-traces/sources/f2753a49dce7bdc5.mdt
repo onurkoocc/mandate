@@ -1,0 +1,28 @@
+mandate @ 0.2
+
+module g4c @ 0.1
+
+use std.{exec, fs, model}
+
+capability Escape = fs.read("/work/repo/../secrets")
+
+capability ModelStd = model.infer(tier: standard)
+
+capability MvnAny = exec(commands: ["mvn"])
+
+capability MvnQ = exec(commands: ["mvn"], args_prefix: [["-q"]])
+
+capability RepoRead = fs.read("/work/repo")
+
+agent Reader {
+  caps   Escape, ModelStd, MvnAny, RepoRead
+  budget { tokens: 100k, spend: 1 USD, steps: 6 }
+  skill look(task: Text) -> Inferred<Text> ! {Fs.Read, Model}
+}
+
+workflow Look(task: Text) -> Inferred<Text>
+  caps    ModelStd, MvnQ, RepoRead
+  budget { spend: 2 USD }
+{
+  delegate Reader.look(task)
+}

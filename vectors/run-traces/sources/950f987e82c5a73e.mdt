@@ -1,0 +1,91 @@
+mandate @ 0.8
+
+module test.orders @ 0.1
+
+use std.{tool}
+
+role clerk "Clerk"
+
+role owner "Owner"
+
+/// The ERP: finds and posts draft invoices.
+connector erp = mcp("https://erp.acme.example/mcp")
+  version "2.3"
+  class   internal
+{
+  tool find_draft_invoice(key: Text) -> Untrusted<Option<DraftId>>
+    read_only
+
+  tool post_draft_invoice(m: Match, key: Text) -> Receipt<DraftId>
+    critical
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_draft_invoice
+
+  tool delete_draft_invoice(id: DraftId, key: Text) -> Receipt<DraftId>
+    critical
+    idempotency key key
+    retry_class idempotent
+}
+
+capability ErpDelete = tool.call(erp, delete_draft_invoice)
+
+capability ErpDraft = tool.call(erp, post_draft_invoice)
+
+/// A draft invoice in the ERP.
+type DraftId = { draft: Text }
+
+/// An invoice matched to an open order of its vendor.
+type Match = { invoice_no: Text, order: Order }
+
+/// An open order of a vendor.
+type Order = { order_no: Text, vendor_id: Text, total_cents: Int }
+
+/// Posts each match as a draft, every one an action of its own.
+workflow PostAll(ms: List<Match>) -> Bool
+  envelope {
+    owner   owner
+    caps    ErpDraft
+    budget  { time: 1h, agents: 1 }
+  }
+{
+  let posted = map m in ms max 20 {
+    effect erp.post_draft_invoice(m)
+      idempotent_by m.invoice_no
+  }
+  true
+}
+
+/// Posts a match as a draft and deletes an old draft, at once.
+workflow PostAndDelete(m: Match, old: DraftId) -> Bool
+  caps    ErpDelete, ErpDraft
+  budget { time: 10m }
+{
+  par {
+    posted = effect erp.post_draft_invoice(m)
+      idempotent_by m.invoice_no
+    deleted = effect erp.delete_draft_invoice(old)
+      idempotent_by old.draft
+  }
+  true
+}
+
+/// Posts one match as a draft.
+workflow PostOne(m: Match) -> Receipt<DraftId>
+  caps    ErpDraft
+  budget { time: 10m }
+{
+  effect erp.post_draft_invoice(m)
+    idempotent_by m.invoice_no
+}
+
+/// Posts two matches as drafts, one after the other.
+workflow PostTwo(a: Match, b: Match) -> Receipt<DraftId>
+  caps    ErpDraft
+  budget { time: 10m }
+{
+  let first = effect erp.post_draft_invoice(a)
+    idempotent_by a.invoice_no
+  effect erp.post_draft_invoice(b)
+    idempotent_by b.invoice_no
+}

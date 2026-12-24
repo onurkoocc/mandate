@@ -1,0 +1,24 @@
+mandate @ 0.7
+
+module example.attention.applied @ 0.1
+
+use acme.attn.{Once}
+use std.{model}
+
+role auditor "Auditor"
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+agent Greeter {
+  role   "Writes one line of greeting."
+  caps   ModelStd
+  budget { time: 2m, steps: 2 }
+  skill greet(name: Text) -> Inferred<Text> ! {Model}
+}
+
+/// Greets once, and tells the auditor.
+workflow Greet = Once(
+    work: Greeter.greet,
+    reviewer: auditor)
+  caps    ModelStd
+  budget { time: 5m, steps: 4 }

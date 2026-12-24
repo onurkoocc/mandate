@@ -1,0 +1,69 @@
+mandate @ 0.6
+
+module test.review @ 0.1
+
+use std.{fs, human, model}
+
+role accountant "Accountant"
+
+role clerk "Clerk"
+
+role finance_lead "Finance lead"
+
+capability Files = fs.write("/work/drafts")
+
+capability ModelStd = model.infer(tier: standard, max_class: internal)
+
+type Batch = { posted: List<Outcome<Receipt<DraftId>>>, declined: List<Declined<Match>>, failed: List<Int> }
+
+type DraftId = { draft_id: Text }
+
+type Invoice = { invoice_no: Text, vendor_id: Text, total_cents: Int }
+
+type Match = { invoice_no: Text, vendor_id: Text, total_cents: Int }
+
+effect post_draft(m: Verified<Match, Matched>) -> Receipt<DraftId>
+  requires caps fs.write("/work/drafts")
+  critical
+  idempotency required
+
+/// Whether `a` is within `pct` percent of `b`.
+fn near(a: Int, b: Int, pct: Int) -> Bool ! {}
+{
+  a * 100 <= b * (100 + pct) and a * 100 >= b * (100 - pct)
+}
+
+/// A match names its invoice and its vendor; its total may be off by more than 2% when a person waives it.
+contract Matched(inv: Invoice, m: Match) {
+  accept same_invoice "The match is for this invoice"
+    by static m.invoice_no == inv.invoice_no
+  accept vendor "The invoice's vendor is the match's"
+    by static m.vendor_id == inv.vendor_id
+  accept totals "The total is within 2% of the invoice's"
+    by static near(m.total_cents, inv.total_cents, 2)
+    waive by accountant, finance_lead
+}
+
+agent Matcher {
+  role   "Matches one invoice."
+  caps   ModelStd
+  budget { tokens: 6k, steps: 2 }
+  skill match(inv: Invoice) -> Inferred<Match> ! {Model}
+}
+
+/// Matches every invoice, asks the accountant once about the rest, and posts each accepted match.
+workflow ReviewAll(items: List<Invoice>) -> Batch
+  caps    Files, ModelStd
+  budget { time: 2h }
+{
+  let checked = map it in items max 10 par 2 {
+    let out = delegate Matcher.match(it)
+    verify out against Matched(it, out)
+  }
+  let reviewed = human.review(checked, role: accountant, deadline: 1d, escalate_to: finance_lead)
+  let posted = map v in reviewed.accepted max 10 {
+    effect post_draft(v)
+      idempotent_by v.invoice_no
+  }
+  Batch { posted, declined: reviewed.declined, failed: reviewed.failed }
+}

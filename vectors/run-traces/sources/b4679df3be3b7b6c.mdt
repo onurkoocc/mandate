@@ -1,0 +1,20 @@
+module g14 @ 0.1
+
+use std.{model}
+
+capability ModelStd = model.infer(tier: standard)
+
+type Finding = { file: Path, line: Int }
+
+workflow Locate(task: Text) -> Inferred<Finding>
+  caps    ModelStd
+  budget { tokens: 10k }
+{
+  infer Finding from quote(task)
+}
+
+workflow Touch(files: List<Path>) -> Int
+  caps    ModelStd
+{
+  len(files)
+}

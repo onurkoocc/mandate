@@ -1,0 +1,23 @@
+mandate @ 0.2
+
+module cli.demo @ 0.1
+
+use std.{fs, human}
+
+capability Note = fs.read("/tmp/notes")
+
+type Draft = { title: Text }
+
+contract Approved(d: Draft) {
+  accept owner_approved "The owner approved"
+    by human.approve(role: "owner")
+}
+
+workflow Ship(d: Draft) -> Untrusted<Text>
+  caps    Note
+  budget { spend: 1 USD }
+{
+  let reason = human.ask("Why ship it?")
+  let checked = verify d against Approved(d)
+  reason
+}

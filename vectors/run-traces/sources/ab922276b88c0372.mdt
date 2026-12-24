@@ -1,0 +1,41 @@
+mandate @ 0.4
+
+module test.map @ 0.1
+
+use std.{fs, model}
+
+role platform_lead "Platform lead"
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repos")
+
+capability SrcWrite = fs.write("/work/repos")
+
+type Repo = { name: Text, root: Path, src: Path }
+
+agent Migrator {
+  role   "Moves one repository."
+  caps   ModelStd, RepoRead, SrcWrite
+  budget { tokens: 1k, steps: 5 }
+  skill migrate(repo: Repo) -> Inferred<Text> ! {Fs.Read, Fs.Write, Model}
+}
+
+agent Reader {
+  role   "Reads one repository."
+  caps   ModelStd, RepoRead
+  budget { tokens: 1k, steps: 5 }
+  skill look(repo: Repo) -> Inferred<Text> ! {Fs.Read, Model}
+}
+
+workflow W(repos: List<Repo>) -> List<Outcome<Inferred<Text>>>
+  envelope {
+    owner   platform_lead
+    caps    ModelStd, RepoRead, SrcWrite
+    budget  { tokens: 100k, steps: 400, agents: 40 }
+  }
+{
+  map repo in repos max 2 with caps SrcWrite.narrow(repo.name) {
+    delegate Migrator.migrate(repo)
+  }
+}

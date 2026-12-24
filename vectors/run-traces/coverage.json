@@ -1,0 +1,443 @@
+{
+ "format": "mandate/run-trace-coverage/0.1",
+ "events": {
+  "wait_opened": {
+   "all": 408,
+   "oracle": 232
+  },
+  "wait_expired": {
+   "all": 17,
+   "oracle": 14
+  },
+  "decision_received": {
+   "all": 137,
+   "oracle": 86
+  },
+  "input_received": {
+   "all": 116,
+   "oracle": 62
+  },
+  "decision_refused": {
+   "all": 32,
+   "oracle": 28
+  },
+  "criterion_approved": {
+   "all": 74,
+   "oracle": 42
+  },
+  "criterion_denied": {
+   "all": 13,
+   "oracle": 7
+  },
+  "governance_approved": {
+   "all": 0,
+   "oracle": 0
+  },
+  "governance_denied": {
+   "all": 0,
+   "oracle": 0
+  },
+  "action_authorized": {
+   "all": 298,
+   "oracle": 193
+  },
+  "envelope_approved": {
+   "all": 149,
+   "oracle": 100
+  },
+  "amendment_requested": {
+   "all": 0,
+   "oracle": 0
+  },
+  "package_amended": {
+   "all": 0,
+   "oracle": 0
+  },
+  "limits_raised": {
+   "all": 8,
+   "oracle": 5
+  },
+  "reconcile_requested": {
+   "all": 33,
+   "oracle": 20
+  },
+  "review_requested": {
+   "all": 101,
+   "oracle": 51
+  },
+  "review_decided": {
+   "all": 46,
+   "oracle": 25
+  },
+  "review_escalated": {
+   "all": 20,
+   "oracle": 16
+  },
+  "review_expired": {
+   "all": 10,
+   "oracle": 8
+  },
+  "criterion_waived": {
+   "all": 46,
+   "oracle": 25
+  },
+  "promotion_accepted": {
+   "all": 13,
+   "oracle": 9
+  },
+  "run_succeeded": {
+   "all": 475,
+   "oracle": 343
+  },
+  "run_failed": {
+   "all": 93,
+   "oracle": 73
+  },
+  "run_cancelled": {
+   "all": 70,
+   "oracle": 40
+  },
+  "run_cancelling": {
+   "all": 0,
+   "oracle": 0
+  },
+  "run_attention_required": {
+   "all": 199,
+   "oracle": 78
+  },
+  "cancel_requested": {
+   "all": 76,
+   "oracle": 43
+  },
+  "lease_revoked": {
+   "all": 24,
+   "oracle": 19
+  },
+  "violation": {
+   "all": 29,
+   "oracle": 26
+  },
+  "budget_exceeded": {
+   "all": 50,
+   "oracle": 10
+  },
+  "guarantee_lowered": {
+   "all": 1,
+   "oracle": 1
+  },
+  "asks_exhausted": {
+   "all": 6,
+   "oracle": 5
+  },
+  "run_accepted": {
+   "all": 816,
+   "oracle": 535
+  },
+  "run_running": {
+   "all": 813,
+   "oracle": 534
+  },
+  "run_waiting": {
+   "all": 412,
+   "oracle": 236
+  },
+  "lease_acquired": {
+   "all": 813,
+   "oracle": 534
+  },
+  "command_dispatched": {
+   "all": 637,
+   "oracle": 439
+  },
+  "command_completed": {
+   "all": 635,
+   "oracle": 438
+  },
+  "command_throttled": {
+   "all": 5,
+   "oracle": 5
+  },
+  "charge_pending": {
+   "all": 2,
+   "oracle": 2
+  },
+  "charge_settled": {
+   "all": 1,
+   "oracle": 1
+  },
+  "map_started": {
+   "all": 161,
+   "oracle": 103
+  },
+  "map_ended": {
+   "all": 157,
+   "oracle": 100
+  },
+  "stage_started": {
+   "all": 67,
+   "oracle": 27
+  },
+  "stage_ended": {
+   "all": 36,
+   "oracle": 18
+  },
+  "report": {
+   "all": 26,
+   "oracle": 16
+  },
+  "program_started": {
+   "all": 0,
+   "oracle": 0
+  },
+  "program_ended": {
+   "all": 0,
+   "oracle": 0
+  },
+  "action_prepared": {
+   "all": 321,
+   "oracle": 213
+  },
+  "action_committed": {
+   "all": 293,
+   "oracle": 192
+  },
+  "action_confirmed": {
+   "all": 247,
+   "oracle": 160
+  },
+  "action_rejected": {
+   "all": 12,
+   "oracle": 7
+  },
+  "action_unknown_outcome": {
+   "all": 78,
+   "oracle": 53
+  },
+  "action_cancelled": {
+   "all": 11,
+   "oracle": 6
+  },
+  "action_would_apply": {
+   "all": 19,
+   "oracle": 15
+  },
+  "changeset_prepared": {
+   "all": 0,
+   "oracle": 0
+  },
+  "changeset_would_apply": {
+   "all": 0,
+   "oracle": 0
+  },
+  "changeset_simulated": {
+   "all": 0,
+   "oracle": 0
+  },
+  "changeset_committed": {
+   "all": 0,
+   "oracle": 0
+  },
+  "changeset_partial": {
+   "all": 0,
+   "oracle": 0
+  },
+  "changeset_failed": {
+   "all": 0,
+   "oracle": 0
+  },
+  "operation_scope": {
+   "all": 162,
+   "oracle": 90
+  },
+  "operation_claimed": {
+   "all": 125,
+   "oracle": 81
+  },
+  "operation_reconciled": {
+   "all": 35,
+   "oracle": 19
+  },
+  "operation_reused": {
+   "all": 54,
+   "oracle": 33
+  },
+  "operation_conflict": {
+   "all": 14,
+   "oracle": 10
+  },
+  "operation_held": {
+   "all": 33,
+   "oracle": 17
+  },
+  "operation_taken_over": {
+   "all": 11,
+   "oracle": 5
+  },
+  "operation_confirmed": {
+   "all": 81,
+   "oracle": 60
+  },
+  "program_submitted": {
+   "all": 0,
+   "oracle": 0
+  },
+  "program_refused": {
+   "all": 0,
+   "oracle": 0
+  },
+  "program_admitted": {
+   "all": 0,
+   "oracle": 0
+  },
+  "sandbox_stopped": {
+   "all": 1,
+   "oracle": 0
+  },
+  "probe": {
+   "all": 5,
+   "oracle": 1
+  }
+ },
+ "actions": {
+  "prepared > committed": {
+   "all": 293,
+   "oracle": 192
+  },
+  "committed > confirmed": {
+   "all": 224,
+   "oracle": 148
+  },
+  "committed > rejected": {
+   "all": 12,
+   "oracle": 7
+  },
+  "committed > unknown_outcome": {
+   "all": 78,
+   "oracle": 53
+  },
+  "committed > cancelled": {
+   "all": 1,
+   "oracle": 0
+  },
+  "prepared > cancelled": {
+   "all": 0,
+   "oracle": 0
+  },
+  "prepared > rejected": {
+   "all": 0,
+   "oracle": 0
+  },
+  "prepared > confirmed": {
+   "all": 4,
+   "oracle": 0
+  },
+  "prepared > would_apply": {
+   "all": 19,
+   "oracle": 15
+  },
+  "unknown_outcome > confirmed": {
+   "all": 22,
+   "oracle": 15
+  },
+  "unknown_outcome > committed": {
+   "all": 0,
+   "oracle": 0
+  },
+  "unknown_outcome > cancelled": {
+   "all": 9,
+   "oracle": 6
+  },
+  "unknown_outcome > rejected": {
+   "all": 0,
+   "oracle": 0
+  },
+  "unknown_outcome > prepared": {
+   "all": 18,
+   "oracle": 10
+  },
+  "cancelled > cancelled": {
+   "all": 2,
+   "oracle": 2
+  },
+  "confirmed > confirmed": {
+   "all": 1,
+   "oracle": 1
+  },
+  "confirmed > cancelled": {
+   "all": 1,
+   "oracle": 0
+  }
+ },
+ "missing": [
+  {
+   "type": "governance_approved",
+   "why": "cut: classes of files with owners"
+  },
+  {
+   "type": "governance_denied",
+   "why": "cut: classes of files with owners"
+  },
+  {
+   "type": "amendment_requested",
+   "why": "cut: sub-programs and amendments"
+  },
+  {
+   "type": "package_amended",
+   "why": "cut: sub-programs and amendments"
+  },
+  {
+   "type": "run_cancelling",
+   "why": "the journal names it and the runtime never writes it"
+  },
+  {
+   "type": "program_started",
+   "why": "cut: sub-programs and amendments"
+  },
+  {
+   "type": "program_ended",
+   "why": "cut: sub-programs and amendments"
+  },
+  {
+   "type": "changeset_prepared",
+   "why": "cut: the system model"
+  },
+  {
+   "type": "changeset_would_apply",
+   "why": "cut: the system model"
+  },
+  {
+   "type": "changeset_simulated",
+   "why": "cut: the system model"
+  },
+  {
+   "type": "changeset_committed",
+   "why": "cut: the system model"
+  },
+  {
+   "type": "changeset_partial",
+   "why": "cut: the system model"
+  },
+  {
+   "type": "changeset_failed",
+   "why": "cut: the system model"
+  },
+  {
+   "type": "program_submitted",
+   "why": "cut: sub-programs and amendments"
+  },
+  {
+   "type": "program_refused",
+   "why": "cut: sub-programs and amendments"
+  },
+  {
+   "type": "program_admitted",
+   "why": "cut: sub-programs and amendments"
+  }
+ ],
+ "missing_actions": [
+  "prepared > cancelled",
+  "prepared > rejected",
+  "unknown_outcome > committed",
+  "unknown_outcome > rejected"
+ ]
+}

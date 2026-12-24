@@ -1,0 +1,41 @@
+mandate @ 0.6
+
+module acme.finance.drafts @ 0.1
+
+use acme.connectors.{erp, mailbox}
+use acme.connectors.types.{DraftId, Invoice, Match, Order}
+use std.{model, tool}
+
+capability ErpDraft = tool.call(erp, post_draft_invoice)
+
+capability ErpRead = tool.call(erp, list_open_orders)
+
+capability Inbox = tool.call(mailbox, list_invoices)
+
+capability ModelStd = model.infer(tier: standard, max_class: confidential)
+
+/// A match is for the invoice it matches.
+contract Matched(inv: Invoice, m: Match) {
+  accept same_invoice "The match is for this invoice"
+    by static m.invoice_no == inv.invoice_no
+}
+
+agent Matcher {
+  role   "Matches one invoice to an open order of its vendor. Writes nothing."
+  caps   ErpRead, ModelStd
+  budget { tokens: 60k, spend: 0.3 USD, steps: 4 }
+  skill match(inv: Untrusted<Invoice>) -> Inferred<Match> ! {Model, Tool}
+}
+
+/// Matches one invoice and posts the match to the ERP as a draft.
+workflow DraftOne(inv: Invoice) -> Receipt<DraftId>
+  caps    ErpDraft, ErpRead, Inbox, ModelStd
+  budget { time: 10m, spend: 1 USD }
+{
+  let waiting = mailbox.list_invoices()
+  let orders = erp.list_open_orders(inv.vendor_id)
+  let m = delegate Matcher.match(inv)
+  let checked = verify m against Matched(inv, m)
+  effect erp.post_draft_invoice(checked)
+    idempotent_by inv.invoice_no
+}

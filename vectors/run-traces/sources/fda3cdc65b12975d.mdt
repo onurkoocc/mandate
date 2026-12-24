@@ -1,0 +1,40 @@
+mandate @ 0.7
+
+module cli.person.two @ 0.1
+
+use std.{fs, human}
+
+role Lead "Upper lead"
+
+role lead "Lower lead"
+
+role reviewer "Reviewer"
+
+type Secret = Text classified confidential
+
+workflow AskLow(secret: Secret) -> Untrusted<Text>
+  caps    []
+  budget { time: 5m, steps: 4 }
+{
+  let a = human.ask("Is {secret} right?", role: lead)
+  a
+}
+
+workflow AskUp(secret: Secret) -> Untrusted<Text>
+  caps    []
+  budget { time: 5m, steps: 4 }
+{
+  let a = human.ask("Is {secret} right?", role: Lead)
+  a
+}
+
+workflow Both(secret: Secret) -> Untrusted<Text>
+  caps    []
+  budget { time: 5m, steps: 8 }
+{
+  par {
+    a = human.ask("First: is {secret} right?", role: reviewer)
+    b = human.ask("Second: is {secret} right?", role: reviewer)
+  }
+  a
+}

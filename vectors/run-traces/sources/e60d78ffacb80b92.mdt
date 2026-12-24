@@ -1,0 +1,15 @@
+mandate @ 0.7
+
+module example.roleless @ 0.1
+
+use std.{human}
+
+type Secret = Text classified confidential
+
+workflow Ask(secret: Secret) -> Untrusted<Text>
+  caps    []
+  budget { time: 5m, steps: 4 }
+{
+  let a = human.ask("Is {secret} right?")
+  a
+}

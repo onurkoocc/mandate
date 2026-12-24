@@ -1,0 +1,28 @@
+mandate @ 0.4
+
+module cli.envelope @ 0.1
+
+use std.{fs, human}
+
+role platform_lead "Platform lead"
+
+role reviewer "Reviewer"
+
+capability Note = fs.read("/tmp/notes")
+
+workflow Ship(title: Text) -> Untrusted<Text>
+  envelope {
+    owner   platform_lead
+    caps    Note
+    budget  { steps: 5, agents: 2 }
+  }
+{
+  human.ask("Why ship it?", role: reviewer)
+}
+
+test "a reviewer answers" {
+  with handlers {
+    Human = answer("because")
+  }
+  run Ship("v1") expect ok
+}

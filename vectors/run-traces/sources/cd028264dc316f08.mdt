@@ -1,0 +1,25 @@
+mandate @ 0.6
+
+module example.desk @ 0.1
+
+use acme.desk.{AskOwner}
+use acme.desk.types.{Request, title_of}
+use std.{fs, human}
+
+role keeper "Keeper of the desk"
+
+capability Notes = fs.read("/tmp/notes")
+
+/// Asks the keeper about a request.
+workflow Ask = AskOwner(
+    owner: keeper)
+  caps    Notes
+  budget { time: 5m, steps: 4 }
+
+/// What a request is called: the library's function, and nothing else.
+workflow Title(input: Request) -> Text
+  caps    Notes
+  budget { time: 5m, steps: 4 }
+{
+  title_of(input)
+}

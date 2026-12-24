@@ -1,0 +1,21 @@
+mandate @ 0.7
+
+module acme.finance.run @ 0.1
+
+use acme.connectors.{erp, mailbox}
+use acme.connectors.types.{Invoice, Match}
+use std.{model, tool}
+
+capability ErpRead = tool.call(erp, list_open_orders)
+
+capability Inbox = tool.call(mailbox, list_invoices)
+
+capability ModelStd = model.infer(tier: standard, max_class: confidential)
+
+/// Lists the invoices in the mailbox.
+workflow Waiting() -> Untrusted<List<Invoice>>
+  caps    Inbox
+  budget { time: 10m }
+{
+  mailbox.list_invoices()
+}

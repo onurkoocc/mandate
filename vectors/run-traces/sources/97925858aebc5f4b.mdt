@@ -1,0 +1,56 @@
+mandate @ 0.7
+
+module test.plan @ 0.1
+
+use std.{fs, git, human, model}
+
+role platform_lead "Platform lead"
+
+role release_manager "Release manager"
+
+capability Merge = git.pr("company/backend")
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repos")
+
+capability SrcWrite = fs.write("/work/repos")
+
+type Change = { files: List<Text> } classified confidential
+
+type Item = { name: Text }
+
+contract Listed(c: Change) {
+  accept listed "The release manager approves the change"
+    by human.approve(role: release_manager)
+}
+
+agent Lead {
+  role   "Plans what is left."
+  caps   ModelStd, RepoRead
+  budget { tokens: 60k, steps: 30 }
+  skill finish(items: List<Item>) -> Inferred<Text> ! {Fs.Read, Model}
+}
+
+agent Worker {
+  role   "Fixes one item."
+  caps   ModelStd, RepoRead, SrcWrite
+  budget { tokens: 3k, steps: 4 }
+  skill fix(i: Item) -> Inferred<Text> ! {Fs.Read, Fs.Write, Model}
+}
+
+workflow W(items: List<Item>) -> Inferred<Text>
+  envelope {
+    owner   platform_lead
+    caps    Merge, ModelStd, RepoRead, SrcWrite
+    budget  { tokens: 200k, steps: 400, agents: 12, asks: 5 }
+    approve git.merge by release_manager
+  }
+{
+  let first = pause
+  let done = plan Lead.finish(items) within envelope
+  let c = verify Change { files: ["a.ts"] } against Listed(Change { files: ["a.ts"] })
+  let merged = effect git.merge(c)
+    idempotent_by "merge"
+  done
+}

@@ -1,0 +1,10 @@
+mandate @ 0.6
+
+module example.two @ 0.1
+
+use acme.two.{text_of}
+
+fn one() -> Int
+{
+  1
+}

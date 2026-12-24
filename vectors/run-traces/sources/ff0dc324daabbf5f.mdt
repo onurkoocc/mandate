@@ -1,0 +1,38 @@
+mandate @ 0.2
+
+module loops.parallel @ 0.1
+
+use std.{fs, human, model}
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repo")
+
+capability SrcWrite = fs.write("/work/repo/src")
+
+capability TestWrite = fs.write("/work/repo/test")
+
+agent Fixer {
+  caps   ModelStd, RepoRead, SrcWrite
+  budget { spend: 1 USD, steps: 6 }
+  skill apply(task: Text) -> Inferred<Text> ! {Fs.Read, Fs.Write, Model}
+}
+
+agent Tester {
+  caps   ModelStd, RepoRead, TestWrite
+  budget { spend: 1 USD, steps: 6 }
+  skill write(task: Text) -> Inferred<Text> ! {Fs.Read, Fs.Write, Model}
+}
+
+workflow Both(task: Text) -> Inferred<Text>
+  caps    ModelStd, RepoRead, SrcWrite, TestWrite
+  budget { spend: 3 USD }
+{
+  par {
+    fix = delegate Fixer.apply(task)
+    test = delegate Tester.write(task)
+  }
+  fix
+}
+
+on budget_exceeded in Both => pause and human.ask("Budget exceeded. Continue or cancel?")

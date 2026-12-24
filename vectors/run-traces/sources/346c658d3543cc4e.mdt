@@ -1,0 +1,21 @@
+module test.f @ 0.1
+
+use company.domain.{Finding, Issue}
+use std.{model}
+
+capability ModelStd = model.infer(tier: standard)
+
+agent Worker {
+  caps   ModelStd
+  budget { tokens: 1k, steps: 5 }
+  skill look(issue: Issue) -> Inferred<Finding> ! {Model}
+  skill fix(f: Inferred<Finding>) -> Inferred<Text> ! {Model}
+}
+
+workflow Two(issue: Issue) -> Inferred<Text>
+  caps    ModelStd
+  budget { tokens: 10k, steps: 20 }
+{
+  let f = delegate Worker.look(issue)
+  delegate Worker.fix(f)
+}

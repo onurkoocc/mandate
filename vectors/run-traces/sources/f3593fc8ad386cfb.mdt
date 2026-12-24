@@ -1,0 +1,45 @@
+mandate @ 0.7
+
+module test.ladder @ 0.1
+
+use std.{git}
+
+role accountant "Accountant"
+
+role finance_lead "Finance lead"
+
+capability PR = git.pr("company/backend")
+
+type Issue = { id: Text }
+
+workflow Kept(issue: Issue) -> Bool
+  envelope {
+    owner   finance_lead
+    caps    PR
+    budget  { steps: 4, agents: 1 }
+  }
+{
+  effect git.comment(issue, "kept")
+    idempotent_by issue.id
+  true
+}
+
+workflow Note(issue: Issue) -> Bool
+  owner   accountant
+  caps    PR
+  budget { steps: 4 }
+{
+  effect git.comment(issue, "noted")
+    idempotent_by issue.id
+  true
+}
+
+workflow Other(issue: Issue) -> Bool
+  owner   accountant
+  caps    PR
+  budget { steps: 4 }
+{
+  effect git.comment(issue, "other")
+    idempotent_by issue.id
+  true
+}

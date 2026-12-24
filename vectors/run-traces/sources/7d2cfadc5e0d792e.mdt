@@ -1,0 +1,33 @@
+mandate @ 0.4
+
+module test.people @ 0.1
+
+use std.{human, model}
+
+role code_owner "Code owner"
+
+role reviewer "Reviewer"
+
+capability M = model.infer(tier: standard)
+
+type Draft = { text: Text }
+
+contract Ready(d: Draft) {
+  accept approved "Two people approved"
+    by human.approve(role: code_owner) and human.approve(role: reviewer, distinct_from: code_owner)
+}
+
+agent A {
+  caps   M
+  budget { steps: 2 }
+  skill s(x: Text) -> Inferred<Draft> ! {Model}
+}
+
+workflow W(x: Text) -> Text
+  caps    M
+{
+  let d = delegate A.s(x)
+  let v = verify d against Ready(d)
+  let go = human.ask("Go on?", role: reviewer)
+  "done"
+}

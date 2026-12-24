@@ -1,0 +1,34 @@
+mandate @ 0.7
+
+module test.attention.waits @ 0.1
+
+use std.{fs, human}
+
+role accountant "Accountant"
+
+role finance_lead "Finance lead"
+
+capability Notes = fs.read("/work/notes")
+
+type Note = { text: Text }
+
+contract FirstOk(n: Note) {
+  accept first "The accountant approved"
+    by human.approve(role: accountant, deadline: 1h)
+}
+
+contract SecondOk(n: Note) {
+  accept second "The finance lead approved"
+    by human.approve(role: finance_lead, deadline: 2h)
+}
+
+workflow Both(n: Note) -> Text
+  caps    Notes
+  budget { time: 7d }
+{
+  par {
+    a = verify n against FirstOk(n)
+    b = verify n against SecondOk(n)
+  }
+  "done"
+}

@@ -1,0 +1,19 @@
+mandate @ 0.8
+
+module test.cycle @ 0.1
+
+use std.{git}
+
+capability PR = git.pr("company/backend")
+
+/// An issue of the tracker.
+type Issue = { id: Text }
+
+workflow Follow(issue: Issue) -> Bool
+  caps    PR
+  budget { time: 10m }
+{
+  effect git.comment(issue, "fixed")
+    idempotent_by issue.id
+  true
+}

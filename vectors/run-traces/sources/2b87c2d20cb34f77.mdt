@@ -1,0 +1,45 @@
+mandate @ 0.6
+
+module cli.items @ 0.1
+
+use std.{fs}
+
+capability Notes = fs.read("/work/notes")
+
+type Item = { n: Int, key: Text }
+
+contract Keyed(i: Item) {
+  accept ok "The item has a key"
+    by static len(i.key) >= 1
+}
+
+contract Positive(limit: Int) {
+  accept bounded "The limit is positive"
+    by static limit > 0
+}
+
+contract Sized(i: Item) {
+  accept ok "The item is small"
+    by static i.n < 10
+}
+
+/// Verifies each item against the same contract arguments.
+workflow Many(items: List<Item>) -> Int
+  caps    Notes
+  budget { time: 1h }
+{
+  let checked = map it in items max 5 {
+    verify it against Positive(10)
+  }
+  len(checked)
+}
+
+/// Two contracts, one criterion name.
+workflow Two(i: Item) -> Bool
+  caps    Notes
+  budget { time: 1h }
+{
+  let a = verify i against Keyed(i)
+  let b = verify i against Sized(i)
+  true
+}

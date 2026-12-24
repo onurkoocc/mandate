@@ -1,0 +1,36 @@
+mandate @ 0.4
+
+module test.envelope @ 0.1
+
+use std.{git, model}
+
+role platform_lead "Platform lead"
+
+role release_manager "Release manager"
+
+capability ModelStd = model.infer(tier: standard)
+
+capability PR = git.pr("company/backend")
+
+type Issue = { id: Text }
+
+agent Spare {
+  caps   ModelStd
+  budget { tokens: 1k, steps: 5 }
+  skill test(issue: Issue) -> Inferred<Text> ! {Model}
+}
+
+agent Worker {
+  caps   ModelStd
+  budget { tokens: 1k, steps: 5 }
+  skill fix(issue: Issue) -> Inferred<Text> ! {Model}
+  skill test(issue: Issue) -> Inferred<Text> ! {Model}
+  skill lint(issue: Issue) -> Inferred<Text> ! {Model}
+}
+
+workflow W(issue: Issue) -> Inferred<Text>
+  caps    ModelStd, PR
+  budget { tokens: 10k, steps: 40 }
+{
+  delegate Worker.fix(issue)
+}

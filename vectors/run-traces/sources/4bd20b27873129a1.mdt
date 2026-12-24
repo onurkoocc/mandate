@@ -1,0 +1,38 @@
+mandate @ 0.2
+
+module enforce @ 0.1
+
+use std.{fs, model}
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repo")
+
+type Issue = { id: Text, reproducible: Bool }
+
+agent Worker {
+  caps   ModelStd, RepoRead
+  budget { tokens: 100k, spend: 1 USD, steps: 6 }
+  skill fix(issue: Issue) -> Inferred<Text> ! {Fs.Read, Model}
+}
+
+workflow Promise(issue: Issue) -> Bool
+  caps    RepoRead
+  ensures result
+{
+  issue.reproducible
+}
+
+workflow Quick(issue: Issue) -> Inferred<Text>
+  caps    ModelStd, RepoRead
+  budget { spend: 5 USD }
+{
+  delegate Worker.fix(issue) timeout 1m
+}
+
+workflow Retried(issue: Issue) -> Inferred<Text>
+  caps    ModelStd, RepoRead
+  budget { spend: 5 USD }
+{
+  delegate Worker.fix(issue) timeout 1m supervise restart(max: 1)
+}

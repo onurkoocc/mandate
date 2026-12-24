@@ -1,0 +1,39 @@
+mandate @ 0.7
+
+module example.attention.mask @ 0.1
+
+use std.{human}
+
+role auditor "Auditor"
+
+role observer "Observer"
+
+role reviewer "Reviewer"
+
+type Secret = Text classified confidential
+
+/// Asks the reviewer about a secret, tells the auditor, then asks anyone.
+workflow Ask(name: Text, secret: Secret) -> Untrusted<Text>
+  caps    []
+  budget { time: 5m, steps: 4 }
+{
+  stage first "Ask about it"
+  let a = human.ask("Is {secret} right for {name}?", role: reviewer)
+  report to auditor "Told" { secret: secret, n: len(name) }
+
+  stage second "Ask anyone"
+  let b = human.ask("Anything else?")
+  a
+}
+
+/// Asks two roles at once.
+workflow Both(name: Text) -> Int
+  caps    []
+  budget { time: 5m, steps: 4 }
+{
+  par {
+    one = human.ask("First about {name}?", role: reviewer)
+    two = human.ask("Second about {name}?", role: auditor)
+  }
+  1
+}

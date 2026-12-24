@@ -1,0 +1,29 @@
+mandate @ 0.7
+
+module test.asks.opening @ 0.1
+
+use std.{git, human}
+
+role code_owner "Code owner"
+
+role owner "Owner"
+
+capability Pr = git.pr("example/api")
+
+type Change = { files: List<Text> }
+
+contract Listed(c: Change) {
+  accept listed "The change names its files"
+    by static true
+}
+
+workflow Opening(c: Change) -> Text
+  caps    Pr
+  budget { steps: 4, asks: 3 }
+{
+  let ok = verify c against Listed(c)
+  let pr = effect git.open_pr(ok)
+    idempotent_by "pr"
+  let said = human.ask("Is the pull request right?", role: code_owner)
+  "opened"
+}

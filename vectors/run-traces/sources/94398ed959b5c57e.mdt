@@ -1,0 +1,77 @@
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{component, git, human, model, test, tool}
+use std.decision.{Choice, threshold}
+
+role clerk "Clerk"
+
+connector ex = mcp("https://exchange.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool snapshot() -> Untrusted<Snapshot>
+    read_only
+
+  tool find(ref: Text) -> Untrusted<Option<Text>>
+    read_only
+
+  tool place(lots: Int, ref: Text) -> Receipt<Text>
+    critical
+    idempotency key ref
+    retry_class reconcilable
+    reconcile by find
+}
+
+capability Find = tool.call(ex, find)
+
+capability M = model.infer(tier: standard)
+
+capability MD = model.infer(tier: decision)
+
+capability PR = git.pr("example/app")
+
+capability Place = tool.call(ex, place)
+
+capability Read = tool.call(ex, snapshot)
+
+type Advice = Buy(order: Order) | Hold
+
+type Change = { branch: Text, risk: Int }
+
+type Lots = { lots: Int }
+
+type Mode = Fast | Slow
+
+type Order = { btc: Lots }
+
+type Snapshot = { price: Int }
+
+effect pay(amount: Int) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  idempotency required
+
+fn spread(s: Snapshot) -> Int
+{
+  s.price - 3
+}
+
+/// The market is calm.
+contract Calm(s: Snapshot) {
+  accept calm "The market is calm"
+    by static spread(s) < 5
+}
+
+workflow PlaceOrder() -> Bool
+  caps    Find, Place, Read
+  budget { time: 1h }
+{
+  let s = ex.snapshot()
+  let ok = verify s against Calm(s)
+  let r = effect ex.place(1)
+    idempotent_by "t2"
+  let seen = ex.find("t2")
+  true
+}

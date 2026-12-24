@@ -1,0 +1,31 @@
+mandate @ 0.5
+
+module test.views.roles @ 0.1
+
+use std.{fs, human, model}
+
+role approver "Approves the change"
+
+role reviewer "Reviews the change"
+
+capability ModelStd = model.infer(tier: standard)
+
+capability RepoRead = fs.read("/work/repo")
+
+capability SrcWrite = fs.write("/work/repo/src")
+
+agent Fixer {
+  caps   ModelStd, RepoRead, SrcWrite
+  budget { tokens: 100k, spend: 1 USD, steps: 12 }
+  skill apply(task: Text) -> Inferred<Text> ! {Fs.Read, Fs.Write, Model}
+}
+
+workflow W(task: Text, question: Text) -> Text
+  caps    ModelStd, RepoRead, SrcWrite
+  budget { spend: 2 USD }
+{
+  let fixed = delegate Fixer.apply(task)
+  let heard = human.ask(question, role: reviewer)
+  let go = human.ask("Ship it?", role: approver)
+  "done"
+}

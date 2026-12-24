@@ -1,0 +1,17 @@
+mandate @ 0.6
+
+module example.attention.before @ 0.1
+
+use std.{human}
+
+role auditor "Auditor"
+
+role reviewer "Reviewer"
+
+workflow Ask(name: Text, secret: Text) -> Untrusted<Text>
+  caps    []
+  budget { time: 5m, steps: 4 }
+{
+  let a = human.ask("Is {secret} right for {name}?", role: reviewer)
+  a
+}
