@@ -1,0 +1,3479 @@
+{
+ "about": "One decision each, with what the reader expects. Written and checked by make-b.mjs.",
+ "keys": {
+  "known": [
+   {
+    "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+    "member": "member_one",
+    "roles": [
+     "owner",
+     "accounting"
+    ],
+    "alg": "webauthn-es256",
+    "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2_P5hZzh8FlZS1frMvXgroyYL8knsD8hU0UTyuaX0ttEV9ZVRE0U-hRiT6RDFgCrisXn_GRS8jY0Gyp7HnQBjA",
+    "protection": "authenticator",
+    "rp_id": "localhost"
+   },
+   {
+    "key": "sha256:1fd182aeb539ae4ca766411de11cdc618787b8cc222ca57fb7ca62f42a149d5d",
+    "member": "member_two",
+    "roles": [
+     "accounting"
+    ],
+    "alg": "webauthn-rs256",
+    "public_key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyNpaJzsWPv4UAnu_kHhZvHMjrC2OSbCDNCl4v5l3GHcreMTkO_CIH-81xnAUhN5ZKjUgIqcSjKjYl-KcAUBiccgdiszhydgRb9oUADdJQLmW1qjMYVvoF9XIjliWAnFczlWAZjioj1ANKHZLjOSmhBVwiU-qPfGIJdt2yiae7PfakN_Lg2Ueihu50I-IFvkX0vSSPKjCAWfJo0K4IFzNKcByU2yMnSqZ279zXPjQ9ie-e8mAuMLg1DzIjS0dpd1eCE6SOwJ1Xfbt18Uz0hm18FK094j9Ib8M9yzIUpGGbGwzwjcANALdg7aATjGpWOFXTG5MI9-Slh5JV2prttN8pQIDAQAB",
+    "protection": "authenticator",
+    "rp_id": "localhost"
+   },
+   {
+    "key": "sha256:f4f92e791cbd713e4a09dbe9dc1f8a4d189a0f2e7852749eae454fd493b42068",
+    "member": "member_three",
+    "roles": [
+     "owner",
+     "accounting"
+    ],
+    "alg": "webauthn-ed25519",
+    "public_key": "MCowBQYDK2VwAyEAtKn78pQRqYhZ9a9dUVwnCLbVdl7eCZlE73MJYm-5mYA",
+    "protection": "authenticator",
+    "rp_id": "localhost"
+   },
+   {
+    "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+    "member": "member_four",
+    "roles": [
+     "accounting"
+    ],
+    "alg": "ed25519",
+    "public_key": "MCowBQYDK2VwAyEAMOiLIeTqNp7I5b5eXJTSMTEYqJioElK8wTWIVhc8qlo",
+    "protection": "software",
+    "rp_id": null
+   }
+  ],
+  "wrong_id": [
+   {
+    "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+    "member": "member_one",
+    "roles": [
+     "owner",
+     "accounting"
+    ],
+    "alg": "webauthn-es256",
+    "public_key": "MCowBQYDK2VwAyEAtKn78pQRqYhZ9a9dUVwnCLbVdl7eCZlE73MJYm-5mYA",
+    "protection": "authenticator",
+    "rp_id": "localhost"
+   }
+  ],
+  "mistyped": [
+   {
+    "key": "sha256:f4f92e791cbd713e4a09dbe9dc1f8a4d189a0f2e7852749eae454fd493b42068",
+    "member": "member_one",
+    "roles": [
+     "owner",
+     "accounting"
+    ],
+    "alg": "webauthn-es256",
+    "public_key": "MCowBQYDK2VwAyEAtKn78pQRqYhZ9a9dUVwnCLbVdl7eCZlE73MJYm-5mYA",
+    "protection": "authenticator",
+    "rp_id": "localhost"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "ed25519",
+   "why": "Plain Ed25519 over the record.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "I7uD3vhcvM9icamfDRFnByQWLxva4xCRNDYOopp0RbOCmZ6R7JcVFahTGTr7yr1TMRs1GrnQxKaiTNr9_uVDDQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:4bcc363faa00b8cf2e52ce673ce2a28376845e12a54dba18d49f408d0b6a398f"
+   }
+  },
+  {
+   "name": "webauthn-es256",
+   "why": "An authenticator signs with ES256; S is low.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIgMkrZIx5vmHy0capWXSKUveKj5w_7DLLRVH1uSROXoX0",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:f3ce068c4f8e27b969a5fb586df593f67c6cfef6d558d122b88b165c1144f4c0"
+   }
+  },
+  {
+   "name": "webauthn-es256-high-s",
+   "why": "The same with a high S. Authenticators make these.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEYCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIhAM21JtvhkGeES45VqaLda0HaQxOdrArrs588XHnoy4PU",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:f3ce068c4f8e27b969a5fb586df593f67c6cfef6d558d122b88b165c1144f4c0"
+   }
+  },
+  {
+   "name": "webauthn-rs256",
+   "why": "An authenticator signs with RS256.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_two",
+     "role": "accounting",
+     "key": "sha256:1fd182aeb539ae4ca766411de11cdc618787b8cc222ca57fb7ca62f42a149d5d",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-rs256",
+     "sig": "hEHr2ePJVmF-xSRRoesnUivw5hIIQBn1e8lgTFa6BdP9jJ7XdRIKZ0m2s8eB8M3JeJVgVSbomyuMxahCQXdf4V6n4CPkCwn-uLPgVQ4Y1L855ToIZfPTBDTU4u494EFJNGyQH67wEBSlsKmCV1mXiTz7EFosodu_r34Dgur3J2FBIb2u60zN__brvKjSvQaIT4BuqHOz7iuYJqnuykQmPk4AbhyBnNFoYPeiCdxkRn1rW8XX9gcbOtVuiAfhqRyhxgF5H2DudjEO4KhKmBa-DIsqIO8KMJT8azluTd6f9EvqXDQ7PZkc40fg5nOT9HlX85cLNWCOiZL484dnsGIhKg",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibkx6ejNBcm1ia1pwUUQ4MzREc0dvX3lwSnc3eVlueVF6M1ZiLV9TTkUtSSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:9cbcf3dc0ae66e4669403f37e03b06a3fca9270ef2627c90cf755bfbf48d13e2"
+   }
+  },
+  {
+   "name": "webauthn-ed25519",
+   "why": "An authenticator signs with Ed25519.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_three",
+     "role": "accounting",
+     "key": "sha256:f4f92e791cbd713e4a09dbe9dc1f8a4d189a0f2e7852749eae454fd493b42068",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-ed25519",
+     "sig": "CRjO5zyjv9NNzr0ERI2nSCd4kxQfrCM2fcqTW_FHrSggDuH_Qt6obd1Vvhtl2xiC_j1G_nf7heoB0I8Q0HaeCQ",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV1NDQ2FvenBvV0pXclFlbFNPb1lycC1YR3gtTGtMMU1uV0k1eFpiSERYSSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:5920826a8ce9a16256ad07a548ea18ae9f971b1f8b90bd4c9d6239c596c70d72"
+   }
+  },
+  {
+   "name": "browser-extra-member",
+   "why": "The browser added a member to the client data.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQDbj9fxYFDDQm0VTC6O4Pw1VjQYUoXvcsIwSOT6L1HJzgIgGZkaHtLC1ED227k42o-MjYtShXDRMw7Mm5PK8yUl-Xw",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2UsIm90aGVyX2tleXNfY2FuX2JlX2FkZGVkX2hlcmUiOiJtYWRlLXVwIn0"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:f3ce068c4f8e27b969a5fb586df593f67c6cfef6d558d122b88b165c1144f4c0"
+   }
+  },
+  {
+   "name": "extension-data",
+   "why": "Extension data follows the counter.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQDCBGGeEe3sO5w4bwNJD5UOsyozOGqFXiPkEZ4LnjfjCQIgfkLbIFho8ADN6jkedlWML1CLgyBiktshdxN3tyPrYT4",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2OFAAAAB6A",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:f3ce068c4f8e27b969a5fb586df593f67c6cfef6d558d122b88b165c1144f4c0"
+   }
+  },
+  {
+   "name": "backed-up-key",
+   "why": "The key is marked as backed up.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIFEfsVaK9GUgvWjoM4pcnWzg1vyBsOudwguFrsjX3CWLAiB9zHOSclB8FtabOesSGRk4NWPUJoOqz7d9VeH5SMokpQ",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MdAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:f3ce068c4f8e27b969a5fb586df593f67c6cfef6d558d122b88b165c1144f4c0"
+   }
+  },
+  {
+   "name": "counter-zero",
+   "why": "The authenticator does not count.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQDE27PwaHYmKqGuiRu9iMHL5AKrsSKLdtu7NzHd7Pro5gIgB-ZT6pD5J1tylDHL1kFw9aqYFdl6mjoNpw0sI4GpXaQ",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:f3ce068c4f8e27b969a5fb586df593f67c6cfef6d558d122b88b165c1144f4c0"
+   }
+  },
+  {
+   "name": "decline",
+   "why": "A person declines.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "decline",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "eumiBOPol6IIwpnOBYWep41kV0FF2LXU477J_Q76fSbXHKdiX5LQwwQbSrsX2KcZErKVuXgVtCvY7eyUbCmyAA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:62f298d826571d0141f2ca4a2cfbf90bb9ca2a72d83e47982e9ace51adb83ea1"
+   }
+  },
+  {
+   "name": "changed-card",
+   "why": "The text on the card is another one.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:6303079cbf7b0013b561f3deb47865b294d59b10783711f15be5ab7f8159fccb"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIgMkrZIx5vmHy0capWXSKUveKj5w_7DLLRVH1uSROXoX0",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "challenge_mismatch"
+   }
+  },
+  {
+   "name": "changed-kind",
+   "why": "Approve became decline.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "decline",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_two",
+     "role": "accounting",
+     "key": "sha256:1fd182aeb539ae4ca766411de11cdc618787b8cc222ca57fb7ca62f42a149d5d",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-rs256",
+     "sig": "hEHr2ePJVmF-xSRRoesnUivw5hIIQBn1e8lgTFa6BdP9jJ7XdRIKZ0m2s8eB8M3JeJVgVSbomyuMxahCQXdf4V6n4CPkCwn-uLPgVQ4Y1L855ToIZfPTBDTU4u494EFJNGyQH67wEBSlsKmCV1mXiTz7EFosodu_r34Dgur3J2FBIb2u60zN__brvKjSvQaIT4BuqHOz7iuYJqnuykQmPk4AbhyBnNFoYPeiCdxkRn1rW8XX9gcbOtVuiAfhqRyhxgF5H2DudjEO4KhKmBa-DIsqIO8KMJT8azluTd6f9EvqXDQ7PZkc40fg5nOT9HlX85cLNWCOiZL484dnsGIhKg",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibkx6ejNBcm1ia1pwUUQ4MzREc0dvX3lwSnc3eVlueVF6M1ZiLV9TTkUtSSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "challenge_mismatch"
+   }
+  },
+  {
+   "name": "changed-record-plain",
+   "why": "A changed record under a plain signature.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 4,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "I7uD3vhcvM9icamfDRFnByQWLxva4xCRNDYOopp0RbOCmZ6R7JcVFahTGTr7yr1TMRs1GrnQxKaiTNr9_uVDDQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "signature_invalid"
+   }
+  },
+  {
+   "name": "changed-challenge",
+   "why": "The challenge was written again to fit a changed record.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 4,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIgMkrZIx5vmHy0capWXSKUveKj5w_7DLLRVH1uSROXoX0",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTDJuSU93OWgtNF84ZUxMbk1wcUxhSkpGZlhla2RBRWFrSW9seXlnSU5hZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 4,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "signature_invalid"
+   }
+  },
+  {
+   "name": "changed-counter",
+   "why": "One bit of the authenticator data.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_three",
+     "role": "accounting",
+     "key": "sha256:f4f92e791cbd713e4a09dbe9dc1f8a4d189a0f2e7852749eae454fd493b42068",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-ed25519",
+     "sig": "CRjO5zyjv9NNzr0ERI2nSCd4kxQfrCM2fcqTW_FHrSggDuH_Qt6obd1Vvhtl2xiC_j1G_nf7heoB0I8Q0HaeCQ",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABg",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV1NDQ2FvenBvV0pXclFlbFNPb1lycC1YR3gtTGtMMU1uV0k1eFpiSERYSSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "signature_invalid"
+   }
+  },
+  {
+   "name": "changed-signature",
+   "why": "One bit of the signature.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_two",
+     "role": "accounting",
+     "key": "sha256:1fd182aeb539ae4ca766411de11cdc618787b8cc222ca57fb7ca62f42a149d5d",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-rs256",
+     "sig": "hEHr2ePJVmF-xSRRoesnUivw5hIIQBn1e8lgTFa6BdP9jJ7XdRIKZ0m2s8eB8M3JeJVgVSbomyuMxahCQXdf4V6n4CPkCwn-uLPgVQ4Y1L855ToIZfPTBDTU4u494EFJNGyQH6_wEBSlsKmCV1mXiTz7EFosodu_r34Dgur3J2FBIb2u60zN__brvKjSvQaIT4BuqHOz7iuYJqnuykQmPk4AbhyBnNFoYPeiCdxkRn1rW8XX9gcbOtVuiAfhqRyhxgF5H2DudjEO4KhKmBa-DIsqIO8KMJT8azluTd6f9EvqXDQ7PZkc40fg5nOT9HlX85cLNWCOiZL484dnsGIhKg",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibkx6ejNBcm1ia1pwUUQ4MzREc0dvX3lwSnc3eVlueVF6M1ZiLV9TTkUtSSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "signature_invalid"
+   }
+  },
+  {
+   "name": "rewritten-client-data",
+   "why": "The same client data with a space in it.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIgMkrZIx5vmHy0capWXSKUveKj5w_7DLLRVH1uSROXoX0",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwgImNoYWxsZW5nZSI6Ijg4NEdqRS1PSjdscHBmdFliZldUOW54c192YlZXTkVpdUlzV1hCRkU5TUEiLCJvcmlnaW4iOiJodHRwOi8vbG9jYWxob3N0OjU2MDkxIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "signature_invalid"
+   }
+  },
+  {
+   "name": "uv-missing",
+   "why": "The person was not verified. The signature itself is valid.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIFiausYZp3D1-1l7naOlTFfeyd3Aj5nqYFLihywhpevLAiAGMAKqkoVLiyAlY2V089s_PhNGrMNOpUgHHxNnWOvhMA",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MBAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "user_not_verified"
+   }
+  },
+  {
+   "name": "up-missing",
+   "why": "The person was not present.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIHfo-kCgMnhmUhbuo_YPcCgSHzNypGbMQTo8luQonCwCAiAm2Rb1NBy8UAGvkBctxI8Xx5XXzSpvTAnQbY3t5b0-kA",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MEAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "user_not_present"
+   }
+  },
+  {
+   "name": "uv-bit-set-later",
+   "why": "The verified bit was set after signing.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIFiausYZp3D1-1l7naOlTFfeyd3Aj5nqYFLihywhpevLAiAGMAKqkoVLiyAlY2V089s_PhNGrMNOpUgHHxNnWOvhMA",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "signature_invalid"
+   }
+  },
+  {
+   "name": "wrong-port",
+   "why": "Signed on another port of localhost.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCICvnDAw2UVg1qQvL6_2LaFqaOBGAD8nl0qQnlfNuv9j9AiBLRi3ljHx6JRXs3VTGI4xptqVBAr6DJbUiG0BVp7D08g",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTIiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "origin_mismatch"
+   }
+  },
+  {
+   "name": "wrong-host",
+   "why": "Signed on an address in place of the name.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQDNUCtV5BtIRSUDiIUGqgz4MUMf849-Dl4y9UkBSGCwwwIgMocQPmfh7njv8Zo03eFG_dE5M_X-Qx2fDn3zbjWeq1Y",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly8xMjcuMC4wLjE6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "origin_mismatch"
+   }
+  },
+  {
+   "name": "wrong-rp",
+   "why": "The key belongs to another relying party.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIC1vONS1MIVSsgWXDwpkSXQXT_mZc1wcmyxGleXFR8XcAiAVutNq_dMt5zaQtUA5j0FPG9KkDKjgnsVxn69l-zR_Ug",
+     "authenticator_data": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "rp_mismatch"
+   }
+  },
+  {
+   "name": "cross-origin",
+   "why": "Signed inside a frame of another page.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIH5FWsV7EzPXlWwh80n-rZzNrgFEt4RTEX7AM7yjUN-tAiBm5FmipuY6bLhk6w1r3dXCWTtVnj_lCXUEquQV2vo68A",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6dHJ1ZX0"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "cross_origin"
+   }
+  },
+  {
+   "name": "registration",
+   "why": "Client data of a registration.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQDK-sBG8zfFlFaBE32V8xpsqFeAvV3GW6Ydj4IBZqD6twIgKjogxOSABXIW1jUzJ0jUtB9kmdPmiKk9htADsI6_IOc",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_ceremony"
+   }
+  },
+  {
+   "name": "repeated-client-member",
+   "why": "The client data names its origin twice.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIGhWrMUoCjodDpSUI87V1bO6inrpO13RiRRZws2FhRzSAiBTiUoD_36oZuTwjpVGLJ7W3cLFPKsX_Yh5lyF04zf4Ew",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6MSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_client_data"
+   }
+  },
+  {
+   "name": "short-authenticator-data",
+   "why": "Fewer than 37 bytes.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIgMkrZIx5vmHy0capWXSKUveKj5w_7DLLRVH1uSROXoX0",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAA",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_authenticator_data"
+   }
+  },
+  {
+   "name": "padded-base64",
+   "why": "Padding after base64url.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIgMkrZIx5vmHy0capWXSKUveKj5w_7DLLRVH1uSROXoX0",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw=",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "shape"
+   }
+  },
+  {
+   "name": "loose-base64",
+   "why": "Unused bits that are not zero.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "I7uD3vhcvM9icamfDRFnByQWLxva4xCRNDYOopp0RbOCmZ6R7JcVFahTGTr7yr1TMRs1GrnQxKaiTNr9_uVDDR"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "base64url"
+   }
+  },
+  {
+   "name": "algorithm-swap",
+   "why": "The envelope names another algorithm than the key's record.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_three",
+     "role": "accounting",
+     "key": "sha256:f4f92e791cbd713e4a09dbe9dc1f8a4d189a0f2e7852749eae454fd493b42068",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "CRjO5zyjv9NNzr0ERI2nSCd4kxQfrCM2fcqTW_FHrSggDuH_Qt6obd1Vvhtl2xiC_j1G_nf7heoB0I8Q0HaeCQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "alg_mismatch"
+   }
+  },
+  {
+   "name": "key-of-other-type",
+   "why": "The key's record names an algorithm that its key does not have.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:f4f92e791cbd713e4a09dbe9dc1f8a4d189a0f2e7852749eae454fd493b42068",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIC0k0ztma_qQOhj6G8azt-UGzpNT0PnZ_Oz4OPD0KtcnAiBw88x-hjoF3n4qDEd-EBSKhxkHQI54dqJurAwaNHcnfQ",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRy1IX1A5TTNxQ2FDRnZ5a0tWNDhNN0JMd2YyTXlqdDBnN0pWcXFiSThySSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "mistyped",
+   "expect": {
+    "result": "refused",
+    "reason": "alg_mismatch"
+   }
+  },
+  {
+   "name": "changed-key-record",
+   "why": "The key's record holds a key with another id.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIgMkrZIx5vmHy0capWXSKUveKj5w_7DLLRVH1uSROXoX0",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "wrong_id",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_key"
+   }
+  },
+  {
+   "name": "unknown-key",
+   "why": "A key that is not on the list.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_five",
+     "role": "accounting",
+     "key": "sha256:13e2d83f488a9734eef9fcce81ee291424d9906139e98b9853d8709085d578bb",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "PzbLOBI8nyDGV4e7flehmBthpw3l9ejvnFrAl8WQ9T3MNsKDozYXCq0VUIioH9f1k9jiF4m60KwrKJQCOgDmDQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "unknown_key"
+   }
+  },
+  {
+   "name": "borrowed-name",
+   "why": "A known key signs under another member's name.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "2T9auhboyO_YQoC1xfv4B29-ZYKmDAekFSo_tTYvWostUuhYrwYRy-e4Z3XgCZaTBLXUucHiYv8xrNvkypDAAA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_member"
+   }
+  },
+  {
+   "name": "role-not-held",
+   "why": "The member does not hold the role.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "owner",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "u2MuOZEE7OwZczdPFYTcVAo_04qGR8-j1SoGdphDKab2SfVt9AuFKh94p-hDluN3RPNhJF3cfXcBUNTumPF-BA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "owner",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "role_not_held"
+   }
+  },
+  {
+   "name": "unknown-feature",
+   "why": "The record needs a feature that is only reserved.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [
+      "decision.delegate"
+     ],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "a02te344K94wS7x8eAoyXqAkSWsmmEiH9IgG5fexccOpHZ7mjuqZGTdeaXo6LHYfgWnBm7K6IoLgZ-PqiFrdCA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "unsupported_feature"
+   }
+  },
+  {
+   "name": "unknown-member",
+   "why": "The record holds a member that the format does not have.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z",
+     "note": "made-up"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "VwE9XDl3MgGndvJscLSV2cq6tFkBQ64gZg_WgprPNAalhE1lb0ayQiEVM6bf-nCXQwJmXje1rtMno8VJ9wLsCw"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "unknown_field"
+   }
+  },
+  {
+   "name": "answer-without-payload",
+   "why": "An answer that carries no answer.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "answer",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "AMJOkBmrorJ-Goo0MJgbJaxutKDP93e6cS5Zy7Roj6xHNp8fX4sLvryO_3lFbVp7XE94BFolEH6aqVa_CoBtBg"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "answer"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "shape"
+   }
+  },
+  {
+   "name": "foreign-ledger",
+   "why": "Signed for another ledger.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_f93f389d94ffdd704a4fab9135975252",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "iwxFlCkcS0-TEnzD1CJZyB-2AJh4TlXKMxisfbGQXlsTuy-_x4KQ8XgfrR_wW2hz0jI66xc8GYSB7s0xKh6YAg"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "foreign_ledger"
+   }
+  },
+  {
+   "name": "wrong-package",
+   "why": "Signed for another package.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:a788a9fa0d089a222622e8c99971a1b4dd1b433d1b7eadcc61e00499a597af57",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "br-TWLnO3TAVm1ecPLxC4Swtp05JjHaIhYeUGS-wa-tk6uCXhZWIsECOCsIa5GIkm0uGjXRHz46ApnDv4oHCBw"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_package"
+   }
+  },
+  {
+   "name": "wrong-binding",
+   "why": "Signed while another model was bound.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:0ba5524d89fbb4fdaab14c0fba0dea3629a5db757354db97eb8a1c530fa27136",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "D5ZsRmVbOReTRNF-rJpyGnOSFSZjMSL0f1U4S_BWqQuNgjpN6EIAWeSDQdVhjpBREGmkqpMHwNJQ35_lS03IAQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_binding"
+   }
+  },
+  {
+   "name": "wrong-run",
+   "why": "Signed for another run.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_11111111111111111111111111111111",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "6cCGrGbi5LhJsAQY1kyuRfHS64XG02Be6-WkdqN1K6tLKTDen4sEucxsQdPjoI7t3D11dv3s5uFgm65PWwBcCA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_run"
+   }
+  },
+  {
+   "name": "wrong-command",
+   "why": "Signed for another question of the run.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/other",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "BwCy6g-lH7elNCQSzTFA-TlNxI_GHG6F60OGrYRXnfb5YH7yhWeRbTPBZe4jlAD21hluHT9jRBjJhrBkes7wAw"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_command"
+   }
+  },
+  {
+   "name": "stale-revision",
+   "why": "Signed for an earlier state of the run.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 2,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "UqMdwBGkZZm70UBZ98oxLWdfksSyYt2B8eX4YH2l1yk_ap2hSZiv1Z2mS0egw6Amw0IeKIlTDNtlvpGn8VQCBA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "stale_revision"
+   }
+  },
+  {
+   "name": "wrong-subject",
+   "why": "Signed for another request.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:35ad9151f23c5cfc321b6309b2e9f576a9e3486d6f12532d39a8cd2d6bc2d884",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "xoyxifEBxIflvuf_-RHAJmkEszNTkR8qLTxC9gqT38KQ_DiRst__hRKWyCQkegZusgHtZzGiv9SSX8rOTRsODQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_subject"
+   }
+  },
+  {
+   "name": "wrong-deadline",
+   "why": "Signed with a later deadline than the one shown.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T11:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "kvKxk0CgkxLXZwesCGvwWuzx7J-cUg8cDzmsvGX7w27Wx7CsNQDi9CuC95gwGgMecDb8Z6L4DKy0bz5jCLblAg"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_deadline"
+   }
+  },
+  {
+   "name": "wrong-card",
+   "why": "Signed over another card.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "en-US",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "niECGDiFnGFUrOFeJC3uXift_xdpMob2EWXXg2WrW0dLm5ip9TduNZg_DxaPorYa1A7PWsT5kzJ1Y_hw878AAQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "shown_mismatch"
+   }
+  },
+  {
+   "name": "wrong-kind",
+   "why": "An erasure in answer to an approval question.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "erase",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": null,
+     "binding": null,
+     "run": null,
+     "revision": null,
+     "command": null,
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "-rVvH8igukeM1Z_bls3WtuHjMl0CwzWyRJIqcxE0yo6bvrY0CO_NtftQ_k3yvlDg0wZbupQanLeeKeRni55lAw"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_kind"
+   }
+  },
+  {
+   "name": "payload-mismatch",
+   "why": "The answer is not the one signed.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "answer",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": "sha256:20688f2edca8ca4222758a34e238263fb8e825de539e937e4b3279efa7f9c869",
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "G6DsD_5dRBK_0tPOFHeCBcWum57B9vmOD7I_dLazJ4VGn2xE5plF5R-9aG8BUvqUJUWBrH5s8hA8aclkohCCAw"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": "sha256:329977db531d9d9e247ede08a99d7a0f7679fb01db222166c62b7f070fd2c4e2",
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "answer"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "payload_mismatch"
+   }
+  },
+  {
+   "name": "other-role",
+   "why": "The question was for another role.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQCZVm5cWGO2FUYtrqbpQMHF7o620HGVEEFQVUH5hJzc8gIgMkrZIx5vmHy0capWXSKUveKj5w_7DLLRVH1uSROXoX0",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiODg0R2pFLU9KN2xwcGZ0WWJmV1Q5bnhzX3ZiVldORWl1SXNXWEJGRTlNQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "owner",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "wrong_role"
+   }
+  },
+  {
+   "name": "expired",
+   "why": "Received after the deadline.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "I7uD3vhcvM9icamfDRFnByQWLxva4xCRNDYOopp0RbOCmZ6R7JcVFahTGTr7yr1TMRs1GrnQxKaiTNr9_uVDDQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T10:00:00.001Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "expired"
+   }
+  },
+  {
+   "name": "at-deadline",
+   "why": "Received in the last millisecond.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "I7uD3vhcvM9icamfDRFnByQWLxva4xCRNDYOopp0RbOCmZ6R7JcVFahTGTr7yr1TMRs1GrnQxKaiTNr9_uVDDQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "origin": null,
+    "at": "2026-12-01T10:00:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "accepted",
+    "id": "sha256:4bcc363faa00b8cf2e52ce673ce2a28376845e12a54dba18d49f408d0b6a398f"
+   }
+  },
+  {
+   "name": "hidden-field",
+   "why": "The card hid a field from the role.",
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "I7uD3vhcvM9icamfDRFnByQWLxva4xCRNDYOopp0RbOCmZ6R7JcVFahTGTr7yr1TMRs1GrnQxKaiTNr9_uVDDQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:bed492955d312d82987e285895bed9a46424774b079d66f55438239f6a3dfda4",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 1,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "not_visible_to_role"
+   }
+  }
+ ]
+}

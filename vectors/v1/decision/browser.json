@@ -1,0 +1,54 @@
+{
+ "about": "Signatures that Edge 159 made on http://localhost with a virtual authenticator, taken from a probe. The probe signed another statement than a decision and used its own domain line, so only the signature steps apply.",
+ "domain": "mandate-probe/decision/1\u0000",
+ "signatures": [
+  {
+   "alg": "webauthn-es256",
+   "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEr1CszSNnDoYES3Xn_Zx75HBOuXkTGk-ZxkPGeY4Xbz4YxEb2TEUGsoxGZpHXUjfsWVEiEPq-sKPB6Q5jVF_0JQ",
+   "statement": {
+    "card_digest": "8bbe40ee76897ea7ef1f4373c028d470070ecdae92767b083a252b1d57c7204a",
+    "decision": "approve",
+    "locale": "tr-TR",
+    "package": "sha256:made-up",
+    "revision": 3,
+    "run": "run-1",
+    "subject": "payment/42"
+   },
+   "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAKQ",
+   "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoidGNnZFZBSUN2V3M2TTY1RW1zMFhzcEpuMHdpQ0dKczRrSnVjM200RW5COCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+   "sig": "MEUCIQCRvQ-NxdQd5jg8Zx_qOarz0Mj19oOW12w0uig0MVFjtgIgGfnxttiob7MWWe7qHt0HwE99m5j9OpUbfmXG6eObWOA"
+  },
+  {
+   "alg": "webauthn-rs256",
+   "public_key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArLyLGjaZks0RPGCHPebrpnUiT-GVhGirQu9Lqb_FkRT7Zm5ITg-E7j2bXM4hA3TVTXXQyZ6jFBtpaXW3ThrxMjE_TI6PkOoxVpM_gXH_FshbtwUyjmjH6TDB3rYL0rGd7EphW2XzkeWj8JIEOZ_pTxYHlHz-MUddjfumRN6UJej4LNPhAhNt08MsK3J6cA8FTPhrKLaCwpfHkEcVc-_bBxbWGGLIzj9LyVIFT9qcAjDZP6Hp7IO5gcyLK7SCgFn2UdqExDDCE6aZxSi_sUsz75OQnd5_nxCnk8XaFIyfnad-o9ZyFa-o-NjFAai5d6aSCqP_psW-iKGORlUiTk_w8wIDAQAB",
+   "statement": {
+    "card_digest": "8bbe40ee76897ea7ef1f4373c028d470070ecdae92767b083a252b1d57c7204a",
+    "decision": "approve",
+    "locale": "tr-TR",
+    "package": "sha256:made-up",
+    "revision": 3,
+    "run": "run-1",
+    "subject": "payment/42"
+   },
+   "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAKQ",
+   "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoidGNnZFZBSUN2V3M2TTY1RW1zMFhzcEpuMHdpQ0dKczRrSnVjM200RW5COCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+   "sig": "Orc4USCgsZl0aAy04SNldV_owgwvI5YkOuOmDeObkHOwJVZ_bAwxU2dy9JD_O270k44FOH4wR5b938_QZUivqIl2sbllr_P7HZGev2HiDZkGEJLEY0rNTcZza5YrcfXnR7qFVVKGrTfMWpjpUIw2xcNEYbVaY2xF1VPc0-y6HdZuwjTwvThmHqxHuA6juyTe_C1UMt__sW5rvhzb9COphvHuubkHYDW7H9pSFKgTzI3eF1H6B3I_IZanJJsK3RXNzjlVNi4vsUygGbwEFYVktarut2fCqLO5so94yP6IKyFK9Gr7wko7Ji3GqnR6kDSnEhUZHkFiY4S4VzsNZbbNZQ"
+  },
+  {
+   "alg": "webauthn-ed25519",
+   "public_key": "MCowBQYDK2VwAyEAyz5ECqLW_5vfUzu8jx0Yh4yVpBmNankqkJUsTL9Tc9o",
+   "statement": {
+    "card_digest": "8bbe40ee76897ea7ef1f4373c028d470070ecdae92767b083a252b1d57c7204a",
+    "decision": "approve",
+    "locale": "tr-TR",
+    "package": "sha256:made-up",
+    "revision": 3,
+    "run": "run-1",
+    "subject": "payment/42"
+   },
+   "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAKQ",
+   "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoidGNnZFZBSUN2V3M2TTY1RW1zMFhzcEpuMHdpQ0dKczRrSnVjM200RW5COCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+   "sig": "6tZhLji3wL3Jm-SiNbWuOGIqMxPoXdDbtTV4ivKEqOdap4OVEhMLVhK4DR7He0g6Mqxb64OXVU7ODhF4eUWsCw"
+  }
+ ]
+}
