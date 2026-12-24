@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use mandate_ir::{Value, canonicalize, parse_bytes};
-use mandate_testkit::repo;
+use mandate_testkit::{conformance_cases, path};
 use verify_journal::{PublicKey, Report, public_keys_in, verify_export};
 
 fn read_ir(path: &Path) -> Value {
@@ -59,20 +59,14 @@ struct Case {
 }
 
 fn journal_cases() -> (Vec<Case>, usize) {
-    let mut dirs: Vec<PathBuf> = fs::read_dir(repo().join("conformance"))
-        .expect("the conformance directory")
-        .map(|entry| entry.expect("an entry").path())
-        .filter(|path| path.is_dir())
-        .collect();
-    dirs.sort();
-    let total = dirs.len();
+    let all = conformance_cases().expect("the conformance cases");
+    let total = all.len();
     let mut cases = Vec::new();
-    for dir in dirs {
-        let case = read_ir(&dir.join("case.json"));
+    for (name, case) in all {
         if str_of(&case, "kind") != "journal" {
             continue;
         }
-        let name = dir.file_name().and_then(|n| n.to_str()).expect("a name");
+        let dir = path("conformance").join(&name);
         assert_eq!(str_of(&case, "id"), name, "the id is the directory name");
         let j = case.get("journal").expect("a journal case has journal");
         let keys = j
@@ -83,7 +77,7 @@ fn journal_cases() -> (Vec<Case>, usize) {
             .map(|k| dir.join(k.as_str().expect("a key file")))
             .collect();
         cases.push(Case {
-            id: name.to_owned(),
+            id: name,
             export: dir.join(str_of(j, "export")),
             report: dir.join(str_of(j, "report")),
             keys,

@@ -23,6 +23,11 @@ own input files (`program.mdt` or `program.ir.json`, module files,
 `mandate.lock.json`). `case.json` is closed by `conformance/case.schema.json`
 (JSON Schema 2020-12; no unknown fields anywhere).
 
+The name `run` directly under `conformance/` is reserved: `conformance/run/` is
+no case but the place of the runtime's own cases, whose format is another one,
+and the readers of the cases described here pass over it. Every other directory
+is a case, and one without a `case.json` that reads fails the tests.
+
 ## Fields of case.json
 
 - `$schema`: optional, a path to the schema, for editors.

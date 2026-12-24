@@ -28,7 +28,7 @@
 use std::collections::BTreeMap;
 
 use mandate_ir::{Value, canonicalize, hash_program, load_json};
-use mandate_testkit::{read_bytes, read_json, subdirectories};
+use mandate_testkit::{conformance_cases, read_bytes};
 
 /// Members of a case that only a compiler can honour.
 const NEEDS_A_COMPILER: [&str; 9] = [
@@ -44,11 +44,6 @@ const NEEDS_A_COMPILER: [&str; 9] = [
     "config",
     "library",
 ];
-
-/// Reads a case file with this crate's own reader.
-fn read_case(rel: &str) -> Value {
-    read_json(rel).unwrap_or_else(|e| panic!("{e}"))
-}
 
 fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key)
@@ -128,26 +123,25 @@ fn check_hashes(program: &Value, want: &Value) -> Vec<String> {
 
 #[test]
 fn cases_whose_hashes_need_only_loading_json() {
-    let dirs = subdirectories("conformance").expect("the conformance directory");
+    let cases = conformance_cases().expect("the conformance cases");
     let mut run: Vec<String> = Vec::new();
 
     let mut ran = 0_usize;
     let mut skipped: BTreeMap<String, usize> = BTreeMap::new();
     let mut failures: Vec<String> = Vec::new();
-    for name in &dirs {
+    for (name, case) in &cases {
         let dir = format!("conformance/{name}");
-        let case = read_case(&format!("{dir}/case.json"));
         assert_eq!(
-            str_of(&case, "format"),
+            str_of(case, "format"),
             "mandate/conformance-case/0.1",
             "{name}"
         );
         assert_eq!(
-            str_of(&case, "id"),
+            str_of(case, "id"),
             name.as_str(),
             "the id is the directory name"
         );
-        match plan(&case) {
+        match plan(case) {
             Err(reason) => *skipped.entry(reason).or_default() += 1,
             Ok(want) => {
                 ran += 1;
@@ -169,7 +163,7 @@ fn cases_whose_hashes_need_only_loading_json() {
     let skipped_total: usize = skipped.values().sum();
     println!(
         "conformance cases with hashes mandate-ir alone gives: ran {ran}, skipped {skipped_total} (of {})",
-        dirs.len()
+        cases.len()
     );
     println!("  ran: {}", run.join(" "));
     for (reason, n) in &skipped {

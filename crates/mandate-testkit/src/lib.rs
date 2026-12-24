@@ -1,7 +1,8 @@
 //! What the tests of the Rust Mandate crates share, so that none of them
 //! writes it again: the repository and its files ([`repo`], [`read_text`],
-//! [`read_json`], [`subdirectories`], [`files`]), digests ([`sha256`]), the
-//! golden digests of the TypeScript compiler's outputs ([`Golden`]), the
+//! [`read_json`], [`subdirectories`], [`files`]), the cases of
+//! `conformance/` ([`conformance_cases`]), digests ([`sha256`]), the golden
+//! digests of the TypeScript compiler's outputs ([`Golden`]), the
 //! stored results of its checks ([`stored_cases`], [`stored_programs`]), the
 //! comparison of texts ([`compare_text`], [`compare_digest`]), the
 //! pending-list rule of a gate test ([`run_gate`]), the table of which
@@ -184,6 +185,51 @@ pub fn files(rel: &str) -> Result<Vec<String>, String> {
     entries(rel, false)
 }
 
+/// The one directory directly under `conformance/` that is no case: it holds
+/// the cases of the runtime, in a format of their own (`conformance/README.md`,
+/// "Layout").
+const RUNTIME_CASES: &str = "run";
+
+/// Every case of `conformance/`: its directory's name and its `case.json`,
+/// read as [`read_json`] reads, sorted by name. Every test that walks the
+/// folder takes its cases from here, so that they agree on what a case is:
+/// each directory directly under `conformance/` but `run`.
+///
+/// # Errors
+///
+/// When the folder cannot be listed or has no case, and each case whose
+/// `case.json` is not there or does not read, one a line: a directory that
+/// is not a case is a mistake to report, not one to pass over.
+pub fn conformance_cases() -> Result<Vec<(String, Value)>, String> {
+    cases_among(subdirectories("conformance")?, |id| {
+        read_json(&format!("conformance/{id}/case.json"))
+    })
+}
+
+/// [`conformance_cases`], of the directories `names`, each case read by `read`.
+fn cases_among(
+    mut names: Vec<String>,
+    read: impl Fn(&str) -> Result<Value, String>,
+) -> Result<Vec<(String, Value)>, String> {
+    names.retain(|name| name != RUNTIME_CASES);
+    names.sort();
+    let mut cases = Vec::new();
+    let mut problems = Vec::new();
+    for id in names {
+        match read(&id) {
+            Ok(case) => cases.push((id, case)),
+            Err(problem) => problems.push(problem),
+        }
+    }
+    if !problems.is_empty() {
+        return Err(problems.join("\n"));
+    }
+    if cases.is_empty() {
+        return Err("conformance: no case".to_owned());
+    }
+    Ok(cases)
+}
+
 /// `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of `text`,
 /// as the golden file writes a digest.
 #[must_use]
@@ -256,4 +302,66 @@ pub fn compare_digest(expected: &str, actual: &str) -> Result<(), String> {
         "expected {expected}, got {got}; the text begins\n    {}",
         start.join("\n    ")
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    fn names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| (*n).to_owned()).collect()
+    }
+
+    /// The ids `cases_among` gives of `dirs`, where a directory whose name
+    /// starts with `broken` has no `case.json` that reads.
+    fn ids_among(dirs: &[&str]) -> Result<Vec<String>, String> {
+        let read = |id: &str| {
+            if id.starts_with("broken") {
+                Err(format!("{id}: made up"))
+            } else {
+                Ok(Value::Null)
+            }
+        };
+        cases_among(names(dirs), read).map(|cases| cases.into_iter().map(|(id, _)| id).collect())
+    }
+
+    #[test]
+    fn every_directory_but_run_is_a_case_in_the_order_of_the_names() {
+        let sorted = names(&["A01", "RUN", "Run", "V03", "run-1", "runs"]);
+        for dirs in [
+            ["V03", "run", "runs", "A01", "Run", "run-1", "RUN"],
+            ["run", "RUN", "run-1", "Run", "A01", "runs", "V03"],
+        ] {
+            assert_eq!(ids_among(&dirs), Ok(sorted.clone()));
+        }
+    }
+
+    #[test]
+    fn a_directory_whose_case_does_not_read_is_an_error() {
+        assert_eq!(
+            ids_among(&["broken-2", "A01", "run", "broken-1"]),
+            Err("broken-1: made up\nbroken-2: made up".to_owned())
+        );
+    }
+
+    #[test]
+    fn no_case_is_an_error() {
+        assert!(ids_among(&[]).is_err());
+        assert!(ids_among(&["run"]).is_err());
+    }
+
+    #[test]
+    fn the_cases_of_the_repository_are_its_directories_but_run() {
+        let mut dirs = subdirectories("conformance").unwrap();
+        dirs.retain(|d| d != "run");
+        let ids: Vec<String> = conformance_cases()
+            .unwrap()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        println!("conformance cases: {}", ids.len());
+        assert_eq!(ids, dirs);
+    }
 }

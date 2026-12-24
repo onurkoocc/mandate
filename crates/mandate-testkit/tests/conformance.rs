@@ -52,8 +52,8 @@ use common::{
 use mandate_ir::{JsValue, Value, canonicalize, parse, stringify};
 use mandate_syntax::SourceKind;
 use mandate_testkit::{
-    Miss, check_pending, item_name, omission, read_json, repo_path, run_held_gate, rust_only,
-    subdirectories,
+    Miss, check_pending, conformance_cases, item_name, omission, repo_path, run_held_gate,
+    rust_only,
 };
 
 /// The items the Rust compiler does not give yet: none. What the list is for
@@ -433,11 +433,10 @@ fn the_header_of_a_text_that_does_not_read() {
 #[test]
 fn conformance_gate() {
     check_pending(PENDING).expect("the pending list");
-    let dirs = subdirectories("conformance").expect("the conformance directory");
+    let cases = conformance_cases().expect("the conformance cases");
     let mut items: Vec<(String, Case)> = Vec::new();
     let mut skipped: BTreeMap<&str, usize> = BTreeMap::new();
-    for id in &dirs {
-        let value = read_json(&format!("conformance/{id}/case.json")).unwrap();
+    for (id, value) in cases {
         assert_eq!(
             value.get("format").and_then(Value::as_str),
             Some("mandate/conformance-case/0.1"),
@@ -473,14 +472,7 @@ fn conformance_gate() {
             .collect();
         let door = door_of(&value);
         let name = item_name(door, &format!("conformance/{id}"), &codes);
-        items.push((
-            name,
-            Case {
-                id: id.clone(),
-                door,
-                value,
-            },
-        ));
+        items.push((name, Case { id, door, value }));
     }
     let rust_only_cases = items
         .iter()
