@@ -784,6 +784,30 @@ The rule has these limits.
   (`unanchored_tail`), which leaves the run `verified`. Reference:
   [`spec/runtime.md`](../spec/runtime.md#repeating-a-start),
   `runtime/src/temporal/index.ts` (`TemporalDriver.start`).
+- **A pull request or a merge that is sent again and refused stays open for a
+  person.** In a run of a package of 0.8, when the answer to `git.open_pr` or
+  `git.merge` was lost and the request is sent again, a refusal of the second
+  request leaves the action `unknown_outcome`, also when GitHub really refuses
+  it, because the first request may have taken effect or may still be on its
+  way. The same holds after a worker that stopped between the commit and the
+  answer, even if it had sent nothing. Such an action does not close by
+  itself. What you can do: look at the repository for a pull request from the
+  operation's branch, then reconcile the action (`mandate reconcile`), which
+  sends the request again when it finds nothing applied, or cancel the run.
+  A run of a package of 0.1 to 0.7 still records such an action `rejected`,
+  although the pull request or the merge can exist. Reference:
+  [`spec/runtime.md`](../spec/runtime.md#gitopen_pr-on-github),
+  `runtime/src/github.ts` (`outcomeOf`), `runtime/src/github-merge.ts`.
+- **A cancel can record `cancelled` although the pull request or the merge
+  exists.** To cancel an action whose outcome is unknown, the GitHub adapters
+  look for the pull request of the operation, and take a lookup that does not
+  show it, or shows it unmerged, as proof that nothing happened. GitHub's
+  list can be behind, and the first request can still be on its way, so the
+  journal can say `cancelled` of a pull request that is open or a change that
+  is merged. This holds in every language version. What you can do: before
+  and after a cancel, look at the repository for a branch that starts with
+  `mandate/` and the pull request from it. Reference:
+  `runtime/src/github.ts` and `runtime/src/github-merge.ts` (`cancel`).
 - **A check that does not end outlives a runtime that is killed.** A lead's
   sub-program is checked in a worker process, which the runtime ends when
   the check passes its time limit. When the runtime's own process is killed
