@@ -115,7 +115,9 @@ export const DELEGATE: Record<Workflow, string> = { React: "/defs/React/body/0/v
 /** Everything a run asked and wrote: how it ended, each command's request digest, each event, and the conversation. */
 export async function observed(w: Repairs, runId: string): Promise<Value> {
   const row = await w.rt.getRun(runId);
-  const commands = await w.db.query<{ command_id: string; kind: string; state: string; request_digest: string }>("select command_id, kind, state, request_digest from commands where run_id = $1 order by command_id", [runId]);
+  const commands = await w.db.query<{ command_id: string; kind: string; state: string; request_digest: string }>("select command_id, kind, state, request_digest from commands where run_id = $1", [runId]);
+  // Sorted here: PostgreSQL's order of text depends on the database's collation, and the recording is one order.
+  commands.sort((a, b) => (a.command_id < b.command_id ? -1 : 1));
   const events = await w.rt.journal.events(runId);
   return {
     state: row.state,
