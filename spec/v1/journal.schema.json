@@ -2581,16 +2581,23 @@
      "$ref": "decision.schema.json#/$defs/digest"
     },
     "receipt": {
-     "allOf": [
+     "anyOf": [
       {
-       "$ref": "#/$defs/slot"
+       "allOf": [
+        {
+         "$ref": "#/$defs/slot"
+        },
+        {
+         "properties": {
+          "of": {
+           "const": "receipt"
+          }
+         }
+        }
+       ]
       },
       {
-       "properties": {
-        "of": {
-         "const": "receipt"
-        }
-       }
+       "type": "null"
       }
      ]
     }

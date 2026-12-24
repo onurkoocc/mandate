@@ -185,8 +185,14 @@ that fails names the refusal.
 | **DEC-54** (vector) | that card hid nothing from the role | `not_visible_to_role` |
 | **DEC-55** (vector) | the decision arrived no later than `expires` | `expired` |
 
-For DEC-64 the runtime takes the binding whose digest is `record.binding`, and
-for `erase` that of the run. So a key that a program adds to the local list
+For DEC-64 the runtime takes the binding whose digest is `record.binding`. For
+`erase` and `reconcile` it takes the one that the latest `approve_package` in the
+ledger names for the package of the run, also when that approval has expired
+since, and that of the run when there is none. An owner who lost a key approves
+the package with a binding that names a new one, and can then still erase and
+settle an open send. The `binding` in a `reconcile` record stays that of the run.
+When an erasure touches several runs, the step is done for each of them. So
+a key that a program adds to the local list
 decides nothing until a person approves a binding that names it. An export holds
 only the digest of the binding: its reader cannot do this step, skips it and
 relies on the roles of its own trust document.
@@ -238,4 +244,4 @@ refuses each under DEC-2.
 what the checker says. `browser.json` holds three signatures that a real
 browser made with a virtual authenticator, over a probe's statement: they test
 DEC-13 and DEC-44 only. A signature from real Windows Hello hardware is not
-among them.
+among them. `bindings.json` says for DEC-64 whose keys count.

@@ -1047,6 +1047,171 @@
    }
   },
   {
+   "file": "evidence-after-send.ndjson",
+   "why": "An action names a check that is recorded only after the send.",
+   "expect": {
+    "result": "broken",
+    "reason": "evidence_missing",
+    "seq": 6
+   }
+  },
+  {
+   "file": "answer-after-possible-charge.ndjson",
+   "why": "An attempt that was given up gets an answer with a second cost.",
+   "expect": {
+    "result": "broken",
+    "reason": "command_order",
+    "seq": 8
+   }
+  },
+  {
+   "file": "dry-run-calls-model.ndjson",
+   "why": "A dry run reads a file and calls a model; only a write is forbidden.",
+   "expect": {
+    "result": "verified",
+    "state": "succeeded"
+   }
+  },
+  {
+   "file": "note-with-odd-slot.ndjson",
+   "why": "An object in a note has the three members of a slot and is none.",
+   "expect": {
+    "result": "unreadable",
+    "reason": "shape"
+   }
+  },
+  {
+   "file": "note-payload-missing.ndjson",
+   "why": "A payload that only a note cites is absent.",
+   "expect": {
+    "result": "broken",
+    "reason": "payload_missing",
+    "seq": 6
+   }
+  },
+  {
+   "file": "approved-twice.ndjson",
+   "why": "A package approved as live and then also as supervised runs as live.",
+   "expect": {
+    "result": "verified",
+    "state": "running",
+    "decisions": 2
+   }
+  },
+  {
+   "file": "reconcile-after-unsent-visit.ndjson",
+   "why": "A visit began after the question. It was not sent, and the answer still covers only what was asked.",
+   "expect": {
+    "result": "broken",
+    "reason": "decision_mismatch",
+    "seq": 15
+   }
+  },
+  {
+   "file": "claimed-after-reuse.ndjson",
+   "why": "The journal says that the payment was made, and then claims it.",
+   "expect": {
+    "result": "broken",
+    "reason": "claim_order",
+    "seq": 7
+   }
+  },
+  {
+   "file": "taken-over-after-conflict.ndjson",
+   "why": "The key belongs to other parameters, and then it is taken over.",
+   "expect": {
+    "result": "broken",
+    "reason": "claim_order",
+    "seq": 7
+   }
+  },
+  {
+   "file": "sent-after-reuse.ndjson",
+   "why": "Another command calls the operation done, and its owner sends it afterwards.",
+   "expect": {
+    "result": "broken",
+    "reason": "claim_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "conflict-with-own-run.ndjson",
+   "why": "Two rows have one key and other values. The first is sent, the second is not.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "claimed-after-held.ndjson",
+   "why": "An operation is held while its owner runs, and claimed later.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "reused-without-receipt.ndjson",
+   "why": "The owner was settled by a person, so there is no receipt to name.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "budget-asked-of-other-role.ndjson",
+   "why": "Another role than the owner raises the limits that the owner approved.",
+   "expect": {
+    "result": "broken",
+    "reason": "wait_order"
+   }
+  },
+  {
+   "file": "role-not-in-program.ndjson",
+   "why": "A question goes to a role that the program does not have.",
+   "expect": {
+    "result": "broken",
+    "reason": "wait_order",
+    "seq": 8
+   }
+  },
+  {
+   "file": "sent-against-answer.ndjson",
+   "why": "A person signs that the send was applied, the adapter says not applied, and it is sent again.",
+   "expect": {
+    "result": "broken",
+    "reason": "resend_forbidden",
+    "seq": 16
+   }
+  },
+  {
+   "file": "declined-criterion-and-sent.ndjson",
+   "why": "A person declines a criterion, no evidence says so, and an action is sent.",
+   "expect": {
+    "result": "broken",
+    "reason": "evidence_missing",
+    "seq": 13
+   }
+  },
+  {
+   "file": "declined-criterion-and-success.ndjson",
+   "why": "The same, and the run ends as succeeded.",
+   "expect": {
+    "result": "broken",
+    "reason": "evidence_missing",
+    "seq": 14
+   }
+  },
+  {
+   "file": "unused-decision.ndjson",
+   "why": "A signed answer that no event uses is counted.",
+   "expect": {
+    "result": "verified",
+    "state": "failed",
+    "unused_decisions": 1
+   }
+  },
+  {
    "file": "unknown-feature.ndjson",
    "why": "The run needs a feature this format only reserves.",
    "expect": {
