@@ -127,6 +127,8 @@ conformance/ language-independent compile and journal cases
 vectors/     what the reference compiler written in TypeScript gave (reader,
              canonical text, hashes, diagnostics, views), for other
              implementations to match; frozen at the tag ts-reference-final
+history/     the cases and vectors of the languages before 0.8, a record that
+             nothing in the build reads
 scripts/     build and release helpers (the WebAssembly build, the check of the
              product's version, the release tarball, the Docker mirror of CI)
 examples/    the quickstart (hello), which needs no model, no key and no network

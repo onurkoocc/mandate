@@ -1,0 +1,2 @@
+# Every file here is the bytes of a commit (README.md). `-text` keeps git from converting a line end in either direction.
+* -text
