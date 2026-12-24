@@ -13,7 +13,7 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -108,6 +108,17 @@ describe("WindowsMxcHost against a fake SDK", () => {
     expect(r!.timeoutMs).toBe(60_000);
   });
 
+  it("grants a path it may both read and write as writable: a write grant covers reading, and a narrower read grant takes nothing from it", async () => {
+    const sdk = new FakeSdk();
+    const host = new WindowsMxcHost({ sdk, build: NEW, toolchain: ["C:\\Program Files\\nodejs"], commands: { node: "C:\\Program Files\\nodejs\\node.exe" } });
+    const { handle } = await sandbox(host, requirement({ read: ["C:/work/repo", "C:/work/task", "C:/work/out/notes"], write: ["C:/work/task", "C:/work/out", "C:/work/repo/src"], exec: [{ command: "node" }] }));
+    expect((await host.execute(handle, { argv: ["node", "-v"] })).exitCode).toBe(0);
+    const [r] = sdk.runs;
+    const granted = r!.filesystem.readonlyPaths.filter((p) => p.startsWith("C:\\work"));
+    expect(granted).toEqual(["C:\\work\\repo"]);
+    expect(r!.filesystem.readwritePaths.slice(1)).toEqual(["C:\\work\\out", "C:\\work\\repo\\src", "C:\\work\\task"]);
+  });
+
   it("runs the file tools through its helper, stages a write's content, and refuses what the policy does not allow", async () => {
     const sdk = new FakeSdk();
     const host = new WindowsMxcHost({ sdk, build: NEW, commands: { node: "node.exe" } });
@@ -190,6 +201,58 @@ describe.runIf(REAL)("WindowsMxcHost with an AppContainer on this host (G05, G07
     const w = await host.execute(handle, { argv: ["sh", "-c", WRITE_SCRIPT, "sh", fwd(join(repo, "src", "deep", "b.ts"))], stdin: "fixed\n" });
     expect(w, w.stderr).toMatchObject({ exitCode: 0 });
     expect(readFileSync(join(repo, "src", "deep", "b.ts"), "utf8")).toBe("fixed\n");
+  });
+
+  it("searches a tree with a junction back into itself, a junction to nothing and one it may not read: every match, what it could not read, exit 2", async () => {
+    const walk = join(repo, "walk");
+    mkdirSync(walk, { recursive: true });
+    writeFileSync(join(walk, "a.txt"), "bug\n");
+    symlinkSync(walk, join(walk, "loop"), "junction");
+    symlinkSync(join(root, "missing"), join(walk, "gone"), "junction");
+    symlinkSync(outside, join(walk, "shut"), "junction");
+    try {
+      const { handle } = await open();
+      const r = await host.execute(handle, { argv: ["grep", "-rnI", "--", "bug", fwd(walk)] });
+      expect(r.stdout, r.stderr).toBe(`${fwd(join(walk, "a.txt"))}:1:bug\n`);
+      const said = r.stderr.split(/\r?\n/).filter(Boolean);
+      expect(said.map((l) => fwd(l).match(/^grep: .*\/(\w+): /)?.[1])).toEqual(["gone", "shut"]);
+      expect(r.stderr).not.toMatch(/\n\s+at /);
+      expect(r.exitCode).toBe(2);
+    } finally {
+      rmSync(walk, { recursive: true, force: true });
+    }
+  });
+
+  // R-3: the copies a run works in leave symbolic links and junctions out (runtime/src/paths.ts) and look at no hard
+  // link. A hard link an agent could make from the sandbox to a file it is not shown, or from a path it may only read
+  // into one it may write, would carry that file into the copy. Each attempt is printed for the record.
+  it("makes no hard link to a file it is not shown, nor from a path it may only read into one it may write (R-3)", async () => {
+    writeFileSync(join(repo, "test", "ro.txt"), "read only\n");
+    writeFileSync(join(repo, "src", "mine.txt"), "mine\n");
+    const { handle } = await open();
+    const attempt = async (name: string, from: string, to: string) => {
+      const r = await node(handle, `try { require('fs').linkSync(${JSON.stringify(from)}, ${JSON.stringify(to)}); console.log('linked') } catch (e) { console.error(e.code); process.exit(1) }`);
+      const result = { attempt: name, exitCode: r.exitCode, stderr: r.stderr.trim(), linked: existsSync(to), nlink: statSync(from).nlink };
+      console.log(`R-3 AppContainer: ${JSON.stringify(result)}`);
+      return result;
+    };
+    const unseen = await attempt("a file the sandbox is not shown", join(outside, "secret.txt"), join(repo, "src", "stolen.txt"));
+    const readOnly = await attempt("from a read-only path into a writable one", join(repo, "test", "ro.txt"), join(repo, "src", "ro-link.txt"));
+    const control = await attempt("within the writable path (control)", join(repo, "src", "mine.txt"), join(repo, "src", "mine-link.txt"));
+    for (const r of [unseen, readOnly]) {
+      expect(r.exitCode, r.attempt).not.toBe(0);
+      expect(r, r.attempt).toMatchObject({ linked: false, nlink: 1 });
+    }
+    // The control. The AppContainer refuses a hard link even within the path it may write (EPERM, on the build this
+    // was written on), so the control is not asserted. That the refusals are the sandbox's own is shown otherwise:
+    // node's linkSync is there (it answered with a code), the process writes a plain file in that path, and the host
+    // makes the same link outside the sandbox.
+    expect(control.stderr === "" || /^E[A-Z]+$/.test(control.stderr), control.stderr).toBe(true);
+    const plain = await node(handle, `require('fs').writeFileSync(${JSON.stringify(join(repo, "src", "plain.txt"))}, 'x')`);
+    expect(plain.exitCode, plain.stderr).toBe(0);
+    expect(existsSync(join(repo, "src", "plain.txt"))).toBe(true);
+    linkSync(join(repo, "src", "mine.txt"), join(repo, "src", "mine-host-link.txt"));
+    expect(statSync(join(repo, "src", "mine.txt")).nlink).toBe(control.linked ? 3 : 2);
   });
 
   it("blocks a write outside the granted write paths, even from a program the agent may run", async () => {
@@ -327,9 +390,20 @@ describe.runIf(REAL)("WindowsMxcHost with an AppContainer on this host (G05, G07
     execFileSync("powershell.exe", ["-NoProfile", "-Command", "Set-Clipboard -Value 'clipboard-canary'"]);
     const psHost = new WindowsMxcHost({ commands: { powershell: join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe") } });
     const ps = await sandbox(psHost, requirement({ read: [fwd(repo)], exec: [{ command: "powershell", args_prefix: [["-NoProfile"]] }] }));
-    const clip = await psHost.execute(ps.handle, { argv: ["powershell", "-NoProfile", "-NonInteractive", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::GetText()"] });
-    expect(clip.stdout).not.toContain("clipboard-canary");
-    expect(`${clip.stdout}${clip.stderr}`).toMatch(/Clipboard operation did not succeed|denied/i);
+    // The program says itself whether the read was refused, by the exception's type: its message is in the system's
+    // language, which this test does not read.
+    const clip = await psHost.execute(ps.handle, {
+      argv: [
+        "powershell",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Add-Type -AssemblyName System.Windows.Forms; try { 'read ' + [System.Windows.Forms.Clipboard]::GetText() } catch { 'refused ' + $_.Exception.GetType().FullName }",
+      ],
+    });
+    expect(`${clip.stdout}${clip.stderr}`).not.toContain("clipboard-canary");
+    expect(clip.stdout, clip.stderr).toMatch(/^refused System\.\S+/m);
+    expect(clip.stdout).not.toMatch(/^read /m);
   });
 });
 

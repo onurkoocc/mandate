@@ -71,12 +71,16 @@ uses `Model`.
   effects. Unknown effect names are E0402.
 - Critical effects declare `idempotency required` and are called with
   `idempotent_by` (E0403). Their parameters cannot be `Inferred` or
-  `Untrusted` (E0210, R4).
+  `Untrusted` (E0210, R4), in a program of 0.8 nowhere in their type. There
+  neither can their key, nor a text that holds such a value (E0210, E0211): see
+  [`assurance.md`](assurance.md#where-a-key-and-a-template-come-from).
 - Critical effects run only in workflows, never in a function, a skill or a
   contract (E0408).
 - Irreversible effects need an earlier `human.approve` in the same body, or
   an argument verified by a contract with a `human.approve` criterion
-  (E0405).
+  (E0405). In a program of 0.8 the rule is narrower and holds a connector's
+  write tool marked `irreversible` too: see
+  [`assurance.md`](assurance.md#e0405-in-08).
 
 E0406 and E0407 belong to the prepare → authorize → commit expansion and
 arrive with the runtime.
@@ -168,6 +172,10 @@ Supervision counts against the static budget (E0501), since every attempt
 reserves again: `restart(max: n)` counts the delegate's budget `n + 1`
 times, and `degrade(to: F)` adds `F`'s budget. `escalate` counts once: a
 retry is a person's decision, and the run's ledger still bounds it.
+
+In a program of 0.8 an `on error` handler is resolved and typed in the scope
+the run evaluates it in, before the statement it handles: see
+[`assurance.md`](assurance.md#on-error-in-08).
 
 ## System model
 

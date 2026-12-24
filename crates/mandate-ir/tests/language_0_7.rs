@@ -298,21 +298,21 @@ fn a_program_of_0_7_is_read_by_the_schema_of_0_7() {
     assert!(same(ir_schema_of(&v07).unwrap(), ir_schema_0_7().unwrap()));
     assert!(same(ir_schema_of(&v06).unwrap(), ir_schema_0_6().unwrap()));
     assert!(same(ir_schema_of(&v05).unwrap(), ir_schema().unwrap()));
-    let v08 = json(&program("mandate/0.8", ""));
-    assert!(same(ir_schema_of(&v08).unwrap(), ir_schema().unwrap()));
-    // An unknown version is E0103, which names 0.7 as the last version
-    // read.
-    let unknown = load_json(&program("mandate/0.8", ""));
+    let v09 = json(&program("mandate/0.9", ""));
+    assert!(same(ir_schema_of(&v09).unwrap(), ir_schema().unwrap()));
+    // An unknown version is E0103, which names 0.8 as the last version
+    // read, and 0.7 before it.
+    let unknown = load_json(&program("mandate/0.9", ""));
     assert_eq!(unknown.diagnostics.len(), 1);
     let d = &unknown.diagnostics[0];
     assert_eq!(d.code, "MDT-E0103");
     assert!(
         d.message
-            .contains("or \"mandate/0.6\" or \"mandate/0.7\". Use an explicit migration"),
+            .contains("or \"mandate/0.7\" or \"mandate/0.8\". Use an explicit migration"),
         "{}",
         d.message
     );
-    assert_eq!(Language::NEWEST, Language::V0_7);
+    assert_eq!(Language::NEWEST, Language::V0_8);
 }
 
 /// A program of `language` whose function's body is `body` (statements, as

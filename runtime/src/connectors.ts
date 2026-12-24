@@ -21,7 +21,7 @@
 // `structuredContent` is always a JSON object. `Untrusted<T>` and `Receipt<T>` are how the value is known, not part
 // of its shape.
 
-import { toolSchemaDigest, type CapVal, type ConnectorBinding, type ConnectorDef, type ConnectorTool, type Lock, type Program, type TypeExpr } from "@mandate/bridge";
+import { DATA_CLASSES, toolSchemaDigest, type CapVal, type ConnectorBinding, type ConnectorDef, type ConnectorTool, type DataClass, type Lock, type Program, type TypeExpr } from "@mandate/bridge";
 import type { AuthorizationContext, PreparedAction, RunMode, ToolAdapter, ToolContract, ToolSpec } from "./adapters.js";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import { connectorGateway, type ConnectorGateway } from "./gateway.js";
@@ -311,6 +311,36 @@ export class Connectors {
   }
 
   /**
+   * The named arguments of a write's call without its key (language 0.8, spec/assurance.md "Wire format"): each
+   * declared parameter but the key parameter, by its name, defined as `args` defines them; the key parameter is not
+   * put at all. `undefined` when the values do not match the parameters in number.
+   */
+  named(tool: BoundTool, values: Value[]): Record<string, Value> | undefined {
+    const keyParam = tool.read ? undefined : tool.def.idempotency_key;
+    const params = tool.def.params.filter((p) => p.name !== keyParam);
+    if (values.length !== params.length) return undefined;
+    const out: Record<string, Value> = {};
+    params.forEach((p, i) => void Object.defineProperty(out, p.name, { value: values[i]!, enumerable: true, writable: true, configurable: true }));
+    return out;
+  }
+
+  /**
+   * Where a write goes (language 0.8, spec/assurance.md "Wire format"): the adapter, the effective endpoint the
+   * connector's client connects to (`connectorGateway(...).endpoint`), the credential its lock entry names and the
+   * tool's name. Nothing is normalised beyond what the gateway's endpoint already is.
+   */
+  destination(tool: BoundTool): string {
+    const b = this.bound.get(tool.connector);
+    if (!b) throw new Violation("bad_connector", `No connector '${tool.connector}'.`);
+    return digest("request", { adapter: CONNECTOR_ADAPTER, endpoint: b.gateway.endpoint, credential: b.gateway.spec.credential, tool: tool.name });
+  }
+
+  /** Whether `receipt`, a value of `tool`'s result, is one: carried back as the tool carries it, then held as an answer is (`fits`). */
+  holds(tool: BoundTool, receipt: Value): boolean {
+    return this.fits(tool, tool.wrapped ? { [RESULT_MEMBER]: receipt } : receipt);
+  }
+
+  /**
    * Asks each connector's server for its tools and holds every declared tool's schema to the digest the lock pins
    * (spec/library.md "The lock binding and schema digests"). A tool that differs, or that the server does not list,
    * is `tool_schema_mismatch`, naming the connector and the tool; a server that does not answer as the narrow
@@ -516,6 +546,50 @@ export class ConnectorWrite implements ToolAdapter {
       return e instanceof McpDenied ? { unknown: e.message, denied: e.reason } : { unknown: e.message };
     }
   }
+}
+
+/**
+ * Language 0.8 (spec/assurance.md "Another run's query"): what a run that asks another run's operation must share
+ * with the owner for the answer to mean the same to both, as a digest, or undefined when it cannot be read or the
+ * write is not `reconcilable`. Read from a program and its lock as stored, for the effect `<connector>.<tool>`: the
+ * write's retry class and its connector's data class; its `reconcile by` tool's name, its one parameter's name and
+ * the schema digest the lock pins for it; and the schema its answer is held to, with whether it is carried in
+ * `result` (as `Connectors.tool` builds them). The connector's name and module are not in it: the destination names
+ * the server.
+ */
+export function reconcileContract(program: Program, lock: Lock, effect: string): string | undefined {
+  const dot = effect.indexOf(".");
+  if (dot <= 0) return undefined;
+  const name = effect.slice(0, dot);
+  const def = connectorsOf(program).find(([n]) => n === name)?.[1];
+  const module = (def as unknown as { module?: unknown } | undefined)?.module;
+  if (!def || typeof module !== "string" || !isObj(def.tools as unknown as Value)) return undefined;
+  const toolOf = (n: string): ConnectorTool | undefined => (Object.hasOwn(def.tools, n) ? def.tools[n] : undefined);
+  const write = toolOf(effect.slice(dot + 1));
+  if (!write || write.retry_class !== "reconcilable" || typeof write.reconcile_by !== "string") return undefined;
+  const by = toolOf(write.reconcile_by);
+  const param = by?.params.length === 1 ? by.params[0] : undefined;
+  if (!by || by.read_only !== true || !param) return undefined;
+  const entries = isObj((lock.connectors ?? null) as unknown as Value) ? lock.connectors! : {};
+  const binding = Object.hasOwn(entries, `${module}.${name}`) ? entries[`${module}.${name}`] : undefined;
+  const pins = binding && isObj(binding.tools as unknown as Value) ? binding.tools : {};
+  const pinned = Object.hasOwn(pins, write.reconcile_by) ? pins[write.reconcile_by] : undefined;
+  const result = carried(by.returns);
+  if (typeof pinned !== "string" || !result || !isClosed(program, result)) return undefined;
+  const wrapped = !isRecord(program, result);
+  const schema = heldSchema(program, wrapped ? { record: { [RESULT_MEMBER]: result } } : result);
+  if (!schema) return undefined;
+  return digest("request", { retry_class: "reconcilable", class: classOf(def), reconcile_by: write.reconcile_by, parameter: param.name, schema: pinned, result: schema as unknown as Value, wrapped });
+}
+
+/** The data class of everything a connector's tools return: the one it declares, the most sensitive when that is none. */
+function classOf(def: ConnectorDef | undefined): DataClass {
+  return DATA_CLASSES.find((c) => c === def?.class) ?? "restricted";
+}
+
+/** The data class an effect's receipt is obtained under: its connector's, as `program` declares it. */
+export function receiptClass(program: Program, effect: string): DataClass {
+  return classOf(connectorsOf(program).find(([n]) => effect.startsWith(`${n}.`))?.[1]);
 }
 
 /** The type a tool's result carries: the argument of `Untrusted<T>` or `Receipt<T>`. */

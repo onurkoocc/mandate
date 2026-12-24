@@ -1,0 +1,34 @@
+fn ok() -> Bool ! {Human} {
+  human.ask("Go on?", role: clerk)
+  true
+}
+
+fn okt() -> Text ! {Human} {
+  human.ask("Go on?", role: clerk)
+  "example/app"
+}
+
+agent Buyer {
+  role   "Buys."
+  caps   PR, M
+  budget { tokens: 40k, steps: 4 }
+  skill buy(t: Text) -> Inferred<Text> ! {Model}
+}
+
+workflow Run(flag: Bool, mode: Mode) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let d = infer Choice<Mode> from "Which mode?"
+  let m = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => true
+    Uncertain    => {
+      human.ask("Go on?", role: clerk)
+      true
+    }
+  }
+  let t = "example/app"
+  let c = ok().narrow(okt())
+  effect pay(1) idempotent_by "k"
+  true
+}

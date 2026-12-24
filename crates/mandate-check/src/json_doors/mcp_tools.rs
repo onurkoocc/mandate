@@ -24,7 +24,7 @@ use super::input::args;
 /// The tools of the languages up to 0.6: the frozen list.
 const FROZEN: &str = include_str!("tools.json");
 
-/// The tools of language 0.7.
+/// The tools of language 0.7, which 0.8 has too: 0.8 adds no tool.
 const TOOLS_0_7: &str = include_str!("tools-0.7.json");
 
 /// The languages whose tools are the frozen list.
@@ -37,8 +37,8 @@ const FROZEN_LANGUAGES: [&str; 6] = [
     "mandate/0.6",
 ];
 
-/// The newest language the door knows.
-const NEWEST: &str = "mandate/0.7";
+/// The languages whose tools are those of 0.7.
+const TOOLS_0_7_LANGUAGES: [&str; 2] = ["mandate/0.7", "mandate/0.8"];
 
 /// What the modern protocol era adds to the result of `tools/list`: how long
 /// a client may keep the list (`ttlMs`) and for whom (`cacheScope`).
@@ -51,12 +51,12 @@ pub(super) const MCP_TOOLS: &[&str] = &["language"];
 /// `mcp_tools`: the tools an MCP server of a language serves.
 ///
 /// Input: `{ language }`, one of the language versions (`mandate/0.1` to
-/// `mandate/0.7`), required: a caller says which language's tools it serves,
+/// `mandate/0.8`), required: a caller says which language's tools it serves,
 /// and never gets another's by default, so that a later language cannot
 /// change what a caller of today receives. A language the door does not know
 /// is `bad_input`, which names those it does. `mandate/0.1` to `mandate/0.6`
-/// give the frozen list; `mandate/0.7` the list of 0.7. The next language
-/// adds its own entry.
+/// give the frozen list; `mandate/0.7` and `mandate/0.8` the list of 0.7. The
+/// next language adds its own entry.
 ///
 /// Output: `{ language, tools, modern }`.
 ///
@@ -75,14 +75,14 @@ pub(super) fn mcp_tools(input: &Value) -> Result<JsValue, DoorError> {
     let language = a.str("language")?;
     let text = if FROZEN_LANGUAGES.contains(&language) {
         FROZEN
-    } else if language == NEWEST {
+    } else if TOOLS_0_7_LANGUAGES.contains(&language) {
         TOOLS_0_7
     } else {
         return Err(DoorError::bad_input(format!(
             "`language` is \"{language}\", which has no tool list: the door knows {}",
             FROZEN_LANGUAGES
                 .iter()
-                .chain([&NEWEST])
+                .chain(TOOLS_0_7_LANGUAGES.iter())
                 .map(|l| format!("\"{l}\""))
                 .collect::<Vec<_>>()
                 .join(", ")

@@ -12,6 +12,7 @@
 //! report is written in functions of its own, so that the deepest program
 //! that loads is still checked within WebAssembly's 1 MiB stack.
 
+use super::Made;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -480,8 +481,7 @@ impl<'a> Checker<'a> {
         if critical || super::truthy(d.value().get("irreversible")) {
             for (i, p) in d.params().iter().enumerate() {
                 let t = self.param_type(p);
-                let lvl = epistemic(&t).level;
-                if lvl == Level::Inferred || lvl == Level::Untrusted {
+                if self.takes_unverified(&t) {
                     self.report(
                         "E0210",
                         format!(
@@ -567,7 +567,12 @@ impl<'a> Checker<'a> {
     /// `capsFor(u, caps)`: the indices of the capabilities among `caps`
     /// that authorize a usage. A usage with a scope needs a capability
     /// whose scope covers it.
-    fn caps_for(&self, effect: &str, scope: Option<&[String]>, caps: &[CapVal]) -> Vec<usize> {
+    pub(super) fn caps_for(
+        &self,
+        effect: &str,
+        scope: Option<&[String]>,
+        caps: &[CapVal],
+    ) -> Vec<usize> {
         if let Some(by) = self.tool_effect_caps(effect, scope, caps) {
             return by;
         }
@@ -1515,7 +1520,10 @@ impl<'a> Checker<'a> {
             cls: over.cls.max(body.cls),
             waivable: over.waivable || body.waivable,
             silent: over.silent || body.silent,
-            made: crate::ty::weaker_level(over.made, body.made),
+            made: Made::Level(crate::ty::weaker_level(
+                over.made.level(),
+                body.made.level(),
+            )),
         }
     }
 
@@ -2003,27 +2011,44 @@ impl<'a> Checker<'a> {
         u.cls = Some(cls);
         u.to = Some(who);
         Self::use_effect(frame, u);
-        let mut ret = self.ty(skill.get("returns").and_then(mandate_ir::TypeExpr::of));
+        let talks = effective.iter().any(|c| c.ctor() == "model.infer");
+        let ret = self.skill_gives(agent, skill, talks);
+        // 0.8: under `degrade` the value may be the fallback's, which may be
+        // known less well than the type of the skill named says.
+        for other in super::gates::delegated_agents(e).into_iter().skip(1) {
+            if let Some(a) = self.def_of(other, DefKind::Agent)
+                && let Some(s) = a.skill(skill_name)
+            {
+                let given = Val::new(self.skill_gives(a, s, true), cls);
+                self.hides_items(&[&given], &ret, path);
+            }
+        }
+        // Model output inherits the highest class of what went in (§5.5).
+        Val::new(ret, cls)
+    }
+
+    /// What a delegation to `skill` of `agent` gives, which may talk to a
+    /// model when `talks`.
+    fn skill_gives(&self, agent: Definition<'a>, skill: &'a Value, talks: bool) -> Ty {
+        let ret = self.ty(skill.get("returns").and_then(mandate_ir::TypeExpr::of));
+        let remote = agent.remote();
         let trusted = remote
             .and_then(|r| r.members().get("trust"))
             .and_then(Value::as_str)
             == Some("trusted");
         if remote.is_some() && !trusted {
-            ret = named("Untrusted", vec![ret]);
-        } else if remote.is_none()
-            && skill.get("body").is_none()
-            && effective.iter().any(|c| c.ctor() == "model.infer")
-        {
+            return named("Untrusted", vec![ret]);
+        }
+        if remote.is_none() && skill.get("body").is_none() && talks {
             // A skill without a body runs as an agent loop, which talks to
             // the model its delegation grants: the result is that model's
             // answer, whatever type the skill declares.
             let lvl = epistemic(&ret).level;
             if lvl == Level::Plain || lvl == Level::Verified {
-                ret = named("Inferred", vec![ret]);
+                return named("Inferred", vec![ret]);
             }
         }
-        // Model output inherits the highest class of what went in (§5.5).
-        Val::new(ret, cls)
+        ret
     }
 
     /// A delegation's arguments against the skill's parameters: their
@@ -2294,23 +2319,13 @@ impl<'a> Checker<'a> {
         if irreversible && self.at_least(Language::V0_6) {
             self.waivable_args(name, path, args);
         }
-        if irreversible
-            && !frame.approved
-            && !args
-                .iter()
-                .any(|a| self.approved_by_human(&a.ty) && !self.is_waivable(a))
-        {
-            self.report(
-                "E0405",
-                format!(
-                    "Irreversible effect {name} runs without a prior human.approve or a value verified by a contract that requires one (§6.3)."
-                ),
-                path,
-                None,
-            );
+        if irreversible {
+            let params = self.effect_params(decl, std);
+            let positional: Vec<bool> = e.args().map(|a| a.name().is_none()).collect();
+            self.person_approves(name, path, args, &positional, &params, frame.approved);
         }
         if let Some(by) = e.idempotent_by() {
-            self.expr(by, frame, &format!("{path}/idempotent_by"));
+            self.write_key(by, frame, &format!("{path}/idempotent_by"), name, critical);
         }
         // An effect on an environment is scoped by the environment it names.
         let by_env = std.filter(|s| s.cap.starts_with("env.")).map(|_| {
@@ -2381,10 +2396,94 @@ impl<'a> Checker<'a> {
                 None,
             );
         }
+        let name = e.name().unwrap_or_default();
         for (i, t) in params.iter().enumerate() {
             if let Some(a) = args.get(i) {
-                self.expect_val(a, t, &format!("{path}/args/{i}/value"));
+                let at = format!("{path}/args/{i}/value");
+                self.expect_val(a, t, &at);
+                self.untyped_arg(a, t, name, &at);
             }
+        }
+    }
+
+    /// The types of an effect's parameters: a declared effect's or a std
+    /// one's.
+    fn effect_params(
+        &self,
+        decl: Option<Definition<'a>>,
+        std: Option<&'static crate::stdlib::StdEffect>,
+    ) -> Vec<Ty> {
+        match (decl, std) {
+            (Some(d), _) => d.params().iter().map(|p| self.param_type(p)).collect(),
+            (None, Some(s)) => s.params.iter().map(super::expr::std_ty).collect(),
+            (None, None) => Vec::new(),
+        }
+    }
+
+    /// E0405: an irreversible effect `name` at `path`, with its arguments
+    /// `args` at parameters of the types `params`, a person approves. In
+    /// 0.8 (spec/assurance.md "E0405 in 0.8") only a positional argument
+    /// does (`positional`, by argument: the run binds no named one to a
+    /// parameter), at the parameter of its place among them, whose type is
+    /// `Verified`: verified against a contract a
+    /// criterion of whose `accept` a person approves, resting on no waiver,
+    /// and the value the person saw ([`Val::seen`]); an earlier
+    /// `human.approve` does not. Before 0.8 such an argument at any
+    /// parameter does, and so does `approved`, a `human.approve` earlier in
+    /// the body.
+    pub(crate) fn person_approves(
+        &mut self,
+        name: &str,
+        path: &str,
+        args: &[Val],
+        positional: &[bool],
+        params: &[Ty],
+        approved: bool,
+    ) {
+        let by_person = |c: &Self, a: &Val| c.approved_by_human(&a.ty) && !c.is_waivable(a);
+        if self.at_least(Language::V0_8) {
+            let verified = |p: &Ty| epistemic(p).level == Level::Verified;
+            let at: Vec<&Val> = args
+                .iter()
+                .zip(positional)
+                .filter(|(_, p)| **p)
+                .map(|(a, _)| a)
+                .zip(params)
+                .filter(|(_, p)| verified(p))
+                .map(|(a, _)| a)
+                .collect();
+            if !at.iter().any(|a| a.seen() && by_person(self, a)) {
+                let missing = if !params.iter().any(verified) {
+                    format!("{name} has no parameter of type Verified")
+                } else if at.is_empty() {
+                    "no positional argument stands at that parameter".to_owned()
+                } else if !at.iter().any(|a| self.approved_by_human(&a.ty)) {
+                    "the argument there was not verified by a contract a person approves".to_owned()
+                } else if !at.iter().any(|a| by_person(self, a)) {
+                    "a person may waive what the argument there was verified against".to_owned()
+                } else {
+                    "the argument there is not the value the person saw, which is the verify's own value, of a variable given to its contract".to_owned()
+                };
+                self.report(
+                    "E0405",
+                    format!(
+                        "Irreversible effect {name} needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (§6.3). Missing here: {missing}."
+                    ),
+                    path,
+                    None,
+                );
+            }
+            return;
+        }
+        if !approved && !args.iter().any(|a| by_person(self, a)) {
+            self.report(
+                "E0405",
+                format!(
+                    "Irreversible effect {name} runs without a prior human.approve or a value verified by a contract that requires one (§6.3)."
+                ),
+                path,
+                None,
+            );
         }
     }
 

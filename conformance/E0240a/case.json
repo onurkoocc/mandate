@@ -1,0 +1,55 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0240a",
+  "kind": "compile",
+  "title": "The self-review program of 0.8 with `and f.task == c.task` added to its confident criterion is refused as well (waivable_criterion).",
+  "spec": [
+    "spec/assurance.md#a-models-output-and-critical-effects"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Grounded/accept/confident/by/all/0/static"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Grounded/accept/evidence/by/static"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Grounded/accept/graded/by/static"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Grounded/accept/known_file/by/static"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Grounded/accept/known_line/by/static"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Grounded/accept/same_task/by/static"
+      },
+      {
+        "code": "MDT-E0240",
+        "path": "/defs/ReviewRepository/apply/args/2/value",
+        "facts": {
+          "reason": "waivable_criterion",
+          "contract": "Grounded",
+          "criterion": "confident",
+          "slot": "accepted",
+          "expanded_path": "/defs/ReviewRepository/body/4/value/body/1/value"
+        }
+      }
+    ]
+  }
+}

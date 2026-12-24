@@ -63,8 +63,8 @@
 // a package of 0.1 to 0.3 takes `--by NAME` instead, as before 0.4.
 
 import { execFileSync } from "node:child_process";
-import { randomUUID, type KeyObject } from "node:crypto";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID, type KeyObject } from "node:crypto";
+import { closeSync, constants as fsConstants, existsSync, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync, type Stats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { callableConnectors, check, isProgram06OrLater, isProgram07OrLater, kindOf, libraryVerify, linkedProgram, loadModules, LOCK_FORMAT, packagedLock, parseStrictJson, pinnedLibraries, printProgram, toHtml, toMarkdown, type Doc, type LibrarySource, type Lock, type Modules, type Program } from "@mandate/bridge";
@@ -79,7 +79,7 @@ import { EvidenceSigner, keyIdOf, TrustedKeys } from "./evidence.js";
 import { openDb, type Db } from "./db.js";
 import { hidesFromRole, openItemLines, openItems, pass, requestLines, waitLines, waitListLine, waitsText, type PagesState, type PassResult } from "./person.js";
 import { serveUntilSignalled } from "./egress/main.js";
-import { limitDims, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
+import { limitDims, TERMINAL, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
 import { exportJournal, parseExportJson, publicKeysIn, readExport, verifyExport, type FindingCode } from "./journal-chain.js";
 import { draft, drift, scan, type RepoFacts } from "./onboard.js";
 import { otelEndpoint, otelExport, type OtelReport } from "./otel.js";
@@ -88,11 +88,12 @@ import { driveLoop, MAX_INTERVAL_MS, sleep, TICK_INTERVAL_MS } from "./tick.js";
 import { libraryModules, refuseRevoked } from "./package.js";
 import { buildPackage, Runtime, workflowOwner } from "./runtime.js";
 import { Violation } from "./signals.js";
+import { CREATE_ALONE, ownerOnly } from "./owner-only.js";
 import { shownSafe, terminalDocument, terminalText } from "./terminal.js";
 import { runTests } from "./testing.js";
 import { WATCH_LIMIT, type WaitItem } from "./watch.js";
 import { auditDoc, roleDoc, runDoc, runView, shadowDiff, type ShadowRow } from "./views.js";
-import { canonical, isObj, show, type Obj, type Value } from "./values.js";
+import { canonical, digest, isObj, show, type Obj, type Value } from "./values.js";
 
 // The terminal escaping of 0.6 output lives in terminal.ts, which the commands of 0.7 that print a run use as well.
 export { shownSafe, terminalDocument, terminalText } from "./terminal.js";
@@ -106,37 +107,50 @@ interface Args {
   pairs: Record<string, Record<string, string>>;
   /** Every value a valued flag was given, in order: `--key` may be given more than once. `flags` holds the last. */
   all: Record<string, string[]>;
+  /** Every flag given, in the order given, whichever of `flags`, `modules` and `pairs` holds it. */
+  given: string[];
 }
 
-const VALUED = new Set(["--mode", "--priority", "--config", "--workflow", "--input", "--run-id", "--limit", "--revision", "--by", "--lock", "--message-id", "--format", "--name", "--target", "--agents", "--harness-tokens", "--key", "--member", "--out", "--tenant", "--reason", "--role", "--endpoint", "--run", "--libraries", "--waive", "--decline", "--interval", "--to", "--refresh"]);
+const VALUED = new Set(["--mode", "--priority", "--config", "--workflow", "--input", "--run-id", "--limit", "--revision", "--by", "--lock", "--message-id", "--format", "--name", "--target", "--agents", "--harness-tokens", "--key", "--member", "--out", "--tenant", "--reason", "--role", "--endpoint", "--run", "--libraries", "--waive", "--decline", "--interval", "--to", "--refresh", "--dir"]);
 const PAIRS = new Set(["--component", "--host", "--repo"]);
 
+/**
+ * The words of a command line after the command. A flag that takes a value takes the next word, which is never a flag:
+ * a word that starts with `--` is refused as its value (`-1` is a value). Any other word that starts with `--` is a
+ * flag, `--flag=value` and `--` included; whether the command has it is checked once the command is known
+ * (`unknownFlag`).
+ */
 function parse(argv: string[]): Args {
   const positional: string[] = [];
   const flags: Record<string, string | true> = {};
   const modules: string[] = [];
   const pairs: Record<string, Record<string, string>> = {};
   const all: Record<string, string[]> = {};
+  const given: string[] = [];
+  const valueOf = (flag: string, i: number): string => {
+    const v = argv[i];
+    if (v === undefined) throw new Usage(`${flag} needs a value`);
+    if (v.startsWith("--")) throw new Usage(`${flag} needs a value, not the flag ${v}`);
+    return v;
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
+    if (a.startsWith("--")) given.push(a);
     if (a === "--module") {
-      const v = argv[++i];
-      if (v === undefined) throw new Usage("--module needs a file");
-      modules.push(v);
+      modules.push(valueOf(a, ++i));
     } else if (PAIRS.has(a)) {
-      const v = argv[++i];
-      const eq = v?.indexOf("=") ?? -1;
-      if (v === undefined || eq < 1) throw new Usage(`${a} takes name=value`);
+      const v = valueOf(a, ++i);
+      const eq = v.indexOf("=");
+      if (eq < 1) throw new Usage(`${a} takes name=value`);
       (pairs[a] ??= {})[v.slice(0, eq)] = v.slice(eq + 1);
     } else if (!a.startsWith("--")) positional.push(a);
     else if (VALUED.has(a)) {
-      const v = argv[++i];
-      if (v === undefined) throw new Usage(`${a} needs a value`);
+      const v = valueOf(a, ++i);
       flags[a] = v;
       (all[a] ??= []).push(v);
     } else flags[a] = true;
   }
-  return { positional, flags, modules, pairs, all };
+  return { positional, flags, modules, pairs, all, given };
 }
 
 class Usage extends Error {}
@@ -145,6 +159,7 @@ class Usage extends Error {}
 class Unchecked extends Error {}
 
 const USAGE = `usage:
+  mandate init [--dir DIR] [--member NAME]
   mandate run <program> --workflow W --input <json|file> [--run-id ID] [--limit spend=20USD,tokens=2M,asks=2] [--lock FILE] [--module FILE]… [--libraries DIR] [--priority high|normal] [--mode design|read_only|live]
   mandate shadow-diff <run> <other run>
   mandate status <run> [--json]
@@ -188,7 +203,47 @@ options: --config FILE (default ./mandate.runtime.json), --json, --message-id ID
 --libraries DIR is the directory of libraries a lock of 0.6 pins its libraries in (default: libraries.dir of the configuration)
 a decision is signed with --key; in unsigned mode (decisions.mode in the configuration) it takes --by NAME instead`;
 
-export const CONTROL_COMMANDS = new Set(["run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel", "connector", "review", "tick", "promote", "waits", "watch", "decide"]);
+/** The flags every command takes (the `options:` line of `USAGE`). */
+const OPTIONS = ["--config", "--json", "--message-id"];
+/** The commands that take a decision, and the flags each of them takes to sign it, or to name who decides unsigned. */
+const DECIDING = new Set(["approve", "decline", "answer", "review", "cancel", "reconcile", "raise-limits", "amend"]);
+const SIGNING = ["--key", "--member", "--by", "--revision"];
+
+/**
+ * The flags each command takes: those its lines of `USAGE` show (of `halt`, `show` and `watch`, every mode's; of
+ * `journal`, per operation, as `journal export`, `journal key` and `journal verify`), `OPTIONS`, `SIGNING` for a
+ * command in `DECIDING`, and a flag a command's own branch refuses by name (`watch --audit`). The `--key`, `--member`
+ * and `--by` that `main` reads for every command on a run are a command's only where this gives them. `init` takes
+ * `--dir` and `--member` alone, not `OPTIONS` (spec 0.8, G4): it reads no configuration and prints no JSON.
+ */
+export const COMMAND_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
+  const lists = new Map<string, Set<string>>();
+  for (const line of USAGE.split("\n")) {
+    const m = /^ {2}mandate ([a-z-]+)( (export|key|verify)\b)?/.exec(line);
+    if (!m) continue;
+    const cmd = m[1] === "journal" && m[3] !== undefined ? `journal ${m[3]}` : m[1]!;
+    const list = lists.get(cmd) ?? new Set([...(cmd === "init" ? [] : OPTIONS), ...(DECIDING.has(cmd) ? SIGNING : [])]);
+    for (const flag of line.match(/--[a-z][a-z-]*/g) ?? []) list.add(flag);
+    lists.set(cmd, list);
+  }
+  lists.get("watch")!.add("--audit");
+  return lists;
+})();
+
+/**
+ * Refuses a flag the command does not take (`COMMAND_FLAGS`), before anything is read or done: a flag the runtime
+ * would pass over is no part of what the command does. A `journal` line with no operation, or one it does not have,
+ * is left to `journal`, which says which it has.
+ */
+function unknownFlag(cmd: string, a: Args): void {
+  const name = cmd === "journal" ? (["export", "key", "verify"].includes(a.positional[0] ?? "") ? `journal ${a.positional[0]}` : undefined) : cmd;
+  const allowed = name !== undefined ? COMMAND_FLAGS.get(name) : undefined;
+  if (!allowed) return;
+  const wrong = a.given.find((f) => !allowed.has(f));
+  if (wrong !== undefined) throw new Usage(`unknown flag ${wrong} for ${name}`);
+}
+
+export const CONTROL_COMMANDS = new Set(["init", "run", "status", "approve", "decline", "answer", "cancel", "reconcile", "shadow-diff", "raise-limits", "replay", "artifact", "show", "denials", "rotate-key", "test", "onboard", "drift", "deploy", "key", "decision", "verify-decision", "approve-envelope", "amend", "journal", "egress", "halt", "otel", "connector", "review", "tick", "promote", "waits", "watch", "decide"]);
 
 /** The commands of 0.7 that show a person what a run holds; what they print on their error path is escaped. */
 const PERSON_COMMANDS = new Set(["waits", "watch", "decide"]);
@@ -206,6 +261,8 @@ export async function main(argv: string[], out: (s: string) => void = (s) => pro
     const a = parse(rest);
     const configFile = typeof a.flags["--config"] === "string" ? a.flags["--config"] : "mandate.runtime.json";
     if (!cmd || !CONTROL_COMMANDS.has(cmd)) throw new Usage(`unknown command ${cmd ?? ""}`);
+    unknownFlag(cmd, a);
+    if (cmd === "init") return await init(a, out);
     if (cmd === "test") return await test(a, out);
     if (cmd === "onboard") return onboard(a, out);
     if (cmd === "drift") return driftCommand(a, out);
@@ -394,14 +451,14 @@ export async function main(argv: string[], out: (s: string) => void = (s) => pro
       case "shadow-diff": {
         const other = a.positional[1] ?? fail("shadow-diff needs two runs");
         const d = await shadowDiff(rt, runId, other);
-        out(json ? JSON.stringify(d, null, 2) + "\n" : `${d.rows.map((r) => `${r.node}\t${r.effect}\t${r.state}`).join("\n")}\ncommitted in ${d.a.run}: ${d.a.committed}, in ${d.b.run}: ${d.b.committed}\n`);
+        out(json ? JSON.stringify(d, null, 2) + "\n" : `${d.rows.map((r) => `${terminalText(r.node)}\t${terminalText(r.effect)}\t${r.state}`).join("\n")}\ncommitted in ${terminalText(d.a.run)}: ${d.a.committed}, in ${terminalText(d.b.run)}: ${d.b.committed}\n${(await simulatedSends(rt, d)).map((l) => `${l}\n`).join("")}`);
         return 0;
       }
       case "promote":
         return await promote(rt, runId, promotedTo(a), key!, member!, a.flags["--yes"] === true, out, answer);
       case "replay": {
         const r = await rt.replayRun(runId);
-        out(json ? JSON.stringify(r, null, 2) + "\n" : `replay: ${r.status}${"value" in r ? `\n${show(r.value)}` : ""}${"stoppedAt" in r ? ` at ${r.stoppedAt}` : ""}${"missing" in r ? ` (missing ${r.missing})` : ""}\n`);
+        out(json ? JSON.stringify(r, null, 2) + "\n" : `replay: ${r.status}${"value" in r ? `\n${terminalText(show(r.value))}` : ""}${"stoppedAt" in r ? ` at ${terminalText(r.stoppedAt)}` : ""}${"missing" in r ? ` (missing ${terminalText(r.missing)})` : ""}\n`);
         return 0;
       }
       default:
@@ -445,7 +502,7 @@ async function test(a: Args, out: (s: string) => void): Promise<number> {
     const results = await runTests(program, { db, dir: dirname(file), lock, ...(libraries.length ? { libraries } : {}) });
     if (a.flags["--json"] === true) out(JSON.stringify(results, null, 2) + "\n");
     else {
-      for (const r of results) out(`${r.ok ? "ok  " : "FAIL"} ${r.test}: ${r.workflow} expected ${r.expected}, ${r.ok ? "got it" : `got ${r.state}${r.detail !== undefined ? ` (${show(r.detail).slice(0, 300)})` : ""}`}\n`);
+      for (const r of results) out(`${r.ok ? "ok  " : "FAIL"} ${r.test}: ${r.workflow} expected ${r.expected}, ${r.ok ? "got it" : `got ${r.state}${r.detail !== undefined ? ` (${terminalText(show(r.detail).slice(0, 300))})` : ""}`}\n`);
       if (!results.length) out("no tests\n");
     }
     return results.every((r) => r.ok) ? 0 : 1;
@@ -495,8 +552,8 @@ function driftCommand(a: Args, out: (s: string) => void): number {
   if (a.flags["--json"] === true) out(JSON.stringify(findings, null, 2) + "\n");
   else {
     for (const f of findings) {
-      out(`${f.severity === "drift" ? "drift  " : "warning"} ${f.component}: ${f.detail} (${f.kind})\n`);
-      for (const e of f.evidence ?? []) out(`          ${e.file}:${e.line}  ${e.text}\n`);
+      out(`${f.severity === "drift" ? "drift  " : "warning"} ${terminalText(`${f.component}: ${f.detail} (${f.kind})`)}\n`);
+      for (const e of f.evidence ?? []) out(`          ${terminalText(`${e.file}:${e.line}  ${e.text}`)}\n`);
     }
     if (!findings.length) out("no drift\n");
   }
@@ -547,7 +604,8 @@ function promotedTo(a: Args): PromotedMode {
  * `mandate promote <run> --to read_only|live --key FILE [--yes]` (0.7; spec/attention.md "Promotion"): the owner of a
  * workflow promotes it up the ladder on a run that succeeded. It shows the run, and for `live` the shadow diff of the
  * run against the `design` run it started under as counts of the actions that would apply, per effect, never their
- * parameters; it asks to confirm unless `--yes`; then it signs and submits. Everything it prints of a run passes
+ * parameters, and the design run's simulated sends as counts (`simulatedSends`); it asks to confirm unless `--yes`;
+ * then it signs and submits. Everything it prints of a run passes
  * through `terminalText`. Exit 1 when the person does not confirm.
  */
 async function promote(rt: Runtime, runId: string, to: PromotedMode, key: EvidenceSigner, member: string, yes: boolean, out: (s: string) => void, answer: () => Promise<string>): Promise<number> {
@@ -559,7 +617,7 @@ async function promote(rt: Runtime, runId: string, to: PromotedMode, key: Eviden
     `package   ${shown.package}`,
     `owner     ${terminalText(shown.role)}`,
     `promote   ${terminalText(shown.mode)} -> ${to}`,
-    ...(shown.design !== null ? shadowCounts(await shadowDiff(rt, shown.design, runId)) : []),
+    ...(shown.design !== null ? await designDiff(rt, shown.design, runId) : []),
     `a promotion to ${to} lets every later run of ${terminalText(shown.workflow)} of this package run ${to}`,
   ];
   out(lines.join("\n") + "\n");
@@ -599,6 +657,52 @@ export function shadowCounts(d: Awaited<ReturnType<typeof shadowDiff>>): string[
           return `  ${terminalText(e)}: ${c.would} would apply (${c.same} as in the design run, ${c.differs} otherwise, ${c.only_b} not in it); ${c.only_a} only in the design run`;
         })
       : ["  no action would apply"]),
+  ];
+}
+
+/** The shadow diff `mandate promote` shows against the design run: its counts per effect, then the design run's simulated sends. */
+async function designDiff(rt: Runtime, design: string, runId: string): Promise<string[]> {
+  const d = await shadowDiff(rt, design, runId);
+  return [...shadowCounts(d), ...(await simulatedSends(rt, d))];
+}
+
+/**
+ * What the simulated sends of a shadow diff's design run find in its other run, as `mandate promote` and the text of
+ * `mandate shadow-diff` show them (spec/attention.md "Promotion"); nothing when the first run is not a design run. A
+ * design run prepares no action, so the shadow diff (`shadowDiff`, which compares actions) has nothing of it: each of
+ * its `simulate` commands is compared here with the other run's action at the same node, by effect and by the
+ * digest of the positional arguments (the command's `params_digest`). A change set member's action carries its
+ * target first, which a design run does not know; its digest is taken without it. Counts only: never a parameter, a
+ * digest or a node. The counts are no part of the shadow diff's value, nor of what a promotion signs.
+ */
+export async function simulatedSends(rt: Runtime, d: Awaited<ReturnType<typeof shadowDiff>>): Promise<string[]> {
+  if (d.a.mode !== "design") return [];
+  const sends = await rt.db.query<{ command_id: string; result: Value }>("select command_id, result from commands where run_id = $1 and kind = 'simulate' order by command_id", [d.a.run]);
+  const actions = new Map((await rt.journal.actions(d.b.run)).map((x) => [x.command_id, x]));
+  const members = new Set<string>();
+  for (const c of await rt.journal.changesets(d.b.run)) {
+    for (const m of Array.isArray(c.members) ? c.members : []) if (isObj(m) && typeof m["component"] === "string") members.add(`${c.command_id}/members/${m["component"]}`);
+  }
+  let same = 0;
+  let other = 0;
+  let none = 0;
+  for (const s of sends) {
+    const node = String(s.command_id).replace(/\/simulated$/, "");
+    const x = actions.get(node);
+    if (!x) {
+      none++;
+      continue;
+    }
+    const params = members.has(node) && Array.isArray(x.params) ? x.params.slice(1) : x.params;
+    const sent = isObj(s.result) ? s.result : {};
+    if (sent["effect"] === x.effect && sent["params_digest"] === digest("request", params)) same++;
+    else other++;
+  }
+  return [
+    `  simulated sends of the design run: ${same + other + none}`,
+    `    the same node, effect and digest here: ${same}`,
+    `    the same node, another effect or digest: ${other}`,
+    `    no action at that node here: ${none}`,
   ];
 }
 
@@ -931,6 +1035,349 @@ function keyNew(a: Args, out: (s: string) => void): number {
   return 0;
 }
 
+// ── mandate init (spec 0.8, G4) ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The program `init` writes: examples/hello/hello.mdt, with the language version of 0.8 (a test compares the two). */
+export const INIT_PROGRAM = `mandate @ 0.8
+
+module hello @ 0.1
+
+use std.{human}
+
+role reviewer "Reviewer"
+
+type Greeting = { text: Text }
+
+/// What must hold before a greeting goes out.
+contract Approved(g: Greeting) {
+  accept approved "The reviewer approved the greeting"
+    by human.approve(role: reviewer, deadline: 1h)
+}
+
+/// Sends a greeting once the reviewer has approved it.
+workflow Greet(g: Greeting) -> Text
+  caps   []
+  budget { time: 1h }
+{
+  let approved = verify g against Approved(g)
+  "sent"
+}
+`;
+
+/** What `init` is asked for: the folder (`--dir`, default the current one) and the member's name (`--member`, default `me`). */
+export interface InitOptions {
+  dir?: string;
+  member?: string;
+}
+
+/** The seams the tests use; the command line reaches neither. */
+export interface InitSeams {
+  /** Makes the member's key, in memory, with its PEM (default `EvidenceSigner.generateWithPem`). */
+  newKey?: () => { signer: EvidenceSigner; pem: string };
+  /**
+   * Called with a file's absolute path after each of the six file writes: `.gitignore` when it was created or lines
+   * were added to it (not when it was left as it was), `hello.mdt`, the key, its public half, the lock and the
+   * configuration. Never for a folder. What it throws is a write error at that path.
+   */
+  afterCreate?: (path: string) => void | Promise<void>;
+  /** On Windows: makes a path accessible to the user alone (default `ownerOnly`). What it throws is a write error. */
+  ownerOnly?: (path: string, folder: boolean) => void;
+}
+
+/**
+ * What `init` did: exit status 0; 2 for a usage error (`usage`, the usage follows the message) or a refusal, with
+ * nothing written but, after losing a race to another call, `.gitignore`; 1 for a write error, after which what this
+ * call created is removed but `.gitignore`.
+ */
+export interface InitResult {
+  status: 0 | 1 | 2;
+  out: string;
+  error?: string;
+  usage?: boolean;
+}
+
+/** The lines `init` keeps in `.gitignore`. */
+const INIT_IGNORED = [".mandate/", "*.key"];
+/** A member's name in a lock (spec/lock-0.7.schema.json, `members`). */
+const MEMBER_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** The names Windows gives its devices: a key file named so cannot be made there. */
+const DEVICE_NAME = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+/** U+0000 to U+001F and U+007F: a --dir holding one would not give a one-line cd. */
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
+/** A refusal found while writing: exit 2, as a refusal before writing is. */
+class InitRefused extends Error {}
+
+/**
+ * The lines of `INIT_IGNORED` that `text`, a `.gitignore`, does not hold in force: a line is in force when it is a
+ * whole line of the file (split on `\n`, compared exactly: a line that ends in `\r` is another line) and no line after
+ * its last one starts with `!`. The rule is the file's own; what git reads besides it is not looked at.
+ */
+function ignoredMissing(text: string): string[] {
+  const lines = text.split("\n");
+  return INIT_IGNORED.filter((want) => {
+    const last = lines.lastIndexOf(want);
+    return last < 0 || lines.slice(last + 1).some((l) => l.startsWith("!"));
+  });
+}
+
+/** What is at `path`, not following a link in its last component; `undefined` if nothing is. */
+function entryAt(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw e;
+  }
+}
+
+const errorCode = (e: unknown): string | undefined => (e as NodeJS.ErrnoException).code;
+
+/** Writes all of `text` to `fd`. */
+function writeAll(fd: number, text: string): void {
+  const bytes = Buffer.from(text, "utf8");
+  for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at, bytes.length - at);
+}
+
+/**
+ * `mandate init`: prepares a folder for a first signed run (spec 0.8, G4). It writes `hello.mdt`, the lock, the
+ * runtime's configuration, the member's key and its public half, and the `.gitignore` lines that keep the key out of
+ * git, and returns the lines that name them and the commands that take the person through a check, a run, an
+ * approval and an export that verifies. Before anything is written it refuses when any path it or those commands
+ * would write exists, or when a folder the key would be written in is a link; each file is then created exclusively,
+ * so a call that loses a race stops at `hello.mdt`.
+ */
+export async function initProject(options: InitOptions, seams: InitSeams = {}): Promise<InitResult> {
+  const member = options.member ?? "me";
+  if (!MEMBER_NAME.test(member) || member.length > 64 || DEVICE_NAME.test(member)) {
+    return {
+      status: 2,
+      out: "",
+      usage: true,
+      error: `--member ${JSON.stringify(member)} is not a member's name: a name starts with a letter or _, holds letters, digits and _ only (the lock's pattern ^[A-Za-z_][A-Za-z0-9_]*$), has at most 64 characters, and is not a Windows device name (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9, in any case)`,
+    };
+  }
+  const dir = options.dir ?? ".";
+  if (dir === "") return { status: 2, out: "", usage: true, error: "--dir needs a value" };
+  if (CONTROL_CHARACTER.test(dir)) {
+    return { status: 2, out: "", error: `--dir ${JSON.stringify(dir)} holds a control character, and the cd line init prints is one line; nothing was written` };
+  }
+  const root = resolve(dir);
+  let rootEntry: Stats | undefined;
+  try {
+    rootEntry = statSync(root);
+  } catch (e) {
+    if (errorCode(e) !== "ENOENT") return { status: 1, out: "", error: `could not read ${dir}: ${(e as Error).message}; nothing was written` };
+  }
+  if (rootEntry && !rootEntry.isDirectory()) return { status: 2, out: "", error: `--dir ${dir} is not a folder; nothing was written` };
+
+  const { signer: key, pem: keyPem } = (seams.newKey ?? (() => EvidenceSigner.generateWithPem()))();
+  const memberFile = `.mandate/keys/${member}.key`;
+  const publicFile = `.mandate/decision-keys/${keyFileName(key.keyId)}`;
+  const at = (rel: string): string => join(root, ...rel.split("/"));
+
+  // The refusals, all named in one message. Nothing is below a folder that is not there.
+  if (rootEntry) {
+    const problems: string[] = [];
+    try {
+      for (const rel of ["hello.mdt", "mandate.lock.json", "mandate.runtime.json", memberFile, publicFile, "anchor.pem", "export.json"]) {
+        if (entryAt(at(rel))) problems.push(`${rel} exists`);
+      }
+      for (const rel of [".mandate", ".mandate/keys", ".mandate/decision-keys"]) {
+        if (entryAt(at(rel))?.isSymbolicLink()) problems.push(`${rel} is a link (a symbolic link or a junction), and a key is not written where a link points`);
+      }
+      const ignore = entryAt(at(".gitignore"));
+      if (ignore && !ignore.isFile()) problems.push(`.gitignore is ${ignore.isSymbolicLink() ? "a link" : ignore.isDirectory() ? "a folder" : "not a regular file"}, and its lines would be added where it points`);
+    } catch (e) {
+      return { status: 1, out: "", error: `could not look into ${dir}: ${(e as Error).message}; nothing was written` };
+    }
+    if (problems.length > 0) return { status: 2, out: "", error: `init writes nothing in ${dir}: ${problems.join("; ")}` };
+  }
+
+  const createdFiles: string[] = [];
+  const createdFolders: string[] = [];
+  const said: string[] = [];
+  /** What was being done, for the message of a write error. */
+  let writing = `make the folder ${dir}`;
+  /** Windows: the path is the user's alone from here on, or the write error says why it is not. */
+  const alone = (path: string, isFolder: boolean): void => {
+    try {
+      (seams.ownerOnly ?? ownerOnly)(path, isFolder);
+    } catch (e) {
+      throw new Error(`it could not be made readable by you alone: ${(e as Error).message}`);
+    }
+  };
+  /** Makes the folder, or accepts a real one that is there; `mode` is given only to a folder this call makes (the umask can only narrow it). */
+  const folder = (rel: string, mode?: number, secret = false): void => {
+    writing = `make the folder ${rel}`;
+    const path = at(rel);
+    try {
+      mkdirSync(path, mode === undefined ? undefined : { mode });
+      createdFolders.push(path);
+      if (secret && process.platform === "win32") alone(path, true);
+      return;
+    } catch (e) {
+      if (errorCode(e) !== "EEXIST") throw e;
+    }
+    const there = lstatSync(path);
+    if (!there.isDirectory() || there.isSymbolicLink()) throw new Error(`${rel} exists and is not a folder`);
+  };
+  const create = async (rel: string, text: string, mode?: number): Promise<void> => {
+    writing = `write ${rel}`;
+    const path = at(rel);
+    // `wx` is O_CREAT | O_EXCL: an existing file, or a link in the last component, is refused, never opened.
+    // A file with a mode is a secret's. On Windows a mode keeps no one out: the file is opened so that no one else can
+    // open it, and is made the user's alone while it is empty.
+    const secret = mode !== undefined && process.platform === "win32";
+    const fd = openSync(path, secret ? CREATE_ALONE : "wx", mode ?? 0o666);
+    createdFiles.push(path);
+    try {
+      if (secret) alone(path, false);
+      // The mode is given at creation, so the file is never readable by others; the umask could only narrow it.
+      if (mode !== undefined && process.platform !== "win32") fchmodSync(fd, mode);
+      writeAll(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    said.push(`created ${rel}`);
+    await seams.afterCreate?.(path);
+  };
+
+  try {
+    if (!rootEntry) {
+      // Only the last component: a missing parent is a write error.
+      try {
+        mkdirSync(root);
+        createdFolders.push(root);
+      } catch (e) {
+        if (errorCode(e) !== "EEXIST" || !statSync(root).isDirectory()) throw e;
+      }
+    }
+
+    // .gitignore first: the key is never on disk without it.
+    writing = "write .gitignore";
+    const ignorePath = at(".gitignore");
+    let ignoreFd: number | undefined;
+    try {
+      ignoreFd = openSync(ignorePath, "ax", 0o666);
+    } catch (e) {
+      if (errorCode(e) !== "EEXIST") throw e;
+    }
+    let ignoreState: "created" | "updated" | undefined;
+    if (ignoreFd !== undefined) {
+      try {
+        writeAll(ignoreFd, INIT_IGNORED.join("\n") + "\n");
+      } finally {
+        closeSync(ignoreFd);
+      }
+      ignoreState = "created";
+    } else {
+      // Another call made it, or it was there: lines are added to a regular file only, in one append.
+      const there = entryAt(ignorePath);
+      if (!there?.isFile()) throw new InitRefused(`init writes nothing in ${dir}: .gitignore is ${there === undefined ? "gone" : there.isSymbolicLink() ? "a link" : "not a regular file"}, and its lines would be added where it points`);
+      const text = readFileSync(ignorePath, "utf8");
+      const missing = ignoredMissing(text);
+      if (missing.length > 0) {
+        const lines = (text === "" || text.endsWith("\n") ? "" : "\n") + missing.join("\n") + "\n";
+        const fd = openSync(ignorePath, fsConstants.O_WRONLY | fsConstants.O_APPEND | (fsConstants.O_NOFOLLOW ?? 0));
+        try {
+          const bytes = Buffer.from(lines, "utf8");
+          if (writeSync(fd, bytes) !== bytes.length) throw new Error("the lines were not added in one write");
+        } finally {
+          closeSync(fd);
+        }
+        ignoreState = "updated";
+      }
+    }
+    if (ignoreState !== undefined) {
+      said.push(`${ignoreState} .gitignore`);
+      await seams.afterCreate?.(ignorePath);
+    }
+
+    // The first exclusive creation of the same name in every call: a call that loses a race stops here.
+    try {
+      await create("hello.mdt", INIT_PROGRAM);
+    } catch (e) {
+      if (errorCode(e) === "EEXIST") throw new InitRefused(`init writes nothing more in ${dir}: hello.mdt exists (another init is writing here, or has written)`);
+      throw e;
+    }
+    folder(".mandate", 0o700);
+    folder(".mandate/keys", 0o700, true);
+    writing = `write ${memberFile}`;
+    const now = entryAt(ignorePath);
+    if (!now?.isFile() || ignoredMissing(readFileSync(ignorePath, "utf8")).length > 0) {
+      throw new Error(`.gitignore no longer keeps ${INIT_IGNORED.join(" and ")} out of git, and the key is not written without it`);
+    }
+    await create(memberFile, keyPem, 0o600);
+    folder(".mandate/decision-keys");
+    await create(publicFile, key.publicKeyPem());
+    const lock = { lock: "mandate/lock/0.7", modules: {}, members: { [member]: { keys: [key.keyId] } }, roles: { reviewer: [member] } };
+    await create("mandate.lock.json", JSON.stringify(lock) + "\n");
+    await create("mandate.runtime.json", JSON.stringify({ database: "pglite:.mandate/db" }) + "\n");
+  } catch (e) {
+    const left = rollBack(createdFiles, createdFolders);
+    const kept = left.length > 0 ? `; could not remove ${left.join(", ")}` : "";
+    if (e instanceof InitRefused) return { status: 2, out: "", error: e.message + kept };
+    return { status: 1, out: "", error: `init could not ${writing}: ${(e as Error).message}; what it had created is removed, but .gitignore${kept}` };
+  }
+
+  const next = [
+    ...(root !== process.cwd() ? [`cd -- '${dir.replaceAll("'", `'\\''`)}'`] : []),
+    "mandate check hello.mdt",
+    `mandate run hello.mdt --workflow Greet --input '{"g":{"text":"Hello, world"}}' --lock mandate.lock.json --run-id hello-1`,
+    "mandate status hello-1",
+    `mandate approve hello-1 --revision 2 --key ${memberFile}`,
+    "mandate journal key --out anchor.pem",
+    "mandate journal export hello-1 --out export.json",
+    "mandate journal verify export.json --key anchor.pem",
+  ];
+  return { status: 0, out: [...said, `${memberFile} is your private key: never share or commit it. ${publicFile} is its public half and may be shared.`, "next:", ...next.map((l) => `  ${l}`)].join("\n") + "\n" };
+}
+
+/**
+ * Removes what a failed `init` created: its files in reverse order, `hello.mdt` last, and between them the folders it
+ * created that are empty. Returns the paths it could not remove.
+ */
+function rollBack(files: string[], folders: string[]): string[] {
+  const left: string[] = [];
+  const remove = (path: string): void => {
+    try {
+      unlinkSync(path);
+    } catch (e) {
+      if (errorCode(e) !== "ENOENT") left.push(path);
+    }
+  };
+  const [program, ...rest] = files;
+  for (const path of rest.reverse()) remove(path);
+  for (const path of [...folders].reverse()) {
+    try {
+      rmdirSync(path);
+    } catch {
+      // Not empty (.gitignore, or what was there), or gone: it stays.
+    }
+  }
+  if (program !== undefined) remove(program);
+  return left;
+}
+
+/** `mandate init [--dir DIR] [--member NAME]`. */
+async function init(a: Args, out: (s: string) => void): Promise<number> {
+  if (a.positional.length > 0) throw new Usage("init takes no argument; use --dir");
+  for (const flag of ["--dir", "--member"]) if ((a.all[flag]?.length ?? 0) > 1) throw new Usage(`${flag} is given more than once`);
+  const r = await initProject({
+    ...(typeof a.flags["--dir"] === "string" ? { dir: a.flags["--dir"] } : {}),
+    ...(typeof a.flags["--member"] === "string" ? { member: a.flags["--member"] } : {}),
+  });
+  if (r.status === 0) {
+    out(r.out);
+    return 0;
+  }
+  if (r.usage) throw new Usage(r.error!);
+  process.stderr.write(`mandate: ${r.error}\n`);
+  return r.status;
+}
+
 /**
  * `mandate verify-decision`: whether a decision record carries a valid signature by the key in `--key`, and with
  * `--lock` whether that lock binds the key to the record's member and role. It reads two or three files and
@@ -965,7 +1412,7 @@ function verifyDecision(a: Args, out: (s: string) => void): number {
               ? (signerRefusal(signed, keys, lock) ?? roleRefusal(signed.record, lock, signed.record.role))?.message
               : undefined;
   if (problem || !isSignedDecision(signed)) {
-    out(`invalid: ${problem}\n`);
+    out(`invalid: ${terminalText(String(problem))}\n`);
     return 1;
   }
   const r = signed.record;
@@ -978,7 +1425,9 @@ function verifyDecision(a: Args, out: (s: string) => void): number {
       `  subject ${r.subject}${r.payload !== undefined ? `, payload ${r.payload}` : ""}`,
       ...(r.kind === "review" ? [lists ? `  it waived ${lists.waive.join(",") || "nothing"} and declined ${lists.decline.join(",") || "nothing"}` : "  a review's decision: its payload is the digest of the items it waived and declined (--waive, --decline check them)"] : []),
       lock ? `  the lock binds the key to ${r.member}${r.role !== undefined ? `, who holds ${r.role}` : ""}` : "  the signature holds; whether the key is this member's is what the package's lock says (--lock)",
-    ].join("\n") + "\n",
+    ]
+      .map(terminalText)
+      .join("\n") + "\n",
   );
   return 0;
 }
@@ -1063,7 +1512,7 @@ async function otel(a: Args, db: Db, out: (s: string) => void): Promise<number> 
       follow,
       signal: stop.signal,
       onPost: (p) => {
-        if (!json) out(`run ${p.run}: events ${p.from} to ${p.to} sent in ${p.spans === 1 ? "1 span" : `${p.spans} spans`}\n`);
+        if (!json) out(`run ${terminalText(p.run)}: events ${p.from} to ${p.to} sent in ${p.spans === 1 ? "1 span" : `${p.spans} spans`}\n`);
       },
       onFailure: (m) => process.stderr.write(`mandate: ${m}\n`),
     });
@@ -1169,16 +1618,16 @@ async function halt(a: Args, config: RuntimeConfig, db: Db, out: (s: string) => 
   const json = a.flags["--json"] === true;
   const rt = new Runtime(db, operatorAdapters(config), undefined, undefined, runtimeOptions(config, db));
   made(rt);
-  const where = (h: HaltRow): string => (h.tenant === null ? "every tenant" : `tenant ${h.tenant}`);
+  const where = (h: HaltRow): string => (h.tenant === null ? "every tenant" : `tenant ${terminalText(h.tenant)}`);
   if (a.flags["--list"] === true) {
     if (a.flags["--lift"] !== undefined || a.flags["--tenant"] !== undefined || a.flags["--all"] !== undefined) throw new Usage("halt --list takes no scope: mandate halt --list [--json]");
     const all = await rt.halts();
     if (json) out(JSON.stringify(all, null, 2) + "\n");
     else {
       for (const h of all) {
-        const by = h.halted_by !== null ? ` by ${h.halted_by}` : "";
-        const state = h.lifted_at === null ? "in force" : `lifted by ${h.lifted_by} at ${new Date(h.lifted_at).toISOString()}`;
-        out(`${h.halt_id}  ${where(h)}  ${state}; halted${by} at ${new Date(h.halted_at).toISOString()}${h.reason !== null ? `: ${h.reason}` : ""}\n`);
+        const by = h.halted_by !== null ? ` by ${terminalText(h.halted_by)}` : "";
+        const state = h.lifted_at === null ? "in force" : `lifted by ${terminalText(String(h.lifted_by))} at ${new Date(h.lifted_at).toISOString()}`;
+        out(`${h.halt_id}  ${where(h)}  ${state}; halted${by} at ${new Date(h.halted_at).toISOString()}${h.reason !== null ? `: ${terminalText(h.reason)}` : ""}\n`);
       }
       if (!all.length) out("no halts\n");
     }
@@ -1194,8 +1643,8 @@ async function halt(a: Args, config: RuntimeConfig, db: Db, out: (s: string) => 
     const still = "tenant" in scope ? await rt.journal.openHalt(scope.tenant) : undefined;
     if (json) out(JSON.stringify({ lifted, ...(still ? { still_halted_by: still } : {}) }, null, 2) + "\n");
     else {
-      for (const h of lifted) out(`lifted ${h.halt_id} (${where(h)}), by ${h.lifted_by}\n`);
-      if (still && "tenant" in scope) out(`tenant ${scope.tenant} is still halted by ${still.halt_id} (${where(still)})\n`);
+      for (const h of lifted) out(`lifted ${h.halt_id} (${where(h)}), by ${terminalText(String(h.lifted_by))}\n`);
+      if (still && "tenant" in scope) out(`tenant ${terminalText(scope.tenant)} is still halted by ${still.halt_id} (${where(still)})\n`);
       out("no run comes back: what the halt ended stays ended\n");
     }
     return 0;
@@ -1208,7 +1657,7 @@ async function halt(a: Args, config: RuntimeConfig, db: Db, out: (s: string) => 
     lines.push(`starts and resumes in ${where(r.halt)} are refused until mandate halt --lift ${"all" in scope ? "--all" : `--tenant ${scope.tenant}`} --by <you>`);
     lines.push(`revoke: ${r.revoke === "revoked" ? "done" : r.revoke === "none" ? "nothing configured holds sessions to revoke" : `FAILED: ${r.revoke.failed}`}`);
     for (const p of r.problems) lines.push(`problem: ${p}`);
-    out(lines.join("\n") + "\n");
+    out(lines.map(terminalText).join("\n") + "\n");
   }
   const failed = r.revoke !== "revoked" && r.revoke !== "none";
   if (failed || r.problems.length) {
@@ -1282,7 +1731,7 @@ function journalVerify(a: Args, out: (s: string) => void): number {
     for (const f of r.findings) lines.push(`  ${f.code}${f.seq !== undefined ? ` at seq ${f.seq}` : ""}: ${FINDINGS[f.code]}${why && !why.ok ? ` (${why.problem})` : ""}`);
     // How far the signatures reach is what a verified journal says; in a broken one the events are not what was signed.
     if (r.status === "verified" && r.anchored_through !== null) lines.push(`  signed through seq ${r.anchored_through} by ${r.signed_by.join(", ")}; ${r.unanchored === 1 ? "1 event" : `${r.unanchored} events`} after it covered by no signature`);
-    out(lines.join("\n") + "\n");
+    out(lines.map(terminalText).join("\n") + "\n");
   }
   return r.status === "verified" ? 0 : r.status === "unreadable" ? 2 : 1;
 }
@@ -1386,13 +1835,73 @@ async function report(rt: Runtime, run: RunRow, json: boolean, config: RuntimeCo
   for (const d of budget.dimensions) {
     const money = d.dimension.startsWith("spend:");
     const f = (n: number) => (money ? `${(n / 1_000_000).toFixed(4)} ${d.dimension.slice(6)}` : String(n));
-    lines.push(`budget ${d.dimension}: limit ${f(d.limit)}, settled ${f(d.settled)}, reserved ${f(d.reserved)}, available ${f(d.available)}`);
+    // What a run that ended reserved of `asks` stays reserved, as stored (spec/attention.md "When a run ends"); it is
+    // shown as what it is: unused.
+    const held = d.dimension === "asks" && TERMINAL.has(run.state) && d.reserved > 0 ? `unused ${f(d.reserved)} (run ended)` : `reserved ${f(d.reserved)}`;
+    lines.push(`budget ${d.dimension}: limit ${f(d.limit)}, settled ${f(d.settled)}, ${held}, available ${f(d.available)}`);
   }
-  // A waiver (0.6) is not a check that passed: it is shown as what it is, beside the failed check it waives.
-  for (const e of evidence) lines.push(`evidence ${e.contract}.${e.criterion}: ${e.method === "waiver" ? "waived" : e.passed ? "met" : "not met"} (${e.method}; ${signed.get(e.evidence_id) ? "signed" : "SIGNATURE INVALID"})`);
+  lines.push(...evidenceLines(evidence, signed));
   for (const d of decisions) lines.push(`decision ${d.record.kind} by ${d.record.member}${d.record.role !== undefined ? ` as ${d.record.role}` : ""}: ${d.valid ? "signed" : "SIGNATURE INVALID"} (${d.decision_id})`);
   for (const x of actions) lines.push(`action ${x.effect}: ${x.state}${x.receipt ? ` ${shown(x.receipt)}` : ""}`);
   return lines.join("\n") + "\n";
+}
+
+/**
+ * The evidence lines of a report, in the journal's order (criterion, method, evidence id). A waiver (0.6) is not a
+ * check that passed: it is shown as what it is, beside the failed check it waives.
+ *
+ * A criterion of a contract checked more than once by one method (the items of a 0.6 batch, a loop that checks the
+ * same criterion again) has its lines tied to their items: each ends ` item <h>`, `h` the label (`itemLabels`) of
+ * the item's key `k`, the SHA-256 of what the record says it checked (`itemKey`), and the lines of each such method
+ * are ordered by `k`, then by evidence id, in the places they held. A waiver checked what the check it waives
+ * checked (`waiverRecord`), so it has that check's `h`. Every other line is as it was. Shown only: no record changes.
+ */
+function evidenceLines(evidence: EvidenceRow[], signed: Map<string, boolean>): string[] {
+  const pairOf = (e: EvidenceRow): string => JSON.stringify([e.contract, e.criterion]);
+  const groups = new Map<string, number[]>();
+  evidence.forEach((e, i) => {
+    const g = JSON.stringify([e.contract, e.criterion, e.method]);
+    groups.set(g, [...(groups.get(g) ?? []), i]);
+  });
+  const keys = evidence.map(itemKey);
+  const order = evidence.map((_, i) => i);
+  const tied = new Set<string>();
+  for (const places of groups.values()) {
+    if (places.length < 2) continue;
+    tied.add(pairOf(evidence[places[0]!]!));
+    const by = (i: number): string => `${keys[i]!} ${evidence[i]!.evidence_id}`;
+    const sorted = [...places].sort((x, y) => (by(x) < by(y) ? -1 : by(x) > by(y) ? 1 : 0));
+    places.forEach((place, j) => (order[place] = sorted[j]!));
+  }
+  const labels = new Map([...tied].map((p) => [p, itemLabels(keys.filter((_, i) => pairOf(evidence[i]!) === p))]));
+  return order.map((i) => {
+    const e = evidence[i]!;
+    const line = `evidence ${e.contract}.${e.criterion}: ${e.method === "waiver" ? "waived" : e.passed ? "met" : "not met"} (${e.method}; ${signed.get(e.evidence_id) ? "signed" : "SIGNATURE INVALID"})`;
+    const label = labels.get(pairOf(e))?.get(keys[i]!);
+    return label === undefined ? line : `${line} item ${label}`;
+  });
+}
+
+/**
+ * An evidence record's item key: the SHA-256, as 64 lower-case hex digits, of the canonical JSON of
+ * `[contract_args, value]` of its subject, both digests the record stores (`value` from 0.6 on, else null).
+ */
+function itemKey(e: EvidenceRow): string {
+  const s = isObj(e.subject) ? e.subject : {};
+  return createHash("sha256")
+    .update(canonical([s["contract_args"] ?? null, s["value"] ?? null]))
+    .digest("hex");
+}
+
+/**
+ * The labels of a criterion's items, by key: each key's first 8 digits, unless two different keys share them; then
+ * every key's first n digits, n the least above 8 that tells all of them apart.
+ */
+export function itemLabels(keys: string[]): Map<string, string> {
+  const distinct = [...new Set(keys)];
+  let n = 8;
+  while (n < 64 && new Set(distinct.map((k) => k.slice(0, n))).size < distinct.length) n++;
+  return new Map(distinct.map((k) => [k, k.slice(0, n)]));
 }
 
 function subjectLines(subject: Value, shown: (v: Value) => string = show): string[] {

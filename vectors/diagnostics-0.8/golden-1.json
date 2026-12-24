@@ -1,0 +1,85 @@
+{
+  "format": "mandate/vectors/diagnostics/golden/0.1",
+  "part": 1,
+  "parts": 1,
+  "programs": [
+    {
+      "program": "fixtures/assurance/minimal.mdt",
+      "modules": [
+        "fixtures/system/acme.system.mdt",
+        "fixtures/system/repos.mdt"
+      ],
+      "lock": null,
+      "results": {
+        "check": {
+          "ok": true,
+          "hashes": {
+            "program": "sha256:c12c5bf0b03e333e8f4da96a1fd1d171ced7b32391dd8b748424ddc6a004fb01",
+            "defs": {
+              "Greet": "sha256:518e68c50ec5fb1c65f319b13fb865480823acd858953f5b6070570f4f334707",
+              "Greeter": "sha256:5eb1a233f07ac1658a4cf453590902f9313810c8c5cce84b22e8b807025ca877",
+              "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5"
+            }
+          },
+          "diagnostics": []
+        },
+        "check_module": {
+          "ok": true,
+          "hashes": {
+            "program": "sha256:c12c5bf0b03e333e8f4da96a1fd1d171ced7b32391dd8b748424ddc6a004fb01",
+            "defs": {
+              "Greet": "sha256:518e68c50ec5fb1c65f319b13fb865480823acd858953f5b6070570f4f334707",
+              "Greeter": "sha256:5eb1a233f07ac1658a4cf453590902f9313810c8c5cce84b22e8b807025ca877",
+              "ModelStd": "sha256:e63ed69e1fde35597d120ca5dc9dd0a954420df7738b0388a4d75e1ad84c1db5"
+            }
+          },
+          "diagnostics": []
+        },
+        "load": []
+      },
+      "texts": {}
+    },
+    {
+      "program": "fixtures/assurance/shop.mdt",
+      "modules": [
+        "fixtures/system/acme.system.mdt",
+        "fixtures/system/repos.mdt"
+      ],
+      "lock": null,
+      "results": {
+        "check": {
+          "ok": true,
+          "hashes": {
+            "program": "sha256:57f8dc752672b48e26dcb59089535665ece51c9ff9339085cbda5a99318481e6",
+            "defs": {
+              "Approved": "sha256:002f22b7709b2c380d0e8817c0f728bf09c922b04ccfe6640a17c8afb07fd9a4",
+              "Order": "sha256:280e0a4e71165266eaf4a75ea094dbed270d9f7413dc96e056adb468fb079333",
+              "Place": "sha256:ac4dfe741494c353ed9d4abf6f9ee5d82382189bb19688fdd2714bff19b1a0f6",
+              "Placing": "sha256:5cc90b46fc51b2bff072cc70d5464022d83613ba2c03a489dab2d4886a0e0b1f",
+              "owner": "sha256:46b05def5b4ae2f3365e3d29e50c0276c10477f5a849dba274676e451494b516",
+              "shop": "sha256:af562e29be0b0085bf8862477fa6f01ddafed4c524844205a9ccda46c82a2af9"
+            }
+          },
+          "diagnostics": []
+        },
+        "check_module": {
+          "ok": true,
+          "hashes": {
+            "program": "sha256:57f8dc752672b48e26dcb59089535665ece51c9ff9339085cbda5a99318481e6",
+            "defs": {
+              "Approved": "sha256:002f22b7709b2c380d0e8817c0f728bf09c922b04ccfe6640a17c8afb07fd9a4",
+              "Order": "sha256:280e0a4e71165266eaf4a75ea094dbed270d9f7413dc96e056adb468fb079333",
+              "Place": "sha256:ac4dfe741494c353ed9d4abf6f9ee5d82382189bb19688fdd2714bff19b1a0f6",
+              "Placing": "sha256:5cc90b46fc51b2bff072cc70d5464022d83613ba2c03a489dab2d4886a0e0b1f",
+              "owner": "sha256:46b05def5b4ae2f3365e3d29e50c0276c10477f5a849dba274676e451494b516",
+              "shop": "sha256:af562e29be0b0085bf8862477fa6f01ddafed4c524844205a9ccda46c82a2af9"
+            }
+          },
+          "diagnostics": []
+        },
+        "load": []
+      },
+      "texts": {}
+    }
+  ]
+}

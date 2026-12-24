@@ -111,7 +111,7 @@ export const KEPT: Record<string, Kept> = {
   // version changes it, so there is nothing for another compiler to decide.
   kindOf: { helper: "a file's kind from its name: .json is IR, anything else .mdt text" },
   calleePath: { helper: "the dotted name of a call's callee, read off the expression" },
-  atLeast: { helper: "whether a language version is at least another, by their order in LANGUAGE_VERSIONS and then mandate/0.6 and mandate/0.7 (library.ts, BRIDGE_LANGUAGE_VERSIONS): the reference compiler's answer for 0.1 to 0.5, and the bridge's own for 0.6 and 0.7, which the reference does not know" },
+  atLeast: { helper: "whether a language version is at least another, by their order in LANGUAGE_VERSIONS and then mandate/0.6, mandate/0.7 and mandate/0.8 (library.ts, BRIDGE_LANGUAGE_VERSIONS): the reference compiler's answer for 0.1 to 0.5, and the bridge's own for 0.6 to 0.8, which the reference does not know" },
   classRank: { helper: "a data class's place in public < internal < confidential < restricted" },
   budgetAmount: { helper: "the number a budget gives one dimension" },
   formatDiagnostic: { helper: "a diagnostic as one line of text for a person" },

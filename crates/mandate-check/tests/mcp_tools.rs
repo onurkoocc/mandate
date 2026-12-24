@@ -118,6 +118,21 @@ fn mcp_tools_the_door_gives_the_tools_of_a_language_and_what_the_modern_era_adds
 }
 
 #[test]
+fn mcp_tools_the_list_of_0_8_is_the_list_of_0_7() {
+    let (new, old) = (
+        text(&output("mandate/0.8").unwrap()),
+        text(&output("mandate/0.7").unwrap()),
+    );
+    assert_eq!(
+        new.get("language").and_then(Value::as_str),
+        Some("mandate/0.8")
+    );
+    assert_eq!(new.get("tools"), old.get("tools"));
+    assert_eq!(new.get("modern"), old.get("modern"));
+    assert_eq!(new.get("tools").unwrap(), &text(TOOLS_0_7));
+}
+
+#[test]
 fn mcp_tools_the_languages_up_to_0_6_get_the_frozen_list_which_is_the_tables_doors() {
     let tables = (door("tables").unwrap().call)(&text("{}")).unwrap();
     let frozen = value(tables.as_object().unwrap().get("TOOLS").unwrap());
@@ -143,12 +158,12 @@ fn mcp_tools_every_language_the_compiler_lists_has_a_tool_list_and_no_other_does
             .unwrap(),
     );
     let versions = versions.as_array().unwrap();
-    assert_eq!(versions.len(), 7);
+    assert_eq!(versions.len(), 8);
     for v in versions {
         let v = v.as_str().unwrap();
         assert!(output(v).is_ok(), "{v} has no tool list");
     }
-    for bad in ["mandate/0.8", "mandate/0.0", "0.7", "mandate/0.7 ", ""] {
+    for bad in ["mandate/0.9", "mandate/0.0", "0.7", "mandate/0.7 ", ""] {
         assert_eq!(output(bad), Err("bad_input".to_owned()), "{bad:?}");
     }
     let d = library_door("mcp_tools").unwrap();

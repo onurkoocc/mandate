@@ -38,14 +38,14 @@ own input files (`program.mdt` or `program.ir.json`, module files,
   case checks (after the patch) must declare that language. A case that
   expects E0103 for a version no compiler reads may name instead the version
   of the compiler it is written for, when that is one only the Rust compiler
-  reads (`S02h`: a program of `mandate/0.8`, a case of `mandate/0.6`). So may a
+  reads (`S02h`: a program of `mandate/0.9`, a case of `mandate/0.6`). So may a
   case about how a program of an earlier version meets what that version adds,
   which the TypeScript could not run or would write vectors for (`E0104d`: a
   program of 0.5 with fields of 0.6; `E1603`: a program of 0.5 that imports a
   module of 0.6): its program declares a version the Rust reads that is older
   than the case's. A text that does not read declares the version of its header
-  (`mandate @ 0.6`). A case of `mandate/0.6` or `mandate/0.7` is a case of the Rust
-  compiler alone (see "Cases of 0.6" and "Cases of 0.7").
+  (`mandate @ 0.6`). A case of `mandate/0.6`, `mandate/0.7` or `mandate/0.8` is a case of the Rust
+  compiler alone (see "Cases of 0.6", "Cases of 0.7" and "Cases of 0.8").
 - `input`: required except in a journal case and a library case. `{ "file": "<path>", "kind": "mdt" | "json" }` or
   `{ "text": "<source>", "kind": ... }`. Exactly one of `file` and `text`.
 - `modules`: optional list of module files, loaded the way `--module` loads them.
@@ -273,7 +273,7 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 |---|---|---|
 | `S02f` | A 0.6 program with none of what 0.6 adds checks | — |
 | `S02g` | An unknown field of a 0.6 program is refused: its IR is closed by `spec/ir-0.6.schema.json` | E0104 |
-| `S02h` | An unknown version (`mandate/0.8`) is refused, and the versions the Rust compiler reads are 0.1 to 0.7 | E0103 |
+| `S02h` | An unknown version (`mandate/0.9`) is refused, and the versions the Rust compiler reads are 0.1 to 0.8 | E0103 |
 | `E0140` | A 0.5 lock that carries `libraries`, a field of format 0.6 | E0140 |
 | `E0140a` | A 0.6 lock whose library has a version that is not `MAJOR.MINOR.PATCH` and a module with no program hash | E0140 |
 | `E0140b` | A 0.6 lock whose connector has no `tools` and a credential that is not a name | E0140 |
@@ -660,6 +660,84 @@ Of these, `E1609`, `E1609a` and `E1603b` are cases of 0.7 whose program
 declares an older version: E1609 refuses a program of 0.6 that reads what
 0.7 wrote, and no program of 0.7 can meet it, so its cases name the version
 of the rule, as `E1603` names 0.6 for a program of 0.5.
+
+## Cases of 0.8
+
+Language 0.8 (`spec/assurance.md`) is the Rust compiler's alone, as 0.6 and 0.7
+are. A case of it says `"language": "mandate/0.8"`, is written by a person and
+compared whole, and is skipped by the facade record of the bridge
+(`bridge/test/facade-calls.ts`), which holds what the TypeScript reference
+compiler answered. The Rust compiler writes their whole results in
+`vectors/diagnostics-0.8/`. The scaffold adds no code and no rule: its cases,
+the first table, show that a 0.8 program is read as a 0.7 one, and what the
+version changes for a program that meets it. The second table holds the cases
+of the rules 0.8 adds. The relabelling gate
+(`crates/mandate-testkit/tests/language_0_8.rs`) runs every case of 0.7 under
+the header of 0.8 besides.
+
+| Case | Claim | Code |
+|---|---|---|
+| `S02m` | A 0.8 program with none of what 0.8 adds checks (`fixtures/assurance/minimal.mdt`) | — |
+| `S02n` | An unknown field of a 0.8 program is refused: its IR is closed by `spec/ir-0.8.schema.json` | E0104 |
+| `S02o` | A lock of format 0.7, which 0.8 keeps (it has no format of its own), with a 0.8 program | — |
+| `E1609d` | A program of 0.7 that imports a module of 0.8 given to the check (the module of `E1602` under the header of 0.8; a mutation: its `language`) | E1609 |
+| `E1609e` | A program of 0.8 that imports a module of 0.7 given to the check (a mutation: its `language`) checks | — |
+| `E1603c` | A program of 0.5 that imports a module of 0.8 is E1603 (a mutation: its `language`) | E1603 |
+
+Of these, `E1609d`, `E1609e` and `E1603c` are cases of 0.8 whose program
+declares an older version, as the cases of 0.7 on newer modules do.
+
+| Case | Claim | Code |
+|---|---|---|
+| `E0301e` | A connector's tool as a member of a change set, marked `irreversible` or not, is refused, as in 0.7: the tool's own capability does not cover a member, whose use is scoped by its component's repository (`spec/assurance.md`, "A connector's tool in a change set") | E0301 |
+| `E0405` | A connector's write tool marked `irreversible` given an order no person has seen, with the message of 0.8 (`spec/assurance.md`, "A connector's irreversible write tool", "E0405 in 0.8") | E0405 |
+| `E0405a` | `true or human.approve(…)` before the marked tool, whose order is verified against a contract no person approves: an earlier `human.approve` does not count in 0.8 | E0405 |
+| `E0405b` | The order verified with the approval of another value (`verify o against Approved(d)`) | E0405 |
+| `E0405c` | The members of a change set: the member whose change is verified against a contract no person approves is refused at `…/members/api`, the one its owner approved is not | E0405 |
+| `E0101j` | The mark `irreversible` given twice for a tool | E0101 |
+| `E1401c` | A tool marked both `read_only` and `irreversible` (a mutation of `fixtures/assurance/shop.mdt`) | E1401 |
+| `E1401d` | A tool written with `irreversible` alone: `critical`, the idempotency key and `retry_class` are missing | E1401 |
+| `E1505n` | A value that may rest on a waiver given to the marked tool: E1505 at the argument, and E0405 at the call | E1505, E0405 |
+| `E1708p` | The marked tool called in a map's body: no batch commit step (`condition: irreversible`) | E1708, E0405 |
+| `E0405d` | An `on error` handler after a `let` that binds a name again reads the name's earlier binding, verified against a contract no person approves, which then reaches `git.merge` (`spec/assurance.md`, "`on error` in 0.8") | E0405 |
+| `E0405e` | A `par` that fails binds none of its names: after its handler a branch's name is the branch's value or its earlier binding, which then reaches `git.merge` | E0405 |
+| `E0120h` | The name the `let` an `on error` handles binds is unknown in the handler | E0120 |
+| `E0210f` | The `idempotent_by` key of a critical effect is a field of a model's output; made of the workflow's input and of a verified value it checks (`spec/assurance.md`, "Where a key and a template come from") | E0210 |
+| `E0210g` | A template that holds a model's output reaches a critical effect's argument and key, directly, through a name and through a function; a template of a verified value and a verified template check | E0210 (four times) |
+| `E0210h` | A model's output and an outside value reach a critical effect's parameter that has no type (`git.revert`, `git.close_pr`, `git.comment`), also in a change set; a verified value, the pull request `git.open_pr` gave and an input check | E0210 (three times), E0211 |
+| `E0210i` | A result under `supervise degrade(to: …)` whose fallback agent has no body, or is remote, reaches a critical effect's argument and key; verified, given again by the same agent under `restart`, and as the length of a list that holds it, it checks | E0210 (twice), E0211 |
+| `E0210j` | A critical effect's parameter whose type holds `Inferred<…>` or `Untrusted<…>` in a list or a field; one of `Verified<…>`, and one of an effect that is not critical, check | E0210 (twice) |
+| `E0211` | A template that holds an outside value reaches a critical effect's argument | E0211 |
+| `E0240` | The self-review program of the release 1.0.0 (`claude/self-review` at `b3132a5`, its library's types and connector written in the file) relabelled 0.8: its `confident` criterion compares a model's finding and may be waived (`waivable_criterion`) | E0240 |
+| `E0240a` | `E0240` with `and f.task == c.task` added to that criterion | E0240 |
+| `E0240b` | `E0240` with `by static false` in that criterion, which is independent though constant, checks | — |
+| `E0240c` | `E0240` with an independent verifier (`test.suite`) in that criterion checks | — |
+| `E0240d` | A tool called with a traced argument gives a traced value, verified against a criterion a clerk may waive (`waivable_criterion`) | E0240 |
+| `E0240e` | The same tool called with an untraced argument checks | — |
+| `E0240f` | A constant criterion (`by static 1 < 2`) with `waive by` is no independent one (`waivable_criterion`) | E0240 |
+| `E0240g` | A criterion that reads a model of its own (`by static peek(infer …)`) with `waive by` makes the `verify` traced (`waivable_criterion`) | E0240 |
+| `E0240h` | `by static false waive by clerk` at a traced `verify` checks | — |
+| `E0240r` | An untraced `verify` against a criterion a clerk may waive checks | — |
+| `E0240i` | An argument of a critical effect read with `peek` (`peeked_argument`, not E0210; the `peek` keeps W0207) | E0240 |
+| `E0240j` | A value read with `peek` reaches a critical effect through a function's value (`peeked_argument`) | E0240 |
+| `E0240k` | A value read with `peek` reaches a critical effect in a record (`peeked_argument`) | E0240 |
+| `E0240l` | A value read with `peek` reaches a critical effect as a branch's value (`peeked_argument`) | E0240 |
+| `E0240m` | A value read with `peek` and verified whole against a contract a person approves reaches a critical effect: it checks | — |
+| `E0240n` | `Confident(k)` binds `k` as `Inferred<T>`: its use where a plain `T` is wanted | E0210 |
+| `E0240o` | Closed patterns `Confident(Fast)`, `Confident(Slow)` match the `Inferred<T>` and cover the `switch` | — |
+| `E0240p` | The coverage of a `switch` over `Confident(…)` patterns reads the `Inferred<T>` | E0230 |
+| `E0240q` | A program with an error before G2 (E0210) gets no E0240 | E0210 |
+| `E0240s` | A variable handed by name to a contract a person approves is not handed whole (the run binds no named argument): what `peek` read reaches a critical effect (`peeked_argument`) | E0240 |
+| `E0240t` | A contract's parameters are its positional arguments in order: in `Both(b: u, d)` the criterion a clerk may waive reads `d`, a model's output (`waivable_criterion`) | E0240 |
+| `E0240u` | The length of a model's list carries its trace, verified against a criterion a clerk may waive (`waivable_criterion`) | E0240 |
+| `E0240v` | The length of a list read with `peek` given to a critical effect (`peeked_argument`) | E0240 |
+| `E0240w` | A value read with `peek` reaches the critical member of a change set (`peeked_argument`, at the member's argument) | E0240 |
+| `E0240x` | A value read with `peek` given to a connector's write tool (`peeked_argument`) | E0240 |
+| `E0240y` | A field of the variable, the variable in a record, and a value `on unmet` gives are no `verify` of the variable whole (`peeked_argument`, three times) | E0240 |
+| `E0240z` | The bug-fix workflow of `fixtures/fixbug/` standing alone in 0.8 (its imported types and its role written in it): G2 refuses nothing, and its two static criteria are W0601 | W0601 |
+
+The 0.7 side of the three cases of `on error`, where each program checks, is
+in `crates/mandate-check/tests/on_error_0_8.rs`.
 
 ## What the Rust crates run
 

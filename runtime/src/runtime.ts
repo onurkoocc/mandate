@@ -4,10 +4,10 @@
 // new worker with a higher fence that re-runs the body against the journal.
 
 import { randomUUID } from "node:crypto";
-import { atLeast, attentionFacts, callableConnectors, capsOf, check, domainHash, hashProgram, isProgram06OrLater, link, linkedProgram, packageHash, references, SANDBOX_DENIALS_FORMAT, sandboxRequirements, workflowBounds, type AttentionFacts, type Budget07, type Def, type DenialReport, type Json, type LibrariesConfig, type Lock, type Modules, type Program, type WorkflowDef } from "@mandate/bridge";
+import { atLeast, attentionFacts, callableConnectors, capsOf, check, domainHash, hashProgram, isProgram06OrLater, LANGUAGE_08, link, linkedProgram, packageHash, references, SANDBOX_DENIALS_FORMAT, sandboxRequirements, workflowBounds, type AttentionFacts, type Budget07, type Def, type DenialReport, type Json, type LibrariesConfig, type Lock, type Modules, type Program, type WorkflowDef } from "@mandate/bridge";
 import { CompilerFailure } from "@mandate/bridge/mode";
 import type { Adapters, Cost, EgressNeed, RunComponents, RunMode, ToolAdapter } from "./adapters.js";
-import { Connectors, ConnectorWrite, connectorsOf } from "./connectors.js";
+import { Connectors, ConnectorWrite, connectorsOf, receiptClass, reconcileContract } from "./connectors.js";
 import type { WorkspaceComponent } from "./workspace.js";
 import { ArtifactStore, MemoryBlobs, type ArtifactRef } from "./artifacts.js";
 import { ATTENTION_MEDIA_TYPE, factsAtStart, readFacts, type FactsDoor } from "./attention.js";
@@ -21,7 +21,7 @@ import { Faults } from "./faults.js";
 import { checkFitness, systemProbe, type HostProbe } from "./fitness.js";
 import { schemaErrors, typeSchema } from "./schema.js";
 import { DEFAULT_AUTHORIZATION_TTL_MS, Interpreter, ReplayEnd, type Epoch, type Policy } from "./interp.js";
-import { claimRunStarts, costDims, haltedRefusal, Journal, limitDims, TERMINAL, type ActionRow, type BudgetReport, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
+import { claimRunStarts, costDims, haltedRefusal, Journal, limitDims, OPERATION_SCHEME, TERMINAL, type ActionRow, type BudgetReport, type EvidenceRow, type HaltRow, type HaltScope, type Limits, type RunRow } from "./journal.js";
 import { ASKS, asksLimit, boundUnder } from "./asks.js";
 import { authorizerBelowClass, authorizerBelowText } from "./mask.js";
 import { exportJournal, verifyExport, type JournalExport, type JournalReport } from "./journal-chain.js";
@@ -30,7 +30,7 @@ import { escalationRefused, tickOpenWaits } from "./tick.js";
 import { CHECK_MS, WorkerChecker, type ProgramChecker } from "./plan.js";
 import { Attention, Cancelled, Crash, Fault, StaleFence, Suspend, Violation } from "./signals.js";
 import { givenValueProblem, listsRefusal, questionDigest, questionIn, REVIEW, subjectValue, VERIFY, WAIVER, waiverFacts, waiverProblem, waiverRecord, waiveRoleRefusal, WHOLE } from "./review.js";
-import { canonical, digest, isObj, storable, type Obj, type Value } from "./values.js";
+import { canonical, deepFreeze, digest, isObj, storable, type Obj, type Value } from "./values.js";
 import { listWaits, watchRun, type WaitItem, type Watched } from "./watch.js";
 import type { Audience } from "./classes.js";
 import { shadowDiff } from "./views.js";
@@ -350,24 +350,42 @@ export class Runtime {
 
   // ── StartRun / resume ─────────────────────────────────────────────────
 
-  async startRun(o: StartOptions): Promise<RunRow> {
+  async startRun(options: StartOptions): Promise<RunRow> {
+    // Read once, before the first await: a caller that changes its options or their objects later changes nothing of this start.
+    const held = <T>(v: T): T => deepFreeze(structuredClone(v));
+    // Each by its name: a setting the options object has from its prototype holds too.
+    const o: StartOptions = {
+      pkg: options.pkg,
+      workflow: options.workflow,
+      input: held(options.input),
+      tenant: options.tenant,
+      runId: options.runId,
+      limits: held(options.limits),
+      authorize: held(options.authorize),
+      authorizationTtlMs: options.authorizationTtlMs,
+      priority: options.priority,
+      mode: options.mode,
+    } satisfies Record<keyof StartOptions, unknown>;
     // The run id and the tenant are text columns: what is not well-formed Unicode, or holds U+0000, would be stored
     // as something else, and the run would live under a name it was not started with (spec/journal.md).
     if (o.runId !== undefined && (o.runId === "" || !storable(o.runId))) throw new Violation("invalid_run_id", "A run id is non-empty, well-formed Unicode without U+0000; this one would be stored as another, or as none.");
     if (o.tenant !== undefined && !storable(o.tenant)) throw new Violation("invalid_tenant", "A tenant is well-formed Unicode without U+0000; this one would be stored as another.");
+    // The run uses the package whose content the check below holds to its hash and the store keeps under it: a copy of
+    // the caller's, which the caller can no longer change (a host that edits its object later changes no run).
+    const pkg = deepFreeze(structuredClone(o.pkg));
     // What a run of the package runs: its program linked, or (0.6) the running program its check gave (expanded, and
     // linked through what each library reaches), which the run stores at its start.
-    const verified = verifyPackage(o.pkg, this.load);
-    if (this.decisionMode === "unsigned" && isSigned04(o.pkg.program, o.pkg.modules)) {
+    const verified = verifyPackage(pkg, this.load);
+    if (this.decisionMode === "unsigned" && isSigned04(pkg.program, pkg.modules)) {
       throw new Violation("signed_decisions_required", "A mandate/0.4 package does not run in unsigned mode: its decisions are signed records (spec/envelope.md). Take decisions.mode out of the runtime configuration.");
     }
     // A host below the lock's least versions starts nothing of the package: no workspace, no run, no event (unfit_host).
     // With a scheduler this process only records the run and starts its workflow; the worker that takes the run
     // checks its own host when it resumes it.
-    if (!this.driver) await checkFitness(o.pkg.lock, this.hostProbe);
+    if (!this.driver) await checkFitness(pkg.lock, this.hostProbe);
     // A run starts a workflow of the package's own program, as the running program holds it (its expansion, when it
     // applies a pattern): never one the program only imports.
-    const wf = Object.hasOwn(o.pkg.program.defs, o.workflow) && Object.hasOwn(verified.running.defs, o.workflow) ? verified.running.defs[o.workflow] : undefined;
+    const wf = Object.hasOwn(pkg.program.defs, o.workflow) && Object.hasOwn(verified.running.defs, o.workflow) ? verified.running.defs[o.workflow] : undefined;
     if (!wf || wf.kind !== "workflow") throw new Violation("unknown_workflow", `No workflow '${o.workflow}'.`);
     // 0.7: the attention facts of the workflow, asked of the compiler with what the check at load was given, which the
     // run stores and reads from then on (spec/attention.md "The stored facts"). None given refuses the start.
@@ -377,7 +395,7 @@ export class Runtime {
     // 0.7: an authorization the runtime's configuration hands to another role than the program names is held to that
     // role's cap, as E1909 holds the role the program names: one that would ask it to decide on data above its cap
     // refuses the start before anything is written (spec/attention.md "Effects and the runtime's configuration").
-    const below = facts ? authorizerBelowClass(facts.facts, o.authorize, o.pkg.lock, wf.envelope?.approve) : undefined;
+    const below = facts ? authorizerBelowClass(facts.facts, o.authorize, pkg.lock, wf.envelope?.approve) : undefined;
     if (below) {
       throw new Violation(
         "authorizer_below_class",
@@ -389,7 +407,7 @@ export class Runtime {
     const input = isObj(o.input ?? null) ? (o.input as Obj) : {};
     // 0.6: what a run is started with holds none of the members the runtime's own values are known by, at any depth,
     // as a person's answer holds none: a Verified value is made by a verify of the run, never handed in.
-    const given = isPackage06OrLater(o.pkg) ? givenValueProblem(input) : undefined;
+    const given = isPackage06OrLater(pkg) ? givenValueProblem(input) : undefined;
     if (given) throw new Violation(given.reason, `The input of ${o.workflow} is not taken. ${given.message}`);
     for (const p of wf.params) {
       if (!Object.hasOwn(input, p.name)) continue;
@@ -400,13 +418,13 @@ export class Runtime {
     // control plane's gateways on, or a package whose sandboxes reach hosts, a proxy that does not answer, or lacks a
     // gateway's credential or one the lock binds, starts nothing either.
     // A stored running program holds every definition it sees, the agents of its libraries among them.
-    const need = egressNeed(o.pkg, verified.stored ? { program: verified.stored, modules: {} } : { program: o.pkg.program, modules: verified.modules });
+    const need = egressNeed(pkg, verified.stored ? { program: verified.stored, modules: {} } : { program: pkg.program, modules: verified.modules });
     if (need.credentials.length && !this.adapters.egress) {
       throw new Violation("no_egress_proxy", `The package's lock binds ${need.credentials.map((c) => `${c.credential} to ${c.agent}'s requests to ${c.host}`).join(", ")}; a credential is put in only by the egress proxy, and this runtime's configuration names none (egress.admin).`);
     }
     // 0.6: the connectors the package can call, bound by its lock. A run that reaches their servers (`read_only`,
     // `live`) starts only where their requests have a way out, and the proxy is asked for their credentials too.
-    const connectors = isPackage06OrLater(o.pkg) ? this.connectorsFor(linked, o.pkg.lock, this.adapters, { hash: o.pkg.hash, program: o.pkg.program, modules: verified.modules }) : undefined;
+    const connectors = isPackage06OrLater(pkg) ? this.connectorsFor(linked, pkg.lock, this.adapters, { hash: pkg.hash, program: pkg.program, modules: verified.modules }) : undefined;
     // Every declared tool is bound now, in every mode: one that cannot be (`bad_connector`) starts nothing.
     connectors?.bindAll();
     // 0.7: a package whose connectors none can be called binds none, and needs no way out for them.
@@ -418,22 +436,22 @@ export class Runtime {
       need.connectors = reaches.credentials();
     }
     // A batch commit step is authorized by policy, never by a person: a policy that hands a person an effect a map's body commits starts nothing.
-    if (isPackage06OrLater(o.pkg)) refusePersonInMap(wf, o.authorize);
+    if (isPackage06OrLater(pkg)) refusePersonInMap(wf, o.authorize);
     await this.adapters.egress?.ready(need);
     await this.validateBindings(linked, o.workflow);
-    await this.validateExecutor(o.pkg);
+    await this.validateExecutor(pkg);
     // A workflow with an envelope starts only once a member of its owner role approved this package (H03); so does,
     // in any mode, a workflow of 0.7 with an `owner` (spec/attention.md "Card approval").
-    const owner = workflowOwner(wf) ?? workflowOwner(o.pkg.program.defs[o.workflow]);
-    const approval = wf.envelope || owner !== undefined ? await this.envelopeApproval(o.pkg, o.workflow, wf.envelope ? wf.envelope.owner : owner) : undefined;
-    const approved = approval ? { package: o.pkg.hash, member: approval.record.member, role: approval.record.role ?? null, key: approval.record.key, decision: approval.decision_id } : undefined;
+    const owner = workflowOwner(wf) ?? workflowOwner(pkg.program.defs[o.workflow]);
+    const approval = wf.envelope || owner !== undefined ? await this.envelopeApproval(pkg, o.workflow, wf.envelope ? wf.envelope.owner : owner) : undefined;
+    const approved = approval ? { package: pkg.hash, member: approval.record.member, role: approval.record.role ?? null, key: approval.record.key, decision: approval.decision_id } : undefined;
     // 0.7: with `promotion: "required"` in the lock, a run of `read_only` or `live` starts only under a promotion
     // that holds (spec/attention.md "Promotion"); the card is approved first.
-    const promoted = await this.promotionAtStart(o.pkg, o.workflow, o.mode ?? "live", owner);
+    const promoted = await this.promotionAtStart(pkg, o.workflow, o.mode ?? "live", owner);
     // 0.6: what the run runs, so that a remote agent or a component a library or an expansion brings is seen; before
     // 0.6, the program as packaged, as it was.
-    const seen = isPackage06OrLater(o.pkg) ? verified.running : undefined;
-    const lowered = this.remoteGuarantees(seen ?? o.pkg.program);
+    const seen = isPackage06OrLater(pkg) ? verified.running : undefined;
+    const lowered = this.remoteGuarantees(seen ?? pkg.program);
     const runId = o.runId ?? randomUUID();
     const limits = { ...minLimits(costDims(workflowBounds(wf).budget), costDims(o.limits)), ...(asks ? { [ASKS]: asks.limit } : {}) };
     const policy: Policy = { tenant: o.tenant ?? "default", ...(o.authorize ? { authorize: o.authorize } : {}), ...(o.authorizationTtlMs ? { authorizationTtlMs: o.authorizationTtlMs } : {}), ...(o.priority ? { priority: o.priority } : {}) };
@@ -444,7 +462,7 @@ export class Runtime {
     const manifestOf = (components: RunComponents): Value =>
       ({
         format: RUN_MANIFEST_FORMAT,
-        package: o.pkg.hash,
+        package: pkg.hash,
         workflow: o.workflow,
         tenant: policy.tenant,
         input: digest("request", o.input),
@@ -471,17 +489,17 @@ export class Runtime {
     // refused (`run_id_taken`) and the run is left as it is.
     const again = { runId, manifestOf, policy: policy as unknown as Value, limits };
     if (o.runId !== undefined) {
-      const known = await this.startAgain(o.pkg, again);
+      const known = await this.startAgain(pkg, again);
       if (known) return known;
     }
     // The components the program works on start from one base commit each, recorded in the run's manifest (B3).
     let prepared: Prepared;
     try {
-      prepared = await this.prepareWorkspace(runId, o.pkg, seen);
+      prepared = await this.prepareWorkspace(runId, pkg, seen);
     } catch (e) {
       // Another start of this run id wrote the run since this one looked: this one repeats it. (A refused claim took
       // nothing: the transaction it was refused in is rolled back.)
-      const known = o.runId !== undefined && e instanceof Violation && e.code === "workspace_busy" ? await this.startAgain(o.pkg, again) : undefined;
+      const known = o.runId !== undefined && e instanceof Violation && e.code === "workspace_busy" ? await this.startAgain(pkg, again) : undefined;
       if (known) return known;
       throw e;
     }
@@ -512,8 +530,8 @@ export class Runtime {
         if (halt) throw haltedRefusal(halt, `Run ${runId} does not start`);
         // The working copies' claims are still this run id's, and stay so while the run is written.
         await prepared.hold(tx);
-        await this.keep(tx, o.pkg);
-        await this.journal.createRun(tx, start, { runId, tenant: policy.tenant, packageHash: o.pkg.hash, workflow: o.workflow, input: o.input, policy: policy as unknown as Value, limits, manifest, manifestHash, ...(asks ? { asksReserved: asks.reserved } : {}) });
+        await this.keep(tx, pkg);
+        await this.journal.createRun(tx, start, { runId, tenant: policy.tenant, packageHash: pkg.hash, workflow: o.workflow, input: o.input, policy: policy as unknown as Value, limits, manifest, manifestHash, ...(asks ? { asksReserved: asks.reserved } : {}), ...(atLeast(pkg.program.language, LANGUAGE_08) ? { operationScheme: OPERATION_SCHEME } : {}) });
         // The running program the run runs from here on, its resumes and its replays: never one made again (spec/library.md).
         if (expanded) await this.artifacts.put({ tenant: policy.tenant, runId }, canonical(expanded.program as unknown as Value), EXPANDED_MEDIA_TYPE, tx);
         // 0.7: the attention facts the run shows from here on, in its resumes and its replays: never asked again.
@@ -529,12 +547,12 @@ export class Runtime {
       // Another start of this run id created the run first: this start repeats it. So it does when its claims were taken
       // over or are gone (`hold`) and a run of its id now exists, one that may have ended and given its claims back.
       if (o.runId !== undefined && (isUniqueViolation(e) || (e instanceof Violation && e.code === "workspace_busy"))) {
-        const known = await this.startAgain(o.pkg, again);
+        const known = await this.startAgain(pkg, again);
         if (known) return known;
       }
       throw e;
     }
-    this.packages.set(o.pkg.hash, o.pkg);
+    this.packages.set(pkg.hash, pkg);
     return this.drive(runId, true);
   }
 
@@ -629,6 +647,8 @@ export class Runtime {
    * record it.
    */
   async approveEnvelope(pkg: Package, signed: SignedDecision): Promise<string> {
+    // The package the check holds to its hash and the store keeps: a copy, which the caller can no longer change.
+    pkg = deepFreeze(structuredClone(pkg));
     const verified = verifyPackage(pkg, this.load);
     // 0.7: a workflow's own `owner` approves its card as an envelope's owner does (spec/attention.md "Card approval").
     const owners = envelopeOwners(pkg.program, verified.running);
@@ -689,6 +709,8 @@ export class Runtime {
    * stores nothing and records no event: the run it names has ended, and its journal is closed.
    */
   async promote(pkg: Package, signed: SignedDecision): Promise<string> {
+    // The package the check holds to its hash and the store keeps: a copy, which the caller can no longer change.
+    pkg = deepFreeze(structuredClone(pkg));
     const verified = verifyPackage(pkg, this.load);
     const who = signerRefusal(signed, this.decisionKeys, pkg.lock);
     if (who) throw new InvalidDecision(who.reason, who.message);
@@ -832,7 +854,13 @@ export class Runtime {
              returning root`,
           [c.root, runId, at, at - CLAIM_STALE_MS],
         );
-        if (took) continue;
+        if (took) {
+          // Another start of this run id may have written the run since this one looked, and the run may have ended,
+          // taking its claims with it: then this start repeats it and prepares nothing. The throw rolls this claim back.
+          const [written] = await tx.query<Row>("select 1 as one from runs where run_id = $1", [runId]);
+          if (written) throw new Violation("workspace_busy", `${c.name}'s working copy ${c.root}: run ${runId} was written by another start; this start repeats it.`);
+          continue;
+        }
         const [held] = await tx.query<Row>("select run_id from workspace_claims where root = $1", [c.root]);
         if (held?.["run_id"] === runId) {
           throw new Violation(
@@ -989,7 +1017,7 @@ export class Runtime {
     if (!TERMINAL.has(current.state)) await checkFitness((await this.packaged(current.package_hash)).lock, this.hostProbe);
     const leased = await this.journal.acquire(runId, first);
     if (!leased) return this.journal.run(runId);
-    const { run, fence } = leased;
+    const { run, fence, scheme } = leased;
     if (TERMINAL.has(run.state)) return run;
     // From here every call of the compiler is the drive's: one that fails (a CompilerFailure) stops the run for a
     // person, `compiler_failed`, and is not thrown on, so that a scheduler does not drive it again and again.
@@ -1012,7 +1040,7 @@ export class Runtime {
         await this.journal.lock(tx, runId, fence);
         await this.journal.setState(tx, runId, "running");
       });
-      interp = this.interpreter(run, loaded, fence, false, this.adapters, await this.journal.startedAt(runId), await this.earlier(run), connectors, facts);
+      interp = this.interpreter(run, loaded, fence, false, this.adapters, await this.journal.startedAt(runId), await this.earlier(run), connectors, facts, scheme);
     } catch (e) {
       if (e instanceof StaleFence) return this.journal.run(runId);
       if (!(e instanceof CompilerFailure) && !(e instanceof Violation && STOPS_AT_RESUME.has(e.code))) throw e;
@@ -1262,7 +1290,7 @@ export class Runtime {
     return connectorsOf(program).some(([name]) => name === effect.slice(0, dot));
   }
 
-  private interpreter(run: RunRow, loaded: Loaded, fence: number, replay: boolean, adapters: Adapters, startedAt: number, earlier: Epoch[], bound?: Connectors, attention?: AttentionFacts): Interpreter {
+  private interpreter(run: RunRow, loaded: Loaded, fence: number, replay: boolean, adapters: Adapters, startedAt: number, earlier: Epoch[], bound?: Connectors, attention?: AttentionFacts, scheme?: string | null): Interpreter {
     const wf = Object.hasOwn(loaded.program.defs, run.workflow) ? loaded.program.defs[run.workflow] : undefined;
     const connectors = bound ?? this.connectorsFor(loaded.program, loaded.lock, adapters, this.sourceOf(run.package_hash, loaded));
     // The limit is the package's language's: a 0.5 program's run has one by default, an earlier one's only when configured.
@@ -1295,6 +1323,16 @@ export class Runtime {
       ...(violationLimit !== undefined ? { violationLimit } : {}),
       ...(connectors ? { connectors } : {}),
       ...(attention ? { attention } : {}),
+      // 0.8: a run whose row holds an operation scheme claims its keyed writes across runs (spec/assurance.md).
+      ...(typeof scheme === "string"
+        ? {
+            operations: {
+              scheme,
+              contractOf: (ownerRun: string, effect: string) => this.ofOwner(ownerRun, (program, lock) => reconcileContract(program, lock, effect)),
+              classOf: (ownerRun: string, effect: string) => this.ofOwner(ownerRun, (program) => receiptClass(program, effect)),
+            },
+          }
+        : {}),
     });
   }
 
@@ -1304,7 +1342,26 @@ export class Runtime {
     const p = await this.packaged(packageHash);
     const pkg = buildPackage(p.program, p.lock, p.modules, p.libraries ?? []);
     if (pkg.hash !== packageHash) throw new Violation("package_hash_mismatch", `The package stored as ${packageHash} hashes to ${pkg.hash}.`);
-    return pkg;
+    // A copy: what a run runs from stays the runtime's own, whatever the caller does with what it is handed.
+    return structuredClone(pkg);
+  }
+
+  /**
+   * Language 0.8: what a second run needs of an owner run's effect, its reconciliation contract (spec/assurance.md
+   * "Another run's query") or its receipt's class, from the program that run runs and the lock it was packaged with,
+   * loaded from the store when this process has not loaded it. Undefined when that program cannot yield it: its
+   * package is gone or refused (a `Violation`), or the compiler fails on it (a `CompilerFailure`); the second run then asks nothing, and takes the receipt for
+   * restricted. An error of the store itself is thrown on, as everywhere.
+   */
+  private async ofOwner<T>(ownerRun: string, read: (program: Program, lock: Lock) => T): Promise<T | undefined> {
+    try {
+      const run = await this.journal.run(ownerRun);
+      const { program, lock } = await this.loaded(run.package_hash, run);
+      return read(program, lock);
+    } catch (e) {
+      if (e instanceof Violation || e instanceof CompilerFailure) return undefined;
+      throw e;
+    }
   }
 
   private async packaged(packageHash: string): Promise<{ program: Program; modules: Modules; lock: Lock; libraries: Package["libraries"] }> {
@@ -1323,7 +1380,7 @@ export class Runtime {
     const p = await this.packaged(packageHash);
     if (!p.libraries?.length) return p.modules;
     let libs = this.linkingCache.get(packageHash);
-    if (!libs) this.linkingCache.set(packageHash, (libs = libraryModules(p)));
+    if (!libs) this.linkingCache.set(packageHash, (libs = deepFreeze(libraryModules(p))));
     return { ...p.modules, ...libs };
   }
 
@@ -1334,7 +1391,12 @@ export class Runtime {
    */
   private async loaded(packageHash: string, run?: RunRow): Promise<Loaded> {
     const p = await this.packaged(packageHash);
-    const modules = await this.linking(packageHash);
+    // What a drive hands on (to a host's checker, to the views) is frozen, as the copy a start makes is: a package read
+    // from the store here is not the cached one, and a host that changes what it is handed changes no run's package.
+    // The running program (`program`) is not frozen: a stored expansion or a linked program is made for this drive.
+    deepFreeze(p.program);
+    deepFreeze(p.lock);
+    const modules = deepFreeze(await this.linking(packageHash));
     const stored = run ? await this.storedExpansion(run) : undefined;
     if (stored) {
       // A running program holds every definition its program imports by name from a module the run links. One that
@@ -1423,10 +1485,10 @@ export class Runtime {
     return this.journal.run(runId);
   }
 
-  /** A package's program and lock, as packaged: what a projection reads a role's cap from (0.7). */
+  /** A package's program and lock, as packaged: what a projection reads a role's cap from (0.7). They are copies, as `storedPackage`'s. */
   async packageOf(packageHash: string): Promise<{ program: Program; lock: Lock }> {
     const p = await this.packaged(packageHash);
-    return { program: p.program, lock: p.lock };
+    return structuredClone({ program: p.program, lock: p.lock });
   }
 
   // ── WatchRun and ListWaits (0.7) ──────────────────────────────────────
@@ -2105,9 +2167,13 @@ export class Runtime {
     // effect is still the configuration's to cancel unless it names a tool of a connector the program holds.
     const { tool } = await this.toolOf(runId, action.effect).catch(async () => ({ tool: (await this.namesConnector(runId, action.effect).catch(() => false)) ? undefined : this.adapters.tools[action.effect] }));
     if (tool?.cancel && (action.state === "unknown_outcome" || action.state === "prepared")) {
+      // 0.8: the answer is written only from the state it was asked in, and the visit of it; an action that moved on
+      // meanwhile keeps its own.
+      const from = (await this.journal.operationScheme(runId)) === null ? undefined : await this.journal.actionAt(operationKey);
+      if (from !== undefined && from.state !== "unknown_outcome" && from.state !== "prepared") return this.journal.run(runId);
       const r = await tool.cancel(operationKey);
-      if ("cancelled" in r) await this.journal.finishAction(runId, undefined, operationKey, "cancelled", { detail: { cancelled: r.cancelled } });
-      else if ("tooLate" in r) await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.tooLate });
+      if ("cancelled" in r) await this.journal.finishAction(runId, undefined, operationKey, "cancelled", { detail: { cancelled: r.cancelled } }, from);
+      else if ("tooLate" in r) await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.tooLate }, from);
     }
     return this.journal.run(runId);
   }
@@ -2258,16 +2324,27 @@ export class Runtime {
     if (!action || action.run_id !== runId) throw new Violation("unknown_action", `No action ${operationKey} in run ${runId}.`);
     const { tool } = await this.toolOf(runId, action.effect);
     if (!tool) throw new Violation("no_adapter", `No adapter for effect ${action.effect}.`);
+    // 0.8 (spec/assurance.md "Reconciliation"): only an action whose outcome is unknown is asked; any other is left as
+    // it is, nothing is written, and the run is given back as it stands. Its answer is written only from that state.
+    const g3 = (await this.journal.operationScheme(runId)) !== null;
+    if (g3 && action.state !== "unknown_outcome") return this.journal.run(runId);
     // A reconciliation is a person's message too: signed, it names the action and the revision it was asked on.
     const loaded = await this.loaded((await this.journal.run(runId)).package_hash);
+    let settled = false;
     if (signed !== undefined || loaded.signed) {
       await this.deciding(runId, undefined, () => this.db.tx(async (tx) => {
         const run = await this.journal.lock(tx, runId);
+        // 0.8: read again under the run's lock; an action that has settled meanwhile records no decision.
+        if (g3 && (await this.journal.actionState(tx, operationKey)) !== "unknown_outcome") {
+          settled = true;
+          return;
+        }
         this.identify(loaded, signed, action.command_id);
         const who = await this.admit(tx, loaded, { signed }, { package: run.package_hash, run: runId, revision: run.revision, command: action.command_id, subject: action.action_digest }, ["reconcile"], payloadOf.reconcile(operationKey));
         await this.journal.event(tx, runId, "reconcile_requested", { operation: operationKey, ...who.signed });
       }));
     }
+    if (settled) return this.journal.run(runId);
     // A connector's tool (0.6): its server is asked only once its schemas are the ones the lock pins, as at a resume;
     // and a request of either that the proxy denied is a violation of the run, recorded once for the action.
     const denied = async (detail: string): Promise<void> => {
@@ -2282,11 +2359,17 @@ export class Runtime {
         throw e;
       }
     }
+    // 0.8: the state and the visit of it the question is asked in; an answer is written only from them.
+    const from = g3 ? await this.journal.actionAt(operationKey) : undefined;
+    if (from !== undefined && from.state !== "unknown_outcome") return this.journal.run(runId);
     const r = await tool.reconcile(operationKey);
     if (tool instanceof ConnectorWrite && "unknown" in r && typeof (r as { denied?: unknown }).denied === "string") await denied(`The egress proxy denied the reconciliation of ${action.effect} (${(r as { denied: string }).denied}); it was not sent upstream.`);
-    if ("applied" in r) await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.applied });
-    else if ("notApplied" in r) await this.journal.finishAction(runId, undefined, operationKey, "prepared", { detail: { not_applied: r.notApplied } });
+    let written: Awaited<ReturnType<Journal["finishAction"]>>;
+    if ("applied" in r) written = await this.journal.finishAction(runId, undefined, operationKey, "confirmed", { receipt: r.applied }, from);
+    else if ("notApplied" in r) written = await this.journal.finishAction(runId, undefined, operationKey, "prepared", { detail: { not_applied: r.notApplied } }, from);
     else return this.journal.run(runId);
+    // 0.8: an answer that came after the action moved on is stale: it wrote nothing, and nothing is driven.
+    if (!written) return this.journal.run(runId);
     // A halted scope resumes nothing (spec/boundary.md "Violations and halt"). A run the halt left for an open action
     // ends `cancelled` once none is open, as a cancelled run does; it is not driven.
     const after = await this.journal.run(runId);
@@ -2317,7 +2400,7 @@ export class Runtime {
       if (e instanceof Violation && (e.code === "expansion_mismatch" || e.code === "facts_mismatch")) return { status: "attention_required", reason: { violation: e.code, message: e.message } };
       throw e;
     }
-    const interp = this.interpreter(run, loaded, run.fence, true, adapters, await this.journal.startedAt(runId), await this.earlier(run), undefined, facts);
+    const interp = this.interpreter(run, loaded, run.fence, true, adapters, await this.journal.startedAt(runId), await this.earlier(run), undefined, facts, await this.journal.operationScheme(runId));
     try {
       return { status: "complete", value: await interp.runWorkflow(run.workflow, run.input as Obj) };
     } catch (e) {

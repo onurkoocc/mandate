@@ -1,0 +1,19 @@
+fn pick(v: Bool) -> Bool ! {Human} {
+  if v {
+    human.ask("Go on?", role: clerk)
+  }
+  v
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  par {
+    a = flag
+    b = flag
+  }
+  let go = pick(a)
+  effect pay(1) idempotent_by "k"
+  true
+}

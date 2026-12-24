@@ -1,0 +1,41 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0240g",
+  "kind": "compile",
+  "title": "A criterion with waive by that reads a model of its own makes the verify of a value that reads none a traced one (waivable_criterion).",
+  "spec": [
+    "spec/assurance.md#a-models-output-and-critical-effects"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0207",
+        "path": "/defs/Ready/accept/ready/by/static"
+      },
+      {
+        "code": "MDT-W0601",
+        "path": "/defs/Ready/accept/ready/by/static"
+      },
+      {
+        "code": "MDT-W0310",
+        "path": "/defs/Run/caps/0"
+      },
+      {
+        "code": "MDT-E0240",
+        "path": "/defs/Run/body/0/value",
+        "facts": {
+          "reason": "waivable_criterion",
+          "contract": "Ready",
+          "criterion": "ready"
+        }
+      }
+    ]
+  }
+}

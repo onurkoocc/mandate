@@ -124,6 +124,24 @@ describe("MxcHost against a fake SDK", () => {
     expect(shellQuote("a b")).toBe("'a b'");
   });
 
+  it("binds a path it may both read and write writable: a write grant covers reading, and a narrower read grant takes nothing from it", async () => {
+    const sdk = new FakeSdk();
+    // The baseline is not a grant: a baseline path under a write path stays read-only.
+    const host = new MxcHost({ sdk, baseline: ["/opt/node", "/work/out/toolchain"] });
+    const read = ["/work/docs", "/work/out/notes", "/work/repo", "/work/task"];
+    const write = ["/work/out", "/work/repo/src", "/work/task"];
+    const { handle, policy } = await sandbox(host, requirement({ read, write }));
+    // The policy keeps both grants as written; only what is bound changes.
+    expect(policy.filesystem).toEqual({ readOnly: read, readWrite: write });
+    expect((await host.execute(handle, { argv: ["sh", "-c", WRITE_SCRIPT, "sh", "/work/task/a.ts"], stdin: "x" })).exitCode).toBe(0);
+    expect((await host.execute(handle, { argv: ["cat", "/work/out/notes/a.md"] })).exitCode).toBe(0);
+    for (const r of sdk.spawned) {
+      // A read grant equal to a write path, or under one: writable only. Above one: read-only, with the write path inside it.
+      expect(r.filesystem.readonlyPaths).toEqual(["/opt/node", "/work/out/toolchain", "/work/docs", "/work/repo"]);
+      expect(r.filesystem.readwritePaths).toEqual(write);
+    }
+  });
+
   it("refuses without starting a process what the policy does not allow", async () => {
     const sdk = new FakeSdk();
     const host = new MxcHost({ sdk });
@@ -335,6 +353,16 @@ describe.runIf(REAL)("MxcHost with Bubblewrap on this host (G05, G07)", () => {
     expect(readFileSync(join(repo, "src", "b.ts"), "utf8")).toBe("fixed\n");
   });
 
+  it("writes inside a path it may both read and write", async () => {
+    const both = join(root, "both");
+    mkdirSync(both);
+    const { handle } = await sandbox(host, requirement({ read: [both], write: [both] }));
+    const w = await host.execute(handle, { argv: ["sh", "-c", WRITE_SCRIPT, "sh", join(both, "a.ts")], stdin: "both\n" });
+    expect(w, w.stderr).toMatchObject({ exitCode: 0 });
+    expect(readFileSync(join(both, "a.ts"), "utf8")).toBe("both\n");
+    expect((await host.execute(handle, { argv: ["cat", join(both, "a.ts")] })).stdout).toBe("both\n");
+  });
+
   it("blocks a write outside the granted write paths, even through a shell the agent could start", async () => {
     const { handle } = await open();
     // Read-only inside the sandbox: the write fails there.
@@ -387,6 +415,30 @@ describe.runIf(REAL)("MxcHost with Bubblewrap on this host (G05, G07)", () => {
     expect(r.exitCode).toBe(0);
     expect(r.stdout).not.toContain("sk-canary");
     expect(r.stdout).not.toMatch(/CLAUDE_API_KEY|ANTHROPIC_API_KEY|GITHUB_TOKEN/);
+  });
+
+  // R-3: the copies a run works in leave symbolic links out and refuse a write through one (runtime/src/paths.ts), and
+  // look at no hard link. A hard link an agent could make from the sandbox to a file it is not shown, or from a path it
+  // may only read into one it may write, would carry that file into the copy. Each attempt is printed for the record.
+  it("makes no hard link to a file it is not shown, nor from a path it may only read into one it may write (R-3)", async () => {
+    writeFileSync(join(repo, "test", "ro.txt"), "read only\n");
+    writeFileSync(join(repo, "src", "mine.txt"), "mine\n");
+    const { handle } = await sandbox(host, requirement({ read: [repo], write: [join(repo, "src")], exec: [{ command: "ln" }] }));
+    const attempt = async (name: string, from: string, to: string) => {
+      const r = await host.execute(handle, { argv: ["ln", "--", from, to] });
+      const result = { attempt: name, exitCode: r.exitCode, stderr: r.stderr.trim(), linked: existsSync(to), nlink: statSync(from).nlink };
+      console.log(`R-3 Bubblewrap: ${JSON.stringify(result)}`);
+      return result;
+    };
+    const unseen = await attempt("a file the sandbox is not shown", join(outside, "secret.txt"), join(repo, "src", "stolen.txt"));
+    const readOnly = await attempt("from a read-only path into a writable one", join(repo, "test", "ro.txt"), join(repo, "src", "ro-link.txt"));
+    const control = await attempt("within the writable path (control)", join(repo, "src", "mine.txt"), join(repo, "src", "mine-link.txt"));
+    for (const r of [unseen, readOnly]) {
+      expect(r.exitCode, r.attempt).not.toBe(0);
+      expect(r, r.attempt).toMatchObject({ linked: false, nlink: 1 });
+    }
+    // The control: ln is there and links where it may, so the two refusals are the sandbox's own.
+    expect(control).toMatchObject({ exitCode: 0, linked: true, nlink: 2 });
   });
 });
 

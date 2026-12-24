@@ -537,7 +537,7 @@ fn print_connector(name: &str, d: &Value) -> Printed {
             params(items(t, "params"))?,
             type_(member(t, "returns"))?
         ));
-        for flag in ["read_only", "critical"] {
+        for flag in ["read_only", "critical", "irreversible"] {
             if truthy(member(t, flag)) {
                 lines.push(format!("    {flag}"));
             }

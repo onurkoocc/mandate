@@ -1,0 +1,23 @@
+type Pair = { a: Bool, b: Bool }
+
+fn ask_then_true() -> Bool ! {Human} {
+  human.ask("Go on?", role: clerk)
+  true
+}
+
+fn pick() -> Bool ! {Human, Model} {
+  let d = infer Choice<Mode> from "Which mode?"
+  switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => true
+    Uncertain    => ask_then_true()
+  }
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let r = Pair { a: pick(), b: ask_then_true() }
+  effect pay(1) idempotent_by "k"
+  true
+}

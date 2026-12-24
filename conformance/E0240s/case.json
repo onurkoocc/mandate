@@ -1,0 +1,32 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/conformance-case/0.1",
+  "id": "E0240s",
+  "kind": "compile",
+  "title": "A variable handed by name to a contract a person approves is not handed whole: what peek read reaches the critical effect (peeked_argument).",
+  "spec": [
+    "spec/assurance.md#a-models-output-and-critical-effects"
+  ],
+  "language": "mandate/0.8",
+  "input": {
+    "file": "program.mdt",
+    "kind": "mdt"
+  },
+  "expect": {
+    "ok": false,
+    "diagnostics": [
+      {
+        "code": "MDT-W0207",
+        "path": "/defs/Run/body/1/value"
+      },
+      {
+        "code": "MDT-E0240",
+        "path": "/defs/Run/body/3/value/args/0/value",
+        "facts": {
+          "reason": "peeked_argument",
+          "effect": "pay"
+        }
+      }
+    ]
+  }
+}

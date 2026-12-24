@@ -4,7 +4,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { atLeast, BRIDGE_LANGUAGE_VERSIONS, check, LANGUAGE_VERSIONS, checkSubprogram, hashProgram, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, libraryVerify, load, LOCK_FORMAT_06, LOCK_FORMAT_07, skeleton, type Budget07, type Lock, type Lock07, type Promotion, type ReportStmt, type StageStmt, type Stmt07, type WorkflowDef07, type LibrarySource, type Program06, type Shape06, type SubprogramCheck06 } from "../src/index.js";
+import { atLeast, BRIDGE_LANGUAGE_VERSIONS, check, LANGUAGE_VERSIONS, checkSubprogram, hashProgram, isProgram06OrLater, isProgram07OrLater, LANGUAGE_06, LANGUAGE_07, LANGUAGE_08, libraryVerify, load, LOCK_FORMAT_06, LOCK_FORMAT_07, skeleton, type Budget07, type Lock, type Lock07, type Promotion, type ReportStmt, type StageStmt, type Stmt07, type WorkflowDef07, type LibrarySource, type Program06, type Shape06, type SubprogramCheck06 } from "../src/index.js";
 import { modulePath } from "../src/wasm/module.js";
 
 const needs = existsSync(modulePath()) ? describe : describe.skip;
@@ -60,24 +60,29 @@ describe("atLeast", () => {
       expect(atLeast(since, LANGUAGE_06)).toBe(false);
     }
     expect(atLeast(LANGUAGE_06, LANGUAGE_06)).toBe(true);
-    // 0.7 is newer still; a version the bridge does not read is at least none.
+    // 0.7 is newer still, and 0.8 newest; a version the bridge does not read is at least none.
     for (const since of [...LANGUAGE_VERSIONS, LANGUAGE_06] as const) {
       expect(atLeast(LANGUAGE_07, since)).toBe(true);
       expect(atLeast(since, LANGUAGE_07)).toBe(false);
     }
     expect(atLeast(LANGUAGE_07, LANGUAGE_07)).toBe(true);
+    for (const since of [...LANGUAGE_VERSIONS, LANGUAGE_06, LANGUAGE_07] as const) {
+      expect(atLeast(LANGUAGE_08, since)).toBe(true);
+      expect(atLeast(since, LANGUAGE_08)).toBe(false);
+    }
+    expect(atLeast(LANGUAGE_08, LANGUAGE_08)).toBe(true);
     expect(LANGUAGE_VERSIONS).toEqual(["mandate/0.1", "mandate/0.2", "mandate/0.3", "mandate/0.4", "mandate/0.5"]);
-    expect(BRIDGE_LANGUAGE_VERSIONS).toEqual([...LANGUAGE_VERSIONS, LANGUAGE_06, LANGUAGE_07]);
-    expect(atLeast("mandate/0.8" as never, "mandate/0.1")).toBe(false);
+    expect(BRIDGE_LANGUAGE_VERSIONS).toEqual([...LANGUAGE_VERSIONS, LANGUAGE_06, LANGUAGE_07, LANGUAGE_08]);
+    expect(atLeast("mandate/0.9" as never, "mandate/0.1")).toBe(false);
   });
 });
 
 describe("isProgram06OrLater and isProgram07OrLater", () => {
-  it("answer by the program's language alone: 0.6 or later, 0.7 or later; no value that is not a version the bridge reads is either", () => {
+  it("answer by the program's language alone: 0.6 or later, 0.7 or later (0.8 is both); no value that is not a version the bridge reads is either", () => {
     const of = (language: unknown): unknown => ({ language, module: "m", version: "0.1", defs: {} });
-    expect(BRIDGE_LANGUAGE_VERSIONS.map((v) => isProgram06OrLater(of(v)))).toEqual([false, false, false, false, false, true, true]);
-    expect(BRIDGE_LANGUAGE_VERSIONS.map((v) => isProgram07OrLater(of(v)))).toEqual([false, false, false, false, false, false, true]);
-    for (const p of [of("mandate/0.8"), of("mandate/1.0"), of(undefined), of(7), null, undefined, "mandate/0.6", [], {}]) {
+    expect(BRIDGE_LANGUAGE_VERSIONS.map((v) => isProgram06OrLater(of(v)))).toEqual([false, false, false, false, false, true, true, true]);
+    expect(BRIDGE_LANGUAGE_VERSIONS.map((v) => isProgram07OrLater(of(v)))).toEqual([false, false, false, false, false, false, true, true]);
+    for (const p of [of("mandate/0.9"), of("mandate/1.0"), of(undefined), of(7), null, undefined, "mandate/0.6", [], {}]) {
       expect(isProgram06OrLater(p), JSON.stringify(p)).toBe(false);
       expect(isProgram07OrLater(p), JSON.stringify(p)).toBe(false);
     }

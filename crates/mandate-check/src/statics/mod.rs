@@ -34,11 +34,15 @@
 
 mod authority;
 mod expr;
+mod flow;
+mod gates;
+mod provenance;
 mod review;
 mod system;
 mod tools;
 mod typing;
 
+pub(crate) use gates::gate_checks;
 pub use system::lead_classes;
 
 use std::cell::RefCell;
@@ -56,7 +60,7 @@ use crate::cost::{Budget, CostEnv, StaticCost, block_cost, micros_text};
 use crate::stdlib::DataClass;
 use crate::ty::{
     Level, Problem, Ty, TypeEnv, UNKNOWN, assignable, bool_ty, from_type_expr, named, peeled_type,
-    ty_of, weaker_level,
+    same_type_but_for_lit_and_alias, ty_of, weaker_level,
 };
 use crate::walk::{walk_exprs, walk_stmt_exprs};
 
@@ -96,12 +100,64 @@ pub(crate) struct Val {
     /// a value is made of to the value, through a binding and a function's
     /// result; a verification starts it again, and a count (`len`) is the
     /// run's own. How a value is known is the weaker of this and its type's
-    /// level ([`Checker::level_of`]). Only the attention facts read it, so
-    /// no diagnostic of any language does.
-    pub(crate) made: Level,
+    /// level ([`Checker::level_of`], [`Made::level`]). Only the attention
+    /// facts read the level, so no diagnostic of any language does; E0405
+    /// of 0.8 reads [`Made::Seen`].
+    pub(crate) made: Made,
+}
+
+/// How the weakest value a [`Val`] is made of is known (0.7), and in 0.8
+/// two facts E0405 reads, each known as verified. One byte, so that a `Val`
+/// takes no more room than before 0.8: under WASM it would take a word more
+/// in every frame that holds one, and the deepest programs are checked
+/// within a stated stack (`tests/statics.rs`).
+///
+/// Neither fact of 0.8 is carried by anything that copies a value: the
+/// value of every expression but a variable's read, a `verify`, a `switch`
+/// and a block drops them ([`Made::carried`], `Checker::expr`, `carries`),
+/// and so does the value of every statement but a `let`, an `if` and an
+/// expression's,
+/// and a binding whose declared type is not the value's own
+/// (`Checker::declared`). Only a `verify` makes [`Made::Seen`], and only a
+/// join keeps it, when every side has it ([`Checker::join`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Made {
+    /// Known at this level.
+    Level(Level),
+    /// 0.8: the value of `verify s against C(…)` where `s` is a variable
+    /// and one of `C`'s positional arguments is `s` itself, the person
+    /// being shown the contract's positional arguments (a named one is not
+    /// bound to a parameter, at run time). E0405 reads it (spec/assurance.md
+    /// "E0405 in 0.8").
+    Seen,
+    /// 0.8: the value of a side of a join that gives none: a block that
+    /// ends in a `return`, or a form an error refused, whose program never
+    /// runs. A join is the other side's.
+    Void,
+}
+
+impl Made {
+    /// The level: [`Level::Verified`] for either fact of 0.8.
+    pub(crate) fn level(self) -> Level {
+        match self {
+            Made::Level(l) => l,
+            Made::Seen | Made::Void => Level::Verified,
+        }
+    }
+
+    /// What a value made of this one is: its level, without the facts of
+    /// 0.8.
+    pub(crate) fn carried(self) -> Made {
+        Made::Level(self.level())
+    }
 }
 
 impl Val {
+    /// 0.8: the value a person saw when approving it ([`Made::Seen`]).
+    pub(crate) fn seen(&self) -> bool {
+        self.made == Made::Seen
+    }
+
     /// `{ ty, cls: PUBLIC }`.
     pub(crate) fn public(ty: Ty) -> Val {
         Val::new(ty, DataClass::Public)
@@ -114,7 +170,7 @@ impl Val {
             cls,
             waivable: false,
             silent: false,
-            made: Level::Verified,
+            made: Made::Level(Level::Verified),
         }
     }
 
@@ -126,7 +182,7 @@ impl Val {
             cls: from.cls,
             waivable: from.waivable,
             silent: from.silent,
-            made: from.made,
+            made: Made::Level(from.made.level()),
         }
     }
 
@@ -409,6 +465,19 @@ pub(crate) struct Frame<'a> {
     pub(crate) beside_body: bool,
 }
 
+/// 0.8: the statement of a block that the `on error`s after it handle, and
+/// the scope it was typed in, which the run evaluates their handlers in
+/// (spec/assurance.md "`on error` in 0.8").
+struct Handled<'a> {
+    /// The handled statement.
+    stmt: Stmt<'a>,
+    /// The scope before it: without the names it binds.
+    scope: Rc<Scope>,
+    /// Whether the names of a handled `par` have been bound again after its
+    /// first handler.
+    rebound: bool,
+}
+
 impl<'a> Frame<'a> {
     /// `{ where, def, scope: { vars }, usages: [], approved: false, delegated: [] }`.
     fn new(where_: Where, def: &str, vars: HashMap<String, Val>) -> Frame<'a> {
@@ -582,10 +651,21 @@ pub(crate) struct Checker<'a> {
     /// gave so far, the innermost function last (a body is typed at its
     /// first call, so one is typed inside another).
     pub(crate) returning: Vec<(DataClass, Level)>,
+    /// 0.8: the weakest level of what each text whose type does not say so
+    /// holds, by the path of the template or the `quote` that makes it
+    /// ([`Checker::hides`]). G2's walk follows it ([`Typing::hidden`]).
+    pub(crate) hidden: HashMap<String, Level>,
+    /// 0.8: what each type definition holds (`Checker::provenance`).
+    pub(crate) def_levels: HashMap<String, Level>,
     /// 0.7: the module each definition another module defines comes from
     /// (`crate::modules::Linked::origin`), so that a diagnostic in it names
     /// its module. Empty when the checks were given no modules.
     pub(crate) origin: HashMap<String, String>,
+    /// 0.8: the language of the module each definition another module
+    /// defines comes from, for a rule that follows the language of the
+    /// source that holds what it reads ([`Checker::source_at_least`]).
+    /// Empty when the checks were given no modules.
+    pub(crate) languages: HashMap<String, Language>,
     /// 0.7: above 0, the checks type a definition of another module only to
     /// find what a question of the program reaches there (E1501, `crate::asks`),
     /// and report nothing else of it.
@@ -605,6 +685,10 @@ pub struct Typing {
     /// The bound of each of the program's own workflows, in the order of
     /// the definitions.
     pub bounds: Vec<crate::asks::WorkflowBound>,
+    /// 0.8: the texts that hold a model's output or an outside value, by
+    /// path, for G2's walk ([`gate_checks`]); [`Level::Plain`] for a count,
+    /// which holds nothing of what it counts.
+    pub(crate) hidden: HashMap<String, Level>,
 }
 
 /// 0.7: what the typing of a program gave one field of a report.
@@ -689,31 +773,36 @@ pub fn static_check_shown(
     linked: Option<&Map>,
     claim: Option<&Value>,
 ) -> (Vec<Diagnostic>, Typing) {
-    static_check_from(program, spans, linked, claim, &[])
+    static_check_from(program, spans, linked, claim, &[], &[])
 }
 
 /// [`static_check_shown`], told the module each definition of another
 /// module comes from (`origin`, [`crate::modules::Linked::origin`]): a
 /// diagnostic of 0.7 that a definition of another module gives is reported
-/// where the program reaches it, and names the module (E1501, E0502, E1907).
+/// where the program reaches it, and names the module (E1501, E0502, E1907);
+/// and, 0.8, that module's language, by definition (`languages`,
+/// [`Checker::languages`]).
 pub(crate) fn static_check_from(
     program: Program<'_>,
     spans: Option<&Spans>,
     linked: Option<&Map>,
     claim: Option<&Value>,
     origin: &[(String, String)],
+    languages: &[(String, Language)],
 ) -> (Vec<Diagnostic>, Typing) {
     let (canonical_program, defs) = canonical_parts(program, linked);
     match Program::of(&canonical_program) {
         Some(p) => {
             let mut checker = Checker::new(p, &defs, spans, claim);
             checker.origin = origin.iter().cloned().collect();
+            checker.languages = languages.iter().cloned().collect();
             checker.run_passes();
             (
                 checker.out,
                 Typing {
                     shown: checker.shown,
                     bounds: checker.bounds,
+                    hidden: checker.hidden,
                 },
             )
         }
@@ -834,7 +923,10 @@ impl<'a> Checker<'a> {
             handed_calls: Vec::new(),
             fn_result: HashMap::new(),
             returning: Vec::new(),
+            hidden: HashMap::new(),
+            def_levels: HashMap::new(),
             origin: HashMap::new(),
+            languages: HashMap::new(),
             muted: 0,
             reviewed: HashMap::new(),
         }
@@ -874,6 +966,28 @@ impl<'a> Checker<'a> {
     /// Whether the program's language is `since` or later: `atLeast`.
     pub(crate) fn at_least(&self, since: Language) -> bool {
         self.program.language().is_some_and(|l| l.at_least(since))
+    }
+
+    /// 0.8: whether the source that holds the place `path` is of `since` or
+    /// later: the language of the module a definition of another module
+    /// comes from, for a place in one ([`Checker::languages`]), else the
+    /// program's. A definition of a module newer than the program never
+    /// comes here: the program gets E1609 at its `use` and reads none of
+    /// the module's definitions, and a module with an error of its own is
+    /// refused by its own check, under its own language, before the program
+    /// is checked (spec/assurance.md "A newer module").
+    pub(crate) fn source_at_least(&self, path: &str, since: Language) -> bool {
+        let def = path
+            .strip_prefix("/defs/")
+            .and_then(|p| p.split('/').next())
+            .map(|t| t.replace("~1", "/").replace("~0", "~"));
+        match def
+            .filter(|d| !self.is_own(d))
+            .and_then(|d| self.languages.get(&d))
+        {
+            Some(l) => l.at_least(since),
+            None => self.at_least(since),
+        }
     }
 
     /// The sink: `report(code, message, path, facts)`, with the nearest span.
@@ -983,6 +1097,64 @@ impl<'a> Checker<'a> {
         if self.at_least(Language::V0_7) {
             self.reached_elsewhere();
             self.attention_bounds();
+        }
+        if self.at_least(Language::V0_8) {
+            self.agents_elsewhere();
+        }
+    }
+
+    /// 0.8: each agent of another module the program may delegate to, through
+    /// any number of other definitions, typed for what the values of its
+    /// skills' bodies hold alone ([`Checker::hides`]): its module's own check
+    /// reports on it, and nothing else this finds is kept.
+    fn agents_elsewhere(&mut self) {
+        let mut queue: Vec<&'a str> = Vec::new();
+        for (_, d) in self.program.definitions() {
+            self.callees_in(d.value(), &mut queue);
+            self.agents_in(d.value(), &mut queue);
+        }
+        let (out, shown, leads) = (
+            std::mem::take(&mut self.out),
+            self.shown.clone(),
+            self.leads.clone(),
+        );
+        self.muted = self.muted.saturating_add(1);
+        let mut next = 0;
+        while let Some(&u) = queue.get(next) {
+            next = next.saturating_add(1);
+            let Some(d) = self.def(u) else { continue };
+            if !self.is_own(u) && d.kind() == Some(DefKind::Agent) {
+                self.check_agent(u, d, &ptr(&[&"defs", &u]));
+            }
+            self.callees_in(d.value(), &mut queue);
+            self.agents_in(d.value(), &mut queue);
+        }
+        self.muted = self.muted.saturating_sub(1);
+        (self.out, self.shown, self.leads) = (out, shown, leads);
+    }
+
+    /// The agents the delegations in `v` may hand their skill to, each once,
+    /// in order.
+    fn agents_in(&self, v: &'a Value, out: &mut Vec<&'a str>) {
+        match v {
+            Value::Array(items) => {
+                for x in items {
+                    self.agents_in(x, out);
+                }
+            }
+            Value::Object(m) => {
+                if let Some(e) = Expr::of(v).filter(|e| e.is(ExprOp::Delegate)) {
+                    for a in gates::delegated_agents(e) {
+                        if self.def_of(a, DefKind::Agent).is_some() && !out.contains(&a) {
+                            out.push(a);
+                        }
+                    }
+                }
+                for (_, x) in m.iter() {
+                    self.agents_in(x, out);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1163,16 +1335,19 @@ impl<'a> Checker<'a> {
     }
 
     /// A constant's value as it is known: of its declared type, when it has
-    /// one.
+    /// one. In 0.8 it is never the value a person saw ([`Made`]): it is
+    /// made of the expression it names, which is no `let` of its own type.
     fn const_typed(&mut self, d: Option<Definition<'a>>, v: Val, at: &str) -> Val {
-        match d.and_then(Definition::type_expr) {
+        let mut out = match d.and_then(Definition::type_expr) {
             Some(t) => {
                 let t = self.ty(Some(t));
                 self.expect_val(&v, &t, at);
                 Val::like(t, &v)
             }
             None => v,
-        }
+        };
+        out.made = out.made.carried();
+        out
     }
 
     /// `isCriticalEffect(name)`.
@@ -1668,9 +1843,24 @@ impl<'a> Checker<'a> {
         let mut frame = Self::child_box(outer, HashMap::new());
         let mut last = Val::unknown();
         let mut bound: Option<&'a str> = None;
+        // 0.8: the statement an `on error` handles, with the scope it was
+        // typed in ([`Checker::after_error`]).
+        let mut handled: Option<Handled<'a>> = None;
         for (i, s) in stmts.iter().enumerate() {
             let path = sub_n(base, i);
             let s = Stmt::of(s);
+            // 0.8: each statement but an `on error` is the one the `on
+            // error`s after it handle, a stage and a report too (an `on
+            // error` after one is E1902 or E1905).
+            if s.is_none_or(|s| s.op() != Some(StmtOp::OnError)) {
+                handled = s
+                    .filter(|_| self.at_least(Language::V0_8))
+                    .map(|s| Handled {
+                        stmt: s,
+                        scope: Rc::clone(&frame.scope),
+                        rebound: false,
+                    });
+            }
             // 0.7: a stage is no statement of the block's value: what is
             // before it and after it is as if it were not there (an `on
             // error` never follows one, E1902).
@@ -1685,7 +1875,7 @@ impl<'a> Checker<'a> {
                 continue;
             }
             if let Some(s) = s.filter(|s| s.op() == Some(StmtOp::OnError)) {
-                self.after_error(s, &mut frame, &path, &mut last, bound);
+                self.after_error(s, &mut frame, &path, &mut last, bound, handled.as_mut());
                 continue;
             }
             last = Val::unknown();
@@ -1709,6 +1899,13 @@ impl<'a> Checker<'a> {
     /// and its value, unless it is a strategy, joined into `last` and into
     /// the name the statement binds when it is a `let` (`bound`). Apart from
     /// [`Checker::body`], so that a block's frame stays as small as before.
+    ///
+    /// 0.8 (`handled`, spec/assurance.md "`on error` in 0.8"): the handler is
+    /// typed in the scope the handled statement was typed in, as the run
+    /// evaluates it, so a name that statement binds is its earlier binding
+    /// there, or none; and after the handlers of a `par`, which binds nothing
+    /// when it fails, each branch's name is the branch's value or the name's
+    /// earlier binding.
     #[inline(never)]
     fn after_error(
         &mut self,
@@ -1717,19 +1914,59 @@ impl<'a> Checker<'a> {
         path: &str,
         last: &mut Val,
         bound: Option<&str>,
+        handled: Option<&mut Handled<'a>>,
     ) {
-        if let Some(h) = self.on_error_stmt(s, frame, path) {
-            *last = self.join(last, &h);
-            if let Some(name) = bound {
-                self.rebind_after_error(name, &h, frame);
+        let since = self.out.len();
+        let h = match handled.as_deref() {
+            Some(before) => {
+                let mut at = Box::new(Frame {
+                    scope: Rc::clone(&before.scope),
+                    ..frame.clone()
+                });
+                self.on_error_stmt(s, &mut at, path)
             }
+            None => self.on_error_stmt(s, frame, path),
+        };
+        if let Some(mut h) = h {
+            self.side(&mut h, since);
+            *last = self.join_at(last, &h, path);
+            if let Some(name) = bound {
+                self.rebind_after_error(name, &h, frame, path);
+            }
+        }
+        if let Some(before) = handled.filter(|b| !b.rebound && b.stmt.op() == Some(StmtOp::Par)) {
+            before.rebound = true;
+            self.rebind_par_after_error(before, frame, path);
+        }
+    }
+
+    /// 0.8: the names of a `par` an `on error` handles, bound again after
+    /// it: each the branch's value or what the run reads under the name
+    /// before the `par` (a binding of the body, or a definition of the
+    /// module, such as a constant), and the branch's value when the name
+    /// names nothing there (a run that reads it then stops, `unbound`).
+    fn rebind_par_after_error(&mut self, before: &Handled<'a>, frame: &mut Frame<'a>, path: &str) {
+        let mut vars = HashMap::new();
+        for (name, _) in before.stmt.branches() {
+            let Some(branch) = Self::lookup(name, &frame.scope) else {
+                continue;
+            };
+            let was = Self::lookup(name, &before.scope).or_else(|| self.unscoped(name));
+            let v = match was {
+                Some(was) => self.join_at(&branch, &was, &handled_name(path, name)),
+                None => branch,
+            };
+            vars.insert(name.to_owned(), v);
+        }
+        if !vars.is_empty() {
+            *frame = Self::child(frame, vars);
         }
     }
 
     /// 0.6: the name a `let` bound, bound again after an `on error` whose
     /// handler gives `h`: the name is the statement's value or `h`. It is no
     /// longer a map's outcomes for a review (E1506, `on_error`).
-    fn rebind_after_error(&self, name: &str, h: &Val, frame: &mut Frame<'a>) {
+    fn rebind_after_error(&mut self, name: &str, h: &Val, frame: &mut Frame<'a>, path: &str) {
         let Some(was) = Self::lookup(name, &frame.scope) else {
             return;
         };
@@ -1740,7 +1977,7 @@ impl<'a> Checker<'a> {
                 _ => LetMap::OnError,
             });
         let mut vars = HashMap::new();
-        vars.insert(name.to_owned(), self.join(&was, h));
+        vars.insert(name.to_owned(), self.join_at(&was, h, path));
         *frame = Self::child_of(frame, vars, let_map);
     }
 
@@ -1800,10 +2037,9 @@ impl<'a> Checker<'a> {
             Some(StmtOp::Par) => self.par_stmt(s, frame, path),
             Some(StmtOp::If) => self.if_stmt(s, frame, path),
             Some(StmtOp::Loop) => self.loop_stmt(s, frame, path),
-            Some(StmtOp::Return) => {
-                self.return_stmt(s, frame, path);
-                None
-            }
+            // 0.8: a block that ends in a `return` gives the join it is a
+            // side of no value ([`Made::Void`]).
+            Some(StmtOp::Return) => self.returned(s, frame, path),
             Some(StmtOp::OnError) => {
                 self.on_error_stmt(s, frame, path);
                 None
@@ -1912,13 +2148,21 @@ impl<'a> Checker<'a> {
     }
 
     /// A `let`'s value as bound: of its declared type, when it has one, and
-    /// of the class and waivers of its value whatever the type says.
+    /// of the class and waivers of its value whatever the type says. In 0.8
+    /// the value a person saw stays so only under its own type: a binding
+    /// of another type (one the checker cannot type among them) is a value
+    /// made of it ([`Made`]).
     fn declared(&mut self, s: Stmt<'a>, v: Val, at: &str) -> Val {
         match s.type_expr() {
             Some(t) => {
                 let t = self.ty(Some(t));
                 self.expect_val(&v, &t, at);
-                Val::like(t, &v)
+                let own = v.seen() && same_type_but_for_lit_and_alias(&t, &v.ty, self);
+                let mut bound = Val::like(t, &v);
+                if own {
+                    bound.made = Made::Seen;
+                }
+                bound
             }
             None => v,
         }
@@ -1929,7 +2173,9 @@ impl<'a> Checker<'a> {
     fn if_stmt(&mut self, s: Stmt<'a>, frame: &mut Frame<'a>, path: &str) -> Option<Val> {
         self.condition(s.cond(), frame, path, "cond");
         let at = sub(path, "then");
-        let then = self.body(s.then_block(), frame, &at, false);
+        let since = self.out.len();
+        let mut then = self.body(s.then_block(), frame, &at, false);
+        self.side(&mut then, since);
         self.if_else(s, frame, path, then)
     }
 
@@ -1947,13 +2193,16 @@ impl<'a> Checker<'a> {
     ) -> Option<Val> {
         let other = s.else_block().map(|e| {
             let at = sub(path, "else");
-            self.body(e, frame, &at, false)
+            let since = self.out.len();
+            let mut v = self.body(e, frame, &at, false);
+            self.side(&mut v, since);
+            v
         });
         if !self.at_least(Language::V0_6) {
             return None;
         }
         let other = other.unwrap_or_else(|| self.null_val());
-        Some(self.join(&then, &other))
+        Some(self.join_at(&then, &other, path))
     }
 
     /// A condition typed and held to `Bool`.
@@ -1980,7 +2229,23 @@ impl<'a> Checker<'a> {
         }
         let at = sub(path, "body");
         let v = self.body(s.body(), frame, &at, false);
-        self.at_least(Language::V0_6).then_some(v)
+        // 0.8: no loop carries the facts of 0.8 ([`Made`]).
+        self.at_least(Language::V0_6).then(|| Val {
+            made: v.made.carried(),
+            ..v
+        })
+    }
+
+    /// A `return` statement; in 0.8 the value it gives the block it ends
+    /// ([`Made::Void`]). Apart from [`Checker::stmt`], so that a block's
+    /// frame stays as it was.
+    #[inline(never)]
+    fn returned(&mut self, s: Stmt<'a>, frame: &mut Frame<'a>, path: &str) -> Option<Val> {
+        self.return_stmt(s, frame, path);
+        self.at_least(Language::V0_8).then(|| Val {
+            made: Made::Void,
+            ..Val::unknown()
+        })
     }
 
     /// `return`: the value against the enclosing body's return type.
@@ -2004,26 +2269,49 @@ impl<'a> Checker<'a> {
     /// fault carries (in 0.6 `Untrusted`, and of nothing the checker knows,
     /// [`Checker::opaque`]; before, unknown). The handler's value, which
     /// replaces the failed statement's, unless it is a supervision strategy.
+    /// In 0.8 a handler spelled as a strategy is one only when its name is
+    /// bound neither in the handler's scope nor as a definition, as the
+    /// name resolution reads it: the run evaluates a bound name as the value
+    /// it is bound to.
     fn on_error_stmt(&mut self, s: Stmt<'a>, frame: &mut Frame<'a>, path: &str) -> Option<Val> {
         let then = s.then_expr();
         let pattern = s.pattern();
-        self.unknown_outcome(pattern, then, path);
         let mut names = Vec::new();
         pattern_vars(pattern, &mut names);
+        // In 0.8 a `reconcile` that the pattern or the scope binds is the
+        // binding, not the reconciliation.
+        let reconciles = self.is_strategy_here("reconcile", frame)
+            && !(self.at_least(Language::V0_8) && names.iter().any(|n| n == "reconcile"));
+        self.unknown_outcome(pattern, then, path, reconciles);
         let payload = self.opaque(named("Untrusted", vec![UNKNOWN]));
         let binds: HashMap<String, Val> = names.into_iter().map(|n| (n, payload.clone())).collect();
         let mut inner = Self::child_box(frame, binds);
         let at = sub(path, "then");
         let h = self.expr_or_unknown(then, &mut inner, &at);
-        (!typing::is_strategy(then)).then_some(h)
+        let strategy =
+            typing::strategy_name(then).is_some_and(|n| self.is_strategy_here(n, &inner));
+        (!strategy).then_some(h)
     }
 
-    /// E0712: `on error(UnknownOutcome)` handled by anything but reconcile.
+    /// Whether `n`, the name of a supervision strategy written as an `on
+    /// error` handler in `frame`, is the strategy: always before 0.8; in 0.8
+    /// only when nothing binds it there, neither the scope nor a definition,
+    /// as the name resolution reads it, for the run evaluates a bound name
+    /// as the value it is bound to.
+    pub(crate) fn is_strategy_here(&self, n: &str, frame: &Frame<'a>) -> bool {
+        !self.at_least(Language::V0_8)
+            || (Self::lookup(n, &frame.scope).is_none() && self.def(n).is_none())
+    }
+
+    /// E0712: `on error(UnknownOutcome)` handled by anything but reconcile;
+    /// `reconciles` is false when `reconcile` names a binding there (0.8,
+    /// [`Checker::is_strategy_here`]).
     fn unknown_outcome(
         &mut self,
         pattern: Option<Pattern<'a>>,
         then: Option<Expr<'a>>,
         path: &str,
+        reconciles: bool,
     ) {
         if let Some(p) = pattern
             && p.kind() == Some(PatternKind::Tag)
@@ -2034,7 +2322,7 @@ impl<'a> Checker<'a> {
                 Some(ExprOp::Var) => t.name().map(str::to_owned),
                 _ => None,
             });
-            if strategy.as_deref() != Some("reconcile") {
+            if strategy.as_deref() != Some("reconcile") || !reconciles {
                 self.report(
                     "E0712",
                     "UnknownOutcome can only be handled with reconcile; restarting could repeat an external effect (§8.7, V06).",
@@ -2346,6 +2634,12 @@ pub(crate) fn sub_n(path: &str, i: usize) -> String {
     format!("{path}/{i}")
 }
 
+/// What the name `name` of a `par` is after the `on error` at `path`: the
+/// place [`Typing::hidden`] keeps it under.
+pub(crate) fn handled_name(path: &str, name: &str) -> String {
+    format!("{path}/branches/{}", mandate_ir::ptr_token(name))
+}
+
 /// JavaScript's truth of an optional IR member: there, and not `false`,
 /// `0`, `""` or `null`.
 pub(crate) fn truthy(v: Option<&Value>) -> bool {
@@ -2363,4 +2657,22 @@ pub(crate) fn callee_is(call: Expr<'_>, path: &str) -> bool {
     call.callee()
         .and_then(callee_path)
         .is_some_and(|p| p == path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Made, Val};
+    use crate::ty::Ty;
+
+    /// A `Val` is its type and one word: what it carries besides fits in a
+    /// word, under WASM as natively, so that the deepest programs check
+    /// within the stack `tests/statics.rs` states ([`Made`]).
+    #[test]
+    fn a_val_is_its_type_and_one_word() {
+        assert_eq!(
+            std::mem::size_of::<Val>(),
+            std::mem::size_of::<Ty>() + std::mem::size_of::<usize>()
+        );
+        assert_eq!(std::mem::size_of::<Made>(), 1);
+    }
 }

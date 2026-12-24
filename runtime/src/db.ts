@@ -235,6 +235,26 @@ create table if not exists notify_dead (
   at bigint not null,
   primary key (channel, run_id, seq)
 );
+alter table runs add column if not exists operation_scheme text;
+create table if not exists operations (
+  claim_key text primary key,
+  tenant text not null,
+  destination text not null,
+  params_digest text not null,
+  effect text not null,
+  owner_run text not null,
+  owner_operation text not null unique,
+  state text not null check (state in ('claimed', 'confirmed')),
+  receipt jsonb,
+  receipt_digest text,
+  confirmed_run text,
+  confirmed_seq integer,
+  confirmed_hash text,
+  check (
+    (state = 'claimed' and receipt is null and receipt_digest is null and confirmed_run is null and confirmed_seq is null and confirmed_hash is null)
+    or (state = 'confirmed' and receipt is not null and receipt_digest is not null and confirmed_run is not null and confirmed_seq is not null and confirmed_hash is not null)
+  )
+);
 create index if not exists runs_tenant_state on runs (tenant, state);
 -- 0.7: ListWaits reads the waits that are open across all runs (spec/attention.md "ListWaits").
 create index if not exists commands_waiting on commands (run_id) where state = 'waiting';

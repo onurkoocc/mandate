@@ -146,11 +146,11 @@ needs("the facade on the Rust compiler", () => {
       if (ours !== JSON.stringify(tables[n])) differ.push(n);
     }
     // KNOWN_VERSIONS and NEWEST_VERSION of crates/mandate-testkit/src/rust_only.rs (vectors/README.md, "The versions
-    // only the Rust compiler reads"): the Rust's list has the versions only it reads (mandate/0.6 and mandate/0.7,
-    // test/rust-only.ts's RUST_ONLY_LANGUAGES, which this holds to the Rust's) at its end, and its newest version is
-    // the last of them, 0.7, where the reference's was mandate/0.5.
+    // only the Rust compiler reads"): the Rust's list has the versions only it reads (mandate/0.6, mandate/0.7 and
+    // mandate/0.8, test/rust-only.ts's RUST_ONLY_LANGUAGES, which this holds to the Rust's) at its end, and its newest
+    // version is the last of them, 0.8, where the reference's was mandate/0.5.
     expect(differ).toEqual(["LANGUAGE_VERSIONS"]);
-    expect(RUST_ONLY_LANGUAGES).toEqual(["mandate/0.6", "mandate/0.7"]);
+    expect(RUST_ONLY_LANGUAGES).toEqual(["mandate/0.6", "mandate/0.7", "mandate/0.8"]);
     expect(tables["LANGUAGE_VERSIONS"]).toEqual([...constants.LANGUAGE_VERSIONS, ...RUST_ONLY_LANGUAGES]);
     // The bridge's own list of the versions it reads (library.ts), which `atLeast` orders by, is the Rust's.
     expect(bridge.BRIDGE_LANGUAGE_VERSIONS).toEqual(tables["LANGUAGE_VERSIONS"]);

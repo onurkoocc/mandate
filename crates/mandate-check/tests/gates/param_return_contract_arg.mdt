@@ -1,0 +1,28 @@
+/// Returns at once, by a verify whose contract returns what it is given: the
+/// change.
+contract D(b: Change) {
+  require switch true { _ => { return b.risk < 3 } }
+  accept d "d" by static true
+}
+
+fn early(c: Change) -> Bool {
+  let v = verify true against D(c)
+  c.risk < 3
+}
+
+/// A change is small, by a function that may return before it reads it; a
+/// clerk may waive it.
+contract Small(c: Change) {
+  accept small "The change is small"
+    by static early(c)
+    waive by clerk
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let x = infer Change from "Which change?"
+  let ok = verify x against Small(Change { branch: "main", risk: 1 })
+  true
+}

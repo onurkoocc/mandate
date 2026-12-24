@@ -1,0 +1,15 @@
+on budget_exceeded in Run => pause
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let a = infer Int from "How many?"
+  effect pay(1) idempotent_by "k"
+  let d = infer Choice<Mode> from "Which mode?"
+  let n = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => infer Int from "How many more?"
+    Uncertain    => 0
+  }
+  true
+}

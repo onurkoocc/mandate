@@ -10,6 +10,7 @@
 //! ([`Checker::opaque`]). Before 0.6 nothing here is used: every program of
 //! 0.1 to 0.5 is typed as it always was.
 
+use super::Made;
 use std::collections::HashSet;
 
 use mandate_ir::{DefKind, Expr, ExprOp, Language, TypeExpr, TypeForm, Value};
@@ -41,11 +42,13 @@ pub(crate) fn unmet_keeps_verified(then: Option<Expr<'_>>) -> bool {
     then.is_some_and(|t| t.is(ExprOp::Escalate) || (t.is(ExprOp::Pause) && t.then().is_none()))
 }
 
-/// Whether `then`, the handler of an `on error`, is a supervision strategy
-/// (`restart`, `reconcile` …, alone or called): what the run does next, not
-/// a value that replaces the failed statement's.
-pub(crate) fn is_strategy(then: Option<Expr<'_>>) -> bool {
-    let Some(t) = then else { return false };
+/// The supervision strategy `then`, the handler of an `on error`, is spelled
+/// as (`restart`, `reconcile` …, alone or called): what the run does next,
+/// not a value that replaces the failed statement's. By its spelling only;
+/// in 0.8 it is a strategy only when nothing binds the name
+/// (`Checker::on_error_stmt`).
+pub(crate) fn strategy_name(then: Option<Expr<'_>>) -> Option<&str> {
+    let t = then?;
     let name = match t.op() {
         Some(ExprOp::Var) => t.name(),
         Some(ExprOp::Call) => t
@@ -54,7 +57,7 @@ pub(crate) fn is_strategy(then: Option<Expr<'_>>) -> bool {
             .and_then(Expr::name),
         _ => None,
     };
-    name.is_some_and(|n| SUPERVISION_STRATEGIES.contains(&n))
+    name.filter(|n| SUPERVISION_STRATEGIES.contains(n))
 }
 
 impl<'a> Checker<'a> {
@@ -70,7 +73,7 @@ impl<'a> Checker<'a> {
             cls: DataClass::Restricted,
             waivable: true,
             silent: true,
-            made: crate::ty::Level::Verified,
+            made: Made::Level(crate::ty::Level::Verified),
         }
     }
 
@@ -98,16 +101,42 @@ impl<'a> Checker<'a> {
     /// agree on it), the wider type, the higher class, resting on what
     /// either rests on, silent when either is or when the types have no
     /// common one. An unknown that is not silent (one a diagnostic stands
-    /// for, or a block that returns) adds nothing.
+    /// for, or a block that returns) adds nothing to the type. In 0.8 a side
+    /// that gives no value ([`Made::Void`]) adds nothing at all, and the
+    /// value a person saw is the join only when every other side is.
     #[inline(never)]
     pub(crate) fn join(&self, a: &Val, b: &Val) -> Val {
         let (ty, apart) = self.join_types(a, b);
+        let made = match (a.made, b.made) {
+            (Made::Void, m) | (m, Made::Void) => m,
+            (Made::Seen, Made::Seen) => Made::Seen,
+            (x, y) => Made::Level(crate::ty::weaker_level(x.level(), y.level())),
+        };
         Val {
             ty,
             cls: a.cls.max(b.cls),
             waivable: a.waivable || b.waivable,
             silent: a.silent || b.silent || apart,
-            made: crate::ty::weaker_level(a.made, b.made),
+            made,
+        }
+    }
+
+    /// 0.8: `v`, a side of a join typed after the first `since` diagnostics,
+    /// made one that gives no value ([`Made::Void`]) when it is an unknown
+    /// that is not silent and an error was reported while it was typed: the
+    /// program does not run, and one mistake is one diagnostic. Any other
+    /// unknown is a value the run may give.
+    pub(crate) fn side(&self, v: &mut Val, since: usize) {
+        let refused = self.at_least(Language::V0_8)
+            && matches!(v.ty, Ty::Unknown)
+            && !v.silent
+            && v.made == Made::Level(Level::Verified)
+            && self.out.get(since..).is_some_and(|new| {
+                new.iter()
+                    .any(|d| d.severity == mandate_ir::Severity::Error)
+            });
+        if refused {
+            v.made = Made::Void;
         }
     }
 
@@ -171,6 +200,10 @@ impl<'a> Checker<'a> {
         if p.is_some() {
             self.problem(p, path);
             return;
+        }
+        // A parameter that takes anything says nothing of what it is given.
+        if !matches!(expected, Ty::Unknown) {
+            self.hides_items(&[v], expected, path);
         }
         self.silent_where_verified(v, expected, path);
     }

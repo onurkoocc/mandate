@@ -1,0 +1,50 @@
+// A value that may rest on a waiver, given to a connector's irreversible
+// write tool in a program of 0.8 (spec/assurance.md "A connector's
+// irreversible write tool"): E1505 at the argument, and E0405 at the call,
+// since a waivable value never stands for a person's approval.
+
+mandate @ 0.8
+
+module example.assurance.waived @ 0.1
+
+use std.{human, tool}
+
+role owner "Owner"
+
+type Order = { sku: Text, quantity: Int }
+
+/// A shop that takes orders.
+connector shop = mcp("https://shop.example.com/mcp")
+  version "1.0"
+  class   internal
+{
+  tool find_order(key: Text) -> Untrusted<Option<Text>>
+    read_only
+
+  tool place_order(order: Verified<Order>, key: Text) -> Receipt<Text>
+    critical
+    irreversible
+    idempotency key key
+    retry_class reconcilable
+    reconcile by find_order
+}
+
+capability Place = tool.call(shop, place_order)
+
+/// An order the owner approves, of one item or more unless the owner waives that.
+contract Waivable(o: Order) {
+  accept approved "The owner approves the order" by human.approve(role: owner)
+  accept counted "The order has an item"
+    by static o.quantity >= 1
+    waive by owner
+}
+
+/// Places an order whose count may be waived.
+workflow Placing(o: Order) -> Bool
+  caps   Place
+  budget { steps: 4 }
+{
+  let v = verify o against Waivable(o)
+  let placed = effect shop.place_order(v) idempotent_by o.sku
+  true
+}

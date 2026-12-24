@@ -2,11 +2,11 @@
 // control plane, are relative to their root or refused, and written or deleted
 // only through real directories. The type is the first line (gate4.test.ts).
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { inside, outside, PathRefused, removeWithin, writeWithin } from "../src/paths.js";
+import { inside, outside, PathRefused, realEntries, removeWithin, writeWithin } from "../src/paths.js";
 
 const tmp = mkdtempSync(join(tmpdir(), "mandate-paths-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -55,5 +55,38 @@ describe("writeWithin and removeWithin", () => {
     expect(() => writeWithin(dir, "linked/new/x.txt", "x\n")).toThrow(PathRefused);
     expect(readFileSync(join(victim, "keep.txt"), "utf8")).toBe("keep\n");
     expect(existsSync(join(victim, "new"))).toBe(false);
+  });
+});
+
+// R-3: a hard link is a second name of the same file, which lstat cannot tell from a plain file. The copies a run works
+// in are made with `realEntries`: a file with two names becomes two files there. `writeWithin` refuses a path through a
+// symbolic link or junction and looks at no hard link: a write to one of the names changes the file under every name.
+// That a hard link to a file outside the copy cannot be made from inside a sandbox is tried in mxc.test.ts (Bubblewrap)
+// and mxc-windows.test.ts (AppContainer); docs/KNOWN-LIMITS.md says what is left.
+describe("hard links", () => {
+  it("are copied by realEntries as files of their own: a write to the copy leaves the source as it was", () => {
+    const src = join(tmp, "hard-src");
+    const copy = join(tmp, "hard-copy");
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(src, "a.txt"), "a\n");
+    linkSync(join(src, "a.txt"), join(src, "b.txt"));
+    expect(statSync(join(src, "a.txt")).nlink).toBe(2);
+    cpSync(src, copy, { recursive: true, filter: realEntries(src) });
+    expect(statSync(join(copy, "b.txt")).nlink).toBe(1);
+    writeFileSync(join(copy, "b.txt"), "changed\n");
+    expect(readFileSync(join(src, "a.txt"), "utf8")).toBe("a\n");
+    expect(readFileSync(join(src, "b.txt"), "utf8")).toBe("a\n");
+    expect(readFileSync(join(copy, "a.txt"), "utf8")).toBe("a\n");
+  });
+
+  it("are written through by writeWithin: the file's other name, outside the directory, changes too (a known limit)", () => {
+    const dir = join(tmp, "hard-dir");
+    const elsewhere = join(tmp, "hard-elsewhere");
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(join(elsewhere, "kept.txt"), "kept\n");
+    linkSync(join(elsewhere, "kept.txt"), join(dir, "named.txt"));
+    writeWithin(dir, "named.txt", "changed\n");
+    expect(readFileSync(join(elsewhere, "kept.txt"), "utf8")).toBe("changed\n");
   });
 });

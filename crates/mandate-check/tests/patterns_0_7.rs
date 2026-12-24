@@ -254,6 +254,8 @@ fn which_version_a_program_reads() {
     // Without a pin, by the program's language.
     assert_eq!(at(Some(Language::V0_6), None), "1.0.0");
     assert_eq!(at(Some(Language::V0_7), None), "2.0.0");
+    // 0.8 has no library of its own: without a pin it reads 2.0.0, as 0.7 does.
+    assert_eq!(at(Some(Language::V0_8), None), "2.0.0");
     assert_eq!(at(None, None), "1.0.0");
     // With one, the version it pins, whatever the language.
     assert_eq!(at(Some(Language::V0_7), Some("1.0.0")), "1.0.0");
@@ -264,6 +266,10 @@ fn which_version_a_program_reads() {
     assert_eq!(at(Some(Language::V0_6), Some("1.0.1")), "1.0.0");
     assert_eq!(
         std_patterns_digest(Some(Language::V0_7)).unwrap().as_str(),
+        DIGEST_2_0_0
+    );
+    assert_eq!(
+        std_patterns_digest(Some(Language::V0_8)).unwrap().as_str(),
         DIGEST_2_0_0
     );
     assert_eq!(

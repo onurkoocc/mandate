@@ -1,0 +1,40 @@
+{
+  "fixtures/assurance/minimal.mdt": {
+    "check": "sha256:230fe12c0ff84bc5ff5b158f0f102a2c296f6a2a10166bea00e2df80cc466db6",
+    "check --module": "sha256:230fe12c0ff84bc5ff5b158f0f102a2c296f6a2a10166bea00e2df80cc466db6",
+    "load": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "ir --canonical": "sha256:35cf9f3677cc75f98e32dd8bb260667b922730f77482e84d0b1ea898f7b1621e",
+    "fmt": "sha256:eedf3e5f01ab3818e95d7f3bd96caf053439ae19d6ca9e1f2268732068d47b69",
+    "hash": "sha256:a4bf16315d3595c2c58643d31d31653b12939ee8e9d1cdb6766053cda320a50c",
+    "view --format json": "sha256:b339e27cb1a75400a1ec424a0df578f2c3afd9a8d3a58aad900ec9c1cb6550e1",
+    "view --format md": "sha256:f12ac64fa6c46cecdfc5ef162a7c6b7b619fc111c21d56ba2a6b7dd046aaba16",
+    "view --format html": "sha256:b9dfd1d09ed8dcbaba3283e25c5d5df493aedeb21e7de57be7498061a885540d",
+    "view --attention --format json": "sha256:a7e9b5c797f3c7da2a545a0b42bc5f774d8eaa680f324a20ea26639668e1c01c",
+    "view --attention --format md": "sha256:c62d5dfad085a4e9c20260adb6834c3e6374d420c9dbec7ac47e6b72216a53cf",
+    "view --attention --format html": "sha256:489e08947985661325ff2205d872005b6f41bb38619b6caa63dabd78b9d410ab",
+    "view --against itself": "sha256:58d70aa0fec777eb233df2366577ff689f4ee2d9315888a28a69cbe57fb0f655",
+    "sandbox": "sha256:9ba300ae5015abf0b25c4d6ab10b72499be9936e8aad1ddc6a44fa7fff2561da",
+    "view --card --format json": "sha256:a0c35b3dbd56e04e43fb9b6751bcd7fd43561a02e00c770485b198707a5200d6",
+    "view --card --format md": "sha256:5ed3cbf73115a6524f8e8434d1c75ba00e2bac7189e1dfd3b896d650c73640ed",
+    "view --card --format html": "sha256:b575740628082b5dda813b296b93744cbdd1da21b1e5425c97402502b8e0cf74"
+  },
+  "fixtures/assurance/shop.mdt": {
+    "check": "sha256:8ef01921808b338078b831850d4319042bb7f3ea1ae6305019f085b4a7651dc2",
+    "check --module": "sha256:8ef01921808b338078b831850d4319042bb7f3ea1ae6305019f085b4a7651dc2",
+    "load": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "ir --canonical": "sha256:5e08da99369cc2ba09018d5aca55aabf679a069b082bce36d86a0365b1508f13",
+    "fmt": "sha256:2559bb647b66af7c3d32b9ae67fe31b74fd438983fb773264a43f3ab5c3073f8",
+    "hash": "sha256:8a337d8c96bd5a436a773fc8ac73d8361244fc644e17a79420f0c502c1383ff4",
+    "view --format json": "sha256:429e31a0d64ca0c683580187cf7a000f2da2aefc3426e28fb3cd6715cd40dc2b",
+    "view --format md": "sha256:e8de684d87bba24c5187bb49d9aab64bc5eb03af9ddf8a86147067166c808368",
+    "view --format html": "sha256:f4119fa3265610b513c3cda074b9378657d1467298fef375adef75273e26d416",
+    "view --attention --format json": "sha256:2273e0608612301a35da3e8bba9641a9b58fc37b6468ac0d05ecaa360645c1f8",
+    "view --attention --format md": "sha256:127d5d4485d6bb13b3f839217aebf90c61e2d788f7d133bdf6c65a339184b28c",
+    "view --attention --format html": "sha256:57dab3bb3208cf9d7bcc4756e52729a457cfabd294caa9e0eae8adc1c98ce40a",
+    "view --against itself": "sha256:63fb205f7f18b8794c4b60cec97a55e6eb0b30c6ac121c5d577c2560bcbe85c9",
+    "sandbox": "sha256:7becb1405760a1ba1d90d1c3388c13574c61ce085730f9888c2918006d43b591",
+    "view --card --format json": "sha256:bb8e74c1de205cea292710b03084deb2232d2689de01d928e58e8d39fd795e93",
+    "view --card --format md": "sha256:a7c19e575eb58d57f526c9e04ecf8d94da14b08e10b5ee0e8168c61b61737dda",
+    "view --card --format html": "sha256:edc6a44b1950abc2a3668ba612cf5b653fa444f1274ac9b44cd9037c81cdf021"
+  }
+}

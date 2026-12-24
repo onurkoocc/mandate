@@ -903,3 +903,137 @@ describe("the second program: names, moving runs, two waits, the error path", ()
     expect([old.code, old.err]).toEqual([1, "mandate: unknown_run: No run no-such-run.\n"]);
   });
 });
+
+// ── an escalated review shows when it was escalated (G5-e) ──────────────
+
+describe("an escalated review", () => {
+  /** Its own database: two reviews of the accountant's, each escalated to the finance lead, and one that is not. */
+  const ESC = join(dir, "esc");
+  const ESC_CONFIG = join(ESC, "mandate.runtime.json");
+  const ESC_PROGRAM = `mandate @ 0.7
+
+module cli.escalate @ 0.1
+
+use std.{fs, human}
+
+role accountant   "Accountant"
+role finance_lead "Finance lead"
+
+type Item = { key: Text, n: Int }
+
+capability Notes = fs.read("/work/notes")
+
+contract Small(i: Item) {
+  accept small "The item is small"
+    by static i.n < 10
+    waive by accountant, finance_lead
+}
+
+workflow Check(items: List<Item>) -> Int
+  caps   Notes
+  budget { time: 1h }
+{
+  let checked = map it in items max 5 {
+    verify it against Small(it)
+  }
+  let reviewed = human.review(checked, role: accountant, deadline: 1d, escalate_to: finance_lead)
+  len(reviewed.accepted)
+}
+`;
+  const esc = (args: string[], input?: Array<string | (() => Promise<void>)>): Promise<Out> => mandate(args, input, ESC_CONFIG);
+  const iso = (t: number): string => new Date(t).toISOString();
+
+  /** Moves a run's review deadline into the past, as the passing of a day would, and ticks. */
+  async function lapse(run: string): Promise<void> {
+    const db = await openDb(`pglite:${join(ESC, "db")}`);
+    try {
+      await db.query("update commands set result = jsonb_set(result, '{deadline}', '1'::jsonb) where run_id = $1 and kind = 'review' and state = 'waiting'", [run]);
+    } finally {
+      await db.close();
+    }
+    const t = await esc(["tick"]);
+    expect(t.code, t.err).toBe(0);
+  }
+
+  let ana = "";
+  let ben = "";
+
+  beforeAll(async () => {
+    mkdirSync(join(ESC, "people"), { recursive: true });
+    mkdirSync(join(ESC, "decision-keys"), { recursive: true });
+    writeFileSync(join(ESC, "check.mdt"), ESC_PROGRAM);
+    writeFileSync(ESC_CONFIG, JSON.stringify({ database: "pglite:db", decisions: { keys: "decision-keys", mode: "signed" } }));
+    const ids: string[] = [];
+    for (const name of ["ana", "ben"]) {
+      const key = join(ESC, "people", `${name}.key`);
+      const made = await esc(["key", "new", "--out", key]);
+      expect(made.code, made.err).toBe(0);
+      const id = made.out.match(/^key (sha256:[0-9a-f]{64})\n/)![1]!;
+      copyFileSync(join(ESC, "people", `${id.slice("sha256:".length)}.pem`), join(ESC, "decision-keys", `${id.slice("sha256:".length)}.pem`));
+      ids.push(id);
+    }
+    [ana, ben] = [join(ESC, "people", "ana.key"), join(ESC, "people", "ben.key")];
+    writeFileSync(join(ESC, "mandate.lock.json"), JSON.stringify({ lock: "mandate/lock/0.7", modules: {}, members: { ana: { keys: [ids[0]] }, ben: { keys: [ids[1]] } }, roles: { finance_lead: ["ana"], accountant: ["ben"] } }));
+  }, 120_000);
+
+  it("is listed by when it was first asked, and shows when and from whom it was escalated, in waits, decide and the pages", { timeout: 240_000 }, async () => {
+    const items = JSON.stringify({ items: [{ key: "a", n: 20 }] });
+    // W1 is asked first, then W2, then W3, which is never escalated.
+    for (const id of ["w1", "w2", "w3"]) {
+      const r = await esc(["run", join(ESC, "check.mdt"), "--workflow", "Check", "--input", items, "--run-id", id]);
+      expect(r.code, r.err).toBe(0);
+    }
+    type Listed = Array<{ run: string; since: number; escalated?: { from: string; at: number } }>;
+    const asked = JSON.parse((await esc(["waits", "--member", "ben", "--json"])).out) as Listed;
+    expect(asked.map((w) => w.run)).toEqual(["w1", "w2", "w3"]);
+    const since = new Map(asked.map((w) => [w.run, w.since]));
+    expect(asked.every((w) => !("escalated" in w))).toBe(true);
+    const plainText = (await esc(["waits", "--member", "ben"])).out;
+
+    // W2 is escalated first, then W1.
+    await lapse("w2");
+    await lapse("w1");
+    const listed = JSON.parse((await esc(["waits", "--member", "ana", "--json"])).out) as Listed;
+    expect(listed.map((w) => w.run)).toEqual(["w1", "w2"]);
+    // since is still when each was first asked, and stays what orders the list.
+    expect(listed.map((w) => w.since)).toEqual([since.get("w1"), since.get("w2")]);
+    const [w1, w2] = listed as [Listed[0], Listed[0]];
+    expect(w1.escalated).toEqual({ from: "accountant", at: expect.any(Number) });
+    expect(w2.escalated).toEqual({ from: "accountant", at: expect.any(Number) });
+    expect(w2.escalated!.at).toBeLessThan(w1.escalated!.at);
+    expect(w2.escalated!.at).toBeGreaterThan(since.get("w3")!);
+    // The member is written right after since.
+    expect(Object.keys(w1).indexOf("escalated")).toBe(Object.keys(w1).indexOf("since") + 1);
+
+    const block = (run: string, at: number): string => `  since     ${iso(since.get(run)!)}\n  escalated ${iso(at)} from accountant\n  deadline  `;
+    const waits = (await esc(["waits", "--member", "ana"])).out;
+    expect(waits.indexOf("1. run w1")).toBeGreaterThan(-1);
+    expect(waits.indexOf("1. run w1")).toBeLessThan(waits.indexOf("2. run w2"));
+    expect(waits).toContain(block("w1", w1.escalated!.at));
+    expect(waits).toContain(block("w2", w2.escalated!.at));
+
+    // decide lists them in the same order and shows the one chosen with its escalation.
+    const decided = await esc(["decide", "--key", ana], ["2"]);
+    expect(decided.out.indexOf("1. run w1")).toBeGreaterThan(-1);
+    expect(decided.out.indexOf("1. run w1")).toBeLessThan(decided.out.indexOf("2. run w2"));
+    expect(decided.out).toContain(block("w2", w2.escalated!.at));
+
+    // The pages: the Since cell ends with the escalation.
+    const pages = join(ESC, "pages");
+    expect((await esc(["watch", "--member", "ana", "--out", pages])).code).toBe(0);
+    const index = readFileSync(join(pages, "index.html"), "utf8");
+    expect(index).toContain(`${iso(since.get("w1")!)}; escalated ${iso(w1.escalated!.at)} from accountant<`);
+    expect(index).toContain(`${iso(since.get("w2")!)}; escalated ${iso(w2.escalated!.at)} from accountant<`);
+
+    // W3, never escalated, is shown as it was: its block, its JSON and its page.
+    const still = JSON.parse((await esc(["waits", "--member", "ben", "--json"])).out) as Listed;
+    expect(still).toEqual(asked.filter((w) => w.run === "w3"));
+    const w3Block = (text: string): string => text.slice(text.indexOf("run w3"));
+    expect(w3Block((await esc(["waits", "--member", "ben"])).out)).toBe(w3Block(plainText));
+    const benPages = join(ESC, "pages-ben");
+    expect((await esc(["watch", "--member", "ben", "--out", benPages])).code).toBe(0);
+    const benIndex = readFileSync(join(benPages, "index.html"), "utf8");
+    expect(benIndex).toContain(`>${iso(since.get("w3")!)}<`);
+    expect(benIndex).not.toContain("escalated");
+  });
+});

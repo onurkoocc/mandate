@@ -1,0 +1,58 @@
+/// The first of a chain of 7 contracts, each of which verifies the one
+/// before it twice: in a require and in a criterion (docs/KNOWN-LIMITS.md).
+contract C0(b: Bool) {
+  accept ok "ok" by static b
+}
+
+/// C0, twice.
+contract C1(b: Bool) {
+  require verify b against C0(b)
+  accept ok "ok" by static verify b against C0(b)
+}
+
+/// C1, twice.
+contract C2(b: Bool) {
+  require verify b against C1(b)
+  accept ok "ok" by static verify b against C1(b)
+}
+
+/// C2, twice.
+contract C3(b: Bool) {
+  require verify b against C2(b)
+  accept ok "ok" by static verify b against C2(b)
+}
+
+/// C3, twice.
+contract C4(b: Bool) {
+  require verify b against C3(b)
+  accept ok "ok" by static verify b against C3(b)
+}
+
+/// C4, twice.
+contract C5(b: Bool) {
+  require verify b against C4(b)
+  accept ok "ok" by static verify b against C4(b)
+}
+
+/// C5, twice.
+contract C6(b: Bool) {
+  require verify b against C5(b)
+  accept ok "ok" by static verify b against C5(b)
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let d = infer Choice<Mode> from "Which mode?"
+  let m = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => true
+    Uncertain    => {
+      human.ask("Go on?", role: clerk)
+      true
+    }
+  }
+  let v = verify flag against C6(flag)
+  effect pay(1) idempotent_by "k"
+  true
+}

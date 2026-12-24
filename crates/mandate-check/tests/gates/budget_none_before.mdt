@@ -1,0 +1,13 @@
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let a = infer Int from "How many?"
+  let d = infer Choice<Mode> from "Which mode?"
+  let n = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => 1
+    Uncertain    => 0
+  }
+  effect pay(1) idempotent_by "k"
+  true
+}

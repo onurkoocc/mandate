@@ -1,0 +1,29 @@
+fn ask_then_true() -> Bool ! {Human} {
+  human.ask("Go on?", role: clerk)
+  true
+}
+
+/// The flag holds.
+contract D(b: Bool) {
+  accept d "d" by static b
+}
+
+/// A verifier that is a verify, whose arguments the run never evaluates.
+contract C(b: Bool) {
+  accept a "a" by verify b against D(ask_then_true())
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let d = infer Choice<Mode> from "Which mode?"
+  let sure = switch threshold(d, min_confidence: 0.85) {
+    Confident(k) => true
+    Uncertain    => false
+  }
+  let ok = sure or ask_then_true()
+  let v = verify flag against C(flag) on unmet(o) => flag
+  effect pay(1) idempotent_by "k"
+  true
+}

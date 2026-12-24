@@ -594,7 +594,8 @@ impl<'a> Checker<'a> {
             );
         }
         if let Some(by) = e.idempotent_by() {
-            self.expr(by, frame, &format!("{path}/idempotent_by"));
+            let at = format!("{path}/idempotent_by");
+            self.write_key(by, frame, &at, "the change set", true);
         } else {
             self.report(
                 "E0403",
@@ -635,7 +636,8 @@ impl<'a> Checker<'a> {
             let effect = mem.effect().unwrap_or_default();
             // 0.6: a member that cannot be undone takes nothing a waiver may
             // rest on (E1505).
-            if self.at_least(Language::V0_6) && self.is_irreversible(effect) {
+            let irreversible = self.at_least(Language::V0_6) && self.is_irreversible(effect);
+            if irreversible {
                 irreversible_member = true;
                 self.waivable_args(effect, &mp, &typed);
             }
@@ -660,8 +662,20 @@ impl<'a> Checker<'a> {
                 }
                 for (i, t) in params.iter().enumerate() {
                     if let Some(a) = typed.get(i) {
-                        self.expect_val(a, t, &format!("{mp}/args/{i}/value"));
+                        let at = format!("{mp}/args/{i}/value");
+                        self.expect_val(a, t, &at);
+                        self.untyped_arg(a, t, effect, &at);
                     }
+                }
+                // 0.8: a person approves a member that cannot be undone, as
+                // an effect call (E0405).
+                if irreversible && self.at_least(Language::V0_8) {
+                    let positional: Vec<bool> = mem
+                        .arg_values()
+                        .iter()
+                        .map(|a| a.get("name").and_then(|n| n.as_str()).is_none())
+                        .collect();
+                    self.person_approves(effect, &mp, &typed, &positional, &params, false);
                 }
             }
             if !self.is_critical_effect(effect) {

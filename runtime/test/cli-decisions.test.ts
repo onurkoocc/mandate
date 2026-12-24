@@ -264,7 +264,7 @@ describe("signed decisions through the control CLI", () => {
   it.skipIf(process.platform === "win32")("refuses a private key file that others can read", async () => {
     const open = await person("open");
     chmodSync(open.key, 0o644);
-    const r = await mandate("status", "s1", "--key", open.key);
+    const r = await mandate("approve", "s1", "--revision", "1", "--key", open.key);
     expect(r.code).toBe(1);
     expect(r.err).toContain("key_not_private");
   }, 120_000);

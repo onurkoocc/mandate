@@ -1,0 +1,33 @@
+// The run binds a contract's parameters to its positional arguments alone, in
+// order. In Both(b: u, d) the parameter a is d, a model's output, whatever the
+// named argument says, and the criterion a clerk may waive reads it: E0240
+// (waivable_criterion) (spec/assurance.md "A model's output and critical
+// effects").
+
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{model}
+
+role clerk "Clerk"
+
+type Change = { branch: Text, risk: Int }
+
+capability M = model.infer(tier: standard)
+
+/// The first change is small; a clerk may waive it.
+contract Both(a: Change, b: Change) {
+  accept small "The first change is small"
+    by static a.risk < 3
+    waive by clerk
+}
+
+workflow Run(u: Change) -> Bool
+  caps   M
+  budget { time: 1h }
+{
+  let d = infer Change from "Which change?"
+  let ok = verify u against Both(b: u, d)
+  true
+}

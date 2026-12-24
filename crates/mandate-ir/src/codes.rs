@@ -834,6 +834,13 @@ pub const CODES: &[CodeRow] = &[
         explain: "With a lock, a role of a program of 0.7 may be shown data up to its class in the lock's `role_classes` (`internal` for a role it does not name), since nobody can decide on, or be told, what they may not see. Each place a workflow shows a role data is held to that class, at the class the attention facts give it: a question asked of the role (an approval a `verify` asks, `human.ask`, `escalate`, the escalations of `supervise escalate`, a review, an effect or a change set the program hands to it, the owner's gate of a governance-class file, a question of the `on budget_exceeded` handler), the role a review escalates to, a `plan`'s amendment request to the envelope's owner, and each field of a report to the role. Data above the class is refused at the place (the `verify`, the question, the field's value; at the application for one a pattern's expansion brings). Raise the role's class in the lock, or show it less; the runtime masks such data as well. A pause, and the notification of a budget run out, show no data. A lead's sub-program is held to its parent's lock's classes at admission when its caller passes them. Facts: `workflow`, `role`, `class` (the role's), `shown`, `site` (the kind of question, `plan` or `report`), `only`, `field` (spec/attention.md \"Lock 0.7\").",
         reference: Reference::Rust,
     },
+    // The codes of 0.8 (`CODES_0_8`), after those of 0.7, in the order they were added.
+    CodeRow {
+        code: "MDT-E0240",
+        title: "A model's output opens the way to a critical effect",
+        explain: "In a program of 0.8 a model's own statement cannot open the way to a critical effect. The checks follow each workflow as the run executes it, through every function, contract and pattern it reaches, and know where a model's output can be (its trace). They refuse: a `verify` that reads a model's output against a contract whose criterion a person may waive, unless that criterion is independent (`reason: \"waivable_criterion\"`, at the `verify`, with `contract` and `criterion`); an argument read with `peek` handed to a critical effect (`reason: \"peeked_argument\"`, at the argument, with `effect`); a `verify` that reads a model's output, whose contract has no independent criterion there and which asks a person when it is not met (`reason: \"ungrounded_verify\"`); and a critical effect that can run after a branch on a model's output without a person being asked in between (`reason`: `branch`, `loop` or `early_return`, at the effect, with `effect` and `decision`). A place in a definition of another module is reported where the program reaches it, with `definition`, `module` and `at` (spec/assurance.md, G2).",
+        reference: Reference::Rust,
+    },
 ];
 
 /// The row of `code` (`MDT-E0103`), when the table has one.
@@ -868,14 +875,22 @@ pub const CODES_0_7: &[&str] = &[
     "MDT-E1909",
 ];
 
+/// The codes language 0.8 adds (spec/assurance.md), in the order they were
+/// added: each is a row of [`CODES`] whose reference is [`Reference::Rust`],
+/// after those of [`CODES_0_7`], held to a conformance case of 0.8 that
+/// expects it.
+pub const CODES_0_8: &[&str] = &["MDT-E0240"];
+
 impl CodeRow {
     /// The language version that added the code, for a row of the Rust
-    /// compiler: 0.7 when [`CODES_0_7`] lists it, else 0.6. `None` for a row
-    /// of the TypeScript's table, whose codes are of 0.1 to 0.5.
+    /// compiler: 0.8 when [`CODES_0_8`] lists it, 0.7 when [`CODES_0_7`]
+    /// does, else 0.6. `None` for a row of the TypeScript's table, whose
+    /// codes are of 0.1 to 0.5.
     #[must_use]
     pub fn since(&self) -> Option<Language> {
         match self.reference {
             Reference::TypeScript => None,
+            Reference::Rust if CODES_0_8.contains(&self.code) => Some(Language::V0_8),
             Reference::Rust if CODES_0_7.contains(&self.code) => Some(Language::V0_7),
             Reference::Rust => Some(Language::V0_6),
         }
@@ -884,7 +899,7 @@ impl CodeRow {
 
 #[cfg(test)]
 mod tests {
-    use super::{CODES, CODES_0_7, CodeRow, Reference, iter, lookup};
+    use super::{CODES, CODES_0_7, CODES_0_8, CodeRow, Reference, iter, lookup};
     use crate::tags::Language;
 
     #[test]
@@ -973,5 +988,25 @@ mod tests {
             reference: Reference::TypeScript,
         };
         assert_eq!(made_up.since(), None, "a row of the TypeScript");
+    }
+
+    /// Every code [`CODES_0_8`] lists is a row of the Rust, once, of 0.8,
+    /// and the rows of 0.8 close the table.
+    #[test]
+    fn the_codes_of_0_8_are_rows_of_the_rust_at_the_end_of_the_table() {
+        for code in CODES_0_8 {
+            assert!(
+                lookup(code).is_some_and(|r| r.reference == Reference::Rust),
+                "{code} is listed as a code of 0.8 and is not a row of the Rust"
+            );
+            assert_eq!(CODES_0_8.iter().filter(|c| *c == code).count(), 1);
+            assert_eq!(lookup(code).and_then(CodeRow::since), Some(Language::V0_8));
+        }
+        let tail: Vec<&str> = CODES
+            .iter()
+            .skip(CODES.len().saturating_sub(CODES_0_8.len()))
+            .map(|r| r.code)
+            .collect();
+        assert_eq!(tail, CODES_0_8);
     }
 }

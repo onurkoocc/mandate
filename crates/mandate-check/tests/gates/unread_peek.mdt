@@ -1,0 +1,8 @@
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let d = infer Int from "How much?"
+  let n = len("x", effect pay(peek(d)) idempotent_by "k")
+  true
+}

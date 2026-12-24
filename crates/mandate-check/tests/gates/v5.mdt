@@ -1,0 +1,18 @@
+/// The risk is small and a clerk approves the change.
+contract Checked(c: Change, limit: Int) {
+  accept small "The risk is small"
+    by static c.risk < limit
+  accept approved "A clerk approves it"
+    by human.approve(role: clerk)
+}
+
+workflow Run(flag: Bool) -> Bool
+  caps   PR, M, MD
+  budget { time: 1h }
+{
+  let c = infer Change from "Which change?"
+  let v = verify c against Checked(c, 5)
+    on unmet(open) => c
+  effect pay(1) idempotent_by "k"
+  true
+}

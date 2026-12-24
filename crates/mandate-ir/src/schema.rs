@@ -5,7 +5,8 @@
 //!
 //! Language 0.6 has schemas of its own, `spec/ir-0.6.schema.json` and
 //! `spec/lock-0.6.schema.json`, and so has 0.7 (`spec/ir-0.7.schema.json`,
-//! `spec/lock-0.7.schema.json`); they use the same subset. Each document is
+//! `spec/lock-0.7.schema.json`), and 0.8 an IR schema (`spec/ir-0.8.schema.json`;
+//! it has no lock format of its own); they use the same subset. Each document is
 //! read by the schema of its own version ([`ir_schema_of`],
 //! [`lock_schema_of`]): a program or lock of an earlier version by the
 //! schema it always had, so that nothing it accepts or refuses changes.
@@ -91,6 +92,10 @@ pub const IR_0_7_SCHEMA_TEXT: &str = include_str!("../../../spec/ir-0.7.schema.j
 /// `spec/lock-0.7.schema.json`, as it was when this crate was built: a lock
 /// of format 0.7. Only the Rust compiler reads it.
 pub const LOCK_0_7_SCHEMA_TEXT: &str = include_str!("../../../spec/lock-0.7.schema.json");
+
+/// `spec/ir-0.8.schema.json`, as it was when this crate was built: the IR
+/// of a program of 0.8 (spec/assurance.md). Only the Rust compiler reads it.
+pub const IR_0_8_SCHEMA_TEXT: &str = include_str!("../../../spec/ir-0.8.schema.json");
 
 /// The only `$schema` a schema may name.
 const DRAFT_2020_12: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -750,6 +755,26 @@ pub fn ir_schema_0_7() -> Result<&'static Schema, &'static str> {
     .map_err(String::as_str)
 }
 
+/// The IR schema of language 0.8, prepared once with the options of
+/// [`ir_schema`].
+///
+/// # Errors
+///
+/// As [`ir_schema`].
+pub fn ir_schema_0_8() -> Result<&'static Schema, &'static str> {
+    static IR: OnceLock<Result<Schema, String>> = OnceLock::new();
+    IR.get_or_init(|| {
+        Schema::from_text(
+            IR_0_8_SCHEMA_TEXT,
+            SchemaOptions {
+                discriminator: true,
+            },
+        )
+    })
+    .as_ref()
+    .map_err(String::as_str)
+}
+
 /// The lock schema of format 0.7, prepared once with the options of
 /// [`lock_schema`].
 ///
@@ -764,7 +789,7 @@ pub fn lock_schema_0_7() -> Result<&'static Schema, &'static str> {
 }
 
 /// Whether `value`'s `member` is exactly `tag`: a program whose `language`
-/// is `mandate/0.6` or `mandate/0.7`, or a lock whose `lock` is
+/// is `mandate/0.6`, `mandate/0.7` or `mandate/0.8`, or a lock whose `lock` is
 /// `mandate/lock/0.6` or `mandate/lock/0.7`, is read by the schema of that
 /// version. Anything else, a version no compiler reads included, is read
 /// by the schema of 0.1 to 0.5, as before.
@@ -773,15 +798,18 @@ fn tagged(value: &Value, member: &str, tag: &str) -> bool {
 }
 
 /// The IR schema a program is read by, chosen by its own `language`: the
-/// schema of 0.7 ([`ir_schema_0_7`]) for a program of `mandate/0.7`, that
-/// of 0.6 ([`ir_schema_0_6`]) for one of `mandate/0.6`, else that of 0.1 to
-/// 0.5 ([`ir_schema`]).
+/// schema of 0.8 ([`ir_schema_0_8`]) for a program of `mandate/0.8`, that
+/// of 0.7 ([`ir_schema_0_7`]) for one of `mandate/0.7`, that of 0.6
+/// ([`ir_schema_0_6`]) for one of `mandate/0.6`, else that of 0.1 to 0.5
+/// ([`ir_schema`]).
 ///
 /// # Errors
 ///
 /// As [`ir_schema`].
 pub fn ir_schema_of(value: &Value) -> Result<&'static Schema, &'static str> {
-    if tagged(value, "language", Language::V0_7.as_str()) {
+    if tagged(value, "language", Language::V0_8.as_str()) {
+        ir_schema_0_8()
+    } else if tagged(value, "language", Language::V0_7.as_str()) {
         ir_schema_0_7()
     } else if tagged(value, "language", Language::V0_6.as_str()) {
         ir_schema_0_6()

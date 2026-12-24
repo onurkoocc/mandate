@@ -1,0 +1,25 @@
+// The coverage check of a switch (E0230) runs on the Inferred<T> that
+// `Confident` binds in a program of 0.8 (spec/assurance.md "A model's output
+// and critical effects").
+
+mandate @ 0.8
+
+module example.assurance.g2 @ 0.1
+
+use std.{model}
+use std.decision.{Choice, threshold}
+
+type Mode = Fast | Slow
+
+capability MD = model.infer(tier: decision)
+
+workflow Run() -> Bool
+  caps   MD
+  budget { time: 1h }
+{
+  let d = infer Choice<Mode> from "Which mode?"
+  switch threshold(d, min_confidence: 0.85) {
+    Confident(Fast) => true
+    Uncertain       => false
+  }
+}

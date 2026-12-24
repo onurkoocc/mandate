@@ -6,9 +6,12 @@
 export const ANCHOR = 'agents: { run: async () => missing("agent adapter: agents run as agent loops, which need model and sandbox") },';
 export const REPLACEMENT = 'agents: globalThis.__mandateLiveAgents ?? { run: async () => missing("agent adapter: agents run as agent loops, which need model and sandbox") },';
 
-/** The source of the module at `url` as the session loads it: runtime/dist/control.js patched, any other module as it is. */
+/**
+ * The source of the module at `url` as the session loads it: runtime/dist/control.js patched, any other module as it is.
+ * A query or a fragment on the URL (`control.js?v=1`) does not make it another module.
+ */
 export function patched(url, source) {
-  if (!/\/runtime\/dist\/control\.js$/.test(url)) return source;
+  if (!/\/runtime\/dist\/control\.js(?:[?#].*)?$/.test(url)) return source;
   const text = String(source);
   if (!text.includes(ANCHOR)) throw new Error("the live kit's simulated model no longer fits runtime/dist/control.js: the stand-in line for agents is not there (scripts/lib/live-loader.mjs)");
   return text.replace(ANCHOR, REPLACEMENT);

@@ -130,6 +130,9 @@ pub(crate) struct Site<'a> {
     pub(crate) home: Program<'a>,
     /// The home's definitions with its imports linked.
     pub(crate) linked: &'a Map,
+    /// 0.8: the program checked is of 0.8 or later: an `on error` is read
+    /// in the scope before the statement it handles (`Walk`).
+    pub(crate) handled: bool,
 }
 
 impl<'a> Site<'a> {
@@ -205,9 +208,10 @@ pub(crate) fn slots_of(p: PatternDef<'_>) -> Vec<(&str, &str)> {
 
 /// The places of a pattern: its signature (the slots' types, the run
 /// parameters' types, the result) and its body, with the run parameters
-/// and the slots' names as the body's outermost scope.
-pub(crate) fn places(p: PatternDef<'_>) -> Vec<Place> {
-    let mut w = Walk::new();
+/// and the slots' names as the body's outermost scope; `handled` as
+/// [`Site::handled`].
+pub(crate) fn places(p: PatternDef<'_>, handled: bool) -> Vec<Place> {
+    let mut w = Walk::new(handled);
     let root = Rc::new(Scope::default());
     for (i, s) in p.slot_values().iter().enumerate() {
         for k in ["params", "returns", "type"] {
@@ -248,7 +252,7 @@ pub(crate) fn check_pattern(site: &Site<'_>) -> Vec<Problem> {
     let kind_of = |n: &str| kind_in(&slots, n);
     let generics: Vec<&str> = p.generics().iter().filter_map(Value::as_str).collect();
     collisions(site, p, &generics, &mut out);
-    let all = places(p);
+    let all = places(p, site.handled);
     for place in &all {
         slot_use(name, place, &kind_of, &generics, &mut out);
     }
@@ -538,7 +542,7 @@ fn collisions(site: &Site<'_>, p: PatternDef<'_>, generics: &[&str], out: &mut V
     // A name the body binds, named like one of them: the body's name would
     // hide the slot or the parameter, or an argument would be read as it.
     let mut reported: HashSet<String> = HashSet::new();
-    for place in places(p) {
+    for place in places(p, site.handled) {
         let Named::Bind(b) = &place.named else {
             continue;
         };
@@ -778,7 +782,7 @@ pub(crate) fn def_authority(
     let d = m.def()?;
     // The definition's own places, in the home's names; its parameters are
     // its own.
-    let mut w = Walk::new();
+    let mut w = Walk::new(site.handled);
     let root = Rc::new(Scope::default());
     let params: Vec<String> = Definition::of(d)
         .params()

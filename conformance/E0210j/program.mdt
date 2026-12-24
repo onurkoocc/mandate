@@ -1,0 +1,27 @@
+mandate @ 0.8
+
+module conformance.critical_parameter_types @ 0.1
+
+use std.{git}
+
+capability PR = git.pr("example/app")
+
+type Issue = { id: Text, body: Untrusted<Text> }
+
+effect send(lines: List<Inferred<Text>>) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  idempotency required
+
+effect close(issue: Issue) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  idempotency required
+
+effect keep(lines: List<Verified<Text>>) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  idempotency required
+
+effect show(lines: List<Inferred<Text>>) -> Receipt<Text>
+  requires caps git.pr("example/app")

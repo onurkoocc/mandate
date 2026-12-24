@@ -16,7 +16,8 @@
 //!   slots (`max_items ×` the budget of `work`, …), and any other shape is
 //!   another formula: a pattern whose shape changed widens.
 //! - **A connector**: its server's URL, its class, and each tool with its
-//!   class, `read_only` or `write` and its retry class.
+//!   class, `read_only` or `write` and its retry class, and in 0.8
+//!   `irreversible` when the connector marks it.
 //! - **0.7, a workflow and a pattern of a module of 0.7**: the reports it
 //!   makes, each with its role (a pattern's role slot), its title and the
 //!   highest class of its fields ([`crate::report_sig`]; in a pattern,
@@ -30,7 +31,8 @@
 //! ([`crate::diff::budget_changes`]), waits for a role the old one did not,
 //! lets a model receive a higher class, has another pattern shape, another
 //! connector URL or a higher connector class, a tool it did not have, a
-//! read-only tool that writes or a write tool with another retry class,
+//! read-only tool that writes or a write tool with another retry class or
+//! with the mark `irreversible` given or taken away (0.8),
 //! makes a report the old one did not or one whose highest class rose
 //! (0.7), or is another kind of definition; and a `pub` workflow, pattern,
 //! connector or agent the old version did not have widens it too. A `doc`
@@ -257,14 +259,15 @@ fn effects_in(program: Program<'_>, defs: &Map, v: &Value, out: &mut BTreeMap<St
             if o.get("op").and_then(Value::as_str) == Some("effect")
                 && let Some(name) = o.get("name").and_then(Value::as_str)
             {
-                let write_tool = name.split_once('.').is_some_and(|(c, t)| {
-                    defs.get(c)
-                        .and_then(ConnectorDef::of)
-                        .and_then(|conn| conn.tool(t))
-                        .is_some_and(|tool| tool.is_write())
-                });
+                let tool = name
+                    .split_once('.')
+                    .and_then(|(c, t)| defs.get(c).and_then(ConnectorDef::of)?.tool(t))
+                    .filter(|tool| tool.is_write());
+                let write_tool = tool.is_some();
+                // 0.8: a write tool its connector marks, imported or not.
+                let marked = tool.is_some_and(|tool| tool.irreversible());
                 let info = effect_info(program, name);
-                let level = if info.irreversible {
+                let level = if info.irreversible || marked {
                     Authorized::Irreversible
                 } else if info.critical || write_tool {
                     Authorized::Critical
@@ -391,9 +394,15 @@ fn module_signature(
                 if let Some(c) = ConnectorDef::of(value) {
                     e.url = c.mcp().map(str::to_owned);
                     for (t, tool) in c.tools() {
+                        // 0.8: `write <r>, irreversible` for a marked tool.
+                        let mark = if tool.irreversible() {
+                            ", irreversible"
+                        } else {
+                            ""
+                        };
                         let class = if tool.is_write() {
                             format!(
-                                "write {}",
+                                "write {}{mark}",
                                 tool.members()
                                     .get("retry_class")
                                     .and_then(Value::as_str)

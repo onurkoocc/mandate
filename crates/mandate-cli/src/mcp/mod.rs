@@ -63,7 +63,7 @@ const DISCOVER_TTL_MS: u32 = 3_600_000;
 const DISCOVER_CACHE_SCOPE: &str = "public";
 
 /// The language whose tools the server serves.
-const LANGUAGE: &str = "mandate/0.7";
+const LANGUAGE: &str = "mandate/0.8";
 
 /// `MESSAGE_LIMITS` of the TypeScript server: the bytes of one line, its
 /// break not counted (as large as a program may be).
