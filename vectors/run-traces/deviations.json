@@ -33,7 +33,6 @@
   "cli-library/gives-test-and-approve-envelope-the-libraries-too-a-370ce5df",
   "cli-review/is-the-first-8-digits-of-the-item-s-digest-longer-f-1bf7f624",
   "cli-review/shows-a-value-with-its-texts-quoted-and-escaped-ins-564e3812",
-  "cli-terminal/mandate-verify-decision-escapes-the-record-s-text-v-b0b9ba2b",
   "cli-tick/is-refused-as-every-command-that-reads-the-configur-b9ff8bba",
   "cli-tick/refuses-a-configuration-whose-notifications-cannot-1c8822d0",
   "cli-tick/refuses-an-interval-without-follow-one-that-is-no-d-1a2aed49",
@@ -664,7 +663,7 @@
    "ts": "a decision is signed with a key in a plain file and does not say so",
    "core": "the envelope states the algorithm and how the key is protected",
    "basis": "trace",
-   "count": 369,
+   "count": 370,
    "traces": [
     "asks/ask-escalate-pause-and-supervise-escalate-the-step-2898ba2b",
     "asks/counts-a-question-once-across-a-crash-inside-the-tr-032e5073",
@@ -711,6 +710,7 @@
     "cli-review/tie-each-check-of-a-batch-to-its-item-in-the-order-b2a3ed25",
     "cli-review/ties-a-waiver-to-the-item-whose-failed-check-it-waives",
     "cli-review/ties-the-checks-of-a-loop-of-0-5-with-the-same-argu-2cd80b6c",
+    "cli-terminal/mandate-verify-decision-escapes-the-record-s-text-v-b0b9ba2b",
     "connectors/a-500-on-a-write-is-an-unknown-outcome-never-sent-a-b582b79f",
     "connectors/a-crash-after-the-write-was-sent-the-resumed-run-as-e15d4cbc",
     "connectors/a-design-run-asks-no-server-nothing-is-listed-nothing-called",
@@ -1312,7 +1312,7 @@
    "core": "not in language 1.0; the twin does without it",
    "reason": "cut",
    "basis": "program",
-   "count": 530
+   "count": 531
   }
  ]
 }
