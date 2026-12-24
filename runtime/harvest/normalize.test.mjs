@@ -50,6 +50,55 @@ test("one value has one name everywhere, and a host path none", () => {
   assert.equal(trace.seen.runs.run1.order, "partial");
 });
 
+const KEY = (c) => HEX(c);
+
+function configured(settings = {}) {
+  const raw = recording();
+  raw.items[0].args[0].pkg.lock = { members: { ana: { keys: [KEY("7")] } } };
+  const base = { decisions: { mode: "signed", keys: [KEY("8"), KEY("7")] }, evidence: { signer: KEY("6") }, durable_timers: true, scheduler: false, artifacts: "store1", host_probe: "system", tools: {} };
+  raw.runtimes = [{ id: 1, of: 1, settings: { ...base, rate_limits: { model: { capacity: 1, perSecond: 1 } } } }, { id: 2, of: 2, settings: { ...base, ...settings } }];
+  raw.items[0].runtime = 1;
+  raw.items[4].runtime = 2;
+  return raw;
+}
+
+test("a step names its runtime, and given holds how each runtime was set up and whose its keys are", () => {
+  const { given } = normalise(configured(), options).trace;
+  assert.deepEqual(given.steps.map((s) => s.runtime), ["rt1", undefined, "rt2"]);
+  assert.deepEqual(given.runtimes[0].rate_limits, { model: { capacity: 1, perSecond: 1 } });
+  assert.equal(given.runtimes[1].rate_limits, undefined);
+  assert.equal(canonical(given.runtimes[0].decisions), '{"keys":[{"key":"key1","member":"ana"},{"key":"key2"}],"mode":"signed"}');
+  const other = normalise(configured({ decisions: { mode: "unsigned", keys: [] } }), options).trace;
+  assert.equal(other.given.runtimes[1].decisions.mode, "unsigned");
+});
+
+test("whether a signature holds is kept, and its bytes are not", () => {
+  const seen = (signature) => {
+    const raw = recording();
+    raw.items[3].value = { decisions: [{ by: "ana", signature }] };
+    return normalise(raw, options).trace.seen.steps[0].result.decisions[0].signature;
+  };
+  assert.deepEqual(["valid", "invalid", "unsigned", `ed25519:${"A".repeat(86)}==`].map(seen), ["valid", "invalid", "unsigned", "<signature>"]);
+});
+
+test("two servers have two names, also when one address stands for both", () => {
+  const raw = recording();
+  const call = (id, url) => [{ e: "call", id, step: 1, adapter: "mcp", do: "tools/call", request: { url, body: { name: "post" } } }, { e: "answer", id, value: { status: 200 } }];
+  raw.items.splice(3, 0, ...call(2, "http://127.0.0.1:50001/mcp"), ...call(3, "http://127.0.0.1:50002/mcp"));
+  const { trace } = normalise(raw, options);
+  assert.deepEqual(trace.seen.world.calls.map((c) => c.server), [undefined, "srv1", "srv2"]);
+  assert.equal(canonical(trace.servers), '{"srv1":"http://127.0.0.1:<port>/mcp","srv2":"http://127.0.0.1:<port>/mcp"}');
+});
+
+test("two packages under one digest are two programs", () => {
+  const raw = recording();
+  const pkg = raw.items[0].args[0].pkg;
+  raw.items.push({ e: "step", id: 3, do: "verifyPackage", args: [{ ...pkg, program: { ...pkg.program, module: "other" } }] }, { e: "end", id: 3, error: { refused: "package_changed", message: "" } });
+  const { given } = normalise(raw, options).trace;
+  assert.deepEqual(given.programs.map((p) => p.as), ["P1", "P1#2"]);
+  assert.deepEqual(given.steps.at(-1).args, ["P1#2"]);
+});
+
 test("branches and items are lanes, loops are not", () => {
   assert.equal(laneOf("/defs/W/body/0/body@3/1"), undefined);
   assert.deepEqual(laneOf("/defs/W/body/0[2]/body/branches/x/1").marks, ["[2]", "x"]);

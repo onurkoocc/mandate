@@ -17,13 +17,16 @@ const MODULES = {
 };
 
 beforeAll(async () => {
-  const [{ Runtime }, { Journal }, { Faults }, { SimClock }] = await Promise.all([
+  const [{ Runtime }, { Journal }, { Faults }, { SimClock }, { systemProbe }, { CHECK_MS }, { attentionFacts }] = await Promise.all([
     import("../src/runtime.js"),
     import("../src/journal.js"),
     import("../src/faults.js"),
     import("../src/sim.js"),
+    import("../src/fitness.js"),
+    import("../src/plan.js"),
+    import("@mandate/bridge"),
   ]);
-  patchRuntime({ Runtime, Journal, Faults, SimClock });
+  patchRuntime({ Runtime, Journal, Faults, SimClock, systemProbe, CHECK_MS, attentionFacts });
   for (const c of CLASS_STEPS) patchClass(c.module, (await MODULES[c.module]())[c.name], c.methods);
 });
 

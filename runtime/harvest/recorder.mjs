@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, createPublicKey, KeyObject } from "node:crypto";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
@@ -19,9 +19,18 @@ const wrappedMethods = new WeakSet();
 let prelude = newLog();
 let current = prelude;
 
-function newLog() {
-  return { items: [], worlds: [], flags: new Set(), arrivals: new Map(), steps: 0, calls: 0, open: 0 };
+function newLog(from) {
+  return { items: [], worlds: [], flags: new Set(), arrivals: new Map(), steps: 0, calls: 0, open: 0, runtimes: [...(from?.runtimes ?? [])], instances: new Map(from?.instances), stores: new Map(from?.stores) };
 }
+
+function keyId(key) {
+  const pub = key.type === "private" ? createPublicKey(key) : key;
+  return `sha256:${createHash("sha256").update(pub.export({ type: "spki", format: "der" })).digest("hex")}`;
+}
+
+const isKeys = (v) => v?.constructor?.name === "TrustedKeys" && typeof v.ids === "function";
+const isSigner = (v) => v?.constructor?.name === "EvidenceSigner" && typeof v.keyId === "string";
+const keyIds = (keys) => [...keys.keys.keys()];
 
 export function plain(v, depth = 0, seen = new Set()) {
   if (v === null || typeof v === "boolean") return v;
@@ -37,13 +46,24 @@ export function plain(v, depth = 0, seen = new Set()) {
   if (v instanceof RegExp) return { $regexp: String(v) };
   if (v instanceof Error) return failure(v);
   if (v instanceof Promise || v instanceof AbortSignal) return { $function: true };
+  if (v instanceof KeyObject) return v.type === "secret" ? { $class: "KeyObject" } : { $key: keyId(v) };
+  if (isKeys(v)) return { $keys: keyIds(v) };
+  if (isSigner(v)) return { $key: v.keyId };
   const inside = new Set(seen).add(v);
   if (Array.isArray(v)) return v.length > MANY ? { $long: v.length } : v.map((x) => plain(x, depth + 1, inside));
   if (v instanceof Map) return { $map: [...v].map(([k, x]) => [plain(k, depth + 1, inside), plain(x, depth + 1, inside)]) };
   if (v instanceof Set) return { $set: [...v].map((x) => plain(x, depth + 1, inside)) };
   const proto = Object.getPrototypeOf(v);
   if (proto !== Object.prototype && proto !== null) return { $class: proto.constructor?.name ?? "object" };
-  return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, plain(x, depth + 1, inside)]));
+  return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, k === "now" && typeof x === "function" ? clockValue(x) : plain(x, depth + 1, inside)]));
+}
+
+function clockValue(now) {
+  try {
+    return plain(now());
+  } catch {
+    return { $function: true };
+  }
 }
 
 export function failure(e) {
@@ -220,7 +240,91 @@ function dbIn(args) {
   return undefined;
 }
 
+let builtIn = {};
+
+function storeOf(blobs, log) {
+  if (typeof blobs?.dir === "string") return { dir: blobs.dir };
+  if (!log.stores.has(blobs)) log.stores.set(blobs, `store${log.stores.size + 1}`);
+  return log.stores.get(blobs);
+}
+
+function toolClasses(tools) {
+  return Object.fromEntries(Object.entries(tools ?? {}).map(([name, t]) => {
+    try {
+      return [name, t.describe().retryClass];
+    } catch {
+      return [name, null];
+    }
+  }));
+}
+
+function settingsOf(rt, log) {
+  const a = rt.adapters;
+  const own = rt.signer.keyId;
+  const trusted = keyIds(rt.trusted).filter((k) => k !== own);
+  const verifiers = keyIds(rt.verifiers);
+  const checker = rt.checker?.constructor?.name;
+  const parts = ["workspace", "broker", "samples", "loop", "revoke", "egress", "connectors"].filter((k) => a[k]);
+  return plain({
+    decisions: { mode: rt.decisionMode, keys: keyIds(rt.decisionKeys) },
+    evidence: { signer: own, ...(trusted.length ? { trusted } : {}), ...(verifiers.length ? { verifiers } : {}), ...(rt.inProcess.size ? { in_process_methods: [...rt.inProcess] } : {}) },
+    durable_timers: rt.durableTimers,
+    scheduler: Boolean(rt.driver),
+    artifacts: storeOf(rt.artifacts.blobs, log),
+    ...(rt.limiter ? { rate_limits: rt.limiter.buckets } : {}),
+    ...(rt.violationLimit !== undefined ? { violation_limit: rt.violationLimit } : {}),
+    ...(rt.checkMs !== builtIn.CHECK_MS ? { plan_check_ms: rt.checkMs } : {}),
+    ...(checker !== "WorkerChecker" ? { plan_checker: "given" } : {}),
+    host_probe: rt.hostProbe === builtIn.systemProbe ? "system" : "given",
+    ...(rt.load.libraries ? { libraries: rt.load.libraries } : {}),
+    ...(parts.length ? { adapters: parts } : {}),
+    tools: context.run({ kind: "harvest" }, () => toolClasses(a.tools)),
+  });
+}
+
+function runtimeId(rt, log, nested = false) {
+  if (!log.instances.has(rt)) log.instances.set(rt, log.instances.size + 1);
+  const of = log.instances.get(rt);
+  const settings = settingsOf(rt, log);
+  const text = JSON.stringify(settings);
+  const same = log.runtimes.find((r) => r.text === text && (r.of === of || (nested && r.nested)));
+  if (same) return same.id;
+  const id = log.runtimes.length + 1;
+  log.runtimes.push({ id, of, text, settings, ...(nested ? { nested } : {}) });
+  return id;
+}
+
+function takesPart(rt, store) {
+  if (store.kind !== "step" || !store.item || !rt?.journal || store.rt === rt) return;
+  const id = runtimeId(rt, store.log, true);
+  const uses = (store.item.uses ??= []);
+  if (!uses.includes(id)) uses.push(id);
+}
+
+const HARMLESS = new Set(["now", "at", "transport", "runtimeFor", "newKey", "onPass", "onPassError", "onNotifyError", "onError", "onSent", "onDead", "onFailure"]);
+const isDb = (v) => typeof v.query === "function" && typeof v.tx === "function";
+
+function hidden(v, key, depth = 0) {
+  if (typeof v === "function") return !HARMLESS.has(key);
+  if (v === null || typeof v !== "object" || depth > 4 || ArrayBuffer.isView(v)) return false;
+  if (v instanceof AbortSignal) return true;
+  if (isDb(v) || isKeys(v) || isSigner(v) || v instanceof KeyObject || v instanceof Error || v instanceof Date || v instanceof RegExp) return false;
+  if (v.journal && v.adapters) return false;
+  if (v.constructor?.name === "Journal" || v.constructor?.name === "SimClock") return false;
+  if (v instanceof Map || v instanceof Set) return false;
+  const proto = Object.getPrototypeOf(v);
+  if (!Array.isArray(v) && proto !== Object.prototype && proto !== null) return true;
+  const entries = Array.isArray(v) ? v.slice(0, MANY).map((x) => ["", x]) : Object.entries(v);
+  return entries.some(([k, x]) => hidden(x, k, depth + 1));
+}
+
+function checkArguments(name, args, log) {
+  const shown = name === "cli.main" ? [args[0], args[2]] : args;
+  if (shown.some((a) => hidden(a, ""))) log.flags.add("unrecorded_argument");
+}
+
 function patchedByTest(rt) {
+  if (rt.attentionFacts !== builtIn.attentionFacts) current.flags.add("patched:attentionFacts");
   for (const target of [rt, rt.journal]) {
     for (const k of Object.keys(target)) {
       const own = Object.getPrototypeOf(target)[k];
@@ -233,7 +337,11 @@ export async function step(name, target, args, call) {
   const store = context.getStore();
   const rt = target ?? runtimeIn(args);
   if (rt?.adapters) wrapAdapters(rt.adapters);
-  if (store && store.kind !== "adapter") return call();
+  if (rt?.journal) wrapHost(rt);
+  if (store && store.kind !== "adapter") {
+    takesPart(rt, store);
+    return call();
+  }
   const mine = current;
   const s = worldFor(rt?.db ?? dbIn(args));
   if (s) openWorld(s);
@@ -241,9 +349,11 @@ export async function step(name, target, args, call) {
   const id = ++mine.steps;
   if (mine.open > 0 && store === undefined) mine.flags.add("concurrent");
   mine.open++;
-  mine.items.push({ e: "step", id, do: name, world: s?.world?.index, during: store?.step, clock: clockOf(rt), args: args.map((a) => plain(a)) });
+  checkArguments(name, args, mine);
+  const item = { e: "step", id, do: name, runtime: rt?.journal ? runtimeId(rt, mine) : undefined, world: s?.world?.index, during: store?.step, clock: clockOf(rt), args: args.map((a) => plain(a)) };
+  mine.items.push(item);
   try {
-    const value = await context.run({ kind: "step", step: id, log: mine, rt }, call);
+    const value = await context.run({ kind: "step", step: id, log: mine, rt, item }, call);
     mine.items.push({ e: "end", id, clock: clockOf(rt), value: plain(value) });
     return value;
   } catch (e) {
@@ -254,31 +364,42 @@ export async function step(name, target, args, call) {
   }
 }
 
-export function syncStep(name, args, call) {
+export function syncStep(name, args, call, about) {
   const store = context.getStore();
-  if (store && store.kind !== "adapter") return call();
+  if (store && store.kind !== "adapter") return call(args);
   const mine = current;
   const id = ++mine.steps;
-  const at = mine.items.push({ e: "step", id, do: name, pure: true, during: store?.step, args: args.map((a) => plain(a)) }) - 1;
-  if (name === "control.readConfig") mine.items[at].file = fileText(args[0]);
+  const rt = runtimeIn(args);
+  if (rt) {
+    wrapAdapters(rt.adapters);
+    wrapHost(rt);
+  }
+  checkArguments(name, args, mine);
+  const item = { e: "step", id, do: name, pure: true, runtime: rt ? runtimeId(rt, mine) : undefined, during: store?.step, ...about?.(mine), args: args.map((a) => plain(a)) };
+  mine.items.push(item);
+  if (name === "control.readConfig") item.file = fileText(args[0]);
+  if (name === "cli.main") item.files = filesNamed(args[0]);
   let value;
   try {
-    value = context.run({ kind: "step", step: id, log: mine }, call);
+    value = context.run({ kind: "step", step: id, log: mine, rt, item }, () => call(recordedArguments(name, args)));
   } catch (e) {
     mine.items.push({ e: "end", id, error: failure(e) });
     throw e;
   }
   if (value && typeof value.then === "function") {
-    mine.items[at].pure = undefined;
-    const rt = runtimeIn(args);
+    item.pure = undefined;
+    if (mine.open > 0 && store === undefined) mine.flags.add("concurrent");
+    mine.open++;
     const s = worldFor(rt?.db ?? dbIn(args));
-    if (s) mine.items[at].world = openWorld(s).index;
+    if (s) item.world = openWorld(s).index;
     return value.then(
       (v) => {
+        mine.open--;
         mine.items.push({ e: "end", id, value: plain(v) });
         return v;
       },
       (e) => {
+        mine.open--;
         mine.items.push({ e: "end", id, error: failure(e) });
         throw e;
       },
@@ -296,6 +417,53 @@ function fileText(path) {
   }
 }
 
+function filesNamed(argv) {
+  const out = [];
+  for (const path of Array.isArray(argv) ? argv : []) {
+    try {
+      if (typeof path === "string" && statSync(path).isFile()) out.push({ path, text: readFileSync(path, "utf8") });
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+function recordedTransport(make) {
+  return (...given) => {
+    const t = make(...given);
+    wrapMethod(t, "open", (open) => function (...args) {
+      const way = open.apply(this, args);
+      wrapMethod(way, "ready", recordCall("webhook", "ready", () => ({ on: args[0] })));
+      wrapMethod(way, "open", recordCall("webhook", "open", () => ({ on: args[0] })));
+      wrapMethod(way, "fetch", (inner) => wrapFetch(inner, "webhook"));
+      return way;
+    });
+    return t;
+  };
+}
+
+function recordedArguments(name, args) {
+  if (name === "cli.main" && typeof args[3] === "function") return args.with(3, recordCall("terminal", "answer", () => ({}))(args[3]));
+  if (name !== "notify.notifyPass" && name !== "tick.tickPass" && name !== "tick.driveLoop") return args;
+  const o = args[1];
+  if (typeof o?.transport === "function") return args.with(1, { ...o, transport: recordedTransport(o.transport) });
+  if (typeof o?.notify?.transport === "function") return args.with(1, { ...o, notify: { ...o.notify, transport: recordedTransport(o.notify.transport) } });
+  return args;
+}
+
+const ABOUT = {
+  McpClient: (c) => ({ server: c.o.url }),
+  Connectors: (c) => ({ with: plain(c.o) }),
+  ConnectorWrite: (c) => ({ server: c.url, with: plain({ ...c.connectors.o, tool: `${c.tool.full}.${c.tool.name}` }) }),
+  ArtifactStore: (c, log) => ({ with: { artifacts: storeOf(c.blobs, log) } }),
+  GitHubPullRequests: (c) => ({ with: { repo: c.o.repo, base: c.base, api: c.api } }),
+  EgressClient: (_, log) => {
+    log.flags.add("outside_not_recorded");
+    return {};
+  },
+};
+
 export function patchClass(module, type, methods) {
   if (type.prototype.harvested) return;
   Object.defineProperty(type.prototype, "harvested", { value: true });
@@ -305,15 +473,25 @@ export function patchClass(module, type, methods) {
       const store = context.getStore();
       if (store && store.kind !== "adapter") return inner.apply(this, args);
       if (module === "mcp-client" && this.o && !wrappedMethods.has(this.o.fetch)) wrapMethod(this.o, "fetch", wrapFetch);
-      return syncStep(`${module}.${type.name}.${name}`, args, () => inner.apply(this, args));
+      if (module === "github") wrapMethod(this, "fetch", (fetch) => wrapFetch(fetch, "github"));
+      if (module === "connectors" && this.o?.samples) wrapMethod(this.o.samples, "tool", recordCall("samples", "tool", ([on]) => ({ on })));
+      return syncStep(`${module}.${type.name}.${name}`, args, () => inner.apply(this, args), (log) => ABOUT[type.name](this, log));
     };
   }
+}
+
+export function otherCompiler(run) {
+  return (...args) => {
+    current.flags.add("patched:compiler");
+    return run(...args);
+  };
 }
 
 export function wrapFunction(name, fn) {
   if (typeof fn !== "function" || /^class\b/.test(Function.prototype.toString.call(fn))) return fn;
   return function (...args) {
-    return syncStep(name, args, () => fn.apply(this, args));
+    if (name.startsWith("egress-world.")) current.flags.add("outside_not_recorded");
+    return syncStep(name, args, (given) => fn.apply(this, given));
   };
 }
 
@@ -403,7 +581,15 @@ function observeBody(res, into) {
   Object.defineProperty(res, "body", { value: stream });
 }
 
-function wrapFetch(inner) {
+function parsedOr(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+function wrapFetch(inner, adapter = "mcp") {
   return function (url, init) {
     const store = context.getStore();
     if (store?.fetching) return inner.call(this, url, init);
@@ -415,14 +601,20 @@ function wrapFetch(inner) {
     } catch {
       body = body ?? null;
     }
-    mine.items.push({ e: "call", id, step: store?.step, adapter: "mcp", do: body?.method ?? init?.method ?? "GET", request: plain({ url: String(url), body: body?.params ?? body }) });
+    mine.items.push({ e: "call", id, step: store?.step, adapter, do: body?.method ?? init?.method ?? "GET", request: plain({ url: String(url), body: body?.params ?? body }) });
     const out = context.run({ kind: "adapter", step: store?.step, log: mine, fetching: true }, () => inner.call(this, url, init));
     return Promise.resolve(out).then(
       async (res) => {
         const answer = { e: "answer", id, value: { status: res?.status } };
-        if (res instanceof Response && res.body) observeBody(res, answer.value);
         mine.items.push(answer);
-        return res;
+        if (!(res instanceof Response && res.body)) return res;
+        if (adapter !== "github") {
+          observeBody(res, answer.value);
+          return res;
+        }
+        const text = await res.text();
+        answer.value.body = plain(parsedOr(text));
+        return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
       },
       (e) => {
         mine.items.push({ e: "answer", id, error: failure(e) });
@@ -430,6 +622,11 @@ function wrapFetch(inner) {
       },
     );
   };
+}
+
+function wrapHost(rt) {
+  if (rt.hostProbe !== builtIn.systemProbe) wrapMethod(rt.hostProbe, "read", recordCall("host", "read", ([tool]) => ({ on: tool })));
+  for (const name of ["start", "wake"]) wrapMethod(rt.driver, name, recordCall("scheduler", name, ([run]) => ({ run })));
 }
 
 function wrapAdapters(a) {
@@ -440,6 +637,11 @@ function wrapAdapters(a) {
   wrapMethod(a.verifier, "check", recordCall("verifier", "check", ([r]) => ({ on: `${r.contract}.${r.criterion}`, ...r })));
   wrapMethod(a.reads, "call", recordCall("read", "call", ([on, args, named]) => ({ on, args, ...(named ? { named } : {}) })));
   for (const side of ["broker", "samples"]) wrapMethod(a[side], "query", recordCall(side, "query", ([r]) => ({ on: r.read, ...r })));
+  wrapMethod(a.samples, "tool", recordCall("samples", "tool", ([on]) => ({ on })));
+  wrapMethod(a.egress, "ready", recordCall("egress", "ready", ([need]) => ({ need })));
+  wrapMethod(a, "revoke", recordCall("egress", "revoke", ([scope]) => ({ scope })));
+  wrapMethod(a, "random", recordCall("random", "draw", () => ({})));
+  wrapMethod(a.loop?.sandbox?.o?.host, "execute", recordCall("sandbox", "execute", ([, r]) => ({ argv: r.argv, stdin: r.stdin, cwd: r.cwd })));
   wrapMethod(a.workspace, "prepare", recordCall("workspace", "prepare", ([c]) => ({ components: c })));
   wrapMethod(a.loop?.chat, "turn", recordCall("chat", "turn", ([r]) => ({ on: r.agent ?? r.tier, turns: r.messages?.length, last: r.messages?.at?.(-1), tools: r.tools?.map?.((t) => t.name) })));
   if (a.connectors) wrapMethod(a.connectors, "fetch", (inner) => function (...args) {
@@ -454,6 +656,7 @@ function wrapAdapters(a) {
         return undefined;
       }
     };
+    wrapMethod(tool, "validateBinding", recordCall("tool", "validate_binding", ([binding]) => ({ on, binding })));
     wrapMethod(tool, "prepare", recordCall("tool", "prepare", ([params]) => ({ on, retry_class: contract(), params })));
     wrapMethod(tool, "execute", recordCall("tool", "execute", ([action, auth, op, sent]) => ({ on, op, params: action.params, authorization: auth.authorizationId, by: auth.decidedBy, ...(action.artifacts ? { files: action.artifacts.map((f) => f.path) } : {}), ...(sent ? { sent } : {}) }), applied));
     wrapMethod(tool, "reconcile", recordCall("tool", "reconcile", ([op]) => ({ on, op })));
@@ -461,7 +664,8 @@ function wrapAdapters(a) {
   }
 }
 
-export function patchRuntime({ Runtime, Journal, Faults, SimClock }) {
+export function patchRuntime({ Runtime, Journal, Faults, SimClock, ...rest }) {
+  builtIn = rest;
   if (Runtime.prototype.harvested) return;
   Object.defineProperty(Runtime.prototype, "harvested", { value: true });
   const quiet = new Set(["constructor", "getRun", "packageOf", "storedPackage", "runProgram", "storedExpansion", "storedFacts"]);
@@ -526,7 +730,7 @@ export function patchVi(vi) {
 
 export function beginTest() {
   if (current === prelude) for (const s of databases.values()) if (s.world?.log === prelude) s.shared = true;
-  current = newLog();
+  current = newLog(prelude);
   for (const s of databases.values()) s.touched = false;
 }
 
@@ -541,9 +745,9 @@ export async function endTest(meta, dir) {
   });
   const shared = prelude.items.length > 0 && mine.items.length > 0;
   if (shared) mine.flags.add("shared_setup");
-  current = newLog();
+  current = newLog(prelude);
   mkdirSync(dir, { recursive: true });
   const name = createHash("sha256").update(`${meta.file} ${meta.test}`).digest("hex").slice(0, 24);
   const out = (l) => ({ items: l.items, worlds: l.worlds.map((w) => w.tables ?? null) });
-  writeFileSync(join(dir, `${name}.json`), JSON.stringify({ ...meta, written: REAL_NOW(), flags: [...mine.flags].sort(), ...(shared ? { prelude: out(prelude) } : {}), ...out(mine) }));
+  writeFileSync(join(dir, `${name}.json`), JSON.stringify({ ...meta, written: REAL_NOW(), flags: [...mine.flags].sort(), runtimes: mine.runtimes.map(({ text: _t, ...r }) => r), ...(shared ? { prelude: out(prelude) } : {}), ...out(mine) }));
 }

@@ -3,7 +3,7 @@ import { coverage } from "./coverage.mjs";
 import { deviations } from "./deviations.mjs";
 import { normalise } from "./normalize.mjs";
 
-const NOT_AN_ORACLE = /^(tampered|mocked|concurrent|patched:.*|driven_below_the_api|shared_setup|wall_clock|adapter_not_recorded)$/;
+const NOT_AN_ORACLE = /^(tampered|mocked|concurrent|patched:.*|driven_below_the_api|shared_setup|wall_clock|adapter_not_recorded|outside_not_recorded|unrecorded_argument|given_cut)$/;
 const CUT_EVENTS = /^(program_(submitted|admitted|refused|started|ended)|amendment_requested|package_amended|changeset_.*)$/;
 const LEAKS = [/[A-Z]:[\\/]+Users/i, /AppData/i, /(?<!>)\/home\/(?!(?:a|user)\b)\w/, /BEGIN [A-Z ]*PRIVATE KEY/, /\bsk-ant-/, /\bgh[pousr]_[A-Za-z0-9]{20}/, /\bgithub_pat_/, /\bAKIA[A-Z0-9]{12}/, /ed25519:[A-Za-z0-9+/=]{40}/];
 

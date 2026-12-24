@@ -14,6 +14,7 @@ const entries = {
   resolveId(source, importer) {
     const from = importer?.replaceAll("\\", "/");
     if (!from || !/\/runtime\/test\//.test(from) || from.endsWith("asks-hook.ts")) return undefined;
+    if (source === "@mandate/bridge/mode" || /\/bridge\/src\/mode\.ts$/.test(source.replaceAll("\\", "/"))) return `${PREFIX}mode`;
     const helper = /^\.\/([\w-]+)\.js$/.exec(source)?.[1];
     if (helper && WRAPPED_HELPERS.includes(helper)) return `${PREFIX}test/${helper}`;
     const module = /^\.\.?\/(?:\.\.\/)?src\/([\w-]+)\.js$/.exec(source)?.[1];
@@ -22,6 +23,14 @@ const entries = {
   },
   load(id) {
     if (!id.startsWith(PREFIX)) return undefined;
+    if (id === `${PREFIX}mode`) {
+      return [
+        `import { withCompiler as real } from "@mandate/bridge/mode";`,
+        `import { otherCompiler } from ${JSON.stringify(recorder)};`,
+        `export * from "@mandate/bridge/mode";`,
+        `export const withCompiler = otherCompiler(real);`,
+      ].join("\n");
+    }
     const [side, module] = id.slice(PREFIX.length).split("/");
     const file = at(`../${side}/${module}.ts`);
     const skip = HELPER_FUNCTIONS[module] ?? [];
