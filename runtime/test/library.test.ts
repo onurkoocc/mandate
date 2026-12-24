@@ -356,7 +356,7 @@ describe("a package of 0.6 at load", () => {
   });
 
   it("refuses no batch commit step by name (a critical effect in a map body runs, B9)", () => {
-    const text = relabel(read("conformance/E1708b/program.mdt"))
+    const text = relabel(read("history/pre-0.8/conformance/E1708b/program.mdt"))
       .replace(/\/\/\/ The ERP[\s\S]*?\n}\n\n/, "")
       .replace("capability ErpDraft = tool.call(erp, post_draft)\n", "")
       .replace("caps   ErpDraft, Files", "caps   Files")

@@ -2,7 +2,9 @@
 //! fixtures (`fixtures/`, `fixtures/syntax/` among them, the programs
 //! `vectors/programs/` lists the outputs of) and the programs of the
 //! conformance cases (`conformance/*/*.mdt`, the `input` of the compile
-//! cases and the sub-programs and modules they bring).
+//! cases and the sub-programs and modules they bring), and those the cases of
+//! 0.1 to 0.7 had (`history/pre-0.8/conformance/*/*.mdt`), as long as the
+//! compiler reads those languages.
 //!
 //! Each file must read (`load(text, "mdt")` with no error); what is printed
 //! must read back to the same canonical IR; and printing that again must give
@@ -10,7 +12,7 @@
 //! and the golden outputs do), only that the printer is the inverse of the
 //! parser on real programs.
 //!
-//! Some files under `conformance/` are inputs the cases expect to be refused
+//! Some files of the cases are inputs the cases expect to be refused
 //! (a lexical error, say). Such a file is excluded by rule, not by name: it
 //! must give at least one error and no program, and it is printed with the
 //! codes it gave. A file excluded that reads after all fails the gate, so does
@@ -26,9 +28,14 @@
     missing_docs
 )]
 
+use std::collections::BTreeSet;
+
 use mandate_ir::{Value, canonicalize, has_errors};
 use mandate_syntax::{SourceKind, load, print_program};
-use mandate_testkit::{conformance_cases, files, read_json, read_text, run_gate, subdirectories};
+use mandate_testkit::{
+    before_0_8, cases_before_0_8, conformance_cases, files, read_json, read_text, run_gate,
+    subdirectories,
+};
 
 /// Files that do not round trip, by path, with the reason. None.
 const PENDING: &[&str] = &[];
@@ -52,13 +59,20 @@ fn mdt_files_below(dir: &str) -> Vec<String> {
         .collect()
 }
 
-/// The `.mdt` files in the directories of the conformance cases.
+/// The `.mdt` files in the directories of the conformance cases, as they are
+/// and as they were before 0.8. A case that is the same file in both is read
+/// once.
 fn mdt_files_of_the_cases() -> Vec<String> {
-    conformance_cases()
+    let today = conformance_cases()
         .expect("the conformance cases")
         .into_iter()
-        .flat_map(|(id, _)| mdt_files(&format!("conformance/{id}")))
-        .collect()
+        .map(|(id, _)| format!("conformance/{id}"));
+    let before = cases_before_0_8()
+        .expect("the cases before 0.8")
+        .into_iter()
+        .map(|(id, _)| before_0_8(&format!("conformance/{id}")));
+    let dirs: BTreeSet<String> = today.chain(before).collect();
+    dirs.iter().flat_map(|dir| mdt_files(dir)).collect()
 }
 
 /// What a file that is not a program to print gave: `Some(codes)` for a file

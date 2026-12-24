@@ -83,7 +83,7 @@ workflow MatchAll(mode: Mode) -> Batch
   let posted = map d in reviewed.declined max 60 {
     let w = switch mode {
       _ => {
-        if d.index == 0 {
+        if inv.total_cents == 0 {
           verify d.value against Matched(inv, d.value)
         } else {
           d.value

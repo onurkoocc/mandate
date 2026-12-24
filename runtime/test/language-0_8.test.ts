@@ -21,7 +21,10 @@ const under = (text: string, language: string): string => text.replace(/^mandate
 
 const MINIMAL_08 = read("fixtures/assurance/minimal.mdt");
 const MINIMAL_07 = read("fixtures/attention/minimal.mdt");
-/** The importer of conformance/E1602, a program of 0.6, and the module it imports under the header of 0.7 and of 0.8. */
+/**
+ * The importer of conformance/E1602, which each test reads under the header it names (`under`), and the module it
+ * imports under the header of 0.7 and of 0.8.
+ */
 const READER = read("conformance/E1602/program.mdt");
 const TYPES_07 = read("conformance/E1609a/types.mdt");
 const TYPES_08 = read("conformance/E1609d/types.mdt");

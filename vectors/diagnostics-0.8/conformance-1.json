@@ -8470,33 +8470,23 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [1, 1156, 1, 1348]
+              "span": [1, 932, 1, 1124]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/3/value/args/0/value",
-              "span": [1, 3016, 1, 3043]
+              "span": [1, 3308, 1, 3335]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge",
+              "effect": "land",
               "contract": "Small"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
-            "at": {
-              "path": "/defs/Ship/body/3/value",
-              "span": [1, 2965, 1, 3127]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -8533,32 +8523,22 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [1, 1156, 1, 1348]
+              "span": [1, 932, 1, 1124]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/4/value/args/0/value",
-              "span": [1, 3132, 1, 3159]
+              "span": [1, 3424, 1, 3451]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge"
+              "effect": "land"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
-            "at": {
-              "path": "/defs/Ship/body/4/value",
-              "span": [1, 3081, 1, 3243]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -8595,7 +8575,7 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [1, 1156, 1, 1348]
+              "span": [1, 932, 1, 1124]
             },
             "docs": "mandate explain MDT-W0601"
           },
@@ -8605,7 +8585,7 @@
             "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect tag_release: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/4/value/args/0/value",
-              "span": [1, 3203, 1, 3266]
+              "span": [1, 3533, 1, 3596]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
@@ -8647,32 +8627,22 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [1, 1156, 1, 1348]
+              "span": [1, 932, 1, 1124]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/3/value/args/0/value",
-              "span": [1, 3016, 1, 3112]
+              "span": [1, 3308, 1, 3404]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge"
+              "effect": "land"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
-            "at": {
-              "path": "/defs/Ship/body/3/value",
-              "span": [1, 2965, 1, 3196]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -8709,32 +8679,22 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [1, 1156, 1, 1348]
+              "span": [1, 932, 1, 1124]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/3/value/args/0/value",
-              "span": [1, 3016, 1, 3115]
+              "span": [1, 3308, 1, 3407]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge"
+              "effect": "land"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
-            "at": {
-              "path": "/defs/Ship/body/3/value",
-              "span": [1, 2965, 1, 3199]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -8771,49 +8731,39 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [1, 1156, 1, 1348]
+              "span": [1, 932, 1, 1124]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1708",
             "severity": "error",
-            "message": "The critical effect git.merge runs inside a map's body, and it cannot be undone. In a map's body a critical effect is a batch commit step only when it is not irreversible, no envelope or environment hands it to a person, its idempotent_by key reads the item, and the map runs its items one at a time and is in no other map; else run it after the map (spec/library.md \"The batch commit step\").",
+            "message": "The critical effect land runs inside a map's body, and it cannot be undone. In a map's body a critical effect is a batch commit step only when it is not irreversible, no envelope or environment hands it to a person, its idempotent_by key reads the item, and the map runs its items one at a time and is in no other map; else run it after the map (spec/library.md \"The batch commit step\").",
             "at": {
               "path": "/defs/Ship/body/5/value/body/0/value",
-              "span": [1, 3531, 1, 3684]
+              "span": [1, 3861, 1, 4047]
             },
             "docs": "mandate explain MDT-E1708",
             "facts": {
               "map": "/defs/Ship/body/5/value",
               "kind": "critical_effect",
-              "what": "git.merge",
+              "what": "land",
               "condition": "irreversible"
             }
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/5/value/body/0/value/args/0/value",
-              "span": [1, 3582, 1, 3605]
+              "span": [1, 3907, 1, 3930]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge",
+              "effect": "land",
               "contract": "Small"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
-            "at": {
-              "path": "/defs/Ship/body/5/value/body/0/value",
-              "span": [1, 3531, 1, 3684]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -8850,7 +8800,7 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [1, 1156, 1, 1348]
+              "span": [1, 932, 1, 1124]
             },
             "docs": "mandate explain MDT-W0601"
           },
@@ -8860,7 +8810,7 @@
             "message": "This value rests on its verification against Signed, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/3/value/args/0/value",
-              "span": [1, 2983, 1, 3011]
+              "span": [1, 3280, 1, 3308]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
@@ -8874,7 +8824,7 @@
             "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
             "at": {
               "path": "/defs/Ship/body/3/value",
-              "span": [1, 2932, 1, 3095]
+              "span": [1, 3229, 1, 3392]
             },
             "docs": "mandate explain MDT-E0405"
           },
@@ -8884,7 +8834,7 @@
             "message": "Signed.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Signed/accept/small/by/static",
-              "span": [1, 3615, 1, 3736]
+              "span": [1, 3911, 1, 4032]
             },
             "docs": "mandate explain MDT-W0601"
           },
@@ -8974,32 +8924,22 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [30, 15, 30, 33]
+              "span": [28, 15, 28, 33]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/4/value/args/0/value",
-              "span": [53, 20, 53, 24]
+              "span": [58, 15, 58, 19]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge"
+              "effect": "land"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
-            "at": {
-              "path": "/defs/Ship/body/4/value",
-              "span": [53, 3, 53, 53]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -9034,33 +8974,23 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [30, 15, 30, 33]
+              "span": [28, 15, 28, 33]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/4/value/args/0/value",
-              "span": [50, 20, 50, 24]
+              "span": [55, 15, 55, 19]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge",
+              "effect": "land",
               "contract": "Small"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
-            "at": {
-              "path": "/defs/Ship/body/4/value",
-              "span": [50, 3, 50, 53]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -9095,33 +9025,23 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [30, 15, 30, 33]
+              "span": [28, 15, 28, 33]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/4/value/args/0/value",
-              "span": [54, 20, 54, 24]
+              "span": [59, 15, 59, 19]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge",
+              "effect": "land",
               "contract": "Small"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
-            "at": {
-              "path": "/defs/Ship/body/4/value",
-              "span": [54, 3, 54, 53]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -9156,32 +9076,22 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [30, 15, 30, 33]
+              "span": [28, 15, 28, 33]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/4/value/args/0/value",
-              "span": [58, 20, 58, 24]
+              "span": [63, 15, 63, 19]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge"
+              "effect": "land"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
-            "at": {
-              "path": "/defs/Ship/body/4/value",
-              "span": [58, 3, 58, 53]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -9216,33 +9126,23 @@
             "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
             "at": {
               "path": "/defs/Named/accept/named/by/static",
-              "span": [30, 15, 30, 33]
+              "span": [28, 15, 28, 33]
             },
             "docs": "mandate explain MDT-W0601"
           },
           {
             "code": "MDT-E1505",
             "severity": "error",
-            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect land: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
             "at": {
               "path": "/defs/Ship/body/4/value/args/0/value",
-              "span": [56, 20, 56, 24]
+              "span": [61, 15, 61, 19]
             },
             "docs": "mandate explain MDT-E1505",
             "facts": {
-              "effect": "git.merge",
+              "effect": "land",
               "contract": "Small"
             }
-          },
-          {
-            "code": "MDT-E0405",
-            "severity": "error",
-            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
-            "at": {
-              "path": "/defs/Ship/body/4/value",
-              "span": [56, 3, 56, 53]
-            },
-            "docs": "mandate explain MDT-E0405"
           },
           {
             "code": "MDT-W0601",
@@ -11536,41 +11436,6 @@
               "map": "/defs/Run/body/0/value",
               "kind": "person",
               "what": "human step"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "name": "E1708a",
-      "kind": "compile",
-      "door": "check_patched",
-      "input": {
-        "file": "../E1702/program.mdt",
-        "kind": "mdt"
-      },
-      "modules": [],
-      "lock": null,
-      "uses": [
-        "patch"
-      ],
-      "result": {
-        "ok": false,
-        "diagnostics": [
-          {
-            "code": "MDT-E1708",
-            "severity": "error",
-            "message": "The critical effect git.comment runs inside a map's body, and the map runs par 2 items at once. In a map's body a critical effect is a batch commit step only when it is not irreversible, no envelope or environment hands it to a person, its idempotent_by key reads the item, and the map runs its items one at a time and is in no other map; else run it after the map (spec/library.md \"The batch commit step\").",
-            "at": {
-              "path": "/defs/Run/body/0/value/body/0/value",
-              "span": [1, 1338, 1, 1564]
-            },
-            "docs": "mandate explain MDT-E1708",
-            "facts": {
-              "map": "/defs/Run/body/0/value",
-              "kind": "critical_effect",
-              "what": "git.comment",
-              "condition": "par"
             }
           }
         ]

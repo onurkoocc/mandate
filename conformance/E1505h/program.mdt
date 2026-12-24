@@ -1,4 +1,4 @@
-// The release program of E1505, the change it merges picked by a switch whose
+// The release program of E1505, the change it lands picked by a switch whose
 // second arm is the value a person may waive (spec/library.md "waive by").
 
 mandate @ 0.8
@@ -20,8 +20,6 @@ contract Small(c: Change) {
   accept small "The change is small"
     by static c.risk < 3
     waive by owner
-  accept seen "The reviewer approves the change"
-    by human.approve(role: reviewer)
 }
 
 /// A change names the branch it merges.
@@ -32,13 +30,20 @@ contract Named(c: Change) {
     by human.approve(role: reviewer)
 }
 
+/// Puts a change on the main branch; `seen` is the change a person approved.
+effect land(c: Verified<Change>, seen: Verified<Change>) -> Receipt<Text>
+  requires caps git.pr("example/app")
+  critical
+  irreversible
+  idempotency required
+
 effect tag_release(name: Text, c: Verified<Change>) -> Receipt<Text>
   requires caps git.pr("example/app")
   critical
   irreversible
   idempotency required
 
-/// Merges a change and tags its release, once a reviewer approved.
+/// Lands a change and tags its release, once a reviewer approved.
 workflow Ship(change: Change, mode: Mode) -> Bool
   caps   PR
   budget { time: 1h }
@@ -50,7 +55,7 @@ workflow Ship(change: Change, mode: Mode) -> Bool
     Strict => named
     Loose  => small
   }
-  effect git.merge(pick) idempotent_by change.branch
+  effect land(pick, named) idempotent_by change.branch
   effect tag_release(change.branch, named) idempotent_by change.branch
   true
 }

@@ -1,6 +1,7 @@
 //! Runs, with this crate alone, the conformance cases whose pinned hashes
-//! need only reading a program given as JSON IR (`conformance/`, see its
-//! README): a case with a JSON input and none of `patch`, `modules`,
+//! need only reading a program given as JSON IR, as they are
+//! (`conformance/`, see its README) and as they were in 0.1 to 0.7
+//! (`history/pre-0.8/conformance/`): a case with a JSON input and none of `patch`, `modules`,
 //! `lock`, `subprogram`, `amendment` and `base` that expects `ok` with
 //! `hashes` and no diagnostics. [`load_json`] must accept the input with no
 //! diagnostic, and `hash_program` must give the program hash (and the
@@ -28,7 +29,7 @@
 use std::collections::BTreeMap;
 
 use mandate_ir::{Value, canonicalize, hash_program, load_json};
-use mandate_testkit::{conformance_cases, read_bytes};
+use mandate_testkit::{before_0_8, cases_before_0_8, conformance_cases, read_bytes};
 
 /// Members of a case that only a compiler can honour.
 const NEEDS_A_COMPILER: [&str; 9] = [
@@ -123,31 +124,37 @@ fn check_hashes(program: &Value, want: &Value) -> Vec<String> {
 
 #[test]
 fn cases_whose_hashes_need_only_loading_json() {
-    let cases = conformance_cases().expect("the conformance cases");
+    let mut cases: Vec<(String, Value)> = Vec::new();
+    for (id, case) in conformance_cases().expect("the conformance cases") {
+        cases.push((format!("conformance/{id}"), case));
+    }
+    for (id, case) in cases_before_0_8().expect("the cases before 0.8") {
+        let dir = before_0_8(&format!("conformance/{id}"));
+        // A case of no version is the same file in both.
+        if cases.iter().all(|(d, _)| *d != dir) {
+            cases.push((dir, case));
+        }
+    }
     let mut run: Vec<String> = Vec::new();
 
     let mut ran = 0_usize;
     let mut skipped: BTreeMap<String, usize> = BTreeMap::new();
     let mut failures: Vec<String> = Vec::new();
-    for (name, case) in &cases {
-        let dir = format!("conformance/{name}");
+    for (dir, case) in &cases {
+        let name = dir.rsplit('/').next().unwrap_or(dir);
         assert_eq!(
             str_of(case, "format"),
             "mandate/conformance-case/0.1",
             "{name}"
         );
-        assert_eq!(
-            str_of(case, "id"),
-            name.as_str(),
-            "the id is the directory name"
-        );
+        assert_eq!(str_of(case, "id"), name, "the id is the directory name");
         match plan(case) {
             Err(reason) => *skipped.entry(reason).or_default() += 1,
             Ok(want) => {
                 ran += 1;
-                run.push(name.clone());
+                run.push(dir.clone());
                 let input = case.get("input").expect("a case has an input");
-                let loaded = load_json(&read_input(&dir, input));
+                let loaded = load_json(&read_input(dir, input));
                 let problems = match loaded.program {
                     Some(program) if loaded.diagnostics.is_empty() => check_hashes(&program, want),
                     _ => vec![format!(
@@ -155,7 +162,7 @@ fn cases_whose_hashes_need_only_loading_json() {
                         loaded.diagnostics
                     )],
                 };
-                failures.extend(problems.into_iter().map(|p| format!("{name}: {p}")));
+                failures.extend(problems.into_iter().map(|p| format!("{dir}: {p}")));
             }
         }
     }

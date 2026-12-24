@@ -106,11 +106,20 @@
     },
     {
       "op": "replace",
-      "path": "/defs/Ship/body/3/value/args/0/value",
-      "value": {
-        "op": "var",
-        "name": "signed"
-      }
+      "path": "/defs/Ship/body/3/value/name",
+      "value": "git.merge"
+    },
+    {
+      "op": "replace",
+      "path": "/defs/Ship/body/3/value/args",
+      "value": [
+        {
+          "value": {
+            "op": "var",
+            "name": "signed"
+          }
+        }
+      ]
     },
     {
       "op": "remove",

@@ -1678,7 +1678,7 @@ version text and the hashes that carry it changed. It is held by gates of its ow
 - **`golden/0.8.json`**: for the 0.8 programs of `fixtures/assurance/` (`minimal.mdt` and `shop.mdt`: two
   programs, 17 outputs each), the digest of each output text, made by the code of
   `golden/0.6.json` (`crates/mandate-testkit/tests/golden_0_8.rs`).
-- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (402 cases) and of the
+- **`diagnostics-0.8/`**: the whole result of every compile case of 0.8 (401 cases) and of the
   check and `load` of every 0.8 program, in the layout of `diagnostics-0.6/`
   (`crates/mandate-testkit/tests/diagnostics_0_8.rs`; the code is shared with
   `diagnostics_0_6.rs`, `tests/rust_diagnostics/`).
@@ -1735,7 +1735,7 @@ the compiler's order. The gates that do this:
 | diagnostic vectors | the whole result of every compile case of `conformance/` and of the checks of every golden program | 193 | `crates/mandate-testkit/tests/diagnostics.rs` |
 | diff vectors | the results of the comparing functions and the documents of 183 pairs | 183 | `crates/mandate-testkit/tests/diff_vectors.rs` |
 | corpus | every call the TypeScript's own tests make to a front door, input and whole result | 1226 | `crates/mandate-testkit/tests/corpus.rs` |
-| conformance cases | `ok`, the diagnostics one to one by `code` and `path`, `facts` as a subset, `hashes` (the rule of `conformance/README.md`; messages and spans are held by the diagnostic vectors) | 566: 402 of language 0.8, 107 of 0.7, 21 of 0.6, and 36 of an earlier version or of none | `crates/mandate-testkit/tests/conformance.rs` |
+| conformance cases | `ok`, the diagnostics one to one by `code` and `path`, `facts` as a subset, `hashes` (the rule of `conformance/README.md`; messages and spans are held by the diagnostic vectors) | 565: 401 of language 0.8, 107 of 0.7, 21 of 0.6, and 36 of an earlier version or of none | `crates/mandate-testkit/tests/conformance.rs` |
 | syntax and spans | the IR, its span table, every diagnostic and the text `fmt` prints, for every input of `syntax.json` and `spans/` | 1056, 541, 480 and 21 | `crates/mandate-syntax/tests/` |
 | written inputs | what the TypeScript gives for inputs written to reach what no stored result does (`crates/mandate-check/tests/*/inputs.json`, `crates/mandate-views/tests/data/inputs.json`), written by `scripts/caps-vectors.mjs`, `front-vectors.mjs`, `lock-vectors.mjs`, `static-vectors.mjs`, `doors-vectors.mjs` and `views-vectors.mjs` until the tag `ts-reference-final`, frozen since | | `crates/mandate-check/tests/`, `crates/mandate-views/tests/vectors.rs` |
 | tool schema digests | the digest `schemaDigest` of `runtime/src/mcp-client.ts` (built to `runtime/dist`) gives for 34 MCP tools written as JSON text (no `outputSchema`, `outputSchema` empty or null, member order, nested and deep schemas, non-ASCII and astral names and strings, members sorted by UTF-16, lone surrogates, numbers JSON writes differently from their text, empty objects, a member given twice), with the canonical text it hashes, and 29 texts the door must refuse; written by `scripts/tool-digest-vectors.mjs` (found by the `scripts/*-vectors.mjs` loop of CI and `docker/run-job.sh`) | 34 tools, 29 refused | `crates/mandate-check/tests/connector_doors.rs` (door `tool_schema_digest`) |
@@ -1830,11 +1830,11 @@ fails when an entry of a list passes or names nothing.
   `crates/mandate-syntax/tests/deep.rs` (`calls_nested_as_deep_as_the_size_limit`,
   `records_nested_as_deep_as_the_size_limit`, `a_capability_too_deep_for_typescript_to_sort`),
   where the Rust's diagnostic is written down; no vector carries these inputs.
-- **The `fmt` round trip excludes 2 programs of 99: `conformance/E1402b/program.mdt` and `conformance/S11j/program.mdt`.**
-  `crates/mandate-syntax/tests/roundtrip.rs` prints `excluded 2: does not read
-  (refused with no program): conformance/E1402b/program.mdt (MDT-E1402); conformance/S11j/program.mdt (MDT-E0101)`. Each case expects
+- **The `fmt` round trip excludes 3 programs of 379: `conformance/E1402b/program.mdt`, as it is and as it was before 0.8 (`history/pre-0.8/`), and `conformance/S11j/program.mdt`.**
+  `crates/mandate-syntax/tests/roundtrip.rs` prints `excluded 3: does not read
+  (refused with no program): conformance/E1402b/program.mdt (MDT-E1402); conformance/S11j/program.mdt (MDT-E0101); history/pre-0.8/conformance/E1402b/program.mdt (MDT-E1402)`. Each case expects
   that refusal; a file excluded by this rule must give an error and no program, and
-  one that reads after all fails the gate. The 97 others (the six programs of 0.6 in `fixtures/library/` and the programs and modules of the 0.6 cases in `conformance/` among them; a 0.6 case whose text is refused gives it inline in its `case.json`, so it is not a file here) are read, printed, read back to
+  one that reads after all fails the gate. The 376 others (the programs of `fixtures/`, those of the cases of `conformance/` and those the cases of 0.1 to 0.7 had, in `history/pre-0.8/conformance/`; a 0.6 case whose text is refused gives it inline in its `case.json`, so it is not a file here) are read, printed, read back to
   the same canonical IR, and printed to the same text.
 - **A lone UTF-16 surrogate.** A Rust string cannot hold one, so where the TypeScript's
   message quotes half of a surrogate pair (an unexpected character outside the Basic

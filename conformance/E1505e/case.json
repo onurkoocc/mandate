@@ -38,12 +38,18 @@
               "op": "expr",
               "value": {
                 "op": "effect",
-                "name": "git.merge",
+                "name": "land",
                 "args": [
                   {
                     "value": {
                       "op": "var",
                       "name": "c"
+                    }
+                  },
+                  {
+                    "value": {
+                      "op": "var",
+                      "name": "named"
                     }
                   }
                 ],
@@ -75,7 +81,7 @@
         "facts": {
           "map": "/defs/Ship/body/5/value",
           "kind": "critical_effect",
-          "what": "git.merge",
+          "what": "land",
           "condition": "irreversible"
         }
       },
@@ -83,12 +89,8 @@
         "code": "MDT-E1505",
         "path": "/defs/Ship/body/5/value/body/0/value/args/0/value",
         "facts": {
-          "effect": "git.merge"
+          "effect": "land"
         }
-      },
-      {
-        "code": "MDT-E0405",
-        "path": "/defs/Ship/body/5/value/body/0/value"
       },
       {
         "code": "MDT-W0601",

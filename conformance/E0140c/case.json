@@ -3,7 +3,7 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E0140c",
   "kind": "compile",
-  "title": "A connector's template in a lock of 0.8 holds {secret} exactly once.",
+  "title": "A connector's template in a lock of format 0.7 holds {secret} exactly once.",
   "spec": [
     "spec/lock.md#libraries-and-connectors-06",
     "spec/library.md#lock-06"

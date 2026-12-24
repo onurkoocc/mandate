@@ -13,6 +13,17 @@ file read them (the compile cases by
 `crates/verify-journal/tests/conformance.rs`), and the journal cases are also
 read by the TypeScript runtime's tests.
 
+The cases of languages 0.1 to 0.7 are in `history/pre-0.8/conformance/`, as they
+were. Here most of them are written again in 0.8, under the same id and with the
+same claim, and the ones that read `fixtures/` or `lib/` still name their old
+language. The sections "Cases of 0.6" and "Cases of 0.7" below describe the old
+cases; where they and a `case.json` here differ, the `case.json` says what holds
+in 0.8. These cases are only there, because one language version cannot state them
+or another case here states the same: `A01b`, `A02b`, `E0101e`, `E0101f`, `E0104c`,
+`E0104d`, `E0104g`, `E0121b`, `E0121d`, `E0121f`, `E0220i`, `E0301b`, `E1501d`,
+`E1602b`, `E1603`, `E1603a`, `E1603b`, `E1609b`, `E1708a`, `E1907c`, `E1911`,
+`E1911a`, `S02c`, `S02g`, `S02j`, `S03e` to `S03h` and `S04c`.
+
 A journal case (J01–J16) is a claim about a journal verifier instead: this export
 of a run's journal, under these public keys, gives this report (spec/journal.md).
 
@@ -45,11 +56,10 @@ tests; the TypeScript tests that read the cases pass over a directory without a
   case checks (after the patch) must declare that language. A case that
   expects E0103 for a version no compiler reads may name instead the version
   of the compiler it is written for, when that is one only the Rust compiler
-  reads (`S02h`: a program of `mandate/0.9`, a case of `mandate/0.6`). So may a
+  reads (`S02h`: a program of `mandate/0.9`, a case of `mandate/0.8`). So may a
   case about how a program of an earlier version meets what that version adds,
-  which the TypeScript could not run or would write vectors for (`E0104d`: a
-  program of 0.5 with fields of 0.6; `E1603`: a program of 0.5 that imports a
-  module of 0.6): its program declares a version the Rust reads that is older
+  which the TypeScript could not run or would write vectors for (`E1603c`: a
+  program of 0.5 that imports a module of 0.8): its program declares a version the Rust reads that is older
   than the case's. A text that does not read declares the version of its header
   (`mandate @ 0.6`). A case of `mandate/0.6`, `mandate/0.7` or `mandate/0.8` is a case of the Rust
   compiler alone (see "Cases of 0.6", "Cases of 0.7" and "Cases of 0.8").
@@ -279,7 +289,6 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | Case | Claim | Code |
 |---|---|---|
 | `S02f` | A 0.6 program with none of what 0.6 adds checks | — |
-| `S02g` | An unknown field of a 0.6 program is refused: its IR is closed by `spec/ir-0.6.schema.json` | E0104 |
 | `S02h` | An unknown version (`mandate/0.9`) is refused, and the versions the Rust compiler reads are 0.1 to 0.8 | E0103 |
 | `E0140` | A 0.5 lock that carries `libraries`, a field of format 0.6 | E0140 |
 | `E0140a` | A 0.6 lock whose library has a version that is not `MAJOR.MINOR.PATCH` and a module with no program hash | E0140 |
@@ -287,21 +296,15 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `P01` | A 0.6 module with `pub` before each of the 13 kinds of definition and doc lines checks; its hashes cover each `pub` and `doc` | — |
 | `P01a` | The IR `P01` reads to, as JSON IR: the 0.6 schema takes `pub` and `doc` on every kind; the hashes are `P01`'s | — |
 | `P01b` | One doc line changed: a new program hash and a new hash of that definition, no other | — |
-| `E0104d` | `doc` and `pub` (on a type) in the IR of a program of 0.5 | E0104 |
 | `E0101` | A doc line inside the body of a definition | E0101 |
 | `E0101a` | A doc line before a `use` | E0101 |
 | `E0101b` | A doc line before `module` | E0101 |
 | `E0101c` | A doc line at the end of the file | E0101 |
 | `E0101d` | A doc line followed by a blank line before the definition | E0101 |
-| `E0101e` | `pub type` in a program of 0.5: before 0.6, `pub` stands before a `fn` only | E0101 |
-| `E0101f` | `///` lines everywhere in a program of 0.5 are comments: it checks with the hashes of its text without them | — |
 | `E0101g` | A `///` comment at the end of a line of code, on the line before a definition | E0101 |
 | `E1602` | A name of a 0.6 module that is not `pub`, in a `use` list (a mutation of a program that checks) | E1602 |
 | `E1602a` | A type written with the path of a module that is not the standard library's (`example.library.types.Invoice`, after a `use` that lists `Invoice`) is no name in 0.6: an unknown type (a mutation) | E0120 |
 | `E1602c` | A program of 0.5 that imports a module without a list and names its constant and type with the module's path, declared 0.6 (a mutation): the `use` is not closed, and neither `domain` nor `domain.Ticket` is a name | E1604, E0120 |
-| `E1602b` | A 0.6 program names definitions of a 0.5 module, none of them `pub`, through its `use` list | — |
-| `E1603` | A program of 0.5 that imports a module of 0.6 (a mutation: the program's `language`) | E1603 |
-| `E1603a` | A module of 0.5, definitions only, that imports a module of 0.6 | E1603 |
 | `E1604` | A `use` of a module the check is not given (a mutation: one `use` added) | E1604 |
 | `E1604a` | A `use` of `std.patterns`, built into the compiler, needs no module; a name of its list the library does not define (a mutation: one `use` added) | E0120 |
 | `E1604b` | Imports of `std`, `std.decision` and a module the check is given | — |
@@ -350,10 +353,8 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `E1408a` | A lock entry with the digest of a tool the connector does not declare | E1408 |
 | `E0140c` | A connector's `template` in the lock with `{secret}` twice | E0140 |
 | `E0301a` | An effect with two `requires caps`, the second covered by no capability of the workflow | E0301, W0310 |
-| `E0301b` | The program of `E0301a` as 0.5: only the first `requires caps` is compared, as before | — |
 | `E0121` | An effect named `Tool` in a program of 0.6, which would decide what covers every read-only tool (a mutation: the effect added, the workflow without `ErpRead`) | E0121 |
 | `E0121a` | The same effect, with the agent that declares `Tool` holding only its model capability | E0121 |
-| `E0121b` | A program of 0.5 with an effect named `Model` is read as before | — |
 | `E1406a` | A map's `with caps` that hands a write tool, its body delegating through a function | E1406 |
 | `E1406b` | A map's `with caps` that hands a write tool, its body delegating directly | E1406 |
 | `E0220c` | An agent that holds a connector's read-only tools whose class is above what its model capability may receive | E0220 |
@@ -417,9 +418,7 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `E1708k` | An effect in a map in the body of another map | E1708 |
 | `E1708l` | A review in a map's body | E1708 |
 | `E0121c` | A type named `Declined` in a program of 0.6, which would type what a review declined (a mutation: the type added) | E0121 |
-| `E0121d` | A use list that brings a type named `Declined` from a module of 0.5 | E0121 |
 | `E0121e` | A connector named `human` with a tool `review`, which would make `human.review(…)` that tool | E0121 |
-| `E0121f` | A use list that brings the name `tool`, the root of a standard module, from another module | E0121 |
 | `E1504b` | A criterion met by a function that calls a function that asks a person, with a waiver | E1504 |
 | `E0213a` | An extern whose result is an alias of `Review` | E0213 |
 | `E0213b` | An extern whose result is a record with a `Review` in a field | E0213 |
@@ -437,7 +436,6 @@ vectors. The Rust writes their whole results in `vectors/diagnostics-0.6/`.
 | `E0210d` | A declined item that an `on unmet` handler gives, posted | E0210 |
 | `E0210e` | A declined item that an `if`'s `else` gives, posted | E0210 |
 | `E0220f` | Restricted data given by a later arm of a `switch`, sent to a model that may receive internal data | E0220 |
-| `E0220i` | A call of a function in 0.6 is of the class of what it returns: a confidential row the function reads and returns as `Text`, handed to a model allowed public data (a mutation; spec/attention.md, the security note) | E0220 |
 | `E1706f` | The same in a lead's sub-program: its function's result handed to a delegation under an envelope whose `spawn.max_class` is public | E1706 |
 | `E0120e` | A call of `human.ask` after a variable of the body took the name `human` | E0120 |
 | `E0120f` | A call of a member of a value, `x.m()` | E0120 |
@@ -511,7 +509,6 @@ whose envelope has no shapes:
 | `E1711` | A shape that names nothing (a mutation) | E1711 |
 | `E1711a` | A shape that names a type of `std.patterns` (a mutation) | E1711 |
 | `E1709d` | An amendment that gives shapes to an envelope that had none | E1709 |
-| `E0104g` | `shapes` in the IR of a program of 0.4 | E0104 |
 
 What the cases of shapes cannot say (the `shape` an admitted sub-program's result
 names, the hash, the semantic diff and a patch's governance of a change to them, the
@@ -571,7 +568,6 @@ was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust
 | Case | Claim | Code |
 |---|---|---|
 | `S02i` | A 0.7 program with none of what 0.7 adds checks | — |
-| `S02j` | An unknown field of a 0.7 program is refused: its IR is closed by `spec/ir-0.7.schema.json` | E0104 |
 | `S02k` | A 0.7 program accepts a lock of an older format (0.6) | — |
 | `S02l` | A lock of format 0.7, read by `spec/lock-0.7.schema.json`, with a 0.7 program | — |
 | `E0140d` | An unknown field of a 0.7 lock is refused: the 0.7 lock schema is closed | E0140 |
@@ -580,7 +576,6 @@ was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust
 | `E1509b` | `test.verify`, alone and joined to another part with `and`, is not a reserved name: it checks | — |
 | `A01` | A 0.7 program with stages checks (`fixtures/attention/stages.mdt`): a workflow in two stages, a pattern in four applied by a workflow whose expansion has them | — |
 | `A01a` | `stage` is an ordinary name in a 0.7 program wherever a name and a string do not follow it on its line | — |
-| `A01b` | Before 0.7 a stage line is ordinary names: in a 0.6 program, `stage collect "Collect"` is three expressions | E0120 |
 | `E0104h` | A stage in the IR of a 0.6 program (a mutation: one statement added) | E0104 |
 | `E0104i` | A stage title of 81 characters, refused by the 0.7 schema (a mutation) | E0104 |
 | `E0104j` | An empty stage title (a mutation) | E0104 |
@@ -598,7 +593,6 @@ was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust
 | `E1902g` | A stage title with a line separator, U+2028 (a mutation: the title) | E1902 |
 | `A02` | A 0.7 program with reports checks (`fixtures/attention/reports.mdt`): a pattern reporting to its role slot, applied; a workflow reporting what a model wrote, a contract verified, a connector gave and the run counted, in a branch and a bounded loop | — |
 | `A02a` | `report` and `to` are ordinary names in a 0.7 program wherever a report's shape does not follow them | — |
-| `A02b` | Before 0.7 a report line is ordinary names: in a 0.6 program, `report to accountant` is three expressions | E0120 |
 | `A03` | A lead's sub-program that applies a listed shape has the pattern's stages and report through its expansion, and is admitted | — |
 | `E0101i` | A report title with an interpolation | E0101 |
 | `E0104k` | A report in the IR of a 0.6 program (a mutation: one statement added) | E0104 |
@@ -625,9 +619,7 @@ was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust
 | `E1905` to `E1905g` | A report in a map's body, a loop without `max_iter`, a function, an `on error`, an `on unmet` and an `on budget_exceeded` handler, a test, and directly before an `on error` (a mutation each) | E1905 |
 | `E1609` | A program of 0.6 (`fixtures/attention/batch.mdt`, a mutation: its `language`) whose lock pins `std.patterns` 2.0.0, a library of 0.7: refused at the pin and at the use | E1609 |
 | `E1609a` | A program of 0.6 that imports a module of 0.7 given to the check (the module of `E1602` under the header of 0.7) | E1609 |
-| `E1609b` | A program of 0.7 that imports a module of 0.6 given to the check (a mutation: its `language`) checks | — |
 | `E1609c` | A program of 0.7 whose lock pins `std.patterns` 1.0.0 reads 1.0.0 and checks | — |
-| `E1603b` | A program of 0.5 that imports a module of 0.7 is E1603, as for a module of 0.6 (a mutation: its `language`) | E1603 |
 | `L10` | `mandate publish` of a minor version of a library of 0.7 (`acme.reports` 1.1.0, `L10/versions/`) that adds a report: the signature widens | E1607 |
 | `L10a`, `L10b` | `mandate upgrade` to that version: not written without `--accept-governance`, written with it | — |
 | `L10c` | `mandate publish` of a minor version whose report's highest class rises (internal to confidential) | E1607 |
@@ -639,8 +631,6 @@ was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust
 | `E1907` to `E1907b` | A question in a loop without `max_iter`, in a function that calls itself (with E0502), and in what a recursion through a contract's `require` reaches (with E0502), in a workflow that declares `asks` | E1907 |
 | `S04b` | In 0.7 a cycle of calls through two contracts' `require` is a call cycle | E0502 |
 | `E1501c` | In 0.7 an approval's role that a parameter of its contract also names is refused, since a run reads the role in the contract's scope (a mutation of `fixtures/attention/asks.mdt`) | E1501 |
-| `E1501d` | In 0.7 the same of a contract of another module, of 0.6, that the program's `verify` reaches: refused at the `verify`, with the contract, its module and the place in it (`E1501d/lib.mdt`; a mutation: the contract) | E1501 |
-| `S04c`, `E1907c` | In 0.7 a cycle through a contract of another module, of 0.6, refused where the program reaches it, and with `asks` declared the question the cycle reaches (`cyc.mdt`; a mutation each: the contract) | E0502, E1907 |
 | `E0220h` | In 0.7 a call of a function is of the class of what it returns: a confidential row the function reads and returns as `Text`, handed to a model allowed public data (a mutation) | E0220 |
 | `E1908` to `E1908e` | `asks` in an agent's, a delegation's, a map's, a plan's, a skill's and a function's budget (a mutation each) | E1908 |
 | `E1706c` to `E1706e` | Under an envelope that limits `asks` (the room's `left.asks`): a sub-program whose static total does not fit what is left, one whose declared `asks` does not, and one whose total is unbounded and that declares none | E1706 |
@@ -648,7 +638,6 @@ was skipped by the TypeScript reference compiler with the cases of 0.6. The Rust
 | `A04` | A 0.7 program whose workflow written out and whose application of a pattern each have an owner checks with a 0.7 lock that has `role_classes` and `promotion: "required"` (`fixtures/attention/owner.mdt`) | — |
 | `E1910` | An owner on a workflow that has an envelope (a mutation: the owner added) | E1910 |
 | `E1910a`, `E1910b` | With `promotion: "required"`, a workflow written out and an application with neither an owner nor an envelope (a mutation each: the owner line removed) | E1910 |
-| `E1911`, `E1911a` | A 0.7 lock's `role_classes`, and its `promotion`, with a program of 0.6 (a mutation each: the program relabelled 0.6) | E1911 |
 | `A05` | A 0.7 program that shows confidential data to two roles in a review and its escalation, an approval, a question and a report checks with a lock that gives both of them `confidential` (`A05/program.mdt`) | — |
 | `E1909` to `E1909d` | With a lock, a `human.ask`, a `verify`'s approval, a report's fields, a review and a review's escalation that show confidential data to a role the lock leaves at `internal` (a mutation each: the site's role) | E1909 |
 | `E1909e` | The plan's mutation: the lock lowers the accountant to `internal`, and every site that shows it confidential data is refused | E1909 |
@@ -782,13 +771,13 @@ The gate prints what it ran, and the `journal` cases, which are not compile
 cases, as skipped:
 
 ```
-conformance cases: ran 566, passed 566, pending 0
+conformance cases: ran 565, passed 565, pending 0
 conformance cases: of the 0 pending, 0 give only what the TypeScript gives, in its order, and 0 are excluded by rule
   skipped 16: journal cases: a run's journal, which crates/verify-journal checks
-  of them 530 of language mandate/0.6, mandate/0.7, mandate/0.8, which only the Rust reads, each expectation written by hand
+  of them 529 of language mandate/0.6, mandate/0.7, mandate/0.8, which only the Rust reads, each expectation written by hand
 ```
 
-(582 cases: 566 `compile`, 402 of them of language 0.8, 107 of 0.7 and 21 of 0.6, and 16 `journal`; no case
+(581 cases: 565 `compile`, 401 of them of language 0.8, 107 of 0.7 and 21 of 0.6, and 16 `journal`; no case
 has the kind `run` yet.) A case
 that fails is named as `<door> @ conformance/<id> [codes]` with every
 difference. `pending` is the number of cases a list in the test holds back; the
@@ -811,7 +800,7 @@ crate alone, the cases that need only the strict JSON reader and the hashes, and
 counts the rest as skipped, with the reason (it prints `ran 7, skipped 165 (of
 172)`). It runs a `compile` case with a JSON input and none of `patch`,
 `modules`, `lock`, `subprogram`, `amendment` and `base`, when it expects `ok`
-with `hashes` and no diagnostics (E0104c, P01a, S10a, S10b, S11a, S11b, S11m): the
+with `hashes` and no diagnostics (P01a, S10a, S10b, S11a, S11b, S11m): the
 reader must accept the input with no diagnostic and the hashes must be the
 case's.
 

@@ -45,12 +45,8 @@
         "code": "MDT-E1505",
         "path": "/defs/Ship/body/3/value/args/0/value",
         "facts": {
-          "effect": "git.merge"
+          "effect": "land"
         }
-      },
-      {
-        "code": "MDT-E0405",
-        "path": "/defs/Ship/body/3/value"
       },
       {
         "code": "MDT-W0601",

@@ -3,7 +3,7 @@
   "format": "mandate/conformance-case/0.1",
   "id": "E1505",
   "kind": "compile",
-  "title": "A value verified against a contract a person may waive is never an argument of an irreversible effect, though a person approved before it (a mutation: what git.merge is given).",
+  "title": "A value verified against a contract a person may waive is never an argument of an irreversible effect, though a person approved before it (a mutation: what land is given).",
   "spec": [
     "spec/library.md#waive-by",
     "spec/library.md#diagnostics-and-conformance-cases"
@@ -34,13 +34,9 @@
         "code": "MDT-E1505",
         "path": "/defs/Ship/body/3/value/args/0/value",
         "facts": {
-          "effect": "git.merge",
+          "effect": "land",
           "contract": "Small"
         }
-      },
-      {
-        "code": "MDT-E0405",
-        "path": "/defs/Ship/body/3/value"
       },
       {
         "code": "MDT-W0601",
