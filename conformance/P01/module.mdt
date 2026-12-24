@@ -1,10 +1,10 @@
-// A module of language 0.6 with `pub` before every kind of definition 0.6
-// has so far, and doc lines before most of them (spec/library.md "The 0.6
+// A module of language 0.8 with `pub` before every kind of definition 0.8
+// has, and doc lines before most of them (spec/library.md "The 0.8
 // surface"): before `pub`, before a definition that is not `pub`, written
 // with and without the space after `///`, over several lines, one of them
 // empty. A `//` comment such as this one is dropped, as before.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.library.every @ 1.0
 

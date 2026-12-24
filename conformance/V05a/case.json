@@ -3,15 +3,18 @@
   "format": "mandate/conformance-case/0.1",
   "id": "V05a",
   "kind": "compile",
-  "title": "spawn is not available in 0.1.",
+  "title": "spawn is not available: a program delegates.",
   "spec": [
     "spec/checks.md#supervision-87"
   ],
-  "language": "mandate/0.1",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"
   },
+  "modules": [
+    "../S03a/domain.mdt"
+  ],
   "expect": {
     "ok": false,
     "diagnostics": [

@@ -1,10 +1,10 @@
-// A program of 0.6 whose lead plans under an envelope, and imports the two
+// A program of 0.8 whose lead plans under an envelope, and imports the two
 // patterns of std.patterns its sub-programs apply (L08: FanOutMerge,
 // L08a: MakerChecker). A sub-program's workflow takes no parameters, so
 // what each pattern works on is a constant the sub-program writes in its
 // application: the repositories, the brief.
 
-mandate @ 0.6
+mandate @ 0.8
 
 module example.fleet @ 0.1
 
@@ -53,6 +53,8 @@ agent Reader {
 }
 
 contract Short(b: Brief, d: Draft) {
+  accept topic "The brief names its topic"
+    by static len(b.topic) >= 1
   accept short "The draft is at most 800 words"
     by static d.words <= 800
 }

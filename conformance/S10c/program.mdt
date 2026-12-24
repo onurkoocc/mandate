@@ -1,3 +1,5 @@
+mandate @ 0.8
+
 module m @ 0.1
 use std.{fs, net, model}
 capability R = fs.read("/a")

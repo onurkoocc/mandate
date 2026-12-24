@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "An amendment whose budget leaves out a dimension the envelope names is refused.",
   "spec": ["spec/envelope.md#amendments-n04", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../N01/parent.mdt", "kind": "mdt" },
   "modules": ["../N01/domain.mdt"],
   "amendment": {

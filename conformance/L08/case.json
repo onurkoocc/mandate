@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A lead's sub-program whose one workflow, with no parameters, applies std.patterns' FanOutMerge to a constant list of repositories it writes is admitted when its expansion fits the envelope.",
   "spec": ["spec/library.md#fanoutmerge", "spec/library.md#shapes", "spec/envelope.md#the-sub-program"],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": { "file": "parent.mdt", "kind": "mdt" },
   "subprogram": {
     "workflow": "Run",

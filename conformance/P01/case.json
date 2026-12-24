@@ -3,13 +3,13 @@
   "format": "mandate/conformance-case/0.1",
   "id": "P01",
   "kind": "compile",
-  "title": "A module of 0.6 with pub before every kind of definition and doc lines before most of them checks, and its hashes cover each pub and each doc.",
+  "title": "A module of 0.8 with pub before every kind of definition and doc lines before most of them checks, and its hashes cover each pub and each doc.",
   "spec": [
     "spec/library.md#pub-and-visibility",
     "spec/library.md#doc-lines",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "module.mdt",
     "kind": "mdt"
@@ -18,23 +18,23 @@
     "ok": true,
     "diagnostics": [],
     "hashes": {
-      "program": "sha256:6b8588d7f1b577344b30be8029dc6ebaf03b3900a2bf6e79a94139fcaff857b9",
+      "program": "sha256:213cb24e36868578f6c40a7b18a403cf289b98d65da8f577122d16cf67a2a9de",
       "defs": {
-        "Invoice": "sha256:04177bc82c4d9aded4fe03b452cbf54add254116b041ed26c69256bd0dbd2876",
-        "LedgerApi": "sha256:075422f0328afe853afba0ff929bf11e5d16d5068d9d793b6ad96c6422a2ddf1",
-        "LedgerRead": "sha256:be48053cab91e327d8ec36842a94c26274891ce4ba695709ec14e9402c7197ce",
-        "MAX_TOTAL": "sha256:908ed2a576ecc07da1f30dd6f0c96d166a3c9914911f5dfecabca8d287fc2937",
-        "ModelStd": "sha256:abb12afdb3036c263a568579ebd49b3d428261a2613a74e80466d45bc31cabbc",
-        "Note": "sha256:7a6c97da1913a540eb0ea48bcab028b45818165dde22e65055164f95294e299e",
-        "Summarize": "sha256:0250a8fcea3bc91c45cadb9d9479c8deb00336175610a7c06626831d99aca90a",
-        "Summarized": "sha256:f114b596fa489be7dde9f5b6309f85224fc8a5df1e3744a2f0a864f2335bd33c",
-        "Summarizer": "sha256:045fd3b98d69b65ab36c04680d00cfc743182f462605dabfb45bb25b63662d32",
-        "finance_owner": "sha256:1e4bcb976f5edf1127b8d2e79fc02057c900b39176c759ed3ae9e420b3a7f42a",
-        "ledger": "sha256:feeafc47e5a000093f898bd43bcf581f05ec64f5291763cba5284b1598aebd72",
-        "parse_invoice": "sha256:0a07fc7d41a5dd1818182a7abb84b8884186c4e41102f6012e7934db5d4b2fe2",
-        "record_invoice": "sha256:a580b8c9e5191da0aac1fd090129976015b543997e9ea782451115ccc3f74799",
-        "staging": "sha256:3429625c5542f7e79c77e79c3b0ef8b8134cce8cf8f0f62bb98ccf6b0456fcca",
-        "within": "sha256:5fb249ac021f61add177a3e682fe55b915973da9f20e91979d62be9aadfa5b03"
+        "Invoice": "sha256:0e6ace1fbae9a53f9642ac23d4a8f296531508fd2d31b59f98c94cc43d6d85f4",
+        "LedgerApi": "sha256:00e6c16acfcad1b63cb804c576eeb306b657aabb50cc1b05568d63fc7dd73f7d",
+        "LedgerRead": "sha256:32f4d36081661f1e278f22dbe83ea02e0be9410e6e290db56610310348393515",
+        "MAX_TOTAL": "sha256:e98736057ff7e5ea7cb1d17858bfdca197f208f2e3fa3680fa706753378ae148",
+        "ModelStd": "sha256:5bf95e4de8c40f11b2b12bbb0122813b88c344171718058585bf7d51b1a7702a",
+        "Note": "sha256:2a12d8b392f3ddf4ec762812d355a52509aea280e1a7389943301692454599ab",
+        "Summarize": "sha256:e6080f4588b977c2f094e7314eb042f4d6b63ad01ac6b42b8578c8ff8c9c2e31",
+        "Summarized": "sha256:cf797223ca74535244dbe36724c677d759a1793b9b36ff18eb243fe7405d9fbe",
+        "Summarizer": "sha256:508b6f3dfb98a2ff5d9d5acbcef075934ba1a5365a535a1f5a2a7bdf9a3c6e07",
+        "finance_owner": "sha256:6a2db0ef9a7ca2480710b2519a1d1ea70bf6d69320438ffe2c4a60420fa5374c",
+        "ledger": "sha256:b4b0b83119476ee2561368e9c566fac0da96206f68d0ea70750f7dc7043a6970",
+        "parse_invoice": "sha256:b22c2018c77211132b047b34c3ded92f2147b375901a53cc5723d8a087b77b42",
+        "record_invoice": "sha256:c8dcfdf408b41c7489eab95ec73a3ec4fb7922c4b8d89bc09e322e588ef651f1",
+        "staging": "sha256:6dbc267ab81a24abf6d94ed8c2d4764112f9acf57ef03deb55fb7f9c4c88d104",
+        "within": "sha256:2b07131718fba3c8bb8e26eafd6dda2433301724414d415883809fe35151c032"
       }
     }
   }

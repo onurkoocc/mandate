@@ -8,19 +8,19 @@
     "spec/ir.md#hashing",
     "spec/core.md#1-programs"
   ],
-  "language": "mandate/0.1",
+  "language": "mandate/0.8",
   "input": {
-    "text": "{\"language\":\"mandate/0.1\",\"module\":\"m\",\"version\":\"0.1\",\"defs\":{\"A\":{\"kind\":\"type\",\"type\":{\"ref\":\"Text\"}},\"B\":{\"kind\":\"type\",\"type\":{\"ref\":\"Int\"}}}}",
+    "text": "{\"language\":\"mandate/0.8\",\"module\":\"m\",\"version\":\"0.1\",\"defs\":{\"A\":{\"kind\":\"type\",\"type\":{\"ref\":\"Text\"}},\"B\":{\"kind\":\"type\",\"type\":{\"ref\":\"Int\"}}}}",
     "kind": "json"
   },
   "expect": {
     "ok": true,
     "diagnostics": [],
     "hashes": {
-      "program": "sha256:11b50a8b87aa05d94d937b1d90addf941d840778a416dbf29c1a4480b19c5a90",
+      "program": "sha256:5061fabc671c1d30169a86d6de339ee4b0553a37422cc9a88caf3400b463f2aa",
       "defs": {
-        "A": "sha256:6a949c33eea8dae5ec8d708b23e3341664216c04419b1df4f533364c4f434f0a",
-        "B": "sha256:d7894df280e35a730c249427607f6f48f0357f8d38cdadcb6392710892ff8a93"
+        "A": "sha256:e25125540a9040eaae0953ce88433180f19e3361eb8c77da1339910321c0c33a",
+        "B": "sha256:ce02111bd1221c7798003666324909985ebd378bcbc138fcbee680a6a3669fb7"
       }
     }
   }

@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A sub-program whose workflow takes a parameter is refused at its parameters.",
   "spec": ["spec/envelope.md#the-sub-program"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../N01/parent.mdt", "kind": "mdt" },
   "modules": ["../N01/domain.mdt"],
   "subprogram": {

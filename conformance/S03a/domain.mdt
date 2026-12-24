@@ -1,0 +1,12 @@
+// The module company.domain, which the cases of the language's own rules
+// (S03 to S08, V01 to V08) import: a program of 0.8 imports only a module it
+// is given.
+
+mandate @ 0.8
+
+module company.domain @ 0.1
+
+pub type Issue            = { id: Text, title: Text }
+pub type Patch            = { diff: Text }
+pub type PullRequestDraft = { title: Text, patch: Patch }
+pub type PullRequest      = { number: Int }

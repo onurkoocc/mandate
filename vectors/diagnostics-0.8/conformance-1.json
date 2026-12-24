@@ -30,6 +30,68 @@
       }
     },
     {
+      "name": "E0104a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "inline": true,
+        "kind": "json"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0104",
+            "severity": "error",
+            "message": "A negative 'int' literal is not allowed in mandate/0.8: from mandate/0.5 a negative literal is written as the negation of a positive one (unary neg).",
+            "at": {
+              "path": "/defs/Debt/value",
+              "span": [1, 95, 1, 118]
+            },
+            "docs": "mandate explain MDT-E0104",
+            "facts": {
+              "op": "int",
+              "language": "mandate/0.8"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E0104b",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "inline": true,
+        "kind": "json"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0104",
+            "severity": "error",
+            "message": "A negative 'money' literal is not allowed in mandate/0.8: from mandate/0.5 a negative literal is written as the negation of a positive one (unary neg).",
+            "at": {
+              "path": "/defs/Refund/value",
+              "span": [1, 97, 1, 146]
+            },
+            "docs": "mandate explain MDT-E0104",
+            "facts": {
+              "op": "money",
+              "language": "mandate/0.8"
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "E0120h",
       "kind": "compile",
       "door": "check",
@@ -2131,6 +2193,519 @@
       }
     },
     {
+      "name": "E1505",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Named/accept/named/by/static",
+              "span": [1, 1156, 1, 1348]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Ship/body/3/value/args/0/value",
+              "span": [1, 3016, 1, 3043]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "git.merge",
+              "contract": "Small"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
+            "at": {
+              "path": "/defs/Ship/body/3/value",
+              "span": [1, 2965, 1, 3127]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [1, 582, 1, 703]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1505a",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1505/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Named/accept/named/by/static",
+              "span": [1, 1156, 1, 1348]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Ship/body/4/value/args/0/value",
+              "span": [1, 3132, 1, 3159]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "git.merge"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
+            "at": {
+              "path": "/defs/Ship/body/4/value",
+              "span": [1, 3081, 1, 3243]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [1, 582, 1, 703]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1505b",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1505/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Named/accept/named/by/static",
+              "span": [1, 1156, 1, 1348]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect tag_release: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Ship/body/4/value/args/0/value",
+              "span": [1, 3203, 1, 3266]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "tag_release"
+            }
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [1, 582, 1, 703]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1505c",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1505/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Named/accept/named/by/static",
+              "span": [1, 1156, 1, 1348]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Ship/body/3/value/args/0/value",
+              "span": [1, 3016, 1, 3112]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "git.merge"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
+            "at": {
+              "path": "/defs/Ship/body/3/value",
+              "span": [1, 2965, 1, 3196]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [1, 582, 1, 703]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1505d",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1505/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Named/accept/named/by/static",
+              "span": [1, 1156, 1, 1348]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Ship/body/3/value/args/0/value",
+              "span": [1, 3016, 1, 3115]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "git.merge"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
+            "at": {
+              "path": "/defs/Ship/body/3/value",
+              "span": [1, 2965, 1, 3199]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [1, 582, 1, 703]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1505e",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1505/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Named/accept/named/by/static",
+              "span": [1, 1156, 1, 1348]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1708",
+            "severity": "error",
+            "message": "The critical effect git.merge runs inside a map's body, and it cannot be undone. In a map's body a critical effect is a batch commit step only when it is not irreversible, no envelope or environment hands it to a person, its idempotent_by key reads the item, and the map runs its items one at a time and is in no other map; else run it after the map (spec/library.md \"The batch commit step\").",
+            "at": {
+              "path": "/defs/Ship/body/5/value/body/0/value",
+              "span": [1, 3531, 1, 3684]
+            },
+            "docs": "mandate explain MDT-E1708",
+            "facts": {
+              "map": "/defs/Ship/body/5/value",
+              "kind": "critical_effect",
+              "what": "git.merge",
+              "condition": "irreversible"
+            }
+          },
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on its verification against Small, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Ship/body/5/value/body/0/value/args/0/value",
+              "span": [1, 3582, 1, 3605]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "git.merge",
+              "contract": "Small"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
+            "at": {
+              "path": "/defs/Ship/body/5/value/body/0/value",
+              "span": [1, 3531, 1, 3684]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [1, 582, 1, 703]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1505f",
+      "kind": "compile",
+      "door": "check_patched",
+      "input": {
+        "file": "../E1505/program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "patch"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Named/accept/named/by/static",
+              "span": [1, 1156, 1, 1348]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on its verification against Signed, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Ship/body/3/value/args/0/value",
+              "span": [1, 2983, 1, 3011]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "git.merge",
+              "contract": "Signed"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: a person may waive what the argument there was verified against.",
+            "at": {
+              "path": "/defs/Ship/body/3/value",
+              "span": [1, 2932, 1, 3095]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Signed.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Signed/accept/small/by/static",
+              "span": [1, 3615, 1, 3736]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [1, 582, 1, 703]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1505h",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Named.named: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Named/accept/named/by/static",
+              "span": [30, 15, 30, 33]
+            },
+            "docs": "mandate explain MDT-W0601"
+          },
+          {
+            "code": "MDT-E1505",
+            "severity": "error",
+            "message": "This value rests on a verification, which a person may waive (waive by), so it never reaches the irreversible effect git.merge: a waiver does not clear what cannot be undone. Verify it against a contract without a waiver first (spec/library.md \"waive by\").",
+            "at": {
+              "path": "/defs/Ship/body/4/value/args/0/value",
+              "span": [53, 20, 53, 24]
+            },
+            "docs": "mandate explain MDT-E1505",
+            "facts": {
+              "effect": "git.merge"
+            }
+          },
+          {
+            "code": "MDT-E0405",
+            "severity": "error",
+            "message": "Irreversible effect git.merge needs an argument at a parameter of type Verified, verified by a contract whose accept criterion a person approves, with the verified variable itself among the contract's arguments; from mandate/0.8 an earlier human.approve does not count (\u00a76.3). Missing here: the argument there was not verified by a contract a person approves.",
+            "at": {
+              "path": "/defs/Ship/body/4/value",
+              "span": [53, 3, 53, 53]
+            },
+            "docs": "mandate explain MDT-E0405"
+          },
+          {
+            "code": "MDT-W0601",
+            "severity": "warning",
+            "message": "Small.small: this static criterion cannot be proved at compile time; it becomes a run-time check (\u00a710.2).",
+            "at": {
+              "path": "/defs/Small/accept/small/by/static",
+              "span": [21, 15, 21, 25]
+            },
+            "docs": "mandate explain MDT-W0601"
+          }
+        ]
+      }
+    },
+    {
       "name": "E1505n",
       "kind": "compile",
       "door": "check",
@@ -2282,6 +2857,183 @@
       }
     },
     {
+      "name": "E1705",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1705",
+            "severity": "error",
+            "message": "A sub-program's workflow takes no parameters ('Fix' takes 1): nothing calls it with arguments. Write the values it works on into the sub-program.",
+            "at": {
+              "path": "/defs/Fix/params"
+            },
+            "docs": "mandate explain MDT-E1705",
+            "facts": {
+              "def": "Fix",
+              "kind": "parameters",
+              "params": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1705a",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1705",
+            "severity": "error",
+            "message": "A sub-program cannot 'plan': only the program a person approved starts a lead (spec/envelope.md \"The sub-program\").",
+            "at": {
+              "path": "/defs/Fix/body/0/value"
+            },
+            "docs": "mandate explain MDT-E1705",
+            "facts": {
+              "def": "Fix",
+              "kind": "plan"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1706",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1706",
+            "severity": "error",
+            "message": "Fix asks for Wa = fs.write(\"/work/a\"), and fs.write(\"/work/a/src\") is still held by a part of the run that has not ended. Two parts of a run do not write the same place at once (C5).",
+            "at": {
+              "path": "/defs/Fix/caps/2"
+            },
+            "docs": "mandate explain MDT-E1706",
+            "facts": {
+              "dimension": "write_scope",
+              "capability": "Wa = fs.write(\"/work/a\")",
+              "in_flight": "fs.write(\"/work/a/src\")"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1706a",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1706",
+            "severity": "error",
+            "message": "Fix's budget names no agents. A sub-program reserves what it may use of the envelope in every dimension the run is limited in.",
+            "at": {
+              "path": "/defs/Fix/budget"
+            },
+            "docs": "mandate explain MDT-E1706",
+            "facts": {
+              "dimension": "agents",
+              "asked": null,
+              "left": 10
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1706b",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1706",
+            "severity": "error",
+            "message": "Quiet.note receives internal data, but its model capability allows at most public (\u00a75.5). The lead received internal data, and a sub-program is its output.",
+            "at": {
+              "path": "/defs/Fix/body/0/value",
+              "span": [1, 815, 1, 909]
+            },
+            "docs": "mandate explain MDT-E1706",
+            "facts": {
+              "dimension": "data_class",
+              "data_class": "internal",
+              "allowed": "public",
+              "by": "lead",
+              "lead": "internal"
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "E1708p",
       "kind": "compile",
       "door": "check",
@@ -2332,6 +3084,3477 @@
             "docs": "mandate explain MDT-E0405"
           }
         ]
+      }
+    },
+    {
+      "name": "E1709",
+      "kind": "compile",
+      "door": "check_amendment",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "amendment"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1709",
+            "severity": "error",
+            "message": "The amendment gives 50000 tokens, and the envelope gives 100000. An amendment only raises a budget.",
+            "at": {
+              "path": "/defs/Run/envelope/budget/tokens"
+            },
+            "docs": "mandate explain MDT-E1709",
+            "facts": {
+              "dimension": "tokens",
+              "was": 100000,
+              "asked": 50000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1709a",
+      "kind": "compile",
+      "door": "check_amendment",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "amendment"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1709",
+            "severity": "error",
+            "message": "The amendment leaves out W = fs.write(\"/work\"), which the envelope holds. An amendment only widens: what ran under the envelope must still lie inside it.",
+            "at": {
+              "path": "/defs/Run/envelope/caps"
+            },
+            "docs": "mandate explain MDT-E1709",
+            "facts": {
+              "dimension": "capability",
+              "capability": "W = fs.write(\"/work\")",
+              "asked": [
+                "High = model.infer",
+                "M = model.infer",
+                "Merge = git.pr(\"company/backend\")",
+                "Public = model.infer",
+                "R = fs.read(\"/work\")"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1709b",
+      "kind": "compile",
+      "door": "check_amendment",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "amendment"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1709",
+            "severity": "error",
+            "message": "The amendment's budget names no time, and the envelope gives 3600000. An amendment names every dimension the envelope names.",
+            "at": {
+              "path": "/defs/Run/envelope/budget"
+            },
+            "docs": "mandate explain MDT-E1709",
+            "facts": {
+              "dimension": "time",
+              "was": 3600000,
+              "asked": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "E1709c",
+      "kind": "compile",
+      "door": "check_amendment",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "amendment"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1709",
+            "severity": "error",
+            "message": "The amendment allows 2 delegations at once, and the envelope allows 4. An amendment only raises it.",
+            "at": {
+              "path": "/defs/Run/envelope/spawn/max_concurrent"
+            },
+            "docs": "mandate explain MDT-E1709",
+            "facts": {
+              "dimension": "max_concurrent",
+              "was": 4,
+              "asked": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "L08",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": true,
+        "diagnostics": [],
+        "program": {
+          "language": "mandate/0.8",
+          "module": "example.fleet.plan_1",
+          "version": "0.1",
+          "uses": [
+            {
+              "module": "example.fleet"
+            }
+          ],
+          "defs": {
+            "Move": {
+              "kind": "workflow",
+              "apply": {
+                "pattern": "FanOutMerge",
+                "types": [
+                  {
+                    "ref": "Repo"
+                  },
+                  {
+                    "ref": "Summary"
+                  },
+                  {
+                    "ref": "Summary"
+                  }
+                ],
+                "args": [
+                  {
+                    "name": "items",
+                    "value": {
+                      "op": "list",
+                      "items": [
+                        {
+                          "op": "record",
+                          "type": "Repo",
+                          "fields": {
+                            "name": {
+                              "op": "text",
+                              "value": "api"
+                            },
+                            "root": {
+                              "op": "text",
+                              "value": "api"
+                            }
+                          }
+                        },
+                        {
+                          "op": "record",
+                          "type": "Repo",
+                          "fields": {
+                            "name": {
+                              "op": "text",
+                              "value": "web"
+                            },
+                            "root": {
+                              "op": "text",
+                              "value": "web"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "work",
+                    "value": {
+                      "op": "field",
+                      "of": {
+                        "op": "var",
+                        "name": "Migrator"
+                      },
+                      "name": "migrate"
+                    }
+                  },
+                  {
+                    "name": "scope",
+                    "value": {
+                      "op": "var",
+                      "name": "SrcWrite"
+                    }
+                  },
+                  {
+                    "name": "part",
+                    "value": {
+                      "op": "var",
+                      "name": "root"
+                    }
+                  },
+                  {
+                    "name": "merge",
+                    "value": {
+                      "op": "field",
+                      "of": {
+                        "op": "var",
+                        "name": "Reporter"
+                      },
+                      "name": "sum"
+                    }
+                  },
+                  {
+                    "name": "max_items",
+                    "value": {
+                      "op": "int",
+                      "value": 2
+                    }
+                  },
+                  {
+                    "name": "concurrency",
+                    "value": {
+                      "op": "int",
+                      "value": 2
+                    }
+                  }
+                ]
+              },
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "RepoRead"
+                },
+                {
+                  "op": "var",
+                  "name": "SrcWrite"
+                }
+              ],
+              "budget": {
+                "tokens": 200000,
+                "time": {
+                  "ms": 3600000
+                },
+                "spend": {
+                  "micros": 5000000,
+                  "currency": "USD"
+                },
+                "steps": 100,
+                "agents": 10
+              }
+            }
+          }
+        },
+        "hash": "sha256:f8b72001be14eea8c64cfe574bde5ed0e5d2528f69ba923a5a3810db109f801c",
+        "workflow": "Move",
+        "running": {
+          "language": "mandate/0.8",
+          "module": "example.fleet.plan_1",
+          "version": "0.1",
+          "uses": [
+            {
+              "module": "example.fleet"
+            }
+          ],
+          "defs": {
+            "Move": {
+              "kind": "workflow",
+              "params": [],
+              "returns": {
+                "ref": "Inferred",
+                "args": [
+                  {
+                    "ref": "Summary"
+                  }
+                ]
+              },
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "RepoRead"
+                },
+                {
+                  "op": "var",
+                  "name": "SrcWrite"
+                }
+              ],
+              "body": [
+                {
+                  "op": "stage",
+                  "name": "work",
+                  "title": "Work on each part"
+                },
+                {
+                  "op": "let",
+                  "name": "done",
+                  "value": {
+                    "op": "map",
+                    "bind": "it",
+                    "over": {
+                      "op": "list",
+                      "items": [
+                        {
+                          "op": "record",
+                          "type": "Repo",
+                          "fields": {
+                            "name": {
+                              "op": "text",
+                              "value": "api"
+                            },
+                            "root": {
+                              "op": "text",
+                              "value": "api"
+                            }
+                          }
+                        },
+                        {
+                          "op": "record",
+                          "type": "Repo",
+                          "fields": {
+                            "name": {
+                              "op": "text",
+                              "value": "web"
+                            },
+                            "root": {
+                              "op": "text",
+                              "value": "web"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "body": [
+                      {
+                        "op": "expr",
+                        "value": {
+                          "op": "delegate",
+                          "agent": "Migrator",
+                          "skill": "migrate",
+                          "args": [
+                            {
+                              "value": {
+                                "op": "var",
+                                "name": "it"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ],
+                    "max": 2,
+                    "par": 2,
+                    "caps": [
+                      {
+                        "op": "call",
+                        "callee": {
+                          "op": "field",
+                          "of": {
+                            "op": "var",
+                            "name": "SrcWrite"
+                          },
+                          "name": "narrow"
+                        },
+                        "args": [
+                          {
+                            "value": {
+                              "op": "field",
+                              "of": {
+                                "op": "var",
+                                "name": "it"
+                              },
+                              "name": "root"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "stage",
+                  "name": "merge",
+                  "title": "Merge the results"
+                },
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "delegate",
+                    "agent": "Reporter",
+                    "skill": "sum",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "done"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "budget": {
+                "tokens": 200000,
+                "time": {
+                  "ms": 3600000
+                },
+                "spend": {
+                  "micros": 5000000,
+                  "currency": "USD"
+                },
+                "steps": 100,
+                "agents": 10
+              }
+            },
+            "FanOutMerge": {
+              "kind": "pattern",
+              "generics": [
+                "Item",
+                "Out",
+                "M"
+              ],
+              "slots": [
+                {
+                  "name": "items",
+                  "kind": "const",
+                  "type": {
+                    "ref": "List",
+                    "args": [
+                      {
+                        "ref": "Item"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "work",
+                  "kind": "skill",
+                  "params": [
+                    {
+                      "ref": "Item"
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Out"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "scope",
+                  "kind": "capability"
+                },
+                {
+                  "name": "part",
+                  "kind": "field",
+                  "type": {
+                    "ref": "Item"
+                  }
+                },
+                {
+                  "name": "merge",
+                  "kind": "skill",
+                  "params": [
+                    {
+                      "ref": "List",
+                      "args": [
+                        {
+                          "ref": "Outcome",
+                          "args": [
+                            {
+                              "ref": "Inferred",
+                              "args": [
+                                {
+                                  "ref": "Out"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "M"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "max_items",
+                  "kind": "const",
+                  "type": {
+                    "ref": "Int"
+                  }
+                },
+                {
+                  "name": "concurrency",
+                  "kind": "const",
+                  "type": {
+                    "ref": "Int"
+                  }
+                }
+              ],
+              "returns": {
+                "ref": "Inferred",
+                "args": [
+                  {
+                    "ref": "M"
+                  }
+                ]
+              },
+              "body": [
+                {
+                  "op": "stage",
+                  "name": "work",
+                  "title": "Work on each part"
+                },
+                {
+                  "op": "let",
+                  "name": "done",
+                  "value": {
+                    "op": "map",
+                    "bind": "it",
+                    "over": {
+                      "op": "var",
+                      "name": "items"
+                    },
+                    "body": [
+                      {
+                        "op": "expr",
+                        "value": {
+                          "op": "delegate",
+                          "slot": "work",
+                          "args": [
+                            {
+                              "value": {
+                                "op": "var",
+                                "name": "it"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ],
+                    "max": "max_items",
+                    "par": "concurrency",
+                    "caps": [
+                      {
+                        "op": "call",
+                        "callee": {
+                          "op": "field",
+                          "of": {
+                            "op": "var",
+                            "name": "scope"
+                          },
+                          "name": "narrow"
+                        },
+                        "args": [
+                          {
+                            "value": {
+                              "op": "field",
+                              "of": {
+                                "op": "var",
+                                "name": "it"
+                              },
+                              "name": "part"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "stage",
+                  "name": "merge",
+                  "title": "Merge the results"
+                },
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "delegate",
+                    "slot": "merge",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "done"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "pub": true,
+              "doc": "Works on disjoint parts side by side, then merges the results: `items`,\na constant list the applying workflow writes, a part each. Each item\nis handed `scope` narrowed to its own `part`, so no two items write the\nsame place."
+            },
+            "MakerChecker": {
+              "kind": "pattern",
+              "generics": [
+                "In",
+                "Out"
+              ],
+              "slots": [
+                {
+                  "name": "input",
+                  "kind": "const",
+                  "type": {
+                    "ref": "In"
+                  }
+                },
+                {
+                  "name": "make",
+                  "kind": "skill",
+                  "params": [
+                    {
+                      "ref": "In"
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Out"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "check",
+                  "kind": "skill",
+                  "params": [
+                    {
+                      "ref": "In"
+                    },
+                    {
+                      "ref": "Inferred",
+                      "args": [
+                        {
+                          "ref": "Out"
+                        }
+                      ]
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Out"
+                      }
+                    ]
+                  },
+                  "read_only": true
+                },
+                {
+                  "name": "accepted",
+                  "kind": "contract",
+                  "params": [
+                    {
+                      "ref": "In"
+                    },
+                    {
+                      "ref": "Out"
+                    }
+                  ]
+                },
+                {
+                  "name": "owner",
+                  "kind": "role"
+                }
+              ],
+              "returns": {
+                "ref": "Verified",
+                "args": [
+                  {
+                    "ref": "Out"
+                  },
+                  {
+                    "ref": "accepted"
+                  }
+                ]
+              },
+              "body": [
+                {
+                  "op": "stage",
+                  "name": "make",
+                  "title": "Make the result"
+                },
+                {
+                  "op": "let",
+                  "name": "made",
+                  "value": {
+                    "op": "delegate",
+                    "slot": "make",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "input"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "stage",
+                  "name": "check",
+                  "title": "Check the result"
+                },
+                {
+                  "op": "let",
+                  "name": "checked",
+                  "value": {
+                    "op": "delegate",
+                    "slot": "check",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "input"
+                        }
+                      },
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "made"
+                        }
+                      }
+                    ],
+                    "isolated": true
+                  }
+                },
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "verify",
+                    "value": {
+                      "op": "var",
+                      "name": "checked"
+                    },
+                    "contract": "accepted",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "input"
+                        }
+                      },
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "checked"
+                        }
+                      }
+                    ],
+                    "on_unmet": {
+                      "bind": "c",
+                      "then": {
+                        "op": "escalate",
+                        "to": {
+                          "op": "call",
+                          "callee": {
+                            "op": "var",
+                            "name": "human"
+                          },
+                          "args": [
+                            {
+                              "value": {
+                                "op": "template",
+                                "parts": [
+                                  {
+                                    "text": "Open criteria: "
+                                  },
+                                  {
+                                    "expr": {
+                                      "op": "var",
+                                      "name": "c"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "role",
+                              "value": {
+                                "op": "var",
+                                "name": "owner"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "pub": true,
+              "doc": "One agent makes from `input`, a constant the applying workflow writes;\nanother, isolated and holding no write capability,\nlooks for a counterexample. What it finds is held to the contract, and\nthe criteria left open go to the owner."
+            },
+            "Brief": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "topic": {
+                    "ref": "Text"
+                  }
+                }
+              }
+            },
+            "Draft": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "title": {
+                    "ref": "Text"
+                  },
+                  "words": {
+                    "ref": "Int"
+                  }
+                }
+              }
+            },
+            "Lead": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                }
+              ],
+              "skills": {
+                "finish": {
+                  "params": [
+                    {
+                      "name": "n",
+                      "type": {
+                        "ref": "Int"
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Summary"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Plans the work that is left.",
+              "budget": {
+                "tokens": 5000,
+                "spend": {
+                  "micros": 2000000,
+                  "currency": "USD"
+                },
+                "steps": 20
+              }
+            },
+            "ModelStd": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "model"
+                  },
+                  "name": "infer"
+                },
+                "args": [
+                  {
+                    "name": "tier",
+                    "value": {
+                      "op": "var",
+                      "name": "standard"
+                    }
+                  }
+                ]
+              }
+            },
+            "Summary": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "moved": {
+                    "ref": "Int"
+                  }
+                }
+              }
+            },
+            "Migrator": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "RepoRead"
+                },
+                {
+                  "op": "var",
+                  "name": "SrcWrite"
+                }
+              ],
+              "skills": {
+                "migrate": {
+                  "params": [
+                    {
+                      "name": "repo",
+                      "type": {
+                        "ref": "Repo"
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Summary"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Fs.Write"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Moves one repository.",
+              "budget": {
+                "tokens": 40000,
+                "spend": {
+                  "micros": 500000,
+                  "currency": "USD"
+                },
+                "steps": 12
+              }
+            },
+            "Repo": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "name": {
+                    "ref": "Text"
+                  },
+                  "root": {
+                    "ref": "Path"
+                  }
+                }
+              }
+            },
+            "RepoRead": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "fs"
+                  },
+                  "name": "read"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work/repos"
+                    }
+                  }
+                ]
+              }
+            },
+            "SrcWrite": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "fs"
+                  },
+                  "name": "write"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work/repos"
+                    }
+                  }
+                ]
+              }
+            },
+            "Notes": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "fs"
+                  },
+                  "name": "read"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work/notes"
+                    }
+                  }
+                ]
+              }
+            },
+            "Reader": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "Notes"
+                }
+              ],
+              "skills": {
+                "review": {
+                  "params": [
+                    {
+                      "name": "b",
+                      "type": {
+                        "ref": "Brief"
+                      }
+                    },
+                    {
+                      "name": "d",
+                      "type": {
+                        "ref": "Inferred",
+                        "args": [
+                          {
+                            "ref": "Draft"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Draft"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Looks for what is wrong with a draft. Writes nothing.",
+              "budget": {
+                "tokens": 20000,
+                "spend": {
+                  "micros": 200000,
+                  "currency": "USD"
+                },
+                "steps": 4
+              }
+            },
+            "Reporter": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                }
+              ],
+              "skills": {
+                "sum": {
+                  "params": [
+                    {
+                      "name": "done",
+                      "type": {
+                        "ref": "List",
+                        "args": [
+                          {
+                            "ref": "Outcome",
+                            "args": [
+                              {
+                                "ref": "Inferred",
+                                "args": [
+                                  {
+                                    "ref": "Summary"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Summary"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Sums up what was moved.",
+              "budget": {
+                "tokens": 20000,
+                "spend": {
+                  "micros": 200000,
+                  "currency": "USD"
+                },
+                "steps": 4
+              }
+            },
+            "Run": {
+              "kind": "workflow",
+              "params": [
+                {
+                  "name": "n",
+                  "type": {
+                    "ref": "Int"
+                  }
+                }
+              ],
+              "returns": {
+                "ref": "Inferred",
+                "args": [
+                  {
+                    "ref": "Summary"
+                  }
+                ]
+              },
+              "caps": [],
+              "body": [
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "plan",
+                    "agent": "Lead",
+                    "skill": "finish",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "n"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "envelope": {
+                "owner": "platform_lead",
+                "caps": [
+                  {
+                    "op": "var",
+                    "name": "ModelStd"
+                  },
+                  {
+                    "op": "var",
+                    "name": "Notes"
+                  },
+                  {
+                    "op": "var",
+                    "name": "RepoRead"
+                  },
+                  {
+                    "op": "var",
+                    "name": "SrcWrite"
+                  }
+                ],
+                "budget": {
+                  "tokens": 1000000,
+                  "time": {
+                    "ms": 7200000
+                  },
+                  "spend": {
+                    "micros": 40000000,
+                    "currency": "USD"
+                  },
+                  "steps": 500,
+                  "agents": 40
+                },
+                "spawn": {
+                  "max_concurrent": 8
+                }
+              }
+            },
+            "Short": {
+              "kind": "contract",
+              "params": [
+                {
+                  "name": "b",
+                  "type": {
+                    "ref": "Brief"
+                  }
+                },
+                {
+                  "name": "d",
+                  "type": {
+                    "ref": "Draft"
+                  }
+                }
+              ],
+              "accept": {
+                "topic": {
+                  "description": "The brief names its topic",
+                  "by": {
+                    "static": {
+                      "op": "binary",
+                      "bop": ">=",
+                      "left": {
+                        "op": "call",
+                        "callee": {
+                          "op": "var",
+                          "name": "len"
+                        },
+                        "args": [
+                          {
+                            "value": {
+                              "op": "field",
+                              "of": {
+                                "op": "var",
+                                "name": "b"
+                              },
+                              "name": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "right": {
+                        "op": "int",
+                        "value": 1
+                      }
+                    }
+                  }
+                },
+                "short": {
+                  "description": "The draft is at most 800 words",
+                  "by": {
+                    "static": {
+                      "op": "binary",
+                      "bop": "<=",
+                      "left": {
+                        "op": "field",
+                        "of": {
+                          "op": "var",
+                          "name": "d"
+                        },
+                        "name": "words"
+                      },
+                      "right": {
+                        "op": "int",
+                        "value": 800
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Writer": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "Notes"
+                }
+              ],
+              "skills": {
+                "draft": {
+                  "params": [
+                    {
+                      "name": "b",
+                      "type": {
+                        "ref": "Brief"
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Draft"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Drafts a text.",
+              "budget": {
+                "tokens": 40000,
+                "spend": {
+                  "micros": 400000,
+                  "currency": "USD"
+                },
+                "steps": 8
+              }
+            },
+            "editor": {
+              "kind": "role",
+              "description": "Editor"
+            },
+            "platform_lead": {
+              "kind": "role",
+              "description": "Platform lead"
+            }
+          }
+        },
+        "running_hash": "sha256:be8e79658de7fa9fb68e82726cdd43ab712f93e818063a3e2460a7abc6c7a1b8"
+      }
+    },
+    {
+      "name": "L08a",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../L08/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": true,
+        "diagnostics": [],
+        "program": {
+          "language": "mandate/0.8",
+          "module": "example.fleet.plan_1",
+          "version": "0.1",
+          "uses": [
+            {
+              "module": "example.fleet"
+            }
+          ],
+          "defs": {
+            "Write": {
+              "kind": "workflow",
+              "apply": {
+                "pattern": "MakerChecker",
+                "types": [
+                  {
+                    "ref": "Brief"
+                  },
+                  {
+                    "ref": "Draft"
+                  }
+                ],
+                "args": [
+                  {
+                    "name": "input",
+                    "value": {
+                      "op": "record",
+                      "type": "Brief",
+                      "fields": {
+                        "topic": {
+                          "op": "text",
+                          "value": "the release"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "name": "make",
+                    "value": {
+                      "op": "field",
+                      "of": {
+                        "op": "var",
+                        "name": "Writer"
+                      },
+                      "name": "draft"
+                    }
+                  },
+                  {
+                    "name": "check",
+                    "value": {
+                      "op": "field",
+                      "of": {
+                        "op": "var",
+                        "name": "Reader"
+                      },
+                      "name": "review"
+                    }
+                  },
+                  {
+                    "name": "accepted",
+                    "value": {
+                      "op": "var",
+                      "name": "Short"
+                    }
+                  },
+                  {
+                    "name": "owner",
+                    "value": {
+                      "op": "var",
+                      "name": "editor"
+                    }
+                  }
+                ]
+              },
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "Notes"
+                }
+              ],
+              "budget": {
+                "tokens": 200000,
+                "time": {
+                  "ms": 3600000
+                },
+                "spend": {
+                  "micros": 5000000,
+                  "currency": "USD"
+                },
+                "steps": 100,
+                "agents": 10
+              }
+            }
+          }
+        },
+        "hash": "sha256:846b4ec97e303d2b3feca605042562474d82030f2db689209a45f0cdfe502a0b",
+        "workflow": "Write",
+        "running": {
+          "language": "mandate/0.8",
+          "module": "example.fleet.plan_1",
+          "version": "0.1",
+          "uses": [
+            {
+              "module": "example.fleet"
+            }
+          ],
+          "defs": {
+            "Write": {
+              "kind": "workflow",
+              "params": [],
+              "returns": {
+                "ref": "Verified",
+                "args": [
+                  {
+                    "ref": "Draft"
+                  },
+                  {
+                    "ref": "Short"
+                  }
+                ]
+              },
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "Notes"
+                }
+              ],
+              "body": [
+                {
+                  "op": "stage",
+                  "name": "make",
+                  "title": "Make the result"
+                },
+                {
+                  "op": "let",
+                  "name": "made",
+                  "value": {
+                    "op": "delegate",
+                    "agent": "Writer",
+                    "skill": "draft",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "record",
+                          "type": "Brief",
+                          "fields": {
+                            "topic": {
+                              "op": "text",
+                              "value": "the release"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "stage",
+                  "name": "check",
+                  "title": "Check the result"
+                },
+                {
+                  "op": "let",
+                  "name": "checked",
+                  "value": {
+                    "op": "delegate",
+                    "agent": "Reader",
+                    "skill": "review",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "record",
+                          "type": "Brief",
+                          "fields": {
+                            "topic": {
+                              "op": "text",
+                              "value": "the release"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "made"
+                        }
+                      }
+                    ],
+                    "isolated": true
+                  }
+                },
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "verify",
+                    "value": {
+                      "op": "var",
+                      "name": "checked"
+                    },
+                    "contract": "Short",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "record",
+                          "type": "Brief",
+                          "fields": {
+                            "topic": {
+                              "op": "text",
+                              "value": "the release"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "checked"
+                        }
+                      }
+                    ],
+                    "on_unmet": {
+                      "bind": "c",
+                      "then": {
+                        "op": "escalate",
+                        "to": {
+                          "op": "call",
+                          "callee": {
+                            "op": "var",
+                            "name": "human"
+                          },
+                          "args": [
+                            {
+                              "value": {
+                                "op": "template",
+                                "parts": [
+                                  {
+                                    "text": "Open criteria: "
+                                  },
+                                  {
+                                    "expr": {
+                                      "op": "var",
+                                      "name": "c"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "role",
+                              "value": {
+                                "op": "var",
+                                "name": "editor"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "budget": {
+                "tokens": 200000,
+                "time": {
+                  "ms": 3600000
+                },
+                "spend": {
+                  "micros": 5000000,
+                  "currency": "USD"
+                },
+                "steps": 100,
+                "agents": 10
+              }
+            },
+            "FanOutMerge": {
+              "kind": "pattern",
+              "generics": [
+                "Item",
+                "Out",
+                "M"
+              ],
+              "slots": [
+                {
+                  "name": "items",
+                  "kind": "const",
+                  "type": {
+                    "ref": "List",
+                    "args": [
+                      {
+                        "ref": "Item"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "work",
+                  "kind": "skill",
+                  "params": [
+                    {
+                      "ref": "Item"
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Out"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "scope",
+                  "kind": "capability"
+                },
+                {
+                  "name": "part",
+                  "kind": "field",
+                  "type": {
+                    "ref": "Item"
+                  }
+                },
+                {
+                  "name": "merge",
+                  "kind": "skill",
+                  "params": [
+                    {
+                      "ref": "List",
+                      "args": [
+                        {
+                          "ref": "Outcome",
+                          "args": [
+                            {
+                              "ref": "Inferred",
+                              "args": [
+                                {
+                                  "ref": "Out"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "M"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "max_items",
+                  "kind": "const",
+                  "type": {
+                    "ref": "Int"
+                  }
+                },
+                {
+                  "name": "concurrency",
+                  "kind": "const",
+                  "type": {
+                    "ref": "Int"
+                  }
+                }
+              ],
+              "returns": {
+                "ref": "Inferred",
+                "args": [
+                  {
+                    "ref": "M"
+                  }
+                ]
+              },
+              "body": [
+                {
+                  "op": "stage",
+                  "name": "work",
+                  "title": "Work on each part"
+                },
+                {
+                  "op": "let",
+                  "name": "done",
+                  "value": {
+                    "op": "map",
+                    "bind": "it",
+                    "over": {
+                      "op": "var",
+                      "name": "items"
+                    },
+                    "body": [
+                      {
+                        "op": "expr",
+                        "value": {
+                          "op": "delegate",
+                          "slot": "work",
+                          "args": [
+                            {
+                              "value": {
+                                "op": "var",
+                                "name": "it"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ],
+                    "max": "max_items",
+                    "par": "concurrency",
+                    "caps": [
+                      {
+                        "op": "call",
+                        "callee": {
+                          "op": "field",
+                          "of": {
+                            "op": "var",
+                            "name": "scope"
+                          },
+                          "name": "narrow"
+                        },
+                        "args": [
+                          {
+                            "value": {
+                              "op": "field",
+                              "of": {
+                                "op": "var",
+                                "name": "it"
+                              },
+                              "name": "part"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "stage",
+                  "name": "merge",
+                  "title": "Merge the results"
+                },
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "delegate",
+                    "slot": "merge",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "done"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "pub": true,
+              "doc": "Works on disjoint parts side by side, then merges the results: `items`,\na constant list the applying workflow writes, a part each. Each item\nis handed `scope` narrowed to its own `part`, so no two items write the\nsame place."
+            },
+            "MakerChecker": {
+              "kind": "pattern",
+              "generics": [
+                "In",
+                "Out"
+              ],
+              "slots": [
+                {
+                  "name": "input",
+                  "kind": "const",
+                  "type": {
+                    "ref": "In"
+                  }
+                },
+                {
+                  "name": "make",
+                  "kind": "skill",
+                  "params": [
+                    {
+                      "ref": "In"
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Out"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "check",
+                  "kind": "skill",
+                  "params": [
+                    {
+                      "ref": "In"
+                    },
+                    {
+                      "ref": "Inferred",
+                      "args": [
+                        {
+                          "ref": "Out"
+                        }
+                      ]
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Out"
+                      }
+                    ]
+                  },
+                  "read_only": true
+                },
+                {
+                  "name": "accepted",
+                  "kind": "contract",
+                  "params": [
+                    {
+                      "ref": "In"
+                    },
+                    {
+                      "ref": "Out"
+                    }
+                  ]
+                },
+                {
+                  "name": "owner",
+                  "kind": "role"
+                }
+              ],
+              "returns": {
+                "ref": "Verified",
+                "args": [
+                  {
+                    "ref": "Out"
+                  },
+                  {
+                    "ref": "accepted"
+                  }
+                ]
+              },
+              "body": [
+                {
+                  "op": "stage",
+                  "name": "make",
+                  "title": "Make the result"
+                },
+                {
+                  "op": "let",
+                  "name": "made",
+                  "value": {
+                    "op": "delegate",
+                    "slot": "make",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "input"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "op": "stage",
+                  "name": "check",
+                  "title": "Check the result"
+                },
+                {
+                  "op": "let",
+                  "name": "checked",
+                  "value": {
+                    "op": "delegate",
+                    "slot": "check",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "input"
+                        }
+                      },
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "made"
+                        }
+                      }
+                    ],
+                    "isolated": true
+                  }
+                },
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "verify",
+                    "value": {
+                      "op": "var",
+                      "name": "checked"
+                    },
+                    "contract": "accepted",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "input"
+                        }
+                      },
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "checked"
+                        }
+                      }
+                    ],
+                    "on_unmet": {
+                      "bind": "c",
+                      "then": {
+                        "op": "escalate",
+                        "to": {
+                          "op": "call",
+                          "callee": {
+                            "op": "var",
+                            "name": "human"
+                          },
+                          "args": [
+                            {
+                              "value": {
+                                "op": "template",
+                                "parts": [
+                                  {
+                                    "text": "Open criteria: "
+                                  },
+                                  {
+                                    "expr": {
+                                      "op": "var",
+                                      "name": "c"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "role",
+                              "value": {
+                                "op": "var",
+                                "name": "owner"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "pub": true,
+              "doc": "One agent makes from `input`, a constant the applying workflow writes;\nanother, isolated and holding no write capability,\nlooks for a counterexample. What it finds is held to the contract, and\nthe criteria left open go to the owner."
+            },
+            "Brief": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "topic": {
+                    "ref": "Text"
+                  }
+                }
+              }
+            },
+            "Draft": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "title": {
+                    "ref": "Text"
+                  },
+                  "words": {
+                    "ref": "Int"
+                  }
+                }
+              }
+            },
+            "Lead": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                }
+              ],
+              "skills": {
+                "finish": {
+                  "params": [
+                    {
+                      "name": "n",
+                      "type": {
+                        "ref": "Int"
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Summary"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Plans the work that is left.",
+              "budget": {
+                "tokens": 5000,
+                "spend": {
+                  "micros": 2000000,
+                  "currency": "USD"
+                },
+                "steps": 20
+              }
+            },
+            "ModelStd": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "model"
+                  },
+                  "name": "infer"
+                },
+                "args": [
+                  {
+                    "name": "tier",
+                    "value": {
+                      "op": "var",
+                      "name": "standard"
+                    }
+                  }
+                ]
+              }
+            },
+            "Summary": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "moved": {
+                    "ref": "Int"
+                  }
+                }
+              }
+            },
+            "Migrator": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "RepoRead"
+                },
+                {
+                  "op": "var",
+                  "name": "SrcWrite"
+                }
+              ],
+              "skills": {
+                "migrate": {
+                  "params": [
+                    {
+                      "name": "repo",
+                      "type": {
+                        "ref": "Repo"
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Summary"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Fs.Write"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Moves one repository.",
+              "budget": {
+                "tokens": 40000,
+                "spend": {
+                  "micros": 500000,
+                  "currency": "USD"
+                },
+                "steps": 12
+              }
+            },
+            "Repo": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "name": {
+                    "ref": "Text"
+                  },
+                  "root": {
+                    "ref": "Path"
+                  }
+                }
+              }
+            },
+            "RepoRead": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "fs"
+                  },
+                  "name": "read"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work/repos"
+                    }
+                  }
+                ]
+              }
+            },
+            "SrcWrite": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "fs"
+                  },
+                  "name": "write"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work/repos"
+                    }
+                  }
+                ]
+              }
+            },
+            "Notes": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "fs"
+                  },
+                  "name": "read"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work/notes"
+                    }
+                  }
+                ]
+              }
+            },
+            "Reader": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "Notes"
+                }
+              ],
+              "skills": {
+                "review": {
+                  "params": [
+                    {
+                      "name": "b",
+                      "type": {
+                        "ref": "Brief"
+                      }
+                    },
+                    {
+                      "name": "d",
+                      "type": {
+                        "ref": "Inferred",
+                        "args": [
+                          {
+                            "ref": "Draft"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Draft"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Looks for what is wrong with a draft. Writes nothing.",
+              "budget": {
+                "tokens": 20000,
+                "spend": {
+                  "micros": 200000,
+                  "currency": "USD"
+                },
+                "steps": 4
+              }
+            },
+            "Reporter": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                }
+              ],
+              "skills": {
+                "sum": {
+                  "params": [
+                    {
+                      "name": "done",
+                      "type": {
+                        "ref": "List",
+                        "args": [
+                          {
+                            "ref": "Outcome",
+                            "args": [
+                              {
+                                "ref": "Inferred",
+                                "args": [
+                                  {
+                                    "ref": "Summary"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Summary"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Sums up what was moved.",
+              "budget": {
+                "tokens": 20000,
+                "spend": {
+                  "micros": 200000,
+                  "currency": "USD"
+                },
+                "steps": 4
+              }
+            },
+            "Run": {
+              "kind": "workflow",
+              "params": [
+                {
+                  "name": "n",
+                  "type": {
+                    "ref": "Int"
+                  }
+                }
+              ],
+              "returns": {
+                "ref": "Inferred",
+                "args": [
+                  {
+                    "ref": "Summary"
+                  }
+                ]
+              },
+              "caps": [],
+              "body": [
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "plan",
+                    "agent": "Lead",
+                    "skill": "finish",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "n"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "envelope": {
+                "owner": "platform_lead",
+                "caps": [
+                  {
+                    "op": "var",
+                    "name": "ModelStd"
+                  },
+                  {
+                    "op": "var",
+                    "name": "Notes"
+                  },
+                  {
+                    "op": "var",
+                    "name": "RepoRead"
+                  },
+                  {
+                    "op": "var",
+                    "name": "SrcWrite"
+                  }
+                ],
+                "budget": {
+                  "tokens": 1000000,
+                  "time": {
+                    "ms": 7200000
+                  },
+                  "spend": {
+                    "micros": 40000000,
+                    "currency": "USD"
+                  },
+                  "steps": 500,
+                  "agents": 40
+                },
+                "spawn": {
+                  "max_concurrent": 8
+                }
+              }
+            },
+            "Short": {
+              "kind": "contract",
+              "params": [
+                {
+                  "name": "b",
+                  "type": {
+                    "ref": "Brief"
+                  }
+                },
+                {
+                  "name": "d",
+                  "type": {
+                    "ref": "Draft"
+                  }
+                }
+              ],
+              "accept": {
+                "topic": {
+                  "description": "The brief names its topic",
+                  "by": {
+                    "static": {
+                      "op": "binary",
+                      "bop": ">=",
+                      "left": {
+                        "op": "call",
+                        "callee": {
+                          "op": "var",
+                          "name": "len"
+                        },
+                        "args": [
+                          {
+                            "value": {
+                              "op": "field",
+                              "of": {
+                                "op": "var",
+                                "name": "b"
+                              },
+                              "name": "topic"
+                            }
+                          }
+                        ]
+                      },
+                      "right": {
+                        "op": "int",
+                        "value": 1
+                      }
+                    }
+                  }
+                },
+                "short": {
+                  "description": "The draft is at most 800 words",
+                  "by": {
+                    "static": {
+                      "op": "binary",
+                      "bop": "<=",
+                      "left": {
+                        "op": "field",
+                        "of": {
+                          "op": "var",
+                          "name": "d"
+                        },
+                        "name": "words"
+                      },
+                      "right": {
+                        "op": "int",
+                        "value": 800
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Writer": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "ModelStd"
+                },
+                {
+                  "op": "var",
+                  "name": "Notes"
+                }
+              ],
+              "skills": {
+                "draft": {
+                  "params": [
+                    {
+                      "name": "b",
+                      "type": {
+                        "ref": "Brief"
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Draft"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Drafts a text.",
+              "budget": {
+                "tokens": 40000,
+                "spend": {
+                  "micros": 400000,
+                  "currency": "USD"
+                },
+                "steps": 8
+              }
+            },
+            "editor": {
+              "kind": "role",
+              "description": "Editor"
+            },
+            "platform_lead": {
+              "kind": "role",
+              "description": "Platform lead"
+            }
+          }
+        },
+        "running_hash": "sha256:d0f7a63afa834eeb021e3432ed57cbb586fdfea66a0fcac2fa871ef1dcb49ebe"
+      }
+    },
+    {
+      "name": "N01",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Fix holds Mine = fs.write(\"/etc\") but neither its body nor its delegates use it.",
+            "at": {
+              "path": "/defs/Fix/caps/1",
+              "span": [1, 634, 1, 660]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-E1706",
+            "severity": "error",
+            "message": "Fix asks for Mine = fs.write(\"/etc\"), which lies inside no capability of the envelope. A sub-program holds only what the envelope's owner approved (C2).",
+            "at": {
+              "path": "/defs/Fix/caps/1"
+            },
+            "docs": "mandate explain MDT-E1706",
+            "facts": {
+              "dimension": "capability",
+              "capability": "Mine = fs.write(\"/etc\")",
+              "envelope": [
+                "High = model.infer",
+                "M = model.infer",
+                "Merge = git.pr(\"company/backend\")",
+                "Public = model.infer",
+                "R = fs.read(\"/work\")",
+                "W = fs.write(\"/work\")"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "N01a",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1706",
+            "severity": "error",
+            "message": "Fix asks for 50001 tokens, and the envelope has 50000 left.",
+            "at": {
+              "path": "/defs/Fix/budget/tokens"
+            },
+            "docs": "mandate explain MDT-E1706",
+            "facts": {
+              "dimension": "tokens",
+              "asked": 50001,
+              "left": 50000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "N01b",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": true,
+        "diagnostics": [],
+        "program": {
+          "language": "mandate/0.8",
+          "module": "example.parent.plan_1",
+          "version": "0.1",
+          "uses": [
+            {
+              "module": "example.parent"
+            }
+          ],
+          "defs": {
+            "Wa": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "W"
+                  },
+                  "name": "narrow"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work/a"
+                    }
+                  }
+                ]
+              }
+            },
+            "Fix": {
+              "kind": "workflow",
+              "params": [],
+              "returns": {
+                "ref": "Inferred",
+                "args": [
+                  {
+                    "ref": "Text"
+                  }
+                ]
+              },
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "M"
+                },
+                {
+                  "op": "var",
+                  "name": "R"
+                },
+                {
+                  "op": "var",
+                  "name": "Wa"
+                }
+              ],
+              "body": [
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "delegate",
+                    "agent": "Worker",
+                    "skill": "fix",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "record",
+                          "type": "Item",
+                          "fields": {
+                            "name": {
+                              "op": "text",
+                              "value": "a"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "caps": [
+                      {
+                        "op": "var",
+                        "name": "Wa"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "budget": {
+                "tokens": 50001,
+                "time": {
+                  "ms": 600000
+                },
+                "spend": {
+                  "micros": 2000000,
+                  "currency": "USD"
+                },
+                "steps": 10,
+                "agents": 2
+              }
+            }
+          }
+        },
+        "hash": "sha256:f99a7b0818faaa0427bda3619e621361f54f8e075509f1b44cb09234b10601a5",
+        "workflow": "Fix"
+      }
+    },
+    {
+      "name": "N04",
+      "kind": "compile",
+      "door": "check_amendment",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "amendment"
+      ],
+      "result": {
+        "ok": true,
+        "diagnostics": [],
+        "program": {
+          "language": "mandate/0.8",
+          "module": "example.parent",
+          "version": "0.1",
+          "defs": {
+            "owner_role": {
+              "kind": "role",
+              "description": "Owner"
+            },
+            "release": {
+              "kind": "role",
+              "description": "Release manager"
+            },
+            "Item": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "name": {
+                    "ref": "Text"
+                  }
+                }
+              }
+            },
+            "Secret": {
+              "kind": "type",
+              "type": {
+                "record": {
+                  "body": {
+                    "ref": "Text"
+                  }
+                }
+              },
+              "class": "confidential"
+            },
+            "M": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "model"
+                  },
+                  "name": "infer"
+                },
+                "args": [
+                  {
+                    "name": "tier",
+                    "value": {
+                      "op": "var",
+                      "name": "standard"
+                    }
+                  }
+                ]
+              }
+            },
+            "Public": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "model"
+                  },
+                  "name": "infer"
+                },
+                "args": [
+                  {
+                    "name": "tier",
+                    "value": {
+                      "op": "var",
+                      "name": "small"
+                    }
+                  },
+                  {
+                    "name": "max_class",
+                    "value": {
+                      "op": "var",
+                      "name": "public"
+                    }
+                  }
+                ]
+              }
+            },
+            "High": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "model"
+                  },
+                  "name": "infer"
+                },
+                "args": [
+                  {
+                    "name": "tier",
+                    "value": {
+                      "op": "var",
+                      "name": "premium"
+                    }
+                  },
+                  {
+                    "name": "max_class",
+                    "value": {
+                      "op": "var",
+                      "name": "confidential"
+                    }
+                  }
+                ]
+              }
+            },
+            "R": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "fs"
+                  },
+                  "name": "read"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work"
+                    }
+                  }
+                ]
+              }
+            },
+            "W": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "fs"
+                  },
+                  "name": "write"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "/work"
+                    }
+                  }
+                ]
+              }
+            },
+            "Merge": {
+              "kind": "capability",
+              "value": {
+                "op": "call",
+                "callee": {
+                  "op": "field",
+                  "of": {
+                    "op": "var",
+                    "name": "git"
+                  },
+                  "name": "pr"
+                },
+                "args": [
+                  {
+                    "value": {
+                      "op": "text",
+                      "value": "company/backend"
+                    }
+                  }
+                ]
+              }
+            },
+            "Worker": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "M"
+                },
+                {
+                  "op": "var",
+                  "name": "R"
+                },
+                {
+                  "op": "var",
+                  "name": "W"
+                }
+              ],
+              "skills": {
+                "fix": {
+                  "params": [
+                    {
+                      "name": "i",
+                      "type": {
+                        "ref": "Item"
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Text"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Fs.Write"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Fixes one item.",
+              "budget": {
+                "tokens": 1000,
+                "spend": {
+                  "micros": 1000000,
+                  "currency": "USD"
+                },
+                "steps": 5
+              }
+            },
+            "Lead": {
+              "kind": "agent",
+              "caps": [
+                {
+                  "op": "var",
+                  "name": "High"
+                },
+                {
+                  "op": "var",
+                  "name": "M"
+                },
+                {
+                  "op": "var",
+                  "name": "R"
+                }
+              ],
+              "skills": {
+                "finish": {
+                  "params": [
+                    {
+                      "name": "items",
+                      "type": {
+                        "ref": "List",
+                        "args": [
+                          {
+                            "ref": "Item"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Text"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                },
+                "study": {
+                  "params": [
+                    {
+                      "name": "s",
+                      "type": {
+                        "ref": "Secret"
+                      }
+                    }
+                  ],
+                  "returns": {
+                    "ref": "Inferred",
+                    "args": [
+                      {
+                        "ref": "Text"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "effect": "Fs.Read"
+                    },
+                    {
+                      "effect": "Model"
+                    }
+                  ]
+                }
+              },
+              "role": "Plans what is left.",
+              "budget": {
+                "tokens": 5000,
+                "spend": {
+                  "micros": 2000000,
+                  "currency": "USD"
+                },
+                "steps": 20
+              }
+            },
+            "label": {
+              "kind": "fn",
+              "params": [
+                {
+                  "name": "i",
+                  "type": {
+                    "ref": "Item"
+                  }
+                }
+              ],
+              "returns": {
+                "ref": "Text"
+              },
+              "body": [
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "field",
+                    "of": {
+                      "op": "var",
+                      "name": "i"
+                    },
+                    "name": "name"
+                  }
+                }
+              ]
+            },
+            "Run": {
+              "kind": "workflow",
+              "params": [
+                {
+                  "name": "items",
+                  "type": {
+                    "ref": "List",
+                    "args": [
+                      {
+                        "ref": "Item"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "secret",
+                  "type": {
+                    "ref": "Secret"
+                  }
+                }
+              ],
+              "returns": {
+                "ref": "Inferred",
+                "args": [
+                  {
+                    "ref": "Text"
+                  }
+                ]
+              },
+              "caps": [],
+              "body": [
+                {
+                  "op": "expr",
+                  "value": {
+                    "op": "plan",
+                    "agent": "Lead",
+                    "skill": "finish",
+                    "args": [
+                      {
+                        "value": {
+                          "op": "var",
+                          "name": "items"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ],
+              "envelope": {
+                "owner": "owner_role",
+                "caps": [
+                  {
+                    "op": "var",
+                    "name": "High"
+                  },
+                  {
+                    "op": "var",
+                    "name": "M"
+                  },
+                  {
+                    "op": "var",
+                    "name": "Merge"
+                  },
+                  {
+                    "op": "var",
+                    "name": "Public"
+                  },
+                  {
+                    "op": "var",
+                    "name": "R"
+                  },
+                  {
+                    "op": "var",
+                    "name": "W"
+                  }
+                ],
+                "budget": {
+                  "tokens": 200000,
+                  "time": {
+                    "ms": 3600000
+                  },
+                  "spend": {
+                    "micros": 20000000,
+                    "currency": "USD"
+                  },
+                  "steps": 200,
+                  "agents": 40
+                },
+                "spawn": {
+                  "max_concurrent": 4
+                },
+                "approve": {
+                  "git.merge": "release"
+                }
+              }
+            }
+          },
+          "uses": [
+            {
+              "module": "example.domain",
+              "names": [
+                "Ticket"
+              ]
+            },
+            {
+              "module": "std",
+              "names": [
+                "exec",
+                "fs",
+                "git",
+                "human",
+                "model"
+              ]
+            }
+          ]
+        },
+        "hash": "sha256:ae54f1b4db41134a7a9c8779fb2fca5462cf5afb263cd4db36850c7a532299ae"
+      }
+    },
+    {
+      "name": "N09",
+      "kind": "compile",
+      "door": "check_subprogram",
+      "input": {
+        "file": "../N01/parent.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../N01/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [
+        "subprogram"
+      ],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E1705",
+            "severity": "error",
+            "message": "A sub-program cannot define a contract ('Fine'). It defines only types, constants, capabilities, functions, local agents and one workflow; the rest belongs to the program a person approved (spec/envelope.md \"The sub-program\").",
+            "at": {
+              "path": "/defs/Fine"
+            },
+            "docs": "mandate explain MDT-E1705",
+            "facts": {
+              "def": "Fine",
+              "kind": "contract"
+            }
+          },
+          {
+            "code": "MDT-E1705",
+            "severity": "error",
+            "message": "A sub-program cannot define an effect ('Publish'). It defines only types, constants, capabilities, functions, local agents and one workflow; the rest belongs to the program a person approved (spec/envelope.md \"The sub-program\").",
+            "at": {
+              "path": "/defs/Publish"
+            },
+            "docs": "mandate explain MDT-E1705",
+            "facts": {
+              "def": "Publish",
+              "kind": "effect"
+            }
+          },
+          {
+            "code": "MDT-E1705",
+            "severity": "error",
+            "message": "A sub-program cannot define a role ('helper'). It defines only types, constants, capabilities, functions, local agents and one workflow; the rest belongs to the program a person approved (spec/envelope.md \"The sub-program\").",
+            "at": {
+              "path": "/defs/helper"
+            },
+            "docs": "mandate explain MDT-E1705",
+            "facts": {
+              "def": "helper",
+              "kind": "role"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "P01",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "module.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:213cb24e36868578f6c40a7b18a403cf289b98d65da8f577122d16cf67a2a9de",
+          "defs": {
+            "Invoice": "sha256:0e6ace1fbae9a53f9642ac23d4a8f296531508fd2d31b59f98c94cc43d6d85f4",
+            "LedgerApi": "sha256:00e6c16acfcad1b63cb804c576eeb306b657aabb50cc1b05568d63fc7dd73f7d",
+            "LedgerRead": "sha256:32f4d36081661f1e278f22dbe83ea02e0be9410e6e290db56610310348393515",
+            "MAX_TOTAL": "sha256:e98736057ff7e5ea7cb1d17858bfdca197f208f2e3fa3680fa706753378ae148",
+            "ModelStd": "sha256:5bf95e4de8c40f11b2b12bbb0122813b88c344171718058585bf7d51b1a7702a",
+            "Note": "sha256:2a12d8b392f3ddf4ec762812d355a52509aea280e1a7389943301692454599ab",
+            "Summarize": "sha256:e6080f4588b977c2f094e7314eb042f4d6b63ad01ac6b42b8578c8ff8c9c2e31",
+            "Summarized": "sha256:cf797223ca74535244dbe36724c677d759a1793b9b36ff18eb243fe7405d9fbe",
+            "Summarizer": "sha256:508b6f3dfb98a2ff5d9d5acbcef075934ba1a5365a535a1f5a2a7bdf9a3c6e07",
+            "finance_owner": "sha256:6a2db0ef9a7ca2480710b2519a1d1ea70bf6d69320438ffe2c4a60420fa5374c",
+            "ledger": "sha256:b4b0b83119476ee2561368e9c566fac0da96206f68d0ea70750f7dc7043a6970",
+            "parse_invoice": "sha256:b22c2018c77211132b047b34c3ded92f2147b375901a53cc5723d8a087b77b42",
+            "record_invoice": "sha256:c8dcfdf408b41c7489eab95ec73a3ec4fb7922c4b8d89bc09e322e588ef651f1",
+            "staging": "sha256:6dbc267ab81a24abf6d94ed8c2d4764112f9acf57ef03deb55fb7f9c4c88d104",
+            "within": "sha256:2b07131718fba3c8bb8e26eafd6dda2433301724414d415883809fe35151c032"
+          }
+        },
+        "diagnostics": []
       }
     },
     {
@@ -2411,6 +6634,703 @@
           }
         },
         "diagnostics": []
+      }
+    },
+    {
+      "name": "S03a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown type 'Pathh'.",
+            "at": {
+              "path": "/defs/Finding/type/record/file/ref",
+              "span": [5, 24, 5, 29]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "Pathh",
+              "expected": "type",
+              "did_you_mean": "Path"
+            },
+            "repair": [
+              {
+                "id": "r1",
+                "summary": "Use 'Path'",
+                "patch": [
+                  {
+                    "op": "replace",
+                    "path": "/defs/Finding/type/record/file/ref",
+                    "value": "Path"
+                  }
+                ],
+                "risk": "low"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "S03b",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown name 'fs'.",
+            "at": {
+              "path": "/defs/Read/value/callee/of",
+              "span": [5, 19, 5, 21]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "fs",
+              "expected": "value"
+            }
+          },
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown capability 'Writ'.",
+            "at": {
+              "path": "/defs/A/caps/1",
+              "span": [7, 14, 7, 18]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "Writ",
+              "expected": "capability"
+            }
+          },
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Agent 'A' has no skill 'goo'.",
+            "at": {
+              "path": "/defs/W/body/0/value/skill",
+              "span": [13, 11, 13, 32]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "goo",
+              "expected": "skill",
+              "did_you_mean": "go"
+            },
+            "repair": [
+              {
+                "id": "r1",
+                "summary": "Use 'go'",
+                "patch": [
+                  {
+                    "op": "replace",
+                    "path": "/defs/W/body/0/value/skill",
+                    "value": "go"
+                  }
+                ],
+                "risk": "low"
+              }
+            ]
+          },
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown agent 'B'.",
+            "at": {
+              "path": "/defs/W/body/1/value/agent",
+              "span": [14, 11, 14, 31]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "B",
+              "expected": "agent",
+              "did_you_mean": "A"
+            },
+            "repair": [
+              {
+                "id": "r1",
+                "summary": "Use 'A'",
+                "patch": [
+                  {
+                    "op": "replace",
+                    "path": "/defs/W/body/1/value/agent",
+                    "value": "A"
+                  }
+                ],
+                "risk": "low"
+              }
+            ]
+          },
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown contract 'Missing'.",
+            "at": {
+              "path": "/defs/W/body/2/value/contract",
+              "span": [15, 11, 15, 42]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "Missing",
+              "expected": "contract"
+            }
+          },
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown name 'isue'.",
+            "at": {
+              "path": "/defs/W/body/3/value",
+              "span": [16, 3, 16, 7]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "isue",
+              "expected": "value",
+              "did_you_mean": "issue"
+            },
+            "repair": [
+              {
+                "id": "r1",
+                "summary": "Use 'issue'",
+                "patch": [
+                  {
+                    "op": "replace",
+                    "path": "/defs/W/body/3/value",
+                    "value": {
+                      "op": "var",
+                      "name": "issue"
+                    }
+                  }
+                ],
+                "risk": "low"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "S03c",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown capability 'A'.",
+            "at": {
+              "path": "/defs/W/caps/0",
+              "span": [9, 8, 9, 9]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "A",
+              "expected": "capability"
+            }
+          },
+          {
+            "code": "MDT-E0120",
+            "severity": "error",
+            "message": "Unknown name 'x'.",
+            "at": {
+              "path": "/defs/W/body/0/branches/y/args/0/value",
+              "span": [13, 23, 13, 24]
+            },
+            "docs": "mandate explain MDT-E0120",
+            "facts": {
+              "name": "x",
+              "expected": "value"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "S07a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0408",
+            "severity": "error",
+            "message": "The critical effect git.comment runs inside a fn. External writes happen only in a workflow, through prepare \u2192 authorize \u2192 commit (\u00a78.8, S07).",
+            "at": {
+              "path": "/defs/note/body/0/value",
+              "span": [7, 3, 7, 59]
+            },
+            "docs": "mandate explain MDT-E0408"
+          }
+        ]
+      }
+    },
+    {
+      "name": "S07b",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0408",
+            "severity": "error",
+            "message": "Skill 'Bot.ship' declares the critical effect 'git.open_pr'. External writes happen only in a workflow's commit step, never inside a delegated task.",
+            "at": {
+              "path": "/defs/Bot/skills/ship/effects/0",
+              "span": [10, 63, 10, 74]
+            },
+            "docs": "mandate explain MDT-E0408"
+          },
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "Bot holds PR = git.pr(\"company/backend\") but no skill uses it.",
+            "at": {
+              "path": "/defs/Bot/caps/0",
+              "span": [8, 8, 8, 10]
+            },
+            "docs": "mandate explain MDT-W0310"
+          }
+        ]
+      }
+    },
+    {
+      "name": "S08a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0213",
+            "severity": "error",
+            "message": "Skill 'A.prove' cannot return Evidence; a model cannot produce Evidence (\u00a75.2, S08).",
+            "at": {
+              "path": "/defs/A/skills/prove/returns",
+              "span": [10, 28, 10, 42]
+            },
+            "docs": "mandate explain MDT-E0213",
+            "facts": {
+              "type": "Evidence"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "S08b",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0213",
+            "severity": "error",
+            "message": "Authorization cannot be constructed by a program; only the runtime produces it (\u00a75.2, S08).",
+            "at": {
+              "path": "/defs/forge/body/0/value/type",
+              "span": [6, 11, 6, 37]
+            },
+            "docs": "mandate explain MDT-E0213"
+          }
+        ]
+      }
+    },
+    {
+      "name": "S08d",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0213",
+            "severity": "error",
+            "message": "Host code cannot produce Verified; only the runtime does (\u00a712.3).",
+            "at": {
+              "path": "/defs/check/returns",
+              "span": [5, 38, 5, 53]
+            },
+            "docs": "mandate explain MDT-E0213",
+            "facts": {
+              "type": "Verified"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "S10a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "inline": true,
+        "kind": "json"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:5061fabc671c1d30169a86d6de339ee4b0553a37422cc9a88caf3400b463f2aa",
+          "defs": {
+            "A": "sha256:e25125540a9040eaae0953ce88433180f19e3361eb8c77da1339910321c0c33a",
+            "B": "sha256:ce02111bd1221c7798003666324909985ebd378bcbc138fcbee680a6a3669fb7"
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "S10b",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "inline": true,
+        "kind": "json"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:5061fabc671c1d30169a86d6de339ee4b0553a37422cc9a88caf3400b463f2aa",
+          "defs": {
+            "A": "sha256:e25125540a9040eaae0953ce88433180f19e3361eb8c77da1339910321c0c33a",
+            "B": "sha256:ce02111bd1221c7798003666324909985ebd378bcbc138fcbee680a6a3669fb7"
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "S10c",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:4f345dcb55f242f0eddd1e4706c7ab4fcfe752e758a28e88b146ca190e7d88c1",
+          "defs": {
+            "A": "sha256:48e495f9ebb98c9c16576550d4d00238a6560794435b59df6e7477aefde5cfb3",
+            "M": "sha256:7b28dc917bc9a3bae546dd33515cda318ecddfa7a980a0a12cb798afa37da6c0",
+            "R": "sha256:85ab1426e9a699f43cc7d5ff80ea3cda8e7df4eeefe433fb6c813e1b63c93931",
+            "T": "sha256:315f948021f0bcf215c2ad3256db754ef1d15b702803f35f69d4de51f4a6deb6"
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "V01c",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Model output of type Inferred<Text> cannot be used where Text is expected; verify it first.",
+            "at": {
+              "path": "/defs/W/body/1/value/args/1/value",
+              "span": [17, 25, 17, 29]
+            },
+            "docs": "mandate explain MDT-E0210"
+          }
+        ]
+      }
+    },
+    {
+      "name": "V01d",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Model output of type Inferred<Text> cannot be used where Text is expected; verify it first.",
+            "at": {
+              "path": "/defs/W/body/1/value/args/1/value",
+              "span": [17, 25, 17, 29]
+            },
+            "docs": "mandate explain MDT-E0210"
+          }
+        ]
+      }
+    },
+    {
+      "name": "V01e",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "A holds M = model.infer but no skill uses it.",
+            "at": {
+              "path": "/defs/A/caps/0",
+              "span": [9, 8, 9, 9]
+            },
+            "docs": "mandate explain MDT-W0310"
+          },
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Model output of type Inferred<Text> cannot be used where Text is expected; verify it first.",
+            "at": {
+              "path": "/defs/W/body/1/value/args/1/value",
+              "span": [17, 25, 17, 29]
+            },
+            "docs": "mandate explain MDT-E0210"
+          }
+        ]
+      }
+    },
+    {
+      "name": "V05a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0711",
+            "severity": "error",
+            "message": "There is no 'spawn'. An agent plans work while a run is going with 'plan Agent.skill(\u2026) within envelope', in a workflow that has an envelope; use delegate, par or a bounded map for work known beforehand (spec/envelope.md \"plan\", V05).",
+            "at": {
+              "path": "/defs/W/body/0/value",
+              "span": [15, 11, 15, 23]
+            },
+            "docs": "mandate explain MDT-E0711"
+          },
+          {
+            "code": "MDT-W0310",
+            "severity": "warning",
+            "message": "W holds M = model.infer but neither its body nor its delegates use it.",
+            "at": {
+              "path": "/defs/W/caps/0",
+              "span": [13, 8, 13, 9]
+            },
+            "docs": "mandate explain MDT-W0310"
+          }
+        ]
+      }
+    },
+    {
+      "name": "V06a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0712",
+            "severity": "error",
+            "message": "UnknownOutcome can only be handled with reconcile; restarting could repeat an external effect (\u00a78.7, V06).",
+            "at": {
+              "path": "/defs/W/body/1/then",
+              "span": [11, 31, 11, 38]
+            },
+            "docs": "mandate explain MDT-E0712"
+          }
+        ]
+      }
+    },
+    {
+      "name": "V06b",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": true,
+        "hashes": {
+          "program": "sha256:6cf847bcdf8485cf2e7b7fea9a7b893bac114c553291e345638f0403189c91ee",
+          "defs": {
+            "PR": "sha256:ba138fb1a7341c9feef7889db903af40d3a0fb38334f90493ee0e4e7803bc66a",
+            "W": "sha256:fa7cc78afd213972af8d7afc5632c17dabadecd752de61a24e5c623277427bb5"
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "V08a",
+      "kind": "compile",
+      "door": "check",
+      "input": {
+        "file": "program.mdt",
+        "kind": "mdt"
+      },
+      "modules": [
+        "../S03a/domain.mdt"
+      ],
+      "lock": null,
+      "uses": [],
+      "result": {
+        "ok": false,
+        "diagnostics": [
+          {
+            "code": "MDT-E0210",
+            "severity": "error",
+            "message": "Model output of type Inferred<Decision<Kind>> cannot be used where Text is expected; verify it first.",
+            "at": {
+              "path": "/defs/W/body/1/value/args/1/value",
+              "span": [16, 25, 16, 26]
+            },
+            "docs": "mandate explain MDT-E0210"
+          }
+        ]
       }
     }
   ]

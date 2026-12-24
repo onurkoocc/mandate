@@ -8,7 +8,7 @@
     "spec/library.md#waive-by",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "program.mdt",
     "kind": "mdt"
@@ -37,6 +37,10 @@
           "effect": "git.merge",
           "contract": "Small"
         }
+      },
+      {
+        "code": "MDT-E0405",
+        "path": "/defs/Ship/body/3/value"
       },
       {
         "code": "MDT-W0601",

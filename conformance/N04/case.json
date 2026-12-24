@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "An amendment that only widens the envelope checks, and it is a new program: its hash is that of the program with the new envelope.",
   "spec": ["spec/envelope.md#amendments-n04", "spec/envelope.md#conformance-cases"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../N01/parent.mdt", "kind": "mdt" },
   "modules": ["../N01/domain.mdt"],
   "amendment": {
@@ -18,6 +18,6 @@
   "expect": {
     "ok": true,
     "diagnostics": [],
-    "hashes": { "program": "sha256:08343fbe46df6b0a292dcf2a13a6ba59e8db6db57f4f6134d2e898a3f4cb353a" }
+    "hashes": { "program": "sha256:ae54f1b4db41134a7a9c8779fb2fca5462cf5afb263cd4db36850c7a532299ae" }
   }
 }

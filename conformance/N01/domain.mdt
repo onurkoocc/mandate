@@ -1,5 +1,5 @@
-mandate @ 0.4
+mandate @ 0.8
 
 module example.domain @ 0.1
 
-type Ticket = { id: Text, title: Text }
+pub type Ticket = { id: Text, title: Text }

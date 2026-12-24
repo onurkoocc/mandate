@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "An amendment that lets fewer delegations run at once than the envelope does is refused.",
   "spec": ["spec/envelope.md#amendments-n04", "spec/envelope.md#static-checks"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../N01/parent.mdt", "kind": "mdt" },
   "modules": ["../N01/domain.mdt"],
   "amendment": {

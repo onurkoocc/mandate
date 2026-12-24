@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "The sub-program of N01a is admitted when the envelope has as many tokens left as it asks for.",
   "spec": ["spec/envelope.md#the-sub-program", "spec/envelope.md#conformance-cases"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../N01/parent.mdt", "kind": "mdt" },
   "modules": ["../N01/domain.mdt"],
   "subprogram": {

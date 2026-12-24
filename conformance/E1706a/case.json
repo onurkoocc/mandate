@@ -5,7 +5,7 @@
   "kind": "compile",
   "title": "A sub-program whose budget names no agents is not admitted while the run is limited in agents.",
   "spec": ["spec/envelope.md#the-sub-program", "spec/envelope.md#conformance-cases"],
-  "language": "mandate/0.4",
+  "language": "mandate/0.8",
   "input": { "file": "../N01/parent.mdt", "kind": "mdt" },
   "modules": ["../N01/domain.mdt"],
   "subprogram": {

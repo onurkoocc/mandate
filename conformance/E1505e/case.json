@@ -9,7 +9,7 @@
     "spec/library.md#the-batch-commit-step",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../E1505/program.mdt",
     "kind": "mdt"
@@ -85,6 +85,10 @@
         "facts": {
           "effect": "git.merge"
         }
+      },
+      {
+        "code": "MDT-E0405",
+        "path": "/defs/Ship/body/5/value/body/0/value"
       },
       {
         "code": "MDT-W0601",

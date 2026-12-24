@@ -8,7 +8,7 @@
     "spec/library.md#waive-by",
     "spec/library.md#diagnostics-and-conformance-cases"
   ],
-  "language": "mandate/0.6",
+  "language": "mandate/0.8",
   "input": {
     "file": "../E1505/program.mdt",
     "kind": "mdt"
@@ -16,10 +16,21 @@
   "patch": [
     {
       "op": "replace",
-      "path": "/defs/Ship/body/3/value/args/0/value/args/0/value",
+      "path": "/defs/Ship/body/3/value/args/0/value",
       "value": {
-        "op": "var",
-        "name": "small"
+        "op": "call",
+        "callee": {
+          "op": "var",
+          "name": "same"
+        },
+        "args": [
+          {
+            "value": {
+              "op": "var",
+              "name": "small"
+            }
+          }
+        ]
       }
     }
   ],
@@ -36,6 +47,10 @@
         "facts": {
           "effect": "git.merge"
         }
+      },
+      {
+        "code": "MDT-E0405",
+        "path": "/defs/Ship/body/3/value"
       },
       {
         "code": "MDT-W0601",
