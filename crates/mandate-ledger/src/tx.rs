@@ -1554,6 +1554,7 @@ impl<'a> Tx<'a> {
         let mut claims: BTreeMap<(String, String), Claim> = BTreeMap::new();
         let mut taken = BTreeSet::new();
         let mut found_applied = BTreeSet::new();
+        let mut cited = BTreeSet::new();
         for id in &ids {
             let run = self.fresh(id)?.clone();
             let bad = |reason: &str| Err(Error::broken(id, run.seq, reason));
@@ -1589,9 +1590,11 @@ impl<'a> Tx<'a> {
                     (params.clone(), state, receipt),
                 );
             }
+            cited.extend(run.cited.into_keys());
             taken.extend(run.taken_from.iter().cloned());
             found_applied.extend(run.found_applied.iter().cloned());
         }
+        self.check_uncited(&cited)?;
         self.check_kept()?;
         for ((operation, run), (params, state, receipt)) in &claims {
             if taken.contains(&(operation.clone(), run.clone())) {
@@ -1624,6 +1627,22 @@ impl<'a> Tx<'a> {
         } else {
             Ok(())
         }
+    }
+
+    /// The payloads that no run cites, such as an offer.
+    fn check_uncited(&self, cited: &BTreeSet<String>) -> Result<(), Error> {
+        let mut find = self.conn.prepare("SELECT digest FROM payload")?;
+        for commit in find.query_map([], |row| row.get::<_, String>(0))? {
+            let commit = commit?;
+            if cited.contains(&commit) {
+                continue;
+            }
+            let (slot, body) = self.row_of(&commit)?;
+            if let Some(body) = body.filter(|_| !self.seal.is_lost()) {
+                self.opened(slot, body)?;
+            }
+        }
+        Ok(())
     }
 
     /// The approvals and the bindings, which no chain holds.

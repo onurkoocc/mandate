@@ -213,6 +213,44 @@ fn a_row_never_takes_the_place_of_another() {
 }
 
 #[test]
+fn a_changed_payload_that_no_run_cites_is_found() {
+    for sealed in [false, true] {
+        let folder = Folder::new(&format!("uncited-{sealed}"));
+        let host = Fake::new("uncited");
+        let mut ledger = if sealed {
+            finished_sealed(&folder.db(), &host).0
+        } else {
+            finished(&folder.db(), &host).0
+        };
+        let words = json(r#""OFFERMARK""#);
+        let slot = ledger
+            .write(|tx| tx.offer(Purpose::Card, Class::Internal, &words, None, &json("{}")))
+            .unwrap();
+        assert_eq!(ledger.read(|tx| tx.cited_by(&slot.commit)), Ok(vec![]));
+        ledger.check().unwrap();
+        let raw = Connection::open(folder.db()).unwrap();
+        let all = bodies(&raw);
+        let own = &all.iter().find(|one| one.0 == slot.commit).unwrap().2;
+        let other = all.iter().find(|one| one.1 == "card").unwrap();
+        assert_ne!(other.0, slot.commit);
+        for bad in [&other.2[..], &own[..own.len() - 1], &[]] {
+            put(&raw, &slot.commit, bad);
+            assert_eq!(reason(ledger.check()), "payload_mismatch");
+        }
+        put(&raw, &slot.commit, own);
+        ledger.check().unwrap();
+        for (purpose, expected) in [("x", "payload_mismatch"), ("card", "nothing refused it")] {
+            let edit = "UPDATE payload SET purpose = ?2 WHERE digest = ?1";
+            raw.execute(edit, (&slot.commit, purpose)).unwrap();
+            assert_eq!(reason(ledger.check()), expected);
+        }
+        ledger.write(|tx| tx.erase(&[&slot.commit], &[])).unwrap();
+        assert_eq!(ledger.read(|tx| tx.payload(&slot.commit)), Ok(None));
+        ledger.check().unwrap();
+    }
+}
+
+#[test]
 fn no_nonce_is_used_twice() {
     let mut nonces = BTreeSet::new();
     let mut count = 0;
