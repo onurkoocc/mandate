@@ -195,6 +195,11 @@ difference is `written_differs`.
   element inside it rejects the invoice, `element_inside`.
 - A tax amount without the name of the tax is read as VAT and noted,
   `tax_not_named`.
+- A part of a tax with `cbc:CalculationSequenceNumeric` -1 is waived, as the
+  VAT of an investment with an incentive is. It is in no total, and `vat` leaves
+  it out.
+- An invoice with one `cac:TaxTotal` may give its taxes there without the tax
+  that is withheld, if the parts give them in full. `vat` is then the full VAT.
 - The invoice must agree with itself: the lines with the net amount
   (before or after discounts), the taxes with their parts, the total with net
   and taxes, the amount to pay with what was withheld and prepaid. If not, it

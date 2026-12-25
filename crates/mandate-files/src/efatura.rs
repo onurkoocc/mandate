@@ -244,7 +244,20 @@ struct Taxes {
     named: bool,
 }
 
-fn taxes(root: &Node, amounts: &Amounts) -> Result<Taxes, Reason> {
+/// Whether a part of a tax is waived: a tax that is worked out and that nobody
+/// pays has the place -1 in the calculation.
+fn is_waived(part: &Node) -> Result<bool, Reason> {
+    let Some(place) = part.one("cbc:CalculationSequenceNumeric")? else {
+        return Ok(false);
+    };
+    let place = Dec::from_outside(place.text.trim())
+        .map_err(|_| Reason::new("number_form", Some(&place.name), &place.text))?;
+    Ok(place == Dec::from_outside("-1").unwrap_or(Dec::ZERO))
+}
+
+/// The taxes of the invoice before anything is withheld. The only
+/// `cac:TaxTotal` may leave out what is withheld, while its parts do not.
+fn taxes(root: &Node, amounts: &Amounts, withheld: Dec) -> Result<Taxes, Reason> {
     let mut out = Taxes {
         all: Dec::ZERO,
         vat: Dec::ZERO,
@@ -254,12 +267,14 @@ fn taxes(root: &Node, amounts: &Amounts) -> Result<Taxes, Reason> {
     for total in root.all("cac:TaxTotal") {
         groups = groups.saturating_add(1);
         let whole = amounts.need(total, "cbc:TaxAmount")?;
-        out.all = plus(out.all, whole)?;
         let mut parts = Dec::ZERO;
         let mut any = false;
         for part in total.all("cac:TaxSubtotal") {
             any = true;
             let amount = amounts.need(part, "cbc:TaxAmount")?;
+            if is_waived(part)? {
+                continue;
+            }
             parts = plus(parts, amount)?;
             let scheme = part.need("cac:TaxCategory")?.need("cac:TaxScheme")?;
             if scheme.text("cbc:TaxTypeCode")? == VAT {
@@ -267,8 +282,12 @@ fn taxes(root: &Node, amounts: &Amounts) -> Result<Taxes, Reason> {
             }
         }
         if any {
-            agree("cac:TaxTotal", whole, parts)?;
+            if root.all("cac:TaxTotal").count() > 1 || plus(whole, withheld)? != parts {
+                agree("cac:TaxTotal", whole, parts)?;
+            }
+            out.all = plus(out.all, parts)?;
         } else {
+            out.all = plus(out.all, whole)?;
             out.vat = plus(out.vat, whole)?;
             out.named = false;
         }
@@ -376,10 +395,10 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
     let totals = root.need("cac:LegalMonetaryTotal")?;
     let net = amounts.need(totals, "cbc:TaxExclusiveAmount")?;
     let with_taxes = amounts.need(totals, "cbc:TaxInclusiveAmount")?;
-    let taxes = taxes(root, &amounts)?;
+    let withheld = withheld(root, &amounts)?;
+    let taxes = taxes(root, &amounts, withheld)?;
     agree("cbc:TaxInclusiveAmount", with_taxes, plus(net, taxes.all)?)?;
     lines(root, totals, &amounts, net)?;
-    let withheld = withheld(root, &amounts)?;
     let to_pay = minus(with_taxes, withheld)?;
     let to_pay = minus(to_pay, amounts.or_zero(totals, "cbc:PrepaidAmount")?)?;
     let total = match totals.one("cbc:PayableAmount")? {
