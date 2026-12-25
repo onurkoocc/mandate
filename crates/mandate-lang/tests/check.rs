@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use mandate_lang::{Refusal, check, read_ir, read_text};
+use mandate_lang::{Refusal, check, compile_ir, compile_text, read_ir, read_text};
 use mandate_runtime::Json;
 use mandate_testkit::path;
 
@@ -679,6 +679,13 @@ fn hostile_programs() {
         None,
     );
 
+    let copies = "Wide { ...w }, ".repeat(500);
+    quick(
+        "copies",
+        &pure("w: Wide", "Int", &format!("len([{copies}])")).replace("fn big", &wide),
+        None,
+    );
+
     let mut nested = String::from("t");
     for i in 0..8 {
         nested = format!("select(t, a{i} => {{ x: {nested}, y: a{i} }})");
@@ -688,4 +695,314 @@ fn hostile_programs() {
         &pure("t: Table<Row>", "Int", &format!("len({nested})")),
         None,
     );
+}
+
+#[test]
+fn the_length_of_a_list_a_model_wrote() {
+    let long = |body: &str| {
+        model(&format!(
+            " let g = must(first(r.done), \"none\").value\n ignore(g, \"a\")\n{body}"
+        ))
+        .replace("as: Got", "as: Long")
+        .replace(
+            "fn big",
+            "type Long = { no: Text, n: Int, items: List<Text> }\ncontract Any(t: Text) { accept a \"It says something\" by static t != \"\" }\nfn count(t: List<Text>) -> Int { sum(t, i => 1) }\nfn big",
+        )
+    };
+    let sets = |call: &str, names: &[&str]| {
+        let rest: Vec<String> = names[1..]
+            .iter()
+            .map(|n| format!(" ignore(m.{n}, \"a\")\n"))
+            .collect();
+        format!(" let m = {call}\n{} len(m.{})", rest.concat(), names[0])
+    };
+    let pairs = ["matched", "only_left", "only_right", "ambiguous"];
+    let match_exact = |l: &str, r: &str| {
+        sets(
+            &format!("match_exact({l}, {r}, left_key: x => 1, right_key: x => 1)"),
+            &pairs,
+        )
+    };
+    for body in [
+        " len(g.items)".to_owned(),
+        " sum(g.items, i => 1)".to_owned(),
+        " if any(g.items, i => true) { 1 } else { 2 }".to_owned(),
+        " if all(g.items, i => false) { 1 } else { 2 }".to_owned(),
+        " if is_some(first(g.items)) { 1 } else { 2 }".to_owned(),
+        " if is_some(min(g.items, i => 1)) { 1 } else { 2 }".to_owned(),
+        " or_else(max(g.items, i => 1), 2)".to_owned(),
+        " len(select(g.items, i => 1))".to_owned(),
+        " len(filter(g.items, i => true))".to_owned(),
+        " len(sort(g.items, i => 1))".to_owned(),
+        " len(group(g.items, by: i => 1, as: (k, t) => 1))".to_owned(),
+        " len(g.items + [])".to_owned(),
+        " count(g.items)".to_owned(),
+        " if sum(g.items, i => 1) > 2 { stop \"many\" }\n 1".to_owned(),
+        " len(filter(r.done, x => sum(x.value.items, i => 1) > 3))".to_owned(),
+        " sum(select(r.done, x => { a: sum(x.value.items, i => 1) }), x => x.a)".to_owned(),
+        sets("unique(g.items, by: i => 1)", &["kept", "repeated"]),
+        sets("check(g.items, Any)", &["accepted", "open"]),
+        match_exact("g.items", "rows"),
+        match_exact("rows", "g.items"),
+        sets(
+            "infer_each(g.items, as: Got, give: x => \"a\", prompt: \"Again.\")",
+            &["done", "failed"],
+        ),
+    ] {
+        let result = both(&long(&body));
+        assert_eq!(reason(&result), Some("not_accepted"), "{body}: {result:?}");
+    }
+    accepted(&long(" ignore(select(g.items, i => 1), \"a\")\n 1"));
+    accepted(&long(
+        " let c = check(r.done, Seen)\n ignore(c.open, \"a\")\n sum(c.accepted, x => count(x.value.items))",
+    )
+    .replace(
+        "fn big",
+        "contract Seen(e: Reading<Document, Long>) { accept no \"It is there\" by static mentions(e.row.text, e.value.no) }\nfn big",
+    ));
+    let ask =
+        long(" len(ask_each(g.items, role: clerk, question: x => \"?\", answer: Bool, max: 5))")
+            .replace("time: 1m", "time: 1m, asks: 5");
+    assert_eq!(reason(&both(&ask)), Some("not_accepted"));
+}
+
+#[test]
+fn what_restricted_rows_tell() {
+    let give = |before: &str, give: &str| {
+        model("len(r.done)")
+            .replace("x => x.text", give)
+            .replace("max_class: internal", "max_class: confidential")
+            .replace("caps [", "caps [fs.read(secret), ")
+            .replace(
+                "fn big",
+                "fn count(t: Table<Row>) -> Int { sum(t, i => 1) }\ncontract Known(r: Row) { accept n \"It is known\" by static r.n > 0 }\nfn big",
+            )
+            .replace(
+                " let r =",
+                &format!(
+                    " let s = read_csv(secret, as: Row)\n ignore(s.rejected, \"none\")\n{before} let r ="
+                ),
+            )
+    };
+    let names = "x => join(select(f, q => q.no), \",\")";
+    let pick = "any(s.rows, r => r.no == q.no)";
+    let rest = |names: &[&str]| -> String {
+        names
+            .iter()
+            .map(|n| format!(" ignore(m.{n}, \"a\")\n"))
+            .collect()
+    };
+    let matched = "match_exact(rows, s.rows, left_key: x => x.no, right_key: x => x.no)";
+    for (before, what) in [
+        (String::new(), "x => \"{sum(s.rows, r => 1)}\""),
+        (
+            String::new(),
+            "x => \"{sum(filter(s.rows, r => r.no == x.name), r => 1)}\"",
+        ),
+        (
+            String::new(),
+            "x => \"{sum(filter(s.rows, r => r.price > 10000.00 TRY), r => 1)}\"",
+        ),
+        (String::new(), "x => \"{is_some(max(s.rows, r => 1))}\""),
+        (String::new(), "x => \"{or_else(min(s.rows, r => 1), 0)}\""),
+        (String::new(), "x => \"{count(s.rows)}\""),
+        (String::new(), "x => or_else(first(select(s.rows, r => \"a\")), \"b\")"),
+        (
+            " let f = filter(select(s.rows, r => { a: 1 }), r => true)\n".to_owned(),
+            "x => \"{any(f, r => true)}\"",
+        ),
+        (
+            " let f = filter(select(s.rows, r => { a: 1 }), r => true)\n".to_owned(),
+            "x => \"{all(f, r => false)}\"",
+        ),
+        (format!(" let f = filter(rows, q => {pick})\n"), names),
+        (format!(" let f = sort(rows, q => {pick})\n"), names),
+        (
+            format!(" let f = group(rows, by: q => {pick}, as: (k, g) => {{ no: \"a\" }})\n"),
+            names,
+        ),
+        (
+            format!(" let m = unique(rows, by: q => {pick})\n{} let f = m.kept\n", rest(&["repeated"])),
+            names,
+        ),
+        (
+            format!(" let m = {matched}\n{} let f = m.only_left\n", rest(&["matched", "only_right", "ambiguous"])),
+            names,
+        ),
+        (
+            format!(" let m = {matched}\n{} let f = select(m.matched, p => p.left)\n", rest(&["only_left", "only_right", "ambiguous"])),
+            names,
+        ),
+        (
+            format!(" let m = {matched}\n{} let f = m.only_left\n", rest(&["matched", "only_right", "ambiguous"])),
+            "x => \"{sum(f, q => 1)}\"",
+        ),
+        (
+            " let m = check(select(s.rows, q => Row { ...q, no: \"a\" }), Known)\n ignore(m.open, \"a\")\n let f = m.accepted\n".to_owned(),
+            names,
+        ),
+    ] {
+        let source = give(&before, what);
+        let result = both(&source);
+        assert_eq!(
+            reason(&result),
+            Some("class_above_max"),
+            "{before}{what}: {result:?}"
+        );
+    }
+    accepted(&give(
+        " let f = filter(rows, q => q.n > 1)\n ignore(s.rows, \"a\")\n",
+        names,
+    ));
+    accepted(&give(
+        " let m = check(rows, Known)\n ignore(m.open, \"a\")\n ignore(s.rows, \"a\")\n let f = m.accepted\n",
+        names,
+    ));
+}
+
+#[test]
+fn a_name_that_nothing_reads() {
+    let rows = |body: &str| pure("t: Table<Row>", "Int", body);
+    let sets = "let u = unique(t, by: r => r.no)\n";
+    for (body, at) in [
+        ("let k = u.kept\n let q = u.repeated\n 1", "let k"),
+        ("let a = u.kept + u.repeated\n let q = a\n 1", "let q"),
+        (
+            "let a = u.kept + u.repeated\n if len(a) > 1 { let b = a\n 1 } else { 2 }",
+            "let b",
+        ),
+    ] {
+        refused(&rows(&format!("{sets}{body}")), "set_unused", at);
+    }
+    accepted(&rows(&format!(
+        "{sets}let a = u.kept + u.repeated\n ignore(a, \"a\")\n 1"
+    )));
+    accepted(&rows("let a = 1\n 2"));
+}
+
+#[test]
+fn a_contract_that_looks_at_nothing() {
+    let free = |test: &str, body: &str| {
+        model(body).replace(
+            "fn big",
+            &format!("contract Free(e: Reading<Document, Got>) {{ accept a \"A thing\" by static {test} }}\nfn big"),
+        )
+    };
+    let verify =
+        "let e = must(first(r.done), \"none\")\n let v = verify e against Free(e)\n v.value.n";
+    let check =
+        "let c = check(r.done, Free)\n ignore(c.open, \"a\")\n sum(c.accepted, x => x.value.n)";
+    for body in [verify, check] {
+        refused(&free("true", body), "untested_value", "");
+        refused(&free("e.row.text != \"\"", body), "untested_value", "");
+        accepted(&free("e.value.n > 0", body));
+    }
+}
+
+#[test]
+fn refusals_come_in_good_time() {
+    let one = |body: &str| pure("n: Int", "Int", body);
+    let wide = |count: usize| -> String {
+        let fields: Vec<String> = (0..count).map(|i| format!("f{i}: Int")).collect();
+        format!("type Wide = {{ {} }}\nfn big", fields.join(", "))
+    };
+    let caps: String = "fs.read(list), ".repeat(25_000);
+    for (name, source, wanted) in [
+        (
+            "unknown names",
+            one(&format!("len([{}])", "a, ".repeat(35_000))),
+            "unresolved_name",
+        ),
+        (
+            "type errors",
+            one(&format!("len([{}])", "n + true, ".repeat(10_000))),
+            "type_error",
+        ),
+        (
+            "caps",
+            one("1").replace("caps []", &format!("caps [{caps}]")),
+            "duplicate_item",
+        ),
+        (
+            "wrong fields",
+            pure(
+                "w: Wide",
+                "Int",
+                &format!("len([{}])", "w.x, ".repeat(9_000)),
+            )
+            .replace("fn big", &wide(4_000)),
+            "unknown_record_field",
+        ),
+        (
+            "spreads",
+            pure(
+                "w: Wide",
+                "Int",
+                &format!("Wide {{ {} }}.f1", "...w, ".repeat(9_000)),
+            )
+            .replace("fn big", &wide(12_000)),
+            "duplicate_record_field",
+        ),
+        (
+            "spreads without a type",
+            pure(
+                "w: Wide",
+                "Int",
+                &format!("{{ {} }}.f1", "...w, ".repeat(9_000)),
+            )
+            .replace("fn big", &wide(12_000)),
+            "duplicate_record_field",
+        ),
+        (
+            "switches",
+            pure(
+                "w: Many",
+                "Int",
+                &format!("len([{}])", "switch w { v1 => 1 }, ".repeat(2_500)),
+            )
+            .replace(
+                "fn big",
+                &format!(
+                    "type Many = enum {{ {} }}\nfn big",
+                    (0..20_000).map(|i| format!("v{i}, ")).collect::<String>()
+                ),
+            ),
+            "switch_cases",
+        ),
+    ] {
+        quick(name, &source, Some(wanted));
+        let start = Instant::now();
+        let mut told = vec![compile_text(source.as_bytes()).unwrap_err()];
+        if let Ok(reading) = read_text(source.as_bytes()) {
+            let ir = mandate_lang::to_json(&reading.program).to_canonical();
+            if ir.len() <= 1_048_576 {
+                told.push(compile_ir(ir.as_bytes()).unwrap_err());
+            }
+        }
+        for problems in told {
+            assert!(problems.len() <= 100, "{name}");
+            let size: usize = problems.iter().map(|p| p.message.len()).sum();
+            assert!(size < 200_000, "{name}: {size}");
+        }
+        let took = start.elapsed();
+        println!("{name}, placed: {took:?}");
+        assert!(took < Duration::from_secs(60), "{name} took {took:?}");
+    }
+    let names: String = (0..60_000).map(|i| format!("\"a{i:05}\",")).collect();
+    let program = read_text(one("n").as_bytes()).unwrap().program;
+    let ir = mandate_lang::to_json(&program).to_canonical();
+    let uses = format!(
+        "\"uses\":[{{\"from\":\"std.table\",\"names\":[{}]}}]",
+        names.trim_end_matches(',')
+    );
+    let ir = ir.replace("\"uses\":[]", &uses);
+    let start = Instant::now();
+    let problems = compile_ir(ir.as_bytes()).unwrap_err();
+    assert_eq!(
+        (problems.len(), problems[0].reason),
+        (100, "unknown_import")
+    );
+    let took = start.elapsed();
+    println!("names of a use: {took:?}");
+    assert!(took < Duration::from_secs(60), "{took:?}");
 }

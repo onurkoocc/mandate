@@ -1,16 +1,18 @@
 //! Names, places, purity, sets, authority and budget: IR-6, IR-10, IR-20 to
 //! IR-24, IR-30, IR-32, IR-40 to IR-44, IR-50 to IR-54, IR-60 to IR-64,
-//! IR-72, IR-90 to IR-93 and IR-99.
+//! IR-66, IR-67, IR-72, IR-90 to IR-93, IR-99 and IR-107.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use mandate_runtime::Currency;
 
+use super::files;
 use super::functions::{Effect, Function, Want, function};
 use crate::ir::{
     At, Body, CapabilityKind, Criterion, Definition, DefinitionKind, Expr, ExprKind, Feature,
     Field, Method, Param, Part, Program, RecordItem, Step, StepKind, Type, Workflow,
 };
+use crate::refusal::{MAX_REFUSALS, add, listed, shown};
 use crate::{Refusal, library, names};
 
 const PLAIN_TYPES: [&str; 12] = [
@@ -41,6 +43,11 @@ fn arity(name: &str) -> Option<usize> {
 /// What a name in sight stands for.
 enum Local {
     Value,
+    /// A `let` whose value was made from a set, and whether it was read.
+    Made {
+        at: At,
+        read: bool,
+    },
     /// The result of a call that gives sets, and those that were used.
     Sets {
         at: At,
@@ -92,10 +99,14 @@ pub struct Names<'a> {
     person: bool,
     reads: BTreeSet<&'a str>,
     writes: BTreeSet<&'a str>,
-}
-
-fn known(names: &[&str]) -> String {
-    names.join(", ")
+    /// The functions of the `use` lists.
+    imported: BTreeSet<&'a str>,
+    /// How often a set, or a value made from one, was read.
+    reads_of_sets: usize,
+    /// The parameters that the static criteria of each contract read.
+    tested: BTreeMap<&'a str, BTreeSet<&'a str>>,
+    /// The parameters through which a contract releases a value.
+    released: Vec<(At, &'a str, Vec<&'a str>)>,
 }
 
 impl<'a> Names<'a> {
@@ -113,9 +124,20 @@ impl<'a> Names<'a> {
             person: false,
             reads: BTreeSet::new(),
             writes: BTreeSet::new(),
+            imported: program
+                .uses
+                .iter()
+                .flat_map(|u| u.names.iter().map(|n| n.name.as_str()))
+                .collect(),
+            reads_of_sets: 0,
+            tested: BTreeMap::new(),
+            released: Vec::new(),
         };
         names.unknown_imports();
         for (name, definition) in super::in_order(program) {
+            if names.refusals.len() == MAX_REFUSALS {
+                break;
+            }
             names.here = name;
             names.definition(name, definition);
         }
@@ -128,6 +150,7 @@ impl<'a> Names<'a> {
         self.workflows();
         self.cycles();
         self.unused_imports();
+        self.untested();
         for (_, definition) in super::in_order(self.program) {
             if let DefinitionKind::Workflow(workflow) = &definition.kind {
                 self.caps(definition.at, workflow);
@@ -138,8 +161,8 @@ impl<'a> Names<'a> {
     }
 
     fn refuse(&mut self, reason: &'static str, at: At, name: &str, message: String) {
-        self.refusals
-            .push(Refusal::new(reason, at, message).naming(name));
+        let refusal = Refusal::new(reason, at, message).naming(name);
+        add(&mut self.refusals, refusal);
     }
 
     fn def(&self, name: &str) -> Option<&'a DefinitionKind> {
@@ -231,7 +254,8 @@ impl<'a> Names<'a> {
             }
             for label in all {
                 if !labels.insert(label) {
-                    let message = format!("Two items are labelled \"{label}\"; change one.");
+                    let message =
+                        format!("Two items are labelled \"{}\"; change one.", shown(label));
                     self.refuse("duplicate_label", at, label, message);
                 }
             }
@@ -325,8 +349,16 @@ impl<'a> Names<'a> {
     /// Takes names out of sight, and with them the sets nobody used (IR-62).
     fn leave(&mut self, bound: Vec<&'a str>) {
         for name in bound {
-            let Some(Local::Sets { at, sets, used }) = self.scope.remove(name) else {
-                continue;
+            let (at, sets, used) = match self.scope.remove(name) {
+                Some(Local::Sets { at, sets, used }) => (at, sets, used),
+                Some(Local::Made { at, read: false }) => {
+                    let message = format!(
+                        "Use `{name}`, which holds rows of a set, or leave it out with `ignore({name}, \"why\")`."
+                    );
+                    self.refuse("set_unused", at, name, message);
+                    continue;
+                }
+                _ => continue,
             };
             for set in sets.iter().filter(|set| !used.contains(*set)) {
                 let message = format!(
@@ -403,8 +435,16 @@ impl<'a> Names<'a> {
                     _ => &[],
                 };
                 let local = if sets.is_empty() {
+                    let before = self.reads_of_sets;
                     self.expr(value, place.inner());
-                    Local::Value
+                    if self.reads_of_sets == before {
+                        Local::Value
+                    } else {
+                        Local::Made {
+                            at: step.at,
+                            read: false,
+                        }
+                    }
                 } else {
                     self.call(value, place.inner(), Stands::Named);
                     Local::Sets {
@@ -541,8 +581,8 @@ impl<'a> Names<'a> {
     }
 
     fn cases(&mut self, at: At, message: &str) {
-        self.refusals
-            .push(Refusal::new("switch_cases", at, message));
+        let refusal = Refusal::new("switch_cases", at, message);
+        add(&mut self.refusals, refusal);
     }
 
     fn enum_value(&mut self, at: At, ty: &str, value: &str) {
@@ -559,18 +599,28 @@ impl<'a> Names<'a> {
             }
         };
         if !values.contains(&value) {
-            let message = format!("`{ty}` has no value `{value}`; it has {}.", known(&values));
+            let message = format!("`{ty}` has no value `{value}`; it has {}.", listed(&values));
             self.refuse("unknown_enum_value", at, &format!("{ty}.{value}"), message);
         }
     }
 
     fn name(&mut self, at: At, name: &str) {
-        match self.scope.get(name) {
-            Some(Local::Value) => return,
+        match self.scope.get_mut(name) {
+            Some(Local::Value) => {
+                if let Some((name, _)) = self.scope.get_key_value(name) {
+                    self.tested.entry(self.here).or_default().insert(*name);
+                }
+                return;
+            }
+            Some(Local::Made { read, .. }) => {
+                *read = true;
+                self.reads_of_sets = self.reads_of_sets.saturating_add(1);
+                return;
+            }
             Some(Local::Sets { sets, .. }) => {
                 let message = format!(
                     "`{name}` holds the sets {}; name one, as in `{name}.{}`.",
-                    known(sets),
+                    listed(sets),
                     sets.first().unwrap_or(&"rows")
                 );
                 self.refuse("set_expected", at, name, message);
@@ -602,10 +652,14 @@ impl<'a> Names<'a> {
         {
             if let Some(set) = sets.iter().find(|set| **set == field) {
                 used.insert(set);
+                self.reads_of_sets = self.reads_of_sets.saturating_add(1);
                 return;
             }
-            let message = format!("`{name}` has no set `{field}`; it has {}.", known(sets));
+            let message = format!("`{name}` has no set `{field}`; it has {}.", listed(sets));
             self.refuse("unknown_set", at, field, message);
+            return;
+        }
+        if field == "row" && self.is_reading(of) {
             return;
         }
         self.expr(of, place);
@@ -638,7 +692,7 @@ impl<'a> Names<'a> {
                     {
                         let all: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
                         let message =
-                            format!("`{ty}` has no field `{name}`; it has {}.", known(&all));
+                            format!("`{ty}` has no field `{name}`; it has {}.", listed(&all));
                         self.refuse("unknown_record_field", *at, name, message);
                     }
                     self.expr(value, place);
@@ -647,7 +701,14 @@ impl<'a> Names<'a> {
         }
     }
 
-    fn verify(&mut self, at: At, value: &'a Expr, against: &str, args: &'a [Expr], place: Place) {
+    fn verify(
+        &mut self,
+        at: At,
+        value: &'a Expr,
+        against: &'a str,
+        args: &'a [Expr],
+        place: Place,
+    ) {
         for arg in args {
             self.expr(arg, place);
         }
@@ -670,6 +731,9 @@ impl<'a> Names<'a> {
             );
             self.refuse("verify_value", at, against, message);
         }
+        let through = args.iter().zip(params).filter(|(arg, _)| *arg == value);
+        let through = through.map(|(_, param)| param.name.as_str()).collect();
+        self.released.push((at, against, through));
         let human = accept
             .iter()
             .filter(|c| matches!(c.by, Method::Human { .. }))
@@ -713,8 +777,7 @@ impl<'a> Names<'a> {
         };
         if let Some(library) = library::owner(name) {
             self.called.insert(f.name);
-            let listed = |u: &crate::ir::Use| u.names.iter().any(|n| n.name == *name);
-            if !self.program.uses.iter().any(listed) {
+            if !self.imported.contains(name.as_str()) {
                 let message = format!("Add `use {library}.{{{name}}}` at the top.");
                 self.refuse("not_imported", at, name, message);
             }
@@ -731,6 +794,7 @@ impl<'a> Names<'a> {
                 self.argument(f, want, arg, place);
             }
         }
+        self.written_names(name, args);
         match f.effect {
             Effect::Infer => {
                 self.features.insert(Feature::Infer);
@@ -771,7 +835,7 @@ impl<'a> Names<'a> {
         if !f.sets.is_empty() && stands != Stands::Named {
             let message = format!(
                 "Name the result first, `let r = {name}(…)`, and use its sets {}.",
-                known(f.sets)
+                listed(f.sets)
             );
             self.refuse("set_expected", at, name, message);
         }
@@ -805,7 +869,7 @@ impl<'a> Names<'a> {
             let all: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
             let message = format!(
                 "Give `{name}` each of its parameters once: {}.",
-                known(&all)
+                listed(&all)
             );
             self.refuse("argument_count", at, name, message);
         }
@@ -936,13 +1000,16 @@ impl<'a> Names<'a> {
         self.leave(bound);
     }
 
-    fn contract_argument(&mut self, at: At, f: &Function, name: &str, count: usize) {
+    fn contract_argument(&mut self, at: At, f: &Function, name: &'a str, count: usize) {
         let Some(DefinitionKind::Contract { params, accept }) = self.def(name) else {
             let message = format!("No contract is named `{name}`.");
             self.refuse("unresolved_name", at, name, message);
             return;
         };
         self.refer(name);
+        if let ("check", Some(param)) = (f.name, params.first()) {
+            self.released.push((at, name, vec![&param.name]));
+        }
         if params.len() != count {
             let message = format!(
                 "`{}` takes a contract with {count} parameters, and `{name}` has {}.",
@@ -987,8 +1054,76 @@ impl<'a> Names<'a> {
             (None, _) => (At::default(), "Write one workflow; the program has none."),
             (_, Some((_, second))) => (second.at, "Keep one workflow; the program has several."),
         };
-        self.refusals
-            .push(Refusal::new("workflow_count", wrong.0, wrong.1));
+        let refusal = Refusal::new("workflow_count", wrong.0, wrong.1);
+        add(&mut self.refusals, refusal);
+    }
+
+    /// Whether `e` names a parameter of this contract that holds a `Reading`.
+    fn is_reading(&self, e: &Expr) -> bool {
+        let Some(DefinitionKind::Contract { params, .. }) = self.def(self.here) else {
+            return false;
+        };
+        let reading = |p: &Param| p.ty.name == "Reading";
+        matches!(&e.kind, ExprKind::Name(name)
+            if params.iter().any(|p| p.name == *name && reading(p)))
+    }
+
+    /// IR-107.
+    fn untested(&mut self) {
+        for (at, name, through) in std::mem::take(&mut self.released) {
+            let Some(DefinitionKind::Contract { accept, .. }) = self.def(name) else {
+                continue;
+            };
+            let human = |c: &Criterion| matches!(c.by, Method::Human { .. });
+            let tested = self.tested.get(name);
+            let read = |param: &&str| tested.is_some_and(|all| all.contains(param));
+            if accept.iter().any(human) || through.iter().any(read) {
+                continue;
+            }
+            let message = format!(
+                "No criterion of `{name}` looks at the value that it releases; add one that tests it."
+            );
+            self.refuse("untested_value", at, name, message);
+        }
+    }
+
+    /// IR-66 and IR-67.
+    fn written_names(&mut self, function: &str, args: &'a [Expr]) {
+        let ending = match function {
+            "write_new_csv" => ".csv",
+            "write_new_workbook" => ".xlsx",
+            _ => return,
+        };
+        if let Some(name) = args.get(1)
+            && let Some(message) = files::file(name, ending)
+        {
+            add(
+                &mut self.refusals,
+                Refusal::new("file_name", name.at, message),
+            );
+        }
+        let sheets = match args.get(2).map(|e| &e.kind) {
+            Some(ExprKind::List(sheets)) if function == "write_new_workbook" => sheets,
+            _ => return,
+        };
+        let mut seen = BTreeSet::new();
+        for sheet in sheets {
+            let ExprKind::Call { args, .. } = &sheet.kind else {
+                continue;
+            };
+            let Some(name) = args.first() else {
+                continue;
+            };
+            let twice = files::sheet_key(name).is_some_and(|key| !seen.insert(key));
+            let message = files::sheet(name)
+                .or(twice.then_some("Two sheets of this file have one name; change one."));
+            if let Some(message) = message {
+                add(
+                    &mut self.refusals,
+                    Refusal::new("sheet_name", name.at, message),
+                );
+            }
+        }
     }
 
     /// IR-23. A definition that only leads to a cycle is not named.

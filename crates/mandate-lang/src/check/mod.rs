@@ -1,6 +1,7 @@
 //! The rules that need the whole program.
 
 mod calls;
+mod files;
 mod flow;
 mod functions;
 mod names;
@@ -29,7 +30,7 @@ pub struct Checked {
 /// The rules that the program breaks. The names are looked at first, then
 /// what the program says of itself, then the types; a later step is not taken
 /// when an earlier one refuses. Within a step they stand in the order of the
-/// definitions.
+/// definitions. A check stops telling after a hundred.
 pub fn check(program: &Program) -> Result<Checked, Vec<Refusal>> {
     let mut names = names::Names::of(program);
     if names.refusals.is_empty() {

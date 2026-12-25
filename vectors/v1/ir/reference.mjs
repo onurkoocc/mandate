@@ -158,6 +158,7 @@ export function checkProgram(p) {
     }
   }
 
+  const released = [];
   const used = new Set();
   const features = new Set();
   const people = { asks: 0, any: false };
@@ -295,6 +296,7 @@ export function checkProgram(p) {
     }
     if (!has(FUNCTIONS, e.fn)) refuse("unknown_function", e.fn);
     const g = FUNCTIONS[e.fn];
+    if (e.fn === "check" && isObject(args[1])) released.push([args[1].name, [0]]);
     if (has(OWNER, e.fn) && !imported.has(e.fn)) refuse("not_imported", e.fn);
     used.add(e.fn);
     if (["desc", "sheet"].includes(e.fn) && !inPlace) refuse("wrong_place", e.fn);
@@ -305,6 +307,7 @@ export function checkProgram(p) {
     for (const n of Object.keys(g.named)) if (!has(named, n)) refuse("argument_count", `${n} is missing`);
     args.forEach((x, i) => argument(g.args[i] ?? g.rest, x, scope, cx, e.fn));
     for (const n of Object.keys(named)) argument(g.named[n] ?? g.optional[n], named[n], scope, cx, e.fn);
+    if (g.file === "write") checkFile(e.fn, args);
     if (g.model) features.add("infer");
     if (g.person) {
       features.add("ask");
@@ -482,6 +485,7 @@ export function checkProgram(p) {
         if (array(e.args).length !== array(c.params).length) refuse("contract_parameters", e.against);
         e.args.forEach(sub);
         if (!e.args.some((x) => write(x) === write(e.value))) refuse("verify_value", e.against);
+        released.push([e.against, e.args.flatMap((x, i) => (write(x) === write(e.value) ? [i] : []))]);
         const human = c.accept.filter((a) => a.by?.method === "human").length;
         if (human && cx.pure) refuse("not_pure", e.against);
         people.asks += human;
@@ -692,10 +696,58 @@ export function checkProgram(p) {
   };
   names.forEach(visit);
   for (const n of imported) if (!used.has(n)) refuse("unused_import", n);
+  for (const [n, places] of released) {
+    const { params: own, accept } = defs[n];
+    if (accept.some((a) => a.by.method === "human")) continue;
+    const reads = (x, y) => {
+      if (isObject(x) && x.op === "name") return x.name === y.name;
+      if (isObject(x) && x.op === "field" && x.name === "row" && x.of.op === "name" && y.type.name === "Reading") return false;
+      return children(x).some((z) => reads(z, y));
+    };
+    if (!places.some((i) => accept.some((a) => reads(a.by.test, own[i])))) refuse("untested_value", n);
+  }
   for (const b of partitions) checkSets(b);
+  for (const n of names) checkMade(defs[n].body, new Set());
   const want = [...features].sort(compareUtf16);
   for (const x of want) if (!p.features.includes(x)) refuse("feature_missing", x);
   for (const x of p.features) if (!want.includes(x)) refuse("feature_unused", x);
+}
+
+const NOT_IN_FILE = /[/\\:*?"<>|\u0000-\u001f\u007f-\u009f]/;
+const NOT_IN_SHEET = /[[\]:*?/\\\u0000-\u001f\u007f-\u009f]/;
+const DEVICE = /^(con|prn|aux|nul|(com|lpt)[0-9]) *$/i;
+const writtenParts = (e) => (e.op === "text" ? [e.value] : e.op === "template" ? e.parts : null);
+function checkFile(fn, args) {
+  const ending = fn === "write_new_csv" ? ".csv" : ".xlsx";
+  const parts = writtenParts(args[1]);
+  if (parts) {
+    const texts = parts.filter((x) => typeof x === "string");
+    const [first, last] = [parts[0], parts.at(-1)].map((x) => (typeof x === "string" ? x : null));
+    const whole = args[1].op === "text";
+    const bad =
+      texts.some((x) => NOT_IN_FILE.test(x) || INVISIBLE.test(x)) ||
+      /^[ .]/.test(first ?? "") ||
+      (last !== null && !last.endsWith(ending) && (whole || !ending.endsWith(last))) ||
+      (whole && last === ending) ||
+      [...texts.join("")].length > 128 ||
+      (first !== null && first.includes(".") && DEVICE.test(first.split(".")[0]));
+    if (bad) refuse("file_name", fn);
+  }
+  if (fn !== "write_new_workbook") return;
+  const seen = new Set();
+  for (const s of args[2].items) {
+    const name = writtenParts(s.args[0]);
+    if (!name) continue;
+    const texts = name.filter((x) => typeof x === "string");
+    const whole = s.args[0].op === "text";
+    const all = texts.join("");
+    if (texts.some((x) => NOT_IN_SHEET.test(x) || INVISIBLE.test(x)) || all.length > 31) refuse("sheet_name", all);
+    if (String(typeof name[0] === "string" ? name[0] : "").startsWith("'") || String(typeof name.at(-1) === "string" ? name.at(-1) : "").endsWith("'")) refuse("sheet_name", all);
+    if (!whole) continue;
+    const key = all.toLowerCase();
+    if (all === "" || key === "history" || seen.has(key)) refuse("sheet_name", all);
+    seen.add(key);
+  }
 }
 
 const setsOf = (e) => (isObject(e) && e.op === "call" && has(FUNCTIONS, e.fn) ? FUNCTIONS[e.fn].sets : undefined);
@@ -721,6 +773,28 @@ function checkSets(b) {
     children(x).forEach((y) => direct(y, false));
   };
   direct([b.steps, b.result], false);
+}
+
+const isBody = (x) => isObject(x) && Array.isArray(x.steps) && has(x, "result");
+const isSetLet = (s) => isObject(s) && s.do === "let" && Boolean(setsOf(s.value));
+function reads(x, names) {
+  if (isObject(x) && x.op === "name" && names.has(x.name)) return true;
+  if (isBody(x) && x.steps.some(isSetLet)) return true;
+  return children(x).some((y) => reads(y, names));
+}
+function checkMade(x, outer) {
+  if (!isBody(x)) return children(x).forEach((y) => checkMade(y, outer));
+  const names = new Set(outer);
+  x.steps.forEach((s, i) => {
+    checkMade(children(s), names);
+    if (s.do !== "let") return;
+    if (!isSetLet(s)) {
+      if (!reads(s.value, names)) return;
+      if (!reads([x.steps.slice(i + 1), x.result], new Set([s.name]))) refuse("set_unused", s.name);
+    }
+    names.add(s.name);
+  });
+  checkMade(x.result, names);
 }
 
 export function readProgram(bytes) {
