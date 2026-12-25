@@ -220,7 +220,7 @@ pub struct Sent {
 
 /// The tokens of a request that no text of the program accounts for, when a
 /// model does not say how many there are.
-pub(crate) const SHARE: i64 = 500;
+const SHARE: i64 = 500;
 
 /// The models that the binding names.
 pub trait Model {

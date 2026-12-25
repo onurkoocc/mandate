@@ -13,7 +13,6 @@ use crate::eval;
 use crate::journal::{Journal, Look, Part, Plan, Planned, Step, halt};
 use crate::json::{NULL, as_int, as_text, get, int, number, object, optional, text, word};
 use crate::log::{Did, PAUSE, REFUSED, SENT};
-use crate::outside::SHARE;
 use crate::seam::{Approval, Ask, Core, Fault, Halted, Infer, Proof, Read, Stop, Verdict, Why};
 use crate::{Asked, Call, Called, Error, Outside, Permit, Sent, Settings, Tokens};
 
@@ -1027,7 +1026,7 @@ impl Drive<'_, '_, '_> {
         let of = class(infer.class);
         let model = &service.model;
         let given = most_given(asked, service.share);
-        if given > MOST_GIVEN {
+        if service.share.is_some() && given > MOST_GIVEN {
             return Ok(Err("row_too_large".to_owned()));
         }
         let request = &sent(asked, model, infer.step);
@@ -1238,8 +1237,9 @@ impl Drive<'_, '_, '_> {
 struct Service {
     model: Json,
     prices: Option<Tariff>,
-    /// The tokens of a request beside its texts.
-    share: i64,
+    /// The tokens of a request beside its texts; `None` in a run of a version
+    /// that did not count them.
+    share: Option<i64>,
     permit: Permit,
 }
 
@@ -1303,10 +1303,14 @@ fn used(look: &Look<'_, '_>) -> Json {
 }
 
 /// The most tokens that a model can read of a request: no text has more of
-/// them than bytes.
-fn most_given(request: &Json, share: i64) -> i64 {
+/// them than bytes. A run without a share was begun when one for three bytes was
+/// kept back, and its replay has to keep back the same.
+fn most_given(request: &Json, share: Option<i64>) -> i64 {
     let text = request.to_canonical();
     let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    let Some(share) = share else {
+        return count(text.len()).div_euclid(3).saturating_add(100);
+    };
     let marks = text.bytes().filter(|b| matches!(b, b'<' | b'>' | b'&'));
     count(marks.count())
         .saturating_mul(ESCAPED)
@@ -1422,7 +1426,7 @@ impl Core for Drive<'_, '_, '_> {
         let share = self.journal.log.shares.get(infer.step).copied();
         let service = Service {
             prices: self.prices(&model)?,
-            share: share.unwrap_or(SHARE),
+            share,
             permit: self.permit(command, &model)?,
             model,
         };
@@ -1568,5 +1572,17 @@ impl Core for Drive<'_, '_, '_> {
             let question = question(deadline(now, within));
             vec![(command.to_owned(), question.step())]
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Json, most_given};
+
+    #[test]
+    fn a_run_of_before_the_shares_keeps_back_what_it_did() {
+        let request = Json::Text("a<b&c>".to_owned());
+        assert_eq!(most_given(&request, None), 102);
+        assert_eq!(most_given(&request, Some(40)), 8 + 15 + 40);
     }
 }
