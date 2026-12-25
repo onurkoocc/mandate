@@ -123,4 +123,11 @@ pub trait Places {
 
     /// The path of an input or an output of the program for a new run.
     fn path(&self, name: &str) -> Option<String>;
+
+    /// Whether the process of a worker is known to be gone, so that its runs
+    /// need not wait until their lease is stale.
+    fn is_gone(&self, worker: &str) -> bool {
+        let _ = worker;
+        false
+    }
 }

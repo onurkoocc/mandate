@@ -13,8 +13,14 @@ mandate-card = { path = "../mandate-card" }
 mandate-lang = { path = "../mandate-lang" }
 mandate-ledger = { path = "../mandate-ledger" }
 mandate-runtime = { path = "../mandate-runtime" }
+# ES256 and RS256 of browser keys, the same crates and features as in
+# verify-journal, which shares no code with the engine.
+crypto-bigint = { version = "=0.7.12", default-features = false }
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
 sha2 = { version = "=0.11.1", default-features = false }
-# The same crate and features as in mandate-lang.
+
+# The keys of made-up people and of a made-up ledger, in the tests.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 ed25519-compact = { version = "=2.6.0", default-features = false }
 
 [lints]

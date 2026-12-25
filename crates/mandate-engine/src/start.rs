@@ -1,0 +1,332 @@
+use std::collections::BTreeMap;
+
+use mandate_lang::binding::{Binding, Needs};
+use mandate_lang::ir::{DefinitionKind, Workflow};
+use mandate_lang::lock::Package;
+use mandate_lang::tariff::Tariff;
+use mandate_ledger::{Class, Purpose, State, Tx};
+use mandate_runtime::{Dec, Json};
+
+use crate::drive::{Installed, installed};
+use crate::json::{NULL, as_text, get, int, number, object, text, word};
+use crate::keys;
+use crate::{Error, Outside, Settings};
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+pub(crate) fn refuse<T>(reason: &str) -> Result<T, Error> {
+    Err(Error::Refused(reason.to_owned()))
+}
+
+/// The documents of a package as the ledger keeps them: the one whose digest
+/// is K, and the program.
+pub(crate) fn documents(package: &Package) -> (Json, Json) {
+    let mut document = match package.portable.to_json() {
+        Json::Object(members) => members,
+        _ => BTreeMap::new(),
+    };
+    document.retain(|name, _| {
+        matches!(
+            name.as_str(),
+            "libraries" | "adapters" | "assurance" | "isolation"
+        )
+    });
+    document.insert("format".to_owned(), word("mandate/package/1.0"));
+    document.insert("program".to_owned(), word(package.program_digest.as_str()));
+    (
+        Json::Object(document),
+        mandate_lang::to_json(&package.program),
+    )
+}
+
+/// The adapters of a package that are installed here as it pins them.
+pub(crate) fn adapters(
+    package: &Package,
+    outside: &Outside<'_>,
+) -> Result<BTreeMap<String, Installed>, Error> {
+    let pins = package.portable.adapters.iter();
+    pins.map(|(name, pin)| {
+        let one = installed(outside, name, pin.digest.as_str()).map_err(Error::Refused)?;
+        Ok((name.clone(), one))
+    })
+    .collect()
+}
+
+/// Reads a binding for a package.
+pub(crate) fn bound(
+    package: &Package,
+    binding: &Json,
+    adapters: &BTreeMap<String, Installed>,
+) -> Result<Binding, Error> {
+    let adapters: Vec<_> = adapters.values().map(|one| one.adapter.clone()).collect();
+    Binding::read(binding, &Needs::of(package, &adapters))
+        .map_err(|refusal| Error::Refused(refusal.reason.to_owned()))
+}
+
+pub(crate) fn workflow(package: &Package) -> Option<(&str, &Workflow)> {
+    let mut all = package.program.defs.iter();
+    all.find_map(|(name, one)| match &one.kind {
+        DefinitionKind::Workflow(workflow) => Some((name.as_str(), workflow)),
+        _ => None,
+    })
+}
+
+fn limits(flow: &Workflow) -> Result<Json, Error> {
+    let whole = |n: u64| Json::Number(n.to_string());
+    let budget = &flow.budget;
+    let seconds = budget.time_minutes.saturating_mul(60);
+    let mut limits = BTreeMap::from([("seconds".to_owned(), whole(seconds))]);
+    for (name, limit) in [("tokens", budget.tokens), ("asks", budget.asks)] {
+        if let Some(limit) = limit {
+            limits.insert(name.to_owned(), whole(limit));
+        }
+    }
+    if let Some(spend) = &budget.spend {
+        let amount = Dec::parse(&spend.amount);
+        let amount = amount.map_err(|fault| Error::Refused(fault.name().to_owned()))?;
+        let amount = Json::Text(amount.to_string());
+        let spend = object([(spend.currency.as_str(), amount)]);
+        limits.insert("spend".to_owned(), spend);
+    }
+    Ok(Json::Object(limits))
+}
+
+fn prices(flow: &Workflow, binding: &Binding, tariff: Option<&Json>) -> Result<bool, Error> {
+    let Some(model) = &binding.model else {
+        return Ok(false);
+    };
+    let read = tariff.map(Tariff::read).transpose();
+    let read = read.map_err(|refusal| Error::Refused(refusal.reason.to_owned()))?;
+    let limit = flow.budget.spend.as_ref();
+    let fits = read.as_ref().is_some_and(|tariff| {
+        tariff.model == model.model
+            && tariff.provider == model.provider
+            && limit.is_none_or(|limit| limit.currency == tariff.currency.code())
+    });
+    if limit.is_some() && !fits {
+        return refuse("no_tariff");
+    }
+    Ok(fits)
+}
+
+/// What a run is started from.
+pub(crate) struct Order<'o> {
+    pub(crate) package: &'o Package,
+    pub(crate) binding: &'o Json,
+    pub(crate) tariff: Option<&'o Json>,
+    pub(crate) mode: &'o str,
+    pub(crate) input: &'o Json,
+}
+
+/// A run that is allowed, and what its first events say.
+pub(crate) struct Ready {
+    document: Json,
+    program: Json,
+    accepted: BTreeMap<String, Json>,
+    input: Json,
+    paths: Json,
+    tariff: Option<Json>,
+}
+
+/// Holds an order to every rule that needs no ledger.
+pub(crate) fn ready(
+    order: &Order<'_>,
+    outside: &Outside<'_>,
+    settings: &Settings,
+) -> Result<Ready, Error> {
+    let package = order.package;
+    if !matches!(order.mode, "test" | "dry_run" | "supervised" | "live") {
+        return refuse("unknown_mode");
+    }
+    let input = crate::eval::bind(&package.program, order.input).map_err(Error::Refused)?;
+    let Some((name, flow)) = workflow(package) else {
+        return refuse("workflow_count");
+    };
+    let adapters = adapters(package, outside)?;
+    let binding = bound(package, order.binding, &adapters)?;
+    let is_priced = prices(flow, &binding, order.tariff)?;
+    for (name, one) in &adapters {
+        let ready = outside.adapters.ready(name, &one.digest);
+        ready.map_err(Error::Refused)?;
+    }
+    let mut entries = binding.secrets.values().flat_map(BTreeMap::values);
+    let of_model = binding.model.as_ref().and_then(|m| m.secret.as_ref());
+    if entries.any(|entry| outside.places.secret(entry).is_none())
+        || of_model.is_some_and(|entry| outside.places.secret(entry).is_none())
+    {
+        return refuse("missing_secret");
+    }
+    let mut paths = BTreeMap::new();
+    for (name, one) in package.program.defs.iter() {
+        let places = matches!(
+            one.kind,
+            DefinitionKind::Input { .. } | DefinitionKind::Output { .. }
+        );
+        if places {
+            let Some(path) = outside.places.path(name) else {
+                return refuse("missing_path");
+            };
+            paths.insert(name.clone(), Json::Text(path));
+        }
+    }
+    let least = package.portable.assurance;
+    let assurance = settings.assurance.map_or(least, |own| own.strictest(least));
+    let (document, program) = documents(package);
+    let days = settings.retention_days.map_or(Json::Null, number);
+    let accepted = [
+        ("features", Json::List(Vec::new())),
+        ("package", word(package.package_digest.as_str())),
+        ("binding", word(&mandate_ledger::digest(order.binding))),
+        ("workflow", word(name)),
+        ("owner", word(&flow.owner.name)),
+        ("mode", word(order.mode)),
+        ("trigger", word("manual")),
+        ("assurance", assurance.to_json()),
+        ("limits", limits(flow)?),
+        ("retention_days", days),
+    ];
+    Ok(Ready {
+        document,
+        program,
+        accepted: accepted
+            .map(|(name, value)| (name.to_owned(), value))
+            .into(),
+        input,
+        paths: object([("paths", Json::Object(paths))]),
+        tariff: order.tariff.filter(|_| is_priced).cloned(),
+    })
+}
+
+/// The approval that a new run stands on: the newest that covers it, whose
+/// key still counts and whose card is there (JNL-54).
+fn approval(
+    tx: &mut Tx<'_>,
+    accepted: &BTreeMap<String, Json>,
+    settings: &Settings,
+) -> Result<(String, Json, Json, String), Error> {
+    let member = |name: &str| accepted.get(name).and_then(as_text).unwrap_or_default();
+    let (package, binding, mode) = (member("package"), member("binding"), member("mode"));
+    for id in tx.approvals(package)? {
+        let envelope = tx.envelope(&id)?;
+        let record = get(&envelope, "record");
+        let approved = text(get(record, "terms"), "mode").to_owned();
+        let covers = approved == mode || approved == "live";
+        let shown = text(get(record, "shown"), "text");
+        let card = tx
+            .offered(shown)?
+            .map(|about| crate::decide::offered_card(&about, shown));
+        let (Some(card), Some(kept)) = (card, tx.binding(binding)?) else {
+            continue;
+        };
+        let origin = keys::origin_of(&envelope).unwrap_or(Json::Null);
+        let holders = keys::holders(&kept, member("owner"));
+        let at = tx.at().to_owned();
+        let counts = covers
+            && text(record, "binding") == binding
+            && text(record, "role") == member("owner")
+            && keys::until(get(record, "expires"), &at)
+            && tx.payload(shown)?.is_some()
+            && judge(&envelope, settings, &holders, &at).is_ok();
+        if counts {
+            return Ok((id, card, origin, approved));
+        }
+    }
+    refuse("package_not_approved")
+}
+
+/// The steps of `decision.md` for one envelope on this computer.
+pub(crate) fn judge(
+    envelope: &Json,
+    settings: &Settings,
+    holders: &[String],
+    at: &str,
+) -> Result<(), String> {
+    keys::check(
+        envelope,
+        &settings.keys,
+        Some(holders),
+        settings.origin.as_deref(),
+        at,
+    )
+}
+
+/// Writes the first events of a run in one transaction, or nothing.
+pub(crate) fn accept(
+    tx: &mut Tx<'_>,
+    ready: &Ready,
+    binding: &Json,
+    settings: &Settings,
+) -> Result<String, Error> {
+    if tx.is_halted()? {
+        return refuse("halted");
+    }
+    let mut accepted = ready.accepted.clone();
+    let mode = accepted.get("mode").and_then(as_text).unwrap_or_default();
+    let is_live = mode == "live";
+    let approval = if matches!(mode, "supervised" | "live") {
+        Some(approval(tx, &accepted, settings)?)
+    } else {
+        None
+    };
+    if is_live {
+        let wanted = accepted.get("assurance").unwrap_or(&NULL);
+        let wanted = int(wanted, "supervised_runs");
+        let package = accepted.get("package").and_then(as_text);
+        if wanted > 0 && supervised(tx, package.unwrap_or_default(), wanted)? < wanted {
+            return refuse("supervised_runs_missing");
+        }
+    }
+    let _ = tx.keep_binding(binding)?;
+    let input = tx.keep(Purpose::Input, Class::Confidential, &ready.input)?;
+    let manifest = tx.keep(Purpose::Manifest, Class::Confidential, &ready.paths)?;
+    accepted.insert("input".to_owned(), input.json());
+    accepted.insert("manifest".to_owned(), manifest.json());
+    let run = tx.accept(&ready.document, &ready.program, Json::Object(accepted))?;
+    if let Some((id, card, origin, mode)) = approval {
+        let holders = {
+            let envelope = tx.envelope(&id)?;
+            keys::holders(binding, text(get(&envelope, "record"), "role"))
+        };
+        let at = tx.at().to_owned();
+        tx.use_decision(&id, |envelope| judge(envelope, settings, &holders, &at))?;
+        let data = object([
+            ("decision", word(&id)),
+            ("mode", word(&mode)),
+            ("card", card),
+            ("origin", origin),
+        ]);
+        tx.append(&run, "package_approved", data)?;
+    }
+    if let Some(tariff) = &ready.tariff {
+        let tariff = tx.keep(Purpose::Tariff, Class::Internal, tariff)?;
+        let data = object([("tariff", tariff.json())]);
+        tx.append(&run, "tariff_recorded", data)?;
+    }
+    Ok(run)
+}
+
+/// How many supervised runs of a package have succeeded, as far as it
+/// matters (LOCK-15).
+fn supervised(tx: &mut Tx<'_>, package: &str, wanted: i64) -> Result<i64, Error> {
+    let mut found = 0_i64;
+    for info in tx.runs(Some(State::Succeeded))? {
+        let accepted = tx.run(&info.run)?.accepted();
+        if text(accepted, "package") == package && text(accepted, "mode") == "supervised" {
+            found = found.saturating_add(1);
+        }
+        if found >= wanted {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+/// Whether the time is over for which the payloads of an ended run are kept.
+pub(crate) fn is_due(accepted: &Json, ended: i64, now: i64) -> bool {
+    let days = int(accepted, "retention_days");
+    days > 0
+        && days
+            .checked_mul(DAY)
+            .and_then(|time| ended.checked_add(time))
+            .is_some_and(|due| now >= due)
+}

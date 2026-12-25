@@ -338,11 +338,13 @@ dependencies = [
 name = "mandate-engine"
 version = "1.0.0"
 dependencies = [
+ "crypto-bigint",
  "ed25519-compact",
  "mandate-card",
  "mandate-lang",
  "mandate-ledger",
  "mandate-runtime",
+ "p256",
  "sha2",
 ]
 

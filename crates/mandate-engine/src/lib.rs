@@ -9,10 +9,20 @@
 //! The crate is empty on WebAssembly.
 #![cfg(not(target_family = "wasm"))]
 
+mod act;
+mod decide;
+mod drive;
 mod engine;
 pub mod eval;
+mod journal;
+mod json;
+mod keys;
+mod log;
 mod outside;
+mod params;
+mod schema;
 pub mod seam;
+mod start;
 
 pub use engine::{Alter, Deed, Engine, Error, Form, Prepared, Report, Settings};
 pub use outside::{Adapters, Asked, Call, Called, Found, Model, Outside, Places};

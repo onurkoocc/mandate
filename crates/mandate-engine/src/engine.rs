@@ -1,12 +1,17 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::rc::Rc;
 
 use mandate_lang::ir::Class;
 use mandate_lang::lock::{Assurance, Package};
-use mandate_ledger::Export;
+use mandate_ledger::{Export, Grant, Ledger, State, Tx};
 use mandate_runtime::Json;
 
-use crate::Outside;
+use crate::decide::{self, By, Candidate};
+use crate::drive::{Asks, Drive, Kit};
+use crate::journal::Journal;
+use crate::start::Order;
+use crate::{Outside, json, keys};
 
 /// How this computer runs programs.
 #[derive(Clone, Debug)]
@@ -37,8 +42,33 @@ pub enum Error {
     /// The process was ordered to stop, by the host at a commit or by
     /// something outside during a call.
     Stopped,
+    /// A replay came to another event than the one with this number.
+    Diverged(i64),
     /// The ledger could not do it.
     Ledger(mandate_ledger::Error),
+}
+
+impl Error {
+    /// The name of the error.
+    #[must_use]
+    pub fn reason(&self) -> &str {
+        match self {
+            Error::Refused(reason) => reason,
+            Error::Stopped => "stopped",
+            Error::Diverged(_) => "replay_diverged",
+            Error::Ledger(error) => error.reason(),
+        }
+    }
+}
+
+impl From<mandate_ledger::Error> for Error {
+    fn from(error: mandate_ledger::Error) -> Error {
+        match error {
+            mandate_ledger::Error::Refused(reason) => Error::Refused(reason),
+            mandate_ledger::Error::Stopped => Error::Stopped,
+            other => Error::Ledger(other),
+        }
+    }
 }
 
 /// A run and its state.
@@ -48,6 +78,10 @@ pub struct Report {
     pub run: String,
     /// The name of the state.
     pub state: String,
+    /// Whether a replay made every event again. It is `false` when a value
+    /// that it needed is erased: then only the rules, the hashes and the
+    /// signatures of the rest are checked.
+    pub complete: bool,
 }
 
 /// What is about to be signed.
@@ -109,12 +143,20 @@ pub type Alter<'a> = &'a dyn Fn(&str, &Json) -> Json;
 
 /// One worker over one ledger.
 pub struct Engine<'a> {
+    ledger: Ledger<'a>,
     outside: Outside<'a>,
     settings: Settings,
 }
 
-fn not_yet<T>() -> Result<T, Error> {
-    Err(Error::Refused("not_implemented".to_owned()))
+/// How long a worker may be silent before its run is taken from it.
+const STALE: i64 = 10 * 60 * 1000;
+
+fn stored(error: Error) -> mandate_ledger::Error {
+    match error {
+        Error::Ledger(error) => error,
+        Error::Stopped => mandate_ledger::Error::Stopped,
+        other => mandate_ledger::Error::Refused(other.reason().to_owned()),
+    }
 }
 
 impl<'a> Engine<'a> {
@@ -128,8 +170,98 @@ impl<'a> Engine<'a> {
         outside: Outside<'a>,
         settings: Settings,
     ) -> Result<Engine<'a>, Error> {
-        let _ = path;
-        Ok(Engine { outside, settings })
+        let mut ledger = Ledger::create(path, outside.host)?;
+        ledger.check()?;
+        Ok(Engine {
+            ledger,
+            outside,
+            settings,
+        })
+    }
+
+    fn read<T>(&mut self, look: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>) -> Result<T, Error> {
+        Ok(self.ledger.read(|tx| look(tx).map_err(stored))?)
+    }
+
+    fn write<T>(
+        &mut self,
+        change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        Ok(self.ledger.write(|tx| change(tx).map_err(stored))?)
+    }
+
+    fn state(&mut self, run: &str) -> Result<State, Error> {
+        self.read(|tx| Ok(tx.run(run)?.state()))
+    }
+
+    fn report(&mut self, run: &str) -> Result<Report, Error> {
+        let state = self.state(run)?;
+        Ok(Report {
+            run: run.to_owned(),
+            state: state.name().to_owned(),
+            complete: true,
+        })
+    }
+
+    /// Reads what a run needs and holds its adapters to their pins.
+    fn kit(&mut self, run: &str) -> Result<Kit, Error> {
+        let outside = self.outside;
+        let (kit, pins) = self.read(|tx| {
+            let kit = Kit::of(tx, run, &outside)?;
+            let (package, _) = tx.package(json::text(&kit.accepted, "package"))?;
+            Ok((kit, json::get(&package, "adapters").clone()))
+        })?;
+        for (name, pin) in json::members(&pins) {
+            let pin = json::text(pin, "manifest");
+            crate::drive::installed(&outside, name, pin).map_err(Error::Refused)?;
+            let ready = outside.adapters.ready(name, pin);
+            ready.map_err(Error::Refused)?;
+        }
+        Ok(kit)
+    }
+
+    /// Takes the lease of a run and drives it until it ends or rests.
+    fn drive(&mut self, run: &str, asks: Asks, kit: Kit) -> Result<Report, Error> {
+        let outside = self.outside;
+        let worker = self.settings.worker.clone();
+        let fence = self.write(|tx| {
+            let state = tx.run(run)?.state();
+            if state.is_end() {
+                return crate::start::refuse("run_ended");
+            }
+            let lease = tx.lease(run)?;
+            let holder = lease.as_ref().and_then(|lease| lease.holder.as_deref());
+            let other = holder.filter(|holder| *holder != worker);
+            let stale = match other {
+                Some(other) if outside.places.is_gone(other) => 0,
+                _ => STALE,
+            };
+            let reason = match (&lease, other) {
+                (None, _) => "start",
+                (_, Some(_)) => "takeover",
+                _ => "resume",
+            };
+            Ok(tx.acquire(run, &worker, reason, stale)?)
+        })?;
+        let journal = Journal::live(&mut self.ledger, run, fence)?;
+        let mut drive = Drive {
+            outside: &outside,
+            settings: &self.settings,
+            journal,
+            kit: Rc::new(kit),
+            asks,
+        };
+        drive.go()?;
+        self.report(run)
+    }
+
+    fn by<'b>(ledger: &'b str, member: &'b str, nonce: [u8; 32], settings: &'b Settings) -> By<'b> {
+        By {
+            ledger,
+            member,
+            nonce,
+            settings,
+        }
     }
 
     /// Makes the record and the card that a person signs. For a question the
@@ -139,8 +271,42 @@ impl<'a> Engine<'a> {
     ///
     /// The reason why nothing can be signed.
     pub fn prepare(&mut self, member: &str, form: &Form<'_>) -> Result<Prepared, Error> {
-        let _ = (member, form, &self.settings, self.outside.host.now());
-        not_yet()
+        let nonce = self.outside.host.random();
+        let nonce = nonce.ok_or(Error::Ledger(mandate_ledger::Error::Host("no_random")))?;
+        let ledger = self.ledger.id().to_owned();
+        let settings = self.settings.clone();
+        let by = Self::by(&ledger, member, nonce, &settings);
+        match *form {
+            Form::Package {
+                package,
+                binding,
+                mode,
+            } => {
+                if !matches!(mode, "supervised" | "live") {
+                    return crate::start::refuse("unknown_mode");
+                }
+                let adapters = crate::start::adapters(package, &self.outside)?;
+                crate::start::bound(package, binding, &adapters)?;
+                let owner = crate::start::workflow(package).map(|(_, flow)| &flow.owner.name);
+                let (document, program) = crate::start::documents(package);
+                let one = Candidate {
+                    package: package.package_digest.as_str(),
+                    document,
+                    program,
+                    binding,
+                    manifests: adapters.into_values().map(|one| one.manifest).collect(),
+                    owner: owner.map_or("", String::as_str),
+                    mode,
+                };
+                self.write(|tx| decide::prepare_package(tx, &by, &one))
+            }
+            Form::Question { run, nth, deed } => {
+                self.write(|tx| decide::prepare_question(tx, &by, run, nth, &deed))
+            }
+            Form::Erasure { run, purpose } => {
+                self.write(|tx| decide::prepare_erasure(tx, &by, run, purpose))
+            }
+        }
     }
 
     /// Takes a signed decision, with the value of an answer, and drives the
@@ -148,14 +314,68 @@ impl<'a> Engine<'a> {
     ///
     /// # Errors
     ///
-    /// The reason of `spec/v1/decision.md`.
+    /// The reason of `spec/v1/decision.md`, and then nothing is decided. When
+    /// the drive that follows cannot go on, its error comes back and the
+    /// decision stays.
     pub fn decide(
         &mut self,
         envelope: &Json,
         payload: Option<&Json>,
     ) -> Result<Option<Report>, Error> {
-        let _ = (envelope, payload);
-        not_yet()
+        let record = json::get(envelope, "record");
+        let id = keys::id_of(record);
+        let run = json::text(record, "run");
+        let known = self.read(|tx| Ok(tx.envelope(&id).is_ok()))?;
+        if known {
+            return if run.is_empty() {
+                Ok(None)
+            } else {
+                self.report(run).map(Some)
+            };
+        }
+        let ledger = self.ledger.id().to_owned();
+        let settings = self.settings.clone();
+        match json::text(record, "kind") {
+            "approve_package" => {
+                self.write(|tx| decide::approve_package(tx, &ledger, envelope, &settings))?;
+                return Ok(None);
+            }
+            "erase" => {
+                self.write(|tx| decide::erase(tx, &ledger, envelope, &settings))?;
+                return Ok(None);
+            }
+            _ => {}
+        }
+        if self.state(run)?.is_end() {
+            return crate::start::refuse("run_ended");
+        }
+        let decided = self.write(|tx| decide::answer(tx, envelope, payload, &settings));
+        match decided {
+            Ok(()) => {}
+            Err(Error::Refused(reason)) => {
+                self.write(|tx| decide::refused(tx, record, &reason))?;
+                return Err(Error::Refused(reason));
+            }
+            Err(error) => return Err(error),
+        }
+        if self.is_open(run)? {
+            return self.report(run).map(Some);
+        }
+        let kit = self.kit(run)?;
+        self.drive(run, Asks::WhileRunning, kit).map(Some)
+    }
+
+    /// Whether a run waits for an answer whose time is not over.
+    fn is_open(&mut self, run: &str) -> Result<bool, Error> {
+        self.read(|tx| {
+            let at = tx.at().to_owned();
+            let run = tx.run(run)?;
+            let mut waits = run.waits().values().filter(|wait| wait.open);
+            let is_over = |end: &Json| !keys::until(end, &at);
+            Ok(run.state() == State::Waiting
+                && waits.clone().next().is_some()
+                && !waits.any(|wait| is_over(json::get(&wait.data, "deadline"))))
+        })
     }
 
     /// Starts a run and drives it until it ends or rests.
@@ -171,8 +391,19 @@ impl<'a> Engine<'a> {
         mode: &str,
         input: &Json,
     ) -> Result<Report, Error> {
-        let _ = (package, binding, tariff, mode, input);
-        not_yet()
+        let order = Order {
+            package,
+            binding,
+            tariff,
+            mode,
+            input,
+        };
+        let ready = crate::start::ready(&order, &self.outside, &self.settings)?;
+        let settings = self.settings.clone();
+        let run = self.write(|tx| crate::start::accept(tx, &ready, binding, &settings))?;
+        let outside = self.outside;
+        let kit = self.read(|tx| Kit::of(tx, &run, &outside))?;
+        self.drive(&run, Asks::WhileRunning, kit)
     }
 
     /// Drives a run on.
@@ -181,8 +412,14 @@ impl<'a> Engine<'a> {
     ///
     /// `unknown_run`, `run_ended`, `run_is_driven` or `stale_lease`.
     pub fn resume(&mut self, run: &str) -> Result<Report, Error> {
-        let _ = run;
-        not_yet()
+        if self.state(run)?.is_end() {
+            return crate::start::refuse("run_ended");
+        }
+        if self.is_open(run)? {
+            return self.report(run);
+        }
+        let kit = self.kit(run)?;
+        self.drive(run, Asks::WhileRunning, kit)
     }
 
     /// Asks the adapters about the open actions of a run and drives it on.
@@ -191,27 +428,114 @@ impl<'a> Engine<'a> {
     ///
     /// `not_reconcilable` when there is nothing to ask about.
     pub fn reconcile(&mut self, run: &str) -> Result<Report, Error> {
-        let _ = run;
-        not_yet()
+        let can = self.read(|tx| {
+            let mut actions = tx.run(run)?.actions().values();
+            Ok(actions.any(|action| {
+                !action.open.is_empty() && json::text(&action.data, "retry") == "reconcilable"
+            }))
+        })?;
+        if !can {
+            return crate::start::refuse("not_reconcilable");
+        }
+        let kit = self.kit(run)?;
+        self.drive(run, Asks::Always, kit)
     }
 
-    /// Cancels a run.
+    /// Cancels a run. A run that another worker drives is stopped by that
+    /// worker before its next send.
     ///
     /// # Errors
     ///
     /// `unknown_run` or `run_ended`.
     pub fn cancel(&mut self, run: &str) -> Result<Report, Error> {
-        let _ = run;
-        not_yet()
+        let outside = self.outside;
+        let worker = self.settings.worker.clone();
+        let is_driven = self.write(|tx| {
+            let known = tx.run(run)?;
+            if known.state().is_end() {
+                return crate::start::refuse("run_ended");
+            }
+            if !known.is_stopping() {
+                let data = json::object([("by", json::word("person"))]);
+                tx.append(run, "cancel_requested", data)?;
+            }
+            let now = tx.now();
+            let lease = tx.lease(run)?;
+            Ok(lease.is_some_and(|lease| {
+                let silent = now.saturating_sub(lease.beat);
+                let other = lease.holder.filter(|holder| *holder != worker);
+                other.is_some_and(|holder| silent < STALE && !outside.places.is_gone(&holder))
+            }))
+        })?;
+        if is_driven {
+            return self.report(run);
+        }
+        let kit = self.read(|tx| Kit::of(tx, run, &outside))?;
+        self.drive(run, Asks::Never, kit)
     }
 
     /// Does what is due: runs that nobody drives, deadlines and retention.
     ///
     /// # Errors
     ///
-    /// Those of the ledger.
+    /// The first error of a run. The others are still seen to, unless the
+    /// process has to stop.
     pub fn tick(&mut self) -> Result<(), Error> {
-        not_yet()
+        let outside = self.outside;
+        let worker = self.settings.worker.clone();
+        let due = self.read(|tx| {
+            let mut due = Vec::new();
+            if tx.is_halted()? {
+                return Ok(due);
+            }
+            for info in tx.runs(None)? {
+                let (now, at) = (tx.now(), tx.at().to_owned());
+                let is_driven = info.lease.as_ref().is_some_and(|lease| {
+                    let other = lease.holder.as_ref().filter(|holder| **holder != worker);
+                    other.is_some_and(|holder| {
+                        now.saturating_sub(lease.beat) < STALE && !outside.places.is_gone(holder)
+                    })
+                });
+                let run = tx.run(&info.run)?;
+                let mut waits = run.waits().values().filter(|wait| wait.open);
+                let rests = match run.state() {
+                    State::Accepted | State::Running => false,
+                    State::Waiting => {
+                        let is_over = |end: &Json| !keys::until(end, &at);
+                        waits.clone().next().is_some()
+                            && !waits.any(|wait| is_over(json::get(&wait.data, "deadline")))
+                    }
+                    State::AttentionRequired => {
+                        let settled = run.actions().values().any(|action| action.visits > 0)
+                            && run.actions().values().all(|action| action.open.is_empty());
+                        !(settled && was_settled(run))
+                    }
+                    _ => true,
+                };
+                if !is_driven && !rests {
+                    due.push(info.run);
+                }
+            }
+            Ok(due)
+        })?;
+        let mut first = Ok(());
+        for run in due {
+            let done = self
+                .kit(&run)
+                .and_then(|kit| self.drive(&run, Asks::WhileRunning, kit));
+            match done {
+                Err(Error::Stopped) => return Err(Error::Stopped),
+                Err(Error::Refused(reason))
+                    if matches!(
+                        reason.as_str(),
+                        "run_is_driven" | "stale_lease" | "run_ended"
+                    ) => {}
+                Err(error) if first.is_ok() => first = Err(error),
+                _ => {}
+            }
+        }
+        self.write(erase_what_is_due)?;
+        first
     }
 
     /// Stops everything, in every process over this ledger.
@@ -220,7 +544,7 @@ impl<'a> Engine<'a> {
     ///
     /// Those of the ledger.
     pub fn halt(&mut self) -> Result<(), Error> {
-        not_yet()
+        self.write(|tx| Ok(tx.halt(true)?))
     }
 
     /// Ends the halt.
@@ -229,7 +553,7 @@ impl<'a> Engine<'a> {
     ///
     /// Those of the ledger.
     pub fn lift(&mut self) -> Result<(), Error> {
-        not_yet()
+        self.write(|tx| Ok(tx.halt(false)?))
     }
 
     /// Exports a run.
@@ -238,15 +562,23 @@ impl<'a> Engine<'a> {
     ///
     /// Those of the ledger.
     pub fn export(&mut self, run: &str) -> Result<Vec<u8>, Error> {
-        let _ = (run, Export::default());
-        not_yet()
+        Ok(self.ledger.export(run, &Export::default())?)
     }
 
     /// The trust document of `spec/v1/journal.md` for the exports of this
     /// ledger. It has to reach a reader by another way than an export.
     #[must_use]
     pub fn trust(&self) -> Json {
-        Json::Null
+        let key = json::object([
+            ("key", json::word(self.ledger.key())),
+            ("public_key", Json::Text(self.ledger.public_key())),
+        ]);
+        json::object([
+            ("format", json::word("mandate/trust/1.0")),
+            ("ledger", json::word(self.ledger.id())),
+            ("ledger_keys", Json::List(vec![key])),
+            ("member_keys", Json::List(self.settings.keys.clone())),
+        ])
     }
 
     /// Computes a run again from its journal, with no call and no write, and
@@ -255,11 +587,23 @@ impl<'a> Engine<'a> {
     ///
     /// # Errors
     ///
-    /// `replay_diverged:` and the number of the first event that differs, or
-    /// `incomplete_replay` when a payload that is needed is erased.
+    /// [`Error::Diverged`] with the number of the first event that differs.
     pub fn replay(&mut self, run: &str, alter: Option<Alter<'_>>) -> Result<Report, Error> {
-        let _ = (run, alter);
-        not_yet()
+        let outside = self.outside;
+        let kit = self.read(|tx| Kit::of(tx, run, &outside))?;
+        let mut drive = Drive {
+            outside: &outside,
+            settings: &self.settings,
+            journal: Journal::replay(&mut self.ledger, run, alter)?,
+            kit: Rc::new(kit),
+            asks: Asks::Never,
+        };
+        drive.go()?;
+        Ok(Report {
+            run: run.to_owned(),
+            state: drive.journal.log.state().name().to_owned(),
+            complete: drive.journal.complete,
+        })
     }
 
     /// The runs of the ledger, the oldest first.
@@ -268,6 +612,62 @@ impl<'a> Engine<'a> {
     ///
     /// Those of the ledger.
     pub fn runs(&mut self) -> Result<Vec<Report>, Error> {
-        not_yet()
+        let runs = self.read(|tx| Ok(tx.runs(None)?))?;
+        let report = |info: mandate_ledger::RunInfo| Report {
+            run: info.run,
+            state: info.state,
+            complete: true,
+        };
+        Ok(runs.into_iter().map(report).collect())
     }
+}
+
+/// Whether a person answered the last question about a write, so that the run
+/// goes on by itself.
+fn was_settled(run: &mandate_ledger::Run) -> bool {
+    let mut waits = run.waits().values();
+    waits.any(|wait| {
+        json::text(&wait.data, "kind") == "reconcile" && !wait.open && wait.decision.is_some()
+    })
+}
+
+/// Erases the payloads whose retention time is over in every run that cites
+/// them.
+fn erase_what_is_due(tx: &mut Tx<'_>) -> Result<(), Error> {
+    let now = tx.now();
+    let mut due = BTreeSet::new();
+    for info in tx.runs(None)? {
+        let run = tx.run(&info.run)?;
+        if !run.state().is_end() || json::int(run.accepted(), "retention_days") == 0 {
+            continue;
+        }
+        let accepted = run.accepted().clone();
+        let log = decide::log_of(tx, &info.run)?;
+        if crate::start::is_due(&accepted, log.ended, now) {
+            due.insert((info.run, log.cited.into_keys().collect::<Vec<_>>()));
+        }
+    }
+    let runs: BTreeSet<String> = due.iter().map(|(run, _)| run.clone()).collect();
+    for (_, commits) in due {
+        for commit in commits {
+            if tx.payload(&commit)?.is_none() {
+                continue;
+            }
+            let citing = tx.cited_by(&commit)?;
+            if !citing.iter().all(|run| runs.contains(run)) {
+                continue;
+            }
+            let grants: Vec<Grant<'_>> = citing
+                .iter()
+                .map(|run| Grant {
+                    run,
+                    decision: None,
+                    card: None,
+                    origin: None,
+                })
+                .collect();
+            tx.erase(&[&commit], &grants)?;
+        }
+    }
+    Ok(())
 }

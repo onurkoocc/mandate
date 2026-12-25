@@ -56,6 +56,13 @@ pub struct Halted(pub(crate) Why);
 pub(crate) enum Why {
     /// The run rests or has ended; everything is written.
     Rest,
+    /// Another worker took the run in the journal that is replayed: the drive
+    /// starts again.
+    Again,
+    /// The run was cancelled, or the ledger is halted.
+    Stopping,
+    /// A value that is needed is erased.
+    Erased,
     /// Nothing more may be written.
     Error(Box<crate::Error>),
 }
