@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use mandate_engine::Called;
 use mandate_files::{
     CellKind, Column, FileFault, FolderFile, Language, Limits, Read, Sheet, check_csv,
     check_workbook, read_csv, read_efatura, read_sheet, read_text_folder, write_csv,
@@ -130,19 +131,63 @@ fn operation(name: &str) -> Json {
     ])
 }
 
-/// Why a read or a write did not happen, by its name.
-pub(crate) type Refusal = String;
+/// Why a read or a write did not happen: its name, and what was found.
+pub(crate) struct Refusal {
+    fault: String,
+    said: String,
+}
+
+impl Refusal {
+    fn new(fault: &str, said: &str) -> Refusal {
+        Refusal {
+            fault: fault.to_owned(),
+            said: said.to_owned(),
+        }
+    }
+
+    /// The same, with the file or input it happened in.
+    pub(crate) fn within(self, place: &str) -> Refusal {
+        let said = if self.said.is_empty() {
+            place.to_owned()
+        } else {
+            format!("{place}: {}", self.said)
+        };
+        Refusal { said, ..self }
+    }
+
+    pub(crate) fn called(self) -> Called {
+        Called::Refused {
+            fault: self.fault,
+            said: self.said,
+        }
+    }
+}
 
 fn fault(fault: &FileFault) -> Refusal {
-    fault.rule().to_owned()
+    Refusal::new(fault.rule(), fault.detail())
 }
 
 fn refused(refused: &mandate_host::Refused) -> Refusal {
-    refused.reason.to_owned()
+    Refusal::new(refused.reason, &refused.name)
 }
 
 fn invalid() -> Refusal {
-    "invalid_parameters".to_owned()
+    Refusal::new("invalid_parameters", "")
+}
+
+/// Says of a file that is another kind than its reader takes what it is.
+fn kind(operation: &str, bytes: &[u8], refusal: Refusal) -> Refusal {
+    let is_zip = bytes.starts_with(b"PK");
+    match operation {
+        "read_sheet" if !is_zip && refusal.fault == "file_damaged" => {
+            Refusal::new("file_damaged", "it is no Excel workbook (.xlsx)")
+        }
+        "read_csv" if is_zip => Refusal::new(
+            "file_damaged",
+            "it is a workbook or an archive, not a CSV file",
+        ),
+        _ => refusal,
+    }
 }
 
 /// What a read gives: the answer for the engine and what a person should know
@@ -344,7 +389,7 @@ pub(crate) fn read(
     let bytes = |frozen: &Frozen| store.read(frozen).map_err(|why| refused(&why));
     if matches!(operation, "read_csv" | "read_sheet") {
         let [file] = files else {
-            return Err("file_missing".to_owned());
+            return Err(Refusal::new("file_missing", input));
         };
         let Some(Json::List(all)) = columns else {
             return Err(invalid());
@@ -358,7 +403,13 @@ pub(crate) fn read(
             let sheet = text(params, "sheet");
             read_sheet(&bytes, input, &file.name, sheet, &columns, &limits)
         };
-        let read = read.map_err(|why| fault(&why))?;
+        let sheet = text(params, "sheet");
+        let place = if sheet.is_empty() {
+            format!("input {input}, file {}", file.name)
+        } else {
+            format!("input {input}, file {}, sheet \"{sheet}\"", file.name)
+        };
+        let read = read.map_err(|why| kind(operation, &bytes, fault(&why)).within(&place))?;
         return Ok(Answer {
             json: table(&file.name, &columns, &read, language),
             notes: notes(&read),
@@ -373,14 +424,15 @@ pub(crate) fn read(
         "read_efatura" => {
             let currency = Currency::parse(text(params, "currency")).map_err(|_| invalid())?;
             let read = read_efatura(folder, input, currency, &limits);
-            let read = read.map_err(|why| fault(&why))?;
+            let read = read.map_err(|why| fault(&why).within(&format!("input {input}")))?;
             (invoices(&read, language), read)
         }
         "read_text_folder" => {
-            let read = read_text_folder(folder, input, &limits).map_err(|why| fault(&why))?;
+            let read = read_text_folder(folder, input, &limits);
+            let read = read.map_err(|why| fault(&why).within(&format!("input {input}")))?;
             (documents(&read, language), read)
         }
-        _ => return Err("not_allowed".to_owned()),
+        _ => return Err(Refusal::new("not_allowed", operation)),
     };
     Ok(Answer {
         json,

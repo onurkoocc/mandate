@@ -13,6 +13,7 @@ mod json;
 mod local;
 pub mod mcp;
 mod program;
+mod reasons;
 mod say;
 mod session;
 mod terminal;

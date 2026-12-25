@@ -20,6 +20,7 @@ const LONGEST: Duration = Duration::from_secs(150);
 /// A computer of its own: a data folder and a folder to work in.
 pub struct Desk {
     pub folder: PathBuf,
+    pub env: Vec<(String, String)>,
 }
 
 impl Drop for Desk {
@@ -66,7 +67,38 @@ impl Desk {
         let name = format!("mandate-app-{}-{n}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         std::fs::create_dir_all(folder.join("work")).unwrap();
-        Desk { folder }
+        Desk {
+            folder,
+            env: Vec::new(),
+        }
+    }
+
+    /// From here on every command has another clock or dies at a rename, as
+    /// `outside.c` says.
+    #[cfg(target_os = "linux")]
+    pub fn outside(&mut self, name: &str, value: &str) {
+        let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/outside.c");
+        let library = self.folder.join("outside.so");
+        let made = Command::new("cc")
+            .args(["-O1", "-shared", "-fPIC", "-o"])
+            .args([&library, Path::new(source)])
+            .status();
+        assert!(made.unwrap().success());
+        let library = library.to_string_lossy().into_owned();
+        self.env = vec![
+            ("LD_PRELOAD".to_owned(), library),
+            (name.to_owned(), value.to_owned()),
+        ];
+    }
+
+    /// What a command says to a person: its exit code and both streams.
+    pub fn says(&self, args: &[&str]) -> (i32, String) {
+        let output = self.output(args);
+        let said = [output.stdout, output.stderr].concat();
+        (
+            output.status.code().unwrap_or(-1),
+            String::from_utf8(said).unwrap(),
+        )
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
@@ -84,7 +116,8 @@ impl Desk {
         command
             .args(args)
             .current_dir(self.folder.join("work"))
-            .env("MANDATE_HOME", self.folder.join("home"));
+            .env("MANDATE_HOME", self.folder.join("home"))
+            .envs(self.env.iter().cloned());
         command
     }
 

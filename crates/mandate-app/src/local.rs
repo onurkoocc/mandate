@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Places};
@@ -18,6 +19,9 @@ use crate::say::Fail;
 /// The argument that makes this program the guard of an adapter.
 pub const GUARD: &str = "guard-of-an-adapter";
 
+/// How many unreadable rows a note names.
+const MOST_TOLD: usize = 5;
+
 /// This computer as the engine sees it.
 pub(crate) struct Local {
     home: Home,
@@ -26,6 +30,8 @@ pub(crate) struct Local {
     /// The files and folders of the next run, by the names of the program.
     paths: RefCell<BTreeMap<String, String>>,
     notes: RefCell<Vec<String>>,
+    /// Why the last secret had no value.
+    trouble: RefCell<Option<Fail>>,
 }
 
 /// An adapter that a person has installed.
@@ -55,11 +61,29 @@ impl Local {
             servers: RefCell::default(),
             paths: RefCell::default(),
             notes: RefCell::default(),
+            trouble: RefCell::default(),
         })
     }
 
     pub(crate) fn take_notes(&self) -> Vec<String> {
         self.notes.take()
+    }
+
+    fn value(&self, entry: &str) -> Option<String> {
+        self.home
+            .secret(entry)
+            .map_err(|fail| *self.trouble.borrow_mut() = Some(fail))
+            .ok()
+    }
+
+    /// A refusal with the cause that this computer knows and the engine does
+    /// not.
+    pub(crate) fn explained(&self, fail: Fail) -> Fail {
+        let trouble = self.trouble.take();
+        match trouble {
+            Some(trouble) if fail.reason == "missing_secret" => trouble,
+            _ => fail,
+        }
     }
 
     pub(crate) fn set_paths(&self, paths: BTreeMap<String, String>) {
@@ -228,32 +252,61 @@ impl Local {
         match read {
             Ok(answer) => {
                 let input = text(call.params, "input");
-                let notes = answer.notes.iter().map(|note| format!("{input}: {note}"));
+                let count = |name: &str| list(&answer.json, name).len();
+                let texts = members(get(&answer.json, "texts")).count();
+                let good = count("rows").saturating_add(texts);
+                let mut read = format!("{good} rows read, {} unreadable", count("rejected"));
+                for one in list(&answer.json, "rejected").iter().take(MOST_TOLD) {
+                    let row = int(one, "row").map_or(String::new(), |n| format!(" row {n}"));
+                    let _ = write!(
+                        read,
+                        "; {}{row}: {}",
+                        text(one, "file"),
+                        text(one, "reason")
+                    );
+                }
+                let notes = std::iter::once(&read).chain(&answer.notes);
+                let notes = notes.map(|note| format!("{input}: {note}"));
                 self.notes.borrow_mut().extend(notes);
                 Called::Done(answer.json.to_canonical().into_bytes())
             }
-            Err(reason) => Called::NotApplied(reason),
+            Err(refusal) => refusal.called(),
         }
     }
 
     fn write(&self, call: &Call<'_>) -> Called {
-        let refused = |reason: &str| Called::NotApplied(reason.to_owned());
+        let name = text(call.params, "name");
         let bytes = match core::file(call.operation, call.params, self.home.language()) {
             Ok(bytes) => bytes,
-            Err(reason) => return Called::NotApplied(reason),
+            Err(refusal) => return refusal.within(name).called(),
         };
         let Some(path) = call.path else {
-            return refused("output_folder");
+            return Called::NotApplied("output_folder".to_owned());
         };
-        let name = text(call.params, "name");
+        let refused = |why: &mandate_host::Refused| {
+            let said = if why.name == name {
+                format!("{name} in {path}")
+            } else {
+                format!("{name} in {path}: {}", why.name)
+            };
+            Called::Refused {
+                fault: why.reason.to_owned(),
+                said,
+            }
+        };
         let folder = match OutputFolder::open(Path::new(path)) {
             Ok(folder) => folder,
-            Err(why) => return refused(why.reason),
+            Err(why) => return refused(&why),
         };
         let plan = match folder.plan(name, &bytes, &BTreeSet::new()) {
             Ok(plan) if plan.name == name => plan,
-            Ok(_) => return refused("output_exists"),
-            Err(why) => return refused(why.reason),
+            Ok(_) => {
+                return Called::Refused {
+                    fault: "output_exists".to_owned(),
+                    said: format!("{name} in {path}"),
+                };
+            }
+            Err(why) => return refused(&why),
         };
         if self.home.note_write(path, &plan).is_err() {
             return Called::NotSent;
@@ -266,7 +319,7 @@ impl Local {
                 ]);
                 Called::Done(receipt.to_canonical().into_bytes())
             }
-            Err(Unwritten::Not(why)) => refused(why.reason),
+            Err(Unwritten::Not(why)) => refused(&why),
             Err(Unwritten::Unknown(why)) => Called::Unknown(why.reason.to_owned()),
         }
     }
@@ -293,7 +346,7 @@ impl Adapters for Local {
         if self.servers.borrow().contains_key(adapter) {
             return Ok(());
         }
-        let safe = |name: &str| self.home.secret(&format!("{adapter}.{name}"));
+        let safe = |name: &str| self.value(&format!("{adapter}.{name}"));
         let server = self.start(adapter, &one, &safe)?;
         self.servers.borrow_mut().insert(adapter.to_owned(), server);
         Ok(())
@@ -383,7 +436,7 @@ impl Model for Local {
 
 impl Places for Local {
     fn secret(&self, entry: &str) -> Option<String> {
-        self.home.secret(entry)
+        self.value(entry)
     }
 
     fn path(&self, name: &str) -> Option<String> {

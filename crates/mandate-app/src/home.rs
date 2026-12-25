@@ -11,7 +11,7 @@ use mandate_ledger::{Host, Ledger};
 use mandate_runtime::Json;
 
 use crate::json::{as_text, get, int, list, members, number, object, text, word};
-use crate::say::Fail;
+use crate::say::{Fail, harmless_name};
 
 const SPKI: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
@@ -50,17 +50,16 @@ pub(crate) fn is_plain_name(name: &str) -> bool {
     (1..=40).contains(&name.len()) && name.bytes().all(is_in) && !name.starts_with('-')
 }
 
+/// Whether this system says which other accounts can read a file. On Windows
+/// that is not looked at, and every place that relies on it says so.
+pub(crate) const SEES_READERS: bool = cfg!(unix);
+
 #[cfg(unix)]
 fn refuse_shared(path: &Path) -> Result<(), Fail> {
     use std::os::unix::fs::MetadataExt as _;
     let found = fs::metadata(path).map_err(|e| Fail::storage(path.display(), &e))?;
     if found.mode() & 0o077 != 0 {
-        let told = format!(
-            "{} ({})",
-            crate::say::sentence("not_private"),
-            path.display()
-        );
-        return Err(Fail::new("not_private", told));
+        return Err(Fail::about("not_private", &path.to_string_lossy()));
     }
     Ok(())
 }
@@ -262,6 +261,30 @@ fn place() -> Result<PathBuf, Fail> {
         )
     })?;
     Ok(base.join("mandate").join("1.0"))
+}
+
+/// Says that the disk of the data folder is full where that is why the ledger
+/// failed. The database reports it in many ways.
+pub(crate) fn explained(fail: Fail) -> Fail {
+    const TRIED: usize = 256 << 10;
+    if !matches!(
+        fail.reason.as_str(),
+        "storage_error" | "ledger_read_only" | "disk_full"
+    ) {
+        return fail;
+    }
+    let Ok(folder) = place() else {
+        return fail;
+    };
+    let path = folder.join("space");
+    let tried = put(&path, &[0; TRIED]);
+    let _ = fs::remove_file(&path);
+    match tried {
+        Err(tried) if tried.reason == "no_space" => {
+            Fail::about("disk_full", &folder.to_string_lossy())
+        }
+        _ => fail,
+    }
 }
 
 impl Home {
@@ -489,18 +512,43 @@ impl Home {
     }
 
     /// The value in an entry of the safe. It is given to nobody but the
-    /// engine and the adapter that the binding names.
-    pub(crate) fn secret(&self, entry: &str) -> Option<String> {
-        let all = load(&self.place("secrets.json")).ok()??;
-        let from = as_text(get(&all, entry))?;
+    /// engine and the adapter that the binding names. A refusal says what is
+    /// wrong with the place, and never the value.
+    pub(crate) fn secret(&self, entry: &str) -> Result<String, Fail> {
+        let refuse = |why: &str| {
+            let (adapter, name) = entry.rsplit_once('.').unwrap_or(("the program", entry));
+            let told = format!("The secret {name} of {adapter} cannot be used: {why}");
+            Err(Fail::new("missing_secret", harmless_name(&told)))
+        };
+        let all = load(&self.place("secrets.json"))?.unwrap_or(Json::Null);
+        let from = as_text(get(&all, entry)).unwrap_or_default();
         if let Some(name) = from.strip_prefix("env:") {
-            return std::env::var(name).ok().filter(|value| !value.is_empty());
+            return match std::env::var(name) {
+                Ok(value) if !value.is_empty() => Ok(value),
+                _ => refuse(&format!(
+                    "the variable {name} is not set here, or is empty. Set it and try again."
+                )),
+            };
         }
-        let path = Path::new(from.strip_prefix("file:")?);
-        refuse_shared(path).ok()?;
-        let value = fs::read_to_string(path).ok()?;
-        let value = value.trim_end_matches(['\r', '\n']);
-        (!value.is_empty()).then(|| value.to_owned())
+        let Some(path) = from.strip_prefix("file:") else {
+            return refuse("no place is known for it. Bind the program again with --secret.");
+        };
+        let value = match fs::read_to_string(path) {
+            Ok(value) => value,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return refuse(&format!("there is no file {path}."));
+            }
+            Err(error) => return refuse(&format!("the file {path} cannot be read: {error}.")),
+        };
+        if refuse_shared(Path::new(path)).is_err() {
+            return refuse(&format!(
+                "other accounts can read the file {path}. Leave it to your account alone: chmod 600"
+            ));
+        }
+        match value.trim_end_matches(['\r', '\n']) {
+            "" => refuse(&format!("the file {path} is empty.")),
+            value => Ok(value.to_owned()),
+        }
     }
 
     /// Keeps the recorded answers of a model and gives their digest, which is

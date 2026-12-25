@@ -15,6 +15,7 @@ use std::path::Path;
 use std::process::Stdio;
 
 use common::{Desk, get, list, text};
+use mandate_files::{CellKind, Column, Language, Sheet, write_workbook};
 use mandate_runtime::Json;
 
 const TEST_RUN: [&str; 8] = [
@@ -94,6 +95,209 @@ fn the_example_runs_as_it_is_and_only_its_owner_can_read_the_data() {
     let (code, screen) = desk.person(&["approve", "try/match-invoices.mdt"], &["yes"]);
     assert_eq!(code, 3, "{screen}");
     assert!(screen.contains("not_private"), "{screen}");
+}
+
+#[test]
+fn a_file_that_does_not_fit_is_named_with_what_it_lacks() {
+    let desk = Desk::new();
+    desk.ok(&["new", "try"]);
+    let run = |payments: &str| {
+        let payments = format!("payments={payments}");
+        let args = [&TEST_RUN[..7], &[payments.as_str()]].concat();
+        let done = desk.ends(5, &args);
+        let (_, said) = desk.says(&args);
+        let detail = text(&done, "detail").to_owned();
+        assert!(said.contains(&detail), "{said}");
+        let id = text(&done, "run");
+        desk.ok(&["export", id, "--out", &format!("{id}.ndjson")]);
+        let export = std::fs::read_to_string(desk.path(&format!("{id}.ndjson"))).unwrap();
+        for line in export.lines().filter(|line| line.contains("\"event\"")) {
+            assert!(!line.contains("miss.xlsx"), "an event has data: {line}");
+        }
+        (text(&done, "reason").to_owned(), detail)
+    };
+    let sheet = |name: &str, label: &str| {
+        let column = Column {
+            field: "no".to_owned(),
+            label: label.to_owned(),
+            kind: CellKind::Text,
+            optional: false,
+        };
+        let columns = [column];
+        let sheet = Sheet {
+            name,
+            columns: &columns,
+            rows: &[],
+        };
+        write_workbook(&[sheet], Language::En).unwrap()
+    };
+    desk.write("miss.xlsx", sheet("Payments", "Invoice no"));
+    let (reason, detail) = run("miss.xlsx");
+    assert_eq!(reason, "column_missing");
+    for part in ["payments", "miss.xlsx", "Payments", "Paid", "Date"] {
+        assert!(detail.contains(part), "{part}: {detail}");
+    }
+    desk.write("other.xlsx", sheet("July", "Invoice no"));
+    let (reason, detail) = run("other.xlsx");
+    assert_eq!(reason, "sheet_missing");
+    assert!(detail.contains("other.xlsx") && detail.contains("July"));
+    desk.write("list.csv", "Invoice no;Paid\r\n");
+    let (reason, detail) = run("list.csv");
+    assert_eq!(reason, "file_damaged");
+    assert!(detail.contains("list.csv") && detail.contains("no Excel workbook"));
+}
+
+#[test]
+fn a_trial_shows_the_file_and_what_it_could_not_read() {
+    let desk = Desk::new();
+    desk.ok(&["new", "try"]);
+    let (code, said) = desk.says(&TEST_RUN);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("The file would be invoices-2026-07.xlsx"));
+    assert!(said.contains("  Paid: "), "{said}");
+    std::fs::create_dir(desk.path("wrong")).unwrap();
+    for n in 0..3 {
+        desk.write(&format!("wrong/{n}.txt"), "no invoice");
+    }
+    let mut args = TEST_RUN;
+    args[5] = "invoices=wrong";
+    let (code, said) = desk.says(&args);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("invoices: 0 rows read, 3 unreadable"),
+        "{said}"
+    );
+    assert!(said.contains("  Unreadable: 3 rows"), "{said}");
+    let done = desk.ok(&args);
+    let sheets = list(&list(&done, "would_write")[0], "sheets");
+    let last = sheets.last().unwrap();
+    assert_eq!(get(last, "rows"), &Json::Number("3".to_owned()));
+}
+
+#[test]
+fn a_folder_that_cannot_be_written_is_the_reason_of_the_run() {
+    let desk = Desk::new();
+    approved(&desk);
+    let results = desk.path("try/results");
+    let id = supervised(&desk);
+    std::fs::set_permissions(&results, std::fs::Permissions::from_mode(0o500)).unwrap();
+    if std::fs::write(results.join("probe"), "").is_ok() {
+        return;
+    }
+    let (code, screen) = desk.person(&["decide", &id], &["yes"]);
+    assert_eq!(code, 5, "{screen}");
+    assert!(screen.contains("[no_permission]"), "{screen}");
+    let status = desk.ok(&["status", &id]);
+    let folder = results.to_string_lossy();
+    assert!(text(&status, "detail").contains(&*folder), "{screen}");
+    std::fs::set_permissions(&results, std::fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_question_whose_time_is_over_is_not_shown_and_the_next_step_is_said() {
+    let mut desk = Desk::new();
+    approved(&desk);
+    let settings = desk.folder.join("home/settings.json");
+    std::fs::write(settings, r#"{"answer_within_hours":1}"#).unwrap();
+    let id = supervised(&desk);
+    desk.outside("LATER_SECONDS", "7200");
+    let (_, said) = desk.says(&["waits"]);
+    assert!(said.contains("tick"), "{said}");
+    assert!(!said.contains("decide"), "{said}");
+    assert!(desk.says(&["status", &id]).1.contains("Run: tick"));
+    let (code, screen) = desk.person(&["decide", &id], &[]);
+    assert_eq!(code, 3, "{screen}");
+    assert!(screen.contains("`tick`"), "{screen}");
+    assert!(!screen.contains("type: yes"), "{screen}");
+    desk.ok(&["tick"]);
+    let done = desk.ok(&["status", &id]);
+    assert_eq!(text(&done, "reason"), "answer_expired");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn after_a_death_in_a_write_the_folder_is_looked_at() {
+    let mut desk = Desk::new();
+    let program = approved(&desk);
+    let id = supervised(&desk);
+    let (code, screen) = desk.person(&["decide", &id], &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+    desk.outside("KILL_AT_RENAME", "/writes/");
+    let live = ["run", program, "--mode", "live", "--set", "month=2026-08"];
+    assert_eq!(desk.output(&live).status.code(), None);
+    desk.env.clear();
+    let runs = desk.ok(&["status"]);
+    let id = text(list(&runs, "runs").last().unwrap(), "run").to_owned();
+    desk.ends(4, &["resume", &id]);
+    let (code, screen) = desk.person(&["decide", &id], &["not_applied"]);
+    let folder = desk.path("try/results");
+    let found = format!(
+        "invoices-2026-08.xlsx in {} is not there. It was not written.",
+        folder.display()
+    );
+    assert!(screen.contains(&found), "{screen}");
+    assert_eq!(code, 0, "{screen}");
+    assert!(folder.join("invoices-2026-08.xlsx").exists());
+}
+
+#[test]
+fn a_signer_sees_the_folders_and_a_name_cannot_steer_the_terminal() {
+    let desk = Desk::new();
+    let program = approved(&desk);
+    let folder = desk.path("evil").to_string_lossy().into_owned();
+    std::fs::create_dir(&folder).unwrap();
+    let args = [
+        "run",
+        program,
+        "--mode",
+        "supervised",
+        "--set",
+        "month=2026-07",
+    ];
+    let rests = desk.ends(4, &[&args[..], &["--out", "results=evil"]].concat());
+    let (_, screen) = desk.person(&["decide", text(&rests, "run")], &["later"]);
+    assert!(
+        screen.contains(&format!("into Results: {folder}")),
+        "{screen}"
+    );
+    let (_, screen) = desk.person(&["approve", program], &["later"]);
+    let bound = desk.path("try/results");
+    assert!(screen.contains(&format!("into Results: {}", bound.display())));
+
+    let name = "try/invoices/\u{1b}]0;PWN\u{7}.xml";
+    std::os::unix::fs::symlink("/dev/null", desk.path(name)).unwrap();
+    let (code, said) = desk.says(&TEST_RUN);
+    assert_eq!(code, 3, "{said}");
+    assert!(said.contains("PWN") && !said.contains('\u{1b}'), "{said:?}");
+}
+
+#[test]
+fn a_model_that_starts_a_program_learns_no_name_of_a_bound_place() {
+    let desk = Desk::new();
+    let program = approved(&desk);
+    let start = |wanted: &str| {
+        let said = model(&desk, "start", MONTH);
+        assert!(said.contains(wanted), "{said}");
+        for data in [
+            "Ayse",
+            "payments.xlsx",
+            "results",
+            &*desk.folder.to_string_lossy(),
+        ] {
+            assert!(!said.contains(data), "{data}: {said}");
+        }
+    };
+    let telling = desk.path("try/invoices/Ayse Yilmaz.xml");
+    std::os::unix::fs::symlink("/dev/null", &telling).unwrap();
+    start("(link)");
+    std::fs::remove_file(&telling).unwrap();
+    std::fs::rename(desk.path("try/results"), desk.path("try/moved")).unwrap();
+    start("(output_folder)");
+    std::fs::rename(desk.path("try/moved"), desk.path("try/results")).unwrap();
+    std::fs::remove_file(desk.path("try/payments.xlsx")).unwrap();
+    start("(missing_input)");
+    let _ = program;
 }
 
 #[test]
@@ -189,6 +393,10 @@ fn a_program_is_looked_at_printed_and_locked() {
     assert!(!text(&rules, "message").is_empty());
     assert!(!list(&desk.ok(&["explain", "set_unused"]), "rules").is_empty());
     desk.ends(3, &["explain", "made_up_reason"]);
+    for reason in ["not_applied", "declined", "expired", "storage_error"] {
+        let said = desk.ok(&["explain", reason]);
+        assert!(!text(&said, "message").is_empty(), "{reason}");
+    }
     desk.ends(2, &["run"]);
     desk.ends(2, &["status", "--yes"]);
     desk.ends(2, &["approve-all"]);
@@ -199,7 +407,24 @@ fn a_lost_ledger_is_not_replaced_by_an_empty_one() {
     let desk = Desk::new();
     desk.ok(&["status"]);
     std::fs::remove_file(desk.folder.join("home/ledger.db")).unwrap();
-    assert_eq!(error(&desk.ends(3, &["status"])), "lost_ledger");
+    assert_eq!(error(&desk.ends(6, &["status"])), "lost_ledger");
+}
+
+#[test]
+fn a_damaged_or_readable_ledger_is_said_with_what_to_do() {
+    let desk = Desk::new();
+    desk.ok(&["status"]);
+    let ledger = desk.folder.join("home/ledger.db");
+    let whole = std::fs::read(&ledger).unwrap();
+    std::fs::set_permissions(&ledger, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let (code, said) = desk.says(&["status"]);
+    assert_eq!(code, 6, "{said}");
+    assert!(said.contains("chmod 600"), "{said}");
+    std::fs::set_permissions(&ledger, std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::fs::write(&ledger, vec![b'x'; whole.len()]).unwrap();
+    let (code, said) = desk.says(&["status"]);
+    assert_eq!(code, 6, "{said}");
+    assert!(said.contains("from a backup"), "{said}");
 }
 
 #[test]
@@ -248,6 +473,14 @@ fn recorded_answers_stand_for_the_model_and_a_person_answers_erases_and_cancels(
     let left = std::fs::read_dir(desk.path("results")).unwrap().count();
     assert_eq!(left, 0, "a test writes nothing");
     desk.ok(&["replay", id]);
+    for (code, purpose, wanted) in [
+        (2, "privacy", "decision_payload"),
+        (3, "receipt", "It holds: "),
+    ] {
+        let (found, said) = desk.says(&["erase", id, purpose]);
+        assert_eq!(found, code, "{said}");
+        assert!(said.contains(wanted), "{said}");
+    }
     let (code, screen) = desk.person(&["erase", id, "result"], &["yes"]);
     assert_eq!(code, 0, "{screen}");
     let replayed = desk.ok(&["replay", id]);
@@ -255,9 +488,70 @@ fn recorded_answers_stand_for_the_model_and_a_person_answers_erases_and_cancels(
 
     let other = desk.ends(4, &test);
     let id = text(&other, "run");
+    assert_eq!(error(&desk.ends(3, &["erase", id, "result"])), "run_order");
     assert_eq!(text(&desk.ends(5, &["cancel", id]), "state"), "cancelled");
     assert_eq!(error(&desk.ends(3, &["resume", id])), "run_ended");
     assert_eq!(error(&desk.ends(3, &["reconcile", id])), "not_reconcilable");
+}
+
+/// The example, bound and approved for live runs.
+fn approved(desk: &Desk) -> &'static str {
+    let program = "try/match-invoices.mdt";
+    desk.ok(&["new", "try"]);
+    desk.ok(&["key", "new", "me"]);
+    desk.ok(&[
+        "bind",
+        program,
+        "--role",
+        "accounting=me",
+        "--in",
+        "invoices=try/invoices",
+        "--in",
+        "payments=try/payments.xlsx",
+        "--out",
+        "results=try/results",
+    ]);
+    let (code, screen) = desk.person(&["approve", program, "--mode", "live"], &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+    program
+}
+
+/// A run of the approved example that waits for its write.
+fn supervised(desk: &Desk) -> String {
+    let rests = desk.ends(
+        4,
+        &[
+            "run",
+            "try/match-invoices.mdt",
+            "--mode",
+            "supervised",
+            "--set",
+            "month=2026-07",
+        ],
+    );
+    text(&rests, "run").to_owned()
+}
+
+const MONTH: &str = r#"{"file":"match-invoices.mdt","parameters":{"month":"2026-07"}}"#;
+
+/// What the server of the folder `try` answers to one call of a model.
+fn model(desk: &Desk, tool: &str, arguments: &str) -> String {
+    let start = r#"{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"made-up","version":"1"}}}"#;
+    let call = format!(
+        r#"{{"id":2,"jsonrpc":"2.0","method":"tools/call","params":{{"arguments":{arguments},"name":"{tool}"}}}}"#
+    );
+    let mut server = desk
+        .command(&["mcp", "try"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = server.stdin.take().unwrap();
+    writeln!(input, "{start}\n{call}").unwrap();
+    drop(input);
+    let said = String::from_utf8(server.wait_with_output().unwrap().stdout).unwrap();
+    let answer = said.lines().find(|line| line.contains("\"id\":2,"));
+    answer.unwrap().to_owned()
 }
 
 #[test]
@@ -306,6 +600,7 @@ import json, os, sys, time
 def tool(name, needed):
     return {"name": name, "inputSchema": INPUT, "outputSchema": {"type": "object"}}
 INPUT = {"type": "object", "properties": {"input": {"type": "string"}, "path": {"type": "string"}}}
+open("OUT.started", "w").close()
 for line in sys.stdin:
     asked = json.loads(line)
     if "id" not in asked:
@@ -375,6 +670,25 @@ fn an_adapter_ends_with_its_worker_and_its_secret_is_never_shown() {
     std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
     let place = format!("adapters.csv.TOKEN=file:{}", secret.display());
     let bound = desk.ok(&[&bind[..], &["--secret", &place]].concat());
+    let started = desk.path("out.txt.started");
+    let refused = desk.ends(3, &["run", "count.mdt", "--mode", "supervised"]);
+    assert_eq!(error(&refused), "package_not_approved");
+    std::fs::create_dir(desk.path("try")).unwrap();
+    std::fs::copy(desk.path("count.mdt"), desk.path("try/count.mdt")).unwrap();
+    desk.write("try/list.csv", "no\r\nA-1\r\n");
+    let sample = r#"{"file":"count.mdt","samples":{"list":"list.csv"}}"#;
+    let said = model(&desk, "test", sample);
+    assert!(said.contains("adapter_outside"), "{said}");
+    assert!(!started.exists(), "the adapter ran before an approval");
+    let rights = |mode| std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(mode));
+    rights(0o644).unwrap();
+    let (code, said) = desk.says(&["run", "count.mdt", "--mode", "dry_run"]);
+    assert_eq!(code, 3, "{said}");
+    for part in ["TOKEN", "adapters.csv", "other accounts can read", "chmod"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("made-up-token"));
+    rights(0o600).unwrap();
     let verified = desk.ok(&["adapter", "verify", "count.mdt"]);
     let mut worker = desk.start(&["run", "count.mdt", "--mode", "dry_run"]);
     let begun = std::time::Instant::now();

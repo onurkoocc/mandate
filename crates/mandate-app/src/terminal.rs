@@ -5,12 +5,13 @@ use mandate_engine::{Deed, Engine, Error, Form, Prepared};
 use mandate_host::files::{Found, OutputFolder};
 use mandate_lang::canonical::signed_bytes;
 use mandate_lang::lock::Package;
+use mandate_ledger::Purpose;
 use mandate_runtime::{Date, Int, Json, Value};
 
 use crate::home::{base64url, random};
 use crate::json::{as_text, get, list, members, object, text, word};
 use crate::program::money;
-use crate::say::Fail;
+use crate::say::{Fail, harmless_name};
 use crate::session::{Seen, Session, limit};
 
 const PAGE: usize = 20;
@@ -155,6 +156,7 @@ impl Session {
         binding: &Json,
         mode: &str,
         named: Option<&str>,
+        places: &str,
     ) -> Result<String, Fail> {
         person()?;
         let owner = crate::program::workflow(&package.program);
@@ -167,6 +169,7 @@ impl Session {
         };
         let prepared = self.engine(&[], |engine| engine.prepare(&member, &form))?;
         show(&prepared.card)?;
+        tell(places)?;
         choose(&[("yes", "approve and sign")])?;
         let envelope = self.sign(&member, &prepared)?;
         self.engine(&[], |engine| engine.decide(&envelope, None))?;
@@ -175,6 +178,24 @@ impl Session {
 
     /// Shows what would be erased and signs it.
     pub(crate) fn erase(&self, run: &str, purpose: &str, named: Option<&str>) -> Result<(), Fail> {
+        if Purpose::of(purpose).is_none() {
+            let told = format!(
+                "There is no purpose {}. The purposes are: {}.",
+                harmless_name(purpose),
+                PURPOSES.map(|(name, _)| name).join(", ")
+            );
+            return Err(Fail::usage(told));
+        }
+        let held = self.held(run)?;
+        if !held.iter().any(|one| one == purpose) {
+            let held = if held.is_empty() {
+                "nothing any more".to_owned()
+            } else {
+                held.join(", ")
+            };
+            let told = format!("The run holds nothing of the purpose {purpose}. It holds: {held}.");
+            return Err(Fail::new("nothing_to_erase", told));
+        }
         person()?;
         let owner = self.owner(run)?;
         let member = self.member(named, &owner)?;
@@ -186,6 +207,35 @@ impl Session {
         let envelope = self.sign(&member, &prepared)?;
         self.engine(&all, |engine| engine.decide(&envelope, None))?;
         Ok(())
+    }
+
+    /// The purposes of which an ended run holds values.
+    fn held(&self, run: &str) -> Result<Vec<String>, Fail> {
+        let (is_end, held) = self.engine(&[], |engine| {
+            engine.look(|tx| {
+                let is_end = tx.run(run)?.state().is_end();
+                let mut commits = Vec::new();
+                for (event, _) in tx.events(run, 0)? {
+                    slots(get(&event, "data"), &mut commits);
+                }
+                let mut held = std::collections::BTreeSet::new();
+                for (commit, of) in commits {
+                    if !held.contains(&of) && tx.payload(&commit)?.is_some() {
+                        held.insert(of);
+                    }
+                }
+                Ok((is_end, held))
+            })
+        })?;
+        if is_end {
+            return Ok(held.into_iter().collect());
+        }
+        Err(Fail::new(
+            "run_order",
+            format!(
+                "The run has not ended, and its values are needed until then. Finish it, or stop it with: cancel {run}"
+            ),
+        ))
     }
 
     fn owner(&self, run: &str) -> Result<Vec<String>, Fail> {
@@ -209,6 +259,7 @@ impl Session {
         let Some(wait) = wait else {
             return Err(Fail::named("no_question"));
         };
+        wait.in_time()?;
         let command = wait.command.clone();
         let asked = self.engine(&[], |engine| {
             engine.look(|tx| {
@@ -221,14 +272,16 @@ impl Session {
                     .binding(text(&accepted, "binding"))?
                     .unwrap_or(Json::Null);
                 let manifest = tx.payload(text(get(&accepted, "manifest"), "commit"))?;
+                let manifest = manifest.map_or(Json::Null, |one| one.value);
+                let (_, program) = tx.package(text(&accepted, "package"))?;
                 Ok((
                     request.map(|one| one.value),
                     binding,
-                    manifest.map(|one| one.value),
+                    places_of(&program, &manifest),
                 ))
             })
         })?;
-        let (Some(request), binding, manifest) = asked else {
+        let (Some(request), binding, places) = asked else {
             return Err(Fail::named("payload_erased"));
         };
         let member = self.member(named, &holders(&binding, &wait.role))?;
@@ -244,9 +297,10 @@ impl Session {
             return Err(Fail::named("no_card"));
         };
         if let Request::Reconcile { output, file, .. } = &read {
-            tell(&self.found(manifest.as_ref(), output, file))?;
+            tell(&self.found(&places, output, file))?;
         }
         show(&card.text)?;
+        tell(&places_told(&places))?;
         let said = say(&read)?;
         let deed = match &said {
             Said::Approve => Deed::Approve,
@@ -277,30 +331,120 @@ impl Session {
 
     /// What lies in the output folder under the name of a write without an
     /// answer.
-    fn found(&self, manifest: Option<&Json>, output: &str, file: &str) -> String {
-        let nothing = Json::Null;
-        let paths = get(manifest.unwrap_or(&nothing), "paths");
+    fn found(&self, places: &[Placed], output: &str, file: &str) -> String {
         let mut told = String::from("\nWhat this computer finds now:\n");
-        for (_, path) in members(paths) {
-            let path = as_text(path).unwrap_or_default();
-            let Some(plan) = self.home.noted_write(path, file) else {
-                continue;
-            };
-            let Ok(folder) = OutputFolder::open(std::path::Path::new(path)) else {
-                continue;
-            };
-            told.push_str(match folder.look(&plan) {
-                Found::Nothing => "  The file is not there. It was not written.\n",
-                Found::Same => "  The file is there, whole, as the run wanted to write it.\n",
-                Found::Other => "  Something of this name is there, and it is not what the run wanted to write.\n",
-            });
+        let of_output = |one: &&Placed| one.is_output && one.label == output;
+        let mut paths = places.iter().filter(of_output);
+        let Some(path) = paths.find_map(|one| one.path.as_deref()) else {
+            told.push_str("  The folder of this run is not known any more.\n");
             return told;
-        }
-        told.push_str(&format!(
-            "  Nothing is known about {file} in {output}. Look yourself.\n"
-        ));
+        };
+        let (shown, file_shown) = (harmless_name(path), harmless_name(file));
+        let Ok(folder) = OutputFolder::open(std::path::Path::new(path)) else {
+            told.push_str(&format!(
+                "  The folder {shown} is not there now, so nobody can look for {file_shown}.\n"
+            ));
+            return told;
+        };
+        let found = match self.home.noted_write(path, file) {
+            Some(plan) => folder.look(&plan),
+            None => {
+                let there = std::path::Path::new(path).join(file).symlink_metadata();
+                match there {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Found::Nothing,
+                    _ => Found::Other,
+                }
+            }
+        };
+        let what = match found {
+            Found::Nothing => "is not there. It was not written",
+            Found::Same => "is there, whole, as the run wanted to write it",
+            Found::Other => {
+                "is there or cannot be looked at, and it is not known to be what the run wanted to write. Open it and compare"
+            }
+        };
+        told.push_str(&format!("  {file_shown} in {shown} {what}.\n"));
         told
     }
+}
+
+/// What the values of a run are for, as `erase` names them.
+pub(crate) const PURPOSES: [(&str, &str); 12] = [
+    ("input", "the parameters it was started with"),
+    ("manifest", "the paths of its files and folders"),
+    ("request", "what readers, the model and people were asked"),
+    (
+        "result",
+        "what readers and the model answered, and the result",
+    ),
+    ("params", "what was to be written into files"),
+    ("receipt", "the name, size and digest of written files"),
+    ("detail", "what was found when something failed"),
+    ("subject", "what a check or a person judged"),
+    ("card", "the cards that people were shown"),
+    ("decision_payload", "the answers of people"),
+    ("file", "the digests of written files"),
+    ("tariff", "the prices of the model"),
+];
+
+fn slots(json: &Json, out: &mut Vec<(String, String)>) {
+    match json {
+        Json::Object(all) => {
+            let slot = (text(json, "commit"), text(json, "of"));
+            if slot.0.is_empty() || slot.1.is_empty() {
+                all.values().for_each(|one| slots(one, out));
+            } else {
+                out.push((slot.0.to_owned(), slot.1.to_owned()));
+            }
+        }
+        Json::List(all) => all.iter().for_each(|one| slots(one, out)),
+        _ => {}
+    }
+}
+
+/// An input or output with the file or folder it stands for here.
+pub(crate) struct Placed {
+    pub(crate) label: String,
+    pub(crate) is_output: bool,
+    pub(crate) path: Option<String>,
+}
+
+/// The places of a run, from its program and its manifest.
+fn places_of(program: &Json, manifest: &Json) -> Vec<Placed> {
+    let defs = members(get(program, "defs"));
+    defs.filter_map(|(name, one)| {
+        let is_output = match text(one, "kind") {
+            "input" => false,
+            "output" => true,
+            _ => return None,
+        };
+        let path = as_text(get(get(manifest, "paths"), name)).map(|path| {
+            let taken = Json::read(path.as_bytes()).unwrap_or(Json::Null);
+            as_text(get(&taken, "path")).unwrap_or(path).to_owned()
+        });
+        Some(Placed {
+            label: text(one, "label").to_owned(),
+            is_output,
+            path,
+        })
+    })
+    .collect()
+}
+
+/// The places as a person reads them beside a card, which does not have them.
+pub(crate) fn places_told(places: &[Placed]) -> String {
+    let mut told = String::from("The files and folders on this computer:\n");
+    for place in places {
+        let path = place.path.as_deref();
+        told.push_str(&format!(
+            "  {} {}: {}\n",
+            if place.is_output { "into" } else { "from" },
+            harmless_name(&place.label),
+            harmless_name(path.unwrap_or("to be named at each start"))
+        ));
+    }
+    told.push_str("They are not part of what you sign: a start can name others.\n\n");
+    told
 }
 
 fn holders(binding: &Json, role: &str) -> Vec<String> {
@@ -332,8 +476,8 @@ fn say(request: &Request) -> Result<Said, Fail> {
         Request::Reconcile { .. } => {
             let answers = ["applied", "not_applied", "unknown"];
             let at = choose(&[
-                ("written", "say that the file was written"),
-                ("missing", "say that it was not written"),
+                ("applied", "say that the file was written"),
+                ("not_applied", "say that it was not written"),
                 ("unknown", "say that nobody knows"),
             ])?;
             Said::Reconcile(answers.get(at).copied().unwrap_or("unknown"))

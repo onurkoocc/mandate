@@ -12,8 +12,9 @@ use crate::json::{get, number, object, text, word, words};
 use crate::local::Local;
 use crate::mcp::Server;
 use crate::program::{self, load, parameters, places, roles};
-use crate::say::{Fail, code, explained, problem};
-use crate::session::{Order, Paths, Seen, Session, absolute, read_answers};
+use crate::say::{Fail, code, explained, harmless, harmless_name, problem};
+use crate::session::{Order, Paths, Planned, Seen, Session, absolute, read_answers};
+use crate::terminal::{PURPOSES, Placed, places_told};
 use crate::{desk, example};
 
 const HELP: &str = "\
@@ -52,7 +53,9 @@ Run
 Prove
   replay RUN                  compute a run again from its journal
   export RUN --out FILE [--trust FILE]   write a run for verify-journal
-  erase RUN PURPOSE [--as MEMBER]   erase stored values for good
+  erase RUN PURPOSE [--as MEMBER]   erase stored values for good; PURPOSE is
+       input, manifest, request, result, params, receipt, detail, subject,
+       card, decision_payload, file or tariff
 
   mcp [FOLDER]                serve a model that writes programs in FOLDER
 
@@ -188,7 +191,8 @@ impl Args {
 #[must_use]
 pub fn run(given: &[String]) -> u8 {
     let as_json = given.iter().any(|one| one == "--json");
-    let done = command(given);
+    let done = command(given).map_err(crate::home::explained);
+    let is_program = matches!(given.first().map(String::as_str), Some("fmt" | "ir"));
     let (code, told, json) = match done {
         Ok(done) => (done.code, done.told, done.json),
         Err(fail) => {
@@ -197,7 +201,7 @@ pub fn run(given: &[String]) -> u8 {
                 ("reason", word(&fail.reason)),
             ]);
             if !as_json {
-                eprintln!("{} [{}]", fail.message, fail.reason);
+                eprintln!("{} [{}]", harmless(&fail.message), fail.reason);
                 return fail.code;
             }
             (fail.code, String::new(), object([("error", error)]))
@@ -207,8 +211,10 @@ pub fn run(given: &[String]) -> u8 {
         let mut out = json.to_canonical();
         out.push('\n');
         out
-    } else {
+    } else if is_program {
         told
+    } else {
+        harmless(&told)
     };
     use std::io::Write as _;
     let written = std::io::stdout().write_all(out.as_bytes());
@@ -453,12 +459,15 @@ fn key(args: &Args) -> Result<Done, Fail> {
     let home = Home::open()?;
     let record = home.new_member(args.word(1))?;
     let place = home.place("members").join(format!("{}.key", args.word(1)));
-    let told = format!(
+    let mut told = format!(
         "{} has the key {}.\nIt is a file: {}\nProtection: software. Any program that runs under your account can sign with it.\n",
         args.word(1),
         text(&record, "key"),
         place.display()
     );
+    if !crate::home::SEES_READERS {
+        told.push_str("On Windows nobody checks whether other accounts can read this file. Look at the permissions of its folder yourself.\n");
+    }
     let json = object([
         ("file", word(place.to_string_lossy())),
         ("key", get(&record, "key").clone()),
@@ -518,8 +527,8 @@ fn adapter(args: &Args) -> Result<Done, Fail> {
                     Err("adapter_mismatch".to_owned())
                 };
                 if let Err(reason) = ready {
-                    let told = format!("{name}: {}", crate::say::sentence(&reason));
-                    return Err(Fail::new(&reason, told));
+                    let fail = local.explained(Fail::named(&reason));
+                    return Err(Fail::new(&reason, format!("{name}: {}", fail.message)));
                 }
             }
             let names = wanted.iter().map(|(name, _)| name.as_str());
@@ -697,6 +706,10 @@ fn bind(args: &Args) -> Result<Done, Fail> {
     home.save_bound(&digest, &bound)?;
     let id = mandate_ledger::digest(&bound.binding);
     let mut told = format!("Bound to this computer. The binding is {id}\n");
+    let from_file = given.values().any(|from| from.starts_with("file:"));
+    if from_file && !crate::home::SEES_READERS {
+        told.push_str("On Windows nobody checks whether other accounts can read the file of a secret. Look at its permissions yourself.\n");
+    }
     for spot in &spots {
         let path = bound.paths.get(&spot.name);
         let path = path.map_or("to be named at each start", String::as_str);
@@ -718,14 +731,35 @@ fn bound_program(
     Ok((package, bound))
 }
 
+fn placed(package: &mandate_lang::lock::Package, bound: &Bound) -> Vec<Placed> {
+    let spots = places(&package.program).into_iter();
+    let one = |spot: program::Spot| Placed {
+        path: bound.paths.get(&spot.name).cloned(),
+        is_output: spot.input.is_none(),
+        label: spot.label,
+    };
+    spots.map(one).collect()
+}
+
 fn card(args: &Args) -> Result<Done, Fail> {
     args.takes(&["mode", "as"], 1, 1)?;
     let mode = args.mode("supervised", &["supervised", "live"])?;
     let session = Session::open()?;
     let (package, bound) = bound_program(&session, args.word(0))?;
     let card = session.package_card(&package, &bound.binding, mode, args.one("as")?)?;
-    let json = object([("card", word(&card)), ("mode", word(mode))]);
-    Ok(Done::new(card, json))
+    let places = placed(&package, &bound);
+    let paths = places.iter().map(|one| {
+        object([
+            ("label", word(&one.label)),
+            ("path", one.path.as_ref().map_or(Json::Null, word)),
+        ])
+    });
+    let json = object([
+        ("card", word(&card)),
+        ("mode", word(mode)),
+        ("places", Json::List(paths.collect())),
+    ]);
+    Ok(Done::new(format!("{card}\n{}", places_told(&places)), json))
 }
 
 fn approve(args: &Args) -> Result<Done, Fail> {
@@ -733,7 +767,8 @@ fn approve(args: &Args) -> Result<Done, Fail> {
     let mode = args.mode("supervised", &["supervised", "live"])?;
     let session = Session::open()?;
     let (package, bound) = bound_program(&session, args.word(0))?;
-    let member = session.approve(&package, &bound.binding, mode, args.one("as")?)?;
+    let places = places_told(&placed(&package, &bound));
+    let member = session.approve(&package, &bound.binding, mode, args.one("as")?, &places)?;
     Ok(Done::new(
         format!("Approved by {member} for the mode {mode}.\n"),
         object([
@@ -744,15 +779,54 @@ fn approve(args: &Args) -> Result<Done, Fail> {
     ))
 }
 
-/// A text of a run without anything that a terminal would obey.
-fn harmless(text: &str) -> String {
-    let one = |c: char| match c {
-        c if c.is_control() || mandate_lang::is_unseen(c) => {
-            format!("[U+{:04X}]", u32::from(c))
+/// How many rows of a sheet are shown.
+const MOST_ROWS: usize = 5;
+
+/// The file that a trial would have written, with the first rows of each
+/// sheet.
+fn trial(told: &mut String, one: &Planned) {
+    let _ = writeln!(
+        told,
+        "This mode writes nothing. The file would be {} ({}):",
+        harmless_name(&one.file),
+        harmless_name(&one.output)
+    );
+    for sheet in &one.sheets {
+        let _ = writeln!(
+            told,
+            "  {}: {} rows",
+            harmless_name(&sheet.name),
+            sheet.rows.len()
+        );
+        if !sheet.rows.is_empty() {
+            let _ = writeln!(told, "    {}", harmless_name(&sheet.columns.join(" | ")));
         }
-        c => c.to_string(),
-    };
-    text.chars().map(one).collect()
+        for row in sheet.rows.iter().take(MOST_ROWS) {
+            let _ = writeln!(told, "    {}", harmless_name(&row.join(" | ")));
+        }
+        let more = sheet.rows.len().saturating_sub(MOST_ROWS);
+        if more > 0 {
+            let _ = writeln!(told, "    and {more} more");
+        }
+    }
+}
+
+fn trial_json(one: &Planned) -> Json {
+    let sheets = one.sheets.iter().map(|sheet| {
+        let rows = sheet.rows.iter().take(MOST_ROWS);
+        let rows = rows.map(|row| words(row.iter().map(String::as_str)));
+        object([
+            ("columns", words(sheet.columns.iter().map(String::as_str))),
+            ("first", Json::List(rows.collect())),
+            ("name", word(&sheet.name)),
+            ("rows", number(sheet.rows.len())),
+        ])
+    });
+    object([
+        ("file", word(&one.file)),
+        ("output", word(&one.output)),
+        ("sheets", Json::List(sheets.collect())),
+    ])
 }
 
 /// How a run stands, in words and as an exit code.
@@ -767,13 +841,21 @@ fn told(seen: &Seen, notes: &[String]) -> Done {
         );
     }
     if let Some(detail) = &seen.detail {
-        let _ = writeln!(told, "It said: {}", harmless(detail));
+        let _ = writeln!(told, "Detail: {}", harmless_name(detail));
     }
     for (output, file) in &seen.files {
-        let _ = writeln!(told, "Written: {} ({})", harmless(file), harmless(output));
+        let _ = writeln!(
+            told,
+            "Written: {} ({})",
+            harmless_name(file),
+            harmless_name(output)
+        );
+    }
+    for one in &seen.planned {
+        trial(&mut told, one);
     }
     for note in notes {
-        let _ = writeln!(told, "Note: {}", harmless(note));
+        let _ = writeln!(told, "Note: {}", harmless_name(note));
     }
     if let Some(needs) = seen.needs() {
         let _ = writeln!(told, "{needs}");
@@ -785,6 +867,8 @@ fn told(seen: &Seen, notes: &[String]) -> Done {
             .iter()
             .map(|(output, file)| object([("file", word(file)), ("output", word(output))]));
         all.insert("files".to_owned(), Json::List(files.collect()));
+        let planned = seen.planned.iter().map(trial_json).collect();
+        all.insert("would_write".to_owned(), Json::List(planned));
         let detail = seen.detail.as_ref().map_or(Json::Null, word);
         all.insert("detail".to_owned(), detail);
         all.insert(
@@ -891,19 +975,27 @@ fn waits(args: &Args) -> Result<Done, Fail> {
                 "reconcile" => "does not know whether a file was written",
                 _ => "has a question",
             };
+            let until = wait.deadline.as_ref();
             let _ = writeln!(
                 told,
-                "{} {what}, for {}{}\n  decide {} --nth {nth}",
+                "{} {what}, for {}{}",
                 seen.workflow,
                 wait.label,
-                wait.deadline
-                    .as_ref()
-                    .map_or(String::new(), |d| format!(", until {d}")),
-                seen.run
+                until.map_or(String::new(), |d| format!(", until {d}")),
             );
+            let next = if wait.is_over {
+                format!(
+                    "  The time is over. tick closes the question and the run {} fails; then start it again",
+                    seen.run
+                )
+            } else {
+                format!("  decide {} --nth {nth}", seen.run)
+            };
+            let _ = writeln!(told, "{next}");
             all.push(object([
                 ("deadline", wait.deadline.as_ref().map_or(Json::Null, word)),
                 ("kind", word(&wait.kind)),
+                ("is_over", Json::Bool(wait.is_over)),
                 ("nth", number(nth)),
                 ("role", word(&wait.role)),
                 ("run", word(&seen.run)),
@@ -976,6 +1068,13 @@ fn replay(args: &Args) -> Result<Done, Fail> {
 }
 
 fn erase(args: &Args) -> Result<Done, Fail> {
+    if args.words.len() < 2 {
+        let mut told = String::from("Write: erase RUN PURPOSE. A purpose is one of:");
+        for (name, what) in PURPOSES {
+            let _ = write!(told, "\n  {name}: {what}");
+        }
+        return Err(Fail::usage(told));
+    }
     args.takes(&["as"], 2, 2)?;
     let session = Session::open()?;
     session.erase(args.word(0), args.word(1), args.one("as")?)?;

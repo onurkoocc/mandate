@@ -105,7 +105,7 @@ const TOOLS: [Tool; 7] = [
     },
     Tool {
         name: "test",
-        about: "Runs a saved program in the mode test with sample files and recorded answers, and gives the state it came to and the reason of a stop, but no data. No live model is called and no file is written. The state waiting means that nothing went wrong up to a question, of the program or about rows that a model read; a person answers it in their terminal.",
+        about: "Runs a saved program in the mode test with sample files and recorded answers, and gives the state it came to and the reason of a stop, but no data. No live model is called and no output file is written. The built-in readers only read the samples; an adapter that a person has installed really runs, and a program whose installed adapter has a secret or a destination is refused as adapter_outside. The state waiting means that nothing went wrong up to a question, of the program or about rows that a model read; a person answers it in their terminal.",
         changes: true,
         takes: &[
             FILE,

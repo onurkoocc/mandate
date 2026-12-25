@@ -9,7 +9,7 @@ use mandate_ledger::{Ledger, Tx};
 use mandate_runtime::{Dec, Json};
 
 use crate::home::{Bound, Home, System, Worker};
-use crate::json::{NULL, as_text, get, members, number, object, text, word};
+use crate::json::{NULL, as_text, get, list, members, number, object, text, word};
 use crate::local::{Local, RECORDED};
 use crate::program::{places, roles, workflow};
 use crate::say::{Fail, sentence};
@@ -39,6 +39,24 @@ pub(crate) struct Seen {
     pub(crate) detail: Option<String>,
     pub(crate) waits: Vec<Waits>,
     pub(crate) files: Vec<(String, String)>,
+    /// What a `test` or `dry_run` would have written.
+    pub(crate) planned: Vec<Planned>,
+}
+
+/// A file that was not written, because the mode writes none.
+#[derive(Clone, Debug)]
+pub(crate) struct Planned {
+    pub(crate) output: String,
+    pub(crate) file: String,
+    pub(crate) sheets: Vec<Sheet>,
+}
+
+/// Rows as a person reads them.
+#[derive(Clone, Debug)]
+pub(crate) struct Sheet {
+    pub(crate) name: String,
+    pub(crate) columns: Vec<String>,
+    pub(crate) rows: Vec<Vec<String>>,
 }
 
 /// An open question.
@@ -49,6 +67,54 @@ pub(crate) struct Waits {
     pub(crate) role: String,
     pub(crate) label: String,
     pub(crate) deadline: Option<String>,
+    /// Whether the deadline has passed.
+    pub(crate) is_over: bool,
+}
+
+impl Waits {
+    /// Refuses an answer that would come too late.
+    pub(crate) fn in_time(&self) -> Result<(), Fail> {
+        match &self.deadline {
+            Some(deadline) if self.is_over => Err(Fail::about(
+                "expired",
+                &format!("it could be answered until {deadline}"),
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+fn planned(params: &Json) -> Planned {
+    let cell = |cell: &Json| match cell {
+        Json::Null => String::new(),
+        Json::Bool(true) => "yes".to_owned(),
+        Json::Bool(false) => "no".to_owned(),
+        Json::Text(text) => text.clone(),
+        other => other.to_canonical(),
+    };
+    let sheet = |sheet: &Json| Sheet {
+        name: text(sheet, "name").to_owned(),
+        columns: list(sheet, "columns")
+            .iter()
+            .map(|column| text(column, "name").to_owned())
+            .collect(),
+        rows: list(sheet, "rows")
+            .iter()
+            .map(|row| match row {
+                Json::List(cells) => cells.iter().map(cell).collect(),
+                _ => Vec::new(),
+            })
+            .collect(),
+    };
+    let sheets = match get(params, "sheets") {
+        Json::List(sheets) => sheets.iter().map(sheet).collect(),
+        _ => vec![sheet(params)],
+    };
+    Planned {
+        output: text(params, "output").to_owned(),
+        file: text(params, "name").to_owned(),
+        sheets,
+    }
 }
 
 fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
@@ -74,8 +140,17 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
         .values()
         .filter_map(|action| action.receipt.clone())
         .collect();
+    let would: Vec<String> = known
+        .actions()
+        .values()
+        .filter(|action| action.outcome == "would_apply")
+        .map(|action| text(get(&action.data, "params"), "commit").to_owned())
+        .collect();
     let (_, program) = tx.package(&out.package)?;
+    let at = tx.at().to_owned();
     let mut detail = None;
+    let mut reads = BTreeSet::new();
+    let mut said = BTreeMap::new();
     for (event, _) in &events {
         let data = get(event, "data");
         match text(event, "type") {
@@ -90,11 +165,30 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
                     role: role.to_owned(),
                     label: if label.is_empty() { role } else { label }.to_owned(),
                     deadline: as_text(get(data, "deadline")).map(str::to_owned),
+                    is_over: as_text(get(data, "deadline")).is_some_and(|end| *at > *end),
                 });
+            }
+            "command_dispatched" if text(data, "kind") == "adapter" => {
+                reads.insert(text(data, "command").to_owned());
+            }
+            "command_completed" if reads.contains(text(data, "command")) => {
+                said.insert(
+                    text(data, "command").to_owned(),
+                    get(data, "result").clone(),
+                );
+            }
+            "action_rejected" => {
+                said.insert(
+                    text(data, "command").to_owned(),
+                    get(data, "detail").clone(),
+                );
             }
             "run_failed" => {
                 text(data, "fault").clone_into(&mut out.reason);
-                detail = Some(get(data, "detail").clone());
+                let own = get(data, "detail");
+                let of_command = said.get(text(data, "command"));
+                let own = of_command.filter(|_| own == &NULL).unwrap_or(own);
+                detail = Some(own.clone());
             }
             "run_attention_required" => {
                 text(data, "reason").clone_into(&mut out.reason);
@@ -116,6 +210,11 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
             json => json.to_canonical(),
         });
     }
+    for params in would {
+        if let Some(params) = tx.payload(&params)? {
+            out.planned.push(planned(&params.value));
+        }
+    }
     for receipt in receipts {
         if let Some(payload) = tx.payload(&receipt)? {
             let receipt = get(&payload.value, "$receipt");
@@ -134,6 +233,12 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
 impl Seen {
     /// What a person has to do now, if anything.
     pub(crate) fn needs(&self) -> Option<String> {
+        if self.waits.iter().any(|wait| wait.is_over) {
+            return Some(
+                "The time to answer is over. Run: tick. It closes the question and the run fails as answer_expired; then start the run again."
+                    .to_owned(),
+            );
+        }
         if !self.waits.is_empty() {
             let who: BTreeSet<&str> = self.waits.iter().map(|wait| wait.label.as_str()).collect();
             let who: Vec<&str> = who.into_iter().collect();
@@ -296,7 +401,7 @@ impl Session {
             places: &self.local,
         };
         let mut engine = Engine::open(ledger, outside, settings)?;
-        Ok(work(&mut engine)?)
+        work(&mut engine).map_err(|error| self.local.explained(Fail::from(error)))
     }
 
     /// The roles that count for everybody in this run: all of its program
