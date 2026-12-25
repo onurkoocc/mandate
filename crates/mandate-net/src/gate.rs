@@ -120,7 +120,7 @@ impl Gate {
         if !endpoint.takes(request.path) {
             return Err(refused("egress_path"));
         }
-        if request.body.map_or(0, <[u8]>::len) > limits.request_bytes {
+        if head(request) > HEAD || request.body.map_or(0, <[u8]>::len) > limits.request_bytes {
             return Err(refused("request_too_large"));
         }
         let asked = written(&endpoint, request).ok_or(refused("model_request"))?;
@@ -130,7 +130,7 @@ impl Gate {
             Some(body) => agent.run(asked.map(|()| body)),
             None => agent.run(asked),
         };
-        read(answered, limits.answer_bytes).map_err(|error| fault(&error, tally))?
+        read(answered, endpoint.is_secure, limits.answer_bytes).map_err(|error| fault(&error, tally))?
     }
 
     fn reach(
@@ -173,6 +173,16 @@ const RESERVED: &[&str] = &[
     "upgrade",
 ];
 
+const HEAD: usize = 64 * 1024;
+
+fn head(request: &Request<'_>) -> usize {
+    let lines = request.headers.iter();
+    lines.fold(request.path.len(), |sum, (name, value)| {
+        let line = name.len().saturating_add(value.len()).saturating_add(4);
+        sum.saturating_add(line)
+    })
+}
+
 fn written(endpoint: &Endpoint, request: &Request<'_>) -> Option<http::Request<()>> {
     let scheme = if endpoint.is_secure { "https" } else { "http" };
     let method = if request.body.is_some() {
@@ -205,16 +215,36 @@ fn config(endpoint: &Endpoint) -> Config {
         .build()
 }
 
+fn is_readable(answer: &http::Response<Body>, is_secure: bool) -> bool {
+    let headers = answer.headers();
+    let is = |name: &str, coding: &str| {
+        let mut values = headers.get_all(name).iter();
+        values.all(|value| value.as_bytes().eq_ignore_ascii_case(coding.as_bytes()))
+    };
+    if !is("content-encoding", "identity") || !is("transfer-encoding", "chunked") {
+        return false;
+    }
+    match headers.get_all("transfer-encoding").iter().count() {
+        0 => {
+            is_secure
+                || headers.contains_key("content-length")
+                || answer.status() == http::StatusCode::NO_CONTENT
+        }
+        1 => answer.version() == http::Version::HTTP_11,
+        _ => false,
+    }
+}
+
 fn read(
     answered: Result<http::Response<Body>, ureq::Error>,
+    is_secure: bool,
     most: usize,
 ) -> Result<Result<Whole, Stop>, ureq::Error> {
     let mut answer = answered?;
     if answer.status().is_redirection() {
-        return Ok(Err(refused("model_redirected")));
+        return Ok(Err(lost("model_redirected")));
     }
-    let coding = answer.headers().get("content-encoding");
-    if coding.is_some_and(|coding| coding != "identity") {
+    if !is_readable(&answer, is_secure) {
         return Ok(Err(lost("answer_unreadable")));
     }
     let headers = answer.headers().iter().filter_map(|(name, value)| {

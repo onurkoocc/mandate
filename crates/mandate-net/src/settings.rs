@@ -11,8 +11,8 @@ pub struct Settings {
     /// The roots that are trusted beside those of Mozilla.
     pub roots: Vec<Root>,
     /// The hosts that may have an address of the company's own network. An
-    /// address of this computer, of the link or of a cloud's metadata stays
-    /// refused.
+    /// address of this computer, of the link or of the metadata service of a
+    /// cloud that this crate knows stays refused.
     pub private_hosts: Vec<String>,
     /// The limits of one request.
     pub limits: Limits,
@@ -44,7 +44,8 @@ pub struct Root {
     pub certificate: Option<Vec<u8>>,
 }
 
-/// The limits of one request.
+/// The limits of one request. A time of more than a year counts as a year. The
+/// path and the headers together have a fixed limit of 64 KiB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// The time to find the address, to connect and to agree on TLS.

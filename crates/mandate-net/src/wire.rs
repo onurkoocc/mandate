@@ -25,9 +25,11 @@ pub(crate) fn lost(name: &'static str) -> Stop {
     (Kind::Lost, name)
 }
 
+const YEAR: Duration = Duration::from_secs(365 * 24 * 60 * 60);
+
 pub(crate) fn after(time: Duration) -> Instant {
     let now = Instant::now();
-    now.checked_add(time).unwrap_or(now)
+    now.checked_add(time.min(YEAR)).unwrap_or(now)
 }
 
 #[derive(Debug, Default)]

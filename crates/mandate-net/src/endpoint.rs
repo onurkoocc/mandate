@@ -1,5 +1,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use rustls::pki_types::ServerName;
+
 const V4: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const V6: IpAddr = IpAddr::V6(Ipv6Addr::LOCALHOST);
 
@@ -56,7 +58,10 @@ impl Endpoint {
             None if is_secure => 443,
             None => 80,
         };
-        let fits = is_host(&host) && port != 0 && (path.is_empty() || is_plain(path));
+        let is_named = is_host(&host)
+            && ServerName::try_from(host.as_str()).is_ok()
+            && (!local.is_empty() || !is_of_this_computer(&host));
+        let fits = is_named && port != 0 && (path.is_empty() || is_plain(path));
         fits.then(|| Endpoint {
             is_secure,
             host,
@@ -79,6 +84,11 @@ impl Endpoint {
 pub(crate) fn is_host(text: &str) -> bool {
     let name = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-');
     text.parse::<Ipv6Addr>().is_ok() || (!text.is_empty() && text.bytes().all(name))
+}
+
+fn is_of_this_computer(host: &str) -> bool {
+    let host = host.strip_suffix('.').unwrap_or(host);
+    host == "localhost" || host.ends_with(".localhost")
 }
 
 fn is_plain(path: &str) -> bool {

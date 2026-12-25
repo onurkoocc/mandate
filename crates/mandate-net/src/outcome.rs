@@ -10,7 +10,8 @@ pub struct Answer {
     /// The headers, their names in small letters. One that is not text is
     /// left out.
     pub headers: Vec<(String, String)>,
-    /// The body, complete.
+    /// The body, complete. An answer whose end is not told, or whose body is
+    /// still coded, is `answer_unreadable`.
     pub body: Vec<u8>,
     /// How it went.
     pub trace: Trace,
@@ -32,9 +33,11 @@ impl fmt::Debug for Answer {
 pub enum Kind {
     /// No byte of the request left this computer. It may be tried again.
     NotSent,
-    /// It will not pass until something is changed. Nothing was carried out.
+    /// It will not pass until something is changed. No byte of the request left
+    /// this computer, and nothing was carried out.
     Refused,
-    /// The request left, in part at least, and no complete answer came.
+    /// The request left, in part at least, and no complete answer came, or one
+    /// that points elsewhere. It may have been carried out.
     Lost,
 }
 
@@ -51,10 +54,10 @@ pub struct Failure {
     /// `Refused`: `endpoint`, `model_request`, `egress_class`, `egress_path`,
     /// `request_too_large`, `address_private`, `proxy_unsupported`,
     /// `proxy_auth_required`, `proxy_refused`, `tls_private_root`,
-    /// `tls_certificate`, `tls_refused`, `model_redirected`.
+    /// `tls_certificate`, `tls_refused`.
     ///
     /// `Lost`: `answer_late`, `answer_too_large`, `answer_unreadable`,
-    /// `connection_lost`.
+    /// `connection_lost`, `model_redirected`.
     pub name: &'static str,
     /// How far it went.
     pub trace: Trace,
