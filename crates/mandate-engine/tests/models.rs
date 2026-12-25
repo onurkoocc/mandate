@@ -377,11 +377,12 @@ fn the_waits_grow_and_the_journal_shows_each() {
     let tariffs = [tariff("small", ["1", "1", "1", "1"])];
     let first = [
         Asked::Throttled(None),
-        Asked::NotSent,
+        Asked::NotSent("name_unresolved".to_owned()),
         Asked::Throttled(Some(7500)),
     ];
     computer.answers.borrow_mut().extend(first);
-    let next = [Asked::NotSent, Asked::NotSent, read(10, 5)];
+    let away = |name: &str| Asked::NotSent(name.to_owned());
+    let next = [away("unreachable"), away("made-up words"), read(10, 5)];
     computer.answers.borrow_mut().extend(next);
     let mut engine = computer.engine(&[&key], None);
     let begun = engine.start(&package, &binding, &tariffs, "test", &rows(&["A-1"]));
@@ -407,7 +408,13 @@ fn the_waits_grow_and_the_journal_shows_each() {
         all += ms;
     }
     let reasons: Vec<_> = notes.iter().map(|note| text(note, "reason")).collect();
-    let wanted = ["throttled", "not_sent", "throttled", "not_sent", "not_sent"];
+    let wanted = [
+        "throttled",
+        "name_unresolved",
+        "throttled",
+        "unreachable",
+        "not_sent",
+    ];
     assert_eq!(reasons, wanted);
     assert_eq!(computer.waits.borrow().iter().sum::<i64>(), all);
     assert_eq!(count(&events, "command_throttled"), 5);
@@ -901,8 +908,16 @@ fn another_revision_than_the_approved_one_ends_the_run_before_the_next_row() {
 }
 
 /// Every name that the network gate and the vault give to a request that did
-/// not leave, as their sources write them.
-fn names_of_the_gate_and_the_vault() -> std::collections::BTreeSet<String> {
+/// not leave, as their sources write them: first those after which trying again
+/// may help, then those that need a person.
+fn names_of_the_gate_and_the_vault() -> [std::collections::BTreeSet<String>; 2] {
+    [
+        names_after(&["not_sent(\"", "Kind::NotSent, \""], &[]),
+        names_after(&["refused(\"", "refusal = Some(\""], &["=> \"vault"]),
+    ]
+}
+
+fn names_after(gate: &[&str], vault: &[&str]) -> std::collections::BTreeSet<String> {
     let own = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut names = std::collections::BTreeSet::new();
     let mut take = |folder: &str, starts: &[&str]| {
@@ -916,14 +931,8 @@ fn names_of_the_gate_and_the_vault() -> std::collections::BTreeSet<String> {
             }
         }
     };
-    let gate = [
-        "refused(\"",
-        "not_sent(\"",
-        "Kind::NotSent, \"",
-        "refusal = Some(\"",
-    ];
-    take("../mandate-net/src", &gate);
-    take("../mandate-vault/src", &["=> \"vault"]);
+    take("../mandate-net/src", gate);
+    take("../mandate-vault/src", vault);
     let whole = names.into_iter().map(|name| match name.strip_prefix('_') {
         Some(rest) => format!("vault_{rest}"),
         None => name,
@@ -933,13 +942,18 @@ fn names_of_the_gate_and_the_vault() -> std::collections::BTreeSet<String> {
 
 #[test]
 fn a_person_sees_each_name_of_the_gate_and_the_vault() {
-    let names = names_of_the_gate_and_the_vault();
+    let [unsent, names] = names_of_the_gate_and_the_vault();
+    let four = [
+        "name_unresolved",
+        "proxy_unreachable",
+        "tls_interrupted",
+        "unreachable",
+    ];
+    assert!(unsent.iter().eq(four), "{unsent:?}");
     for name in [
         "address_private",
-        "name_unresolved",
         "tls_certificate",
         "tls_private_root",
-        "unreachable",
         "vault_denied",
         "vault_twice",
     ] {
@@ -951,6 +965,23 @@ fn a_person_sees_each_name_of_the_gate_and_the_vault() {
     let tariffs = [tariff("small", ["1", "1", "1", "1"])];
     let mut engine = computer.engine(&[&key], None);
     let mut other = Vec::new();
+    for name in &unsent {
+        computer.asked.borrow_mut().clear();
+        let answers = vec![Asked::NotSent(name.clone()); 6];
+        computer.answers.borrow_mut().extend(answers);
+        let begun = engine.start(&package, &binding, &tariffs, "test", &rows(&["A-1"]));
+        let begun = begun.unwrap();
+        assert_eq!(begun.state, "attention_required", "{name}");
+        assert_eq!(computer.asked.borrow().len(), 6, "{name}");
+        let events = journal(&mut engine, &begun.run);
+        let said = last_reason(&events);
+        if said != name {
+            other.push(format!("{name} is told as {said}"));
+        }
+        computer.answers.borrow_mut().push_back(read(10, 5));
+        assert_eq!(engine.resume(&begun.run).unwrap().state, "succeeded");
+        is_whole(&mut engine, &begun.run);
+    }
     for name in &names {
         let answer = Asked::Refused(name.clone());
         computer.answers.borrow_mut().push_back(answer);

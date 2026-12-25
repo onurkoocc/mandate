@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
-use mandate_net::errand::{Questions, Target, Written};
+use mandate_net::errand::{QuestionWriter, Target, Written};
 use mandate_net::permission::Class;
 use mandate_runtime::Json;
 
@@ -83,7 +83,7 @@ pub(crate) fn binding_of(target: &Target) -> Json {
     Json::Object(BTreeMap::from(members))
 }
 
-impl<S: QuestionSet> Questions for Set<S> {
+impl<S: QuestionSet> QuestionWriter for Set<S> {
     fn write(number: usize, target: &Target, key: Option<&str>) -> Option<Written> {
         let (request, binding) = (question::<S>(number)?, binding_of(target));
         let prepared = prepare(&Question {

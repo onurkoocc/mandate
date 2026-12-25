@@ -431,7 +431,7 @@ enum Nothing {
     Held(String, Option<Json>),
     /// Nothing was spent.
     Busy(Option<i64>),
-    NotSent,
+    NotSent(String),
     Refused(String),
 }
 
@@ -1176,7 +1176,9 @@ impl Drive<'_, '_, '_> {
             Asked::Throttled(after) => {
                 return self.nothing(command, of, &Nothing::Busy(after), left);
             }
-            Asked::NotSent => return self.nothing(command, of, &Nothing::NotSent, left),
+            Asked::NotSent(reason) => {
+                return self.nothing(command, of, &Nothing::NotSent(reason), left);
+            }
             Asked::Refused(reason) => {
                 return self.nothing(command, of, &Nothing::Refused(reason), left);
             }
@@ -1221,7 +1223,10 @@ impl Drive<'_, '_, '_> {
         let (name, after) = match why {
             Nothing::Lost => ("lost", None),
             Nothing::Busy(after) => ("throttled", *after),
-            Nothing::NotSent => ("not_sent", None),
+            Nothing::NotSent(reason) => {
+                let known = UNASKED.iter().find(|known| *known == reason);
+                (known.copied().unwrap_or("not_sent"), None)
+            }
             Nothing::Refused(reason) | Nothing::Held(reason, _) => (reason.as_str(), None),
         };
         let is_lost = matches!(why, Nothing::Lost | Nothing::Held(..));
@@ -1255,7 +1260,8 @@ impl Drive<'_, '_, '_> {
                 let reason = listed(name, &UNREPEATED, "model_failed");
                 steps.push(Step::Event(HELD, note(&reason)));
             }
-            if matches!(why, Nothing::Refused(_)) {
+            let is_over = pause.is_none() && matches!(why, Nothing::NotSent(_));
+            if is_over || matches!(why, Nothing::Refused(_)) {
                 let reason = listed(name, &UNASKED, "model_unavailable");
                 steps.push(Step::Event(REFUSED, note(&reason)));
             }

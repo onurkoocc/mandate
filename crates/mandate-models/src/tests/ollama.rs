@@ -82,7 +82,7 @@ fn an_ollama_that_is_bound_as_lm_studio_is_not_asked() {
     assert_eq!(ask(&service), refused("model_unavailable"));
     for kind in [Kind::NotSent, Kind::Lost] {
         let service = Service::default().fails(kind, "unreachable");
-        assert_eq!(ask(&service), Asked::NotSent);
+        assert_eq!(ask(&service), Asked::NotSent("unreachable".to_owned()));
     }
     for (status, said) in [(200, r#"{"error":"no"}"#), (404, ""), (401, "{}")] {
         let service = Service::default()
@@ -155,7 +155,7 @@ fn a_model_that_is_not_there_is_missing() {
     assert_eq!(ask(&service), refused("model_unavailable"));
     for kind in [Kind::NotSent, Kind::Lost] {
         let service = Service::default().fails(kind, "unreachable");
-        assert_eq!(ask(&service), Asked::NotSent);
+        assert_eq!(ask(&service), Asked::NotSent("unreachable".to_owned()));
         assert_eq!(service.paths(), ["/api/tags"]);
     }
 }

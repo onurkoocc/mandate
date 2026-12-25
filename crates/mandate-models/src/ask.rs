@@ -33,7 +33,7 @@ fn refused(name: &str) -> Asked {
 /// The names of the gate in those of the engine.
 fn failed(failure: &Failure) -> Asked {
     match (failure.kind, failure.name) {
-        (Kind::NotSent, _) => Asked::NotSent,
+        (Kind::NotSent, name) => Asked::NotSent(name.to_owned()),
         (Kind::Lost, REDIRECTED) => Asked::Held(REDIRECTED.to_owned()),
         (Kind::Lost, _) => Asked::Lost,
         (Kind::Refused, name) => refused(name),
