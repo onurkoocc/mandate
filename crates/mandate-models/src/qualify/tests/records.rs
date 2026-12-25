@@ -6,7 +6,11 @@ type Alter = (&'static str, fn(&mut Identity));
 fn a_model_that_passed_is_qualified_and_one_without_an_exam_is_not() {
     let model = ollama();
     let records = [passed(&model, Some(DIGEST))];
-    assert_eq!(qualified(&records, &model, NOW), Ok(&records[0]));
+    let one = Qualified {
+        record: &records[0],
+        failed_before: 0,
+    };
+    assert_eq!(qualified(&records, &model, NOW), Ok(one));
     let years = NOW + 900 * DAY;
     assert!(qualified(&records, &model, years).is_ok());
     let refusal = qualified(&[], &model, NOW).unwrap_err();
@@ -89,6 +93,55 @@ fn the_newest_exam_of_a_model_counts() {
     );
     bad.at = NOW - 1;
     assert!(qualified(&[bad, good], &model, NOW).is_ok());
+}
+
+#[test]
+fn a_newer_exam_that_saw_no_revision_drops_an_older_pass() {
+    let bound = ollama();
+    let open = model("ollama", "http://localhost:11434/v1", "small:1", None);
+    let good = passed(&bound, Some(DIGEST));
+    let silent: fn(&Item, usize) -> Asked = |item, _| right(item, None);
+    let refusing: fn(&Item, usize) -> Asked = |_, _| Asked::Refused("model_request".to_owned());
+    for (examined, answer) in [
+        (&bound, silent),
+        (&bound, refusing),
+        (&open, silent),
+        (&open, refusing),
+    ] {
+        let mut bad = sat(examined, &answer);
+        bad.at = NOW + 1;
+        let failed = Why::Failed(bad.reasons());
+        for records in [vec![good.clone(), bad.clone()], vec![bad]] {
+            let refusal = qualified(&records, &bound, NOW + 1).unwrap_err();
+            assert_eq!(refusal.why, failed);
+        }
+    }
+    let mut nameless = good;
+    nameless.identity.revision = None;
+    let refusal = qualified(&[nameless], &bound, NOW).unwrap_err();
+    assert_eq!(refusal.why, Why::Changed("revision"));
+}
+
+#[test]
+fn a_pass_says_how_many_exams_failed_before_it() {
+    let bound = ollama();
+    let good = passed(&bound, Some(DIGEST));
+    let mut records: Vec<Record> = (1..=8)
+        .map(|n| {
+            let mut bad = good.clone();
+            bad.counts.wrong = 1;
+            bad.at = NOW - n;
+            bad
+        })
+        .collect();
+    let mut unseen = sat(&bound, &|_, _| Asked::Refused("model_request".to_owned()));
+    unseen.identity.revision = None;
+    unseen.at = NOW - 9;
+    let mut other = records[0].clone();
+    other.identity.revision = Some("another".to_owned());
+    records.extend([unseen, other, good.clone()]);
+    let came = qualified(&records, &bound, NOW).unwrap();
+    assert_eq!((came.record, came.failed_before), (&good, 9));
 }
 
 #[test]

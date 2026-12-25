@@ -161,8 +161,8 @@ fn asked_about<'q>(all: &'q [Json], body: &str) -> &'q Json {
 type Chats = Arc<Mutex<usize>>;
 
 /// A made-up Ollama. One without a revision takes the model off its list while
-/// it answers.
-fn ollama(reads: Reads, has_revision: bool) -> (String, Chats) {
+/// it answers. A busy one turns each question away once before it answers.
+fn ollama(reads: Reads, has_revision: bool, is_busy: bool) -> (String, Chats) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let chats = Chats::default();
@@ -174,6 +174,7 @@ fn ollama(reads: Reads, has_revision: bool) -> (String, Chats) {
             let Some((head, body)) = take(&mut stream) else {
                 continue;
             };
+            let mut status = "200 OK";
             let answer = if head.starts_with("GET /api/tags ") {
                 lists += 1;
                 if has_revision || lists % 2 == 1 {
@@ -182,7 +183,11 @@ fn ollama(reads: Reads, has_revision: bool) -> (String, Chats) {
                     r#"{"models":[]}"#.to_owned()
                 }
             } else {
-                *counted.lock().unwrap() += 1;
+                let mut count = counted.lock().unwrap();
+                *count += 1;
+                if is_busy && *count % 2 == 1 {
+                    status = "429 Too Many Requests\r\nRetry-After: 1";
+                }
                 let (said, is_cut) = reads(asked_about(&all, &body));
                 let reason = if is_cut { "length" } else { "stop" };
                 let said = Json::Text(said).to_canonical();
@@ -192,7 +197,7 @@ fn ollama(reads: Reads, has_revision: bool) -> (String, Chats) {
                 )
             };
             let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n",
                 answer.len()
             );
             let _ = stream.write_all(format!("{head}{answer}").as_bytes());
@@ -208,8 +213,13 @@ fn bound(url: &str) -> Json {
     ))
 }
 
-fn examine(reads: Reads, has_revision: bool) -> (Json, usize, Result<Record, Unfinished>) {
-    let (url, chats) = ollama(reads, has_revision);
+type Examined = (Json, usize, Result<Record, Unfinished>);
+
+fn examine(reads: Reads, has_revision: bool) -> Examined {
+    examine_at(ollama(reads, has_revision, false))
+}
+
+fn examine_at((url, chats): (String, Chats)) -> Examined {
     let model = bound(&url);
     let prices = Table::of_package().unwrap();
     let dollar = Currency::parse("USD").unwrap();
@@ -233,6 +243,13 @@ fn a_model_that_reads_well_passes_and_is_qualified() {
 }
 
 #[test]
+fn a_good_model_that_is_busy_before_each_answer_passes() {
+    let (_, chats, came) = examine_at(ollama(well, true, true));
+    assert_eq!(came.unwrap().reasons(), [""; 0]);
+    assert_eq!(chats, 144);
+}
+
+#[test]
 fn a_model_with_one_fault_is_refused_by_its_name() {
     let faulty: [(Reads, bool, &str, usize); 6] = [
         (mistakes_an_amount, true, "wrong_value", 72),
@@ -244,10 +261,9 @@ fn a_model_with_one_fault_is_refused_by_its_name() {
     ];
     for (reads, has_revision, name, asked) in faulty {
         let (model, chats, came) = examine(reads, has_revision);
-        let mut record = came.unwrap();
+        let record = came.unwrap();
         assert_eq!(record.reasons(), [name]);
         assert_eq!(chats, asked, "{name}");
-        record.identity.revision = Some(DIGEST.to_owned());
         let refusal = qualified(&[record], &model, NOW).unwrap_err();
         assert_eq!(refusal.why, Why::Failed(vec![name.to_owned()]));
         assert_eq!(

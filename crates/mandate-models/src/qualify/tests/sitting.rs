@@ -181,7 +181,9 @@ fn a_question_is_asked_again_only_when_that_may_help() {
     let gone = |many| ("model_unavailable".to_owned(), many);
     assert_eq!(ends(|_| unsent()), ("unreachable".to_owned(), 6));
     assert_eq!(ends(|_| Asked::Lost), gone(3));
-    assert_eq!(ends(|_| Asked::Throttled(Some(60_001))), gone(1));
+    let busy = |many| ("model_busy".to_owned(), many);
+    assert_eq!(ends(|_| Asked::Throttled(Some(60_001))), busy(1));
+    assert_eq!(ends(|_| Asked::Throttled(None)), busy(6));
     assert_eq!(
         ends(|_| Asked::Refused("model_key".to_owned())),
         ("model_key".to_owned(), 1)
@@ -274,7 +276,7 @@ fn a_person_sees_the_target_and_the_money_and_may_say_no() {
     let agreed = exam().after_a_person_said(|target, ceiling| {
         assert_eq!(target.model(), "gpt-6-luna");
         assert_eq!(ceiling.spend(), Some("2.5 USD"));
-        assert_eq!(ceiling.requests(), 100);
+        assert_eq!(ceiling.requests(), 72 * 6);
         Said::Yes
     });
     assert!(agreed.is_some());

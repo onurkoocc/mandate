@@ -315,6 +315,19 @@ impl Record {
         Ok(record)
     }
 
+    /// Whether this is an exam of a model. One that was failed without seeing a
+    /// revision counts against every revision of its model.
+    fn is_of(&self, identity: &Identity) -> bool {
+        if self.identity.revision.is_some() || self.is_passed() {
+            return self.identity == *identity;
+        }
+        let unseen = Identity {
+            revision: None,
+            ..identity.clone()
+        };
+        self.identity == unseen
+    }
+
     /// Whether the exam is too old at a time to count, which it can only be when
     /// nothing shows the revision.
     fn is_old(&self, now: i64) -> bool {
@@ -374,13 +387,27 @@ impl fmt::Display for Refusal {
     }
 }
 
-/// The record that lets a run ask the model of a binding, which is the newest
-/// one of that very model.
+/// The exam that lets a run ask a model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Qualified<'r> {
+    /// The record of the exam.
+    pub record: &'r Record,
+    /// How many exams the same model failed before it. A person has to see the
+    /// number when it is not 0: a model that sits often enough passes by luck.
+    pub failed_before: usize,
+}
+
+/// The exam that lets a run ask the model of a binding, which is the newest one
+/// of that very model.
 ///
 /// # Errors
 ///
 /// The [`Refusal`], when there is none.
-pub fn qualified<'r>(records: &'r [Record], model: &Json, now: i64) -> Result<&'r Record, Refusal> {
+pub fn qualified<'r>(
+    records: &'r [Record],
+    model: &Json,
+    now: i64,
+) -> Result<Qualified<'r>, Refusal> {
     let said = |name| text(model, name).unwrap_or_default().to_owned();
     let (provider, name) = (said("provider"), said("model"));
     let refused = |why| Refusal {
@@ -392,7 +419,7 @@ pub fn qualified<'r>(records: &'r [Record], model: &Json, now: i64) -> Result<&'
     let newest = |is_it: &dyn Fn(&&Record) -> bool| {
         records.iter().filter(is_it).max_by_key(|record| record.at)
     };
-    let Some(record) = newest(&|record| record.identity == identity) else {
+    let Some(record) = newest(&|record| record.is_of(&identity)) else {
         let near =
             newest(&|record| record.identity.provider == provider && record.identity.model == name);
         let why = match near.and_then(|near| identity.differs(&near.identity)) {
@@ -413,5 +440,9 @@ pub fn qualified<'r>(records: &'r [Record], model: &Json, now: i64) -> Result<&'
     if record.is_old(now) {
         return Err(refused(Why::Old));
     }
-    Ok(record)
+    let failed = |other: &&Record| other.is_of(&identity) && !other.is_passed();
+    Ok(Qualified {
+        record,
+        failed_before: records.iter().filter(failed).count(),
+    })
 }

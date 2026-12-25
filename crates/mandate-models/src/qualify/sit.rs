@@ -12,8 +12,6 @@ use crate::fields::text;
 use crate::models::Models;
 use crate::profile::{Profile, Revision};
 
-/// The requests beyond one for each question, for those that brought no answer.
-const SPARE: usize = 28;
 const MOST_PAUSES: u32 = 5;
 const MOST_LOST: u32 = 3;
 /// A longer wait is one for a person.
@@ -21,6 +19,7 @@ const LONGEST_PAUSE: i64 = 60_000;
 const FIRST_PAUSE: i64 = 2_000;
 const MILLIONTHS: u32 = 6;
 
+const BUSY: &str = "model_busy";
 const CHANGED: &str = "model_changed";
 const CUT_OFF: &str = "model_cut_off";
 const NOT_LOCAL: &str = "model_not_local";
@@ -68,7 +67,9 @@ pub struct Seen {
 /// no record of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unfinished {
-    /// Why, by the names of the engine, or `spend_limit` or `stopped`.
+    /// Why, by the names of the engine, or `spend_limit`, `stopped`, or
+    /// `model_busy` when the service took no more requests for longer than the
+    /// exam waits.
     pub reason: String,
     /// The question that it stopped at.
     pub question: String,
@@ -86,7 +87,8 @@ fn millionths(amount: Dec) -> Option<u64> {
 impl Exam {
     /// The exam for the model that a binding names, at the prices of a tariff.
     /// `limit` is the most money that may be spent; a model of this computer
-    /// needs none.
+    /// needs none. The ceiling holds a request for each time that a question may
+    /// be asked again.
     ///
     /// # Errors
     ///
@@ -101,8 +103,8 @@ impl Exam {
         if tariff.provider != target.provider() || tariff.model != target.model() {
             return Err("tariff");
         }
-        let all = CONTRACT.saturating_add(WORK).saturating_add(SPARE);
-        let requests = u32::try_from(all).unwrap_or(u32::MAX);
+        let all = u32::try_from(CONTRACT.saturating_add(WORK)).unwrap_or(u32::MAX);
+        let requests = all.saturating_mul(MOST_PAUSES.saturating_add(1));
         let (ceiling, most) = match limit {
             Some(limit) if limit.currency() == tariff.currency => (
                 Ceiling::of(
@@ -278,7 +280,7 @@ impl Sitting<'_> {
                     }
                     (None, UNAVAILABLE.to_owned())
                 }
-                Asked::Throttled(after) => (after, UNAVAILABLE.to_owned()),
+                Asked::Throttled(after) => (after, BUSY.to_owned()),
                 Asked::NotSent(name) => (None, name),
             };
             let longer = FIRST_PAUSE.saturating_mul(2_i64.saturating_pow(pauses));
@@ -412,6 +414,7 @@ pub(super) fn sit(
         });
     }
     let (revision, spend, tokens) = (sitting.revision, sitting.spend, sitting.tokens);
+    let revision = revision.or_else(|| paper.approved.clone());
     let identity = Identity::with(&paper.target, revision).ok_or_else(|| Unfinished {
         reason: "model_missing".to_owned(),
         question: String::new(),
