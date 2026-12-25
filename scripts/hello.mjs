@@ -4,7 +4,8 @@
 //
 // It checks the example, tries it, computes the run again, exports it and has
 // `verify-journal` accept the export and refuse it with one byte changed. The
-// steps that need a person at a terminal are in crates/mandate-app/tests/whole.rs.
+// steps that need a person at a terminal are in signed.rs and whole.rs of
+// crates/mandate-app/tests/.
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

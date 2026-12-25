@@ -9,9 +9,16 @@ whether to trust it.
   folder to a verified export is run by automated tests.
 - **It is not released.** You build it yourself. The formats are drafts until
   the project owner approves them.
-- **Windows and macOS.** `ci.yml` builds and tests there. The test that signs
-  as a person at a terminal runs on Linux and macOS only, so nothing tests a
-  signature given in a Windows console.
+- **Windows and macOS.** `ci.yml` builds and tests there, with these gaps.
+  - The tests that play a person at a terminal
+    ([`signed.rs`](../crates/mandate-app/tests/signed.rs) and
+    [`whole.rs`](../crates/mandate-app/tests/whole.rs)) do not run on Windows.
+    So the program itself is not tested there where it approves, answers,
+    erases, writes a file in a supervised or live run, or goes on after its
+    process was killed.
+  - Some of what those tests do runs on Linux only: a question whose time is
+    over, a death in the middle of a write, and an installed adapter that has
+    a secret and ends with its worker.
 - **A power cut has not been tried.** Tests end the process at every write and
   sync of the ledger on Linux, not the machine.
 - **The tests use made-up files.** A month of 300 invoices is compared with a

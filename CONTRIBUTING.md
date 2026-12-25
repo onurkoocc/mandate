@@ -44,8 +44,10 @@ cargo build --locked -p mandate-app -p verify-journal
 node scripts/hello.mjs target/debug
 ```
 
-They run on Linux, Windows and macOS. The checks of the documents, the vectors
-and the workflows run on Linux:
+They run on Linux, Windows and macOS. A test that needs what one system lacks
+is left out there; [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md) names what
+Windows and macOS do not test. The checks of the documents, the vectors and the
+workflows run on Linux:
 
 ```sh
 node docker/check.mjs

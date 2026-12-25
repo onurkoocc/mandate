@@ -11,6 +11,45 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_mandate");
 /// On Linux every command runs without a network: no socket can be made.
 const NO_NETWORK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/no_network.py");
 
+pub const TEST_RUN: [&str; 8] = [
+    "run",
+    "try/match-invoices.mdt",
+    "--set",
+    "month=2026-07",
+    "--in",
+    "invoices=try/invoices",
+    "--in",
+    "payments=try/payments.xlsx",
+];
+pub const NOTES: &str = r#"mandate @ 1.0
+module office.notes @ 1.0
+use adapters.csv.{write_new_csv}
+use adapters.text.{read_text_folder}
+use std.table.{ask_each, check, filter, infer_each, select}
+
+role owner "Owner"
+input notes: Folder "Notes"
+output results: Folder "Results"
+type Got = { no: Text }
+contract There(r: Reading<Document, Got>) {
+  accept no "The number is in the note" by static mentions(r.row.text, r.value.no)
+}
+workflow Notes() -> Receipt
+  owner owner
+  caps [fs.read(notes), fs.write_new(results), model.infer(max_class: confidential)]
+  budget { time: 5m, tokens: 100k, spend: 1.00 USD, asks: 5 }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "only text is there")
+  let r = infer_each(d.rows, as: Got, give: x => x.text, prompt: "Give the number.")
+  ignore(r.failed, "a person looks at those")
+  let c = check(r.done, There)
+  let a = ask_each(c.open, role: owner, answer: Bool, max: 5, question: o => "Leave {o.row.row.name} out?")
+  ignore(a, "asked for the record")
+  write_new_csv(results, "notes.csv", select(c.accepted, x => { no: x.value.no }))
+}
+"#;
+
 /// A computer of its own: a data folder and a folder to work in.
 pub struct Desk {
     pub folder: PathBuf,
@@ -42,6 +81,25 @@ pub fn list<'j>(json: &'j Json, name: &str) -> &'j [Json] {
         Json::List(all) => all,
         _ => &[],
     }
+}
+
+pub fn error(json: &Json) -> &str {
+    text(get(json, "error"), "reason")
+}
+
+/// A folder with two notes, a program that reads them and the recorded answers
+/// of a model.
+pub fn notes(desk: &Desk) {
+    desk.write("notes.mdt", NOTES);
+    desk.write("notes/a.txt", "The number is A-1.");
+    desk.write("notes/b.txt", "The number is B-1.");
+    std::fs::create_dir(desk.path("results")).unwrap();
+    desk.write(
+        "answers.json",
+        r#"{"format":"mandate/recorded/1.0","answers":[
+            {"give":"The number is A-1.","answer":{"no":"A-1"}},
+            {"give":"The number is B-1.","answer":"{\"no\":\"C-1\"}"}]}"#,
+    );
 }
 
 /// A program that starts without a network where the system has a way to it.
