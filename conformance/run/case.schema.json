@@ -45,6 +45,7 @@
         "adapters": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/operation" }, "additionalProperties": { "$ref": "#/$defs/adapter" } },
         "script": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/behaviour" } },
         "model": { "type": "array", "items": { "$ref": "#/$defs/model" } },
+        "destination": { "type": "object", "additionalProperties": false, "required": ["company", "country"], "properties": { "company": { "$ref": "#/$defs/text" }, "country": { "type": "string", "pattern": "^[A-Z]{2}$" } } },
         "tariff": { "type": "null" },
         "crash": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/crash" } },
         "sweep": { "type": "object", "additionalProperties": false, "required": ["down_for"], "properties": { "down_for": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/duration" } } } },
@@ -106,7 +107,9 @@
       "type": "object", "additionalProperties": false, "minProperties": 1,
       "properties": {
         "raw": { "type": "string" },
-        "do": { "enum": ["throttled", "lost"] },
+        "do": { "enum": ["throttled", "not_sent", "refused", "lost"] },
+        "after": { "$ref": "#/$defs/duration" },
+        "fault": { "$ref": "#/$defs/name" },
         "tokens": { "type": "integer", "minimum": 0 },
         "revision": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/text" }] },
         "meanwhile": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }

@@ -1,0 +1,45 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-24a",
+  "title": "A service that never stops asking to wait is asked six times, and then the run waits for a person.",
+  "rules": [],
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [
+    { "do": "throttled" },
+    { "do": "throttled" },
+    { "do": "throttled" },
+    { "do": "throttled" },
+    { "do": "throttled" },
+    { "do": "throttled" }
+  ],
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "attention_required" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "attention_required",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$read", "kind": "adapter" } },
+          { "type": "command_completed", "data": { "command": "$read", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "run_attention_required", "data": { "reason": "model_unavailable" } }
+        ]
+      }
+    },
+    "model": { "calls": 6 }
+  }
+}

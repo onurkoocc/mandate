@@ -1,0 +1,39 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-24c",
+  "title": "A key that the service does not take makes the run wait, and what is paid for is not asked again.",
+  "rules": [],
+  "inputs": { "notes": { "texts": { "a.txt": "1", "b.txt": "2" } } },
+  "model": [{ "raw": "{\"no\":\"1\",\"n\":1}" }, { "do": "refused", "fault": "model_key" }, { "raw": "{\"no\":\"2\",\"n\":2}" }],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "attention_required" } },
+    { "do": "tick" },
+    { "do": "resume", "run": "a", "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 2,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$read", "kind": "adapter" } },
+          { "type": "command_completed", "data": { "command": "$read", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_completed", "data": { "command": "$1", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$2", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$2" } },
+          { "type": "run_attention_required", "data": { "reason": "model_key" } },
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$2", "kind": "infer" } },
+          { "type": "command_completed", "data": { "command": "$2", "outcome": "succeeded" } },
+          { "type": "run_succeeded", "data": { "result": 2 } }
+        ]
+      }
+    },
+    "model": { "calls": 3 }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-24",
+  "title": "A request that never left and a service that asks to wait are waited out, whatever moment the process dies at.",
+  "rules": ["JNL-7"],
+  "inputs": { "notes": { "texts": { "a.txt": "1", "b.txt": "2" } } },
+  "model": [
+    { "do": "not_sent" },
+    { "do": "throttled", "after": "3s" },
+    { "raw": "{\"no\":\"1\",\"n\":1}" },
+    { "do": "lost" },
+    { "raw": "{\"no\":\"2\",\"n\":2}" }
+  ],
+  "sweep": { "down_for": ["0s", "16m"] },
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 2,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$read", "kind": "adapter" } },
+          { "type": "command_completed", "data": { "command": "$read", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_completed", "data": { "command": "$1", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$2", "kind": "infer" } },
+          { "type": "charge_possible", "data": { "command": "$2" } },
+          { "type": "command_dispatched", "data": { "command": "$2", "kind": "infer" } },
+          { "type": "command_completed", "data": { "command": "$2", "outcome": "succeeded" } },
+          { "type": "run_succeeded", "data": { "result": 2 } }
+        ]
+      }
+    }
+  }
+}

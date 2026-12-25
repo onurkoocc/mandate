@@ -1,0 +1,18 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-22",
+  "title": "A model of a company is asked nothing in any mode before the owner approved the package with it.",
+  "rules": [],
+  "approved": null,
+  "destination": { "company": "Made Up Ltd", "country": "US" },
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [],
+  "steps": [
+    { "do": "start", "run": "a0", "mode": "test", "expect": { "refused": "egress_not_approved" } },
+    { "do": "start", "run": "a1", "mode": "dry_run", "expect": { "refused": "egress_not_approved" } },
+    { "do": "start", "run": "a2", "mode": "supervised", "expect": { "refused": "egress_not_approved" } },
+    { "do": "start", "run": "a3", "mode": "live", "expect": { "refused": "egress_not_approved" } }
+  ],
+  "expect": { "model": { "calls": 0 } }
+}

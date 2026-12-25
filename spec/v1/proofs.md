@@ -131,7 +131,7 @@ the faults in its list, that a test fails.
 | IR-98 | case |  | case IR-98 |
 | IR-100 | case |  | case IR-100; case IR-100a |
 | IR-101 | case |  | case IR-101; case IR-101a; case IR-101b; case IR-101c |
-| IR-102 | case |  | case D16; case IR-102 |
+| IR-102 | case |  | case D16; case IR-102; case IR-102a |
 | IR-103 | case |  | case D19; case D19a; case IR-101b; case IR-103 |
 | IR-104 | case |  | case IR-104 |
 | IR-110 | vector |  | `ir/texts.json`: no first line, version 0.8, no sign before the version of the language, version 1.1 |
@@ -266,7 +266,7 @@ the faults in its list, that a test fails.
 | JNL-4 | vector | `revision_mismatch` | `journal/index.json`: wrong-revision |
 | JNL-5 | vector | `shape` | `journal/index.json`: dry-run, note-with-odd-slot, note-payload-missing, unknown-event |
 | JNL-6 | vector |  | `journal/index.json`: unknown-feature, unknown-export-feature |
-| JNL-7 | case |  | case D13b; case D15; case D15a; case JNL-7; case JNL-7a; case JNL-7b |
+| JNL-7 | case |  | case D13b; case D15; case D15a; case JNL-24; case JNL-24d; case JNL-7; case JNL-7a; case JNL-7b |
 | JNL-8 | case |  | case CAN-44; case JNL-8 |
 | JNL-10 | vector |  | `journal/index.json`: changed-payload, changed-salt, changed-file, card-not-text, withheld-as-other-purpose |
 | JNL-15 | vector | `depth`, `payload_mismatch` | `journal/index.json`: deepest, too-deep-payload, one-commitment-two-classes |

@@ -124,6 +124,7 @@ impl Model for Around<'_> {
                 raw,
                 tokens,
                 revision,
+                fault: _,
             } => Asked::Text {
                 raw: raw.into_bytes(),
                 tokens_in: Some(tokens),
@@ -134,8 +135,8 @@ impl Model for Around<'_> {
                     world::Revision::Unnamed => None,
                 },
             },
-            world::Modelled::Throttled => Asked::Throttled,
-            world::Modelled::Lost => Asked::Lost,
+            world::Modelled::Throttled(_) | world::Modelled::NotSent => Asked::Throttled,
+            world::Modelled::Refused(_) | world::Modelled::Lost => Asked::Lost,
             world::Modelled::Die => Asked::Stopped,
         }
     }

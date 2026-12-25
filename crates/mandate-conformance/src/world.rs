@@ -63,9 +63,16 @@ pub enum Modelled {
         tokens: i64,
         /// The revision that answered.
         revision: Revision,
+        /// Why the answer is none, although it was paid for.
+        fault: Option<String>,
     },
-    /// The provider asks to wait.
-    Throttled,
+    /// The provider asks to wait, for so many milliseconds when it says how
+    /// long.
+    Throttled(Option<i64>),
+    /// The request never left.
+    NotSent,
+    /// The request is refused, by this name, and nothing was spent.
+    Refused(String),
     /// No answer came.
     Lost,
     /// The process has to die now.
@@ -292,6 +299,20 @@ impl<'a> World<'a> {
         people.iter().map(|(id, p)| member(id, Some(p))).collect()
     }
 
+    /// The company and the country that the model's data goes to; `None` for a
+    /// model on this computer.
+    #[must_use]
+    pub fn destination(&self) -> Option<(&str, &str)> {
+        let destination = self.case.get("destination")?;
+        Some((text(destination, "company")?, text(destination, "country")?))
+    }
+
+    /// Lets so many milliseconds pass, in which the runtime does nothing.
+    pub fn wait(&self, ms: i64) {
+        let mut state = self.state.borrow_mut();
+        state.now = state.now.saturating_add(ms);
+    }
+
     /// How long a question may wait, in milliseconds.
     #[must_use]
     pub fn answer_within(&self) -> Option<i64> {
@@ -479,7 +500,11 @@ impl<'a> World<'a> {
             return Modelled::Die;
         }
         match text(entry, "do") {
-            Some("throttled") => Modelled::Throttled,
+            Some("throttled") => Modelled::Throttled(text(entry, "after").map(span)),
+            Some("not_sent") => Modelled::NotSent,
+            Some("refused") => {
+                Modelled::Refused(text(entry, "fault").unwrap_or_default().to_owned())
+            }
             Some(_) => Modelled::Lost,
             None => Modelled::Text {
                 raw: text(entry, "raw").unwrap_or_default().to_owned(),
@@ -489,6 +514,7 @@ impl<'a> World<'a> {
                     (_, Some(other)) => Revision::Other(other.to_owned()),
                     _ => Revision::Unnamed,
                 },
+                fault: text(entry, "fault").map(str::to_owned),
             },
         }
     }

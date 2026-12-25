@@ -1,0 +1,31 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-22a",
+  "title": "An approval lets a test and a dry run ask the model of a company, and lets no run write that it does not name.",
+  "rules": [],
+  "approved": "supervised",
+  "destination": { "company": "Made Up Ltd", "country": "US" },
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [{ "raw": "{\"no\":\"1\",\"n\":1}" }, { "raw": "{\"no\":\"1\",\"n\":1}" }],
+  "steps": [
+    { "do": "start", "run": "a", "mode": "test", "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "mode": "dry_run", "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "c", "mode": "live", "expect": { "refused": "package_not_approved" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 1,
+        "journal": ["run_accepted", "run_running", { "type": "run_succeeded", "data": { "result": 1 } }]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": 1,
+        "journal": ["run_accepted", "run_running", { "type": "run_succeeded", "data": { "result": 1 } }]
+      }
+    },
+    "model": { "calls": 2 }
+  }
+}

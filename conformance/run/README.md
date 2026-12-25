@@ -38,7 +38,7 @@ git's history, last at commit `60d71398`.
 
 | Member | Meaning, and what holds when it is absent |
 |---|---|
-| `clock` | the time at the start; 2027-01-15T08:00:00.000Z. The clock moves only by `advance` |
+| `clock` | the time at the start; 2027-01-15T08:00:00.000Z. The clock moves only by `advance` and while the runtime waits for the model |
 | `answer_within` | how long a question may wait; no deadline |
 | `approved` | the mode the owner approves the package for before the first start; that of the start. `null`: nobody approves it |
 | `assurance` | `retest` stop, `sample_rows` 0, `supervised_runs` 0 |
@@ -49,6 +49,7 @@ git's history, last at commit `60d71398`.
 | `adapters` | what differs from a plain adapter, in which a write is `non_retryable`; `changed` is a file that is not the pinned one |
 | `script` | what an adapter does at a call, or at its `nth` call; it does what it is asked |
 | `model` | the answers of the model, in order, as the text it sends |
+| `destination` | the `company` and the `country` that the model of the binding sends its data to; the model is on this computer |
 | `tariff` | `null`: there are no prices. A million tokens of any kind cost 1 USD, all day |
 | `secrets` | adapter → its secret's name → the `entry` of the safe that the binding names, and the `value` in that entry; no adapter needs one |
 | `folders` | output → its path; `/made-up/` and the output's name |
@@ -57,7 +58,11 @@ git's history, last at commit `60d71398`.
 | `sweep` | see below |
 
 The `revision` of a model's answer is the approved one when it is absent, and `null`
-when the service names none.
+when the service names none. A `fault` beside `raw` says why an answer that was paid
+for is none. Instead of an answer, `do` is `throttled`, the service asks to wait,
+for the time in `after` when it says one; `not_sent`, with proof that nothing left;
+`refused`, nothing was spent and asking again brings nothing until what `fault`
+names is mended; or `lost`, no answer. `calls` of the model counts each of them.
 
 A `script` entry: `apply`; `refuse` with a typed `fault`; `not_sent`, with proof
 that nothing left, which is not counted as a call; `lost_before` and `lost_after`,
@@ -147,20 +152,23 @@ These cases fix them; the runtime follows, or the case is changed with a reason.
 - a program is refused: `class_above_max` (IR-52), `missing_record_field`,
   `duplicate_record_field` (IR-75);
 - an adapter is refused: `adapter_schema`, a schema that LOCK-46 forbids;
-- a start is refused: `missing_input`, `unknown_input`, `wrong_input`,
+- a start is refused: `egress_not_approved`, `missing_input`, `unknown_input`, `wrong_input`,
   `refinement_failed`, `supervised_runs_missing`;
 - a step is refused: `run_ended`, `run_is_driven`, `stale_lease`, `not_reconcilable`,
   `wrong_answer`;
 - a run fails: `refinement_failed`, `stopped`, `contract_unmet`,
   `operation_conflict`, `declined`, `too_many_questions`, `tokens`, `asks`,
-  `answer_expired`;
+  `answer_expired`, `model_request`, which says that the request itself is wrong;
+- a row of `infer_each` fails: `model_refused`;
+- a run needs a person: `model_key` and `model_credit`, which the service refuses,
+  `model_busy`, a wait of more than a minute, and `model_unavailable`;
 - a question is closed: `cancelled`.
 
 Where the page of a rule does give a name, the case uses that one.
 
 ## Choices on which `spec/v1/` is silent
 
-Two choices stay here. An export looks the same whatever a runtime does about
+Four choices stay here. An export looks the same whatever a runtime does about
 them, so no rule of the format can state them. A runtime that does otherwise
 breaks the case and not the format.
 
@@ -172,3 +180,12 @@ breaks the case and not the format.
   JNL-23), and not before a minute after the `time_ms` of a write that is under
   way. The fence of JNL-23 keeps two workers apart whatever the number is, so the
   number sets only how long a dead run waits.
+- A model with a `destination` is asked nothing, in `test` and `dry_run` too, before
+  the owner approved the same package with the same binding in any mode (JNL-22,
+  JNL-22a). In those two modes a note names the decision, because
+  `package_approved` is for runs that write.
+- A request that did not leave, that has to wait or that is refused is a
+  `command_throttled`: nothing was spent. The runtime waits as long as the service
+  says, or 2, 4, 8, 16 and 32 seconds and a little more, and sends it a sixth time at
+  most (JNL-24 to JNL-24e). A cancel or a halt ends the wait. For a longer wait than
+  a minute, and for what a person has to mend, the run needs attention.
