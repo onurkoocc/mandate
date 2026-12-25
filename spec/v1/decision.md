@@ -197,13 +197,9 @@ only the digest of the binding: its reader cannot do this step, skips it and
 relies on the roles of its own trust document.
 
 For `approve_package` the binding of this step is the one that is being approved.
-So the step alone does not keep out a key that a program added to the local list:
-such a key could approve a binding that names it. This is the rule for it:
-**Only an accepted key accepts a new key. When every accepted key is lost, the
-list of keys is reset, and the approvals from before the reset lapse.** This
-sentence is a draft and is ahead of the code: `mandate` does not do it yet. Until
-it does, whoever can write to the local list can approve, as "What a decision
-proves" says.
+So the step does not keep out a key that a program added to the local list: such
+a key can approve a binding that names it. Whoever can write to the local list
+can approve, as "What a decision proves" says.
 
 - **DEC-56** (vector). A base64url member with unused bits set is refused as
   `base64url` when it is decoded.
