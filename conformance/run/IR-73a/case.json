@@ -1,0 +1,53 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-73a",
+  "title": "A value of an enum may have any name, also where its case asks again.",
+  "rules": ["IR-73", "IR-76"],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": { "$enum": "Power.on" },
+      "card": { "shows": ["Which?"] },
+      "expect": { "state": "waiting" }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": 3,
+      "card": { "shows": ["How much?"] },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 3,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$first", "kind": "answer", "role": "owner" } },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": { "command": "$first", "kind": "answer", "payload": { "$enum": "Power.on" } }
+          },
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$second", "kind": "answer", "role": "owner" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$second", "kind": "answer", "payload": 3 } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 3 } }
+        ]
+      }
+    }
+  }
+}

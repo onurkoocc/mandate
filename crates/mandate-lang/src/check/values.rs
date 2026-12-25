@@ -8,9 +8,9 @@ use std::rc::Rc;
 use mandate_runtime::Currency;
 use mandate_runtime::table::SumOf;
 
-use super::Checked;
 use super::flow::{Flow, INSIDE};
 use super::types::{INVOICE_KINDS, Ty};
+use super::{Checked, Place};
 use crate::Refusal;
 use crate::ir::{
     Arm, At, BinaryOp, Body, CapabilityKind, Class, DefinitionKind, Expr, ExprKind, Method, Param,
@@ -52,6 +52,9 @@ pub struct Values<'a> {
     pub scope: BTreeMap<&'a str, Val<'a>>,
     pub refusals: Vec<Refusal>,
     pub sums: BTreeMap<u32, SumOf>,
+    pub places: BTreeMap<u32, Place>,
+    reasons: BTreeMap<u32, Class>,
+    returned: Class,
     pub max_class: Class,
     results: BTreeMap<Unit<'a>, Flow<'a>>,
     needs: Vec<Unit<'a>>,
@@ -64,6 +67,9 @@ pub fn check(program: &Program) -> Result<Checked, Vec<Refusal>> {
         scope: BTreeMap::new(),
         refusals: Vec::new(),
         sums: BTreeMap::new(),
+        places: BTreeMap::new(),
+        reasons: BTreeMap::new(),
+        returned: Class::Public,
         max_class: Class::Public,
         results: BTreeMap::new(),
         needs: Vec::new(),
@@ -93,7 +99,12 @@ pub fn check(program: &Program) -> Result<Checked, Vec<Refusal>> {
         values.settle((name, flows), &mut refusals);
     }
     if refusals.is_empty() {
-        Ok(Checked { sums: values.sums })
+        Ok(Checked {
+            sums: values.sums,
+            places: values.places,
+            reasons: values.reasons,
+            result: values.returned,
+        })
     } else {
         Err(refusals)
     }
@@ -191,7 +202,7 @@ impl<'a> Values<'a> {
                 }
                 let returns = Ty::of(self.program, &workflow.returns);
                 let result = self.body(&workflow.body, Some(&returns));
-                self.accepted(workflow.body.result.at, &result);
+                self.returned = self.accepted(workflow.body.result.at, &result).class;
             }
         }
         Flow::plain()
@@ -288,6 +299,19 @@ impl<'a> Values<'a> {
         self.accepted(e.at, &val)
     }
 
+    /// The reason of a stop.
+    pub fn reason(&mut self, e: &'a Expr) {
+        let class = self.take(e, &Ty::Text).class;
+        let known = self.reasons.entry(e.at.0).or_insert(class);
+        *known = class.max(*known);
+    }
+
+    /// Notes what leaves the program at a place.
+    pub fn leaves(&mut self, at: At, class: Class, row: &Ty<'a>) {
+        let row = row.shape(self.program);
+        self.places.insert(at.0, Place { class, row });
+    }
+
     pub fn condition(&mut self, e: &'a Expr) -> Flow<'a> {
         let val = self.expr(e, Some(&Ty::Bool));
         self.is_condition(e.at, &val)
@@ -347,7 +371,7 @@ impl<'a> Values<'a> {
                 }
                 StepKind::StopIf { cond, reason } => {
                     self.condition(cond);
-                    self.take(reason, &Ty::Text);
+                    self.reason(reason);
                 }
             }
         }
@@ -413,14 +437,14 @@ impl<'a> Values<'a> {
             }
             ExprKind::Switch { on, arms } => self.switch(e.at, on, arms, want),
             ExprKind::Stop { reason } => {
-                self.take(reason, &Ty::Text);
+                self.reason(reason);
                 Val::unknown()
             }
             ExprKind::Verify {
                 value,
                 against,
                 args,
-            } => self.verify(value, against, args),
+            } => self.verify(e.at, value, against, args),
             ExprKind::Call { name, args, named } => self.call(e.at, name, args, named, want),
             ExprKind::Lambda { .. }
             | ExprKind::Type(_)
@@ -459,7 +483,7 @@ impl<'a> Values<'a> {
                     format!("`{}` is no part of a text; {hint}.", val.ty),
                 );
             }
-            flow = flow.join(&val.flow.all());
+            flow = flow.join(&self.accepted(e.at, &val));
         }
         Val::new(Ty::Text, flow)
     }
@@ -861,19 +885,22 @@ impl<'a> Values<'a> {
     }
 
     /// IR-101: the value is released and no other argument.
-    fn verify(&mut self, value: &'a Expr, against: &str, args: &'a [Expr]) -> Val<'a> {
+    fn verify(&mut self, at: At, value: &'a Expr, against: &str, args: &'a [Expr]) -> Val<'a> {
         let params = match self.program.defs.get(against).map(|d| &d.kind) {
             Some(DefinitionKind::Contract { params, .. }) => params.as_slice(),
             _ => &[],
         };
         let mut result = None;
+        let mut class = Class::Public;
         for (arg, param) in args.iter().zip(params) {
             let ty = Ty::of(self.program, &param.ty);
             let val = self.expect(arg, &ty);
+            class = class.max(val.flow.all().class);
             if result.is_none() && arg == value {
                 result = Some(Val::new(val.ty, val.flow.released()));
             }
         }
+        self.leaves(at, class, &Ty::Unknown);
         result.unwrap_or(Val::unknown())
     }
 }

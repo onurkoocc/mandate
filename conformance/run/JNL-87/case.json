@@ -1,0 +1,43 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-87",
+  "title": "A write that a person declined ends as declined, also when its parameters fit no schema.",
+  "rules": ["JNL-80", "JNL-87"],
+  "adapters": {
+    "adapters.csv.write_new_csv": { "input_schema": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 3 } } } }
+  },
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "mode": "supervised",
+      "input": { "no": "abcdef" },
+      "expect": { "state": "waiting" }
+    },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "decline", "expect": { "state": "failed" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          {
+            "type": "wait_opened",
+            "data": { "command": "$q", "kind": "approve", "role": "owner", "action": "$w" }
+          },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "kind": "decline" } },
+          "run_running",
+          { "type": "action_cancelled", "data": { "command": "$w" } },
+          { "type": "run_failed", "data": { "fault": "declined" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } }
+  }
+}

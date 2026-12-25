@@ -447,7 +447,11 @@ fn what_a_model_wrote() {
             "len(filter(select(r.done, x => copy(x.value)), g => g.n > 1))",
             "g.n > 1",
         ),
-        ("len(filter(r.done, x => \"{x.value.no}\" == \"a\"))", "\""),
+        (
+            "len(filter(r.done, x => \"{x.value.no}\" == \"a\"))",
+            "x.value.no",
+        ),
+        ("len(select(r.done, x => \"{x.value.no}\"))", "x.value.no"),
         (
             "switch must(first(r.done), \"none\").value.way { pay => 1, wait => 2 }",
             "must",
@@ -463,7 +467,7 @@ fn what_a_model_wrote() {
         ),
         (
             "let e = must(first(r.done), \"none\")\n if len(e.row.text) > 1 { stop \"{e.value.no}\" }\n 1",
-            "stop",
+            "e.value.no",
         ),
         (
             "len(select(r.done, x => Checked { no: \"a\", n: x.value.n }))",
@@ -496,7 +500,7 @@ fn what_a_model_wrote() {
 fn a_person_releases_the_row() {
     let ask = |then: &str| {
         model(&format!(
-            " let a = ask_each(r.done, role: clerk, question: x => \"Is {{x.value.no}} right?\", answer: Bool, max: 5)\n{then}"
+            " let a = ask_each(r.done, role: clerk, question: x => \"Is {{x.row.name}} right?\", answer: Bool, max: 5)\n{then}"
         ))
         .replace("time: 1m", "time: 1m, asks: 5")
     };
@@ -506,6 +510,17 @@ fn a_person_releases_the_row() {
         "not_accepted",
         "x.value.n",
     );
+    for question in ["\"Is {x.value.no} right?\"", "x.value.no"] {
+        let source = ask(" len(a)").replace("\"Is {x.row.name} right?\"", question);
+        refused(&source, "not_accepted", "x.value.no");
+    }
+    for question in ["\"Is {e.value.no} right?\"", "e.value.no"] {
+        let source = model(&format!(
+            " let e = must(first(r.done), \"none\")\n if ask(role: clerk, question: {question}, answer: Bool) {{ 1 }} else {{ 2 }}"
+        ))
+        .replace("time: 1m", "time: 1m, asks: 1");
+        refused(&source, "not_accepted", "e.value.no");
+    }
 }
 
 #[test]

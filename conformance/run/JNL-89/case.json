@@ -1,0 +1,82 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-89",
+  "title": "When the time for a second approval is over, a person is still asked about the send before it.",
+  "rules": ["JNL-89"],
+  "answer_within": "1h",
+  "adapters": { "adapters.csv.write_new_csv": { "retry": "idempotent", "key": "name" } },
+  "crash": [{ "at": "before_call", "call": "adapters.csv.write_new_csv" }],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "mode": "supervised",
+      "input": { "no": "A-1" },
+      "expect": { "state": "waiting" }
+    },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "approve", "expect": { "died": true } },
+    { "do": "restart" },
+    { "do": "advance", "by": "61m" },
+    { "do": "resume", "run": "a", "expect": { "state": "waiting" } },
+    { "do": "advance", "by": "61m" },
+    { "do": "resume", "run": "a", "expect": { "state": "attention_required" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "reconcile",
+      "answer": "not_applied",
+      "expect": { "state": "failed" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "idempotent" } },
+          {
+            "type": "wait_opened",
+            "data": { "command": "$q", "kind": "approve", "role": "owner", "action": "$w" }
+          },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "kind": "approve" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "person" } },
+          "run_running",
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          {
+            "type": "wait_opened",
+            "data": { "command": "$again", "kind": "approve", "role": "owner", "action": "$w" },
+            "later": "61m"
+          },
+          "run_waiting",
+          { "type": "wait_expired", "later": "61m", "data": { "command": "$again" } },
+          "run_running",
+          { "type": "action_unknown", "data": { "command": "$w", "visit": 1 } },
+          {
+            "type": "wait_opened",
+            "data": { "command": "$r", "kind": "reconcile", "role": "owner", "action": "$w" }
+          },
+          { "type": "run_attention_required", "data": { "reason": "open_actions" } },
+          {
+            "type": "decision_received",
+            "data": { "command": "$r", "kind": "reconcile", "terms": { "answer": "not_applied" } }
+          },
+          {
+            "type": "action_reconciled",
+            "data": { "command": "$w", "answer": "not_applied", "source": "person" }
+          },
+          "run_running",
+          { "type": "action_cancelled", "data": { "command": "$w" } },
+          { "type": "run_failed", "data": { "fault": "answer_expired" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } }
+  }
+}

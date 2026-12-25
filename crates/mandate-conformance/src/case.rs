@@ -70,6 +70,25 @@ impl Case {
         })
     }
 
+    /// A case made from its parts, which may stand elsewhere. `value` is what
+    /// `case.json` would hold.
+    ///
+    /// # Errors
+    ///
+    /// When the case does not fit its schema.
+    pub fn of(value: Value, sources: Vec<Source>) -> Result<Case, String> {
+        let schema = read_json(&format!("{DIR}/case.schema.json"))?;
+        if let Some(problem) = misfit(&schema, &schema, &value, "") {
+            return Err(problem);
+        }
+        let id = value.get("id").and_then(Value::as_str).unwrap_or_default();
+        Ok(Case {
+            id: id.to_owned(),
+            value,
+            sources,
+        })
+    }
+
     /// Its id.
     #[must_use]
     pub fn id(&self) -> &str {

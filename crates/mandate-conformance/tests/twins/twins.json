@@ -1,0 +1,5676 @@
+{
+ "twins": {
+  "cancel-race/a-cancel-after-a-halt-that-left-the-run-for-an-acti-bb77aa4a": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     },
+     {
+      "on": "adapters.csv.find_csv",
+      "nth": 1,
+      "do": "answer",
+      "answer": "not_applied"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "halt"
+    },
+    {
+     "of": 3,
+     "do": "cancel",
+     "run": "run1"
+    },
+    {
+     "of": 4,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-90",
+     "seen": [
+      "cancel_requested",
+      "cancel_requested"
+     ],
+     "twin": [
+      "cancel_requested"
+     ]
+    }
+   ]
+  },
+  "cancel-race/a-person-s-answer-given-on-the-view-before-the-canc-ba14f9f3": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 3,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "answer",
+     "value": "yes",
+     "meanwhile": [
+      {
+       "of": 2,
+       "do": "cancel",
+       "run": "run1"
+      }
+     ],
+     "expect": {
+      "refused": "run_ended"
+     }
+    }
+   ]
+  },
+  "cancel-race/a-resume-first-then-the-cancel-the-run-is-cancelled-once": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 3,
+     "do": "cancel",
+     "run": "run1"
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run1",
+     "rule": "JNL-21",
+     "expect": {
+      "refused": "run_ended"
+     }
+    }
+   ]
+  },
+  "effects/a-denial-fails-the-run-without-sending": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "decline"
+    }
+   ]
+  },
+  "effects/an-action-that-ends-unknown-makes-the-run-need-atte-141bac77": {
+   "program": "write",
+   "setup": {
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "effects/an-approval-authorizes-exactly-the-action-that-was-shown": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve",
+     "forge": "text",
+     "expect": {
+      "refused": "shown_mismatch"
+     }
+    },
+    {
+     "of": 3,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "DEC-62",
+     "seen": [
+      "decision_received"
+     ],
+     "twin": [
+      "decision_refused",
+      "decision_received"
+     ]
+    }
+   ]
+  },
+  "effects/an-approval-given-on-an-older-view-of-the-run-is-re-bec7b3a9": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 4,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 3,
+     "why": "1.0 binds a decision to the question that was shown and to no revision of the run"
+    }
+   ]
+  },
+  "effects/applied-but-unanswered-attention-then-reconciliatio-2f3ce495": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ]
+  },
+  "effects/not-applied-after-reconciliation-it-is-sent-again-u-e3e0e242": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ]
+  },
+  "effects/r08-a-late-approval-of-a-cancelled-run-sends-nothing": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve",
+     "meanwhile": [
+      {
+       "of": 2,
+       "do": "cancel",
+       "run": "run1"
+      }
+     ],
+     "expect": {
+      "refused": "run_ended"
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 4,
+     "why": "it is the same late decision on a newer revision"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "defect-18",
+     "seen": [
+      "decision_received",
+      "action_authorized"
+     ],
+     "twin": []
+    }
+   ]
+  },
+  "effects/r15-past-the-deadline-nothing-is-sent-whether-the-c-5b7e517e": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    },
+    "answer_within": "1m"
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "advance",
+     "by": "59000ms"
+    },
+    {
+     "of": 3,
+     "do": "tick"
+    },
+    {
+     "of": 4,
+     "do": "advance",
+     "by": "1001ms",
+     "rule": "DEC-55"
+    },
+    {
+     "of": 5,
+     "do": "tick"
+    },
+    {
+     "of": 6,
+     "do": "start",
+     "run": "run2",
+     "mode": "supervised",
+     "input": {
+      "no": "A-2",
+      "n": 1
+     }
+    },
+    {
+     "of": 7,
+     "do": "advance",
+     "by": "61000ms"
+    },
+    {
+     "of": 8,
+     "do": "decide",
+     "run": "run2",
+     "by": "ana",
+     "kind": "approve",
+     "rule": "DEC-55",
+     "expect": {
+      "refused": "expired"
+     }
+    },
+    {
+     "do": "tick"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "DEC-55",
+     "seen": [
+      "decision_received"
+     ],
+     "twin": [
+      "decision_refused",
+      "wait_expired"
+     ]
+    }
+   ]
+  },
+  "effects/stays-open-across-resumes-and-blocks-a-clean-end-ev-3ecabdc2": {
+   "program": "write",
+   "setup": {
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 3,
+     "do": "cancel",
+     "run": "run1"
+    }
+   ]
+  },
+  "halt/ends-the-open-runs-of-every-tenant-and-refuses-thei-7cdca38a": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run2"
+    },
+    {
+     "of": 4,
+     "do": "halt"
+    },
+    {
+     "of": 5,
+     "do": "start",
+     "run": "run3",
+     "expect": {
+      "refused": "halted"
+     }
+    },
+    {
+     "of": 6,
+     "do": "start",
+     "run": "run4",
+     "expect": {
+      "refused": "halted"
+     }
+    },
+    {
+     "of": 7,
+     "do": "start",
+     "run": "run5",
+     "expect": {
+      "refused": "halted"
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 3,
+     "why": "1.0 has no tenants: a halt holds for the whole ledger"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-90",
+     "seen": [
+      "cancel_requested",
+      "wait_closed",
+      "run_cancelled"
+     ],
+     "twin": []
+    },
+    {
+     "run": "run2",
+     "rule": "JNL-90",
+     "seen": [
+      "cancel_requested",
+      "wait_closed",
+      "run_cancelled"
+     ],
+     "twin": []
+    }
+   ]
+  },
+  "halt/is-recorded-with-who-lifted-it-brings-no-run-back-a-05614d5e": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "halt"
+    },
+    {
+     "of": 3,
+     "do": "lift"
+    },
+    {
+     "of": 6,
+     "do": "resume",
+     "run": "run1",
+     "rule": "JNL-90",
+     "expect": {
+      "state": "waiting"
+     }
+    },
+    {
+     "of": 7,
+     "do": "start",
+     "run": "run2"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-90",
+     "seen": [
+      "cancel_requested",
+      "wait_closed",
+      "run_cancelled"
+     ],
+     "twin": []
+    }
+   ]
+  },
+  "halt/refuses-a-start-and-every-resume-in-the-tenant-befo-37fc786a": {
+   "program": "write",
+   "setup": {
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "halt"
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-2",
+      "n": 1
+     },
+     "expect": {
+      "refused": "halted"
+     }
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run1",
+     "rule": "JNL-90",
+     "expect": {
+      "state": "attention_required"
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 5,
+     "why": "1.0 has no tenants: a halt holds for the whole ledger"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-90",
+     "seen": [
+      "cancel_requested"
+     ],
+     "twin": []
+    }
+   ]
+  },
+  "halt/replays-and-its-view-lists-no-decision-for-the-halt-s-cancel": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "halt"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-90",
+     "seen": [
+      "cancel_requested",
+      "wait_closed",
+      "run_cancelled"
+     ],
+     "twin": []
+    }
+   ]
+  },
+  "recovery/a-run-still-waiting-replays-as-partial": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    }
+   ]
+  },
+  "recovery/compares-values-by-content-not-by-key-order-so-a-re-8dbfbb77": {
+   "program": "same",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "x": {
+       "a": 2,
+       "zz": 1
+      },
+      "y": {
+       "zz": 1,
+       "a": 2
+      }
+     }
+    }
+   ]
+  },
+  "recovery/crash-after-dispatch-before-the-call-one-call-in-to-30128b12": {
+   "program": "read",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "crash": [
+     {
+      "at": "before_call",
+      "call": "adapters.text.read_text_folder"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "recovery/crash-after-the-result-is-recorded-the-agent-is-not-62fe94bb": {
+   "program": "read",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "command_completed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "recovery/crash-between-the-call-and-its-record-a-delegate-ru-b98d79f3": {
+   "program": "read",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "crash": [
+     {
+      "at": "before_commit",
+      "event": "command_completed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "recovery/idempotent-adapter-crash-after-commit-sent-once-on-resume": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_committed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "recovery/idempotent-adapter-crash-after-execute-re-sent-unde-c1b5955d": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_call",
+      "call": "adapters.csv.write_new_csv"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "recovery/non-retryable-adapter-crash-after-commit-never-re-s-cbd15cea": {
+   "program": "write",
+   "setup": {
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_committed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "recovery/rebuilds-a-finished-run-from-the-journal-with-no-ad-d7d5290f": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "recovery/reconcilable-adapter-crash-after-commit-the-system-ef1b5528": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_committed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_reconciled",
+      "run_succeeded"
+     ],
+     "twin": [
+      "action_reconciled",
+      "action_committed",
+      "action_confirmed",
+      "run_succeeded"
+     ]
+    }
+   ]
+  },
+  "recovery/reconcilable-adapter-crash-after-execute-reconciled-73302ead": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_call",
+      "call": "adapters.csv.write_new_csv"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "messages/a-duplicate-is-ignored-the-same-key-with-another-pa-67603ebe": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "answer",
+     "value": "yes"
+    },
+    {
+     "of": 3,
+     "do": "repeat_decision",
+     "signature": "same"
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 4,
+     "why": "the same signature again is one decision; another value needs another signature"
+    },
+    {
+     "of": 5,
+     "why": "a question that is answered can not be shown again"
+    }
+   ]
+  },
+  "messages/an-answer-to-an-older-view-of-the-run-is-refused-an-67aac16f": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 4,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "answer",
+     "value": "yes"
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 3,
+     "why": "1.0 binds a decision to the question that was shown and to no revision of the run"
+    }
+   ]
+  },
+  "repeated-start/starts-another-run-when-the-caller-gives-no-id": {
+   "program": "write",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-2",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "start-handoff/is-refused-in-a-scope-halted-after-the-run-ran-and-e37d358d": {
+   "program": "write",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "halt"
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-2",
+      "n": 1
+     },
+     "expect": {
+      "refused": "halted"
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 4,
+     "why": "a start of 1.0 names no run: each start is a new run"
+    }
+   ]
+  },
+  "operations/claims-sends-once-and-confirms-its-claim-in-the-tra-17e17702": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "operations/decides-a-second-run-run-against-the-owner-each-par-8f400748": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 6,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 8,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 10,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 12,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 14,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 16,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 18,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 20,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 22,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 24,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 26,
+     "why": "it differs in the server's schemas alone"
+    },
+    {
+     "of": 28,
+     "why": "it differs in the server's schemas alone"
+    }
+   ]
+  },
+  "operations/does-not-claim-a-second-time-when-its-worker-died-r-96416d2a": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "operation_claimed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "operations/held-at-the-hold-point-and-resumed-is-evaluated-ane-5022bd71": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "operation_held"
+     }
+    ],
+    "approved": "live"
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run2"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "format-journal",
+     "seen": [
+      "operation_held",
+      "operation_held"
+     ],
+     "twin": [
+      "operation_held"
+     ]
+    }
+   ]
+  },
+  "operations/of-an-owner-whose-response-was-lost-with-equal-argu-3a03b60d": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     },
+     "rule": "JNL-88",
+     "expect": {
+      "state": "attention_required"
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_reused",
+      "run_succeeded"
+     ],
+     "twin": [
+      "operation_held",
+      "run_attention_required"
+     ]
+    }
+   ]
+  },
+  "operations/of-an-owner-whose-response-was-lost-with-other-argu-81dfcd6b": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 2
+     },
+     "rule": "JNL-88",
+     "expect": {
+      "state": "attention_required"
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_conflict",
+      "run_failed"
+     ],
+     "twin": [
+      "operation_held",
+      "run_attention_required"
+     ]
+    }
+   ]
+  },
+  "operations/the-owner-confirms-c-reuses-both-exports-verify-sho-bddc8123": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 9,
+     "why": "it repeats the first part for another package"
+    }
+   ]
+  },
+  "operations/the-read-only-run-claims-nothing-the-live-run-claim-ca15bcd3": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "approved": "live"
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "mode": "dry_run",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-86",
+     "seen": [
+      "action_prepared"
+     ],
+     "twin": [
+      "operation_claimed",
+      "action_prepared"
+     ]
+    },
+    {
+     "run": "run2",
+     "rule": "JNL-86",
+     "seen": [
+      "operation_claimed"
+     ],
+     "twin": [
+      "operation_taken_over"
+     ]
+    }
+   ]
+  },
+  "operations/the-second-fails-with-idempotency-conflict-when-the-dee0e538": {
+   "program": "two",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "a": "A-1",
+      "n": 1,
+      "b": "A-1",
+      "m": 2
+     }
+    }
+   ]
+  },
+  "operations/the-second-uses-the-first-s-receipt-when-the-argume-5bd4db32": {
+   "program": "two",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "a": "A-1",
+      "n": 1,
+      "b": "A-1",
+      "m": 1
+     }
+    }
+   ]
+  },
+  "operations/while-the-owner-waits-for-a-person-no-outbox-row-st-b89174cd": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "approved": "live"
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 5,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    },
+    {
+     "of": 6,
+     "do": "resume",
+     "run": "run2"
+    }
+   ]
+  },
+  "operations/whose-cancel-was-requested-ends-cancelled-without-l-bed0562f": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "run_running",
+      "nth": 2
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "cancel",
+     "run": "run2",
+     "rule": "defect-15",
+     "expect": {
+      "state": "cancelled"
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run2",
+     "rule": "JNL-21",
+     "expect": {
+      "refused": "run_ended"
+     }
+    }
+   ]
+  },
+  "operations/whose-claim-is-confirmed-with-other-arguments-fails-8fbd8f6e": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 2
+     }
+    }
+   ]
+  },
+  "operations/whose-owner-never-sent-and-has-ended-takes-the-clai-eb24b042": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "approved": "live"
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "cancel",
+     "run": "run1"
+    },
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "operations/whose-owner-s-write-was-refused-rejected-takes-the-cdd2199a": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "refuse",
+      "fault": "not_allowed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 5,
+     "do": "reconcile",
+     "run": "run1",
+     "rule": "defect-10",
+     "expect": {
+      "refused": "not_reconcilable"
+     }
+    }
+   ]
+  },
+  "operations/whose-worker-died-after-each-step-does-not-record-t-eab70f46": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "operation_reused"
+     },
+     {
+      "at": "after_commit",
+      "event": "operation_conflict"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run2"
+    },
+    {
+     "of": 5,
+     "do": "start",
+     "run": "run3",
+     "input": {
+      "no": "A-1",
+      "n": 2
+     }
+    },
+    {
+     "of": 6,
+     "do": "resume",
+     "run": "run3"
+    }
+   ]
+  },
+  "operations/whose-worker-died-after-the-server-applied-its-writ-8f016e0f": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_call",
+      "call": "adapters.csv.write_new_csv"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "operations/whose-worker-died-right-after-its-confirmation-does-fdbd2636": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_confirmed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "operations/whose-worker-died-right-after-its-take-over-does-no-b1bfd0e9": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "operation_taken_over"
+     }
+    ],
+    "approved": "live"
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "cancel",
+     "run": "run1"
+    },
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run2"
+    }
+   ]
+  },
+  "operations-rest/an-owner-of-a-internal-connector-that-has-not-settl-64e6c0b1": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 5,
+     "do": "reconcile",
+     "run": "run1"
+    },
+    {
+     "of": 6,
+     "do": "resume",
+     "run": "run2"
+    }
+   ]
+  },
+  "operations-rest/comes-before-its-reuse-command-when-it-conflicts-an-7057cbca": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 2
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 5,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 6,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 7,
+     "why": "it repeats the first part for another package"
+    }
+   ]
+  },
+  "operations-rest/dispatched-and-reconcilable-resumed-after-b-confirm-24fd3ca6": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_call",
+      "call": "adapters.csv.write_new_csv"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     },
+     "rule": "JNL-88",
+     "expect": {
+      "state": "attention_required"
+     }
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_reused",
+      "run_succeeded"
+     ],
+     "twin": [
+      "operation_held",
+      "run_attention_required"
+     ]
+    }
+   ]
+  },
+  "operations-rest/dispatched-its-worker-dead-before-the-send-resumed-56856200": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_committed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_reconciled",
+      "run_succeeded"
+     ],
+     "twin": [
+      "action_reconciled",
+      "action_committed",
+      "action_confirmed",
+      "run_succeeded"
+     ]
+    }
+   ]
+  },
+  "operations-rest/ends-a-second-run-cancelled-when-it-holds-not-appli-f6b98b45": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_committed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "cancel",
+     "run": "run2"
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 6,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 7,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 8,
+     "why": "it repeats the first part for another package"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_held"
+     ],
+     "twin": [
+      "operation_held"
+     ]
+    }
+   ]
+  },
+  "operations-rest/idempotent-and-sent-a-crash-after-the-server-applie-a99c63c7": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_call",
+      "call": "adapters.csv.write_new_csv"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run2"
+    }
+   ]
+  },
+  "operations-rest/is-a-key-like-any-other-a-second-run-with-equal-arg-652d7b98": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run3",
+     "input": {
+      "no": "A-1",
+      "n": 2
+     }
+    }
+   ]
+  },
+  "operations-rest/is-made-from-the-owner-s-program-as-the-store-holds-cc544834": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     },
+     "rule": "JNL-88",
+     "expect": {
+      "state": "attention_required"
+     }
+    },
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run3",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     },
+     "rule": "JNL-88",
+     "expect": {
+      "state": "attention_required"
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_reused",
+      "run_succeeded"
+     ],
+     "twin": [
+      "operation_held",
+      "run_attention_required"
+     ]
+    },
+    {
+     "run": "run3",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reused",
+      "run_succeeded"
+     ],
+     "twin": [
+      "operation_held",
+      "run_attention_required"
+     ]
+    }
+   ]
+  },
+  "operations-rest/not-sent-a-crash-after-its-commit-b-asks-and-holds-cdacc1c7": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_committed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run3",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 6,
+     "do": "resume",
+     "run": "run2"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_reconciled",
+      "run_succeeded"
+     ],
+     "twin": [
+      "action_reconciled",
+      "action_committed",
+      "action_confirmed",
+      "run_succeeded"
+     ]
+    },
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_held"
+     ],
+     "twin": [
+      "operation_held"
+     ]
+    }
+   ]
+  },
+  "operations-rest/of-an-owner-that-committed-and-never-sent-gets-the-9439ea9b": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_committed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_held"
+     ],
+     "twin": [
+      "operation_held"
+     ]
+    }
+   ]
+  },
+  "operations-rest/one-of-a-confidential-connector-is-used-by-a-second-95b07adb": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "operations-rest/prepared-waiting-for-a-person-approved-in-another-r-84eacc8f": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    }
+   ]
+  },
+  "operations-rest/reset-to-prepared-then-d-its-worker-dies-before-the-d0a73e83": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     }
+    ],
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "action_committed",
+      "nth": 2
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 4,
+     "do": "reconcile",
+     "run": "run1"
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_reconciled",
+      "run_succeeded"
+     ],
+     "twin": [
+      "action_reconciled",
+      "action_committed",
+      "action_confirmed",
+      "run_succeeded"
+     ]
+    }
+   ]
+  },
+  "operations-rest/unknown-outcome-resumed-adopts-the-receipt-also-whe-ff41b3ab": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     },
+     "rule": "JNL-88",
+     "expect": {
+      "state": "attention_required"
+     }
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_reused",
+      "run_succeeded"
+     ],
+     "twin": [
+      "operation_held",
+      "run_attention_required"
+     ]
+    },
+    {
+     "run": "run1",
+     "rule": "JNL-38",
+     "seen": [
+      "run_running",
+      "action_reconciled",
+      "operation_reused"
+     ],
+     "twin": [
+      "action_reconciled",
+      "run_running"
+     ]
+    }
+   ]
+  },
+  "operations-rest/unknown-outcome-resumed-in-another-runtime-with-ano-a803dc64": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     },
+     {
+      "on": "adapters.csv.find_csv",
+      "nth": 1,
+      "do": "answer",
+      "answer": "unknown"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_unknown",
+      "run_attention_required"
+     ],
+     "twin": [
+      "action_unknown",
+      "run_attention_required",
+      "action_reconciled"
+     ]
+    }
+   ]
+  },
+  "operations-nullkey/with-equal-arguments-and-a-transport-that-changes-t-65d05e7b": {
+   "program": "two",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "a": "A-1",
+      "n": 1,
+      "b": "A-1",
+      "m": 1
+     }
+    }
+   ]
+  },
+  "operations-ground/an-unhandled-rejected-from-a-write-fails-the-run-wh-18257cc8": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "refuse",
+      "fault": "not_allowed"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "operations-ground/cancelled-then-reconciled-as-not-applied-prepared-w-86e07a12": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "cancel",
+     "run": "run1"
+    },
+    {
+     "of": 5,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-36",
+     "seen": [
+      "action_reconciled",
+      "run_running"
+     ],
+     "twin": [
+      "action_reconciled"
+     ]
+    }
+   ]
+  },
+  "operations-ground/cancelled-while-it-waits-for-a-person-s-authorizati-d1d8f8a9": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "cancel",
+     "run": "run1"
+    }
+   ]
+  },
+  "operations-ground/every-send-of-a-run-its-retries-and-its-reconciliat-18839409": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 2,
+      "do": "lost_before"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 5,
+     "do": "start",
+     "run": "run3",
+     "input": {
+      "no": "A-3",
+      "n": 1
+     }
+    },
+    {
+     "of": 7,
+     "do": "reconcile",
+     "run": "run3"
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 4,
+     "why": "1.0 has no map of writes"
+    }
+   ]
+  },
+  "operations-ground/mandate-cancel-a-run-that-needs-attention-with-an-u-245bb2b4": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "cancel",
+     "run": "run1"
+    }
+   ]
+  },
+  "irreversible-tool/is-authorized-by-the-owner-when-nothing-is-configur-576b09ab": {
+   "program": "sign",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv",
+      "effect": "irreversible"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 5,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    },
+    {
+     "of": 7,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    }
+   ]
+  },
+  "irreversible-tool/the-same-tool-unmarked-is-authorized-by-policy-as-before-0-8": {
+   "program": "sign",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 5,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    }
+   ]
+  },
+  "irreversible-value/policy-authorization-still-requires-a-clerk-to-appr-b3265234": {
+   "program": "sign",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 4,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    }
+   ]
+  },
+  "gate4/waits-for-the-person-all-the-same": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "mode": "supervised",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "connectors/a-500-on-a-write-is-an-unknown-outcome-never-sent-a-b582b79f": {
+   "program": "draft",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "error_before"
+     },
+     {
+      "on": "adapters.csv.find_csv",
+      "nth": 1,
+      "do": "answer",
+      "answer": "unknown"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 7,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_unknown",
+      "run_attention_required"
+     ],
+     "twin": [
+      "action_unknown",
+      "run_attention_required",
+      "action_reconciled"
+     ]
+    }
+   ]
+  },
+  "connectors/a-crash-after-the-write-was-sent-the-resumed-run-as-e15d4cbc": {
+   "program": "draft",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "crash": [
+     {
+      "at": "after_call",
+      "call": "adapters.csv.write_new_csv"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "connectors/a-design-run-asks-no-server-nothing-is-listed-nothing-called": {
+   "program": "draft",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "approved": null
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "mode": "test",
+     "input": {
+      "no": "A-1"
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-36",
+     "seen": [
+      "run_running",
+      "run_succeeded"
+     ],
+     "twin": [
+      "run_running",
+      "action_prepared",
+      "action_would_apply",
+      "run_succeeded"
+     ]
+    }
+   ]
+  },
+  "connectors/a-network-error-on-a-write-is-an-unknown-outcome-ne-9012bb0c": {
+   "program": "draft",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_before"
+     },
+     {
+      "on": "adapters.csv.find_csv",
+      "nth": 1,
+      "do": "answer",
+      "answer": "unknown"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 7,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_unknown",
+      "run_attention_required"
+     ],
+     "twin": [
+      "action_unknown",
+      "run_attention_required",
+      "action_reconciled"
+     ]
+    }
+   ]
+  },
+  "connectors/a-read-only-run-sends-no-write-the-action-would-apply": {
+   "program": "draft",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "approved": null
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "mode": "dry_run",
+     "input": {
+      "no": "A-1"
+     }
+    }
+   ]
+  },
+  "connectors/a-result-without-structuredcontent-on-a-write-is-an-e15256a1": {
+   "program": "draft",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "return",
+      "raw": "made-up"
+     },
+     {
+      "on": "adapters.csv.find_csv",
+      "nth": 1,
+      "do": "answer",
+      "answer": "unknown"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 7,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_unknown",
+      "run_attention_required"
+     ],
+     "twin": [
+      "action_unknown",
+      "run_attention_required",
+      "action_reconciled"
+     ]
+    }
+   ]
+  },
+  "connectors/an-item-whose-write-the-server-answers-with-iserror-18a857e8": {
+   "program": "two",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 2,
+      "do": "lost_before"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "a": "A-1",
+      "n": 1,
+      "b": "A-2",
+      "m": 1
+     }
+    }
+   ]
+  },
+  "connectors/commits-each-item-as-an-action-of-its-own-by-policy-72af0785": {
+   "program": "three",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "a": "A-1",
+      "b": "A-2",
+      "c": "A-3"
+     }
+    }
+   ]
+  },
+  "connectors/gives-a-read-s-result-to-the-program-as-the-declare-4b6e292e": {
+   "program": "read",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1"
+    }
+   ]
+  },
+  "connectors/iserror-on-a-write-is-an-unknown-outcome-never-sent-1438b1f1": {
+   "program": "draft",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "error_after"
+     },
+     {
+      "on": "adapters.csv.find_csv",
+      "nth": 1,
+      "do": "answer",
+      "answer": "unknown"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 7,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-83",
+     "seen": [
+      "action_unknown",
+      "run_attention_required"
+     ],
+     "twin": [
+      "action_unknown",
+      "run_attention_required",
+      "action_reconciled"
+     ]
+    }
+   ]
+  },
+  "connectors/lose-response-the-action-is-unknown-the-run-stops-r-5f4d6a7d": {
+   "program": "draft",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    },
+    {
+     "of": 6,
+     "do": "reconcile",
+     "run": "run1"
+    }
+   ]
+  },
+  "connectors/names-an-item-s-action-by-the-map-and-the-key-not-b-863f3e9e": {
+   "program": "two",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "a": "A-1",
+      "n": 1,
+      "b": "A-2",
+      "m": 1
+     }
+    }
+   ]
+  },
+  "connectors/reads-and-writes-end-to-end-each-call-a-journaled-c-8e30962b": {
+   "program": "draft",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "made-up"
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1"
+     }
+    }
+   ]
+  },
+  "connectors/resumes-in-the-middle-of-a-batch-the-items-that-wer-2b9c2084": {
+   "program": "three",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_call",
+      "call": "adapters.csv.write_new_csv",
+      "nth": 2
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 4,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "a": "A-1",
+      "b": "A-2",
+      "c": "A-3"
+     }
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    }
+   ]
+  },
+  "decisions/a-cancel-is-always-taken-a-signature-that-holds-say-36d41eb6": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "cancel",
+     "run": "run1"
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 4,
+     "why": "it repeats the cancel with signed records, which 1.0 does not have for a cancel"
+    },
+    {
+     "of": 6,
+     "why": "it repeats the cancel with signed records, which 1.0 does not have for a cancel"
+    },
+    {
+     "of": 8,
+     "why": "it repeats the cancel with signed records, which 1.0 does not have for a cancel"
+    },
+    {
+     "of": 10,
+     "why": "it repeats the cancel with signed records, which 1.0 does not have for a cancel"
+    },
+    {
+     "of": 12,
+     "why": "it repeats the cancel with signed records, which 1.0 does not have for a cancel"
+    },
+    {
+     "of": 14,
+     "why": "it repeats the cancel with signed records, which 1.0 does not have for a cancel"
+    }
+   ]
+  },
+  "decisions/asks-a-role-where-a-question-names-one-0-4-a-member-696d8fc3": {
+   "program": "approve",
+   "setup": {
+    "people": {
+     "alice": {
+      "roles": [
+       "owner"
+      ]
+     },
+     "bob": {
+      "roles": [
+       "reviewer"
+      ]
+     },
+     "carol": {
+      "roles": []
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "note": "made-up"
+     }
+    },
+    {
+     "of": 3,
+     "do": "decide",
+     "run": "run1",
+     "by": "alice",
+     "kind": "approve"
+    },
+    {
+     "of": 5,
+     "do": "decide",
+     "run": "run1",
+     "by": "bob",
+     "kind": "approve"
+    },
+    {
+     "of": 7,
+     "do": "decide",
+     "run": "run1",
+     "by": "carol",
+     "kind": "answer",
+     "value": "yes",
+     "expect": {
+      "refused": "role_not_held"
+     }
+    },
+    {
+     "of": 9,
+     "do": "decide",
+     "run": "run1",
+     "by": "carol",
+     "kind": "answer",
+     "value": "yes",
+     "expect": {
+      "refused": "role_not_held"
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "DEC-33",
+     "seen": [
+      "decision_refused",
+      "decision_refused"
+     ],
+     "twin": []
+    }
+   ]
+  },
+  "decisions/can-be-a-decline-the-criterion-is-unmet-by-a-decisi-febdaee2": {
+   "program": "approve",
+   "setup": {
+    "people": {
+     "ana": {
+      "roles": [
+       "owner"
+      ]
+     },
+     "bob": {
+      "roles": [
+       "reviewer"
+      ]
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "note": "made-up"
+     }
+    },
+    {
+     "of": 3,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "decline",
+     "rule": "IR-101",
+     "expect": {
+      "state": "failed"
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "IR-101",
+     "seen": [
+      "evidence_recorded",
+      "run_running",
+      "wait_opened",
+      "run_waiting"
+     ],
+     "twin": [
+      "evidence_recorded",
+      "run_running",
+      "run_failed"
+     ]
+    }
+   ]
+  },
+  "decisions/is-stored-with-its-signature-named-by-the-events-an-6f37206a": {
+   "program": "approve",
+   "setup": {
+    "people": {
+     "ana": {
+      "roles": [
+       "owner"
+      ]
+     },
+     "bob": {
+      "roles": [
+       "reviewer"
+      ]
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "note": "made-up"
+     }
+    },
+    {
+     "of": 3,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    },
+    {
+     "of": 5,
+     "do": "decide",
+     "run": "run1",
+     "by": "bob",
+     "kind": "approve"
+    },
+    {
+     "of": 7,
+     "do": "decide",
+     "run": "run1",
+     "by": "bob",
+     "kind": "answer",
+     "value": "yes"
+    }
+   ]
+  },
+  "decisions/is-taken-once-the-same-message-again-changes-nothing": {
+   "program": "approve",
+   "setup": {
+    "people": {
+     "ana": {
+      "roles": [
+       "owner"
+      ]
+     },
+     "bob": {
+      "roles": [
+       "reviewer"
+      ]
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "note": "made-up"
+     }
+    },
+    {
+     "of": 3,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "approve"
+    },
+    {
+     "of": 4,
+     "do": "repeat_decision",
+     "signature": "same"
+    },
+    {
+     "of": 6,
+     "do": "repeat_decision",
+     "signature": "another",
+     "rule": "DEC-57",
+     "expect": {
+      "state": "waiting"
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "DEC-57",
+     "seen": [
+      "decision_refused"
+     ],
+     "twin": []
+    }
+   ]
+  },
+  "budget/the-run-s-limit-is-the-smaller-of-the-caller-s-and-463ffbc6": {
+   "program": "budget",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "1",
+       "b.txt": "2"
+      }
+     }
+    },
+    "model": [
+     {
+      "raw": "{\"no\":\"1\"}",
+      "tokens": 3900
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    }
+   ]
+  },
+  "journal-chain/are-never-events-the-event-list-is-what-it-was": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    }
+   ]
+  },
+  "journal-chain/are-signed-by-the-evidence-key-at-every-state-chang-3121be98": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "answer",
+     "value": "yes"
+    }
+   ]
+  },
+  "journal-verify/carries-the-events-with-their-time-and-hash-the-anc-5ae81e45": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "answer",
+     "value": "yes"
+    }
+   ]
+  },
+  "journal-verify/is-a-function-of-the-export-and-the-keys-what-the-r-61fc7493": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "answer",
+     "value": "yes"
+    }
+   ]
+  },
+  "ladder/a-workflow-with-neither-an-owner-nor-an-envelope-st-a9370e4e": {
+   "program": "write",
+   "setup": {
+    "approved": "live"
+   },
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1",
+     "mode": "test",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run2",
+     "mode": "dry_run",
+     "input": {
+      "no": "A-2",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run3",
+     "input": {
+      "no": "A-3",
+      "n": 1
+     }
+    }
+   ],
+   "differs": [
+    {
+     "run": "run1",
+     "rule": "JNL-36",
+     "seen": [
+      "run_running",
+      "run_succeeded"
+     ],
+     "twin": [
+      "run_running",
+      "action_prepared",
+      "action_would_apply",
+      "run_succeeded"
+     ]
+    }
+   ]
+  },
+  "ladder/starts-in-no-mode-before-a-member-of-the-owner-role-a9de0d37": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "approved": null
+   },
+   "steps": [
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run3",
+     "input": {
+      "no": "A-3",
+      "n": 1
+     },
+     "expect": {
+      "refused": "package_not_approved"
+     }
+    },
+    {
+     "do": "approve_package",
+     "by": "ana",
+     "mode": "live"
+    },
+    {
+     "of": 7,
+     "do": "start",
+     "run": "run6",
+     "input": {
+      "no": "A-6",
+      "n": 1
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 1,
+     "why": "1.0 needs no approval for a test or a dry run"
+    },
+    {
+     "of": 2,
+     "why": "1.0 needs no approval for a test or a dry run"
+    },
+    {
+     "of": 5,
+     "why": "1.0 needs no approval for a test or a dry run"
+    },
+    {
+     "of": 6,
+     "why": "1.0 needs no approval for a test or a dry run"
+    }
+   ]
+  },
+  "operations-rest/one-of-a-internal-connector-is-used-by-a-second-run-2b5a10f1": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "operations-rest/one-of-a-internal-connector-is-used-by-a-second-run-911a7bf6": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    }
+   ]
+  },
+  "operations-rest/unknown-outcome-resumed-while-the-server-does-not-a-92ede9e5": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "script": [
+     {
+      "on": "adapters.csv.write_new_csv",
+      "nth": 1,
+      "do": "lost_after"
+     },
+     {
+      "on": "adapters.csv.find_csv",
+      "nth": 1,
+      "do": "answer",
+      "answer": "unknown"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     },
+     "rule": "JNL-88",
+     "expect": {
+      "state": "attention_required"
+     }
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run1"
+    },
+    {
+     "of": 5,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_reused",
+      "run_succeeded"
+     ],
+     "twin": [
+      "operation_held",
+      "run_attention_required"
+     ]
+    },
+    {
+     "run": "run1",
+     "rule": "JNL-38",
+     "seen": [
+      "run_attention_required",
+      "run_running",
+      "action_reconciled",
+      "operation_reused"
+     ],
+     "twin": [
+      "run_attention_required",
+      "action_reconciled",
+      "action_reconciled",
+      "run_running"
+     ]
+    }
+   ]
+  },
+  "operations-rest/dispatched-and-reconcilable-whose-recovery-query-an-8e8d419c": {
+   "program": "write",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    },
+    "crash": [
+     {
+      "at": "after_call",
+      "call": "adapters.csv.write_new_csv"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     }
+    },
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run2",
+     "input": {
+      "no": "A-1",
+      "n": 1
+     },
+     "rule": "JNL-88",
+     "expect": {
+      "state": "attention_required"
+     }
+    },
+    {
+     "of": 4,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "differs": [
+    {
+     "run": "run2",
+     "rule": "JNL-88",
+     "seen": [
+      "operation_reconciled",
+      "operation_reused",
+      "run_succeeded"
+     ],
+     "twin": [
+      "operation_held",
+      "run_attention_required"
+     ]
+    },
+    {
+     "run": "run1",
+     "rule": "JNL-88",
+     "seen": [
+      "action_unknown",
+      "action_reconciled",
+      "operation_reused"
+     ],
+     "twin": [
+      "action_reconciled"
+     ]
+    }
+   ]
+  },
+  "operations-nullkey/with-equal-arguments-one-request-and-the-second-ite-ea16c305": {
+   "program": "two",
+   "setup": {
+    "adapters": {
+     "adapters.csv.write_new_csv": {
+      "retry": "reconcilable",
+      "key": "name",
+      "reconcile": "find_csv"
+     },
+     "adapters.csv.find_csv": {
+      "effect": "read_only",
+      "retry": "read_only"
+     }
+    }
+   },
+   "steps": [
+    {
+     "of": 3,
+     "do": "start",
+     "run": "run1",
+     "input": {
+      "a": "A-1",
+      "n": 1,
+      "b": "A-1",
+      "m": 1
+     }
+    }
+   ],
+   "leaves_out": [
+    {
+     "of": 6,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 9,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 12,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 15,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 18,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 21,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 24,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 27,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 30,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 33,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 36,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 39,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 42,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 45,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 48,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 51,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 54,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 57,
+     "why": "it repeats the first part for another package"
+    },
+    {
+     "of": 60,
+     "why": "it repeats the first part for another package"
+    }
+   ]
+  },
+  "journal-verify/verifies-a-closed-run-the-chain-holds-and-the-signa-06954482": {
+   "program": "ask",
+   "steps": [
+    {
+     "of": 1,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 2,
+     "do": "decide",
+     "run": "run1",
+     "by": "ana",
+     "kind": "answer",
+     "value": "yes"
+    }
+   ]
+  },
+  "map/r11-gives-the-results-in-the-order-of-the-list-what-55eddade": {
+   "program": "infer",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "a",
+       "b.txt": "b",
+       "c.txt": "c"
+      }
+     }
+    },
+    "model": [
+     {
+      "raw": "{\"no\":\"moved a\"}"
+     },
+     {
+      "raw": "{\"no\":\"moved b\"}"
+     },
+     {
+      "raw": "{\"no\":\"moved c\"}"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1"
+    }
+   ],
+   "expect": {
+    "model": {
+     "calls": 3,
+     "given": [
+      {
+       "prompt": "Fix it.",
+       "give": "a"
+      },
+      {
+       "prompt": "Fix it.",
+       "give": "b"
+      },
+      {
+       "prompt": "Fix it.",
+       "give": "c"
+      }
+     ]
+    }
+   },
+   "results": {
+    "run1": 3
+   }
+  },
+  "map/r12-a-failed-item-is-that-item-s-outcome-and-the-ot-6c7461c4": {
+   "program": "infer",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "a",
+       "b.txt": "b",
+       "c.txt": "c"
+      }
+     }
+    },
+    "model": [
+     {
+      "raw": "{\"no\":\"moved a\"}"
+     },
+     {
+      "raw": "no luck"
+     },
+     {
+      "raw": "{\"no\":\"moved c\"}"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1"
+    }
+   ],
+   "expect": {
+    "model": {
+     "calls": 3
+    }
+   },
+   "results": {
+    "run1": 2
+   }
+  },
+  "map/without-it-the-program-handles-nothing-every-item-ran": {
+   "program": "infer",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "a",
+       "b.txt": "b",
+       "c.txt": "c"
+      }
+     }
+    },
+    "model": [
+     {
+      "raw": "no luck"
+     },
+     {
+      "raw": "no luck"
+     },
+     {
+      "raw": "no luck"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1"
+    }
+   ],
+   "expect": {
+    "model": {
+     "calls": 3
+    }
+   },
+   "results": {
+    "run1": 0
+   }
+  },
+  "map/resumes-after-a-crash-without-sending-a-finished-item-again": {
+   "program": "infer",
+   "setup": {
+    "inputs": {
+     "notes": {
+      "texts": {
+       "a.txt": "a",
+       "b.txt": "b",
+       "c.txt": "c"
+      }
+     }
+    },
+    "crash": [
+     {
+      "at": "after_commit",
+      "event": "command_completed",
+      "nth": 3
+     }
+    ],
+    "model": [
+     {
+      "raw": "{\"no\":\"moved a\"}"
+     },
+     {
+      "raw": "{\"no\":\"moved b\"}"
+     },
+     {
+      "raw": "{\"no\":\"moved c\"}"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "of": 2,
+     "do": "start",
+     "run": "run1"
+    },
+    {
+     "of": 3,
+     "do": "resume",
+     "run": "run1"
+    }
+   ],
+   "expect": {
+    "model": {
+     "calls": 3
+    }
+   },
+   "results": {
+    "run1": 3
+   }
+  }
+ },
+ "without": [
+  {
+   "why": "The language of 1.0 has no agent that runs with tools, no delegation and no supervision of one.",
+   "traces": [
+    "artifacts/keeps-bytes-in-a-content-addressed-directory",
+    "artifacts/records-what-each-test-ran-against-and-commits-the-e1c55b3a",
+    "artifacts/refuses-a-file-the-checks-never-saw",
+    "artifacts/refuses-to-commit-a-file-changed-after-its-test-the-afd60550",
+    "budget/gives-up-after-max-restarts",
+    "budget/joins-patch-and-tests-in-program-order-although-tes-a08df68f",
+    "budget/never-restarts-on-other-faults",
+    "budget/restarts-after-a-timeout-and-replay-waits-for-nothi-542adfe2",
+    "budget/until-the-provider-reports-what-it-cost",
+    "budget/with-durable-timers-waits-out-the-backoff-as-a-run-30920b25",
+    "child-env/is-matched-without-regard-to-case-on-windows-as-eve-f33c942f",
+    "child-env/is-not-there-when-the-runtime-was-told-none-the-chi-3ca3572c",
+    "child-env/keeps-what-a-program-needs-and-what-the-caller-name-7d9c2746",
+    "child-env/matches-names-as-windows-does-without-regard-to-cas-4abdef0e",
+    "child-env/reaches-the-verifier-process-with-or-without-a-mode-92e73f60",
+    "decisions/does-not-count-an-approval-by-name-as-one-once-deci-4c83bee2",
+    "decisions/in-unsigned-mode-takes-a-name-as-before-and-still-h-208399fd",
+    "decisions/takes-any-member-for-a-wait-that-asks-no-role-and-n-615a8328",
+    "decisions/takes-signed-decisions-for-an-earlier-package-too-u-5e1f0745",
+    "decisions/untouched-the-run-goes-on-to-the-pull-request",
+    "effects/the-run-is-not-terminal-until-the-action-settles",
+    "enforce/discards-a-result-that-comes-after-the-deadline-set-a54c5c4b",
+    "enforce/is-restartable-a-later-attempt-has-a-deadline-of-its-own",
+    "enforce/lets-a-run-whose-result-keeps-the-promise-succeed-a-fad8bea3",
+    "evidence/rotates-the-key-new-evidence-is-signed-by-the-new-o-27e82d14",
+    "evidence/signs-every-record-with-the-control-plane-s-key-nam-e9fe4c8a",
+    "fail-closed/is-not-reached-into-by-an-earlier-one-a-0-4-package-c7781edb",
+    "fail-closed/whose-agent-may-only-get-a-host-is-not-started-on-a-9da16ac6",
+    "fail-closed/whose-lock-binds-a-credential-is-not-started-on-a-r-18df1165",
+    "fail-closed/whose-lock-sets-all-three-loads-the-runtime-enforce-fbe22ebd",
+    "fixbug/a-failing-check-is-escalated-and-the-code-owner-is-faf39c48",
+    "fixbug/an-approval-not-given-before-its-deadline-is-unmet-5b27b910",
+    "fixbug/an-approval-that-arrives-after-its-deadline-before-1117fb8a",
+    "fixbug/answered-without-a-raise-the-run-asks-again-in-a-new-episode",
+    "fixbug/stopped-at-12-usd-a-person-raises-the-limit-to-50-u-a24c1bde",
+    "fixbug/when-the-code-owner-declines-an-answer-to-the-escal-ede3e213",
+    "paths/are-copied-by-realentries-as-files-of-their-own-a-w-3ac6bc20",
+    "paths/are-written-through-by-writewithin-the-file-s-other-212a9f93",
+    "paths/keeps-a-path-inside-its-root-relative-and-with-forw-4e530c0c",
+    "paths/refuses-a-path-outside-the-directory-or-through-a-l-508c0015",
+    "paths/refuses-an-absolute-path-elsewhere-the-root-itself-93c536ea",
+    "paths/refuses-another-drive-and-a-unc-path-on-windows",
+    "paths/writes-and-removes-through-real-directories-creatin-7731a47b",
+    "stages/are-the-door-s-for-the-workflow-stored-as-an-artifa-59a165d8",
+    "stages/fails-as-the-same-expression-fails-anywhere-else-wh-67e5b5fd",
+    "stages/is-shown-of-the-roles-to-the-one-it-is-to-alone-the-2024410b",
+    "stages/leaves-the-open-stage-open-when-the-run-waits-fails-95b7d9cb",
+    "stages/runs-the-expansion-s-stages-and-report-the-paths-of-75c04f20",
+    "stages/stop-the-run-when-the-stored-bytes-are-changed-and-488543f0",
+    "stages/writes-each-stage-and-each-report-in-order-with-the-b5f20652",
+    "supervision/asks-a-person-whether-to-try-again-and-tries-again-on-retry",
+    "supervision/holds-no-reservation-while-it-waits-on-a-durable-timer",
+    "supervision/is-shared-by-every-run-the-second-run-waits-for-a-t-d9520e75",
+    "supervision/keeps-a-reserve-for-work-a-person-waits-for-batch-r-7f07ad33",
+    "supervision/lets-the-failure-stand-on-any-other-answer-and-esca-2cf8e487",
+    "supervision/refuses-outright-when-too-many-calls-already-wait-b-3c8b8b2f",
+    "supervision/waits-and-sends-the-same-call-again-no-attempt-coun-f9e25c60"
+   ]
+  },
+  {
+   "why": "1.0 has no parallel map of agents and no map of writes; its map is infer_each, which has twins of its own here.",
+   "traces": [
+    "connectors/in-a-read-only-run-each-item-s-action-would-apply-a-377dab99",
+    "connectors/tells-a-verifier-of-a-0-6-package-s-run-to-escape-w-86b2ec84",
+    "connectors/the-same-key-over-other-parameters-is-neither-that-282f12d5",
+    "map/counts-each-item-s-delegation-as-one-of-the-envelop-989c39fe",
+    "map/fails-with-the-fault-of-the-first-failed-item-in-th-a6e6fab9",
+    "map/gives-an-empty-list-for-an-empty-list",
+    "map/hands-a-kind-only-to-an-agent-that-holds-it-a-reade-0983dffa",
+    "map/hands-each-item-s-delegation-the-scope-its-element-062c4373",
+    "map/holds-a-map-inside-a-map-to-what-the-outer-item-was-2a4fc4ea",
+    "map/holds-a-scope-chosen-at-run-time-to-the-capability-58491fd4",
+    "map/holds-the-delegations-of-its-items-to-the-envelope-46eeddcd",
+    "map/is-a-fault-the-program-can-handle",
+    "map/leaves-the-run-s-budgetexceeded-to-the-run-it-is-no-8f5f33a0",
+    "map/lets-a-delegation-of-the-body-narrow-further-inside-89e85f21",
+    "map/lets-the-program-tell-an-item-that-failed-from-one-00efcf15",
+    "map/moves-every-repository-inside-its-own-root-sixteen-964c15e0",
+    "map/one-at-a-time-items-may-write-the-same-scope-in-turn",
+    "map/reads-a-relative-path-below-the-capability-it-narro-f67f21d1",
+    "map/records-how-it-ended-once-also-when-a-resumed-run-c-d4860281",
+    "map/records-that-it-started-once-with-the-number-of-ite-59c1223f",
+    "map/refuses-a-delegation-that-names-a-scope-outside-wha-0233576d",
+    "map/refuses-a-list-longer-than-max-rejected-over-limit-a1b0d829",
+    "map/refuses-the-map-when-an-element-names-a-scope-outsi-1631c264",
+    "map/refuses-the-map-when-two-items-would-write-a-scope-28b9591c",
+    "map/refuses-the-map-when-two-items-would-write-the-same-24923cab",
+    "map/runs-item-i-under-map-i-its-commands-are-map-i-body",
+    "map/runs-items-whose-scopes-are-apart-however-alike-their-names",
+    "map/stops-the-items-not-yet-started-at-the-first-fault-9ed0d7be",
+    "map/stops-with-the-items-of-a-failed-branch-around-it",
+    "map/with-no-par-at-most-items-run-at-once",
+    "map/with-par-2-at-most-par-2-items-run-at-once",
+    "map/with-par-5-at-most-par-5-items-run-at-once",
+    "map/without-max-the-bound-is-the-envelope-s-agents",
+    "map/without-with-caps-the-delegation-is-granted-what-it-6a61e22d",
+    "operations-ground/an-unhandled-rejected-from-a-write-while-another-wr-3b818ca5",
+    "operations-ground/an-unhandled-rejected-from-a-write-while-another-wr-f167d568",
+    "operations-ground/an-unhandled-rejected-from-an-item-of-a-batch-commi-a10c1ff5",
+    "operations-nullkey/is-not-so-for-a-key-that-is-not-null-two-items-with-1cfe232e",
+    "operations-nullkey/with-other-arguments-one-request-and-the-second-ite-60d75303",
+    "operations/after-another-run-s-confirmed-claim-the-first-item-4061f368",
+    "operations/with-one-key-stay-one-action-under-today-s-shared-k-cf8260d6",
+    "operations/with-other-arguments-under-one-key-give-today-s-con-33ce1a56"
+   ]
+  },
+  {
+   "why": "1.0 has no envelope, no promotion from rung to rung and no approval of parts of a package: the owner approves the package.",
+   "traces": [
+    "cli-envelope/is-made-by-the-test-runner-s-own-people-for-a-progr-254a2a14",
+    "cli-envelope/starts-no-run-before-the-owner-approves-refuses-any-8cf80dd1",
+    "cli-promote/prints-a-run-s-id-as-text-a-terminal-does-not-act-on",
+    "cli-promote/promotes-a-workflow-one-rung-at-a-time-by-its-owner-06842dcf",
+    "envelope/authorizes-the-effect-by-policy-when-the-envelope-n-5e47d2b1",
+    "envelope/does-not-run-in-unsigned-mode-approved-or-not-signe-69707ff0",
+    "envelope/does-not-start-without-an-approval-and-leaves-nothi-3e52e7fa",
+    "envelope/gives-a-place-back-when-a-delegation-fails-so-the-n-e0c68bfc",
+    "envelope/gives-the-run-the-envelope-s-agents-or-the-caller-s-e6c52c63",
+    "envelope/has-nothing-to-approve-in-a-package-without-an-enve-e262f940",
+    "envelope/keeps-a-place-taken-when-it-goes-to-a-delegation-th-affdb163",
+    "envelope/keeps-the-deadline-the-runtime-sets-for-the-effect",
+    "envelope/refuses-a-decision-of-another-kind-and-stores-nothing",
+    "envelope/refuses-a-key-the-lock-lists-under-nobody-and-stores-nothing",
+    "envelope/refuses-a-key-the-runtime-does-not-know-and-stores-nothing",
+    "envelope/refuses-a-member-deciding-in-a-role-that-owns-no-en-836a367e",
+    "envelope/refuses-a-member-who-does-not-hold-the-owner-role-a-bd081cc4",
+    "envelope/refuses-a-record-that-carries-a-payload-and-stores-nothing",
+    "envelope/refuses-a-record-that-names-a-command-and-stores-nothing",
+    "envelope/refuses-a-record-that-names-a-revision-and-stores-nothing",
+    "envelope/refuses-a-record-that-names-a-run-and-stores-nothing",
+    "envelope/refuses-a-record-that-was-changed-after-it-was-sign-69366d7e",
+    "envelope/refuses-a-subject-that-is-not-the-package-hash-and-e28eeae6",
+    "envelope/refuses-an-approval-made-in-no-role-and-stores-nothing",
+    "envelope/refuses-an-approval-of-another-package-and-stores-nothing",
+    "envelope/reserves-no-agents-in-a-run-without-an-envelope-as-f5039886",
+    "envelope/sends-nothing-when-that-role-declines",
+    "envelope/starts-once-a-member-of-the-owner-role-approved-say-cecf4ce9",
+    "envelope/takes-an-approval-for-one-package-as-none-for-anoth-eb6c6078",
+    "envelope/waits-for-the-role-the-envelope-names-whatever-a-ru-16a1ff6c",
+    "envelope/waits-for-the-role-the-envelope-names-whatever-a-ru-d76a8e74",
+    "envelope/waits-for-the-role-the-envelope-names-whatever-the-1584dd93",
+    "envelope/with-max-concurrent-1-at-most-1-of-three-delegation-5a3f7a76",
+    "envelope/with-max-concurrent-2-at-most-2-of-three-delegation-bf13638c",
+    "envelope/with-max-concurrent-undefined-at-most-3-of-three-de-7dc6a026",
+    "irreversible-tool/an-envelope-s-approve-takes-precedence-over-a-start-ad96149d",
+    "ladder/a-package-of-0-6-whose-lock-names-promotion-is-refu-a732d086",
+    "ladder/asks-for-the-card-first-then-for-a-promotion-design-b933fef1",
+    "ladder/asks-the-owner-of-a-workflow-that-applies-a-pattern-1a462ea4",
+    "ladder/binds-a-promotion-to-its-package-its-workflow-its-f-90d9ed24",
+    "ladder/climbs-one-rung-at-a-time-and-each-promotion-lets-e-1342560c",
+    "ladder/counts-them-on-promotion-to-live-under-the-shadow-d-7e38bc3a",
+    "ladder/is-no-approval-once-the-runtime-no-longer-knows-the-da5aecd1",
+    "ladder/run-as-before-no-promotion-is-asked-none-is-listed-9ee8b0bb",
+    "ladder/runs-each-test-live-its-card-approved-by-the-test-s-0d0ba9f9",
+    "ladder/shows-a-shadow-diff-as-counts-per-effect-and-never-1ce9375b",
+    "ladder/takes-a-live-promotion-signed-under-1-0-0-its-recor-e2625c37",
+    "ladder/takes-no-forged-record-no-key-the-lock-lists-under-6c0476a9",
+    "ladder/takes-no-promotion-from-a-run-that-did-not-succeed-4ad8c5b9",
+    "ladder/takes-the-approval-of-the-owner-role-only-another-r-75cbe495",
+    "ladder/takes-the-envelope-owner-s-promotion-of-a-workflow-d034164d",
+    "operations/stores-the-package-an-envelope-approval-verified-an-9d865cf1"
+   ]
+  },
+  {
+   "why": "1.0 has no review of a batch, no waiver, no escalation and no deadline of its own for a question.",
+   "traces": [
+    "asks/counts-its-escalation-once-in-the-transaction-that-makes-it",
+    "asks/with-limit-asks-1-the-invoice-run-is-refused-at-sta-4075eb98",
+    "attention-invoices/gives-a-role-that-looks-without-being-asked-none-of-c12501de",
+    "attention-invoices/has-the-owner-approve-its-card-runs-design-is-promo-6536ea7b",
+    "attention-invoices/is-refused-at-load-under-a-lock-that-sets-the-cap-o-ecada8be",
+    "cli-person-invoices/lists-the-review-with-its-deadline-its-no-answer-be-a462940a",
+    "cli-review/is-the-first-8-digits-of-the-item-s-digest-longer-f-1bf7f624",
+    "cli-review/leaves-the-lines-of-a-criterion-with-one-check-per-6f253f39",
+    "cli-review/lists-the-open-items-refuses-a-decision-that-breaks-a35bf826",
+    "cli-review/shows-a-value-with-its-texts-quoted-and-escaped-ins-564e3812",
+    "cli-review/tie-each-check-of-a-batch-to-its-item-in-the-order-b2a3ed25",
+    "cli-review/ties-a-waiver-to-the-item-whose-failed-check-it-waives",
+    "cli-review/ties-the-checks-of-a-loop-of-0-5-with-the-same-argu-2cd80b6c",
+    "cli-review/writes-every-code-point-a-terminal-does-not-print-a-3672a80d",
+    "gates-load/an-empty-model-list-skips-human-review-and-still-se-30ec664a",
+    "gates-load/refuses-a-package-whose-unimported-0-8-module-fails-0c5e8128",
+    "gates-load/refuses-to-start-a-package-when-a-model-can-decide-e9054d0c",
+    "library-acceptance/a-budget-too-small-for-60-items-is-refused-by-the-c-c753e609",
+    "library-acceptance/a-caller-s-limit-too-small-for-60-items-the-delegat-b85da2cd",
+    "library-acceptance/design-answers-from-samples-and-no-request-leaves-f-aa85ba00",
+    "library-acceptance/goes-to-the-finance-lead-once-the-accountant-s-dead-4c8c5c43",
+    "library-acceptance/is-an-unknown-outcome-its-reconciliation-finds-the-b1a697a7",
+    "library-acceptance/past-the-finance-lead-s-deadline-too-declines-every-394cb34e",
+    "library-acceptance/read-only-reads-the-servers-the-mailbox-once-and-th-b3b0e42e",
+    "library-acceptance/resumes-in-a-fresh-runtime-while-it-waits-for-the-r-c9ddfbe7",
+    "review/a-bigint-in-a-decision-s-lists-is-a-recorded-refusa-37464693",
+    "review/a-criterion-whose-check-would-write-a-record-of-the-afd1f524",
+    "review/a-decision-that-waives-some-and-declines-the-rest-g-93597d28",
+    "review/a-decision-whose-lists-are-not-lists-is-refused-aft-6eb64832",
+    "review/a-late-tick-escalates-and-nothing-more-the-role-esc-71b52fc7",
+    "review/a-number-or-text-the-journal-cannot-keep-exactly-is-d3f66f88",
+    "review/a-person-s-answer-that-holds-the-runtime-s-own-memb-a4343508",
+    "review/a-tick-of-a-review-within-its-deadline-asks-nothing-a6303965",
+    "review/a-value-whose-require-failed-is-never-accepted-what-1ee2876e",
+    "review/a-waived-value-never-reaches-an-effect-that-cannot-ea4211d6",
+    "review/after-the-decision-before-anything-is-posted-the-re-34543671",
+    "review/an-answer-nested-in-a-list-is-no-verified-value-ref-338d063f",
+    "review/evidence-names-the-value-it-was-given-for-b25-anoth-ecfcdc41",
+    "review/holds-the-outcome-a-review-s-wait-ends-with-to-what-5a98e887",
+    "review/holds-the-place-of-any-other-type-with-arguments-th-0b9d6d97",
+    "review/holds-the-role-to-every-criterion-an-item-failed-a-fa02e042",
+    "review/in-the-middle-of-the-commit-map-after-it-each-draft-d61acc0e",
+    "review/is-shown-to-the-role-it-asks-and-to-no-other",
+    "review/keeps-a-waiver-apart-from-a-pass-a-record-of-its-ow-0fa1fe22",
+    "review/loads-starts-in-design-mode-reaches-its-review-wait-c53148ab",
+    "review/names-the-review-s-wait-among-the-kinds-that-wait-f-bf98e79e",
+    "review/once-escalated-the-finance-lead-decides-and-the-wai-a2d4d205",
+    "review/past-the-deadline-goes-once-to-escalate-to-refusing-8a63f477",
+    "review/reads-the-decision-for-its-indices-alone-a-value-se-27f60c5b",
+    "review/records-of-two-verifies-of-one-value-against-other-7bc309a6",
+    "review/refuses-a-decision-past-the-wait-s-deadline-the-wai-25088c46",
+    "review/refuses-each-decision-that-breaks-a-rule-and-then-t-9ea95fae",
+    "review/while-it-waits-a-resumed-run-asks-the-same-question-6018b423",
+    "review/with-a-mixed-batch-opens-one-wait-for-the-accountan-64087f19",
+    "review/with-every-item-passing-opens-no-wait-all-are-accep-6ddd36b3",
+    "review/without-escalate-to-expires-at-its-first-deadline",
+    "tick/builds-no-runtime-for-a-run-with-nothing-due",
+    "tick/escalates-a-review-past-its-deadline-and-tells-both-379c3f5d",
+    "tick/expires-every-open-wait-past-its-deadline-not-only-6b645936",
+    "tick/reports-a-notification-pass-that-fails-as-a-whole-a-4c91fec8",
+    "tick/reports-a-run-whose-tick-fails-and-goes-on-with-the-next",
+    "tick/tells-how-a-run-that-the-tick-pass-itself-ends-ende-9b1f000e",
+    "tick/tells-the-owner-role-of-a-wait-that-asks-no-role-an-cfbbfd7c",
+    "tick/ticks-it-as-before-and-never-notifies-it-no-line-no-cursor",
+    "tick/with-no-notify-no-notification-options-ticks-and-se-06d53276"
+   ]
+  },
+  {
+   "why": "1.0 counts and limits questions by the program alone; a start takes no limits, and a budget is raised by the answer to its own question.",
+   "traces": [
+    "asks/adds-the-effect-sites-authorize-hands-to-a-person-a-2c3355c3",
+    "asks/counts-each-question-once-when-its-wait-opens-a-res-745f962b",
+    "asks/does-not-count-the-questions-of-the-on-budget-excee-bb1a8600",
+    "asks/is-refused-for-a-package-of-0-6-which-counts-no-que-9afdaa9a",
+    "asks/is-the-caller-s-alone-when-the-workflow-declares-no-ac7f9281",
+    "asks/is-the-declared-asks-alone-kept-as-the-budget-s-row-a03b4f4f",
+    "asks/is-the-smaller-of-the-declared-asks-and-the-caller-dc6a9096",
+    "asks/raises-a-caller-s-limit-below-the-declared-value-up-to-it",
+    "asks/raises-a-run-s-asks-up-to-the-declared-value-and-no-d415e9db",
+    "asks/reads-asks-n-as-a-whole-number-of-questions-beside-fd31117e",
+    "asks/starts-with-the-configuration-s-site-counted-when-a-51661604",
+    "asks/tags-a-function-s-question-with-its-definition-s-si-257caeba"
+   ]
+  },
+  {
+   "why": "A start of 1.0 gives a new run each time and names none.",
+   "traces": [
+    "operations/keeps-the-package-of-a-repeated-start-as-the-first-259cbbf0",
+    "repeated-start/keeps-one-reservation-of-the-run-s-questions-when-a-968fef5d",
+    "repeated-start/refuses-a-repeat-when-a-connector-s-pinned-schema-h-678b4898",
+    "repeated-start/refuses-another-package-under-the-same-run-id-even-93748462",
+    "repeated-start/returns-the-same-run-with-explicit-defaults-and-inp-a3986a3c",
+    "start-handoff/is-refused-by-name-and-the-run-is-left-as-it-is",
+    "start-handoff/is-taken-over-neither-by-a-repeated-start-nor-by-ti-60ccddaf",
+    "start-handoff/is-the-same-request-when-it-states-a-default-the-ru-3f8a5e92",
+    "start-handoff/repeated-after-the-run-ran-the-caller-gets-the-run-28359367",
+    "start-handoff/with-a-scheduler-that-took-the-run-and-whose-answer-240508b0",
+    "start-handoff/with-a-scheduler-whose-start-fails-the-repeated-sta-a803b716"
+   ]
+  },
+  {
+   "why": "1.0 has no tenants, and an adapter is not asked to take a write back or to revoke anything.",
+   "traces": [
+    "cancel-race/a-cancel-of-a-run-that-a-halt-is-ending-the-halt-en-dfaa2be9",
+    "cancel-race/a-cancel-of-a-run-that-a-halt-left-for-its-open-act-6b39aa1b",
+    "cancel-race/runs-to-its-end-while-the-cancel-asks-the-adapter-t-cffcbc81",
+    "cancel-race/two-cancels-at-once-both-are-recorded-and-the-run-i-0207b1f0",
+    "halt/asks-an-action-whose-outcome-is-unknown-to-stop-as-99df0bf3",
+    "halt/is-none-when-no-adapter-holds-anything-to-revoke",
+    "halt/is-reported-when-it-fails-and-undoes-nothing-the-ru-0b2bee34",
+    "halt/lifts-exactly-the-scope-it-names-a-lift-of-all-leav-ce168843",
+    "halt/needs-who-lifts-it-and-a-halt-in-force-in-that-scope",
+    "operations/is-per-tenant-the-same-business-key-in-another-tena-a2e0a0d3"
+   ]
+  },
+  {
+   "why": "A tool server is reached by the host and not by the engine: the way to it, its listing, its schemas and what it may answer belong to the host of the adapters.",
+   "traces": [
+    "attention-connectors/0-6-is-bound-all-the-same-so-the-run-is-refused-for-c15f2ca5",
+    "attention-connectors/0-7-a-connector-that-can-be-called-and-has-no-lock-ca637f19",
+    "attention-connectors/0-7-a-design-run-of-one-that-can-be-called-is-as-be-501cf00c",
+    "attention-connectors/0-7-a-large-tool-the-door-takes-is-digested-by-the-fc06400e",
+    "attention-connectors/0-7-a-tool-nested-deeper-than-512-levels-is-refused-5bc47444",
+    "attention-connectors/0-7-needs-no-lock-entry-and-no-adapter-the-run-star-512d798d",
+    "attention-connectors/for-every-tool-of-vectors-tool-digest-as-the-runtim-356ce072",
+    "attention-connectors/for-every-tool-the-test-servers-of-the-suite-list",
+    "attention-connectors/is-bound-when-a-workflow-s-tool-call-capability-nam-f364db77",
+    "attention-connectors/is-bound-when-an-agent-s-tool-call-capability-names-bd42e687",
+    "attention-connectors/is-named-by-the-compiler-as-the-package-has-it-the-d2396f7d",
+    "attention-connectors/is-refused-by-the-connectors-a-tool-a-write-and-a-n-0e9a5890",
+    "attention-connectors/is-refused-when-it-can-be-called-and-has-no-entry-a-9da4c9de",
+    "attention-connectors/when-a-client-is-given-the-compiler-s-digest-it-lis-e147709c",
+    "connectors/a-lock-that-binds-another-url-than-the-connector-de-7624cd5c",
+    "connectors/a-member-the-declared-type-does-not-name-refuses-th-92ea6c87",
+    "connectors/a-read-that-fails-iserror-a-500-fails-by-its-code-i-b6bce944",
+    "connectors/a-redirect-is-not-followed-the-call-fails-by-its-co-d4dde758",
+    "connectors/a-request-for-any-address-but-the-bound-endpoint-is-d5c63f21",
+    "connectors/a-request-the-proxy-denies-is-a-violation-of-the-ru-bba95466",
+    "connectors/a-start-whose-policy-hands-a-person-the-effect-is-r-672526c9",
+    "connectors/a-tool-the-server-no-longer-lists-starts-nothing-either",
+    "connectors/a-tool-whose-listed-schema-has-no-property-for-a-de-d4b0ca92",
+    "connectors/a-tool-whose-schema-changed-starts-nothing-tool-sch-efe9c0eb",
+    "connectors/a-workflow-whose-grant-does-not-give-the-call-does-a7fac824",
+    "connectors/a-write-tool-whose-listed-schema-does-not-require-i-73123400",
+    "connectors/asks-a-server-whose-schemas-changed-nothing-it-stop-80610cbe",
+    "connectors/at-a-resume-the-servers-are-asked-again-a-schema-th-17996652",
+    "connectors/binds-every-declared-tool-before-a-run-starts-in-ev-d445f5d8",
+    "connectors/holds-a-map-s-keys-to-its-key-type-an-enum-s-names-d34a19b5",
+    "connectors/holds-a-result-to-the-refinements-of-its-type-and-r-b46b146b",
+    "connectors/is-cut-off-after-the-request-s-limit-a-read-fails-b-28513f9d",
+    "connectors/is-never-offered-a-write-tool-whatever-its-grant-names",
+    "connectors/records-the-proxy-s-denial-of-its-question-as-a-vio-51e2087c",
+    "connectors/refuses-a-number-that-is-not-finite-and-0-json-woul-44f641a5",
+    "connectors/refuses-a-result-that-carries-one-of-the-runtime-s-b3b15615",
+    "connectors/refuses-a-text-or-a-member-s-name-the-journal-canno-5ddb14d7",
+    "connectors/refuses-every-key-that-begins-with-where-the-type-l-dd648d83",
+    "connectors/refuses-proto-and-the-runtime-s-own-keys-where-a-de-ed9bb5be",
+    "connectors/refuses-proto-as-a-member-wherever-it-is",
+    "connectors/runs-the-program-of-connectors-drafts-mdt-and-the-a-f8fdef58",
+    "connectors/sends-a-parameter-named-proto-as-a-member-of-its-ow-bec39378",
+    "connectors/without-a-way-out-a-run-that-reaches-a-server-does-5bde69fe",
+    "gate4/is-refused-when-the-program-requires-idempotent-delivery",
+    "gate4/keeps-at-least-once-with-deduplication-for-a-server-0c031632",
+    "gate4/otherwise-lowers-the-guarantee-recorded-at-start-an-cde3577e",
+    "mcp-client/500-connector-protocol-status-definite-false",
+    "mcp-client/a-json-rpc-error-1-outside-every-range-is-definite-d80eebcc",
+    "mcp-client/a-json-rpc-error-32000-implementation-defined-top-o-9e0e1602",
+    "mcp-client/a-json-rpc-error-32050-implementation-defined-insid-6e8a0dd7",
+    "mcp-client/a-json-rpc-error-32099-implementation-defined-botto-a2e5c831",
+    "mcp-client/a-json-rpc-error-32600-invalid-request-is-definite-57171514",
+    "mcp-client/a-json-rpc-error-32601-method-not-found-is-definite-adc180fb",
+    "mcp-client/a-json-rpc-error-32602-invalid-params-is-definite-t-7f39e108",
+    "mcp-client/a-json-rpc-error-32603-internal-error-is-definite-f-c0cb6ed2",
+    "mcp-client/a-json-rpc-error-32650-reserved-but-undefined-is-de-5c2a51ab",
+    "mcp-client/a-json-rpc-error-32700-parse-error-is-definite-true-2bd45d70",
+    "mcp-client/a-listing-the-client-refuses-is-refused-whole",
+    "mcp-client/a-tool-s-own-error-result-is-tool-result-mismatch-w-3f556720",
+    "mcp-client/a-write-answered-500-is-not-definite",
+    "mcp-client/a-write-the-server-applied-and-then-answered-32603-d3e6f093",
+    "mcp-client/a-write-whose-response-was-lost-was-applied-and-its-ac5cd31a",
+    "mcp-client/are-one-json-rpc-request-each-posted-alone-with-the-54f05d78",
+    "mcp-client/batch-connector-protocol-not-response-definite-false",
+    "mcp-client/content-type-connector-protocol-content-type-definite-false",
+    "mcp-client/denied-egress-denied-denied-definite-true",
+    "mcp-client/digests-a-tool-as-sha256-of-the-jcs-bytes-of-name-i-638e26b8",
+    "mcp-client/follows-nextcursor-across-pages",
+    "mcp-client/gives-each-tool-s-name-schemas-and-digest-and-never-01413af5",
+    "mcp-client/incomplete-connector-protocol-incomplete-result-def-efe33989",
+    "mcp-client/is-error-tool-result-mismatch-is-error-definite-false",
+    "mcp-client/jsonrpc-error-connector-protocol-jsonrpc-error-defi-ab067c12",
+    "mcp-client/lose-response-connector-protocol-network-definite-false",
+    "mcp-client/names-what-came-the-status-the-media-type-a-json-rp-f9376259",
+    "mcp-client/network-connector-protocol-network-definite-false",
+    "mcp-client/no-events-connector-protocol-events-definite-false",
+    "mcp-client/no-structured-content-tool-result-mismatch-no-struc-337c6584",
+    "mcp-client/not-json-connector-protocol-not-json-definite-false",
+    "mcp-client/not-utf8-connector-protocol-not-json-definite-false",
+    "mcp-client/notification-connector-protocol-server-message-defi-ba602dfa",
+    "mcp-client/other-event-connector-protocol-events-definite-false",
+    "mcp-client/posts-a-draft-once-per-invoice-the-same-invoice-pos-df628fbf",
+    "mcp-client/reads-no-more-than-max-answer-bytes-of-an-answer-th-249eb64a",
+    "mcp-client/redirect-connector-protocol-status-definite-false",
+    "mcp-client/refuses-a-cursor-seen-twice-connector-protocol",
+    "mcp-client/refuses-a-tool-listed-twice-and-one-that-is-not-nam-95e07bff",
+    "mcp-client/refuses-more-than-32-pages-connector-protocol",
+    "mcp-client/sees-a-changed-schema-as-another-digest-and-a-dropp-73c4b4ea",
+    "mcp-client/server-request-connector-protocol-server-message-de-a3459dfd",
+    "mcp-client/status-202-connector-protocol-status-definite-false",
+    "mcp-client/string-id-connector-protocol-wrong-id-definite-false",
+    "mcp-client/takes-an-answer-as-an-event-stream-of-one-event-a-p-aa97a954",
+    "mcp-client/throws-only-its-own-errors-for-what-the-server-or-t-27770224",
+    "mcp-client/too-deep-connector-protocol-too-deep-definite-false",
+    "mcp-client/too-large-connector-protocol-too-large-definite-false",
+    "mcp-client/two-events-connector-protocol-events-definite-false",
+    "mcp-client/wrong-id-connector-protocol-wrong-id-definite-false",
+    "operations-ground/an-uppercase-host-the-compiler-refuses-it-in-a-decl-5797231a",
+    "operations-ground/forms-the-lock-may-write-differently-name-one-endpo-ded0cf90",
+    "operations-ground/https-10-0-0-7-mcp-each-request-of-a-list-a-read-an-bdbe6f22",
+    "operations-ground/https-erp-acme-example-a-mcp-each-request-of-a-list-fb7bc8ec",
+    "operations-ground/https-erp-acme-example-each-request-of-a-list-a-rea-6034003f",
+    "operations-ground/https-erp-acme-example-each-request-of-a-list-a-rea-763c962b",
+    "operations-ground/https-erp-acme-example-mcp-each-request-of-a-list-a-3612d166",
+    "operations-ground/https-erp-acme-example-mcp-each-request-of-a-list-a-d911cf8a",
+    "operations-ground/https-erp-acme-example-mcp-each-request-of-a-list-a-df8e14ef",
+    "operations-rest/are-equal-by-name-two-declarations-of-one-tool-with-51bcb0bd",
+    "operations-rest/are-every-parameter-but-the-key-by-name-in-a-call-w-1d2cc524",
+    "operations-rest/denied-by-the-egress-proxy-is-a-violation-at-node-r-90d6842d",
+    "operations-rest/is-one-for-https-h-and-https-h-one-claim-one-send-h-746892cd",
+    "operations-rest/is-one-for-two-modules-whose-connectors-have-other-9e2912c0",
+    "operations-rest/is-two-for-mcp-and-mcp-and-for-another-credential-n-dfea1fcf",
+    "operations/differs-so-that-a-second-run-does-not-ask-for-each-58d07f79",
+    "operations/is-not-made-when-the-two-runs-contracts-differ-an-i-c35b2533"
+   ]
+  },
+  {
+   "why": "It is a command, a page, a view or a message of the command line and not of the engine.",
+   "traces": [
+    "cli-decisions/does-not-run-a-0-4-program-in-unsigned-mode",
+    "cli-decisions/makes-a-private-key-and-its-public-key-named-by-the-3ff9dbcf",
+    "cli-decisions/refuses-each-decision-that-breaks-a-rule-takes-the-59729cf1",
+    "cli-halt/halts-a-tenant-ends-its-runs-refuses-a-start-lists-64d9f811",
+    "cli-halt/says-when-a-tenant-stays-halted-by-a-halt-of-every-de78ba26",
+    "cli-halt/takes-one-scope-and-a-lift-takes-by",
+    "cli-journal/exits-2-when-nothing-could-be-checked-no-key-a-miss-cee96610",
+    "cli-journal/exports-a-run-writes-the-keys-and-verifies-the-expo-09efcc58",
+    "cli-journal/never-makes-a-key-with-none-journal-key-says-so-and-bf46948b",
+    "cli-journal/never-writes-over-the-evidence-key-and-journal-key-a2b5bd33",
+    "cli-journal/reports-an-export-it-cannot-read-as-unreadable-with-821f7dee",
+    "cli-journal/verifies-under-the-rotated-out-key-too-once-journal-6cb50434",
+    "cli-journal/writes-every-key-the-runtime-trusts-also-one-the-co-a9dbb7dd",
+    "cli-terminal/mandate-halt-list-escapes-a-halt-s-reason",
+    "cli-terminal/mandate-journal-verify-escapes-the-run-an-export-names",
+    "cli-terminal/mandate-replay-escapes-the-result-s-text-and-leaves-c6c22ec1",
+    "cli-terminal/mandate-shadow-diff-escapes-the-runs-ids",
+    "cli-terminal/mandate-verify-decision-escapes-the-record-s-text-v-b0b9ba2b",
+    "cli-tick/is-refused-as-every-command-that-reads-the-configur-b9ff8bba",
+    "cli-tick/refuses-a-configuration-whose-notifications-cannot-1c8822d0",
+    "cli-tick/refuses-an-interval-without-follow-one-that-is-no-d-1a2aed49",
+    "cli-tick/sends-nothing-with-no-notify",
+    "cli-tick/through-the-egress-proxy-a-webhook-the-receiver-ref-1fd4f742",
+    "cli-tick/with-follow-makes-a-pass-every-interval-until-sigin-ec3799fa",
+    "cli-views/prints-a-role-s-view-and-the-audit-view-in-each-for-4858c7d3",
+    "cli/cancels-a-waiting-run-and-refuses-a-raise-above-the-d0b5698d",
+    "cli/explains-how-to-call-it",
+    "cli/keeps-the-key-and-its-public-half-out-of-git-re-add-201c73c7",
+    "cli/makes-only-the-last-folder-of-dir-a-missing-parent-cd1632ec",
+    "cli/names-every-existing-target-in-one-message",
+    "cli/names-the-member-me-when-member-is-not-given-whatev-442ac71a",
+    "cli/of-journal-takes-the-flags-of-each-operation-and-le-cc00f29d",
+    "cli/refuses-a-flag-given-where-a-value-is-and-takes-a-w-a1fb4ac6",
+    "cli/refuses-a-flag-it-does-not-take-and-a-flag-given-fo-319c450a",
+    "cli/refuses-a-member-s-name-that-is-not-the-lock-s-is-l-ebea5327",
+    "cli/refuses-an-empty-dir-as-a-usage-error-instead-of-wr-7c472c43",
+    "cli/refuses-one-it-does-not-take-and-starts-nothing-a-t-7c1efc85",
+    "cli/runs-a-program-takes-an-answer-and-an-approval-at-t-d2f1b3b8",
+    "cli/says-what-it-wrote-then-the-commands-to-run-with-a-1c4c915b",
+    "cli/takes-a-file-in-place-of-mandate-as-a-write-error-e-e3de3517",
+    "cli/takes-every-flag-its-lines-of-the-usage-show-with-t-a77c7d39",
+    "cli/takes-key-member-and-by-only-on-a-command-that-deci-10264dc9",
+    "cli/takes-no-argument-and-refuses-a-dir-that-is-a-file-3b67aeff",
+    "cli/writes-a-lock-of-0-7-with-the-members-g4-names-the-1b1108f6",
+    "cli/writes-beside-an-existing-gitignore-mandate-folder-322636ae",
+    "cli/writes-hello-mdt-examples-hello-hello-mdt-with-the-c6b7fbb8",
+    "projection/caps-a-role-at-its-role-classes-entry-else-internal-93084b14",
+    "projection/gives-each-event-through-its-allow-list-after-a-cur-8c4812a6",
+    "projection/gives-the-roles-that-look-without-being-asked-nothi-0bb53ee6",
+    "projection/is-masked-with-the-request-s-values-when-the-wait-i-2def744e",
+    "projection/is-refused-at-load-when-a-wait-that-asks-no-role-sh-258bb1a4",
+    "projection/is-refused-at-load-when-its-lock-gives-a-role-it-as-88e1c465",
+    "projection/is-shown-as-it-always-was-no-section-of-0-7-nothing-d0355756",
+    "projection/keeps-a-review-s-items-by-index-and-what-they-did-n-861186c7",
+    "projection/lists-a-wait-that-asks-no-role-once-for-each-role-t-98e58c6e",
+    "projection/lists-every-wait-a-par-leaves-open-and-the-waits-of-276ee20b",
+    "projection/masks-a-value-whose-class-is-not-known-for-every-ro-349b118d",
+    "projection/masks-every-member-of-a-request-that-is-not-the-run-d2ae22d4",
+    "projection/prints-a-value-a-program-holds-as-it-is-whatever-it-2c7ff2b3",
+    "projection/shows-a-report-only-to-the-role-it-is-addressed-to-122332c1",
+    "projection/shows-a-value-at-or-below-the-role-s-cap-masks-one-cdf33436",
+    "projection/shows-the-role-at-or-above-the-class-labelled-once-1a658b11",
+    "views/does-not-say-which-way-a-decision-went-that-came-af-0c0a1850",
+    "views/lists-each-decision-in-the-order-the-run-took-it-wi-3ab955bc",
+    "views/names-who-refused-a-criterion-from-the-criterion-s-2bb263f6",
+    "views/say-when-the-run-has-moved-past-them-and-a-decision-4ff43282",
+    "views/says-which-way-a-decision-went-from-the-journal-s-e-4281e77f",
+    "views/show-model-output-as-plain-content-never-as-a-control-g09",
+    "views/show-what-the-person-must-decide-the-evidence-and-t-6f32a2da"
+   ]
+  },
+  {
+   "why": "1.0 has no imports between programs and no tests inside a program.",
+   "traces": [
+    "library/a-package-of-0-6-whose-program-is-of-0-5-is-given-n-5a8f94e0",
+    "library/a-revoked-library-digest-refuses-a-start-and-stops-5548e5e1",
+    "library/a-run-of-0-6-stopped-by-a-crash-is-resumed-by-anoth-d88459db",
+    "library/a-run-of-the-same-program-without-a-pattern-whose-l-615f2622",
+    "library/a-stored-expansion-that-was-changed-is-not-run-the-ce7d4132",
+    "library/is-stored-when-a-run-of-a-local-pattern-starts-its-04277ed5",
+    "library/is-verified-with-the-library-its-lock-pins-and-give-9505bad6",
+    "library/links-a-definition-of-std-patterns-that-is-not-a-pa-61a8ff8e",
+    "library/links-a-library-whose-module-imports-another-throug-a6f2f875",
+    "library/loads-the-acceptance-program-neither-it-nor-its-run-daefae4a",
+    "library/loads-the-migration-whose-envelope-has-shapes-b12-a-373cc340",
+    "library/reads-dir-wait-days-and-revoked-and-refuses-anything-else",
+    "library/refuses-a-library-whose-manifest-was-changed-its-mo-75048cab",
+    "library/refuses-a-library-whose-module-was-changed-after-th-734e125a",
+    "library/refuses-a-lock-whose-pin-gives-a-module-another-pro-6037b997",
+    "library/refuses-a-package-that-does-not-carry-a-library-its-5e3c841d",
+    "library/refuses-a-package-whose-library-digest-the-configur-6a5830b2",
+    "library/refuses-human-review-by-no-name-it-runs-b10-what-is-c795d7b6",
+    "library/refuses-no-batch-commit-step-by-name-a-critical-eff-06d87102",
+    "library/refuses-no-lock-for-binding-connectors-by-name-lock-345a2370",
+    "library/refuses-nothing-of-connectors-and-tool-call-by-name-ac5a7f36",
+    "library/refuses-waive-by-by-no-name-it-runs-b10-what-is-lef-e78dce5b",
+    "library/resumes-after-a-stop-in-a-runtime-of-its-own-and-re-adb38209",
+    "library/resumes-after-a-stop-in-a-runtime-of-its-own-from-t-58d49dc3",
+    "library/runs-a-program-that-imports-a-library-s-workflow-wr-8ae9bf8e",
+    "library/runs-to-its-end-its-function-calls-one-of-the-modul-3f93614c",
+    "library/runs-to-its-end-over-simulated-agents-and-replays-n-a63b0839",
+    "library/starts-no-workflow-the-program-only-imports",
+    "library/still-refuses-by-name-what-a-line-of-the-table-name-9f704ba7",
+    "library/the-run-views-are-given-the-expansion-the-program-s-a18174a3",
+    "library/verifies-the-evidence-of-a-contract-only-the-runnin-2505eac6",
+    "tests-signed/decide-by-name-as-before-the-same-tests-pass-on-the-d386bdda",
+    "tests-signed/pass-through-mandate-test-which-needs-no-configuration",
+    "tests-signed/sign-for-made-up-members-of-each-role-two-approvals-7f84691e",
+    "tests/fails-a-test-by-name-when-a-handler-is-unknown-a-fi-ab785608",
+    "tests/never-lets-a-test-read-outside-its-program-s-directory",
+    "tests/runs-fixbug-s-tests-against-their-handlers"
+   ]
+  },
+  {
+   "why": "The package and the program are checked as mandate/lock/1.0 says, by the vectors of the lock.",
+   "traces": [
+    "gate4/does-not-start-a-run-whose-input-names-a-path-outsi-e5b75e93",
+    "gate4/refuses-a-model-s-answer-whose-path-leaves-the-work-cf974f6b",
+    "messages/accepts-a-package-whose-hashes-lock-and-checks-hold",
+    "messages/re-runs-the-compiler-s-checks-on-a-consistently-has-ec3488da",
+    "messages/refuses-a-lock-that-pins-models-but-not-every-tier-83b1f76f",
+    "messages/refuses-a-program-changed-after-it-was-packaged",
+    "messages/refuses-an-imported-module-that-is-not-locked"
+   ]
+  },
+  {
+   "why": "The format of an export is another one; the vectors of the journal hold the verifier to it.",
+   "traces": [
+    "journal-verify/breaks-on-an-anchor-whose-hash-or-time-is-not-its-event-s",
+    "journal-verify/catches-a-chain-rewritten-from-an-edit-on-the-ancho-685f941f",
+    "journal-verify/holds-the-manifest-s-package-and-the-first-event-s-bea74541",
+    "journal-verify/names-for-an-anchor-the-first-event-with-its-seq-in-4aecdd14",
+    "journal-verify/reads-an-export-strictly-and-anything-it-cannot-rea-7706185c",
+    "journal-verify/reads-numbers-as-json-parse-does-and-refuses-nestin-99a2e041",
+    "journal-verify/refuses-a-signature-that-is-not-the-canonical-base6-41342062",
+    "journal-verify/refuses-at-the-start-a-run-id-or-tenant-a-text-colu-25121e8e",
+    "journal-verify/takes-ed25519-keys-only-another-kind-is-a-wrong-arg-ac8226c9",
+    "journal-verify/verifies-an-open-run-with-events-after-its-last-anc-091b1a79",
+    "journal-verify/verifies-the-events-written-after-a-run-ended-as-an-e0b7af28"
+   ]
+  },
+  {
+   "why": "The form of a decision is another one; the vectors of the decisions hold a reader to it.",
+   "traces": [
+    "decisions/does-not-start-a-0-4-package-in-unsigned-mode-signe-584042ca",
+    "decisions/holds-a-0-4-run-to-signed-decisions-whatever-the-mo-0bfb7fee",
+    "decisions/is-a-record-of-the-format-and-nothing-else",
+    "decisions/names-its-member-by-the-lock-one-key-belongs-to-one-member",
+    "decisions/names-the-package-the-run-and-its-revision-the-wait-2cf2d305"
+   ]
+  },
+  {
+   "why": "It is about packages of several older languages side by side, or about a runtime that lost a package, which is in the ledger now.",
+   "traces": [
+    "operations-claims/a-configured-effect-adapter-sends-separately-in-two-7d57b88f",
+    "operations-claims/replay-returns-the-recorded-receipt-without-queryin-54837f83",
+    "operations-rest/claims-nothing-no-row-no-operation-event-but-operat-6a570bd2",
+    "operations/holds-a-0-8-run-while-a-run-without-a-scheme-has-an-383cf7de",
+    "operations/is-written-with-the-run-and-named-by-operation-scop-af702526",
+    "operations/never-sends-a-query-to-operations-start-crash-resum-0b5adbb5",
+    "operations/runs-from-the-package-it-was-started-with-a-host-th-14e27a92",
+    "operations/runs-from-the-package-it-was-started-with-a-host-th-ea0a138d",
+    "operations/runs-from-the-package-it-was-started-with-a-host-th-eda05a8b"
+   ]
+  },
+  {
+   "why": "A later run does not ask about the write of an earlier one (JNL-88), so there is no moment of this kind.",
+   "traces": [
+    "operations-rest/a-second-run-started-in-the-first-runtime-and-resum-b484fc1e",
+    "operations-rest/acts-only-from-the-state-its-caller-read-called-for-8a1bb332",
+    "operations-rest/whose-worker-dies-with-the-answer-in-hand-before-an-ad8fc2a1",
+    "operations/a-b-c-b-s-and-c-s-exports-verify-and-agree-on-the-c-1940a779",
+    "operations/whose-worker-died-right-after-the-confirming-answer-53085142"
+   ]
+  },
+  {
+   "why": "A program of 1.0 does not go on after a write that was refused, and a reconciliation that finds nothing sends again at once.",
+   "traces": [
+    "operations-ground/mandate-cancel-a-run-that-needs-attention-with-no-o-96be9fd1",
+    "operations-rest/an-owner-whose-write-was-refused-handles-rejected-a-e4f40920",
+    "operations-rest/reset-to-prepared-and-then-stopped-a-expired-b-canc-df6955a3",
+    "operations-rest/the-second-takes-the-claim-over-when-the-program-ha-2ccfc11e"
+   ]
+  },
+  {
+   "why": "1.0 could show it, or decides it in another way. It has no twin yet.",
+   "traces": [
+    "decisions/a-reconciliation-is-a-member-s-signed-record-of-the-6865cb05",
+    "decisions/holds-when-the-first-decision-was-a-decline",
+    "decisions/refuses-each-records-it-as-decision-refused-and-lea-1c843a60",
+    "decisions/refuses-the-member-who-approved-as-code-owner-with-506bad7a",
+    "irreversible-tool/a-start-s-authorize-hands-it-to-a-policy",
+    "irreversible-tool/is-irreversible-to-the-run-so-a-value-a-person-may-974dc222",
+    "operations-claims/operation-events-carry-receipt-digests-and-stay-out-30a46ef8",
+    "operations-rest/a-json-null-confirmed-with-it-and-used-by-a-second-run",
+    "operations-rest/a-scalar-result-carried-in-result-confirmed-and-use-f685202a",
+    "operations-rest/an-owner-of-a-restricted-connector-that-has-not-set-a8ac0f96",
+    "operations-rest/one-of-a-internal-connector-holds-a-second-run-whos-99124051",
+    "operations-rest/one-of-a-restricted-connector-holds-a-second-run-wh-3bfddcc9",
+    "operations-rest/one-of-a-restricted-connector-holds-a-second-run-wh-b09b37dd",
+    "operations-rest/whose-result-no-longer-holds-the-old-receipt-holds-cb3e4d6f",
+    "recovery/after-retention-purges-payloads-replay-says-what-is-missing",
+    "recovery/journals-and-replays-values-that-hold-numbers-other-d9195115"
+   ]
+  }
+ ]
+}

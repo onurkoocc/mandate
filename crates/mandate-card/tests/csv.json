@@ -1,0 +1,6 @@
+{"format":"mandate/adapter/1.0","name":"adapters.csv","version":"1.0.0","isolation":"defined",
+ "destinations":[{"company":"Made-up Inc.","country":"US","host":"api.example.com"}],"secrets":["TOKEN"],
+ "targets":{"linux-x86_64":{"bytes":1000,"digest":"sha256:588060eb51ab65e66b3e4f11c02f24e0a87b352a138ee2e58b810646e940a599"}},
+ "operations":{
+  "read_csv":{"effect":"read_only","retry":"read_only","key":null,"reconcile":null,"touches":["input"],"time_ms":60000,"output_bytes":65536,"input_schema":{"type":"object"},"output_schema":{"type":"object"}},
+  "write_new_csv":{"effect":"write","retry":"non_retryable","key":null,"reconcile":null,"touches":["output"],"time_ms":60000,"output_bytes":65536,"input_schema":{"type":"object"},"output_schema":{"type":"object"}}}}

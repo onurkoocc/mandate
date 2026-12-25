@@ -1,0 +1,106 @@
+Owner, please approve the program Claims
+Module test.claims, version 1.0
+Mode: live.
+
+What it is given at each start
+  month: Month
+
+What it reads
+  Claims: one file, internal
+
+What it writes
+  Into Results: a file named "{month}.csv"
+  Only new files. It replaces no file that is there.
+  It writes without asking a person each time.
+
+Other programs it uses
+  adapters.csv, version 1.0.0, sha256:1511f4d33ba384ba8f0f97a637c8634d00078ea923ba93cd6cbabc03b25ed9f2
+    sends data to Made-up Inc. in US, at api.example.com
+    uses the entry made-up-entry of the safe of this computer as TOKEN
+
+The model it asks
+  small from made-up, at http://localhost:1
+  The service gives no exact name. A change of the model behind this name is not noticed.
+  It runs on this computer.
+  It is given data up to confidential.
+  It is told: Read the number.
+  It is given, for each row: r.no
+
+Limits of one run
+  minutes of work: 5
+  tokens of the model: 20000
+  questions to people: 7
+  money for the model: 1 USD
+
+Questions to people
+  At most 7 questions in one run, of which the program can ask 6.
+    Clerk, up to 5: "Pay {o.row.row.amount}?"
+    Owner, up to 1: Done?
+  What is left of them is for a limit that is reached. When none is left, the run stops there.
+  Not in that number:
+    a question to Owner when nobody knows whether a file was written
+    a check by Owner of up to 3 rows that nobody decided
+    a question to Owner when the model changes
+
+What it holds rows and values to
+  The number is the same: checked by the rule r.value.no == r.row.no
+
+What it leaves out, and why
+  c.rejected: Lines that are no claim
+  read.failed: Not readable
+
+When it stops without a result
+  "too many"
+
+Protection
+  Supervised runs that must succeed before a live one: 1
+  Rows shown for a check in each run: 3
+  When the model changes, a person is asked.
+
+Who decides
+  Clerk: who holds the key sha256:a02a34ec084dfdc699c95e8b1587211c66034c27744a3d5a0940d33868edbe6a
+  Owner: who holds the key sha256:9db6ff163d2496727d214fb4e1911ef5fa06a7996ff19bbfb16015f278394b41
+  Owner approves this program.
+
+The whole program, as it runs
+  mandate @ 1.0
+  module test.claims @ 1.0
+  use adapters.csv.{read_csv, write_new_csv}
+  use std.table.{ask_each, check, infer_each, select}
+
+  role clerk "Clerk"
+  role owner "Owner"
+
+  input claims: File "Claims" class internal
+
+  output out: Folder "Results"
+
+  type State = enum { open "Still open", closed }
+
+  type Claim = { no: Text "Number", amount: Money<TRY> "Amount", day: Option<Date>, state: State }
+  type Read = { no: Text }
+
+  contract Same(r: Reading<Claim, Read>) {
+    accept same "The number is the same" by static r.value.no == r.row.no
+  }
+
+  workflow Claims(month: Month) -> Bool
+    owner owner
+    caps [fs.read(claims), fs.write_new(out), model.infer(max_class: confidential)]
+    budget { time: 5m, tokens: 20k, spend: 1 USD, asks: 7 }
+  {
+    let c = read_csv(claims, as: Claim)
+    ignore(c.rejected, "Lines that are no claim")
+    let read = infer_each(c.rows, as: Read, give: r => r.no, prompt: "Read the number.")
+    ignore(read.failed, "Not readable")
+    let same = check(read.done, Same)
+    let asked = ask_each(same.open, answer: Bool, max: 5, question: o => "Pay {o.row.row.amount}?", role: clerk)
+    if len(asked) > 5 { stop "too many" }
+    write_new_csv(out, "{month}.csv", select(same.accepted, r => r.row))
+    ask(answer: Bool, question: "Done?", role: owner)
+  }
+
+What you sign
+  Package sha256:588060eb51ab65e66b3e4f11c02f24e0a87b352a138ee2e58b810646e940a599
+  Settings of this computer sha256:ad9aeb1e5f0955e0eb0870040ade55d6e665c7c88bc2ec251dc754cdad6a5c3b
+An approval cannot be taken back. It holds until its end date, if it has one, or until your key ends.

@@ -276,6 +276,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mandate-card"
+version = "1.0.0"
+dependencies = [
+ "mandate-lang",
+ "mandate-runtime",
+]
+
+[[package]]
 name = "mandate-check"
 version = "1.0.0"
 dependencies = [
@@ -303,9 +311,15 @@ name = "mandate-conformance"
 version = "1.0.0"
 dependencies = [
  "ed25519-compact",
+ "mandate-card",
+ "mandate-engine",
  "mandate-ir",
+ "mandate-lang",
+ "mandate-ledger",
+ "mandate-runtime",
  "mandate-testkit",
  "sha2",
+ "verify-journal",
 ]
 
 [[package]]
@@ -318,6 +332,21 @@ dependencies = [
  "mandate-syntax",
  "mandate-testkit",
  "mandate-views",
+]
+
+[[package]]
+name = "mandate-engine"
+version = "1.0.0"
+dependencies = [
+ "crypto-bigint",
+ "ed25519-compact",
+ "mandate-card",
+ "mandate-lang",
+ "mandate-ledger",
+ "mandate-runtime",
+ "mandate-testkit",
+ "p256",
+ "sha2",
 ]
 
 [[package]]

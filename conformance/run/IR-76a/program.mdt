@@ -1,0 +1,19 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.excel.{sheet, write_new_workbook}
+
+role owner "Owner"
+output out: Folder "Results"
+type Row = { no: Text }
+
+workflow Case() -> Bool
+  owner owner
+  caps [fs.write_new(out)]
+  budget { time: 5m, asks: 2 }
+{
+  write_new_workbook(out, "{ask(role: owner, question: "Which file?", answer: Text)}.xlsx", [
+    sheet("One", [Row { no: "1" }]),
+    sheet("{ask(role: owner, question: "Which sheet?", answer: Text)}", [Row { no: "2" }]),
+  ])
+  true
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-32",
+  "title": "A permission that ends right before a send is asked for again.",
+  "rules": ["JNL-32", "JNL-35"],
+  "interrupt": [{ "after_commit": "action_committed", "meanwhile": [{ "do": "advance", "by": "16m" }] }],
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_not_sent", "later": "16m", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 2 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 2 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 1 } }
+  }
+}

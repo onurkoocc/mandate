@@ -5,7 +5,7 @@
   "title": "The package names no path, person or secret, and the binding holds only the name of a secret.",
   "rules": ["LOCK-24", "LOCK-54"],
   "people": { "ana": { "name": "Made-up Person", "roles": ["owner"] } },
-  "secrets": { "adapters.csv": { "token": { "entry": "made-up-entry", "value": "made-up-secret" } } },
+  "secrets": { "adapters.csv": { "TOKEN": { "entry": "made-up-entry", "value": "made-up-secret" } } },
   "folders": { "out": "/made-up-folder" },
   "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "succeeded" } }],
   "expect": {

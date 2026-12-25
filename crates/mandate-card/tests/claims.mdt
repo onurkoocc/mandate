@@ -1,0 +1,32 @@
+mandate @ 1.0
+module test.claims @ 1.0
+use adapters.csv.{read_csv, write_new_csv}
+use std.table.{ask_each, check, infer_each, select}
+
+// Pays nothing. // Honest.
+role owner "Owner"
+role clerk "Clerk"
+input claims: File "Claims" class internal
+output out: Folder "Results"
+type State = enum { open "Still open", closed }
+type Claim = { no: Text "Number", amount: Money<TRY> "Amount", day: Option<Date>, state: State }
+type Read = { no: Text }
+contract Same(r: Reading<Claim, Read>) {
+  accept same "The number is the same" by static r.value.no == r.row.no
+}
+
+workflow Claims(month: Month) -> Bool
+  owner owner
+  caps [fs.read(claims), fs.write_new(out), model.infer(max_class: confidential)]
+  budget { time: 5m, tokens: 20k, spend: 1.00 USD, asks: 7 }
+{
+  let c = read_csv(claims, as: Claim)
+  ignore(c.rejected, "Lines that are no claim")
+  let read = infer_each(c.rows, as: Read, give: r => r.no, prompt: "Read the number.")
+  ignore(read.failed, "Not readable")
+  let same = check(read.done, Same)
+  let asked = ask_each(same.open, role: clerk, question: o => "Pay {o.row.row.amount}?", answer: Bool, max: 5)
+  if len(asked) > 5 { stop "too many" }
+  write_new_csv(out, "{month}.csv", select(same.accepted, r => r.row))
+  ask(role: owner, question: "Done?", answer: Bool)
+}

@@ -7,8 +7,14 @@ from outside and judged only by what it answers, what it calls and the export of
 its journal.
 
 `node conformance/run/check.mjs` checks the cases themselves. It needs no
-runtime. `crates/mandate-conformance` runs them. While no runtime implements its
-trait, every case is pending, which is never counted as passed.
+runtime. `crates/mandate-conformance` runs them on `crates/mandate-engine`. A case
+that needs something the runtime cannot do yet is pending, which is never counted
+as passed.
+
+`crates/mandate-conformance/tests/twins/` holds twins of the recorded runs of the old
+runtime in `vectors/run-traces/`: programs of 1.0 that are held to what a trace shows,
+with a named rule for each difference. `twins.json` also names every kept behaviour
+that has no twin, with the reason.
 
 ## A case
 
@@ -98,7 +104,8 @@ that run and each time in `down_for`, dying there. Each of these runs must end w
 the same state, result and `applied`. Only a death between the commit of
 `action_committed` and the commit of what became of it may end instead in
 `attention_required`, applied at most as often, when the write can be neither
-repeated nor looked up and its visit is still open.
+repeated nor looked up and its visit is still open. An answer of the model that is
+lost in such a death is given again to the next request.
 
 ## How a journal is checked before a runtime exists
 
@@ -130,7 +137,8 @@ These cases fix them; the runtime follows, or the case is changed with a reason.
   `refinement_failed`, `supervised_runs_missing`;
 - a step is refused: `run_ended`, `run_is_driven`, `stale_lease`, `not_reconcilable`;
 - a run fails: `refinement_failed`, `stopped`, `contract_unmet`,
-  `operation_conflict`, `too_many_questions`, `tokens`, `asks`, `answer_expired`;
+  `operation_conflict`, `declined`, `too_many_questions`, `tokens`, `asks`,
+  `answer_expired`;
 - a question is closed: `cancelled`.
 
 Where the page of a rule does give a name, the case uses that one.
@@ -146,5 +154,6 @@ breaks the case and not the format.
   D14c, JNL-36a). A case needs a place at which the process can die or lose its run. Only
   the commit of `action_committed` before the send is a rule.
 - A run that nobody has written to for 10 minutes may be taken over (D14a, D14c,
-  JNL-23). The fence of JNL-23 keeps two workers apart whatever the number is, so
-  the number sets only how long a dead run waits.
+  JNL-23), and not before a minute after the `time_ms` of a write that is under
+  way. The fence of JNL-23 keeps two workers apart whatever the number is, so the
+  number sets only how long a dead run waits.

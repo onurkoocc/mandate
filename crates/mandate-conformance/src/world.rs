@@ -92,6 +92,8 @@ pub(crate) struct State {
     pub(crate) applied: BTreeMap<String, u32>,
     pub(crate) files: BTreeMap<String, Value>,
     pub(crate) requests: Vec<Value>,
+    /// Whether the answer to the last request is not in the journal yet.
+    pub(crate) asking: bool,
     pub(crate) sent: Vec<(Value, Option<Value>, String)>,
     pub(crate) cards: BTreeMap<usize, String>,
     pub(crate) approved: Vec<String>,
@@ -279,6 +281,20 @@ impl<'a> World<'a> {
         people.iter().map(|(id, p)| member(id, Some(p))).collect()
     }
 
+    /// How long a question may wait, in milliseconds.
+    #[must_use]
+    pub fn answer_within(&self) -> Option<i64> {
+        let within = self.case.get("answer_within").and_then(Value::as_str);
+        within.map(span)
+    }
+
+    /// The signature of a person over these bytes, as the preparer of a
+    /// package, with their public key as SPKI.
+    #[must_use]
+    pub fn signature(&self, person: &str, bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        self.key(person).sign(bytes)
+    }
+
     pub(crate) fn key(&self, person: &str) -> Key {
         let entry = self.case.get("people").and_then(|p| p.get(person));
         key(person, entry)
@@ -299,6 +315,9 @@ impl<'a> World<'a> {
                     "action_committed" => state.sending = true,
                     "action_confirmed" | "action_rejected" | "action_not_sent"
                     | "action_reconciled" => state.sending = false,
+                    "command_completed" | "command_throttled" | "charge_possible" => {
+                        state.asking = false;
+                    }
                     _ => {}
                 }
             }
@@ -374,11 +393,14 @@ impl<'a> World<'a> {
             let at = entry.get("nth").and_then(Value::as_i64);
             text(entry, "on") == Some(operation) && at.is_none_or(|at| at == i64::from(nth))
         });
-        if let Some(steps) = entry.and_then(|e| e.get("meanwhile")) {
-            run::meanwhile(self, steps);
-        }
+        let others = || {
+            if let Some(steps) = entry.and_then(|e| e.get("meanwhile")) {
+                run::meanwhile(self, steps);
+            }
+        };
         let what = entry.and_then(|e| text(e, "do")).unwrap_or("apply");
         if what == "not_sent" {
+            others();
             return Called::NotSent;
         }
         count(&mut self.state.borrow_mut().calls, operation);
@@ -394,6 +416,7 @@ impl<'a> World<'a> {
         } else {
             self.apply(operation, params)
         };
+        others();
         let code = || entry.and_then(|e| e.get("code")).and_then(Value::as_i64);
         let given = |member| {
             entry
@@ -429,6 +452,7 @@ impl<'a> World<'a> {
         let nth = {
             let mut state = self.state.borrow_mut();
             state.requests.push(request.clone());
+            state.asking = true;
             state.requests.len()
         };
         let Some(entry) = self.case.list("model").get(nth.saturating_sub(1)) else {
@@ -478,6 +502,10 @@ impl<'a> World<'a> {
                 let nth = crash.get("nth").and_then(Value::as_i64).unwrap_or(1);
                 dies = dies || nth == i64::from(*seen);
             }
+        }
+        if state.asking && state.die_at == Some(boundary) {
+            state.requests.pop();
+            state.asking = false;
         }
         state.dead = dies;
         state.died_sending = state.died_sending || (dies && state.sending);

@@ -1,0 +1,13 @@
+mandate @ 1.0
+module test.twin @ 1.0
+
+role owner "Owner"
+role clerk "Clerk"
+
+workflow Twin() -> Text
+  owner owner
+  caps []
+  budget { time: 30d, asks: 1 }
+{
+  ask(role: clerk, question: "Is the scope right?", answer: Text)
+}

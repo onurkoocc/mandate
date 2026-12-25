@@ -21,7 +21,8 @@ CREATE TABLE ledger (
     created_at TEXT NOT NULL,
     erasures INTEGER NOT NULL DEFAULT 0,
     vacuumed INTEGER NOT NULL DEFAULT 0,
-    cleared INTEGER NOT NULL DEFAULT 0
+    cleared INTEGER NOT NULL DEFAULT 0,
+    halted INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE TABLE package (
     digest TEXT PRIMARY KEY,
@@ -87,6 +88,11 @@ CREATE TABLE approval (
     decision TEXT NOT NULL UNIQUE REFERENCES decision (id)
 ) STRICT;
 CREATE INDEX approval_package ON approval (package);
+CREATE TABLE offer (
+    digest TEXT PRIMARY KEY REFERENCES payload (digest),
+    run TEXT REFERENCES run (run),
+    about TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
 CREATE TABLE operation (
     operation TEXT PRIMARY KEY,
     run TEXT NOT NULL REFERENCES run (run),

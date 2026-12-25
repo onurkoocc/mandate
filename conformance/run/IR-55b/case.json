@@ -1,0 +1,50 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-55b",
+  "title": "Every question is asked, also after a name that is a word of the language.",
+  "rules": ["IR-55", "IR-76"],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": 1,
+      "card": { "shows": ["How many?"] },
+      "expect": { "state": "waiting" }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": 7,
+      "card": { "shows": ["You said 1."] },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 7,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$first", "kind": "answer", "role": "owner" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$first", "kind": "answer", "payload": 1 } },
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$second", "kind": "answer", "role": "owner" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$second", "kind": "answer", "payload": 7 } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 7 } }
+        ]
+      }
+    }
+  }
+}

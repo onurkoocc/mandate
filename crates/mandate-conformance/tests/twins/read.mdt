@@ -1,0 +1,16 @@
+mandate @ 1.0
+module test.twin @ 1.0
+use adapters.text.{read_text_folder}
+
+role owner "Owner"
+input notes: Folder "Notes"
+
+workflow Twin() -> Int
+  owner owner
+  caps [fs.read(notes)]
+  budget { time: 30d }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none")
+  len(d.rows)
+}

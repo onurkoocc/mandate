@@ -1,0 +1,15 @@
+Owner, please approve an erasure
+
+These values are erased for good:
+  what writes were given: 2
+
+They belong to these runs:
+  run_a
+
+These runs have no end yet and still need some of the values. What they need is not erased now:
+  run_b
+
+What stays:
+  Copies that left this ledger: exports, backups and the files themselves.
+  The key of each write. Without it the same write could be made twice. Whoever has this ledger can still guess what it stands for, such as the number of an invoice, and test the guess.
+  The list of what happened, without these values.

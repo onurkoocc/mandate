@@ -12,6 +12,7 @@ mod money;
 pub mod ops;
 pub mod table;
 pub mod text;
+pub mod turkish;
 mod unicode;
 mod value;
 mod wide;

@@ -1,0 +1,93 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-101b",
+  "title": "An approval of one value releases no other one, whatever the names in the program are.",
+  "rules": ["IR-101", "IR-103", "JNL-30"],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": { "a": { "$currency": "TRY", "$money": "1" }, "b": { "$currency": "TRY", "$money": "1000000" } },
+      "expect": { "state": "waiting" }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "approve",
+      "card": { "shows": ["1 TRY"], "never": ["1000000"] },
+      "expect": { "state": "waiting" }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "approve",
+      "card": { "shows": ["1000000 TRY"] },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": { "$currency": "TRY", "$money": "1000000" },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "wait_opened",
+            "data": {
+              "command": "$first",
+              "kind": "approve",
+              "role": "owner",
+              "about": { "contract": "Seen", "criterion": "seen", "subject": { "$currency": "TRY", "$money": "1" } }
+            }
+          },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$first", "kind": "approve" } },
+          {
+            "type": "evidence_recorded",
+            "data": {
+              "command": "$first",
+              "contract": "Seen",
+              "criterion": "seen",
+              "passed": true,
+              "subject": { "$currency": "TRY", "$money": "1" }
+            }
+          },
+          "run_running",
+          {
+            "type": "wait_opened",
+            "data": {
+              "command": "$second",
+              "kind": "approve",
+              "role": "owner",
+              "about": {
+                "contract": "Seen",
+                "criterion": "seen",
+                "subject": { "$currency": "TRY", "$money": "1000000" }
+              }
+            }
+          },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$second", "kind": "approve" } },
+          {
+            "type": "evidence_recorded",
+            "data": {
+              "command": "$second",
+              "contract": "Seen",
+              "criterion": "seen",
+              "passed": true,
+              "subject": { "$currency": "TRY", "$money": "1000000" }
+            }
+          },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": { "$currency": "TRY", "$money": "1000000" } } }
+        ]
+      }
+    }
+  }
+}

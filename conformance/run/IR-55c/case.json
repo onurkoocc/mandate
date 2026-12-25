@@ -1,0 +1,40 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-55c",
+  "title": "A question counts against the limit whatever name its answer has.",
+  "rules": ["IR-55"],
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "expect": { "state": "failed" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$first", "kind": "answer", "role": "owner" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$first", "kind": "answer", "payload": true } },
+          "run_running",
+          { "type": "budget_exceeded", "data": { "episode": 1, "dimension": "tokens" } },
+          { "type": "asks_exhausted", "data": { "command": "$infer", "limit": 1 } },
+          { "type": "run_failed", "data": { "fault": "asks" } }
+        ]
+      }
+    },
+    "model": { "calls": 0 }
+  }
+}

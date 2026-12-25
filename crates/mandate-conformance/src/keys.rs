@@ -10,7 +10,7 @@ const SPKI: [u8; 12] = [
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 pub(crate) const RP_ID: &str = "localhost";
-pub(crate) const ORIGIN: &str = "http://localhost";
+pub(crate) const ORIGIN: &str = "http://localhost:56091";
 
 pub(crate) fn sha(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
@@ -77,6 +77,11 @@ impl Key {
 
     pub(crate) fn id(&self) -> String {
         format!("sha256:{}", hex(&sha(&self.spki())))
+    }
+
+    /// The public key and the signature over some bytes.
+    pub(crate) fn sign(&self, bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        (self.spki(), self.pair.sk.sign(bytes, None).to_vec())
     }
 
     /// The envelope of `record`. Another `turn` gives another signature that

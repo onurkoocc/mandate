@@ -1,0 +1,20 @@
+mandate @ 1.0
+module test.twin @ 1.0
+use adapters.csv.{write_new_csv}
+
+role owner "Owner"
+output out: Folder "Results"
+type Row = { no: Text }
+contract Ready(no: Text) {
+  accept approved "The owner approves" by human.approve(role: owner)
+}
+
+workflow Twin(no: Text) -> Bool
+  owner owner
+  caps [fs.write_new(out)]
+  budget { time: 30d, asks: 1 }
+{
+  let seen = verify no against Ready(no)
+  write_new_csv(out, "{seen}.csv", [Row { no: seen }])
+  true
+}

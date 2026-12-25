@@ -24,7 +24,7 @@ mod store;
 mod tx;
 
 pub use amounts::Amounts;
-pub use bytes::{base64url, digest, operation_key, raw_digest, time_text};
+pub use bytes::{base64url, digest, operation_key, raw_digest, time_ms, time_text};
 pub use error::Error;
 pub use export::Export;
 pub use host::{Host, Moment};

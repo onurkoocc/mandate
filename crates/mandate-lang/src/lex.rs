@@ -46,18 +46,34 @@ struct Lexer<'a> {
     out: Vec<Spot<'a>>,
     /// For each text being read, how many `{` stand open in its expression.
     open: Vec<usize>,
+    comments: Vec<&'a str>,
 }
 
 /// The tokens of a program text, the last of them [`Token::End`].
 pub(crate) fn lex(source: &str) -> Result<Vec<Spot<'_>>> {
+    read(source).map(|lexer| lexer.out)
+}
+
+/// The comments of a program text, in order, without their `//`. A signature
+/// does not cover them (LOCK-75).
+///
+/// # Errors
+///
+/// `syntax` or `escape` for a text that has no tokens.
+pub fn comments(source: &str) -> Result<Vec<&str>> {
+    read(source).map(|lexer| lexer.comments)
+}
+
+fn read(source: &str) -> Result<Lexer<'_>> {
     let mut lexer = Lexer {
         source,
         rest: source,
         out: Vec::new(),
         open: Vec::new(),
+        comments: Vec::new(),
     };
     while lexer.step()? {}
-    Ok(lexer.out)
+    Ok(lexer)
 }
 
 /// The text after white space and comments.
@@ -100,6 +116,9 @@ impl<'a> Lexer<'a> {
         if !self.open.is_empty() && before.get(..skipped).is_some_and(|s| s.contains('\n')) {
             return Err(self.open_text());
         }
+        let skipped = before.get(..skipped).unwrap_or_default().lines();
+        let comments = skipped.filter_map(|line| line.trim_start().strip_prefix("//"));
+        self.comments.extend(comments.map(str::trim));
         let at = self.at();
         let Some(first) = self.rest.chars().next() else {
             if !self.open.is_empty() {

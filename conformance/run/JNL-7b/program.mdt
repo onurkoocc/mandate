@@ -9,7 +9,7 @@ type Row = { no: Text }
 workflow Case(no: Text) -> Bool
   owner owner
   caps [fs.write_new(out)]
-  budget { time: 5m }
+  budget { time: 2h }
 {
   write_new_csv(out, "{no}.csv", [Row { no: no }])
   true

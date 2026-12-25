@@ -1,0 +1,20 @@
+mandate @ 1.0
+module test.twin @ 1.0
+use adapters.csv.{write_new_csv}
+use adapters.text.{read_text_folder}
+
+role owner "Owner"
+input notes: Folder "Notes"
+output out: Folder "Results"
+type Row = { no: Text, n: Int }
+
+workflow Twin(no: Text) -> Bool
+  owner owner
+  caps [fs.read(notes), fs.write_new(out)]
+  budget { time: 30d }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none")
+  write_new_csv(out, "{no}.csv", [Row { no: no, n: len(d.rows) }])
+  true
+}

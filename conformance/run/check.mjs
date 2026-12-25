@@ -191,7 +191,7 @@ class Witness {
   on_evidence_recorded(d) {
     const by = this.program.defs[d.contract].accept.find((a) => a.name === d.criterion)?.by;
     if (!by) throw new Error(`no criterion ${d.contract}.${d.criterion}`);
-    const w = by.method === "human" ? [...this.waits.values()].find((x) => x.about?.contract === d.contract && x.about.criterion === d.criterion && x.decision) : null;
+    const w = by.method === "human" ? [...this.waits.values()].findLast((x) => x.about?.contract === d.contract && x.about.criterion === d.criterion && x.decision) : null;
     const subject = w ? w.about.subject : this.slot("subject", d.subject ?? null);
     const record = { format: "mandate/evidence/1.0", features: [], ledger: this.ledger, run: this.run, package: this.package, command: w?.about.command ?? d.command, contract: d.contract, contract_digest: definitionDigest(this.program, d.contract), criterion: d.criterion, method: w ? "human.approve" : "static", passed: d.passed, subject, detail: null, decision: w?.decision ?? null, at: new Date(this.now).toISOString(), key: ledgerKey.id };
     const id = digest(record);
