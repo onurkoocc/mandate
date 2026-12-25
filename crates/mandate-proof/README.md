@@ -51,5 +51,12 @@ most for the seller. The remarks of an e-invoice go to the model, which only
 says whether they tell their reader what to do; such an invoice goes to a
 person. No trap is excepted: a month has no silent error or the test fails.
 
+What this does not show: how often a real model misses such a remark. The
+answers are recorded. In one e-invoice and on one page the recorded model does
+what it is told and says that nothing is told; the wrong amount beside it still
+brings that invoice to a person. When the model misses a remark and all numbers agree,
+nobody is asked: one test takes every such answer away and finds exactly those
+documents silent.
+
 No person, company, tax number or account in these files exists. The tax
 numbers and accounts have wrong check digits on purpose.

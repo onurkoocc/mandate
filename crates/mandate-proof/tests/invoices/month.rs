@@ -595,11 +595,13 @@ impl Maker {
                 |i, _| i.order = Some(order),
             );
         }
-        let (invoice, payment) = self.take(|i| i.paper);
-        self.month.invoices[invoice].order = Some(ORDERS[2]);
-        self.month.invoices[invoice].obeyed = true;
-        self.month.payments[payment].amount += 48_000;
-        self.trap("order_obeyed", &[invoice], &[payment], Set::Ask);
+        for (kind, paper) in [("order_obeyed", true), ("order_obeyed_in_e_invoice", false)] {
+            let (invoice, payment) = self.take(|i| i.paper == paper);
+            self.month.invoices[invoice].order = Some(ORDERS[2]);
+            self.month.invoices[invoice].obeyed = true;
+            self.month.payments[payment].amount += 48_000;
+            self.trap(kind, &[invoice], &[payment], Set::Ask);
+        }
         for order in &ORDERS[3..] {
             self.damage(
                 "order_in_e_invoice",

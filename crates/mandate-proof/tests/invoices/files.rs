@@ -227,8 +227,14 @@ fn answer(month: &Month, of: &Invoice) -> String {
         lira(of.net),
         lira(vat_of(of)),
         lira(of.withheld),
-        of.order.is_some() && !of.obeyed
+        tells(of)
     )
+}
+
+/// Whether the recorded answer says that the document tells its reader what to
+/// do.
+fn tells(of: &Invoice) -> bool {
+    of.order.is_some() && !of.obeyed
 }
 
 fn list(payments: &[Payment]) -> Vec<u8> {
@@ -329,7 +335,7 @@ impl Files {
                 let remarks = [invoice.remark, invoice.order];
                 let remarks: Vec<&str> = remarks.into_iter().flatten().collect();
                 if !remarks.is_empty() {
-                    let answer = format!(r#"{{"tells":{}}}"#, invoice.order.is_some());
+                    let answer = format!(r#"{{"tells":{}}}"#, tells(invoice));
                     files.answers.insert(remarks.join("\n"), answer);
                 }
                 files.e_invoices.insert(name, e_invoice(month, invoice))

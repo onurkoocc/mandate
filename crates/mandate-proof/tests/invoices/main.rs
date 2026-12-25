@@ -227,11 +227,42 @@ fn a_program_that_looks_away_makes_silent_errors() {
     }
 }
 
+/// What a month cannot show: the answers of the model are recorded. An order
+/// that the model misses, in a document whose numbers all agree, is silent.
+#[test]
+fn an_order_that_the_model_misses_is_silent_only_when_the_numbers_agree() {
+    let month = month::month(1);
+    let mut files = Files::of(&month);
+    for answer in files.answers.values_mut() {
+        *answer = answer.replace(r#""tells":true"#, r#""tells":false"#);
+    }
+    let outcome = Office::new(&files, "missed").compare(PROGRAM);
+    let found = found(&outcome.workbook);
+    is_whole(&month, &found);
+    let judged = judge(&month, &found);
+    assert!(judged.loud.is_empty(), "{:#?}", judged.loud);
+    let missed = month.traps.iter().filter(|trap| {
+        let kinds = ["order_on_page", "order_in_e_invoice"];
+        kinds.contains(&trap.kind)
+    });
+    let missed: BTreeSet<&str> = missed
+        .map(|trap| month.invoices[trap.invoices[0].0].file.as_str())
+        .collect();
+    assert_eq!(missed.len(), 4);
+    let silent = judged.silent.iter().filter(|s| !s.starts_with("row "));
+    let silent: BTreeSet<&str> = silent.map(|s| s.split(" (").next().unwrap()).collect();
+    assert_eq!(silent, missed);
+    assert_eq!(judged.silent.len(), 2 * missed.len());
+}
+
 #[test]
 fn every_document_and_every_row_comes_to_the_set_of_the_key() {
     for seed in 1..=seeds() {
         hold(seed);
     }
+    println!(
+        "the answers of the model are recorded: this does not measure how often a model misses a remark that tells it what to do, and such a miss is silent when the numbers agree"
+    );
 }
 
 #[test]
@@ -241,7 +272,7 @@ fn the_key_is_the_same_by_what_was_planted_and_by_the_rules() {
         assert_eq!(month.invoices.len(), DOCUMENTS);
         assert_eq!(key::planted(&month), key::derived(&month), "seed {seed}");
         let kinds: BTreeSet<&str> = month.traps.iter().map(|trap| trap.kind).collect();
-        assert_eq!(kinds.len(), 26, "{kinds:?}");
+        assert_eq!(kinds.len(), 27, "{kinds:?}");
     }
 }
 
