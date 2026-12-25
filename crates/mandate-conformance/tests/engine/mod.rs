@@ -115,6 +115,7 @@ impl Turn<'_> {
     ) -> Result<Report, Error> {
         let ready = self.setup.ready(self.world, source);
         let ready = ready.map_err(Error::Refused)?;
+        self.store.runs.borrow_mut().begun.retain(|n| n != name);
         self.store.runs.borrow_mut().begun.push(name.to_owned());
         let tariff = ready.tariff.as_ref();
         let input = mine(input);
