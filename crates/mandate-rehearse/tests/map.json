@@ -1,0 +1,57 @@
+{
+  "mandate_map": "1",
+  "units": {
+    "invoice": { "form": "file", "endings": [".xml", ".pdf"], "counts": true },
+    "payment": { "form": "row", "first_row": 5 }
+  },
+  "sets": { "matched": "match", "asked": "ask", "alone": "alone", "open": "open" },
+  "links": true,
+  "key": {
+    "sets": { "MATCHED": "matched", "ASK": "asked", "ALONE": "alone", "OPEN": "open" },
+    "reason_separator": ", ",
+    "tables": [
+      {
+        "set_column": "Set",
+        "units": [
+          { "column": "Invoice", "of": ["invoice"] },
+          { "column": "No on list", "of": ["payment"] }
+        ],
+        "reason_column": "Why",
+        "values": [
+          { "name": "due", "unit": "invoice", "column": "Due", "as": "money", "currency": "Currency" },
+          { "name": "paid", "unit": "payment", "column": "Paid", "as": "money", "currency": "Currency" }
+        ]
+      }
+    ]
+  },
+  "result": {
+    "reasons": { "The payment is another amount": "amount", "The IBAN is*": "iban" },
+    "ignore": ["Totals"],
+    "tables": [
+      {
+        "sheet": "Matched",
+        "set": "matched",
+        "units": [
+          { "column": "Invoice", "of": ["invoice"] },
+          { "column": "Payment", "of": ["payment"] }
+        ],
+        "values": [
+          { "name": "due", "unit": "invoice", "column": "To be paid", "as": "money" },
+          { "name": "paid", "unit": "payment", "column": "Paid", "as": "money" }
+        ]
+      },
+      {
+        "sheet": "To ask",
+        "set": "asked",
+        "units": [{ "column": "Where", "of": ["invoice", "payment"] }],
+        "reason_column": "Why",
+        "join": true
+      },
+      {
+        "sheet": "Alone",
+        "set": "alone",
+        "units": [{ "column": "Where", "of": ["invoice", "payment"] }]
+      }
+    ]
+  }
+}

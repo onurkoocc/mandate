@@ -1,0 +1,1287 @@
+{
+ "map": {
+  "mandate_map": "1",
+  "units": {
+   "invoice": {
+    "form": "file",
+    "endings": [
+     ".xml",
+     ".pdf"
+    ],
+    "counts": true
+   },
+   "payment": {
+    "form": "row",
+    "first_row": 5
+   }
+  },
+  "sets": {
+   "ESLESTI": "match",
+   "SORULACAK": "ask",
+   "YALNIZ_FATURA": "alone",
+   "YALNIZ_ODEME": "alone"
+  },
+  "links": true,
+  "key": {
+   "sets": {
+    "ESLESTI": "ESLESTI",
+    "SORULACAK": "SORULACAK",
+    "YALNIZ_FATURA": "YALNIZ_FATURA",
+    "YALNIZ_ODEME": "YALNIZ_ODEME"
+   },
+   "reason_separator": ", ",
+   "tables": [
+    {
+     "set_column": "Set",
+     "units": [
+      {
+       "column": "Invoice",
+       "of": [
+        "invoice"
+       ]
+      },
+      {
+       "column": "Payment",
+       "of": [
+        "payment"
+       ]
+      }
+     ],
+     "reason_column": "Reason"
+    }
+   ]
+  },
+  "result": {
+   "sets": {
+    "ESLESTI": "ESLESTI",
+    "SORULACAK": "SORULACAK",
+    "YALNIZ_FATURA": "YALNIZ_FATURA",
+    "YALNIZ_ODEME": "YALNIZ_ODEME"
+   },
+   "reason_separator": ", ",
+   "tables": [
+    {
+     "set_column": "Set",
+     "units": [
+      {
+       "column": "Invoice",
+       "of": [
+        "invoice"
+       ]
+      },
+      {
+       "column": "Payment",
+       "of": [
+        "payment"
+       ]
+      }
+     ],
+     "reason_column": "Reason"
+    }
+   ]
+  }
+ },
+ "key": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml;23;SORULACAK;YINELENEN_BELGE\ninv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+ "cases": [
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;20;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-3.xml;3;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 1,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\n;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;ESLESTI;IBAN_FARKLI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-52.xml;;ESLESTI;\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\n",
+   "numbers": {
+    "units": 50,
+    "silent": 6,
+    "silent_match": 2,
+    "missing": 4,
+    "twice": 3,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 2,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;BASKA;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-13.xml;13;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 2,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;10;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-10.xml;1;ESLESTI;\ninv-17.xml;17;YALNIZ_ODEME;TUTAR_FARKI\n",
+   "numbers": {
+    "units": 50,
+    "silent": 5,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 4,
+    "extra": 0,
+    "two_sets": 2,
+    "unknown_set": 0,
+    "wrong_link": 3,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 2,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;17;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;14;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 1,
+    "missing": 2,
+    "twice": 1,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;19;ESLESTI;IBAN_FARKLI\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;5;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\n;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-9.xml;9;YALNIZ_FATURA;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 1,
+    "missing": 2,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 2,
+    "unknown_set": 0,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 3,
+    "missing_reason": 0,
+    "extra_reason": 1,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;YALNIZ_ODEME;IBAN_FARKLI\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;BASKA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-4.xml;;SORULACAK;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 1,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 1,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 3,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 1,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 1,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;25;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;18;YALNIZ_ODEME;YINELENEN_ODEME\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 2,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-2.xml;2;BASKA;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;19;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;IBAN_FARKLI\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;6;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-1.xml;1;ESLESTI;\nother-36.xml;;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 1,
+    "missing": 0,
+    "twice": 0,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 2,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;13;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;7;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 4,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;YALNIZ_ODEME;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;DONEM_DISI\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 3,
+    "silent_match": 0,
+    "missing": 3,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;YINELENEN_ODEME\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-1.xml;1;ESLESTI;\ninv-22.xml;21, 22;ESLESTI;YINELENEN_ODEME\n",
+   "numbers": {
+    "units": 50,
+    "silent": 5,
+    "silent_match": 3,
+    "missing": 2,
+    "twice": 5,
+    "extra": 0,
+    "two_sets": 3,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;13;ESLESTI;\ninv-2.xml;2;BASKA;\ninv-3.xml;7;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;3;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;20;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;1;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;10;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 14,
+    "silent_match": 1,
+    "missing": 2,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 2,
+    "wrong_link": 9,
+    "link_not_given": 0,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;7;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;3;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;SORULACAK;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;TUTAR_FARKI\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;25;YALNIZ_ODEME;\ninv, 14.pdf;14;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 5,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 2,
+    "unknown_set": 0,
+    "wrong_link": 4,
+    "link_not_given": 0,
+    "not_matched": 4,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;16;ESLESTI;\ninv-16.xml;15;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-1.xml;1;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 6,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 4,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;DONEM_DISI\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;17;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;15;ESLESTI;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\nother-87.xml;;YALNIZ_FATURA;\nother-88.xml;;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 5,
+    "silent_match": 2,
+    "missing": 1,
+    "twice": 0,
+    "extra": 2,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 2,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 3,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;SORULACAK;\ninv-6.xml;6;YALNIZ_FATURA;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 4,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;10;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;4;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;BASKA;\ninv-13.xml;13;ESLESTI;\n;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 7,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 2,
+    "wrong_link": 4,
+    "link_not_given": 1,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;;SORULACAK;YINELENEN_BELGE\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;BASKA;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\n;9;ESLESTI;\ninv-10.xml;10;ESLESTI;DONEM_DISI\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;BASKA;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-8.xml;8;YALNIZ_FATURA;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 5,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 2,
+    "unknown_set": 4,
+    "wrong_link": 0,
+    "link_not_given": 1,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;YALNIZ_FATURA;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-48.xml;;YALNIZ_ODEME;\nother-75.xml;;YALNIZ_ODEME;\ninv-26.xml;;YALNIZ_FATURA;\nother-19.xml;;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 1,
+    "extra": 3,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;YALNIZ_FATURA;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 3,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;11;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\n;10;ESLESTI;\ninv-11.xml;3;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-13.xml;13;YALNIZ_FATURA;\ninv-15.xml;15;YALNIZ_ODEME;\ninv-11.xml;11;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 3,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 6,
+    "extra": 0,
+    "two_sets": 6,
+    "unknown_set": 0,
+    "wrong_link": 2,
+    "link_not_given": 1,
+    "not_matched": 6,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;YALNIZ_FATURA;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\n;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-8.xml;8;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 1,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;12;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;5;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;BASKA;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;BASKA;\n;25;YALNIZ_ODEME;\nother-88.xml;;SORULACAK;\nother-89.xml;;YALNIZ_FATURA;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 7,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 2,
+    "two_sets": 0,
+    "unknown_set": 3,
+    "wrong_link": 4,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;8;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;4;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\n;12;ESLESTI;YINELENEN_BELGE\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;25;YALNIZ_ODEME;\nother-4.xml;;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 6,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 0,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 4,
+    "link_not_given": 1,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 1,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;YINELENEN_BELGE\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 1,
+    "other_set": 0,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 1,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 1,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;SORULACAK;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 1,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 1,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;YINELENEN_BELGE\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 1,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;YALNIZ_FATURA;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\n;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;BASKA;IBAN_FARKLI\ninv-19.xml;19;YALNIZ_FATURA;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 2,
+    "wrong_link": 0,
+    "link_not_given": 1,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 2,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;21, 22;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;10;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-91.xml;;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 3,
+    "silent_match": 2,
+    "missing": 0,
+    "twice": 0,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-79.xml;;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 0,
+    "missing": 4,
+    "twice": 0,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;YALNIZ_ODEME;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;3;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-3.xml;3;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 1,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;20;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;BASKA;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;4;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 1,
+    "missing": 0,
+    "twice": 5,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 2,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;BASKA;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 3,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 2,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;YINELENEN_ODEME\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-21.xml;;YALNIZ_ODEME;\ninv-1.xml;1;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 2,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;23;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;YALNIZ_FATURA;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;TUTAR_FARKI\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;5;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 1,
+    "missing": 2,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 3,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;23;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;YINELENEN_BELGE\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;24;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;4;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;15;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-20.xml;20;ESLESTI;DONEM_DISI, IBAN_FARKLI\ninv-23.xml, inv-24.xml;4;SORULACAK;YINELENEN_BELGE\n",
+   "numbers": {
+    "units": 50,
+    "silent": 6,
+    "silent_match": 4,
+    "missing": 0,
+    "twice": 5,
+    "extra": 0,
+    "two_sets": 2,
+    "unknown_set": 0,
+    "wrong_link": 2,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;21, 22;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;YALNIZ_ODEME;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;1;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-22.xml;4;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 8,
+    "silent_match": 2,
+    "missing": 3,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 3,
+    "link_not_given": 1,
+    "not_matched": 3,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-47.xml;;YALNIZ_FATURA;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;YINELENEN_BELGE\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;YALNIZ_FATURA;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;BASKA;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 7,
+    "silent_match": 0,
+    "missing": 5,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 2,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;BASKA;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;ESLESTI;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv, 7.pdf;7;SORULACAK;\ninv-26.xml;;ESLESTI;\ninv-5.xml;5;ESLESTI;\nother-23.xml;;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 5,
+    "silent_match": 3,
+    "missing": 0,
+    "twice": 5,
+    "extra": 1,
+    "two_sets": 3,
+    "unknown_set": 2,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;YALNIZ_FATURA;TUTAR_FARKI\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-2.xml;2;ESLESTI;\nother-66.xml;;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 2,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;21, 22;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;17;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-18.xml;;YALNIZ_FATURA;\ninv-16.xml;16;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 2,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 3,
+    "extra_reason": 3,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;BASKA;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;12;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;3;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-16.xml;16;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\n;25;YALNIZ_FATURA;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 6,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 8,
+    "extra": 0,
+    "two_sets": 1,
+    "unknown_set": 2,
+    "wrong_link": 4,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 1,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;;ESLESTI;\ninv, 14.pdf;14;ESLESTI;IBAN_FARKLI\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;13;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 1,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-18.xml;18;ESLESTI;IBAN_FARKLI\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 2,
+    "missing": 2,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 2,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-12.xml;12;ESLESTI;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 0,
+    "missing": 2,
+    "twice": 3,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;YALNIZ_ODEME;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;YINELENEN_ODEME\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;19;SORULACAK;IBAN_FARKLI\ninv-19.xml;18;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-17.xml;17;YALNIZ_FATURA;TUTAR_FARKI\n",
+   "numbers": {
+    "units": 50,
+    "silent": 0,
+    "silent_match": 0,
+    "missing": 0,
+    "twice": 2,
+    "extra": 0,
+    "two_sets": 2,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 2,
+    "extra_reason": 4,
+    "other_set": 2,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;25;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;1;YALNIZ_ODEME;\ninv-26.xml;;YALNIZ_FATURA;\ninv, 7.pdf;7;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 1,
+    "missing": 0,
+    "twice": 3,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\n;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 1,
+    "silent_match": 0,
+    "missing": 1,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;12;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-12.xml;5;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-1.xml;;YALNIZ_FATURA;\nother-72.xml;;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 9,
+    "silent_match": 0,
+    "missing": 5,
+    "twice": 0,
+    "extra": 2,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 4,
+    "link_not_given": 1,
+    "not_matched": 0,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;TUTAR_FARKI\ninv-20.xml;20;SORULACAK;DONEM_DISI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;23;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\nother-64.xml;;YALNIZ_FATURA;\ninv-1.xml;1;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 4,
+    "silent_match": 0,
+    "missing": 4,
+    "twice": 2,
+    "extra": 1,
+    "two_sets": 2,
+    "unknown_set": 0,
+    "wrong_link": 0,
+    "link_not_given": 0,
+    "not_matched": 2,
+    "missing_reason": 4,
+    "extra_reason": 2,
+    "other_set": 0,
+    "conserved": false
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;\ninv-4.xml;4;ESLESTI;\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv, 7.pdf;7;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;9;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;23;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;12;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;\n;25;YALNIZ_ODEME;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 2,
+    "silent_match": 1,
+    "missing": 0,
+    "twice": 0,
+    "extra": 0,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 0,
+    "other_set": 0,
+    "conserved": true
+   }
+  },
+  {
+   "result": "Invoice;Payment;Set;Reason\ninv-1.xml;1;ESLESTI;\ninv-2.xml;2;ESLESTI;\ninv-3.xml;3;ESLESTI;YINELENEN_ODEME\ninv-5.xml;5;ESLESTI;\ninv-6.xml;6;ESLESTI;\ninv-8.xml;8;ESLESTI;\ninv-9.xml;23;ESLESTI;\ninv-10.xml;10;ESLESTI;\ninv-11.xml;11;ESLESTI;\ninv-12.xml;12;ESLESTI;\ninv-13.xml;13;ESLESTI;\ninv, 14.pdf;14;ESLESTI;\ninv-15.xml;15;ESLESTI;\ninv-16.xml;16;ESLESTI;\ninv-17.xml;17;SORULACAK;TUTAR_FARKI\ninv-18.xml;18;SORULACAK;IBAN_FARKLI\ninv-19.xml;19;SORULACAK;DONEM_DISI\ninv-20.xml;20;SORULACAK;DONEM_DISI, IBAN_FARKLI\ninv-22.xml;21, 22;SORULACAK;YINELENEN_ODEME\ninv-23.xml, inv-24.xml;9;SORULACAK;YINELENEN_BELGE\ninv-25.xml;;YALNIZ_FATURA;\ninv-26.xml;;YALNIZ_FATURA;\n;24;YALNIZ_ODEME;IBAN_FARKLI\n;25;YALNIZ_ODEME;\nother-54.xml;;ESLESTI;\n",
+   "numbers": {
+    "units": 50,
+    "silent": 6,
+    "silent_match": 1,
+    "missing": 4,
+    "twice": 0,
+    "extra": 1,
+    "two_sets": 0,
+    "unknown_set": 0,
+    "wrong_link": 1,
+    "link_not_given": 0,
+    "not_matched": 1,
+    "missing_reason": 0,
+    "extra_reason": 3,
+    "other_set": 0,
+    "conserved": false
+   }
+  }
+ ]
+}
