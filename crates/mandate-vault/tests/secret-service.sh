@@ -11,7 +11,7 @@ set -euo pipefail
 work="$(mktemp -d)"
 bus_pid= ring_pid=
 stop() {
-  if [ -n "$ring_pid" ]; then kill "$ring_pid" 2>/dev/null || true; wait "$ring_pid" 2>/dev/null || true; ring_pid=; fi
+  if [ -n "$ring_pid" ]; then kill -CONT "$ring_pid" 2>/dev/null || true; kill "$ring_pid" 2>/dev/null || true; wait "$ring_pid" 2>/dev/null || true; ring_pid=; fi
 }
 trap 'stop; [ -z "$bus_pid" ] || kill "$bus_pid"; rm -rf "$work"' EXIT
 
@@ -75,11 +75,17 @@ echo "--- unlocked"
 start --unlock
 check the_contract_holds
 check an_entry_that_is_there_twice_is_refused
+check another_program_may_set_and_remove_at_the_same_time
 check keep_an_entry
+echo "--- stopped, and going on"
+kill -STOP "$ring_pid"
+check it_is_unavailable
+kill -CONT "$ring_pid"
+check the_contract_holds
 echo "--- started again, locked"
 start
 check it_is_locked
 echo "--- started again, unlocked"
 start --unlock
 check the_entry_is_still_there
-echo "real Secret Service: $ran of 7 passed"
+echo "real Secret Service: $ran of 10 passed"

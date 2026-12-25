@@ -2,8 +2,14 @@
 //! `tests/secret-service.sh`.
 
 #![cfg(target_os = "linux")]
-#![allow(clippy::expect_used, clippy::arithmetic_side_effects, missing_docs)]
+#![allow(
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    missing_docs
+)]
 
+mod bus;
 mod common;
 
 use std::collections::HashMap;
@@ -12,24 +18,37 @@ use std::io::Read;
 use std::net::TcpListener;
 use std::os::unix::ffi::OsStrExt;
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use bus::{Answer, Bus, COLLECTION, ITEM, asks, open_store, paths, yes_or_no};
 use mandate_vault::{Fault, Vault, system};
 use secret_service::EncryptionType;
 use secret_service::blocking::SecretService;
 
 const BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
+const CALLS: &str = "MANDATE_TEST_CALLS";
+const NAME: &str = "mandate/test/faked";
 
 fn vault() -> Result<Box<dyn Vault>, Fault> {
     system(std::env::var_os)
 }
 
 fn told(address: Option<&OsStr>) -> String {
+    told_of(address, "", 25)
+}
+
+fn faked(bus: &Bus, calls: &str) -> String {
+    told_of(Some(bus.address().as_ref()), calls, 50)
+}
+
+fn told_of(address: Option<&OsStr>, calls: &str, seconds: u64) -> String {
     let mut child = Command::new(std::env::current_exe().expect("this test"));
     child.args(["--ignored", "--exact", "say_what_it_is", "--nocapture"]);
     child.env("XDG_RUNTIME_DIR", "/nonexistent").env_remove(BUS);
+    child.env(CALLS, calls);
     if let Some(address) = address {
         child.env(BUS, address);
     }
@@ -44,10 +63,10 @@ fn told(address: Option<&OsStr>) -> String {
         out.read_to_string(&mut text).expect("text");
         say.send(text)
     });
-    let text = hear.recv_timeout(Duration::from_secs(20));
+    let text = hear.recv_timeout(Duration::from_secs(seconds));
     let _ = child.kill();
     child.wait().expect("the child is gone");
-    let text = text.unwrap_or_else(|_| "told=nothing in 20 seconds".to_owned());
+    let text = text.unwrap_or_else(|_| "told=nothing_in_time".to_owned());
     let said = text.split("told=").nth(1).expect("the child says it");
     said.split_whitespace()
         .next()
@@ -58,7 +77,22 @@ fn told(address: Option<&OsStr>) -> String {
 #[test]
 #[ignore = "another test starts it as a process of its own"]
 fn say_what_it_is() {
-    println!("told={} ", vault().err().map_or("none", Fault::name));
+    let vault = match vault() {
+        Ok(vault) => vault,
+        Err(fault) => return println!("told={} ", fault.name()),
+    };
+    let calls = std::env::var(CALLS).unwrap_or_default();
+    let mut said = vec!["open".to_owned()];
+    for call in calls.split(',').filter(|call| !call.is_empty()) {
+        let done = match call {
+            "get" => vault.get(NAME).map(|found| found.is_some().to_string()),
+            "set" => vault.set(NAME, b"made-up").map(|()| "ok".to_owned()),
+            "delete" => vault.delete(NAME).map(|there| there.to_string()),
+            _ => vault.unlock().map(|()| "ok".to_owned()),
+        };
+        said.push(done.unwrap_or_else(|fault| fault.name().to_owned()));
+    }
+    println!("told={} ", said.join(","));
 }
 
 #[test]
@@ -104,6 +138,136 @@ fn without_a_bus_the_vault_is_unavailable() {
 }
 
 #[test]
+fn a_store_that_does_not_answer_is_unavailable() {
+    let (silent, _listener) = Bus::silent("silent");
+    assert_eq!(
+        told(Some(silent.address().as_ref())),
+        "vault_unavailable",
+        "a socket that says nothing"
+    );
+    for (name, unanswered) in [("session", "OpenSession"), ("alias", "ReadAlias")] {
+        let bus = Bus::new(name, move |member, _| {
+            if member == unanswered {
+                Answer::Nothing
+            } else {
+                open_store(member)
+            }
+        });
+        assert_eq!(faked(&bus, "get"), "vault_unavailable", "{unanswered}");
+    }
+}
+
+#[test]
+fn a_store_that_answers_again_is_found_again() {
+    let asked = AtomicBool::new(false);
+    let bus = Bus::new("again", move |member, _| match member {
+        "SearchItems" if !asked.swap(true, Ordering::SeqCst) => Answer::Nothing,
+        "SearchItems" => paths(&[]),
+        _ => open_store(member),
+    });
+    assert_eq!(faked(&bus, "get,get"), "open,vault_unavailable,false");
+}
+
+#[test]
+fn an_entry_that_is_locked_by_itself_is_told_apart_from_a_locked_store() {
+    let bus = Bus::new("entry", |member, path| match member {
+        "Get" => yes_or_no(path == ITEM),
+        "GetSecret" | "SetSecret" => Answer::Error("org.freedesktop.Secret.Error.IsLocked"),
+        _ => open_store(member),
+    });
+    assert_eq!(
+        faked(&bus, "get,set,delete,unlock,get"),
+        "open,vault_entry_locked,vault_entry_locked,vault_entry_locked,ok,vault_entry_locked"
+    );
+    let bus = Bus::new("store", |member, path| match member {
+        "Get" => yes_or_no(path == COLLECTION),
+        _ => open_store(member),
+    });
+    assert_eq!(
+        faked(&bus, "get,set,delete"),
+        "open,vault_locked,vault_locked,vault_locked"
+    );
+}
+
+#[test]
+fn an_entry_that_another_program_removed_is_not_there() {
+    for gone in [
+        "org.freedesktop.Secret.Error.NoSuchObject",
+        "org.freedesktop.DBus.Error.UnknownObject",
+        "org.freedesktop.DBus.Error.UnknownMethod",
+    ] {
+        for call in ["get", "delete"] {
+            let searches = AtomicUsize::new(0);
+            let bus = Bus::new("gone", move |member, path| match member {
+                "SearchItems" if searches.fetch_add(1, Ordering::SeqCst) > 0 => paths(&[]),
+                "GetSecret" | "Delete" => Answer::Error(gone),
+                "Get" if path == ITEM => Answer::Error(gone),
+                _ => open_store(member),
+            });
+            assert_eq!(faked(&bus, call), "open,false", "{call}: {gone}");
+        }
+        let created = Arc::new(AtomicBool::new(false));
+        let (searches, seen) = (AtomicUsize::new(0), Arc::clone(&created));
+        let bus = Bus::new("anew", move |member, _| match member {
+            "SearchItems" if searches.fetch_add(1, Ordering::SeqCst) > 0 => paths(&[]),
+            "SetSecret" => Answer::Error(gone),
+            "CreateItem" => {
+                seen.store(true, Ordering::SeqCst);
+                bus::created()
+            }
+            _ => open_store(member),
+        });
+        assert_eq!(faked(&bus, "set"), "open,ok", "{gone}");
+        assert!(created.load(Ordering::SeqCst), "it is made anew");
+    }
+    let bus = Bus::new("always", |member, _| match member {
+        "GetSecret" => Answer::Error("org.freedesktop.Secret.Error.NoSuchObject"),
+        _ => open_store(member),
+    });
+    assert_eq!(
+        faked(&bus, "get"),
+        "open,vault_unavailable",
+        "an entry that is found each time is not missing"
+    );
+}
+
+#[test]
+fn a_store_that_refuses_is_not_told_as_missing() {
+    let bus = Bus::new("denied", |member, _| match member {
+        "GetSecret" | "SetSecret" | "Delete" => {
+            Answer::Error("org.freedesktop.DBus.Error.AccessDenied")
+        }
+        _ => open_store(member),
+    });
+    assert_eq!(
+        faked(&bus, "get,set,delete"),
+        "open,vault_denied,vault_denied,vault_denied"
+    );
+    let bus = Bus::new("closed", |member, _| match member {
+        "OpenSession" => Answer::Error("org.freedesktop.DBus.Error.AccessDenied"),
+        _ => open_store(member),
+    });
+    assert_eq!(faked(&bus, ""), "vault_denied");
+}
+
+#[test]
+fn a_person_who_is_asked_has_longer_than_the_store() {
+    let bus = Bus::new("person", |member, _| match member {
+        "Delete" => asks(),
+        "Prompt" => Answer::Dismissed(Duration::from_secs(12)),
+        _ => open_store(member),
+    });
+    assert_eq!(faked(&bus, "delete"), "open,vault_denied");
+    let bus = Bus::new("unlock", |member, path| match member {
+        "Get" => yes_or_no(path == COLLECTION),
+        "Unlock" => bus::unlocking(),
+        "Prompt" => Answer::Dismissed(Duration::from_secs(12)),
+        _ => open_store(member),
+    });
+    assert_eq!(faked(&bus, "unlock"), "open,vault_locked");
+}
+
+#[test]
 #[ignore = "needs a bus without a Secret Service, or one without a default collection"]
 fn it_is_unavailable() {
     assert_eq!(vault().err(), Some(Fault::Unavailable));
@@ -141,6 +305,26 @@ fn an_entry_that_is_there_twice_is_refused() {
     assert_eq!(vault.set(name, b"made-up"), Err(Fault::Twice));
     assert_eq!(vault.delete(name), Ok(true));
     assert!(vault.get(name).expect("get").is_none());
+}
+
+#[test]
+#[ignore = "needs a Secret Service that is unlocked"]
+fn another_program_may_set_and_remove_at_the_same_time() {
+    let name = "mandate/test/churned";
+    let other = thread::spawn(move || {
+        let vault = vault().expect("the Secret Service");
+        for _ in 0..150 {
+            vault.set(name, b"made-up").expect("set");
+            vault.delete(name).expect("deleted");
+        }
+    });
+    let vault = vault().expect("the Secret Service");
+    while !other.is_finished() {
+        if let Some(found) = vault.get(name).expect("a value or none") {
+            assert_eq!(found.expose(), b"made-up");
+        }
+    }
+    other.join().expect("the other program is never refused");
 }
 
 #[test]

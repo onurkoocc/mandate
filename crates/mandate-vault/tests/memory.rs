@@ -7,9 +7,11 @@ mod common;
 
 use mandate_vault::{Fault, Memory, Vault};
 
-const FAULTS: [Fault; 6] = [
+const FAULTS: [Fault; 8] = [
     Fault::Unavailable,
     Fault::Locked,
+    Fault::EntryLocked,
+    Fault::Denied,
     Fault::BusRefused,
     Fault::Name,
     Fault::Value,
@@ -69,6 +71,8 @@ fn every_refusal_has_its_own_name() {
         [
             "vault_unavailable",
             "vault_locked",
+            "vault_entry_locked",
+            "vault_denied",
             "vault_bus_refused",
             "vault_name",
             "vault_value",

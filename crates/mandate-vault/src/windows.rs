@@ -7,6 +7,9 @@ use windows_native_keyring_store::Store;
 
 use crate::{Environment, Fault, Secret, Vault, check_name, check_value};
 
+/// How the store crate writes `ERROR_ACCESS_DENIED`.
+const ACCESS_DENIED: &str = "Windows error code 5";
+
 pub(crate) struct System(Arc<Store>);
 
 impl System {
@@ -40,6 +43,8 @@ fn target(name: &str) -> String {
 fn fault(error: Error) -> Fault {
     match error {
         Error::TooLong(..) => Fault::Value,
+        Error::NoStorageAccess(_) => Fault::Denied,
+        Error::PlatformFailure(why) if why.to_string() == ACCESS_DENIED => Fault::Denied,
         _ => Fault::Unavailable,
     }
 }
@@ -69,5 +74,19 @@ impl Vault for System {
 
     fn unlock(&self) -> Result<(), Fault> {
         self.get("mandate/is-it-there").map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_is_not_a_store_that_is_missing() {
+        let failure = |text: &str| fault(Error::PlatformFailure(text.into()));
+        assert_eq!(failure(ACCESS_DENIED), Fault::Denied);
+        assert_eq!(failure("Windows error code 50"), Fault::Unavailable);
+        let no_session = "Windows ERROR_NO_SUCH_LOGON_SESSION".into();
+        assert_eq!(fault(Error::NoStorageAccess(no_session)), Fault::Denied);
     }
 }

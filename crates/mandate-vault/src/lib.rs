@@ -11,6 +11,16 @@
 //! taken instead. [`Memory`] is a store of its own for tests, which a caller has
 //! to name.
 //!
+//! No call waits for ever. A store that does not answer within ten seconds is
+//! `vault_unavailable`, and a window of the store is waited for two minutes. A
+//! call that was given up may still be carried out when the store goes on, and
+//! holds a thread and a connection until then.
+//!
+//! Mandate connects to the Secret Service anew for each call. A store that
+//! allows each entry to each connection after a question, as KeePassXC does
+//! unless that question is switched off, gives no entry this way:
+//! `vault_entry_locked`.
+//!
 //! The store keeps a value from other accounts, and from a copy of the disk. It
 //! does not keep it from another program of the same account.
 
@@ -52,6 +62,11 @@ pub enum Fault {
     Unavailable,
     /// The store is there and locked.
     Locked,
+    /// The store is open, and this one entry is locked. [`Vault::unlock`] does
+    /// not change that.
+    EntryLocked,
+    /// The store refused access, or a person said no in its window.
+    Denied,
     /// `DBUS_SESSION_BUS_ADDRESS` names something else than one Unix socket.
     BusRefused,
     /// The name does not begin with [`PREFIX`], is too long, or holds a
@@ -70,6 +85,8 @@ impl Fault {
         match self {
             Self::Unavailable => "vault_unavailable",
             Self::Locked => "vault_locked",
+            Self::EntryLocked => "vault_entry_locked",
+            Self::Denied => "vault_denied",
             Self::BusRefused => "vault_bus_refused",
             Self::Name => "vault_name",
             Self::Value => "vault_value",
@@ -85,6 +102,10 @@ impl fmt::Display for Fault {
                 "the credential store of this system is missing or does not answer"
             }
             Self::Locked => "the credential store of this system is locked",
+            Self::EntryLocked => {
+                "the credential store asks before it gives this entry, and has to be set to give it without a question"
+            }
+            Self::Denied => "the credential store of this system refused access",
             Self::BusRefused => "DBUS_SESSION_BUS_ADDRESS is not the address of one Unix socket",
             Self::Name => "this is not a name of an entry of Mandate",
             Self::Value => "the value is empty or longer than 2560 bytes",
@@ -127,28 +148,34 @@ pub trait Vault: Send + Sync {
     /// # Errors
     ///
     /// A [`Fault`]; a store that is locked is never taken for a missing entry.
+    /// It never opens a window.
     fn get(&self, name: &str) -> Result<Option<Secret>, Fault>;
 
-    /// Keeps `value` under `name`, in place of the one that was there.
+    /// Keeps `value` under `name`, in place of the one that was there. Some
+    /// stores ask the person first, and some do not give back to a later call
+    /// what they took: who cannot do without the value reads it again.
     ///
     /// # Errors
     ///
-    /// A [`Fault`]; the entry is then as it was.
+    /// A [`Fault`]; the entry is then as it was, except that after
+    /// [`Fault::Unavailable`] it may hold the new value.
     fn set(&self, name: &str, value: &[u8]) -> Result<(), Fault>;
 
-    /// Removes `name` and says whether it was there.
+    /// Removes `name` and says whether it was there. Some stores ask the
+    /// person first.
     ///
     /// # Errors
     ///
-    /// A [`Fault`].
+    /// A [`Fault`]; after [`Fault::Unavailable`] the entry may be gone.
     fn delete(&self, name: &str) -> Result<bool, Fault>;
 
     /// Asks the person to unlock the store, in the window of the system, and
-    /// waits for the answer. The other functions never ask.
+    /// waits for the answer. It unlocks the store and no entry that is locked
+    /// by itself.
     ///
     /// # Errors
     ///
-    /// [`Fault::Locked`] when it stays locked, or another [`Fault`].
+    /// [`Fault::Locked`] when the store stays locked, or another [`Fault`].
     fn unlock(&self) -> Result<(), Fault>;
 }
 
