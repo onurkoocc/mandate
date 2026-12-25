@@ -570,11 +570,14 @@ impl<'a> Engine<'a> {
             ("key", json::word(self.ledger.key())),
             ("public_key", Json::Text(self.ledger.public_key())),
         ]);
+        let holds =
+            |key: &&Json| matches!(json::get(key, "roles"), Json::List(roles) if !roles.is_empty());
+        let member_keys = self.settings.keys.iter().filter(holds).cloned();
         json::object([
             ("format", json::word("mandate/trust/1.0")),
             ("ledger", json::word(self.ledger.id())),
             ("ledger_keys", Json::List(vec![key])),
-            ("member_keys", Json::List(self.settings.keys.clone())),
+            ("member_keys", Json::List(member_keys.collect())),
         ])
     }
 
