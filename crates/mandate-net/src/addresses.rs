@@ -46,12 +46,38 @@ const CARRIERS: &[(Ipv6Addr, u32, u32)] = &[
     (Ipv6Addr::new(0x2002, 0, 0, 0, 0, 0, 0, 0), 16, 80),
 ];
 
-pub(crate) fn is_public(_: IpAddr) -> bool {
-    let _ = (V4, V6, GLOBAL, CARRIERS);
-    false
+fn v4_in(ip: Ipv4Addr, (net, bits): (Ipv4Addr, u32)) -> bool {
+    (ip.to_bits() ^ net.to_bits()).leading_zeros() >= bits
 }
 
-pub(crate) fn is_company(_: IpAddr) -> bool {
-    let _ = (V4_COMPANY, V6_COMPANY, V6_METADATA);
-    false
+fn v6_in(ip: Ipv6Addr, (net, bits): (Ipv6Addr, u32)) -> bool {
+    (ip.to_bits() ^ net.to_bits()).leading_zeros() >= bits
+}
+
+fn carried(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+    let (_, _, after) = CARRIERS
+        .iter()
+        .find(|(net, bits, _)| v6_in(ip, (*net, *bits)))?;
+    let [.., a, b, c, d] = ip.to_bits().checked_shr(*after)?.to_be_bytes();
+    Some(Ipv4Addr::new(a, b, c, d))
+}
+
+pub(crate) fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => !V4.iter().any(|net| v4_in(ip, *net)),
+        IpAddr::V6(ip) => match carried(ip) {
+            Some(ip) => is_public(ip.into()),
+            None => v6_in(ip, GLOBAL) && !V6.iter().any(|net| v6_in(ip, *net)),
+        },
+    }
+}
+
+pub(crate) fn is_company(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => V4_COMPANY.iter().any(|net| v4_in(ip, *net)),
+        IpAddr::V6(ip) => match carried(ip) {
+            Some(ip) => is_company(ip.into()),
+            None => v6_in(ip, V6_COMPANY) && !V6_METADATA.iter().any(|net| v6_in(ip, *net)),
+        },
+    }
 }
