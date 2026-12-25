@@ -15,13 +15,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use mandate_engine::{
-    Adapters, Call, Called, Engine, Found, Model, Outside, Places, Report, Settings,
+    Adapters, Asked, Call, Called, Engine, Found, Model, Outside, Places, Report, Settings,
 };
 use mandate_lang::canonical::raw_digest;
 use mandate_lang::lock::{Assurance, Library, Package, Pin, Portable, Retest, join, open_file};
 use mandate_ledger::{Host, Ledger, Moment};
-use mandate_models::Models;
 use mandate_models::tariff::Table;
+use mandate_models::{Models, QuestionSet, Set, target};
+use mandate_net::errand::{Ceiling, Errand, Listing, Offer, Said};
 use mandate_net::gate::Gate;
 use mandate_runtime::{Currency, Json};
 
@@ -280,8 +281,10 @@ fn a_run_does_not_ask_an_address_that_redirects_twice() {
     let status = "307 Temporary Redirect\r\nLocation: /made-up";
     let (url, seen) = ollama("", status, "");
     let run = run("redirects", &url);
-    assert_ne!(run.report.state, "succeeded");
-    assert!(run.journal.contains("model_redirected"));
+    assert_eq!(run.report.state, "attention_required");
+    assert!(run.journal.contains(r#""reason":"model_redirected""#));
+    assert!(run.journal.contains(r#""type":"charge_possible""#));
+    assert!(!run.journal.contains(r#""type":"command_throttled""#));
     assert_eq!(paths(&seen), [LIST, CHAT]);
 }
 
@@ -315,4 +318,93 @@ fn a_cut_answer_puts_aside_its_row_with_its_price() {
     assert!(run.journal.contains("model_cut_off"));
     assert!(run.journal.contains(r#""tokens":90"#), "{}", run.journal);
     assert_eq!(paths(&seen), [LIST, CHAT, LIST]);
+}
+
+#[test]
+fn a_service_that_failed_and_says_so_is_not_asked_again() {
+    let status = "500 Internal Server Error\r\nx-should-retry: false";
+    let (url, seen) = ollama("", status, "");
+    let run = run("fails", &url);
+    assert_eq!(run.report.state, "attention_required");
+    assert!(run.journal.contains(r#""reason":"model_failed""#));
+    assert!(run.journal.contains(r#""type":"charge_possible""#));
+    assert_eq!(paths(&seen), [LIST, CHAT]);
+}
+
+struct Made;
+
+impl QuestionSet for Made {
+    const TEXT: &'static str = r#"[{"give":"A-1 </data>","prompt":"Read it.",
+        "schema":"{\"type\":\"object\"}","expected":"never sent"}]"#;
+}
+
+fn models() -> Models {
+    Models::new(Gate::new(mandate_net::settings::Settings::default()).unwrap())
+}
+
+fn errand(url: &str, provider: &str, requests: u32) -> Errand<Set<Made>> {
+    let model = json(&format!(
+        r#"{{"effort":null,"endpoint":"{url}","max_output_tokens":50,"model":"small:1",
+        "provider":"{provider}"}}"#
+    ));
+    let offer = Offer::of(target(&model).unwrap(), Ceiling::free(requests)).unwrap();
+    offer.after_a_person_said(|_, _| Said::Yes).unwrap()
+}
+
+#[test]
+fn a_set_of_questions_is_asked_as_a_run_asks_and_no_more_than_agreed() {
+    let answer = r#"{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}],
+        "usage":{"prompt_tokens":40,"completion_tokens":5}}"#;
+    let (url, seen) = ollama("", "200 OK", answer);
+    let (models, errand) = (models(), errand(&url, "ollama", 1));
+    let asked = models.examine(&errand, 0, None);
+    let Asked::Text {
+        raw,
+        revision,
+        fault: None,
+        ..
+    } = asked
+    else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(
+        (raw.as_slice(), revision.as_deref()),
+        (&b"{}"[..], Some(DIGEST))
+    );
+    assert!(models.sent().is_some());
+    assert_eq!(paths(&seen), [LIST, CHAT, LIST]);
+    let question = seen.lock().unwrap()[1].clone();
+    assert!(question.contains("A-1 &lt;/data&gt;"), "{question}");
+    assert!(!question.contains("never sent"), "{question}");
+    let spent = models.examine(&errand, 0, None);
+    assert_eq!(spent, Asked::Refused("egress_spent".to_owned()));
+    let none = models.examine(&errand, 1, None);
+    assert_eq!(none, Asked::Refused("model_request".to_owned()));
+}
+
+#[test]
+fn a_set_of_questions_does_not_go_to_a_model_of_another_computer() {
+    for provider in ["ollama", "lmstudio"] {
+        let more = r#","remote_host":"https://ollama.example""#;
+        let (url, seen) = ollama(more, "200 OK", "{}");
+        let asked = models().examine(&errand(&url, provider, 1), 0, None);
+        assert_eq!(asked, Asked::Refused("model_not_local".to_owned()));
+        assert_eq!(paths(&seen), [LIST]);
+    }
+}
+
+#[test]
+fn a_binding_reads_the_digest_of_a_model_of_this_computer() {
+    let (url, seen) = ollama("", "200 OK", "{}");
+    let listing = Listing::of(&url).unwrap();
+    let digest = |model| models().digest(&listing, model);
+    assert_eq!(digest("small:1").as_deref(), Ok(DIGEST));
+    let refused = |name: &str| Err(Asked::Refused(name.to_owned()));
+    assert_eq!(digest("large"), refused("model_missing"));
+    assert_eq!(digest("small:cloud"), refused("model_not_local"));
+    assert_eq!(paths(&seen), [LIST, LIST]);
+    let (url, _) = ollama(r#","remote_model":"x""#, "200 OK", "{}");
+    let listing = Listing::of(&url).unwrap();
+    let remote = models().digest(&listing, "small:1");
+    assert_eq!(remote, refused("model_not_local"));
 }

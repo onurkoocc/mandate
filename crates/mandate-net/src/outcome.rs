@@ -52,6 +52,7 @@ pub struct Failure {
     /// `tls_interrupted`.
     ///
     /// `Refused`: `endpoint`, `model_request`, `egress_class`, `egress_path`,
+    /// `egress_spent`,
     /// `request_too_large`, `address_private`, `proxy_unsupported`,
     /// `proxy_auth_required`, `proxy_refused`, `tls_private_root`,
     /// `tls_certificate`, `tls_refused`.

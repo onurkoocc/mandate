@@ -10,6 +10,7 @@
 mod answer;
 mod ask;
 mod body;
+mod exam;
 mod fields;
 mod local;
 mod models;
@@ -19,5 +20,6 @@ pub mod tariff;
 #[cfg(test)]
 mod tests;
 
+pub use exam::{QuestionSet, Set, target};
 pub use models::Models;
 pub use profile::{Offer, Outcome, Place, Profile, Protocol, Revision, Runs, Schema, Source};
