@@ -182,7 +182,7 @@ export function checkProgram(p) {
       if (typeof want === "number") refuse("type_arguments", t.name);
       money("0", t.currency);
     } else if (want === "currency") refuse("type_arguments", t.name);
-    const args = has(t, "args") ? array(t.args) : null;
+    const args = has(t, "args") ? array(t.args, 1) : null;
     if (typeof want === "number" && want > 0 ? args?.length !== want : args !== null) refuse("type_arguments", t.name);
     args?.forEach(type);
   };
@@ -194,7 +194,7 @@ export function checkProgram(p) {
   const lambda = (e, count, scope, cx) => {
     if (!isObject(e) || e.op !== "lambda") refuse("wrong_argument", "a function value expected");
     shape(e, ["body", "op", "params"]);
-    if (array(e.params).length !== count) refuse("wrong_argument", `${count} parameters expected`);
+    if (array(e.params, 1).length !== count) refuse("wrong_argument", `${count} parameters expected`);
     const inner = new Set(scope);
     for (const n of e.params) {
       fresh(inner, n);
@@ -483,7 +483,7 @@ export function checkProgram(p) {
         const c = def(string(e.against, TYPE_NAME));
         if (c?.kind !== "contract") refuse("unresolved_name", e.against);
         refer(e.against);
-        if (array(e.args).length !== array(c.params).length) refuse("contract_parameters", e.against);
+        if (array(e.args, 1).length !== array(c.params).length) refuse("contract_parameters", e.against);
         e.args.forEach(sub);
         if (!e.args.some((x) => write(x) === write(e.value))) refuse("verify_value", e.against);
         released.push([e.against, e.args.flatMap((x, i) => (write(x) === write(e.value) ? [i] : []))]);

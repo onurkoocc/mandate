@@ -77,10 +77,10 @@ A quoted label is the column name in the file or the cell of an enum; without on
 
 | Function | Result |
 |---|---|
-| `portion(m, a, b, mode)` | `m × a ÷ b`, rounded to the smallest unit. Modes: `half_up`, `half_even`, `down`. |
+| `portion(m, a, b, mode)` | `m × a ÷ b`, rounded to the smallest unit. `half_up` goes from the middle away from zero, `half_even` to the even digit, and `down` always towards zero, so -2.5 becomes -3, -2 and -2. |
 | `ratio(a, b, digits, mode)` `round(d, digits, mode)` | a `Dec`: `a ÷ b` of two amounts or two numbers; `d` rounded |
 | `convert(m, rate, TRY, mode)` `currency(m)` `abs(x)` | `m × rate` in the named currency; its currency; the absolute value |
-| `div(a, b)` `mod(a, b)` | whole division rounded down, and the rest |
+| `div(a, b)` `mod(a, b)` | whole division, rounded towards minus infinity, and the rest: `div(-7, 2)` is -4 |
 | `add_days(d, n)` `add_months(d, n)` `days_between(a, b)` | a date; a date, at most the last day of the month; `b − a` |
 | `month_of(d)` `first_day(m)` `last_day(m)` `workdays(a, b, holidays)` | both ends count; weekends and the listed dates do not |
 | `trim` `upper` `lower` `lower_en` `normalize` `digits` | `upper` and `lower` are Turkish, `lower_en` is for codes and e-mail; `normalize` trims, makes white space single and lowers |

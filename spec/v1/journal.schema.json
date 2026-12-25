@@ -2653,8 +2653,6 @@
     "reason": {
      "enum": [
       "owner_active",
-      "receipt_incompatible",
-      "not_reconcilable",
       "unknown_outcome",
       "params_erased"
      ]

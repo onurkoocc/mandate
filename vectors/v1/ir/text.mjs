@@ -3,10 +3,11 @@ import { FEATURES, FORMAT, FUNCTIONS, INVISIBLE, KEYWORDS, ROUNDING, checkProgra
 
 const WRITES = ["write_new_csv", "write_new_workbook"];
 const HOOK_WORDS = {
-  agent: "agent", connector: "http_connector", effect: "effect", pub: "module_export", query: "sql_query",
+  agent: "agent", connector: "http_connector", effect: "effect", export: "module_export", pub: "module_export", query: "sql_query",
   rule: "learned_rule", schedule: "schedule", wasm: "wasm_step",
 };
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]|\r(?!\n)/;
+const TOKEN = /(?:([0-9]+(?:\.[0-9]+)*[A-Za-z0-9_]*)|([A-Za-z_][A-Za-z0-9_]*)|(\.\.\.|=>|->|==|!=|<=|>=|[-+*<>=(){}[\],.:@]))/y;
 
 export function decodeText(bytes) {
   if (bytes.length > 1048576) refuse("size");
@@ -39,9 +40,7 @@ function lex(s, start, nested) {
         if (t) parts.push(t);
         t = "";
         const inner = lex(s, i + 1, true);
-        const p = new Parser(inner.tokens);
-        parts.push(p.expr());
-        p.end();
+        parts.push(inner.tokens);
         i = inner.at;
       } else {
         t += c;
@@ -58,6 +57,7 @@ function lex(s, start, nested) {
       if (nested) refuse("syntax", "an open {");
       break;
     }
+    if (nested && (c === "\n" || c === "\r" || s.startsWith("//", i))) refuse("syntax", "a text ends on its own line");
     if (" \t\r\n".includes(c)) {
       i++;
       continue;
@@ -78,7 +78,8 @@ function lex(s, start, nested) {
     }
     if (c === "{") braces++;
     if (c === "}") braces--;
-    const m = /^(?:([0-9]+(?:\.[0-9]+)*[A-Za-z0-9_]*)|([A-Za-z_][A-Za-z0-9_]*)|(\.\.\.|=>|->|==|!=|<=|>=|[-+*<>=(){}[\],.:@]))/.exec(s.slice(i, i + 100));
+    TOKEN.lastIndex = i;
+    const m = TOKEN.exec(s);
     if (!m) refuse("syntax", `line ${line}: ${c}`);
     i += m[0].length;
     push(m[1] ? "number" : m[2] ? "word" : "sign", m[0]);
@@ -87,6 +88,11 @@ function lex(s, start, nested) {
   return { tokens: out, at: i };
 }
 
+const positive = (t, unit) => {
+  const m = new RegExp(`^([1-9][0-9]*)(${unit})$`).exec(t);
+  if (!m) refuse("syntax", t);
+  return [integer(m[1]), m[2]];
+};
 const plainNumber = (t) => {
   const m = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/.exec(t);
   if (!m) refuse("syntax", t);
@@ -101,10 +107,11 @@ const integer = (t) => {
 };
 
 class Parser {
-  constructor(tokens) {
+  constructor(tokens, open = 0) {
     this.t = tokens;
     this.p = 0;
     this.records = true;
+    this.open = open;
   }
   get c() {
     return this.t[this.p];
@@ -135,6 +142,10 @@ class Parser {
   }
   field() {
     if (this.c.k !== "word") this.fail("a name");
+    return this.t[this.p++].v;
+  }
+  number() {
+    if (this.c.k !== "number") this.fail("a number");
     return this.t[this.p++].v;
   }
   constant() {
@@ -170,12 +181,12 @@ class Parser {
 
   program() {
     if (!this.eat("mandate")) refuse("unsupported_language", "no header");
-    if (!this.eat("@") || this.c.v !== "1.0") refuse("unsupported_language", String(this.c.v));
+    if (!this.eat("@") || !this.is("1.0")) refuse("unsupported_language", String(this.c.v));
     this.p++;
     this.need("module");
     const module = this.path();
     this.need("@");
-    const version = this.t[this.p++].v;
+    const version = this.number();
     const uses = new Map();
     const defs = Object.create(null);
     const add = (n, d) => {
@@ -193,13 +204,16 @@ class Parser {
           if (names.has(n)) refuse("duplicate_name", n);
           names.add(n);
         }
-      } else if (this.eat("role")) add(this.word(), { kind: "role", label: this.constant() });
+      } else if (this.eat("role")) {
+        add(this.word(), { kind: "role", label: this.constant() });
+        if (this.is("escalate")) refuse("unsupported_feature", "role_escalation");
+      }
       else if (this.is("input") || this.is("output")) {
         const kind = this.field();
         const n = this.word();
         this.need(":");
-        const d = { kind, type: this.word(), label: this.constant() };
-        if (kind === "input") d.class = this.eat("class") ? this.word() : "confidential";
+        const d = { kind, type: this.field(), label: this.constant() };
+        if (kind === "input") d.class = this.eat("class") ? this.field() : "confidential";
         add(n, d);
       } else if (this.eat("type")) {
         const n = this.word();
@@ -267,8 +281,8 @@ class Parser {
     if (this.eat("<")) {
       if (this.c.k === "word" && isCurrency(this.c.v)) t.currency = this.word();
       else {
-        t.args = [this.type()];
-        while (this.eat(",")) t.args.push(this.type());
+        t.args = this.list(">", () => this.type());
+        return t;
       }
       this.need(">");
     }
@@ -333,8 +347,9 @@ class Parser {
       if (cap === "model.infer") {
         this.need("max_class");
         this.need(":");
-        out.max_class = this.word();
+        out.max_class = this.field();
       } else out.place = this.word();
+      this.eat(",");
       this.need(")");
       return out;
     }).sort((a, b) => compareUtf16(write(a), write(b)));
@@ -344,20 +359,18 @@ class Parser {
     this.list("}", () => {
       const k = this.field();
       this.need(":");
-      const t = this.t[this.p++].v;
-      if (has(budget, k) || has(budget, `${k}_minutes`)) refuse("duplicate_name", k);
-      if (k === "time") {
-        const m = /^([1-9][0-9]*)([mhd])$/.exec(t);
-        if (!m) refuse("syntax", `time ${t}`);
-        budget.time_minutes = integer(m[1]) * { m: 1, h: 60, d: 1440 }[m[2]];
-      } else if (k === "tokens") {
-        const m = /^([1-9][0-9]*)(k?)$/.exec(t);
-        if (!m) refuse("syntax", `tokens ${t}`);
-        budget.tokens = integer(m[1]) * (m[2] ? 1000 : 1);
-      } else if (k === "spend") budget.spend = { amount: plainNumber(t).text, currency: this.word() };
-      else if (k === "asks") budget.asks = integer(t);
-      else if (k === "parallel") refuse("unsupported_feature", "parallel");
-      else refuse("unknown_field", k);
+      if (k === "parallel") refuse("unsupported_feature", "parallel");
+      if (!["time", "tokens", "spend", "asks"].includes(k)) refuse("syntax", `the limit ${k}`);
+      const t = this.number();
+      if (has(budget, k === "time" ? "time_minutes" : k)) refuse("duplicate_name", k);
+      const scaled = (unit, by) => {
+        const [n, u] = positive(t, unit);
+        return n * by[u] <= Number.MAX_SAFE_INTEGER ? n * by[u] : refuse("number_range", t);
+      };
+      if (k === "time") budget.time_minutes = scaled("[mhd]", { m: 1, h: 60, d: 1440 });
+      else if (k === "tokens") budget.tokens = scaled("k?", { "": 1, k: 1000 });
+      else if (k === "asks") budget.asks = scaled("", { "": 1 });
+      else budget.spend = { amount: plainNumber(t).text, currency: this.word() };
     });
     w.budget = budget;
     w.body = this.body();
@@ -385,14 +398,15 @@ class Parser {
           this.need(")");
           steps.push({ do: "ignore", value, reason });
         } else {
-          const e = this.expr(true);
-          const last = this.is("}");
-          if (e.op === "if" && !has(e, "else")) {
-            if (last) this.fail("a result");
-            const { steps: s, result: r } = e.then;
+          const first = this.is("if") ? this.choice(true) : null;
+          if (first && !has(first, "else")) {
+            const { steps: s, result: r } = first.then;
             if (s.length || r.op !== "stop") refuse("syntax", "an if without else holds only a stop");
-            steps.push({ do: "stop_if", cond: e.cond, reason: r.reason });
-          } else if (last) result = e;
+            steps.push({ do: "stop_if", cond: first.cond, reason: r.reason });
+            continue;
+          }
+          const e = first ? this.or(first) : this.expr();
+          if (this.is("}")) result = e;
           else if (e.op === "verify") steps.push({ do: "verify", value: e });
           else if (e.op === "call" && WRITES.includes(e.fn)) steps.push({ do: "write", value: e });
           else result = e;
@@ -405,7 +419,7 @@ class Parser {
     return { steps, result };
   }
 
-  expr(step = false) {
+  expr() {
     if (this.c.k === "word" && this.peek().v === "=>") return this.lambda([this.word()]);
     if (this.is("(")) {
       let j = 1;
@@ -415,38 +429,38 @@ class Parser {
         return this.lambda(this.list(")", () => this.word()));
       }
     }
-    return this.or(step);
+    return this.or();
   }
   lambda(params) {
     this.need("=>");
     return { op: "lambda", params, body: this.expr() };
   }
-  chain(ops, next) {
-    let left = next();
+  chain(ops, next, first) {
+    let left = next(first);
     while (this.c.k !== "text" && ops.includes(this.c.v)) {
       const fn = this.t[this.p++].v;
       left = { op: "binary", fn, left, right: next() };
     }
     return left;
   }
-  or(step) {
-    return this.chain(["or"], () => this.chain(["and"], () => this.not(step)));
+  or(first) {
+    return this.chain(["or"], (x) => this.chain(["and"], (y) => this.not(y), x), first);
   }
-  not(step) {
-    return this.eat("not") ? { op: "unary", fn: "not", value: this.not() } : this.compare(step);
+  not(first) {
+    return !first && this.eat("not") ? { op: "unary", fn: "not", value: this.not() } : this.compare(first);
   }
-  compare(step) {
-    const sum = () => this.chain(["+", "-"], () => this.chain(["*"], () => this.minus(step)));
-    const left = sum();
+  compare(first) {
+    const sum = (x) => this.chain(["+", "-"], (y) => this.chain(["*"], (z) => this.minus(z), y), x);
+    const left = sum(first);
     if (this.c.k === "text" || !["==", "!=", "<", "<=", ">", ">=", "in"].includes(this.c.v)) return left;
     const fn = this.t[this.p++].v;
     return { op: "binary", fn, left, right: sum() };
   }
-  minus(step) {
-    return this.eat("-") ? { op: "unary", fn: "-", value: this.minus() } : this.postfix(step);
+  minus(first) {
+    return !first && this.eat("-") ? { op: "unary", fn: "-", value: this.minus() } : this.postfix(first);
   }
-  postfix(step) {
-    let e = this.primary(step);
+  postfix(first) {
+    let e = first ?? this.primary();
     while (this.eat(".")) e = { op: "field", of: e, name: this.field() };
     return e;
   }
@@ -470,10 +484,13 @@ class Parser {
     return { op: "call", fn, args, ...(Object.keys(named).length ? { named } : {}) };
   }
   argument(fn, name) {
-    const lambda = this.is("(") || this.peek().v === "=>";
-    if (has(FUNCTIONS, fn) && (name === "answer" || (name === "as" && !lambda))) return { op: "type", type: this.type() };
-    if (name === "accept" || (fn === "check" && name === 1)) return { op: "contract", name: this.word() };
-    if (name === "many" && this.eat("left")) return { op: "side", side: "left" };
+    const want = has(FUNCTIONS, fn) ? (FUNCTIONS[fn].named[name] ?? FUNCTIONS[fn].optional[name] ?? FUNCTIONS[fn].args[name]) : null;
+    if (["answer", "type"].includes(want)) return { op: "type", type: this.type() };
+    if (["contract1", "contract2"].includes(want)) return { op: "contract", name: this.word() };
+    if (want === "side") {
+      this.need("left");
+      return { op: "side", side: "left" };
+    }
     return this.expr();
   }
   fields() {
@@ -486,11 +503,28 @@ class Parser {
       }),
     );
   }
-  primary(step) {
+  choice(step) {
+    this.need("if");
+    const cond = this.within(false, () => this.expr());
+    const then = this.body();
+    if (!this.eat("else")) {
+      if (!step) this.fail("else");
+      return { op: "if", cond, then };
+    }
+    return { op: "if", cond, then, else: this.is("if") ? { steps: [], result: this.choice(false) } : this.body() };
+  }
+  primary() {
     const t = this.c;
     if (t.k === "text") {
       this.p++;
-      return t.v.length === 1 && typeof t.v[0] === "string" ? { op: "text", value: t.v[0] } : { op: "template", parts: t.v };
+      if (t.v.length === 1 && typeof t.v[0] === "string") return { op: "text", value: t.v[0] };
+      const hole = (tokens) => {
+        const p = new Parser(tokens, this.open);
+        const e = p.expr();
+        p.end();
+        return e;
+      };
+      return { op: "template", parts: t.v.map((x) => (typeof x === "string" ? x : hole(x))) };
     }
     if (t.k === "number") {
       this.p++;
@@ -499,24 +533,17 @@ class Parser {
       return n.whole ? { op: "int", value: integer(t.v) } : { op: "dec", value: n.text };
     }
     if (this.eat("(")) {
+      if (++this.open > 60) refuse("depth");
       const e = this.within(true, () => this.expr());
       this.need(")");
+      this.open--;
       return e;
     }
     if (this.eat("[")) return { op: "list", items: this.within(true, () => this.list("]", () => this.expr())) };
-    if (this.eat("{")) return { op: "record", fields: this.fields() };
+    if (this.records && this.eat("{")) return { op: "record", fields: this.fields() };
     if (this.eat("true")) return { op: "bool", value: true };
     if (this.eat("false")) return { op: "bool", value: false };
-    if (this.eat("if")) {
-      const cond = this.within(false, () => this.expr());
-      const then = this.body();
-      if (!this.eat("else")) {
-        if (!step) this.fail("else");
-        return { op: "if", cond, then };
-      }
-      if (this.is("if")) return { op: "if", cond, then, else: { steps: [], result: this.primary(false) } };
-      return { op: "if", cond, then, else: this.body() };
-    }
+    if (this.is("if")) return this.choice(false);
     if (this.eat("switch")) {
       const on = this.within(false, () => this.expr());
       this.need("{");
@@ -534,7 +561,10 @@ class Parser {
       );
       return { op: "switch", on, arms };
     }
-    if (this.eat("stop")) return { op: "stop", reason: this.expr() };
+    if (this.eat("stop")) {
+      if (this.c.k !== "text") this.fail("a text");
+      return { op: "stop", reason: this.primary() };
+    }
     if (this.eat("verify")) {
       const value = this.expr();
       this.need("against");
@@ -569,6 +599,7 @@ class Parser {
       return { op: "record", type: t.v, fields: this.fields() };
     }
     if (this.eat(".")) return { op: "enum", type: t.v, value: this.field() };
+    if (this.is("(")) this.fail("a function, which starts with a small letter,");
     return { op: "name", name: t.v };
   }
 }

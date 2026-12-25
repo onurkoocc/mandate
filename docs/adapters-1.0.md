@@ -237,7 +237,8 @@ names for each read how many rows were read, the first five that were not, with
 the reason, and every note; so does `status RUN` for as long as the values of the
 run are kept. A question that shows a row, also a sample or a file to approve,
 says under `Noted by the reader` what was noted about the places the row came
-from.
+from. A question about a file that was already sent does not say it: it shows what
+was sent, which holds no places.
 
 An adapter of your own notes in the same way: `notes` in the answer to a read,
 a list of `note`, a name in small letters, `count` and `places`. `rows`, such as

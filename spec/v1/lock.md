@@ -147,7 +147,10 @@ output. Its manifest is a document, and the package pins the digest of it.
 | `secrets` | names of the secrets it needs |
 | `isolation` | `defined` |
 
-- **LOCK-40** (vector). Every member MUST be present. An empty list says "none".
+- **LOCK-40** (vector). Every member MUST be present, refused as `missing_field`.
+  An empty list says "none". `secrets` is sorted, and `destinations` by the
+  canonical text of each, both without repeats. Refused as `not_sorted` or
+  `duplicate_item`.
 - **LOCK-41** (vector). `targets` maps `<system>-<machine>` (`windows-x86_64`,
   `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`) to the raw
   digest and size of the program's file. Adding a system changes the manifest,
@@ -167,8 +170,9 @@ output. Its manifest is a document, and the package pins the digest of it.
   manifest exactly for `reconcilable`. Otherwise both are `null`. Refused as
   `operation`.
 - **LOCK-45** (vector). `touches` lists, sorted, what kinds of place the
-  operation is given: `input`, `output`. A `read_only` operation MUST NOT touch
-  an output. Refused as `operation`.
+  operation is given: `input`, `output`. Another order is refused as
+  `not_sorted`, a repeat as `duplicate_item`. A `read_only` operation MUST NOT
+  touch an output. Refused as `operation`.
 - **LOCK-46** (case). A schema holds only integers. Amounts, decimals and dates
   travel as text, in the forms of CAN-22 to CAN-26.
 

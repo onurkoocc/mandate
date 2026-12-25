@@ -3,6 +3,7 @@ import * as c from "../canonical/reference.mjs";
 import { loadSchema, matches } from "../canonical/schema.mjs";
 import { FEATURES, FUNCTIONS, KEYWORDS, TYPES, compareText, definitionDigest, programDigest, readProgram } from "./reference.mjs";
 import { apply, textOf } from "./run.mjs";
+import { isProgram } from "./grammar.mjs";
 import { decodeText, readProgramText } from "./text.mjs";
 
 const schema = loadSchema("ir.schema.json");
@@ -11,13 +12,23 @@ const SHAPE = new Set([
   "unknown_field", "missing_field", "unknown_kind", "unknown_op", "unknown_step", "unknown_method", "unknown_capability",
   "wrong_shape", "unsupported_format", "negative_literal", "duplicate_item", "wrong_place",
 ]);
-const schemaAgrees = (p, reason) => {
+const schemaAgrees = (p, reason, rules = []) => {
   const ok = matches(schema, p);
   if (!reason && !ok) return "the schema refuses a valid program";
-  if (reason && SHAPE.has(reason) && ok && !LATER.has(reason)) return `the schema accepts a program refused as ${reason}`;
+  if (reason && SHAPE.has(reason) && ok && !LATER.has(reason) && !rules.includes("IR-20")) return `the schema accepts a program refused as ${reason}`;
   return null;
 };
-const LATER = new Set(["duplicate_item", "wrong_place", "wrong_shape"]);
+const LATER = new Set(["duplicate_item", "wrong_place"]);
+const BY_FORM = new Set([
+  "dropped_value", "escape", "invalid_utf8", "byte_order_mark", "missing_field", "size", "text_control", "unknown_capability", "unsupported_feature",
+  "unsupported_language", "wrong_shape",
+]);
+const grammarAgrees = (text, reason) => {
+  if (text === undefined || BY_FORM.has(reason)) return null;
+  const fits = isProgram(text);
+  if (fits && reason === "syntax") return "the grammar of the page takes a text refused as syntax";
+  return !fits && reason !== "syntax" ? "the grammar of the page does not take this text" : null;
+};
 
 const HEAD = "mandate @ 1.0\nmodule office.small @ 1.0\n";
 const SMALL = `${HEAD}use std.table.{unique}
@@ -193,10 +204,8 @@ const shapes = [
   ["caps that are no list", change([...W, "caps"], {})],
   ["a capability without its name", change([...W, "caps", 0], {}), "missing_field"],
   ["a capability of a place that is no name", change([...W, "caps", 0, "place"], "The list")],
-  ["a limit of no minutes", change([...W, "budget", "time_minutes"], 0)],
-  ["a limit of money with another member", change([...W, "budget", "spend"], { amount: "1", currency: "TRY", ...more }), "unknown_field"],
-  ["a limit of no money", change([...W, "budget", "spend"], { amount: "0", currency: "TRY" })],
-];
+    ["a limit of money with another member", change([...W, "budget", "spend"], { amount: "1", currency: "TRY", ...more }), "unknown_field"],
+  ];
 const edited = (text, edit) => {
   const p = readProgramText(text);
   edit(p.defs.Small.body);
@@ -242,7 +251,7 @@ const programs = {
       definitions: Object.fromEntries(Object.keys(p.defs).sort(c.compareUtf16).map((n) => [n, definitionDigest(p, n)])),
     };
   },
-  also: (x, reason) => schemaAgrees(x.program, reason),
+  also: (x, reason) => schemaAgrees(x.program, reason, x.rules),
   cases: [
     { name: "a small program", rules: ["IR-2", "IR-6", "IR-42", "IR-50"], program: small() },
     no("an unknown member", ["IR-1"], change(["comment"], "x"), "unknown_field"),
@@ -259,13 +268,13 @@ const programs = {
     no("a division sign", ["IR-1"], inConst({ op: "binary", fn: "/", left: int(1), right: int(2) }), "wrong_shape"),
     ...shapes.map(([n, program, refused = "wrong_shape"]) => no(n, ["IR-1"], program, refused)),
     no("a member written twice in a record", ["IR-40"], inConst(FIELDS({ name: "a", value: int(1) }, { name: "a", value: int(2) })), "duplicate_item"),
-    no("two capabilities of a model", ["IR-3"], twice, "duplicate_item"),
+    no("two capabilities of a model", ["IR-50"], twice, "duplicate_item"),
     no("a feature that is not named", ["IR-10"], change(["defs", "Good", "accept", 1], human()), "feature_missing"),
     no("a call of something that is no function", ["IR-22"], inConst(call("clerk", [])), "unknown_function"),
     no("an enum value of a record", ["IR-22"], inConst({ op: "enum", type: "Row", value: "a" }), "unknown_type"),
     no("a record value of an enum", ["IR-22"], inConst({ op: "record", type: "Kind", fields: [{ name: "a", value: int(1) }] }), "unknown_type"),
     no("a verify against a type", ["IR-22"], inConst({ op: "verify", value: int(1), against: "Row", args: [int(1)] }), "unresolved_name"),
-    no("a verify with one value too many", ["IR-90"], inConst({ op: "verify", value: int(1), against: "Good", args: [int(1), int(2)] }), "contract_parameters"),
+    no("a verify with one value too many", ["IR-92"], inConst({ op: "verify", value: int(1), against: "Good", args: [int(1), int(2)] }), "contract_parameters"),
     no("a human criterion of something that is no role", ["IR-22"], change(["defs", "Good", "accept", 0], human({ role: "list" })), "unresolved_name"),
     no("a capability to read an output", ["IR-22"], change([...W, "caps", 0, "place"], "out"), "unresolved_name"),
     no("a parameter by the name of a definition", ["IR-21"], change([...W, "params", 0, "name"], "twice"), "name_taken"),
@@ -321,6 +330,11 @@ const programs = {
     no("an amount in any currency as an answer", ["IR-93"], asked((x) => (x.answer.type = { name: "Money" })), "answer_type"),
     no("a function that reads a file", ["IR-44"], change(["defs", "twice", "body"], result(call("read_csv", [name("list")], { as: { op: "type", type: { name: "Row" } } }))), "not_pure"),
     no("a function that calls a model", ["IR-44"], modelled, "not_pure"),
+    no("a limit of no money", ["IR-53"], change([...W, "budget", "spend"], { amount: "0", currency: "TRY" }), "wrong_shape"),
+    no("a limit of no minutes", ["IR-53"], change([...W, "budget", "time_minutes"], 0), "wrong_shape"),
+    no("a type with an empty list of arguments", ["IR-1"], type({ name: "Int", args: [] }), "wrong_shape"),
+    no("a function value without a parameter", ["IR-1"], change([...STEPS, 1, "value", "named", "by", "params"], []), "wrong_shape"),
+    no("a verify without a value", ["IR-1"], inConst({ op: "verify", value: int(1), against: "Good", args: [] }), "wrong_shape"),
     no("features out of order", ["IR-3"], change(["features"], ["infer", "ask"]), "not_sorted"),
     no("a feature twice", ["IR-3"], change(["features"], ["ask", "ask"]), "duplicate_item"),
     no("uses out of order", ["IR-3"], moved, "not_sorted"),
@@ -441,7 +455,8 @@ const texts = {
     return { digest: programDigest(p), ...(x.expect ? {} : { program: p }) };
   },
   also: (x, reason) => {
-    if (reason) return null;
+    const more = grammarAgrees(x.text, reason);
+    if (more || reason) return more;
     const p = readProgramText(decodeText(bytes(x.text)));
     if (c.write(readProgram(bytes(c.write(p)))) !== c.write(p)) return "the IR does not read back";
     return schemaAgrees(p, null);
@@ -564,9 +579,12 @@ const texts = {
     { name: "a word that starts no definition", rules: ["IR-117"], text: `${SMALL}later`, refused: "syntax" },
     { name: "a brace in a text that stays open to the end", rules: ["IR-113"], text: `${SMALL}role chief "{1`, refused: "syntax" },
     ...[["time: 5s"], ["time: 0m"], ["time: 5m, tokens: 5m"], ["time: 5m, asks: 1.5"]].map(([to]) => swap(`the limits ${to}`, ["IR-117"], "time: 5m", to, { refused: "syntax" })),
-    swap("an unknown limit", ["IR-1"], "time: 5m", "time: 5m, rows: 5", { refused: "unknown_field" }),
-    swap("the kept limit parallel", ["IR-12"], "time: 5m", "time: 5m, parallel: 5", { refused: "unsupported_feature" }),
-    swap("the kept method reread in the text", ["IR-12"], "static len(r.no) > 0", "reread", { refused: "unsupported_feature" }),
+    swap("an unknown limit", ["IR-117"], "time: 5m", "time: 5m, rows: 5", { refused: "syntax" }),
+    swap("the kept limit parallel", ["IR-119"], "time: 5m", "time: 5m, parallel: 5", { refused: "unsupported_feature" }),
+    swap("the kept method reread in the text", ["IR-119"], "static len(r.no) > 0", "reread", { refused: "unsupported_feature" }),
+    swap("the kept word escalate", ["IR-119"], 'role clerk "Clerk"', 'role clerk "Clerk" escalate', { refused: "unsupported_feature" }),
+    swap("the kept word pub", ["IR-119"], "fn twice", "pub fn twice", { refused: "unsupported_feature" }),
+    swap("the kept word export", ["IR-119"], "fn twice", "export fn twice", { refused: "unsupported_feature" }),
     V("a number above the greatest Int", ["IR-117"], "  let x = 9007199254740992", { refused: "number_range" }),
     swap("more minutes than a number holds", ["IR-117"], "time: 5m", "time: 9007199254740992m", { refused: "number_range" }),
     swap("more tokens than a number holds", ["IR-117"], "time: 5m", "time: 5m, tokens: 9007199254740992", { refused: "number_range" }),
@@ -577,13 +595,38 @@ const texts = {
     swap("a use of a function that does not exist", ["IR-24"], "{unique}", "{unique, nothing}", { refused: "unknown_import" }),
     V("a set that does not exist", ["IR-22"], "  let x = u.lost", { refused: "unknown_set" }),
     V("a division", ["IR-117"], "  let x = 4 / 2", { refused: "syntax" }),
+    { name: "a comma after the last item", rules: ["IR-114", "IR-117"], ...same, text: [["(day: Date)", "(day: Date,)"], ["fs.read(list)", "fs.read(list,)"], ["time: 5m", "time: 5m,"], ['expected")', 'expected",)'], ['"B" }', '"B", }'], ["(r: Row)", "(r: Row,)"]].reduce((s, [a, b]) => s.replace(a, b), SMALL) },
+    swap("a type with a comma after its argument", ["IR-117"], "fn twice", "fn none(t: Table<Row,>) -> Int { len(t) }\nfn twice"),
+    swap("a sign on a new line after an if that stops", ["IR-117"], "{ n * 2 }", '{\n  if n == 1 { stop "one" }\n  - n\n}'),
+    swap("a stop in parentheses", ["IR-117"], "{ n * 2 }", '{ if n == 1 { (stop "one") } n }'),
+    swap("an if with else that goes on", ["IR-117"], "{ n * 2 }", "{ if n == 1 { 1 } else { 2 }\n  - n }"),
+    V("60 parentheses", ["IR-117"], `  let x = ${"(".repeat(60)}1${")".repeat(60)}`),
+    V("61 parentheses", ["IR-117"], `  let x = ${"(".repeat(61)}1${")".repeat(61)}`, { refused: "depth" }),
+    V("parentheses in a text in parentheses", ["IR-117"], `  let x = ${"(".repeat(30)}"{${"(".repeat(31)}1${")".repeat(31)}}"${")".repeat(30)}`, { refused: "depth" }),
+    V("a bracket on a new line after a constant", ["IR-117"], "  let x = LIMIT\n  (1 + 2)", { refused: "syntax" }),
+    V("a record in the head of an if", ["IR-117"], "  let x = if { a: 1 }.a == 1 { 1 } else { 2 }", { refused: "syntax" }),
+    V("a record in parentheses in the head of an if", ["IR-117"], "  let x = if ({ a: 1 }).a == 1 { 1 } else { 2 }"),
+    V("a stop whose reason is a name", ["IR-117"], "  let x = if LIMIT == 1 { 1 } else { stop day }", { refused: "syntax" }),
+    V("an expression in a text over two lines", ["IR-112"], '  let x = "{1 +\n 2}"', { refused: "syntax" }),
+    V("a comment in a text", ["IR-117"], '  let x = "{1 // one}"', { refused: "syntax" }),
+    V("a comment between two signs", ["IR-117"], "  let x = 1 /* one */", { refused: "syntax" }),
+    V("a letter that is not ASCII outside a text", ["IR-117"], "  let \u00e7 = 1", { refused: "syntax" }),
+    V("a name of 101 letters", ["IR-117", "IR-20"], `  let ${"a".repeat(101)} = 1`, { refused: "wrong_shape" }),
+    V("a line end that is half of one", ["IR-111", "IR-5"], "  let x = 1\r  let y = 2", { refused: "text_control" }),
+    ...[
+      ["a module of one part", "office.small", "small", "wrong_shape"], ["a version of one number in the text", "small @ 1.0", "small @ 1", "wrong_shape"], ["a version in quotes", "small @ 1.0", 'small @ "1.0"', "syntax"],
+      ["a class that does not exist", 'File "List"', 'File "List" class secret', "wrong_shape"], ["an input that is a sheet", "list: File", "list: Sheet", "wrong_shape"],
+      ["a contract that asks for nothing", 'accept no "It has a number" by static len(r.no) > 0', "", "wrong_shape"], ["a type without fields", '{ no: Text "No", sum: Money<TRY> }', "{ }", "wrong_shape"],
+      ["a capability that does not exist", "caps [", "caps [exec(list), ", "unknown_capability"], ["a space before the unit of a limit", "time: 5m", "time: 5 m", "syntax"],
+      ["no question allowed", "time: 5m", "time: 5m, asks: 0", "syntax"], ["a limit in quotes", "time: 5m", 'time: "5m"', "syntax"], ["no money allowed", "time: 5m", "time: 5m, spend: 0.00 TRY", "wrong_shape"],
+    ].map(([n, a, b, refused]) => swap(n, [n.includes("money") ? "IR-53" : "IR-117"], a, b, { refused })),
     V("a chain of comparisons", ["IR-117"], "  let x = 1 < 2 < 3", { refused: "syntax" }),
-    V("a loop", ["IR-117"], "  for r in t.rows { r }", { refused: "dropped_value" }),
+    V("a loop", ["IR-60"], "  for r in t.rows { r }", { refused: "dropped_value" }),
     V("a positional argument after a named one", ["IR-117"], "  let x = twice(n: 1, 2)", { refused: "syntax" }),
     V("a function that is not listed", ["IR-115"], "  let x = first(u.kept)", { refused: "not_imported" }),
     V("an ignore whose reason is computed", ["IR-63"], '  ignore(1, "{LIMIT}")', { refused: "syntax" }),
     swap("no owner", ["IR-42"], "  owner clerk\n", "", { refused: "missing_field" }),
-    { name: "a kept definition", rules: ["IR-12"], text: `${SMALL}schedule Monthly { }`, refused: "unsupported_feature" },
+    { name: "a kept definition", rules: ["IR-119"], text: `${SMALL}schedule Monthly { }`, refused: "unsupported_feature" },
     { name: "a contract of two in check", rules: ["IR-92"], text: add(TWO, ", check").replace("  ignore(u.rep", "  let k = check(u.kept, Two)\n  ignore(u.rep"), refused: "contract_parameters" },
     { name: "a human criterion in check", rules: ["IR-92"], text: add(HUMAN, ", check").replace("  ignore(u.rep", "  let k = check(u.kept, Seen)\n  ignore(u.rep"), refused: "human_criterion" },
     { name: "a record as an answer", rules: ["IR-93"], text: add("", ", ask_each").replace("time: 5m", "time: 5m, asks: 5").replace("  ignore(u.rep", () => `${ASK.replace("Kind", "Row")}\n  ignore(u.rep`), refused: "answer_type" },
@@ -668,6 +711,18 @@ const functions = {
   about: "A function, its arguments, and the canonical text of its value or the name under which it stops the run. A rounding mode is written as its name.",
   run: (x) => ({ canonical: c.write(apply(x.fn, x.args)) }),
   cases: [
+    ...[["2.5", "2", "2", "3"], ["-2.5", "-2", "-2", "-3"], ["3.5", "3", "4", "4"], ["-1.5", "-1", "-2", "-2"], ["-1.4", "-1", "-1", "-1"], ["-1.6", "-1", "-2", "-2"], ["-0.4", "0", "0", "0"]].flatMap(([d, ...all]) =>
+      ["down", "half_even", "half_up"].map((mode, i) => F("IR-109", `${d} to no digit, ${mode}`, "round", [DEC(d), 0, mode], DEC(all[i])))),
+    ...[["down", "-0.02"], ["half_even", "-0.02"], ["half_up", "-0.03"]].flatMap(([mode, half]) => [
+      F("IR-109", `half of a refund, ${mode}`, "portion", [TRY("-0.05"), 1, 2, mode], TRY(half)),
+      F("IR-109", `a refund in another currency, ${mode}`, "convert", [TRY("-0.25"), DEC("0.1"), { $currency: "USD" }, mode], { $currency: "USD", $money: half }),
+      F("IR-109", `a ratio below zero, ${mode}`, "ratio", [DEC("-1"), DEC("40"), 2, mode], DEC(half)),
+    ]),
+    F("IR-109", "once from the exact result", "portion", [TRY("0.01"), 149, 300, "half_up"], TRY("0")),
+    F("IR-109", "a division goes down, not to zero", "div", [-7, 2], -4),
+    F("IR-109", "and leaves what the divisor has the sign of", "mod", [-7, 2], 1),
+    F("IR-109", "a division by a number below zero", "div", [7, -2], -4),
+    F("IR-109", "and what it leaves", "mod", [7, -2], -1),
     F("IR-85", "no digit", "round", [DEC("2.5"), 0, "half_even"], DEC("2")),
     F("IR-85", "eighteen digits", "ratio", [DEC("1"), DEC("3"), 18, "down"], DEC("0.333333333333333333")),
     stops("IR-85", "round to fewer than no digits", "round", [DEC("1250"), -1, "down"], "decimal_scale"),

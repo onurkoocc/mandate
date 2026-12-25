@@ -105,6 +105,8 @@ struct Parser<'a> {
     records: bool,
     /// How many expressions and types stand open around this one.
     level: u32,
+    /// How many parentheses around an expression stand open.
+    open: u32,
     /// The height of what was read since the expression around it began.
     height: u32,
     constants: BTreeSet<&'a str>,
@@ -139,6 +141,7 @@ impl<'a> Parser<'a> {
             next: 0,
             records: true,
             level: 0,
+            open: 0,
             height: 0,
             constants,
             called: BTreeSet::new(),
@@ -342,22 +345,13 @@ impl<'a> Parser<'a> {
 
     /// Reads a part that is a level of the document of its own.
     fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
-        self.inside(|p| {
-            let out = read(p)?;
-            p.raise()?;
-            Ok(out)
-        })
-    }
-
-    /// Guards the stack and nothing else. IR-7 is held on the document, which
-    /// has no parentheses.
-    fn inside<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         self.level = self.level.saturating_add(1);
         if self.level > MAX_DEPTH {
             return Err(too_deep(self.at()));
         }
         let outer = replace(&mut self.height, 0);
         let out = read(self)?;
+        self.raise()?;
         self.height = self.height.max(outer);
         self.level = self.level.saturating_sub(1);
         Ok(out)
@@ -644,8 +638,15 @@ impl<'a> Parser<'a> {
         while self.is("accept") {
             accept.push(self.criterion()?);
         }
-        if accept.is_empty() || !self.is("}") {
+        if !self.is("}") {
             return Err(self.expected("`accept` and a criterion"));
+        }
+        if accept.is_empty() {
+            return Err(Refusal::new(
+                "wrong_shape",
+                self.at(),
+                "Write at least one criterion here.",
+            ));
         }
         self.need("}")?;
         Ok(DefinitionKind::Contract { params, accept })
@@ -784,15 +785,11 @@ impl<'a> Parser<'a> {
                 }
                 "parallel" => return Err(unsupported_feature("parallel", limit.at)),
                 other => {
-                    return Err(Refusal::new(
-                        "unknown_field",
-                        limit.at,
-                        format!(
-                            "Remove `{}`; a budget has time, tokens, spend and asks.",
-                            shown(other)
-                        ),
-                    )
-                    .naming(other));
+                    let message = format!(
+                        "Remove `{}`; a budget has time, tokens, spend and asks.",
+                        shown(other)
+                    );
+                    return Err(syntax(limit.at, message).naming(other));
                 }
             };
             if again {
@@ -1138,8 +1135,13 @@ impl<'a> Parser<'a> {
             Token::Word(word) => return self.word_expr(at, word),
             Token::Sign("(") => {
                 self.advance();
-                let inner = self.within(true, |p| p.inside(Self::whole))?;
+                self.open = self.open.saturating_add(1);
+                if self.open > MAX_DEPTH {
+                    return Err(too_deep(at));
+                }
+                let inner = self.within(true, Self::whole)?;
                 self.need(")")?;
+                self.open = self.open.saturating_sub(1);
                 return Ok(inner);
             }
             Token::Sign("[") => {

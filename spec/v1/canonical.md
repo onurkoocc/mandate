@@ -42,9 +42,11 @@ vector has one fault.
   still fits there.
 - **CAN-8** (vector). A document MUST be refused when it holds a member that
   its format does not define, as `unknown_field` with the member's name, and
-  when it lacks a member that its format requires, as `missing_field`. No
-  member is optional reading: a reader that does not know a member never
-  skips it.
+  when it lacks a member that its format requires, as `missing_field`. Any
+  other difference from the shape in the format's schema is `wrong_shape`,
+  unless a rule gives it a name of its own; decisions and exports say `shape`
+  (DEC-3, JNL-60). No member is optional reading: a reader that does not know
+  a member never skips it.
 - **CAN-9** (vector). The `format` member MUST be the exact name the reader
   expects. Any other name is refused as `unsupported_format` with the name.
 

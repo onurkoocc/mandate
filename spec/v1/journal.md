@@ -11,7 +11,7 @@ Status: draft. The format is permanent once the project owner approves it.
 
 Built on [`canonical.md`](canonical.md) and [`decision.md`](decision.md).
 Shapes: [`journal.schema.json`](journal.schema.json). Vectors:
-`vectors/v1/journal/`.
+`vectors/v1/journal/`. The page and the schema bind together.
 
 This page gives out the format names `event`, `anchor`, `evidence`, `export`,
 `seal`, `trust`, `operation` and `idempotency`.
@@ -140,6 +140,9 @@ marks a member that may be `null`.
 worker before let go. It is `worker_gone` when that worker is known to have ended,
 such as one from before the computer was started again, and `takeover` when it was
 only silent for too long.
+`lease_revoked.reason` says why the host took the run from its worker: `cancel`
+after a person cancelled the run, `halt` for a halt, `stale` when the worker was
+silent for too long.
 `assurance` holds the three settings in force (LOCK-14). The
 manifest holds the files and folders of the run. A card is
 `{"locale","template","text":⟨card⟩,"hidden"}`, where `hidden` counts the
@@ -187,6 +190,11 @@ fields that the role may not see.
 that checks it, the digest of the contract's definition (IR-2) and the
 ⟨subject⟩ that is judged. Its evidence record has the same members.
 
+`wait_closed.reason` is `cancelled` when the run is cancelled or halted, for a
+question that is then of no use: each one but a `reconcile` question about an
+open visit, whose answer still counts. It is `run_ended` when the run ends for
+another reason, such as a fault, while the question is open.
+
 ### Actions
 
 An action is one write to the outside. A **visit** is one try to send it. A
@@ -205,6 +213,8 @@ visit is **open** from its `action_committed` until something settles it.
 | `action_cancelled` | `command` | prepared → done, never sent |
 | `action_would_apply` | `command` | prepared → done, never sent, in `test` and `dry_run` |
 
+`action_authorized.by` is `person` when a person approved the write, in the
+decision that `decision` names, and `policy` when no person was asked.
 `retry` is `idempotent`, `reconcilable` or `non_retryable`.
 
 ### Once across runs
@@ -212,6 +222,16 @@ visit is **open** from its `action_committed` until something settles it.
 `operation` is a keyed value of JNL-13. `owner_run` and `owner_event` name the
 other run and the hash of its event. `receipt` is `null` when the owner has
 none: a person settled it (JNL-83), or its receipt was erased.
+`operation_taken_over.reason` says how the action of the owner ended without being
+applied: `owner_rejected`, `owner_cancelled`, or `never_committed` when the run of
+the owner ended and nothing was sent. `operation_held.reason` says why nobody can
+tell yet whether it was applied:
+
+| `reason` | The owner |
+|---|---|
+| `owner_active` | has not sent it and its run has not ended, or has sent it and its run is running |
+| `unknown_outcome` | sent it, its run is not running and the outcome is not known |
+| `params_erased` | may have applied it, but its parameters were erased, so nobody can compare them |
 
 | Type | Data | Meaning |
 |---|---|---|
@@ -330,8 +350,9 @@ result.
   open: a refusal of the second send says nothing about the first. After
   `action_not_sent` an earlier visit stays open, and a visit that was
   `action_unknown` never becomes `action_not_sent`. Refused as `action_order`.
-- **JNL-92** (vector). An action is prepared once, before any other event about
-  it. Until it is done it is prepared, with or without an open visit. Only then
+- **JNL-92** (vector). An action is prepared once, before any other event that
+  starts with `action_`; the `operation_` events of its command come before
+  (JNL-86). Until it is done it is prepared, with or without an open visit. Only then
   it is authorized, sent, cancelled or said to be applied in a dry run, and the
   last two need that no visit is open; `action_would_apply` stands only in `test`
   and `dry_run`, after no `decline`. An event that settles a visit names an open
