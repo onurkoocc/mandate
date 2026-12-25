@@ -81,6 +81,12 @@ pub struct Read<'a> {
     pub operation: &'a str,
     /// `{"input": name}`, with `sheet` and other constants of the call.
     pub params: Json,
+    /// The columns of the rows that the program wants, for a reader that
+    /// needs their types: a list of objects with `label`, `kind` and
+    /// `optional`, and `currency`, `currency_label` or `values` where
+    /// the kind has them. They follow from the program and no journal has
+    /// them.
+    pub columns: Option<&'a Json>,
     /// The class of the input.
     pub class: Class,
     /// Makes the value that is stored and given back. An error fails the run

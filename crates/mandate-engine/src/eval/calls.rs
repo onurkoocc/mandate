@@ -1009,6 +1009,10 @@ impl<'p> Eval<'p> {
                 _ => return Err(Fault::TypeError.into()),
             },
         };
+        let columns = match &content {
+            files::Content::Table(name) => Some(files::columns(self, name)?),
+            _ => None,
+        };
         let need = Need::Read {
             command: self.command(),
             adapter: library::owner(name).ok_or_else(|| Halt::named("unknown_function"))?,
@@ -1019,6 +1023,7 @@ impl<'p> Eval<'p> {
                     .map(|(name, value)| (name.to_owned(), Json::Text(value)))
                     .collect(),
             ),
+            columns,
             class: *class,
             fit: files::Reader {
                 input: input.to_owned(),

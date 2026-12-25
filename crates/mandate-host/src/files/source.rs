@@ -6,6 +6,7 @@ use mandate_lang::canonical::Digest;
 use sha2::{Digest as _, Sha256};
 
 use super::resolved;
+use super::store::storage;
 use crate::Refused;
 
 /// A file that was looked at and is held open.
@@ -178,8 +179,7 @@ impl Source {
                 .and_then(|n| left.checked_sub(n))
                 .ok_or_else(|| self.changed())?;
             hash.update(bytes);
-            out.write_all(bytes)
-                .map_err(|e| Refused::new("storage", e.to_string()))?;
+            out.write_all(bytes).map_err(|e| storage(&e))?;
         }
         if left > 0 {
             return Err(self.changed());

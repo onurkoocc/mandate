@@ -28,7 +28,9 @@
 //! | `output_folder` | the folder is missing, or is no folder |
 //! | `output_exists` | the name is taken |
 //! | `output_changed` | the bytes are not the planned ones |
-//! | `storage` | the disk or the system failed |
+//! | `no_space` | the disk is full |
+//! | `no_permission` | the account may not write there |
+//! | `storage` | the disk or the system failed in another way |
 
 mod name;
 mod output;

@@ -7,8 +7,8 @@ use mandate_ledger::{Class, Error as Refused, Purpose, State};
 use mandate_runtime::{Int, Json, Receipt, Value};
 
 use crate::drive::{
-    Asks, CORE, Drive, Kit, Question, attention, class, deadline, event, installed_digest, json_of,
-    named, refusal, waiting,
+    Asks, CORE, Drive, Failed, Kit, Question, attention, class, deadline, event, installed_digest,
+    json_of, named, refusal, told, waiting,
 };
 use crate::journal::{Look, Part, Plan, Step, halt, in_force};
 use crate::json::{as_text, get, int, number, object, optional, text, word};
@@ -155,6 +155,7 @@ impl Drive<'_, '_, '_> {
             key: key.as_deref(),
             secrets: &secrets,
             path: path.as_deref(),
+            columns: None,
         });
         let (answer, receipt) = match found {
             Found::Applied(bytes) => match receipt_of(&kit, adapter, name, &bytes, &params) {
@@ -657,6 +658,7 @@ impl Drive<'_, '_, '_> {
                 key: key.as_deref(),
                 secrets: &secrets,
                 path: path.as_deref(),
+                columns: None,
             }),
         };
         let of = class(write.class);
@@ -677,15 +679,8 @@ impl Drive<'_, '_, '_> {
                     None => unknown("the receipt does not fit"),
                 }
             }
-            Called::NotApplied(said) => {
-                let (fault, said) = refusal(&said, "not_applied");
-                let said = said.map(|said| Part::Put(Purpose::Detail, of, Json::Text(said)));
-                let parts = vec![
-                    ("fault", Part::Json(word(&fault))),
-                    ("detail", said.unwrap_or(Part::Json(Json::Null))),
-                ];
-                ("action_rejected", parts)
-            }
+            Called::NotApplied(said) => rejected(refusal(&said, "not_applied"), of),
+            Called::Refused { fault, said } => rejected(told(&fault, &said, "not_applied"), of),
             Called::NotSent => ("action_not_sent", Vec::new()),
             Called::Unknown(why) => unknown(&why),
             Called::Stopped => return halt(Why::Error(Box::new(Error::Stopped))),
@@ -705,6 +700,15 @@ impl Drive<'_, '_, '_> {
             Ok(Plan::of(vec![Step::Event(kind, parts)]))
         })
     }
+}
+
+fn rejected((fault, said): Failed, of: Class) -> (&'static str, Vec<(&'static str, Part)>) {
+    let said = said.map(|said| Part::Put(Purpose::Detail, of, Json::Text(said)));
+    let parts = vec![
+        ("fault", Part::Json(word(&fault))),
+        ("detail", said.unwrap_or(Part::Json(Json::Null))),
+    ];
+    ("action_rejected", parts)
 }
 
 /// The step that says whose an operation is.

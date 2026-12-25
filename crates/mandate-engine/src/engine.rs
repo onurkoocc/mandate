@@ -419,6 +419,11 @@ impl<'a> Engine<'a> {
         };
         let ready = crate::start::ready(&order, &self.outside, &self.settings)?;
         let settings = self.settings.clone();
+        self.read(|tx| crate::start::allowed(tx, &ready, &settings))?;
+        for (name, digest) in &ready.adapters {
+            let started = self.outside.adapters.ready(name, digest);
+            started.map_err(Error::Refused)?;
+        }
         let run = self.write(|tx| crate::start::accept(tx, &ready, binding, &settings))?;
         let outside = self.outside;
         let kit = self.read(|tx| Kit::of(tx, &run, &outside))?;
@@ -633,6 +638,18 @@ impl<'a> Engine<'a> {
             state: drive.journal.log.state().name().to_owned(),
             complete: drive.journal.complete,
         })
+    }
+
+    /// Looks at one snapshot of the ledger, for a page or a list.
+    ///
+    /// # Errors
+    ///
+    /// That of the closure, or those of the ledger.
+    pub fn look<T>(
+        &mut self,
+        look: impl FnOnce(&mut Tx<'_>) -> Result<T, mandate_ledger::Error>,
+    ) -> Result<T, Error> {
+        Ok(self.ledger.read(look)?)
     }
 
     /// The runs of the ledger, the oldest first.

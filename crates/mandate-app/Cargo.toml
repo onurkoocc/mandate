@@ -1,0 +1,43 @@
+[package]
+name = "mandate-app"
+description = "The headless Mandate 1.0: the command line that checks, locks, binds, approves, runs, recovers and exports programs on one computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# It is named `mandate` once the old crates/mandate-cli is gone.
+[[bin]]
+name = "mandate-1"
+path = "src/main.rs"
+test = false
+
+# The crate is empty on WebAssembly: it is files, processes and a terminal.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mandate-card = { path = "../mandate-card" }
+mandate-engine = { path = "../mandate-engine" }
+mandate-files = { path = "../mandate-files" }
+mandate-host = { path = "../mandate-host" }
+mandate-lang = { path = "../mandate-lang" }
+mandate-ledger = { path = "../mandate-ledger" }
+mandate-runtime = { path = "../mandate-runtime" }
+# The keys of the members and of the ledger. The same crate and features as in
+# mandate-lang.
+ed25519-compact = { version = "=2.6.0", default-features = false }
+# The secure random source of the system, on Windows too.
+getrandom = { version = "=0.3.4", default-features = false }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+verify-journal = { path = "../verify-journal" }
+
+# The pseudo terminal of the tests.
+[target.'cfg(unix)'.dev-dependencies]
+nix = { version = "=0.32.0", default-features = false, features = ["fs", "process", "signal", "term"] }
+
+# The digest of the readers and writers that are built in.
+[build-dependencies]
+sha2 = { version = "=0.11.1", default-features = false }
+
+[lints]
+workspace = true

@@ -208,10 +208,11 @@ relies on the roles of its own trust document.
   to refuse. Many authenticators leave it at zero.
 - **DEC-62** (case). The runtime, not the page, MUST make the text of a card. It
   makes it from the stored request (for `approve_package` the package and the
-  binding, for `erase` the list of payloads), the locale and a template that it
-  holds under the digest `template`. The same input gives the same text. A page
-  shows this text and adds none of its own to it. A decision over another text
-  or an unknown template is `shown_mismatch`. A replay makes each text again and
+  binding, for `erase` the list of payloads), the locale, the `protection` of
+  the key that will sign, which the text names, and a template that it holds
+  under the digest `template`. The same input gives the same text. A page shows
+  this text and adds none of its own to it. A decision over another text or an
+  unknown template is `shown_mismatch`. A replay makes each text again and
   compares it (JNL-39).
 - **DEC-63** (case). In a value on a card, each character that IR-5 refuses MUST
   be shown as its code, such as `[U+202E]`, in the text that is signed and on

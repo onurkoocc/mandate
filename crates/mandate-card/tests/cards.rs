@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use mandate_card::{
-    AnswerForm, Erasure, LOCALE, Request, Setting, Shown, Sight, erasure, package, printed,
+    AnswerForm, Erasure, Kept, LOCALE, Request, Setting, Shown, Sight, erasure, package, printed,
     question, sight,
 };
 use mandate_lang::ir::Type;
@@ -37,10 +37,10 @@ fn setting(deadline: Option<&str>) -> Setting<'_> {
 fn shown(request: &Request) -> String {
     let stored = request.to_json();
     assert_eq!(Request::read(&stored).as_ref(), Some(request));
-    let card = question(&stored, &setting(None), LOCALE).unwrap();
+    let card = question(&stored, &setting(None), Kept::Software, LOCALE).unwrap();
     assert_eq!(
         Some(card.clone()),
-        question(&stored, &setting(None), LOCALE)
+        question(&stored, &setting(None), Kept::Software, LOCALE)
     );
     card.text
 }
@@ -90,6 +90,7 @@ fn a_value_cannot_pose_as_a_line_and_hides_no_character() {
     let text = question(
         &request.to_json(),
         &setting(Some("2027-01-15T09:00:00.000Z")),
+        Kept::Software,
         LOCALE,
     );
     let text = text.unwrap().text;
@@ -105,12 +106,18 @@ fn a_budget_and_a_choice_come_back_from_what_is_stored() {
     });
     assert!(text.contains("money for the model: 1.5 USD\n"), "{text}");
     let other = Json::Text("made-up".to_owned());
-    assert_eq!(question(&other, &setting(None), LOCALE), None);
+    assert_eq!(
+        question(&other, &setting(None), Kept::Software, LOCALE),
+        None
+    );
     let stored = Request::Retest {
         approved: "a".to_owned(),
         found: "b".to_owned(),
     };
-    assert_eq!(question(&stored.to_json(), &setting(None), "xx"), None);
+    assert_eq!(
+        question(&stored.to_json(), &setting(None), Kept::Software, "xx"),
+        None
+    );
 }
 
 #[test]
@@ -131,7 +138,15 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
     let binding = json(include_str!("binding.json"));
     let program = to_json(&reading.program);
     let card = |mode: &str, manifests: &[Json]| {
-        package(&whole, &program, &binding, manifests, mode, LOCALE)
+        package(
+            &whole,
+            &program,
+            &binding,
+            manifests,
+            mode,
+            Kept::Software,
+            LOCALE,
+        )
     };
     mandate_lang::adapter::Adapter::read(&manifest).unwrap();
     mandate_lang::read_ir(program.to_canonical().as_bytes()).unwrap();
@@ -143,7 +158,7 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
     assert_eq!(card("live", &[]), None);
     assert_eq!(card("test", &manifests), None);
     assert_eq!(
-        live.template, "sha256:0de1b8ece30666cbe73764c799ecd6906a8c0e92209d64b7e3b1b1412e10a31f",
+        live.template, "sha256:7fb8530d54dc72d3b58bcb24c8333975ca21abbd0468d038cfb5db4d351b6fc2",
         "a card that reads otherwise needs another LAYOUT or other words, and this digest"
     );
 }
@@ -157,6 +172,7 @@ fn an_erasure_says_what_stays() {
             runs: &["run_a".to_owned()],
             waiting: &["run_b".to_owned()],
         },
+        Kept::Authenticator,
         LOCALE,
     );
     golden("erasure", &card.unwrap().text, include_str!("erasure.txt"));

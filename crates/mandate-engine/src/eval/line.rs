@@ -21,6 +21,7 @@ pub(super) enum Need {
         adapter: &'static str,
         operation: String,
         params: Json,
+        columns: Option<Json>,
         class: Class,
         fit: files::Reader,
     },
@@ -122,6 +123,7 @@ fn serve(
             adapter,
             operation,
             params,
+            columns,
             class,
             fit,
         } => core
@@ -130,6 +132,7 @@ fn serve(
                 adapter,
                 operation,
                 params: params.clone(),
+                columns: columns.as_ref(),
                 class: *class,
                 fit: &|bytes| fitted(&|eval| files::read(eval, fit, bytes)),
             })

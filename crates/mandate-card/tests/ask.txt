@@ -7,3 +7,5 @@ Pay A[U+202E]1[U+200B][U+0000]
 The answer is yes or no.
 
 Answer until 2027-01-15 09:00:00.000 (UTC). After that this question is closed.
+
+Protection of your key: software. The key is a file on this computer, and any program that runs under your account can sign with it.

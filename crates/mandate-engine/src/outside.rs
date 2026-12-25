@@ -33,6 +33,9 @@ pub struct Call<'a> {
     pub secrets: &'a BTreeMap<String, String>,
     /// The path of the input or output that the parameters name.
     pub path: Option<&'a str>,
+    /// The columns that a read of a table wants, as
+    /// [`seam::Read`](crate::seam::Read) has them.
+    pub columns: Option<&'a Json>,
 }
 
 /// What came of a request to an adapter.
@@ -42,6 +45,14 @@ pub enum Called {
     Done(Vec<u8>),
     /// The typed answer `not_applied`, with its fault: nothing was done.
     NotApplied(String),
+    /// The same, with what a person needs to know about it, such as the file
+    /// and the column. It is kept beside the event and never in it.
+    Refused {
+        /// The fault.
+        fault: String,
+        /// What was found.
+        said: String,
+    },
     /// The host knows that not one byte left.
     NotSent,
     /// Anything else: no answer, an error, a dead adapter. The text says
