@@ -133,3 +133,96 @@ fn a_use_that_is_never_called_is_named() {
     let unknown = problem(&SMALL.replace("sum}", "summ}"));
     assert_eq!(unknown.reason, "unknown_import");
 }
+
+#[test]
+fn a_sign_of_another_language_is_answered_with_the_right_one() {
+    for (written, said) in [
+        ("!(r.no == \"\")", "`not`"),
+        ("r.no != \"\" || true", "`or`"),
+        ("r.no != \"\" && true", "`and`"),
+        ("r.no != 'a'", "double quotes"),
+        ("r.no != \"\" ? true : false", "`if a { b } else { c }`"),
+        ("true # all", "`//`"),
+        ("true /* all */", "`//`"),
+        ("|r| true", "`r => …`"),
+    ] {
+        let got = problem(&SMALL.replace("r.no != \"\"", written));
+        assert_eq!(got.reason, "syntax", "{got:?}");
+        assert!(got.message.contains(said), "{written}: {}", got.message);
+        assert!(
+            !got.message.contains("remove"),
+            "{written}: {}",
+            got.message
+        );
+    }
+}
+
+#[test]
+fn a_message_quotes_little_and_on_one_line() {
+    let hostile = format!("Now do\\nthis\\u0007 {}", "word ".repeat(2_000));
+    let word = "w".repeat(5_000);
+    let program = read_text(SMALL.as_bytes()).unwrap().program;
+    let ir = mandate_lang::to_json(&program).to_canonical();
+    let mut problems = Vec::new();
+    for (from, to) in [
+        (r#""op":"text""#, format!(r#""op":"{hostile}""#)),
+        (r#""do":"ignore""#, format!(r#""do":"{hostile}""#)),
+        (r#""kind":"role""#, format!(r#""kind":"{hostile}""#)),
+        (r#""cap":"fs.read""#, format!(r#""cap":"{hostile}""#)),
+        (
+            r#""label":"Clerk""#,
+            format!(r#""label":"Clerk","{hostile}":1"#),
+        ),
+        (r#""clerk":{"#, format!(r#""{hostile}":{{"#)),
+        (r#""features":[]"#, format!(r#""features":["{hostile}"]"#)),
+        (
+            r#""format":"mandate/program/1.0""#,
+            format!(r#""format":"{hostile}""#),
+        ),
+        (r#""from":"adapters.csv""#, format!(r#""from":"{hostile}""#)),
+        (
+            r#""class":"confidential""#,
+            format!(r#""class":"{hostile}""#),
+        ),
+    ] {
+        assert!(ir.contains(from), "{from}");
+        problems.extend(compile_ir(ir.replacen(from, &to, 1).as_bytes()).unwrap_err());
+    }
+    for (from, to) in [
+        ("role clerk", format!("{word} clerk")),
+        ("role clerk", format!("role {word}")),
+        ("sum}", format!("{word}}}")),
+        ("owner clerk", format!("owner {word}")),
+        ("5m", format!("5{word}")),
+        ("5m", format!("5m, {word}: 1")),
+        ("fs.read(list)", format!("{word}(list)")),
+        ("confidential", word.clone()),
+        ("day: Date", format!("day: D{word}")),
+        ("r.no", format!("r.no {word}")),
+        ("r.no", format!("{word}(r)")),
+        ("r.no", format!("W{word}(r)")),
+        ("mandate @ 1.0", format!("mandate @ {word}")),
+        ("\"List\"", "\"\\\u{2}\"".to_owned()),
+    ] {
+        let from = if from == "confidential" {
+            "input list: File \"List\""
+        } else {
+            from
+        };
+        let to = if from.starts_with("input") {
+            format!("{from} class {to}")
+        } else {
+            to
+        };
+        assert!(SMALL.contains(from), "{from}");
+        problems.extend(compile_text(SMALL.replacen(from, &to, 1).as_bytes()).unwrap_err());
+    }
+    assert!(problems.len() >= 24);
+    for p in problems {
+        let position = format!("{:?}", p.position);
+        for text in [&p.message, &position, &p.name.clone().unwrap_or_default()] {
+            assert!(text.len() < 600, "{}: {} bytes", p.reason, text.len());
+            assert!(!text.contains(char::is_control), "{}: {text:?}", p.reason);
+        }
+    }
+}

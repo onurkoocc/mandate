@@ -2,6 +2,7 @@ use mandate_runtime::Json;
 
 use crate::Refusal;
 use crate::ir::At;
+use crate::refusal::shown;
 
 /// Where a person or a tool finds what is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,16 +77,27 @@ impl Problem {
 fn path(json: &Json, at: At) -> String {
     let mut steps = Vec::new();
     find(json, &mut at.0.clone(), &mut steps);
-    let path = steps.concat();
+    let path: String = steps
+        .iter()
+        .map(|step| match step {
+            Inside::Item(i) => format!("[{i}]"),
+            Inside::Member(name) => format!(".{}", shown(name)),
+        })
+        .collect();
     path.strip_prefix('.').map(str::to_owned).unwrap_or(path)
 }
 
-fn find(json: &Json, left: &mut u32, steps: &mut Vec<String>) -> bool {
+enum Inside<'a> {
+    Item(usize),
+    Member(&'a str),
+}
+
+fn find<'a>(json: &'a Json, left: &mut u32, steps: &mut Vec<Inside<'a>>) -> bool {
     if *left == 0 {
         return true;
     }
     *left = left.saturating_sub(1);
-    let mut inside = |step: String, value: &Json| {
+    let mut inside = |step, value: &'a Json| {
         steps.push(step);
         let found = find(value, left, steps);
         if !found {
@@ -97,10 +109,10 @@ fn find(json: &Json, left: &mut u32, steps: &mut Vec<String>) -> bool {
         Json::List(items) => items
             .iter()
             .enumerate()
-            .any(|(i, item)| inside(format!("[{i}]"), item)),
+            .any(|(i, item)| inside(Inside::Item(i), item)),
         Json::Object(members) => members
             .iter()
-            .any(|(name, value)| inside(format!(".{name}"), value)),
+            .any(|(name, value)| inside(Inside::Member(name), value)),
         _ => false,
     }
 }

@@ -243,11 +243,7 @@ fn body(b: &Body, layout: Layout) -> String {
         }
     }
     let inner = deeper(layout);
-    let mut result = expr(&b.result, false, inner);
-    if result.starts_with('-') {
-        result = format!("({result})");
-    }
-    let mut lines = vec![result];
+    let mut lines = vec![expr(&b.result, false, inner)];
     for s in b.steps.iter().rev() {
         let next = lines.last().map_or("", String::as_str);
         let line = step(s, next, inner);
@@ -270,7 +266,7 @@ fn goes_on(next: &str) -> bool {
         .split(|c: char| !c.is_ascii_alphanumeric())
         .next()
         .unwrap_or_default();
-    next.starts_with(['(', '{']) || Currency::parse(word).is_ok()
+    next.starts_with(['(', '{', '-']) || Currency::parse(word).is_ok()
 }
 
 fn step(s: &Step, next: &str, layout: Layout) -> String {
@@ -283,7 +279,14 @@ fn step(s: &Step, next: &str, layout: Layout) -> String {
                 format!("let {name} = {value}")
             }
         }
-        StepKind::Verify { value } | StepKind::Write { value } => expr(value, false, layout),
+        StepKind::Verify { value } | StepKind::Write { value } => {
+            let value = expr(value, false, layout);
+            if next.starts_with('-') {
+                format!("({value})")
+            } else {
+                value
+            }
+        }
         StepKind::Ignore { value, reason } => {
             format!("ignore({}, {})", expr(value, false, layout), quoted(reason))
         }

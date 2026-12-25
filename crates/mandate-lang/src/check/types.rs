@@ -1,18 +1,22 @@
 //! The types of values, and which one may stand for another.
 
 use std::collections::BTreeSet;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::rc::Rc;
 
 use mandate_runtime::Currency;
 
 use crate::ir::{DefinitionKind, Program, Type};
+use crate::refusal::cut;
 
 pub const INVOICE_KINDS: [&str; 2] = ["sale", "refund"];
 
 /// A type larger or deeper than this needs a name of its own.
 const MAX_PARTS: usize = 2048;
 const MAX_DEPTH: usize = 60;
+
+/// A message shows so much of a type.
+const MAX_SHOWN: usize = 160;
 
 type Two<'a> = (Ty<'a>, Ty<'a>);
 
@@ -53,21 +57,23 @@ pub enum Ty<'a> {
 
 impl fmt::Display for Ty<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.show(f, 4)
+        let mut out = String::new();
+        self.show(&mut out, 4)?;
+        f.write_str(&cut(&out, MAX_SHOWN))
     }
 }
 
 impl<'a> Ty<'a> {
-    fn show(&self, f: &mut fmt::Formatter<'_>, depth: usize) -> fmt::Result {
+    fn show(&self, f: &mut String, depth: usize) -> fmt::Result {
         let Some(depth) = depth.checked_sub(1) else {
             return f.write_str("…");
         };
-        let one = |f: &mut fmt::Formatter<'_>, name: &str, ty: &Ty<'_>| {
+        let one = |f: &mut String, name: &str, ty: &Ty<'_>| {
             write!(f, "{name}<")?;
             ty.show(f, depth)?;
             f.write_str(">")
         };
-        let two = |f: &mut fmt::Formatter<'_>, name: &str, a: &Ty<'_>, b: &Ty<'_>| {
+        let two = |f: &mut String, name: &str, a: &Ty<'_>, b: &Ty<'_>| {
             write!(f, "{name}<")?;
             a.show(f, depth)?;
             f.write_str(", ")?;

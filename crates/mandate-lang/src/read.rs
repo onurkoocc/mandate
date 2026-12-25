@@ -11,6 +11,7 @@ use crate::node::{
     MAX_BYTES, MAX_DEPTH, MAX_INT, Node, Result, Value, depth, fault, sorted, too_deep, too_large,
     unsupported_feature,
 };
+use crate::refusal::shown;
 use crate::write::{BINARY, FORMAT, capability};
 use crate::{Refusal, characters, names};
 
@@ -154,7 +155,8 @@ fn feature(node: &Node) -> Result<Feature> {
             "unsupported_feature",
             node.at,
             format!(
-                "Release 1.0.0 does not know the feature `{other}`; it has approve, ask and infer."
+                "Release 1.0.0 does not know the feature `{}`; it has approve, ask and infer.",
+                shown(other)
             ),
         )
         .naming(other)),
@@ -210,7 +212,10 @@ pub(crate) fn check_definition_name(name: &str, kind: &DefinitionKind, at: At) -
         Err(Refusal::new(
             "wrong_shape",
             at,
-            format!("Rename the definition `{name}`; this kind takes {expected}."),
+            format!(
+                "Rename the definition `{}`; this kind takes {expected}.",
+                shown(name)
+            ),
         )
         .naming(name))
     }
@@ -313,7 +318,7 @@ fn unknown(reason: &'static str, node: &Node, name: &str, what: &str, known: &st
     Refusal::new(
         reason,
         node.at,
-        format!("There is no {what} `{name}`; use one of {known}."),
+        format!("There is no {what} `{}`; use one of {known}.", shown(name)),
     )
     .naming(name)
 }
@@ -424,7 +429,10 @@ pub(crate) fn unknown_capability(at: At, name: &str) -> Refusal {
     Refusal::new(
         "unknown_capability",
         at,
-        format!("There is no capability `{name}`; use fs.read, fs.write_new or model.infer."),
+        format!(
+            "There is no capability `{}`; use fs.read, fs.write_new or model.infer.",
+            shown(name)
+        ),
     )
     .naming(name)
 }
@@ -779,7 +787,7 @@ fn argument(node: &Node) -> Result<Expr> {
             return Err(Refusal::new(
                 "unknown_op",
                 node.at,
-                format!("There is no expression `{other}` in IR 1.0; use an `op` of the table in spec/v1/ir.md."),
+                format!("There is no expression `{}` in IR 1.0; use an `op` of the table in spec/v1/ir.md.", shown(other)),
             )
             .naming(other));
         }

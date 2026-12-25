@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use mandate_runtime::{Fault, Json};
 
 use crate::ir::At;
+use crate::refusal::shown;
 use crate::{Refusal, names};
 
 pub(crate) const MAX_BYTES: usize = 1_048_576;
@@ -197,7 +198,10 @@ impl Node {
                 return Err(Refusal::new(
                     "unknown_field",
                     node.at,
-                    format!("Remove the member `{name}`; this object does not have it."),
+                    format!(
+                        "Remove the member `{}`; this object does not have it.",
+                        shown(name)
+                    ),
                 )
                 .naming(name));
             }
@@ -258,16 +262,18 @@ pub(crate) fn sorted<'a>(items: impl IntoIterator<Item = (&'a str, At)>) -> Resu
     let mut last: Option<&str> = None;
     for (item, at) in items {
         if last == Some(item) {
-            return Err(
-                Refusal::new("duplicate_item", at, format!("Write `{item}` only once."))
-                    .naming(item),
-            );
+            return Err(Refusal::new(
+                "duplicate_item",
+                at,
+                format!("Write `{}` only once.", shown(item)),
+            )
+            .naming(item));
         }
         if last.is_some_and(|last| last.encode_utf16().gt(item.encode_utf16())) {
             return Err(Refusal::new(
                 "not_sorted",
                 at,
-                format!("Sort this list; `{item}` stands too late."),
+                format!("Sort this list; `{}` stands too late.", shown(item)),
             )
             .naming(item));
         }

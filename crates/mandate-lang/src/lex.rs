@@ -1,5 +1,6 @@
 use crate::ir::At;
 use crate::node::Result;
+use crate::refusal::shown;
 use crate::{Refusal, characters};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,13 +127,16 @@ impl<'a> Lexer<'a> {
 
     fn sign(&mut self, at: At, first: char) -> Result<()> {
         let Some(sign) = SIGNS.iter().find(|s| self.rest.starts_with(**s)) else {
-            return Err(syntax(
-                at,
-                format!("The language has no sign `{first}`; remove it."),
-            )
-            .naming(first));
+            return Err(self.unknown_sign(at, first));
         };
         match (*sign, self.open.last_mut()) {
+            ("/", _) if self.rest.starts_with("/*") => {
+                return Err(syntax(
+                    at,
+                    "A comment starts with `//` and ends with its line; there is no `/* */`.",
+                )
+                .naming("/*"));
+            }
             ("/", _) => {
                 return Err(syntax(
                     at,
@@ -163,6 +167,33 @@ impl<'a> Lexer<'a> {
         let sign = self.take(sign.len());
         self.push(at, Token::Sign(sign), String::new());
         Ok(())
+    }
+
+    fn unknown_sign(&self, at: At, first: char) -> Refusal {
+        let (sign, message) = match first {
+            '|' if self.rest.starts_with("||") => ("||", "There is no `||`; write `or`."),
+            '|' => (
+                "|",
+                "There is no `|`; write a function value as `r => …`, and `or` between two conditions.",
+            ),
+            '!' => ("!", "There is no `!`; write `not` before the condition."),
+            '\'' | '`' | '“' | '”' | '‘' | '’' => {
+                let message = format!("Write a text between double quotes `\"`, not `{first}`.");
+                return syntax(at, message).naming(first);
+            }
+            '?' => ("?", "There is no `?`; write `if a { b } else { c }`."),
+            '#' => ("#", "A comment starts with `//`, not with `#`."),
+            ';' => (";", "There is no `;`; end a step with a new line."),
+            _ => {
+                let first = first.to_string();
+                let message = format!(
+                    "The language has no sign `{}`; write names in ASCII letters, and everything else in a text.",
+                    shown(&first)
+                );
+                return syntax(at, message).naming(first);
+            }
+        };
+        syntax(at, message).naming(sign)
     }
 
     fn open_text(&self) -> Refusal {
@@ -217,7 +248,7 @@ impl<'a> Lexer<'a> {
                             return Err(Refusal::new(
                                 "escape",
                                 here,
-                                format!("There is no escape `{written}`; a text knows \\\", \\\\, \\{{ and \\n."),
+                                format!("There is no escape `{}`; a text knows \\\", \\\\, \\{{ and \\n.", shown(&written)),
                             )
                             .naming(written));
                         }

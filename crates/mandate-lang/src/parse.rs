@@ -17,6 +17,7 @@ use crate::read::{
     is_argument_only, is_case, literal, sorted_caps, spend, too_many_definitions,
     unknown_capability, wrong_place,
 };
+use crate::refusal::shown;
 use crate::write::{BINARY, capability, to_json};
 use crate::{Refusal, library, names};
 
@@ -67,7 +68,7 @@ fn header(source: &str) -> Result<()> {
         Some(version) => Err(Refusal::new(
             "unsupported_language",
             offset,
-            format!("This file is written in language `{version}`, but release 1.0.0 reads only `mandate @ 1.0` and converts no other version; write the program again in 1.0."),
+            format!("This file is written in language `{}`, but release 1.0.0 reads only `mandate @ 1.0` and converts no other version; write the program again in 1.0.", shown(version)),
         )
         .naming(version)),
         None => Err(Refusal::new(
@@ -118,11 +119,19 @@ enum If {
 impl<'a> Parser<'a> {
     fn new(spots: Vec<Spot<'a>>) -> Parser<'a> {
         let mut constants = BTreeSet::new();
-        for pair in spots.windows(2) {
-            if let [a, b] = pair
-                && let (Token::Word("const"), Token::Word(name)) = (a.token, b.token)
-            {
-                constants.insert(name);
+        let mut depth = 0_usize;
+        for (i, spot) in spots.iter().enumerate() {
+            match spot.token {
+                Token::Sign("(" | "{" | "[") | Token::Hole => depth = depth.saturating_add(1),
+                Token::Sign(")" | "}" | "]") | Token::HoleEnd => depth = depth.saturating_sub(1),
+                Token::Word("const") if depth == 0 => {
+                    if let Some(Token::Word(name)) =
+                        spots.get(i.saturating_add(1)).map(|spot| spot.token)
+                    {
+                        constants.insert(name);
+                    }
+                }
+                _ => {}
             }
         }
         Parser {
@@ -179,7 +188,7 @@ impl<'a> Parser<'a> {
 
     fn expected(&self, what: &str) -> Refusal {
         let found = match self.token() {
-            Token::Word(s) | Token::Number(s) | Token::Sign(s) => format!("`{s}`"),
+            Token::Word(s) | Token::Number(s) | Token::Sign(s) => format!("`{}`", shown(s)),
             Token::Text | Token::TemplateStart | Token::Piece => "a text".to_owned(),
             Token::Hole => "`{`".to_owned(),
             Token::HoleEnd => "the `}` of the text".to_owned(),
@@ -219,7 +228,7 @@ impl<'a> Parser<'a> {
         Err(Refusal::new(
             "wrong_shape",
             named.at,
-            format!("Write {expected} instead of `{}`.", named.name),
+            format!("Write {expected} instead of `{}`.", shown(&named.name)),
         )
         .naming(named.name))
     }
@@ -250,7 +259,7 @@ impl<'a> Parser<'a> {
             Refusal::new(
                 "wrong_shape",
                 word.at,
-                format!("Write {known} instead of `{}`.", word.name),
+                format!("Write {known} instead of `{}`.", shown(&word.name)),
             )
             .naming(word.name)
         })
@@ -331,14 +340,24 @@ impl<'a> Parser<'a> {
         Ok(out)
     }
 
+    /// Reads a part that is a level of the document of its own.
     fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        self.inside(|p| {
+            let out = read(p)?;
+            p.raise()?;
+            Ok(out)
+        })
+    }
+
+    /// Guards the stack and nothing else. IR-7 is held on the document, which
+    /// has no parentheses.
+    fn inside<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         self.level = self.level.saturating_add(1);
         if self.level > MAX_DEPTH {
             return Err(too_deep(self.at()));
         }
         let outer = replace(&mut self.height, 0);
         let out = read(self)?;
-        self.raise()?;
         self.height = self.height.max(outer);
         self.level = self.level.saturating_sub(1);
         Ok(out)
@@ -398,7 +417,7 @@ impl<'a> Parser<'a> {
                     name.at,
                     format!(
                         "Rename this definition; `{}` is defined already.",
-                        name.name
+                        shown(&name.name)
                     ),
                 )
                 .naming(name.name));
@@ -436,7 +455,7 @@ impl<'a> Parser<'a> {
                 return Err(Refusal::new(
                     "duplicate_name",
                     name.at,
-                    format!("Remove `{}`; it is in a `use` already.", name.name),
+                    format!("Remove `{}`; it is in a `use` already.", shown(&name.name)),
                 )
                 .naming(name.name));
             }
@@ -768,7 +787,10 @@ impl<'a> Parser<'a> {
                     return Err(Refusal::new(
                         "unknown_field",
                         limit.at,
-                        format!("Remove `{other}`; a budget has time, tokens, spend and asks."),
+                        format!(
+                            "Remove `{}`; a budget has time, tokens, spend and asks.",
+                            shown(other)
+                        ),
                     )
                     .naming(other));
                 }
@@ -801,7 +823,10 @@ impl<'a> Parser<'a> {
         let unit = units.iter().find(|(name, _)| *name == unit);
         let whole = digits.bytes().all(|b| b.is_ascii_digit()) && !digits.starts_with('0');
         let (Some((_, by)), true) = (unit, whole) else {
-            return Err(syntax(at, format!("Write {what} instead of `{number}`.")));
+            return Err(syntax(
+                at,
+                format!("Write {what} instead of `{}`.", shown(number)),
+            ));
         };
         digits
             .parse::<i64>()
@@ -873,7 +898,7 @@ impl<'a> Parser<'a> {
     fn dropped(&self, value: &Expr) -> Refusal {
         let found = match self.token() {
             Token::Word(word) | Token::Sign(word) | Token::Number(word) => {
-                format!(", or check what stands before `{word}`")
+                format!(", or check what stands before `{}`", shown(word))
             }
             _ => String::new(),
         };
@@ -979,13 +1004,15 @@ impl<'a> Parser<'a> {
     }
 
     fn argument(&mut self) -> Result<Expr> {
-        self.nested(|p| {
-            if p.is_lambda() {
-                return p.lambda();
-            }
-            let first = p.operand(1)?;
-            p.binary(1, first)
-        })
+        self.nested(Self::whole)
+    }
+
+    fn whole(&mut self) -> Result<Expr> {
+        if self.is_lambda() {
+            return self.lambda();
+        }
+        let first = self.operand(1)?;
+        self.binary(1, first)
     }
 
     fn is_lambda(&self) -> bool {
@@ -1111,7 +1138,7 @@ impl<'a> Parser<'a> {
             Token::Word(word) => return self.word_expr(at, word),
             Token::Sign("(") => {
                 self.advance();
-                let inner = self.within(true, Self::argument)?;
+                let inner = self.within(true, |p| p.inside(Self::whole))?;
                 self.need(")")?;
                 return Ok(inner);
             }
@@ -1298,7 +1325,7 @@ impl<'a> Parser<'a> {
         if self.is("(") {
             return Err(syntax(
                 at,
-                format!("`{word}` cannot be called; a contract stands after `verify … against`, and a record is written `{word} {{ … }}`."),
+                format!("`{}` cannot be called; a contract stands after `verify … against`, and a record is written `T {{ … }}`.", shown(word)),
             )
             .naming(word));
         }
@@ -1394,7 +1421,7 @@ impl<'a> Parser<'a> {
                     return Err(Refusal::new(
                         "duplicate_name",
                         at,
-                        format!("Give the argument `{name}` only once."),
+                        format!("Give the argument `{}` only once.", shown(&name)),
                     )
                     .naming(name));
                 }
@@ -1472,7 +1499,10 @@ fn shortest(at: At, number: &str) -> Result<String> {
     if !digits(whole) || !digits(fraction) || (whole.len() > 1 && whole.starts_with('0')) {
         return Err(syntax(
             at,
-            format!("`{number}` is no number; write it as 12 or 0.5, with digits only."),
+            format!(
+                "`{}` is no number; write it as 12 or 0.5, with digits only.",
+                shown(number)
+            ),
         )
         .naming(number));
     }

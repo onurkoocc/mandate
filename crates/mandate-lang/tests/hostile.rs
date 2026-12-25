@@ -11,6 +11,7 @@
 
 use mandate_lang::lock::{Library, open_file, open_source, split};
 use mandate_lang::{print, read_ir, read_text, to_json};
+use mandate_runtime::Json;
 use mandate_testkit::{read_bytes, read_text as file};
 
 const HEAD: &str = "mandate @ 1.0\nmodule a.b @ 1.0\n";
@@ -240,4 +241,127 @@ fn changed_documents_do_not_panic() {
             let _ = print(&program);
         }
     }
+}
+
+/// Nodes of the IR around another one, which `@` stands for.
+fn layers(one: &str) -> Vec<String> {
+    let binary = |sign: &str, left: &str, right: &str| {
+        format!(r#"{{"fn":"{sign}","left":{left},"op":"binary","right":{right}}}"#)
+    };
+    let unary =
+        |sign: &str, value: &str| format!(r#"{{"fn":"{sign}","op":"unary","value":{value}}}"#);
+    let choice = |cond: &str, then: &str, other: &str| {
+        let body = |e: &str| format!(r#"{{"result":{e},"steps":[]}}"#);
+        let (then, other) = (body(then), body(other));
+        format!(r#"{{"cond":{cond},"else":{other},"op":"if","then":{then}}}"#)
+    };
+    let arm = |on: &str, value: &str| {
+        format!(r#"{{"arms":[{{"case":"a","value":{value}}}],"on":{on},"op":"switch"}}"#)
+    };
+    vec![
+        binary("-", one, "@"),
+        binary("-", "@", one),
+        binary("*", &binary("+", "@", one), one),
+        binary("*", one, &binary("+", one, "@")),
+        binary("<", one, &binary("<", "@", one)),
+        unary("not", &binary("and", "@", one)),
+        binary("==", &unary("not", "@"), one),
+        unary("-", "@"),
+        unary("-", &binary("+", one, "@")),
+        format!(
+            r#"{{"name":"a","of":{},"op":"field"}}"#,
+            binary("+", "@", one)
+        ),
+        r#"{"op":"some","value":@}"#.to_owned(),
+        r#"{"items":[@],"op":"list"}"#.to_owned(),
+        r#"{"fields":[{"name":"a","value":@}],"op":"record"}"#.to_owned(),
+        r#"{"fields":[{"spread":@}],"op":"record"}"#.to_owned(),
+        r#"{"op":"template","parts":[@]}"#.to_owned(),
+        r#"{"args":[@],"fn":"f","op":"call"}"#.to_owned(),
+        r#"{"args":[{"body":@,"op":"lambda","params":["x"]}],"fn":"f","op":"call"}"#.to_owned(),
+        choice("@", one, one),
+        choice(one, one, "@"),
+        choice(one, &unary("-", "@"), one),
+        choice(one, r#"{"items":[],"op":"list"}"#, one).replacen(
+            r#""steps":[]"#,
+            r#""steps":[{"do":"let","name":"x","value":@}]"#,
+            1,
+        ),
+        choice(one, &unary("-", "@"), one).replacen(
+            r#""steps":[]"#,
+            &format!(r#""steps":[{{"do":"let","name":"x","value":{one}}},{{"do":"verify","value":{{"against":"C","args":[{one}],"op":"verify","value":{one}}}}}]"#),
+            1,
+        ),
+        arm("@", one),
+        arm(one, "@"),
+        format!(r#"{{"against":"C","args":[{one}],"op":"verify","value":@}}"#),
+    ]
+}
+
+/// Whatever the check of the depth lets through can be written as text and
+/// read again (IR-116).
+#[test]
+fn a_program_at_the_limit_of_the_depth_has_a_text() {
+    let ir = to_json(&read_text(constant("1").as_bytes()).unwrap().program).to_canonical();
+    let one = r#"{"op":"int","value":1}"#;
+    let layers = layers(one);
+    let reread = |picks: &[usize]| {
+        let mut deepest = 0;
+        for n in 1..picks.len() {
+            let inner = picks[picks.len() - n..].iter();
+            let e = inner.fold(one.to_owned(), |e, i| layers[*i].replace('@', &e));
+            let Ok(json) = Json::read(ir.replace(one, &e).as_bytes()) else {
+                break;
+            };
+            match read_ir(json.to_canonical().as_bytes()) {
+                Ok(program) => {
+                    let text = print(&program);
+                    let again = read_text(text.as_bytes())
+                        .unwrap_or_else(|r| panic!("{picks:?}, {n}: {r:?}\n{text}"));
+                    assert_eq!(again.program, program, "{picks:?}, {n}\n{text}");
+                    deepest = n;
+                }
+                Err(refusal) => {
+                    assert_eq!(refusal.reason, "depth", "{picks:?}, {n}: {refusal:?}");
+                    break;
+                }
+            }
+        }
+        assert!(deepest > 5, "{picks:?}: {deepest}");
+    };
+    for i in 0..layers.len() {
+        reread(&[i; 60]);
+    }
+    let mut random = Random(0x1234_5678_9abc_def1);
+    for _ in 0..300 {
+        let picks: Vec<usize> = (0..60).map(|_| random.below(layers.len())).collect();
+        reread(&picks);
+    }
+}
+
+#[test]
+fn parentheses_are_not_the_depth_of_a_program() {
+    let right = |n: usize| constant(&format!("{}a{}", "a - (".repeat(n), ")".repeat(n)));
+    assert_eq!(reason(&right(54)), "");
+    assert_eq!(reason(&right(60)), "depth");
+    let left = |n: usize| constant(&format!("{}a{}", "(".repeat(n), " + a) * a".repeat(n)));
+    assert_eq!(reason(&left(27)), "");
+    assert_eq!(reason(&left(40)), "depth");
+}
+
+#[test]
+fn a_field_called_const_is_no_definition() {
+    let program =
+        "\ntype Kind = enum { a }\nfn f(r: Int) -> Int {\n  let x = r.const\n  Kind.a\n}\n";
+    assert!(is_stable(&format!("{HEAD}{program}")));
+    let limit = "\nconst A: Int = B.const\nconst B: Int = 1\nconst C: Int = \"{r.const}\"";
+    assert!(is_stable(&format!("{HEAD}{limit}")));
+    let read = read_text(format!("{HEAD}{limit}").as_bytes())
+        .unwrap()
+        .program;
+    assert!(
+        to_json(&read)
+            .to_canonical()
+            .contains(r#""of":{"name":"B","op":"name"}"#)
+    );
 }

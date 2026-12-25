@@ -13,7 +13,11 @@ fn is_hidden(c: char) -> bool {
 /// The first character that a program must not hold (IR-5), with its offset.
 pub(crate) fn refused(text: &str) -> Option<(usize, char)> {
     text.char_indices()
-        .find(|(_, c)| (c.is_control() && *c != '\t' && *c != '\n') || is_hidden(*c))
+        .find(|(_, c)| *c != '\t' && *c != '\n' && is_unseen(*c))
+}
+
+pub(crate) fn is_unseen(c: char) -> bool {
+    c.is_control() || is_hidden(c)
 }
 
 pub(crate) fn text_control(c: char, at: At) -> Refusal {

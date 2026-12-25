@@ -16,6 +16,7 @@ use crate::node::{
 };
 use crate::place::Problem;
 use crate::read::{json, read_node};
+use crate::refusal::shown;
 use crate::write::{object, program_digest, text, to_json};
 use crate::{Checked, Refusal, check, library, names, read_text, signature};
 
@@ -333,7 +334,10 @@ fn preparer(node: &Node) -> Result<Preparer> {
             return Err(Refusal::new(
                 "unknown_scheme",
                 scheme.at,
-                format!("Release 1.0.0 knows only the scheme ed25519, not `{other}`."),
+                format!(
+                    "Release 1.0.0 knows only the scheme ed25519, not `{}`.",
+                    shown(other)
+                ),
             )
             .naming(other));
         }
