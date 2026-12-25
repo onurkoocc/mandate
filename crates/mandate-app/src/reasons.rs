@@ -533,11 +533,11 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "role_not_held",
         "This member does not hold the role. Bind the program with `--role role=member`.",
     ),
-    ("run_ended", "The run has ended. `run` starts a new one."),
     (
         "row_too_large",
         "The row has more than 100 000 bytes. It was put aside and not sent. Shorten what the program gives the model.",
     ),
+    ("run_ended", "The run has ended. `run` starts a new one."),
     (
         "run_is_driven",
         "Another process works on this run now. Wait for it, or look with `status`.",
