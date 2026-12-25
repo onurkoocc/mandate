@@ -23,8 +23,8 @@
 //! two modules hold it, its files written again only with
 //! `MANDATE_UPDATE_0_7=1`.
 //!
-//! It is a dev-dependency only, and it may read files and the environment;
-//! the library crates may not. Every function returns its failures as text
+//! It is a dev-dependency, and a dependency of `mandate-conformance` alone. It
+//! may read files and the environment; the library crates may not. Every function returns its failures as text
 //! instead of panicking: under `scripts/wasi-test.mjs` a panic aborts the
 //! whole test executable, so a test collects what failed and fails once.
 //!

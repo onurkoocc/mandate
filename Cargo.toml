@@ -8,8 +8,9 @@
 # functions; mandate-wasm is the compiler as a wasm32-wasip1 command module for
 # the Node runtime to call; mandate-cli is the native command line (the
 # `mandate` binary); verify-journal verifies an exported run journal
-# independently of the runtime; and mandate-testkit is what their tests share
-# (a dev-dependency only). The compiler gives the bytes of every output in
+# independently of the runtime; mandate-conformance runs the cases of
+# conformance/run/ against a runtime; and mandate-testkit is what their tests
+# share (a dependency of no crate that is released). The compiler gives the bytes of every output in
 # vectors/golden/outputs.json and every case in conformance/, which the
 # TypeScript reference compiler wrote until it was retired at the tag
 # ts-reference-final (vectors/README.md).

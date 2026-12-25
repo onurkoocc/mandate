@@ -1,0 +1,17 @@
+[package]
+name = "mandate-conformance"
+description = "The black-box run cases of conformance/run/ and their runner: a fake clock, scripted adapters, a scripted model and people, and a death at any commit or call"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ed25519-compact = { version = "=2.6.0", default-features = false }
+mandate-ir = { path = "../mandate-ir" }
+mandate-testkit = { path = "../mandate-testkit" }
+sha2 = { version = "=0.11.1", default-features = false }
+
+[lints]
+workspace = true
