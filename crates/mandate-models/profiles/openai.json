@@ -23,6 +23,7 @@
     "prompt_cache_options": {
       "mode": "explicit"
     },
+    "service_tier": "default",
     "store": false
   },
   "models": [

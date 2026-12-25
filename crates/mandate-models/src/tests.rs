@@ -199,6 +199,8 @@ fn answered(provider: &str, status: u16, headers: &[(&str, &str)], body: &str) -
             .says(200, &[], &tags(DIGEST, ""))
             .says(status, headers, body)
             .says(200, &[], &tags(DIGEST, ""))
+    } else if provider == "lmstudio" {
+        lm_studio().says(status, headers, body)
     } else {
         Service::default().says(status, headers, body)
     };
@@ -213,6 +215,10 @@ fn tokens(input: i64, cache_read: i64, cache_write: i64, output: i64) -> Option<
         cache_write,
         output,
     })
+}
+
+fn lm_studio() -> Service {
+    Service::default().says(200, &[], r#"{"error":"Unexpected endpoint"}"#)
 }
 
 fn refused(name: &str) -> Asked {

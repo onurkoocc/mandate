@@ -7,7 +7,7 @@ use mandate_runtime::Json;
 
 use crate::body::{Body, body};
 use crate::fields::text;
-use crate::profile::{Profile, Protocol, Revision, Runs, parts};
+use crate::profile::{Profile, Protocol, Runs, parts};
 use crate::{answer, local, status};
 
 pub(crate) type Send<'a> = &'a dyn Fn(&Request<'_>) -> Result<Answer, Failure>;
@@ -22,6 +22,10 @@ pub(crate) struct Question<'a> {
 /// The version of Messages that this crate speaks.
 const VERSION: &str = "2026-10-21";
 
+/// The gate says that the address answered with another one. Nobody follows it,
+/// and asking again would send the document there once more.
+pub(crate) const REDIRECTED: &str = "model_redirected";
+
 fn refused(name: &str) -> Asked {
     Asked::Refused(name.to_owned())
 }
@@ -30,6 +34,7 @@ fn refused(name: &str) -> Asked {
 fn failed(failure: &Failure) -> Asked {
     match (failure.kind, failure.name) {
         (Kind::NotSent, _) => Asked::NotSent,
+        (Kind::Lost, REDIRECTED) => refused(REDIRECTED),
         (Kind::Lost, _) => Asked::Lost,
         (Kind::Refused, "egress_class" | "egress_path") => refused("egress_not_approved"),
         (Kind::Refused, "request_too_large") => refused("model_request"),
@@ -68,6 +73,9 @@ fn prepare<'a>(question: &Question<'a>) -> Result<Prepared<'a>, &'static str> {
     let profile = Profile::named(of("provider")?).ok_or("model_missing")?;
     profile.place(endpoint).ok_or("model_missing")?;
     let (_, base) = parts(endpoint).ok_or("model_missing")?;
+    if profile.runs != Runs::Outside && local::is_of_cloud(model) {
+        return Err(local::REMOTE);
+    }
     let offer = profile.offer(model).ok_or("model_missing")?;
     let effort = match text(binding, "effort") {
         Some(effort) if !offer.effort.iter().any(|known| known == effort) => {
@@ -104,13 +112,14 @@ pub(crate) fn ask(send: Send<'_>, question: &Question<'_>, left: &mut Option<Sen
         Err(name) => return refused(name),
     };
     let profile = &prepared.profile;
-    let before = if profile.runs == Runs::Ollama {
-        match local::digest(send, prepared.model) {
-            Ok(digest) => Some(digest),
-            Err(asked) => return asked,
-        }
-    } else {
-        None
+    let before = match profile.runs {
+        Runs::Outside => Ok(None),
+        Runs::Ollama => local::digest(send, prepared.model).map(Some),
+        Runs::Unproven => local::no_ollama(send).map(|()| None),
+    };
+    let before = match before {
+        Ok(before) => before,
+        Err(asked) => return asked,
     };
     let mut headers = vec![("content-type", "application/json")];
     let name = match profile.protocol {
@@ -141,11 +150,24 @@ pub(crate) fn ask(send: Send<'_>, question: &Question<'_>, left: &mut Option<Sen
     if answer.status != 200 {
         return status::read(profile, &answer);
     }
-    let mut asked = answer::read(profile, prepared.body.is_wrapped, &answer.body);
-    if let (Asked::Text { revision, .. }, Some(before), Revision::Digest) =
-        (&mut asked, before, profile.revision)
+    let mut asked = answer::read(
+        profile,
+        prepared.model,
+        prepared.body.is_wrapped,
+        &answer.body,
+    );
+    if let (
+        Asked::Text {
+            revision, fault, ..
+        },
+        Some(before),
+    ) = (&mut asked, before)
     {
-        *revision = proven(before, local::digest(send, prepared.model).ok());
+        let after = local::digest(send, prepared.model);
+        if after == Err(refused(local::REMOTE)) {
+            *fault = Some(local::REMOTE.to_owned());
+        }
+        *revision = proven(before, after.ok());
     }
     asked
 }

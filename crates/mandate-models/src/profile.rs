@@ -36,7 +36,7 @@ pub enum Runs {
     Ollama,
     /// The program is on this computer, but it may hand the question to
     /// another one, and nothing shows it. A person has to treat it as a
-    /// service outside.
+    /// service outside. An Ollama is refused here.
     Unproven,
 }
 

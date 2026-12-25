@@ -11,7 +11,9 @@
   ],
   "schema": "strict",
   "limit": "max_tokens",
-  "body": {},
+  "body": {
+    "inference_geo": "global"
+  },
   "models": [
     {
       "name": "claude-opus-5-6",
@@ -133,6 +135,7 @@
     }
   ],
   "unread": [
+    "What the error of a workspace says that allows work in the United States alone. It gets 400, because every request asks for work anywhere, at the price of the table.",
     "Whether a request that is answered with 429 or 529 is free: the pages do not say it in words."
   ]
 }

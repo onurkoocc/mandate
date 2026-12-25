@@ -14,9 +14,13 @@ fn block(text: &str) -> String {
     format!(r#"{{"type":"thinking","thinking":""}},{{"type":"text","text":"{text}"}}"#)
 }
 
-fn choice(stop: &str, message: &str) -> String {
+fn choice(provider: &str, stop: &str, message: &str) -> String {
+    let model = match provider {
+        "openai" => "gpt-6.2-sol-2026-11-01",
+        _ => BOUND.iter().find(|one| one.0 == provider).unwrap().2,
+    };
     format!(
-        r#"{{"id":"c_1","model":"gpt-6.2-sol-2026-11-01","choices":[{{"index":0,
+        r#"{{"id":"c_1","model":"{model}","choices":[{{"index":0,
         "finish_reason":"{stop}","message":{{"role":"assistant",{message}}}}}],
         "usage":{{"prompt_tokens":150,"completion_tokens":7,"total_tokens":157,
         "prompt_tokens_details":{{"cached_tokens":20,"cache_write_tokens":30}}}}}}"#
@@ -53,7 +57,7 @@ fn an_answer_keeps_its_text_its_tokens_and_its_revision() {
             "ollama" => Some(DIGEST),
             _ => None,
         };
-        let said = read(provider, &choice("stop", &content(TEXT)));
+        let said = read(provider, &choice(provider, "stop", &content(TEXT)));
         let wanted = (plain.clone(), paid, revision.map(str::to_owned), None);
         assert_eq!(said, wanted, "{provider}");
     }
@@ -103,7 +107,7 @@ fn a_misleading_200_is_a_fault_of_its_row_with_its_price() {
             ("stop", r#""content":null"#.to_owned(), "model_empty"),
             ("stop", content("     "), "model_empty"),
         ] {
-            let said = read(provider, &choice(stop, &message));
+            let said = read(provider, &choice(provider, stop, &message));
             assert_eq!(said.1, paid, "{provider} {stop}");
             assert_eq!(said.3.as_deref(), Some(fault), "{provider} {stop}");
         }
@@ -114,6 +118,59 @@ fn a_misleading_200_is_a_fault_of_its_row_with_its_price() {
         (said.1, said.3.as_deref()),
         (tokens(5, 0, 0, 0), Some("model_empty"))
     );
+}
+
+#[test]
+fn more_than_one_choice_is_no_answer() {
+    let one = |stop: &str, text: &str| {
+        format!(r#"{{"finish_reason":"{stop}","message":{{"content":"{text}"}}}}"#)
+    };
+    for (provider, ..) in BOUND.iter().filter(|one| one.0 != "anthropic") {
+        for second in [one("stop", "{}"), one("content_filter", "")] {
+            let body = format!(
+                r#"{{"choices":[{},{second}],"usage":{{"prompt_tokens":9,"completion_tokens":4}}}}"#,
+                one("stop", TEXT)
+            );
+            let said = read(provider, &body);
+            assert_eq!(said.1, tokens(9, 0, 0, 4), "{provider}");
+            assert_eq!(said.3.as_deref(), Some("model_schema"), "{provider}");
+        }
+    }
+}
+
+#[test]
+fn an_answer_of_another_model_is_no_value() {
+    let paid = tokens(100, 20, 30, 7);
+    for (provider, _, model) in BOUND.iter().filter(|one| one.0 != "ollama") {
+        let of = |name: &str| {
+            let body = if *provider == "anthropic" {
+                message("end_turn", &block(TEXT))
+            } else {
+                choice("kimi", "stop", &content(TEXT))
+            };
+            let body = body
+                .replace("claude-opus-5-6", name)
+                .replace("kimi-k3", name);
+            read(provider, &body)
+        };
+        assert_eq!(of(model).3, None, "{provider}");
+        for other in ["some-other-model".to_owned(), format!("{model}-mini")] {
+            let said = of(&other);
+            assert_eq!(said.1, paid, "{provider} {other}");
+            assert_eq!(
+                said.3.as_deref(),
+                Some("model_changed"),
+                "{provider} {other}"
+            );
+        }
+        let is_named = matches!(*provider, "anthropic" | "openai");
+        for day in ["2026-11-01", "20261101"] {
+            let dated = format!("{model}-{day}");
+            let said = of(&dated);
+            assert_eq!(said.3.is_none(), is_named, "{dated}");
+            assert_eq!(said.2, is_named.then_some(dated));
+        }
+    }
 }
 
 #[test]
@@ -147,6 +204,18 @@ fn tokens_are_counted_once_and_never_too_few() {
             None,
         ),
         (
+            r#","usage":{"prompt_tokens":0,"completion_tokens":0}"#,
+            None,
+        ),
+        (
+            r#","usage":{"prompt_tokens":0,"completion_tokens":3}"#,
+            None,
+        ),
+        (
+            r#","usage":{"prompt_tokens":5,"completion_tokens":0}"#,
+            None,
+        ),
+        (
             r#","usage":{"prompt_tokens":5,"completion_tokens":1,"prompt_tokens_details":null}"#,
             tokens(5, 0, 0, 1),
         ),
@@ -164,6 +233,23 @@ fn tokens_are_counted_once_and_never_too_few() {
         ),
     ] {
         assert_eq!(usage(said), wanted, "{said}");
+    }
+}
+
+#[test]
+fn a_text_that_cost_no_token_is_not_free() {
+    for (from, to) in [
+        (r#""output_tokens":7"#, r#""output_tokens":0"#),
+        (
+            r#""input_tokens":100,
+        "cache_read_input_tokens":20,"cache_creation_input_tokens":30"#,
+            r#""input_tokens":0"#,
+        ),
+    ] {
+        let body = message("end_turn", &block(TEXT));
+        let changed = body.replace(from, to);
+        assert_ne!(changed, body);
+        assert_eq!(read("anthropic", &changed).1, None, "{to}");
     }
 }
 

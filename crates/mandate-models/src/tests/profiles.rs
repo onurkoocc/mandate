@@ -114,8 +114,12 @@ fn no_path_that_counts_tokens_is_written_anywhere() {
     for (provider, ..) in BOUND {
         let body = r#"{"choices":[],"content":[],"stop_reason":"end_turn",
             "usage":{"prompt_tokens":1,"completion_tokens":1}}"#;
-        let service = Service::default()
-            .says(200, &[], &tags(DIGEST, ""))
+        let service = if provider == "lmstudio" {
+            lm_studio()
+        } else {
+            Service::default().says(200, &[], &tags(DIGEST, ""))
+        };
+        let service = service
             .says(200, &[], body)
             .says(200, &[], &tags(DIGEST, ""));
         let _ = service.ask(&request(), &bound(provider), secret(provider));
@@ -123,7 +127,11 @@ fn no_path_that_counts_tokens_is_written_anywhere() {
             let ends = ["/chat/completions", "/messages", "/api/tags"];
             assert!(ends.iter().any(|end| path.ends_with(end)), "{path}");
         }
-        let one = if provider == "ollama" { 3 } else { 1 };
+        let one = match provider {
+            "ollama" => 3,
+            "lmstudio" => 2,
+            _ => 1,
+        };
         assert_eq!(service.paths().len(), one, "{provider}");
     }
 }

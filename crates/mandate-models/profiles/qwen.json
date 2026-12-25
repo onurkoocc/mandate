@@ -35,6 +35,11 @@
     "PrepaidBillOverdue": "credit",
     "PostpaidBillOverdue": "credit",
     "BudgetLimitExceeded": "credit",
+    "CustomRoleBlocked": "refused",
+    "DataInspectionFailed": "refused",
+    "FaqRuleBlocked": "refused",
+    "IPInfringementSuspect": "refused",
+    "data_inspection_failed": "refused",
     "ModelNotFound": "missing",
     "model_not_found": "missing"
   },
@@ -72,6 +77,7 @@
   ],
   "unread": [
     "How long content is kept.",
+    "Whether max_completion_tokens may be sent with a schema. The page says not to set max_tokens then, because the JSON may be cut. The limit is sent all the same, because the money that is set aside stands on it, and a cut answer is a fault of its row.",
     "Which version answers under the name of a model."
   ]
 }

@@ -39,6 +39,14 @@
   "place": "This computer.",
   "sources": [
     {
+      "url": "https://raw.githubusercontent.com/ollama/ollama/main/internal/modelref/modelref.go",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ollama/ollama/main/server/cloud_proxy.go",
+      "read": "2026-12-25"
+    },
+    {
       "url": "https://docs.ollama.com/api/openai-compatibility",
       "read": "2026-12-25"
     },
@@ -64,6 +72,7 @@
     }
   ],
   "unread": [
+    "What the answer names as its model.",
     "How a prompt that is longer than the context is told: the context is 4096 tokens unless the server is set otherwise."
   ]
 }

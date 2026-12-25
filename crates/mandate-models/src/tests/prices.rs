@@ -85,10 +85,53 @@ fn a_rate_is_needed_for_lira_alone_and_is_at_most_seven_days_old() {
 }
 
 #[test]
-fn a_price_ends_on_its_day() {
-    let of = |on: &str| tariff("gemini", "USD", on, None).unwrap().bands[0].input;
-    assert_eq!(of("2026-12-31"), dec("0.75"));
-    assert_eq!(of("2027-01-01"), dec("1.5"));
+fn the_higher_price_counts_when_a_change_is_known() {
+    for on in ["2026-12-25", "2026-12-31", "2027-01-01"] {
+        let tariff = tariff("gemini", "USD", on, None).unwrap();
+        let band = tariff.bands[0];
+        assert_eq!((band.input, band.output), (dec("1.5"), dec("7.5")), "{on}");
+        assert_eq!(band.cache_read, dec("0.15"));
+        let is_said = tariff.source_ref.contains("changes on 2027-01-01");
+        assert_eq!(is_said, on < "2027-01-01", "{}", tariff.source_ref);
+    }
+}
+
+#[test]
+fn a_change_keeps_the_higher_price_of_each_minute() {
+    let band = |from: u64, to: u64, input: u64| {
+        format!(
+            r#"{{"from":{from},"to":{to},"input":"{input}","output":"1","cache_read":"1","cache_write":"1"}}"#
+        )
+    };
+    let price = |from: &str, until: &str, bands: &str| {
+        format!(
+            r#"{{"provider":"openai","model":"gpt-6.2-sol","from":{from},"until":{until},"source":"x","bands":[{bands}]}}"#
+        )
+    };
+    let now = price(
+        "null",
+        "\"2026-12-31\"",
+        &format!("{},{}", band(0, 60, 5), band(60, 1440, 2)),
+    );
+    let next = price(
+        "\"2027-01-01\"",
+        "null",
+        &format!("{},{}", band(0, 90, 3), band(90, 1440, 1)),
+    );
+    let table = format!(r#"{{"read":"2026-12-25","currency":"USD","prices":[{now},{next}]}}"#);
+    let table = Table::read(table.as_bytes()).unwrap();
+    let bands = |on: &str| {
+        let found = table.tariff(&bound("openai"), currency("USD"), day(on), None);
+        let bands = Tariff::read(&found.unwrap()).unwrap().bands;
+        let bands = bands.iter().map(|b| (b.from, b.to, b.input));
+        bands.collect::<Vec<_>>()
+    };
+    let wanted = [(0, 60, dec("5")), (60, 90, dec("3")), (90, 1440, dec("2"))];
+    assert_eq!(bands("2026-12-31"), wanted);
+    assert_eq!(
+        bands("2027-01-01"),
+        [(0, 90, dec("3")), (90, 1440, dec("1"))]
+    );
 }
 
 #[test]
@@ -126,6 +169,8 @@ fn a_model_of_this_computer_costs_nothing_in_any_currency() {
     for provider in ["ollama", "lmstudio"] {
         for code in ["TRY", "USD", "EUR"] {
             let tariff = tariff(provider, code, "2026-12-25", None).unwrap();
+            let is_here = tariff.source_ref == "It runs on this computer.";
+            assert_eq!(is_here, provider == "ollama", "{}", tariff.source_ref);
             let most = tariff.reserve(Int::new(9000).unwrap(), Int::new(9000).unwrap());
             assert_eq!(most, Ok(0));
         }

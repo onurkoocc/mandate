@@ -171,11 +171,25 @@ fn an_answer_that_did_not_come_is_lost() {
     }
     let stop = [("x-should-retry", "false")];
     assert_eq!(answered("anthropic", 500, &stop, ""), Asked::Lost);
-    for name in ["answer_late", "connection_lost", "model_redirected"] {
+    for name in ["answer_late", "connection_lost"] {
         let service = Service::default().fails(Kind::Lost, name);
         let (asked, left) = service.ask(&request(), &bound("openai"), Some(KEY));
         assert_eq!(asked, Asked::Lost, "{name}");
         assert_eq!(left.unwrap().bytes_out, 700);
+    }
+}
+
+#[test]
+fn an_address_that_redirects_is_not_asked_again() {
+    let service = Service::default().fails(Kind::Lost, "model_redirected");
+    let (asked, left) = service.ask(&request(), &bound("openai"), Some(KEY));
+    assert_eq!(asked, refused("model_redirected"));
+    assert_eq!(left.unwrap().bytes_out, 700);
+    for provider in ["ollama", "lmstudio"] {
+        let service = Service::default().fails(Kind::Lost, "model_redirected");
+        let asked = service.ask(&request(), &bound(provider), None).0;
+        assert_eq!(asked, refused("model_redirected"), "{provider}");
+        assert_eq!(service.paths(), ["/api/tags"]);
     }
 }
 
@@ -200,14 +214,37 @@ fn what_the_gate_refuses_has_a_name_of_the_engine() {
 
 #[test]
 fn a_text_that_the_service_will_not_read_puts_aside_its_row_alone() {
-    let asked = answered("kimi", 400, &[], &kind("content_filter"));
     let wanted = Asked::Text {
         raw: Vec::new(),
         tokens: None,
         revision: None,
         fault: Some("model_refused".to_owned()),
     };
-    assert_eq!(asked, wanted);
+    let mut bodies = vec![("kimi", kind("content_filter"))];
+    for code in [
+        "DataInspectionFailed",
+        "data_inspection_failed",
+        "FaqRuleBlocked",
+        "CustomRoleBlocked",
+        "IPInfringementSuspect",
+    ] {
+        bodies.push(("qwen", of(code)));
+        bodies.push(("qwen", format!(r#"{{"code":"{code}","message":"No."}}"#)));
+    }
+    for code in [
+        "safety",
+        "recitation",
+        "language",
+        "prohibited_content",
+        "spii",
+        "blocklist",
+        "content_blocked",
+    ] {
+        bodies.push(("gemini", of(code)));
+    }
+    for (provider, body) in &bodies {
+        assert_eq!(answered(provider, 400, &[], body), wanted, "{body}");
+    }
 }
 
 #[test]

@@ -56,6 +56,13 @@
   ],
   "revision": "none",
   "codes": {
+    "blocklist": "refused",
+    "content_blocked": "refused",
+    "language": "refused",
+    "prohibited_content": "refused",
+    "recitation": "refused",
+    "safety": "refused",
+    "spii": "refused",
     "FAILED_PRECONDITION": "credit",
     "failed_precondition": "credit",
     "payment_required": "credit",
@@ -108,6 +115,9 @@
     }
   ],
   "unread": [
+    "Which status the codes of a blocked text have.",
+    "In which time zone a price ends on its day.",
+    "What the answer names as its model on the path that is compatible with OpenAI. Another name than the one asked for is a fault.",
     "Which field limits the tokens of an answer on the path that is compatible with OpenAI.",
     "Which version answers under the name of a model."
   ]

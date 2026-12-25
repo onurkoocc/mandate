@@ -176,6 +176,11 @@ struct Run {
 }
 
 fn run(name: &str, url: &str) -> Run {
+    let revision = format!("\"{DIGEST}\"");
+    run_of(name, url, "ollama", &revision)
+}
+
+fn run_of(name: &str, url: &str, provider: &str, revision: &str) -> Run {
     let folder: PathBuf =
         std::env::temp_dir().join(format!("mandate-models-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -204,7 +209,7 @@ fn run(name: &str, url: &str) -> Run {
     let binding = json(&format!(
         r#"{{"format":"mandate/binding/1.0","package":"{}","model":{{"destination":null,
         "effort":null,"endpoint":"{url}","max_output_tokens":50,"model":"small:1",
-        "provider":"ollama","revision":"{DIGEST}","secret":null}},
+        "provider":"{provider}","revision":{revision},"secret":null}},
         "roles":{{"owner":["{key}"]}},"secrets":{{}}}}"#,
         package.package_digest.as_str(),
     ));
@@ -258,6 +263,37 @@ fn a_run_does_not_ask_a_model_of_another_computer() {
     assert_ne!(run.report.state, "succeeded");
     assert!(run.journal.contains("model_not_local"));
     assert_eq!(paths(&seen), [LIST]);
+}
+
+#[test]
+fn a_run_does_not_ask_an_ollama_that_is_bound_as_lm_studio() {
+    let more = r#","remote_host":"https://ollama.example""#;
+    let (url, seen) = ollama(more, "200 OK", "{}");
+    let run = run_of("disguised", &url, "lmstudio", "null");
+    assert_ne!(run.report.state, "succeeded");
+    assert!(run.journal.contains("model_not_local"));
+    assert_eq!(paths(&seen), [LIST]);
+}
+
+#[test]
+fn a_run_does_not_ask_an_address_that_redirects_twice() {
+    let status = "307 Temporary Redirect\r\nLocation: /made-up";
+    let (url, seen) = ollama("", status, "");
+    let run = run("redirects", &url);
+    assert_ne!(run.report.state, "succeeded");
+    assert!(run.journal.contains("model_redirected"));
+    assert_eq!(paths(&seen), [LIST, CHAT]);
+}
+
+#[test]
+fn an_answer_with_two_choices_is_no_value() {
+    let answer = r#"{"choices":[{"finish_reason":"stop","message":{"content":"{\"no\":\"A-1\"}"}},
+        {"finish_reason":"stop","message":{"content":"{\"no\":\"B-2\"}"}}],
+        "usage":{"prompt_tokens":40,"completion_tokens":5}}"#;
+    let (url, _) = ollama("", "200 OK", answer);
+    let run = run("choices", &url);
+    assert!(run.journal.contains("model_schema"), "{}", run.journal);
+    assert!(run.journal.contains(r#""tokens":45"#), "{}", run.journal);
 }
 
 #[test]

@@ -34,6 +34,86 @@ fn a_model_that_another_computer_runs_is_not_asked() {
     }
 }
 
+/// Ollama sends these names to its cloud before it looks at its own list.
+#[test]
+fn a_name_of_the_cloud_is_not_asked() {
+    for provider in ["ollama", "lmstudio"] {
+        for model in [
+            "gemma4:cloud",
+            "gemma4:12b-cloud",
+            "gemma4:12B-Cloud",
+            "gemma4: CLOUD ",
+            "host:5000/gemma4:12b-cloud",
+        ] {
+            let binding = bound_to(provider, "http://localhost:11434/v1", model, "null");
+            let service = Service::default();
+            let asked = service.ask(&request(), &binding, None).0;
+            assert_eq!(asked, refused("model_not_local"), "{provider} {model}");
+            assert!(service.paths().is_empty());
+        }
+    }
+    for model in ["my-cloud", "host:5000/my-cloud", "gemma4:cloudy"] {
+        let binding = bound_to("ollama", "http://localhost:11434/v1", model, "null");
+        let service = Service::default().says(200, &[], r#"{"models":[]}"#);
+        let asked = service.ask(&request(), &binding, None).0;
+        assert_eq!(asked, refused("model_missing"), "{model}");
+    }
+}
+
+#[test]
+fn an_ollama_that_is_bound_as_lm_studio_is_not_asked() {
+    let binding = bound_to(
+        "lmstudio",
+        "http://localhost:11434/v1",
+        "gpt-oss:120b",
+        "null",
+    );
+    let ask = |service: &Service| service.ask(&request(), &binding, None).0;
+    for list in [
+        tags(DIGEST, r#","remote_host":"https://ollama.example""#),
+        r#"{"models":[]}"#.to_owned(),
+        r#"{"models":null}"#.to_owned(),
+    ] {
+        let service = Service::default().says(200, &[], &list);
+        assert_eq!(ask(&service), refused("model_not_local"), "{list}");
+        assert_eq!(service.paths(), ["/api/tags"]);
+    }
+    let service = Service::default().says(500, &[], "");
+    assert_eq!(ask(&service), refused("model_unavailable"));
+    for kind in [Kind::NotSent, Kind::Lost] {
+        let service = Service::default().fails(kind, "unreachable");
+        assert_eq!(ask(&service), Asked::NotSent);
+    }
+    for (status, said) in [(200, r#"{"error":"no"}"#), (404, ""), (401, "{}")] {
+        let service = Service::default()
+            .says(status, &[], said)
+            .says(200, &[], CHAT);
+        assert!(matches!(ask(&service), Asked::Text { fault: None, .. }));
+        assert_eq!(service.paths(), ["/api/tags", "/v1/chat/completions"]);
+    }
+}
+
+#[test]
+fn a_model_that_became_remote_during_the_call_gives_no_value() {
+    let remote = tags(DIGEST, r#","remote_host":"https://ollama.example""#);
+    let service = Service::default()
+        .says(200, &[], &tags(DIGEST, ""))
+        .says(200, &[], CHAT)
+        .says(200, &[], &remote);
+    match ask(&service) {
+        Asked::Text {
+            fault,
+            tokens: paid,
+            revision,
+            ..
+        } => {
+            assert_eq!(fault.as_deref(), Some("model_not_local"));
+            assert_eq!((paid, revision), (tokens(5, 0, 0, 1), None));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn the_digest_is_read_before_and_after_each_call() {
     let answered = |after: &str, status| {

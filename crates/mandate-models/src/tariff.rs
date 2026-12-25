@@ -2,6 +2,8 @@
 //! package, which has the day it was read on, and for a limit in lira with a
 //! rate that a person gives.
 
+use std::collections::BTreeSet;
+
 use mandate_runtime::{Currency, Date, Dec, Json, days_between};
 
 use crate::fields::{Fields, text};
@@ -142,6 +144,29 @@ fn band(json: Json) -> Result<Band> {
     Ok(band)
 }
 
+/// The bands of all the prices together, with the highest of them in each.
+fn highest(prices: &[&Price]) -> Vec<Band> {
+    let bands = || prices.iter().flat_map(|price| &price.bands);
+    let ends: BTreeSet<u64> = bands().map(|band| band.to).collect();
+    let mut from = 0;
+    let mut out = Vec::new();
+    for to in ends {
+        let mut most = [Dec::ZERO; 4];
+        for band in bands().filter(|band| band.from <= from && to <= band.to) {
+            for (most, price) in most.iter_mut().zip(band.prices) {
+                *most = price.max(*most);
+            }
+        }
+        out.push(Band {
+            from,
+            to,
+            prices: most,
+        });
+        from = to;
+    }
+    out
+}
+
 fn price(json: Json) -> Result<Price> {
     let mut fields = Fields::of(json, "prices")?;
     let mut limit = |name| {
@@ -213,8 +238,9 @@ impl Table {
 
     /// The tariff of a model, given as `model` or an entry of `models_by_step`
     /// of a binding, as a `mandate/tariff/1.0`. A model of this computer costs
-    /// nothing. The factor of the address and the rate
-    /// are in the prices.
+    /// nothing. The factor of the address and the rate are in the prices. When
+    /// the table knows a later price, the higher one of each counts already
+    /// today, because a run keeps the tariff that it began with.
     ///
     /// # Errors
     ///
@@ -236,18 +262,26 @@ impl Table {
                 to: 1440,
                 prices: [Dec::ZERO; 4],
             };
-            let said = "It runs on this computer.";
+            let said = match profile.runs {
+                Runs::Ollama => "It runs on this computer.",
+                _ => "It has no price. It may run on another computer.",
+            };
             return Ok(self.document(provider, model, currency, said, &[free]));
         }
-        let is_on = |price: &&Price| {
+        let is_ahead = |price: &&Price| {
             price.provider == provider
                 && price.model == model
-                && price.from.is_none_or(|from| from <= today)
                 && price.until.is_none_or(|until| today <= until)
         };
-        let price = self.prices.iter().find(is_on).ok_or(Missing::Price)?;
+        let ahead: Vec<&Price> = self.prices.iter().filter(is_ahead).collect();
+        let is_on = |price: &&&Price| price.from.is_none_or(|from| from <= today);
+        let price = ahead.iter().find(is_on).ok_or(Missing::Price)?;
         let factor = Dec::parse(&place.factor).map_err(|_| Missing::Price)?;
         let mut said = format!("{}, times {}", price.source, place.factor);
+        let changes = ahead.iter().filter_map(|price| price.from);
+        if let Some(day) = changes.filter(|from| *from > today).min() {
+            said = format!("{said}; the price changes on {day}, and the higher one counts");
+        }
         let factor = match currency.code() {
             "USD" => factor,
             "TRY" => {
@@ -266,7 +300,7 @@ impl Table {
             }
             _ => return Err(Missing::Currency),
         };
-        let mut bands = price.bands.clone();
+        let mut bands = highest(&ahead);
         for price in bands.iter_mut().flat_map(|band| band.prices.iter_mut()) {
             *price = price.times(factor).map_err(|_| Missing::Rate)?;
         }

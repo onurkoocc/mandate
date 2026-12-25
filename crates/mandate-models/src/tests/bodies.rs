@@ -19,6 +19,8 @@ const GOLDEN: [(&str, &str); 9] = [
 fn sent(provider: &str, request: &Json, binding: &Json) -> Service {
     let service = if provider == "ollama" {
         Service::default().says(200, &[], &tags(DIGEST, ""))
+    } else if provider == "lmstudio" {
+        lm_studio()
     } else {
         Service::default()
     };
@@ -139,10 +141,21 @@ fn nothing_beyond_the_question_is_asked_for() {
             "tool_choice",
             "cache_control",
             "fallback",
-            "service_tier",
         ] {
             assert!(!golden.contains(word), "{provider} {word}");
         }
+    }
+}
+
+/// A project or a workspace may have another default, at another price.
+#[test]
+fn the_price_level_of_the_table_is_asked_for() {
+    for (provider, said) in [
+        ("anthropic", r#""inference_geo":"global""#),
+        ("openai", r#""service_tier":"default""#),
+    ] {
+        let body = body(provider, &request(), &bound(provider));
+        assert!(body.contains(said), "{provider}");
     }
 }
 
