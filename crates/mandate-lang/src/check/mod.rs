@@ -34,7 +34,7 @@ pub struct Checked {
     /// What each call of `sum` adds up, by the position of the call. The sum
     /// of an empty table needs it.
     pub sums: BTreeMap<u32, SumOf>,
-    /// The calls of `ask`, `ask_each`, `infer_each`, `check`, `sheet` and
+    /// The calls of `ask`, `ask_each`, `infer_each`, `check`, `match_exact`, `sheet` and
     /// the writes, and each `verify`, by their positions. The class is that of
     /// a question and its row, of what a model is given, of the rows, or of
     /// all arguments. That of a write covers the name of the file and the rows

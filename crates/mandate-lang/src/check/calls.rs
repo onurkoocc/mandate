@@ -465,6 +465,7 @@ impl<'a> Values<'a> {
             Ty::Pair(Rc::new((left.ty.clone(), right.ty.clone()))),
             pair.flow,
         );
+        self.leaves(at, class.max(pair.flow.all().class), &pair.ty);
         let open = record([
             ("key", a.clone()),
             ("left", rows(left.clone())),
