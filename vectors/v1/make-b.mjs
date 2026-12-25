@@ -37,7 +37,8 @@ const framed = (value) => Buffer.from(`${value.format}\n${canon(value)}`);
 const digest = (value) => tagged(sha(framed(value)));
 const commitTo = (of, salt, value) => digest({ format: "mandate/commitment/1.0", of, salt, value });
 
-const isTime = (t) => { const d = new Date(t); return !Number.isNaN(d.getTime()) && d.toISOString() === t; };
+const isTime = (t) => { const d = new Date(t); return !Number.isNaN(d.getTime()) && d.getTime() >= YEAR_ONE && d.toISOString() === t && t.length === 24; };
+const YEAR_ONE = Date.parse("0001-01-01T00:00:00.000Z");
 function shapeFault(schema, v, file) {
   if (schema === true) return null;
   let fault = null;
@@ -545,7 +546,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
   const inUse = new Map();
   const use = (x, sign) => unitsOf(x).forEach(([k, n]) => inUse.set(k, (inUse.get(k) ?? 0n) + sign * n));
   let asks = 0;
-  let refused = false;
+  let sample = null;
   let unchecked = 0;
   const protection = { authenticator: 0, software: 0 };
   let notes = 0;
@@ -602,7 +603,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need([...actions.values()].every((a) => a.done) && (state !== "succeeded" || unknown === 0), "open_action_at_end");
         for (const c of commands.values()) need(c.state !== "dispatched" || Object.keys(c.reserved).length === 0, "open_command_at_end");
         need(state !== "succeeded" || !unjudged(), "evidence_missing");
-        need(state !== "succeeded" || !refused, "sample_refused");
+        need(state !== "succeeded" || sample !== "open", "sample_refused");
         if (state === "succeeded") need([...commands.values()].every((c) => ["succeeded", "failed"].includes(c.state)) && [...maps.values()].every((m) => m === null), "open_command_at_end");
         endedAt = e.at;
       }
@@ -671,6 +672,10 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need(!w && roles.has(d.role) && (d.kind !== "budget" || d.role === accepted.owner), "wait_order");
         need(d.kind === "reconcile" ? actions.get(d.action)?.open.size > 0 : d.action === null || (d.kind === "approve" && actions.has(d.action)), "wait_order");
         need((d.about !== null) === (d.kind === "approve" && d.action === null), "wait_order");
+        if (d.kind === "answer" && payload.get(d.request.commit)?.ask === "sample") {
+          need(sample === null && d.role === accepted.owner, "wait_order");
+          sample = "open";
+        }
         need(d.about === null || contracts(d.about, "human", d.role), "contract_mismatch");
         if (d.kind === "budget" || d.about !== null || (d.kind === "answer" && payload.get(d.request.commit)?.ask === "question")) asks += 1;
         need(limits.asks === undefined || asks <= limits.asks, "limits_mismatch");
@@ -686,7 +691,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need(card.revision === e.revision, "shown_mismatch");
         w.open = false;
         received.set(d.decision, { record: r, wait: w, spent: false });
-        if (w.kind === "answer" && payload.get(w.request.commit)?.ask === "sample" && payload.get(d.payload?.commit) === false) refused = true;
+        if (w.kind === "answer" && payload.get(w.request.commit)?.ask === "sample" && [true, undefined].includes(payload.get(d.payload?.commit))) sample = "passed";
         if (r.kind === "decline" && w.action !== null) actions.get(w.action).declined = true;
         if (r.kind === "reconcile" && r.terms.answer !== "not_applied") actions.get(w.action).settled = true;
         break;
@@ -732,7 +737,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need(!stopping, "send_after_stop");
         need(!a.settled && (a.open.size === 0 || a.retry === "idempotent"), "resend_forbidden");
         need(!unjudged(), "evidence_missing");
-        need(!refused, "sample_refused");
+        need(sample !== "open", "sample_refused");
         need(a.operation === null || (claims.get(a.operation)?.command === d.command && claims.get(a.operation).params === a.params.commit), "claim_missing");
         need(!reused.has(a.operation), "claim_order");
         a.visits += 1; a.open.add(d.visit);
@@ -1479,6 +1484,7 @@ function journalCases() {
   placed("manifest-with-more", "The manifest names a place that the program does not have.", { invoices: "C:/made-up/invoices", reports: "C:/made-up/reports", archive: "C:/made-up/archive" });
   placed("manifest-names-a-role", "The manifest names a role of the program beside its input and its output.", { invoices: "C:/made-up/invoices", reports: "C:/made-up/reports", owner: "C:/made-up/owner" });
   no("tariff-of-no-day", "A tariff was read on a day that does not exist.", "payload_mismatch", priced("tariff-day", [{ ...TARIFF, as_of: "2026-02-30T00:00:00.000Z" }], () => {}), 2);
+  no("tariff-of-year-zero", "A tariff was read in the year 0000, which no document can name.", "payload_mismatch", priced("tariff-year", [{ ...TARIFF, as_of: "0000-01-01T00:00:00.000Z" }], () => {}), 2);
   no("odd-request-and-forged-evidence", "Two faults: the request of a model is null, and a record of evidence was not signed by the ledger. The payloads are checked first.", "payload_mismatch", changed(simple("two-faults", (x) => { x.command("/one", "infer", null, undefined, null, { reserved: { spend: { USD: "1" } } }); x.prove("/c", "amount", "static", true); }, dryly), (l) => { l.find((x) => x.line === "evidence").sig = b64(strangeKey.sign(Buffer.from("made-up"))); }), 5);
 
   const checked = (name, answer, end, options) => simple(name, (x) => { x.open("/sample", "answer", "Bu satırlar doğru mu?", { role: "owner", sample: true }); x.pause(["/sample"]); x.decide("/sample", "answer", "es256", answer); x.ev("run_running"); end(x); }, options);
@@ -1490,6 +1496,11 @@ function journalCases() {
   last("sample-refused-and-succeeded", "The owner says that the rows are wrong, and the run ends as succeeded.", "sample_refused", checked("sample-no-end", false, succeed, dryly));
   ok("sample-answer-withheld", "The same with the answer withheld: a reader cannot tell.", hide(checked("sample-hidden", false, succeed, dryly), "decision_payload"), { state: "succeeded", payloads_withheld: 1 });
   ok("sample-request-withheld", "The same with the question withheld: a reader cannot tell it from one of the program.", hide(checked("sample-asked", false, succeed, dryly), "request"), { state: "succeeded", payloads_withheld: 1 });
+  last("sample-answered-in-words", "The owner answers the check of the rows with a text and not with true or false, and the run writes.", "sample_refused", checked("sample-words", "no", written));
+  fails("sample-open-and-written", "The run writes while the check of the rows has no answer.", "sample_refused", (x) => { x.open("/sample", "answer", "Bu satırlar doğru mu?", { role: "owner", sample: true }); written(x); });
+  fails("sample-expired-and-succeeded", "Nobody answers the check of the rows in time, and the run ends as succeeded.", "sample_refused", (x) => { x.open("/sample", "answer", "Bu satırlar doğru mu?", { role: "owner", minutes: 5, sample: true }); x.pause(["/sample"]); x.ev("wait_expired", { command: "/sample" }, { wait: 6 * 60000 }); x.ev("run_running"); succeed(x); }, dryly);
+  fails("sample-of-other-role", "The check of the rows is put to another role than the owner.", "wait_order", (x) => x.open("/sample", "answer", "Bu satırlar doğru mu?", { sample: true }));
+  fails("sample-asked-twice", "The check of the rows is opened a second time.", "wait_order", (x) => ["/sample", "/sample2"].forEach((at) => x.open(at, "answer", "Bu satırlar doğru mu?", { role: "owner", sample: true })));
   ok("question-answered-no", "A question of the program is answered with false, and the run goes on.", simple("question-no", (x) => { x.open("/ask", "answer", "Yine de yazılsın mı?"); x.pause(["/ask"]); x.decide("/ask", "answer", "ed25519", false); x.ev("run_running"); written(x); }), { state: "running" });
 
   const few = (asks) => ({ limits: { asks, seconds: 1800, spend: { USD: "2" }, tokens: 200000 } });
@@ -1633,6 +1644,7 @@ function journalCases() {
   gone("retention-without-days", "A run without a retention time erases by retention.", "erasure_unauthorized", () => ({}), { retention: null });
   fails("erased-before-end", "A payload is erased while the run works.", "run_order", (x) => { x.ev("payload_erased", { commits: [inputOf(x)], reason: "retention", decision: null, card: null, origin: null }); x.wipe(inputOf(x)); });
   no("erased-of-another", "The list of erased payloads names none of this run.", "erasure_mismatch", (() => { const x = dryRun("of-another", { retention: 30 }); x.ev("payload_erased", { commits: [tagged(seed("another run"))], reason: "retention", decision: null, card: null, origin: null }, { wait: 31 * DAY }); return x; })());
+  last("erased-twice-by-one-decision", "One decision is used for two erasures.", "decision_reused", (() => { const x = fullRun("erased-twice"); x.erase([inputOf(x)]); x.ev("payload_erased", copy(x.events.at(-1).event.data)); return x; })());
   last("erased-own-card", "An erasure removes the card that it names itself.", "erasure_mismatch", (() => {
     const x = dryRun("own-card");
     const card = x.card("1 yük silinecek.");
@@ -1862,7 +1874,7 @@ const EXPORTS_OF = {
   "JNL-4": "wrong-revision",
   "JNL-5": "unknown-event dry-run note-with-odd-slot note-payload-missing",
   "JNL-6": "unknown-feature unknown-export-feature",
-  "JNL-10": "changed-payload changed-salt changed-file card-not-text withheld-as-other-purpose tariff-of-other-form tariff-out-of-range manifest-of-other-form manifest-without-a-name manifest-with-more manifest-names-a-role tariff-of-no-day tariff-with-gap tariff-with-overlap",
+  "JNL-10": "changed-payload changed-salt changed-file card-not-text withheld-as-other-purpose tariff-of-other-form tariff-out-of-range manifest-of-other-form manifest-without-a-name manifest-with-more manifest-names-a-role tariff-of-no-day tariff-of-year-zero tariff-with-gap tariff-with-overlap",
   "JNL-15": "deepest too-deep-payload one-commitment-two-classes",
   "JNL-20": "wrong-state-order accepted-twice begins-running stopped",
   "JNL-21": "event-after-end work-while-waiting erased-before-end",
@@ -1870,11 +1882,11 @@ const EXPORTS_OF = {
   "JNL-23": "old-fence no-worker fence-again revoked-twice revoked-other-lease sent-without-lease",
   "JNL-24": "lost-charge answer-after-possible-charge attempt-skipped called-after-answer answer-of-other-attempt success-without-result success-with-fault failure-without-fault throttled-twice throttled-other-attempt charge-after-answer charge-of-other-attempt charge-of-other-amount settled-twice map-started-twice map-ended-unstarted map-ended-twice map-of-too-many read-again",
   "JNL-25": "expired-early budget-asked-of-other-role role-not-in-program waits-for-other asked-twice reconcile-of-nothing answer-about-action approval-of-nothing card-after-answer answer-after-close expired-after-close expired-without-deadline closed-twice question-left-open",
-  "JNL-26": "no-user-verification wrong-origin unknown-member-key other-revision card-of-earlier-state foreign-decision unseen hidden-field late-decision ended-key decision-reused approval-used-twice reconcile-used-twice",
+  "JNL-26": "no-user-verification wrong-origin unknown-member-key other-revision card-of-earlier-state foreign-decision unseen hidden-field late-decision ended-key decision-reused approval-used-twice reconcile-used-twice erased-twice-by-one-decision",
   "JNL-93": "egress-approved egress-on-used-approval egress-before-start egress-by-supervised-approval egress-below-mode egress-for-other-mode egress-for-other-binding egress-after-approval-ended egress-on-hidden-card egress-is-no-package-approval egress-while-waiting egress-decision-missing",
   "JNL-94": "full hard cost-in-other-band cost-of-every-kind cost-without-tariff cost-of-withheld-request cost-without-kinds cost-of-other-sum cost-without-sum cost-of-other-amount cost-of-other-band cost-finer-than-millionths cost-without-spend cost-in-other-currency cost-in-two-currencies cost-of-other-model cost-of-other-provider cost-by-two-tariffs cost-of-a-read-by-kind late-cost-of-other-amount cost-over-two-bands late-cost-in-band-of-call cost-by-late-tariff cost-in-currency-of-no-limit cost-withheld-without-spend cost-withheld-without-tariff request-without-model request-of-nothing request-with-more request-of-empty-model spend-of-a-read tokens-of-a-read",
-  "JNL-96": "sample-accepted sample-refused sample-refused-and-written sample-refused-and-succeeded sample-answer-withheld sample-request-withheld question-answered-no",
-  "LOCK-16": "sample-accepted sample-refused sample-refused-and-written sample-refused-and-succeeded",
+  "JNL-96": "sample-accepted sample-refused sample-refused-and-written sample-refused-and-succeeded sample-answered-in-words sample-open-and-written sample-expired-and-succeeded sample-of-other-role sample-asked-twice sample-answer-withheld sample-request-withheld question-answered-no",
+  "LOCK-16": "sample-accepted sample-refused sample-refused-and-written sample-refused-and-succeeded sample-answered-in-words sample-of-other-role",
   "LOCK-17": "sample-refused sample-refused-and-written sample-refused-and-succeeded asks-used-up",
   "JNL-97": "asks-used-up asks-over-limit asks-over-limit-by-criterion asks-over-limit-by-budget asks-withheld reserved-up-to-limit reserved-over-limit reserved-tokens-over-limit reserved-over-rest reserved-after-possible-charge reserved-beside-open-call called-before-time-used-up called-after-time-used-up prepared-after-time-used-up",
   "JNL-27": "allowed-by-other-decision reconcile-of-earlier-send reconcile-after-unsent-visit found-with-decision",
@@ -1998,6 +2010,7 @@ function check() {
   }
   const held = load("decision/bindings.json");
   for (const c of held.cases) if (!same(holdersOf({ ...c, bindings: held.bindings }), c.expect)) problem(`binding ${c.name}: got ${canon(holdersOf({ ...c, bindings: held.bindings }))}`);
+  for (const c of load("canonical/times.json").cases) if (isTime(c.time) !== (c.refused === undefined)) problem(`time ${c.name}: expected ${c.refused ?? "accepted"}`);
   const trust = load("journal/trust.json");
   const index = load("journal/index.json");
   for (const c of index.cases) {

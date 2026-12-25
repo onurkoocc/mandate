@@ -118,8 +118,8 @@ name that starts with `$` is a tagged value; every other object is a record.
   another `$inferred`. Refused as `tag_shape`.
 - **CAN-29** (vector). A point in time in a document is the text
   `YYYY-MM-DDTHH:MM:SS.mmmZ`, always UTC, always three digits of
-  milliseconds, without leap seconds. Refused as `time`. It is not a value of
-  the language.
+  milliseconds, without leap seconds. Its date is one of CAN-26, so its year is
+  0001 to 9999. Refused as `time`. It is not a value of the language.
 
 Two values of one type are equal when their canonical texts are equal, after
 the origins of rows are left out. An `Int` that meets a `Dec` is widened first.

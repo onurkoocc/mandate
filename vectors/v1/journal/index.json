@@ -2399,6 +2399,18 @@
    }
   },
   {
+   "file": "tariff-of-year-zero.ndjson",
+   "why": "A tariff was read in the year 0000, which no document can name.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 2
+   }
+  },
+  {
    "file": "odd-request-and-forged-evidence.ndjson",
    "why": "Two faults: the request of a model is null, and a record of evidence was not signed by the ledger. The payloads are checked first.",
    "rules": [
@@ -2485,6 +2497,68 @@
     "result": "verified",
     "state": "succeeded",
     "payloads_withheld": 1
+   }
+  },
+  {
+   "file": "sample-answered-in-words.ndjson",
+   "why": "The owner answers the check of the rows with a text and not with true or false, and the run writes.",
+   "rules": [
+    "JNL-96",
+    "LOCK-16"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "sample_refused",
+    "seq": 13
+   }
+  },
+  {
+   "file": "sample-open-and-written.ndjson",
+   "why": "The run writes while the check of the rows has no answer.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "sample_refused",
+    "seq": 9
+   }
+  },
+  {
+   "file": "sample-expired-and-succeeded.ndjson",
+   "why": "Nobody answers the check of the rows in time, and the run ends as succeeded.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "sample_refused",
+    "seq": 10
+   }
+  },
+  {
+   "file": "sample-of-other-role.ndjson",
+   "why": "The check of the rows is put to another role than the owner.",
+   "rules": [
+    "JNL-96",
+    "LOCK-16"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "wait_order",
+    "seq": 6
+   }
+  },
+  {
+   "file": "sample-asked-twice.ndjson",
+   "why": "The check of the rows is opened a second time.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "wait_order",
+    "seq": 7
    }
   },
   {
@@ -3703,6 +3777,18 @@
    "expect": {
     "result": "broken",
     "reason": "erasure_mismatch"
+   }
+  },
+  {
+   "file": "erased-twice-by-one-decision.ndjson",
+   "why": "One decision is used for two erasures.",
+   "rules": [
+    "JNL-26"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "decision_reused",
+    "seq": 37
    }
   },
   {

@@ -35,7 +35,19 @@ or reorder an anchored event without a verifier saying so. Limits:
   amount of its cost is not computed again (JNL-94). The report counts these
   costs. Without the request of a question of kind `answer` a verifier does not
   say whether it counts against `asks` (JNL-97), and without its request or its
-  answer not whether a person refused the check of `sample_rows` (JNL-96).
+  answer not whether the check of `sample_rows` was passed (JNL-96).
+- Which question is the check of `sample_rows` is the word of the runtime, the
+  `ask` of its request. One question of the program to its owner, stored as the
+  check, is not counted against `asks`. A check stored as a question of the
+  program is judged as one: a verifier does not see that it was refused.
+- `adapter`, `effect`, `irreversible` and `retry` of an action are the word of the
+  runtime. An export holds of the adapter's manifest only the digest. So that no
+  policy covers an irreversible action (JNL-32), and that only an idempotent one is
+  sent again while a send is open (JNL-33), rests on that word.
+- What an `operation_` event says of another run (`owner_run`, `owner_event`,
+  `reason`) cannot be checked from the export of one run.
+- A verifier does not check that the text of a card fits its request, package or
+  list of payloads. Only a replay makes the text again (DEC-62, JNL-39).
 - What a call used is only the word of the runtime. A verifier checks that the
   counts of tokens add up and what they cost by the recorded tariff. It cannot
   see whether the service gave these counts or charged this amount, whether the
@@ -377,9 +389,12 @@ result.
   the questions opened so far that count are no more than `asks`: those of kind
   `budget`, those about a criterion, and those of kind `answer` whose `ask` is
   `question`. Refused as `limits_mismatch`.
-- **JNL-96** (vector). After the answer `false` to the check of `sample_rows`, a
-  question of kind `answer` whose `ask` is `sample` (LOCK-16), there is no
-  `action_committed` and no `run_succeeded`. Refused as `sample_refused`.
+- **JNL-96** (vector). The check of `sample_rows` is a question of kind `answer`
+  whose `ask` is `sample` (LOCK-16). Its `role` is the program's owner, and a run
+  opens it once. Refused as `wait_order`. Once it is opened, there is no
+  `action_committed` and no `run_succeeded` before its answer is `true`. Any other
+  answer, or none, is refused as `sample_refused`. An answer that is received but
+  not `present` is not judged.
 - **JNL-25** (vector). A question is opened once and ends once. `role` is a role
   of the exported program, and for `budget` its owner, who approved the limits.
   `action` names an action with an open visit for `reconcile`, a known action or `null` for

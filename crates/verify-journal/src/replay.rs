@@ -96,7 +96,7 @@ pub(crate) struct Replay<'a> {
     stopped: bool,
     asks: usize,
     used: Used,
-    sample_refused: bool,
+    sample: Option<bool>,
     limits: &'a Value,
     worked: i64,
     deaths: u32,
@@ -190,7 +190,7 @@ pub(crate) fn replay<'a>(export: &'a Export, trust: &'a Trust) -> Step<Replay<'a
         stopped: false,
         asks: 0,
         used: Used::default(),
-        sample_refused: false,
+        sample: None,
         limits: export.accepted().at(1)?.get("limits"),
         worked: 0,
         deaths: 0,
@@ -259,9 +259,8 @@ impl<'a> Replay<'a> {
         }
         match kind {
             "package_approved" => {
-                let id = self.data("decision").str();
+                self.spend()?;
                 let mode = self.approval()?;
-                must(self.spent.insert(id), "decision_reused")?;
                 self.same_mode(mode)?;
                 self.approved.insert(mode);
                 Ok(())
@@ -337,6 +336,9 @@ impl<'a> Replay<'a> {
 
     /// What the `ask` of the request of a question says, when it is there.
     fn asked(&self, wait: &Value) -> &'a str {
+        if wait.get("kind").str() != "answer" {
+            return "";
+        }
         let request = self.values.get(wait.get("request").get("commit").str());
         request.map_or("", |request| request.get("ask").str())
     }
@@ -380,7 +382,7 @@ impl<'a> Replay<'a> {
     fn end(&mut self, succeeded: bool) -> Check {
         must(self.waits.values().all(|wait| !wait.open), "wait_left_open")?;
         must(!succeeded || !self.owes_evidence(), "evidence_missing")?;
-        must(!succeeded || !self.sample_refused, "sample_refused")?;
+        must(!succeeded || self.sample != Some(false), "sample_refused")?;
         let settled = self.actions.values().all(|action| action.done);
         let known = !succeeded || self.unknown_outcomes == 0;
         must(settled && known, "open_action_at_end")?;
@@ -437,6 +439,11 @@ impl<'a> Replay<'a> {
         let binding = self.accepted.get("binding");
         let record = self.unasked("approve_package", package.clone(), [package, binding])?;
         Ok(record.get("terms").get("mode").str())
+    }
+
+    fn spend(&mut self) -> Check {
+        let id = self.data("decision").str();
+        must(self.spent.insert(id), "decision_reused")
     }
 
     fn same_mode(&self, signed: &str) -> Check {
@@ -639,10 +646,12 @@ impl<'a> Replay<'a> {
             let asked = by.get("method").str() == "human" && by.get("role").str() == role;
             must(asked, "contract_mismatch")?;
         }
-        let counts = match kind {
-            "answer" => self.asked(self.event.get("data")) == "question",
-            _ => kind == "budget" || !about.is_null(),
-        };
+        let ask = self.asked(self.event.get("data"));
+        if ask == "sample" {
+            let first = self.sample.replace(false).is_none();
+            must(first && *self.data("role") == *self.owner(), "wait_order")?;
+        }
+        let counts = ask == "question" || kind == "budget" || !about.is_null();
         self.asks = self.asks.saturating_add(usize::from(counts));
         let most = self.limits.get("asks").int();
         let within = most.is_none_or(|most| Value::from(self.asks).num() <= most);
@@ -716,8 +725,9 @@ impl<'a> Replay<'a> {
             action.never_again |= matches!(answer, "applied" | "unknown");
         }
         let answer = self.values.get(self.data("payload").get("commit").str());
-        let is_false = answer.is_some_and(|answer| **answer == Value::Bool(false));
-        self.sample_refused |= is_false && self.asked(asked) == "sample";
+        if self.asked(asked) == "sample" {
+            self.sample = Some(answer.is_none_or(|answer| **answer == Value::Bool(true)));
+        }
         let used = false;
         let received = Received {
             record,
@@ -901,7 +911,7 @@ impl<'a> Replay<'a> {
             must(ours, "claim_missing")?;
         }
         must(!owes, "evidence_missing")?;
-        must(!self.sample_refused, "sample_refused")?;
+        must(self.sample != Some(false), "sample_refused")?;
         must(!action.allowed.is_empty(), "authorization_missing")?;
         let in_time = action.allowed.iter().any(|expires| until(expires, at));
         must(in_time, "authorization_expired")?;
@@ -977,6 +987,7 @@ impl<'a> Replay<'a> {
                 ("commits", self.data("commits").clone()),
             ]);
             let subject = Value::from(digest(&statement).as_str());
+            self.spend()?;
             return self.unasked("erase", subject, [&Value::Null; 2]).map(drop);
         }
         let bare = decided.is_null() && card.is_null() && self.data("origin").is_null();

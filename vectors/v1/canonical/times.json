@@ -4,6 +4,8 @@
  "about": "Points in time in a document.",
  "cases": [
   {"name":"UTC with milliseconds","rules":["CAN-29"],"time":"2026-12-25T10:00:00.000Z"},
+  {"name":"the first point in time","rules":["CAN-29"],"time":"0001-01-01T00:00:00.000Z"},
+  {"name":"the last point in time","rules":["CAN-29"],"time":"9999-12-31T23:59:59.999Z"},
   {"name":"2026-12-25T10:00:00Z","rules":["CAN-29"],"time":"2026-12-25T10:00:00Z","refused":"time"},
   {"name":"2026-12-25T10:00:00.000+03:00","rules":["CAN-29"],"time":"2026-12-25T10:00:00.000+03:00","refused":"time"},
   {"name":"2026-12-25T24:00:00.000Z","rules":["CAN-29"],"time":"2026-12-25T24:00:00.000Z","refused":"time"},
@@ -11,6 +13,10 @@
   {"name":"2026-02-30T10:00:00.000Z","rules":["CAN-29"],"time":"2026-02-30T10:00:00.000Z","refused":"time"},
   {"name":"2026-12-25 10:00:00.000Z","rules":["CAN-29"],"time":"2026-12-25 10:00:00.000Z","refused":"time"},
   {"name":"2026-12-25T10:00:00.000z","rules":["CAN-29"],"time":"2026-12-25T10:00:00.000z","refused":"time"},
+  {"name":"0000-01-01T00:00:00.000Z","rules":["CAN-29"],"time":"0000-01-01T00:00:00.000Z","refused":"time"},
+  {"name":"0000-12-31T23:59:59.999Z","rules":["CAN-29"],"time":"0000-12-31T23:59:59.999Z","refused":"time"},
+  {"name":"10000-01-01T00:00:00.000Z","rules":["CAN-29"],"time":"10000-01-01T00:00:00.000Z","refused":"time"},
+  {"name":"+010000-01-01T00:00:00.000Z","rules":["CAN-29"],"time":"+010000-01-01T00:00:00.000Z","refused":"time"},
   {"name":"now","rules":["CAN-29"],"time":"now","refused":"time"}
  ]
 }
