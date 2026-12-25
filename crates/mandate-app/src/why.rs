@@ -153,10 +153,17 @@ fn stored(tx: &mut Tx<'_>, run: &str) -> Result<Option<Stored>, mandate_ledger::
     Ok((!erased).then_some(out))
 }
 
+/// What a reader gave, and which columns it was asked for.
+struct Reading {
+    input: String,
+    columns: BTreeSet<String>,
+    value: Value,
+}
+
 /// Gives the body what the journal holds, and keeps what passed by.
 struct Again<'s> {
     stored: &'s Stored,
-    reads: Vec<(String, Value)>,
+    reads: Vec<Reading>,
     asks: Vec<Ask>,
     proofs: Vec<Proof>,
     approvals: Vec<Approval>,
@@ -187,7 +194,18 @@ impl Core for Again<'_> {
             .result(read.command)?
             .map_err(|fault| Stop::fault(&fault))?;
         let input = text(&read.params, "input").to_owned();
-        self.reads.push((input, value.clone()));
+        let columns = match read.columns {
+            Some(Json::List(columns)) => columns.as_slice(),
+            _ => &[],
+        };
+        self.reads.push(Reading {
+            input,
+            columns: columns
+                .iter()
+                .map(|one| text(one, "label").to_owned())
+                .collect(),
+            value: value.clone(),
+        });
         Ok(value)
     }
 
@@ -306,35 +324,107 @@ fn source(row: &Value) -> Option<&Origin> {
     }
 }
 
-/// A row or file that a reader put aside, and no other read of the program
-/// took.
+/// A row or file that a reader put aside, and no read of the same columns took.
 struct Unread {
     input: String,
     place: String,
     reason: String,
     raw: String,
+    /// The number of an e-invoice, or what a read of fewer columns found in the
+    /// row. Without either only the whole row can be searched.
+    names: Option<Vec<String>>,
 }
 
-fn unread(program: &Program, reads: &[(String, Value)]) -> Vec<Unread> {
-    let taken: BTreeSet<&Origin> = reads
-        .iter()
-        .flat_map(|(_, read)| rows(read, "rows"))
-        .filter_map(source)
-        .collect();
+impl Unread {
+    fn names(&self, cells: &[String]) -> bool {
+        let Some(names) = &self.names else {
+            return is_named(&self.raw, cells);
+        };
+        let names: Vec<String> = names.iter().map(|name| bare(name)).collect();
+        cells.iter().any(|cell| names.contains(&bare(cell)))
+    }
+
+    fn may_be_anywhere(&self) -> bool {
+        self.names.as_ref().is_none_or(Vec::is_empty)
+    }
+}
+
+fn bare(text: &str) -> String {
+    let kept = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '-' | '\u{2013}'));
+    kept.flat_map(char::to_lowercase).collect()
+}
+
+fn row_of<'v>(read: &'v Reading, origin: &Origin) -> Option<&'v Value> {
+    let mut rows = rows(&read.value, "rows").iter();
+    rows.find(|row| source(row) == Some(origin))
+}
+
+/// What the reads of fewer columns of the same input found in a row.
+fn names_in(
+    program: &Program,
+    reads: &[&Reading],
+    of: &Reading,
+    row: &Origin,
+) -> Option<Vec<String>> {
+    let fewer = reads.iter().filter(|read| {
+        read.input == of.input
+            && !read.columns.is_empty()
+            && read.columns.len() < of.columns.len()
+            && read.columns.is_subset(&of.columns)
+    });
+    let mut out = None;
+    for read in fewer {
+        let found = out.get_or_insert_with(Vec::new);
+        let fields = match row_of(read, row) {
+            Some(Value::Row(row)) => &row.fields,
+            Some(Value::Record(fields)) => fields,
+            _ => continue,
+        };
+        let cells = fields.iter().filter(|(name, _)| *name != "source");
+        let cells = cells.map(|(_, value)| said(program, value));
+        found.extend(cells.filter(|cell| !cell.is_empty()));
+    }
+    out
+}
+
+/// The number that an e-invoice starts with in `raw`, if it surely is one: with
+/// no number the kind or the day stands first.
+fn invoice_number(read: &Reading, raw: &str) -> Option<Vec<String>> {
+    let first = raw.split(" | ").next()?;
+    let is_number = first.chars().any(|c| c.is_ascii_digit()) && !first.contains('-');
+    (read.columns.is_empty() && is_number).then(|| vec![first.to_owned()])
+}
+
+fn unread(program: &Program, reads: &[Reading]) -> Vec<Unread> {
+    let mut reads: Vec<&Reading> = reads.iter().collect();
+    reads.sort_by_key(|read| std::cmp::Reverse(read.columns.len()));
+    let mut taken: BTreeMap<&Origin, Vec<&Reading>> = BTreeMap::new();
+    for read in &reads {
+        for origin in rows(&read.value, "rows").iter().filter_map(source) {
+            taken.entry(origin).or_default().push(read);
+        }
+    }
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    for (input, read) in reads {
-        for row in rows(read, "rejected") {
+    for read in &reads {
+        for row in rows(&read.value, "rejected") {
             let origin = source(row);
-            if origin.is_some_and(|one| taken.contains(one) || !seen.insert(one)) {
+            let by = origin.and_then(|one| taken.get(one)).into_iter().flatten();
+            let mut by = by.filter(|other| read.columns.is_subset(&other.columns));
+            if by.next().is_some() || origin.is_some_and(|one| !seen.insert(one)) {
                 continue;
             }
             let told = |name: &str| field(row, name).map_or(String::new(), |v| said(program, v));
+            let raw = told("raw");
+            let names = origin.and_then(|one| names_in(program, &reads, read, one));
             out.push(Unread {
-                input: input.clone(),
+                input: read.input.clone(),
                 place: origin.map_or_else(String::new, place),
                 reason: told("reason"),
-                raw: told("raw"),
+                names: names.or_else(|| invoice_number(read, &raw)),
+                raw,
             });
         }
     }
@@ -483,8 +573,11 @@ impl Look<'_> {
 
     fn origins(&self, places: &Places) -> Vec<(Origin, Vec<String>)> {
         let mut read = BTreeMap::new();
-        for (_, one) in &self.again.reads {
-            for row in rows(one, "rows").iter().chain(rows(one, "rejected")) {
+        let mut reads: Vec<&Reading> = self.again.reads.iter().collect();
+        reads.sort_by_key(|read| std::cmp::Reverse(read.columns.len()));
+        for one in reads {
+            let all = rows(&one.value, "rows").iter();
+            for row in all.chain(rows(&one.value, "rejected")) {
                 if let Some(origin) = source(row).filter(|origin| places.contains(origin)) {
                     read.entry(origin).or_insert(row);
                 }
@@ -521,6 +614,9 @@ impl Look<'_> {
         let rules = self.rules(&places);
         let undecided = self.is_undecided(&places);
         let people = self.people(&places, put);
+        let (near, far): (Vec<&Unread>, Vec<&Unread>) =
+            self.unread.iter().partition(|one| one.names(&values));
+        let anywhere = far.iter().filter(|one| one.may_be_anywhere()).count();
 
         let mut told = format!("{}, ", planned.file);
         if sheet.label != planned.file {
@@ -594,6 +690,13 @@ impl Look<'_> {
         } else if held.is_empty() {
             told.push_str("  No contract accepted this row; the steps of the program made it.\n");
         }
+        if !near.is_empty() || anywhere > 0 {
+            let _ = writeln!(
+                told,
+                "  But the row can be wrong: {} rows or files that were not read name it, and {anywhere} may belong to it. They stand below.",
+                near.len()
+            );
+        }
 
         told.push_str("What people said\n");
         if people.is_empty() {
@@ -618,10 +721,6 @@ impl Look<'_> {
         }
 
         told.push_str("What was not read, and is not in the result\n");
-        let (near, far): (Vec<&Unread>, Vec<&Unread>) = self
-            .unread
-            .iter()
-            .partition(|one| is_named(&one.raw, &values));
         if self.unread.is_empty() {
             told.push_str("  Nothing: every row and file of the inputs was read.\n");
         }
@@ -637,19 +736,20 @@ impl Look<'_> {
         }
         more(&mut told, near.len());
         if !far.is_empty() {
-            let _ = writeln!(
-                told,
-                "  {} more that name nothing of this row. They can still belong to it:",
-                far.len()
-            );
+            let _ = writeln!(told, "  {} more that do not name this row:", far.len());
         }
         for one in far.iter().take(MOST) {
             let _ = writeln!(
                 told,
-                "    {}: {}: {}",
+                "    {}: {}: {}: {}",
                 one.input,
                 one.place,
-                flat(&one.reason)
+                flat(&one.reason),
+                match &one.names {
+                    Some(names) if !names.is_empty() =>
+                        format!("it names {}", flat(&names.join(", "))),
+                    _ => "it can belong to this row".to_owned(),
+                }
             );
         }
         more(&mut told, far.len());
@@ -668,6 +768,12 @@ impl Look<'_> {
         let left = left.map(|(one, names)| {
             object([
                 ("input", word(&one.input)),
+                (
+                    "names",
+                    one.names.as_ref().map_or(Json::Null, |names| {
+                        Json::List(names.iter().map(word).collect())
+                    }),
+                ),
                 ("names_the_row", Json::Bool(names)),
                 ("place", word(&one.place)),
                 ("raw", word(&one.raw)),

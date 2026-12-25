@@ -1,7 +1,7 @@
 mandate @ 1.0
 module office.two_tables @ 1.0
 use adapters.excel.{read_sheet, sheet, write_new_workbook}
-use std.table.{any, filter, group, match_exact, select, sum}
+use std.table.{any, filter, first, group, match_exact, select, sum}
 
 role owner "Owner of the comparison"
 input first_list: File "First list"
@@ -13,36 +13,51 @@ type Line = {
   name: Text "Name" or "Açıklama" or "Ad",
   amount: Money "Amount" or "Tutar" currency "Currency" or "Para Birimi" or "Döviz",
 }
-type Entry = { no: Text, name: Text, amount: Money, whole: Bool }
-type Same = { no: Text "No", name: Text "Name", amount: Money "Amount", left: SourceRef "In the first list", right: SourceRef "In the second list" }
+type Numbered = { no: Text "No" or "Belge No" or "Fiş No" }
+type Entry = { key: Text, no: Text, name: Text, amount: Money, whole: Bool, spelt: Bool }
+type Same = { no: Text "No", name: Text "Name", amount: Money "Amount", note: Text "Note", left: SourceRef "In the first list", right: SourceRef "In the second list" }
 type Differs = { no: Text "No", why: Text "Why", left: Text "First list", right: Text "Second list", place: SourceRef "Where" }
 type Alone = { no: Text "No", name: Text "Name", amount: Money "Amount", note: Text "Note", place: SourceRef "Where" }
 type Total = { set: Text "Rows", currency: Currency "Currency", rows: Int "Count", amount: Money "Amount" }
 type Gap = { what: Text "Rows that were not read", count: Int "Count", so: Text "What they can change" }
+type Finding = { label: Text, says: Text }
+
+const FINDINGS: List<Finding> = [
+  Finding { label: "The amounts are the same", says: "The amounts differ" },
+  Finding { label: "The names are the same", says: "The names differ" },
+  Finding { label: "Every row with the number was read", says: "A row that was not read has the number" },
+  Finding { label: "Nobody writes the number in another way", says: "Another row writes the number in another way" },
+]
 
 contract Equal(a: Entry, b: Entry) {
   accept amount "The amounts are the same" by static a.amount == b.amount
   accept name "The names are the same" by static normalize(a.name) == normalize(b.name)
-  accept whole "No row that was not read names the number" by static a.whole and b.whole
+  accept whole "Every row with the number was read" by static a.whole and b.whole
+  accept spelt "Nobody writes the number in another way" by static a.spelt and b.spelt
 }
 
-fn squeezed(t: Text) -> Text { replace(t, " ", "") }
-fn names(t: Text, no: Text) -> Bool { mentions(t, no) or mentions(squeezed(t), no) }
-fn entry(l: Line, unread: Table<Rejected>) -> Entry {
-  let no = squeezed(l.no)
-  Entry { no: no, name: l.name, amount: l.amount, whole: not any(unread, r => names(r.raw, no)) }
+fn key(t: Text) -> Text { replace(normalize(lower_en(t)), " ", "") }
+fn bare(t: Text) -> Text { replace(replace(key(t), "-", ""), "–", "") }
+fn entry(l: Line, lost: Table<Numbered>, single: Table<Line>) -> Entry {
+  Entry {
+    key: key(l.no), no: l.no, name: l.name, amount: l.amount, whole: not any(lost, n => bare(n.no) == bare(l.no)),
+    spelt: not any(single, o => bare(o.no) == bare(l.no) and key(o.no) != key(l.no)),
+  }
 }
+fn finding(label: Text) -> Text { switch first(filter(FINDINGS, f => f.label == label)) { Some(f) => f.says, None => "Not so: {label}" } }
 fn why(left: Int, right: Int, unmet: List<Text>) -> Text {
   join(filter([
     if left > 1 { "The number is in the first list more than once" } else { "" },
     if right > 1 { "The number is in the second list more than once" } else { "" },
-    join(select(unmet, u => "Not so: {u}"), "; "),
+    join(select(unmet, u => finding(u)), "; "),
   ], t => t != ""), "; ")
 }
-fn alone(e: Entry, all: Table<Entry>) -> Text {
+fn alone(e: Entry, all: Table<Entry>, doubt: Text) -> Text {
   join(filter([
-    if len(filter(all, o => o.no == e.no)) > 1 { "The number is there more than once" } else { "" },
-    if e.whole { "" } else { "A row that was not read names the number: look there first" },
+    if len(filter(all, o => o.key == e.key)) > 1 { "The number is there more than once" } else { "" },
+    if e.whole { "" } else { "A row that was not read has the number: look there first" },
+    if e.spelt { "" } else { "Another row writes the number in another way" },
+    doubt,
   ], t => t != ""), "; ")
 }
 fn totals(set: Text, rows: Table<Entry>) -> Table<Total> {
@@ -57,13 +72,21 @@ workflow TwoTables(month: Month) -> Receipt
   let a = read_sheet(first_list, as: Line)
   let b = read_sheet(second_list, as: Line)
   let unread = a.rejected + b.rejected
-  let left = select(a.rows, l => entry(l, unread))
-  let right = select(b.rows, l => entry(l, unread))
-  let m = match_exact(left, right, left_key: x => x.no, right_key: x => x.no, accept: Equal)
+  let a_numbers = read_sheet(first_list, as: Numbered)
+  let b_numbers = read_sheet(second_list, as: Numbered)
+  let lost = filter(a_numbers.rows + b_numbers.rows, n => any(unread, r => r.source == n.source))
+  let by_number = match_exact(a.rows, b.rows, left_key: l => key(l.no), right_key: l => key(l.no))
+  ignore(by_number.matched, "only the numbers without a partner are looked at here")
+  ignore(by_number.ambiguous, "only the numbers without a partner are looked at here")
+  let single = by_number.only_left + by_number.only_right
+  let left = select(a.rows, l => entry(l, lost, single))
+  let right = select(b.rows, l => entry(l, lost, single))
+  let m = match_exact(left, right, left_key: x => x.key, right_key: x => x.key, accept: Equal)
 
-  let nameless = filter(unread, r => not any(left + right, x => names(r.raw, x.no)))
-  let go_on = if len(nameless) > 0 {
-    ask(role: owner, answer: Bool, question: "{len(nameless)} rows were not read and hold no number of a row that was read. What looks the same may be there twice, and what looks missing may be there. They stand on the sheet Not read. Write the results?")
+  let nameless = len(a_numbers.rejected) + len(b_numbers.rejected) + len(filter(lost, n => not any(left + right, x => bare(x.no) == bare(n.no))))
+  let doubt = if nameless > 0 { "{nameless} rows were not read and may have this number: see Not read" } else { "" }
+  let go_on = if nameless > 0 {
+    ask(role: owner, answer: Bool, question: "{nameless} rows were not read and hold no number of a row that was read. What looks the same may be there twice, and what looks missing may be there. They stand on the sheet Not read. Write the results?")
   } else { true }
   if not go_on { stop "Rows were not read. Mend them in the list, then start again." }
 
@@ -74,11 +97,11 @@ workflow TwoTables(month: Month) -> Receipt
     ]),
     sheet("Not read", unread),
     sheet("Differs", select(m.ambiguous, x => Differs {
-      no: x.key, why: why(len(x.left), len(x.right), x.unmet),
+      no: must(first(x.left), "a number without a row").no, why: why(len(x.left), len(x.right), x.unmet),
       left: join(select(x.left, e => "{e.name}: {e.amount}"), "\n"), right: join(select(x.right, e => "{e.name}: {e.amount}"), "\n"), place: x.source })),
-    sheet("Only in the first list", select(m.only_left, e => Alone { no: e.no, name: e.name, amount: e.amount, note: alone(e, left), place: e.source })),
-    sheet("Only in the second list", select(m.only_right, e => Alone { no: e.no, name: e.name, amount: e.amount, note: alone(e, right), place: e.source })),
-    sheet("Same", select(m.matched, x => Same { no: x.left.no, name: x.left.name, amount: x.left.amount, left: x.left.source, right: x.right.source })),
+    sheet("Only in the first list", select(m.only_left, e => Alone { no: e.no, name: e.name, amount: e.amount, note: alone(e, left, doubt), place: e.source })),
+    sheet("Only in the second list", select(m.only_right, e => Alone { no: e.no, name: e.name, amount: e.amount, note: alone(e, right, doubt), place: e.source })),
+    sheet("Same", select(m.matched, x => Same { no: x.left.no, name: x.left.name, amount: x.left.amount, note: doubt, left: x.left.source, right: x.right.source })),
     sheet("Totals", totals("First list, rows that were read", left) + totals("Second list, rows that were read", right) + totals("Same", select(m.matched, x => x.left))),
   ])
 }

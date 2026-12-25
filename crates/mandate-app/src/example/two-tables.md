@@ -17,8 +17,12 @@ In this folder, in an interactive terminal:
 
 - **Rows that were not read.** Row 5 of `second.xlsx` has the letter O in its
   amount. It holds the number F-102 a second time, so F-102 is not called the
-  same although the rows that were read agree. When a row that was not read
-  holds no known number, you are asked before anything is written.
+  same although the rows that were read agree. When the number of such a row is
+  empty or in none of the rows that were read, you are asked before anything is
+  written, and each result has a note that says so.
+- **Numbers.** Capitals and spaces make no difference in a number. A number that
+  another row writes with other dashes is not called the same.
 - **Your rules** stand in `contract Equal`, **your columns** in `type Line`:
-  add the names of your columns with `or`. After a change run `mandate adapter
+  add the names of your columns with `or`, those of the number in
+  `type Numbered` too. After a change run `mandate adapter
   pin two-tables.mdt` and approve the program again.

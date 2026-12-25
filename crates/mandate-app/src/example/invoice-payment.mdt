@@ -3,7 +3,7 @@ module office.invoice_payment @ 1.0
 use adapters.csv.{read_csv, write_new_csv}
 use adapters.efatura.{read_efatura}
 use adapters.excel.{read_sheet, sheet, write_new_workbook}
-use std.table.{any, ask_each, filter, first, group, match_exact, min, select, sum, unique}
+use std.table.{all, any, ask_each, filter, first, group, match_exact, min, select, sort, sum, unique}
 
 role accounting "Accounting"
 input invoices: Folder "E-invoices"
@@ -18,42 +18,55 @@ type Payment = {
   iban: Option<Text> "IBAN" or "Alıcı IBAN" or "Banka Hesabı (IBAN)",
   paid: Money "Amount" or "Tutar" or "Ödenecek Tutar" or "Tutar (KDV Dahil Net)" currency "Currency" or "Döviz" or "Para Birimi" or "Birim",
 }
+type Numbered = { no: Text "Invoice no" or "Fatura No" or "Belge No" or "Fatura Numarası" }
 type Known = { remark: Text "Remark" }
 type Remark = enum { ordinary "An ordinary remark", asks "It wants something: ask about its invoices" }
 type Invoice = {
   no: Text "Invoice no", vkn: Text "Tax no", party: Text "Other party", refund: Bool "Refund", day: Date "Date",
-  due: Money "To be paid", iban: Option<Text> "IBAN", fresh: Text "New remarks",
+  due: Money "To be paid", iban: Option<Text> "IBAN", fresh: List<Text> "New remarks",
 }
 type Bill = {
-  no: Text, vkn: Text, party: Text, refund: Bool, due: Money, iban: Option<Text>,
+  key: Text, no: Text, vkn: Text, party: Text, refund: Bool, due: Money, iban: Option<Text>,
   in_month: Bool, quiet: Bool, whole: Bool,
 }
-type Paid = { no: Text, vkn: Text, seller: Text, iban: Option<Text>, paid: Money, same_party: Bool }
+type Paid = { key: Text, no: Text, vkn: Text, seller: Text, iban: Option<Text>, paid: Money, same_party: Bool }
 type Matched = {
-  no: Text "Invoice no", party: Text "Other party", due: Money "To be paid", paid: Money "Paid",
+  no: Text "Invoice no", party: Text "Other party", due: Money "To be paid", paid: Money "Paid", note: Text "Note",
   invoice: SourceRef "Invoice", payment: SourceRef "Payment",
 }
 type Asked = {
   no: Text "Invoice no", party: Text "Other party", why: Text "Why", due: Text "To be paid", paid: Text "Paid", place: SourceRef "Where",
 }
-type Alone = { no: Text "Invoice no", party: Text "Other party", amount: Money "Amount", place: SourceRef "Where" }
+type Alone = { no: Text "Invoice no", party: Text "Other party", amount: Money "Amount", note: Text "Note", place: SourceRef "Where" }
 type Total = { set: Text "Sheet", currency: Currency "Currency", rows: Int "Rows", due: Money "To be paid or paid" }
-type Gap = { what: Text "Not read", count: Int "Count", so: Text "What it can change" }
+type Gap = { what: Text "Not read or not asked", count: Int "Count", so: Text "What it can change" }
+type Finding = { label: Text, says: Text }
 
 const PLACES: List<Int> = [
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
   30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
 ]
 
+const FINDINGS: List<Finding> = [
+  Finding { label: "The payment is to the other party of the invoice", says: "The payment is to somebody else" },
+  Finding { label: "The currencies are the same", says: "The payment is in another currency" },
+  Finding { label: "A refund is taken off", says: "A refund was paid out, not taken off" },
+  Finding { label: "The payment is the amount of the invoice", says: "The payment is another amount" },
+  Finding { label: "The IBAN is the one of the invoice", says: "The IBAN is another one, or the invoice has none" },
+  Finding { label: "The invoice is of the month", says: "The invoice is of another month" },
+  Finding { label: "The remarks of the invoice are ordinary", says: "A remark of this invoice was not called ordinary" },
+  Finding { label: "Every row with the number of the invoice was read", says: "A row that was not read has the number of this invoice" },
+]
+
 contract Agreed(i: Bill, p: Paid) {
   accept party "The payment is to the other party of the invoice" by static p.same_party
   accept currency "The currencies are the same" by static currency(i.due) == currency(p.paid)
-  accept sign "A refund is taken off, not paid" by static not turned(i, p)
+  accept sign "A refund is taken off" by static not turned(i, p)
   accept amount "The payment is the amount of the invoice" by static currency(i.due) != currency(p.paid) or turned(i, p) or i.due == p.paid
   accept iban "The IBAN is the one of the invoice" by static i.refund or is_some(i.iban) and or_else(i.iban, "") == squeezed(or_else(p.iban, ""))
   accept month "The invoice is of the month" by static i.in_month
-  accept quiet "No remark of the invoice wants something" by static i.quiet
-  accept whole "No row that was not read names the invoice" by static i.whole
+  accept quiet "The remarks of the invoice are ordinary" by static i.quiet
+  accept whole "Every row with the number of the invoice was read" by static i.whole
 }
 
 fn squeezed(t: Text) -> Text { replace(t, " ", "") }
@@ -68,52 +81,71 @@ fn two_words(name: Text) -> Text {
   slice(t, 0, word_end(t, word_end(t, 0) + 1))
 }
 fn turned(i: Bill, p: Paid) -> Bool { i.refund and p.paid == -i.due }
-fn names(t: Text, no: Text) -> Bool { mentions(t, no) or mentions(squeezed(t), no) }
-fn is_known(all: Table<Known>, remark: Text) -> Bool {
-  any(all, k => contains("\n{k.remark}\n", "\n{remark}\n"))
+fn key(t: Text) -> Text { replace(replace(replace(normalize(lower_en(t)), " ", ""), "-", ""), "–", "") }
+fn heads(file: Text, number: Text) -> Bool { starts_with(key(file), "{number}|") }
+fn has(numbers: Table<Numbered>, number: Text) -> Bool { any(numbers, n => key(n.no) == number) }
+fn is_known(notes: Table<Known>, remark: Text) -> Bool {
+  any(notes, k => contains("\n{k.remark}\n", "\n{remark}\n"))
 }
-fn invoice(no: Text, kind: InvoiceKind, day: Date, seller: Text, seller_vkn: Text, buyer: Text, buyer_vkn: Text, total: Money, iban: Option<Text>, remarks: List<Text>, all: Table<Known>) -> Invoice {
+fn within(few: List<Text>, many: List<Text>) -> Bool { all(few, r => r in many) }
+fn is_widest(i: Invoice, sets: Table<Invoice>) -> Bool { not any(sets, o => len(o.fresh) > len(i.fresh) and within(i.fresh, o.fresh)) }
+fn in_order(remarks: List<Text>) -> Text { join(sort(remarks, r => r), "\n") }
+fn not_known(remarks: List<Text>, notes: Table<Known>) -> List<Text> { filter(remarks, r => not is_known(notes, r)) }
+fn invoice(no: Text, kind: InvoiceKind, day: Date, seller: Text, seller_vkn: Text, buyer: Text, buyer_vkn: Text, total: Money, iban: Option<Text>, remarks: List<Text>, notes: Table<Known>) -> Invoice {
   let refund = kind == InvoiceKind.refund
   Invoice {
     no: squeezed(no), vkn: if refund { buyer_vkn } else { seller_vkn }, party: if refund { buyer } else { seller },
     refund: refund, day: day, due: if refund { -total } else { total }, iban: iban,
-    fresh: join(filter(remarks, r => not is_known(all, r)), "\n"),
+    fresh: not_known(remarks, notes),
   }
 }
 fn is_party(i: Bill, p: Payment) -> Bool {
   switch p.vkn { Some(vkn) => squeezed(vkn) == i.vkn, None => two_words(p.seller) == two_words(i.party) }
 }
 fn paid(p: Payment, bills: Table<Bill>) -> Paid {
-  let same = filter(bills, i => i.no == squeezed(p.no))
+  let same = filter(bills, i => i.key == key(p.no))
   let own = first(filter(same, i => is_party(i, p)))
   Paid {
-    no: squeezed(p.no), seller: p.seller, iban: p.iban, paid: p.paid, same_party: is_some(own),
-    vkn: switch own { Some(i) => i.vkn, None => switch first(same) { Some(i) => i.vkn, None => or_else(p.vkn, "") } },
+    key: key(p.no), no: squeezed(p.no), seller: p.seller, iban: p.iban, paid: p.paid, same_party: is_some(own),
+    vkn: switch own { Some(i) => i.vkn, None => switch first(same) { Some(i) => i.vkn, None => squeezed(or_else(p.vkn, "")) } },
   }
 }
 fn why(texts: List<Text>) -> Text { join(filter(texts, t => t != ""), "; ") }
+fn finding(label: Text) -> Text { switch first(filter(FINDINGS, f => f.label == label)) { Some(f) => f.says, None => "Not so: {label}" } }
 fn alone(i: Bill, bills: Table<Bill>) -> Text {
   why([
-    if len(filter(bills, b => b.no == i.no and b.vkn == i.vkn)) > 1 { "The invoice is there more than once" } else { "" },
-    if i.in_month { "" } else { "Not so: The invoice is of the month" },
-    if i.quiet { "" } else { "Not so: No remark of the invoice wants something" },
-    if i.whole { "" } else { "Not so: No row that was not read names the invoice" },
+    if len(filter(bills, b => b.key == i.key and b.vkn == i.vkn)) > 1 { "The invoice is there more than once" } else { "" },
+    if i.in_month { "" } else { finding("The invoice is of the month") },
+    if i.quiet { "" } else { finding("The remarks of the invoice are ordinary") },
+    if i.whole { "" } else { finding("Every row with the number of the invoice was read") },
   ])
 }
 fn group_why(left: Int, right: Int, unmet: List<Text>) -> Text {
   why([
     if left > 1 { "The invoice is there more than once" } else { "" },
     if right > 1 { "The invoice is paid more than once" } else { "" },
-    join(select(unmet, u => "Not so: {u}"), "; "),
+    join(select(unmet, u => finding(u)), "; "),
+  ])
+}
+fn is_alike(p: Paid, o: Paid) -> Bool {
+  (p.vkn != "" and p.vkn == o.vkn or two_words(p.seller) == two_words(o.seller)) and p.paid == o.paid and squeezed(or_else(p.iban, "")) == squeezed(or_else(o.iban, ""))
+}
+fn stray(p: Paid, others: Table<Paid>, settled: Table<Paid>, lost: Table<Numbered>) -> Text {
+  why([
+    if len(filter(others, o => o.key == p.key)) > 1 { "The number is on the payment list more than once" } else { "" },
+    if has(lost, p.key) { "A row that was not read has the same number" } else { "" },
+    switch first(filter(settled, o => is_alike(p, o))) { Some(o) => "The same party, IBAN and amount as the payment of {o.no}: is it paid twice?", None => "" },
   ])
 }
 
 workflow InvoicePayment(month: Month) -> Receipt
   owner accounting
   caps [fs.read(invoices), fs.read(payments), fs.read(known), fs.write_new(results)]
-  budget { time: 30m, asks: 81 }
+  budget { time: 30m, asks: 1002 }
 {
   let list = read_sheet(payments, as: Payment)
+  let numbers = read_sheet(payments, as: Numbered)
+  let lost = filter(numbers.rows, n => any(list.rejected, r => r.source == n.source))
   let notes = read_csv(known, as: Known)
   ignore(notes.rejected, "a remark that is not read there is asked about again")
   let tl = read_efatura(invoices, currency: TRY)
@@ -126,39 +158,58 @@ workflow InvoicePayment(month: Month) -> Receipt
   let read = select(tl.rows, e => invoice(e.invoice_no, e.kind, e.issue_date, e.seller_name, e.seller_vkn, e.buyer_name, e.buyer_vkn, e.total, e.iban, e.remarks, notes.rows))
     + select(usd.rows, e => invoice(e.invoice_no, e.kind, e.issue_date, e.seller_name, e.seller_vkn, e.buyer_name, e.buyer_vkn, e.total, e.iban, e.remarks, notes.rows))
     + select(eur.rows, e => invoice(e.invoice_no, e.kind, e.issue_date, e.seller_name, e.seller_vkn, e.buyer_name, e.buyer_vkn, e.total, e.iban, e.remarks, notes.rows))
-  let remarks = unique(filter(read, i => i.fresh != ""), by: i => i.fresh)
-  ignore(remarks.repeated, "a remark is asked about once")
-  let said = ask_each(remarks.kept, role: accounting, answer: Remark, max: 80,
-    question: i => "Invoices say this and no earlier month did. Is it an ordinary remark? {i.fresh}")
-  let ordinary = select(filter(said, a => a.answer == Remark.ordinary), a => Known { remark: a.row.fresh })
+  let sets = unique(filter(read, i => len(i.fresh) > 0), by: i => in_order(i.fresh))
+  ignore(sets.repeated, "the same remarks are asked about once")
+  let news = sets.kept
+  let one_by_one = if len(news) > 500 { false } else {
+    if len(news) > 20 {
+      ask(role: accounting, answer: Bool, question: "Invoices have up to {len(news)} remarks or groups of remarks that no earlier month had. Do you want one question for each? If not, those invoices stand on the sheet To ask.")
+    } else { true }
+  }
+  let said = ask_each(filter(news, i => one_by_one and is_widest(i, news)), role: accounting, answer: Remark, max: 500,
+    question: i => "Invoices say this and no earlier month did. Is it an ordinary remark? {join(i.fresh, "\n")}")
+  let first_ordinary = select(filter(said, a => a.answer == Remark.ordinary), a => Known { remark: join(a.row.fresh, "\n") })
+  let rest = filter(news, i => one_by_one and not is_widest(i, news) and len(not_known(i.fresh, first_ordinary)) > 0)
+  let then_said = ask_each(rest, role: accounting, answer: Remark, max: 500,
+    question: i => "Other invoices say only this, without the rest that you were asked about. Is it an ordinary remark? {join(not_known(i.fresh, first_ordinary), "\n")}")
+  let ordinary = first_ordinary + select(filter(then_said, a => a.answer == Remark.ordinary), a => Known { remark: join(not_known(a.row.fresh, first_ordinary), "\n") })
+  let wanting = select(filter(said + then_said, a => a.answer == Remark.asks), a => a.row)
 
   let bills = select(read, i => Bill {
-    no: i.no, vkn: i.vkn, party: i.party, refund: i.refund, due: i.due, iban: i.iban, in_month: month_of(i.day) == month,
-    quiet: i.fresh == "" or any(ordinary, k => k.remark == i.fresh),
-    whole: not any(unread + list.rejected, r => names(r.raw, i.no)),
+    key: key(i.no), no: i.no, vkn: i.vkn, party: i.party, refund: i.refund, due: i.due, iban: i.iban, in_month: month_of(i.day) == month,
+    quiet: len(not_known(i.fresh, ordinary)) == 0 and not any(wanting, w => within(w.fresh, i.fresh)),
+    whole: not has(lost, key(i.no)) and not any(unread, r => heads(r.raw, key(i.no))),
   })
   let paid_rows = select(list.rows, p => paid(p, bills))
-  let m = match_exact(bills, paid_rows, left_key: i => { no: i.no, vkn: i.vkn }, right_key: p => { no: p.no, vkn: p.vkn }, accept: Agreed)
+  let m = match_exact(bills, paid_rows, left_key: i => { key: i.key, vkn: i.vkn }, right_key: p => { key: p.key, vkn: p.vkn }, accept: Agreed)
 
-  let nameless = filter(unread + list.rejected, r => not any(bills, i => names(r.raw, i.no)) and not any(paid_rows, p => names(r.raw, p.no)))
-  let go_on = if len(nameless) > 0 {
-    ask(role: accounting, answer: Bool, question: "{len(nameless)} files or rows were not read and name no invoice that was read. What looks paid once may be paid twice in them, and what looks unpaid may be paid. They stand on the sheet To ask. Write the results?")
+  let nameless = len(filter(unread, r => not any(bills, i => heads(r.raw, i.key)) and not any(paid_rows, p => heads(r.raw, p.key))))
+    + len(numbers.rejected) + len(filter(lost, n => not any(bills, i => i.key == key(n.no)) and not any(paid_rows, p => p.key == key(n.no))))
+  let go_on = if nameless > 0 {
+    ask(role: accounting, answer: Bool, question: "{nameless} files or rows were not read and have no number of an invoice or a payment that was read. What looks paid once may be paid twice in them, and what looks unpaid may be paid. They stand on the sheet To ask. Write the results?")
   } else { true }
   if not go_on { stop "Files or rows were not read. Mend them or take them out, then start again." }
 
-  let matched = select(m.matched, x => Matched { no: x.left.no, party: x.left.party, due: x.left.due, paid: x.right.paid, invoice: x.left.source, payment: x.right.source })
-  let unpaid = select(filter(m.only_left, i => alone(i, bills) == ""), i => Alone { no: i.no, party: i.party, amount: i.due, place: i.source })
-  let no_invoice = select(filter(m.only_right, p => not any(unread, r => names(r.raw, p.no))), p => Alone { no: p.no, party: p.seller, amount: p.paid, place: p.source })
+  let doubt = if nameless > 0 { "{nameless} files or rows were not read and may belong to any invoice: see To ask" } else { "" }
+  let settled = select(m.matched, x => x.right)
+  let matched = select(m.matched, x => Matched { no: x.left.no, party: x.left.party, due: x.left.due, paid: x.right.paid, note: doubt, invoice: x.left.source, payment: x.right.source })
+  let unpaid = select(filter(m.only_left, i => alone(i, bills) == ""), i => Alone { no: i.no, party: i.party, amount: i.due, note: doubt, place: i.source })
+  let no_invoice = select(filter(m.only_right, p => not any(unread, r => heads(r.raw, p.key))), p => Alone { no: p.no, party: p.seller, amount: p.paid, note: why([stray(p, paid_rows, settled, lost), doubt]), place: p.source })
   let asked = select(m.ambiguous, a => Asked {
-      no: a.key.no, party: must(first(a.left), "a group without an invoice").party, why: group_why(len(a.left), len(a.right), a.unmet),
+      no: must(first(a.left), "a group without an invoice").no, party: must(first(a.left), "a group without an invoice").party, why: group_why(len(a.left), len(a.right), a.unmet),
       due: join(select(a.left, i => "{i.due}"), "\n"), paid: join(select(a.right, p => "{p.paid}"), "\n"), place: a.source })
     + select(filter(m.only_left, i => alone(i, bills) != ""), i => Asked { no: i.no, party: i.party, why: alone(i, bills), due: "{i.due}", paid: "", place: i.source })
-    + select(filter(m.only_right, p => any(unread, r => names(r.raw, p.no))), p => Asked { no: p.no, party: p.seller, why: "Its invoice was not read", due: "", paid: "{p.paid}", place: p.source })
+    + select(filter(m.only_right, p => any(unread, r => heads(r.raw, p.key))), p => Asked { no: p.no, party: p.seller, why: "Its invoice was not read", due: "", paid: "{p.paid}", place: p.source })
     + select(unread, r => Asked { no: "", party: "", why: "Invoice not read: {r.reason}", due: r.raw, paid: "", place: r.source })
-    + select(list.rejected, r => Asked { no: "", party: "", why: "Payment not read: {r.reason}", due: "", paid: r.raw, place: r.source })
+    + select(list.rejected, r => Asked { no: switch first(filter(lost, n => n.source == r.source)) { Some(n) => n.no, None => "" }, party: "", why: "Payment not read: {r.reason}", due: "", paid: r.raw, place: r.source })
 
   write_new_csv(results, "known-remarks-{month}.csv", notes.rows + ordinary)
   write_new_workbook(results, "invoice-payment-{month}.xlsx", [
+    sheet("Read first", [
+      Gap { what: "Invoices", count: len(unread), so: "An invoice may be there twice, or a payment without an invoice may have one" },
+      Gap { what: "Rows of the payment list", count: len(list.rejected), so: "An invoice may be paid twice, or one without a payment may be paid" },
+      Gap { what: "New remarks that nobody was asked about", count: if one_by_one { 0 } else { len(news) }, so: "Their invoices stand on the sheet To ask" },
+    ]),
     sheet("Matched", matched),
     sheet("To ask", asked),
     sheet("Only invoice", unpaid),
@@ -166,9 +217,5 @@ workflow InvoicePayment(month: Month) -> Receipt
     sheet("Totals", group(matched, by: r => currency(r.due), as: (k, g) => Total { set: "Matched", currency: k, rows: len(g), due: sum(g, r => r.due) })
       + group(unpaid, by: r => currency(r.amount), as: (k, g) => Total { set: "Only invoice", currency: k, rows: len(g), due: sum(g, r => r.amount) })
       + group(no_invoice, by: r => currency(r.amount), as: (k, g) => Total { set: "Only payment", currency: k, rows: len(g), due: sum(g, r => r.amount) })),
-    sheet("Not read", [
-      Gap { what: "Invoices", count: len(unread), so: "An invoice may be there twice, or a payment without an invoice may have one" },
-      Gap { what: "Rows of the payment list", count: len(list.rejected), so: "An invoice may be paid twice, or one without a payment may be paid" },
-    ]),
   ])
 }
