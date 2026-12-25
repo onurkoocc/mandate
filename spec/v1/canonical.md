@@ -169,7 +169,7 @@ give them out:
 | Name | Page |
 |---|---|
 | `program`, `definition` | [`ir.md`](ir.md) |
-| `portable`, `package`, `library`, `adapter`, `binding`, `tariff`, `preparer`, `source` | [`lock.md`](lock.md) |
+| `portable`, `package`, `library`, `adapter`, `binding`, `tariff`, `preparer`, `source`, `sample` | [`lock.md`](lock.md) |
 | `commitment`, `currencies` | this page |
 | `revocation` | reserved, no reader yet |
 
