@@ -75,6 +75,8 @@ pub(crate) struct Pause {
 
 pub(crate) struct Command {
     pub(crate) attempt: i64,
+    /// When this attempt was sent, in milliseconds since 1970.
+    pub(crate) at: i64,
     pub(crate) state: Did,
     /// The slot of the request.
     pub(crate) request: Json,
@@ -210,6 +212,7 @@ impl Log {
             "command_dispatched" => {
                 let one = Command {
                     attempt: int(data, "attempt"),
+                    at,
                     state: Did::Dispatched,
                     request: get(data, "request").clone(),
                     reserved: get(data, "reserved").clone(),

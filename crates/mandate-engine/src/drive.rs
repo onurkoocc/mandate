@@ -456,6 +456,12 @@ fn attempt_of(look: &Look<'_, '_>, command: &str) -> i64 {
     command.map_or(0, |one| one.attempt)
 }
 
+/// When the last attempt of a command was sent.
+fn sent_at(look: &Look<'_, '_>, command: &str) -> i64 {
+    let command = look.log.commands.get(command);
+    command.map_or(look.now, |one| one.at)
+}
+
 /// The attempts that were paid for, perhaps, and have no answer.
 fn charges(look: &Look<'_, '_>) -> Vec<Step> {
     let commands = look.log.commands.iter();
@@ -928,7 +934,7 @@ impl Drive<'_, '_, '_> {
                 let attempt = attempt_of(look, command);
                 let cost = used.map_or_else(
                     || object([]),
-                    |used| cost(used, look.now).unwrap_or(Json::Null),
+                    |used| cost(used, sent_at(look, command)).unwrap_or(Json::Null),
                 );
                 let (outcome, fault, result) = match &answer {
                     Ok(value) => ("succeeded", Json::Null, Some(value.clone())),
@@ -1254,7 +1260,7 @@ impl Drive<'_, '_, '_> {
                 vec![event("command_throttled", start())]
             };
             if let Nothing::Held(_, used) = why {
-                if let Some(cost) = cost(*used, look.now) {
+                if let Some(cost) = cost(*used, sent_at(look, command)) {
                     let cost = ("cost", Part::Json(cost));
                     let settled = start().into_iter().chain([cost]).collect();
                     steps.push(Step::Event("charge_settled", settled));
@@ -1423,10 +1429,10 @@ fn sent(asked: &Json, model: &Json, step: &str) -> Json {
     Json::Object(request)
 }
 
-/// What an answer costs at the prices of the minute in which it is written down,
+/// What an answer costs at the prices of the minute in which it was asked for,
 /// each kind of token at its own (LOCK-62, JNL-94). A count that no service can
 /// mean, or that no event can hold, is as good as none.
-fn cost(used: Used<'_>, now: i64) -> Option<Json> {
+fn cost(used: Used<'_>, at: i64) -> Option<Json> {
     let tokens = used.tokens?;
     let kinds = [
         ("input", tokens.input),
@@ -1443,7 +1449,7 @@ fn cost(used: Used<'_>, now: i64) -> Option<Json> {
     let Some(prices) = used.prices else {
         return Some(object([("by_kind", by_kind), ("tokens", number(all))]));
     };
-    let minute = now.div_euclid(60_000).rem_euclid(1440);
+    let minute = at.div_euclid(60_000).rem_euclid(1440);
     let [a, b, c, d] = kinds.map(|(_, n)| Int::new(n));
     let millionths = prices.cost(minute, [a?, b?, c?, d?]).ok()?;
     let spend = Dec::new(i128::from(millionths), MILLIONTHS).ok()?;

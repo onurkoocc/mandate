@@ -464,9 +464,9 @@ fn each_kind_of_token_costs_its_own_price() {
 }
 
 /// Another price in the second half of the day, and an answer that is written
-/// down after it began.
+/// down after it began. What was asked before costs the price from before.
 #[test]
-fn a_call_costs_the_price_of_the_minute_in_which_it_is_recorded() {
+fn a_call_costs_the_price_of_the_minute_in_which_it_was_sent() {
     let (computer, key) = (Computer::new("bands"), Key::new(1));
     let package = package(&computer);
     let binding = bound(&package, &key, &model("small", "null", "null"), None);
@@ -487,7 +487,7 @@ fn a_call_costs_the_price_of_the_minute_in_which_it_is_recorded() {
     let begun = begun.unwrap();
     let events = journal(&mut engine, &begun.run);
     let cost = get(of(&events, "command_completed")[0], "cost");
-    assert_eq!(text(get(cost, "spend"), "USD"), "0.00003");
+    assert_eq!(text(get(cost, "spend"), "USD"), "0.000015");
     is_whole(&mut engine, &begun.run);
 }
 
