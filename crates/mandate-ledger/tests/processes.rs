@@ -11,7 +11,7 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::io::Write as _;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
@@ -68,7 +68,10 @@ fn worker(kind: Kind, db: &Path, work: &str) -> Command {
 }
 
 fn said(output: &Output) -> Vec<String> {
-    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    lines_said(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn lines_said(text: &str) -> Vec<String> {
     text.lines()
         .filter_map(|line| line.strip_prefix('@'))
         .map(str::to_owned)
@@ -223,9 +226,20 @@ fn kill(kind: Kind) {
     let mut told = vec![];
     for round in 0..25_u64 {
         let mut child = worker(kind, &folder.db(), "many").spawn().unwrap();
-        std::thread::sleep(Duration::from_millis(40 + round * 7));
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut text = String::new();
+        if round % 2 == 0 {
+            std::thread::sleep(Duration::from_millis(40 + round * 7));
+        } else {
+            while !text.lines().any(|line| line.starts_with('@')) {
+                assert!(out.read_line(&mut text).unwrap() > 0, "{text}");
+            }
+            std::thread::sleep(Duration::from_millis(round * 7));
+        }
         child.kill().unwrap();
-        told.extend(said(&child.wait_with_output().unwrap()));
+        child.wait().unwrap();
+        out.read_to_string(&mut text).unwrap();
+        told.extend(lines_said(&text));
     }
     let mut ledger = kind.enter(&folder.db(), &host).unwrap();
     ledger.check().unwrap();
