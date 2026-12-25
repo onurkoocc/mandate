@@ -734,6 +734,50 @@
    }
   },
   {
+   "file": "silent-worker-counts.ndjson",
+   "why": "The time before a run was taken from a worker that nobody knows to be dead counts.",
+   "rules": [
+    "JNL-91"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "fourth-death-counts.ndjson",
+   "why": "Three deaths of a worker in a row cost no time, and the time before the next one counts.",
+   "rules": [
+    "JNL-91"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "three-deaths-counted.ndjson",
+   "why": "The time before the third death in a row counts as work.",
+   "rules": [
+    "JNL-91"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch"
+   }
+  },
+  {
+   "file": "deaths-before-a-wait.ndjson",
+   "why": "Deaths before a person was waited for are added to those after it.",
+   "rules": [
+    "JNL-91"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch"
+   }
+  },
+  {
    "file": "wait-counted.ndjson",
    "why": "The time in which a person was waited for counts as work.",
    "rules": [

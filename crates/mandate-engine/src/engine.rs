@@ -255,6 +255,7 @@ impl<'a> Engine<'a> {
             };
             let reason = match (&lease, other) {
                 (None, _) => "start",
+                (_, Some(_)) if stale == 0 => "worker_gone",
                 (_, Some(_)) => "takeover",
                 _ => "resume",
             };

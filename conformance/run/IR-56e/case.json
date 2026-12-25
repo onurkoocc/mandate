@@ -1,0 +1,125 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-56e",
+  "title": "A run whose worker dies again and again reaches its limit: only three deaths in a row are free.",
+  "rules": [
+    "IR-56"
+  ],
+  "inputs": {
+    "list": {
+      "file": "list.csv",
+      "rows": [
+        {
+          "no": "A-1"
+        }
+      ]
+    }
+  },
+  "crash": [
+    {
+      "at": "after_call",
+      "call": "adapters.csv.read_csv",
+      "nth": 1
+    },
+    {
+      "at": "after_call",
+      "call": "adapters.csv.read_csv",
+      "nth": 2
+    },
+    {
+      "at": "after_call",
+      "call": "adapters.csv.read_csv",
+      "nth": 3
+    },
+    {
+      "at": "after_call",
+      "call": "adapters.csv.read_csv",
+      "nth": 4
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "expect": {
+        "died": true
+      }
+    },
+    {
+      "do": "advance",
+      "by": "9m"
+    },
+    {
+      "do": "resume",
+      "run": "a",
+      "expect": {
+        "died": true
+      }
+    },
+    {
+      "do": "advance",
+      "by": "9m"
+    },
+    {
+      "do": "resume",
+      "run": "a",
+      "expect": {
+        "died": true
+      }
+    },
+    {
+      "do": "advance",
+      "by": "9m"
+    },
+    {
+      "do": "resume",
+      "run": "a",
+      "expect": {
+        "died": true
+      }
+    },
+    {
+      "do": "advance",
+      "by": "9m"
+    },
+    {
+      "do": "resume",
+      "run": "a",
+      "expect": {
+        "state": "failed"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "budget_exceeded",
+            "later": "9m",
+            "data": {
+              "episode": 1,
+              "dimension": "seconds"
+            }
+          },
+          {
+            "type": "run_failed",
+            "data": {
+              "fault": "seconds"
+            }
+          }
+        ]
+      }
+    },
+    "world": {
+      "adapters.csv.read_csv": {
+        "calls": 4
+      }
+    }
+  }
+}

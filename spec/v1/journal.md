@@ -136,6 +136,10 @@ marks a member that may be `null`.
 | `cancel_requested` | `by`: `person` or `halt` | nothing more is sent |
 
 `mode` is `test`, `dry_run`, `supervised` or `live`. `trigger` is `manual`.
+`lease_acquired.reason` is `start` for the first worker and `resume` when the
+worker before let go. It is `worker_gone` when that worker is known to have ended,
+such as one from before the computer was started again, and `takeover` when it was
+only silent for too long.
 `assurance` holds the three settings in force (LOCK-14). The
 manifest holds the files and folders of the run. A card is
 `{"locale","template","text":⟨card⟩,"hidden"}`, where `hidden` counts the

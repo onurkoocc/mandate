@@ -12,6 +12,8 @@ use crate::shape;
 const DAY: i64 = 86_400_000;
 /// The most that one silence counts as work (IR-56).
 const SILENCE: i64 = 600_000;
+/// How many deaths of a worker in a row cost no time (IR-56).
+const DEATHS: u32 = 3;
 
 type Judged = Result<(), &'static str>;
 
@@ -238,6 +240,8 @@ pub struct Run {
     ended_at: Option<i64>,
     last: i64,
     worked: i64,
+    /// The deaths of a worker since the run was last set running.
+    deaths: u32,
     waits: BTreeMap<String, Wait>,
     commands: BTreeMap<String, Command>,
     actions: BTreeMap<String, Action>,
@@ -366,6 +370,7 @@ impl Run {
             ended_at: None,
             last: 0,
             worked: 0,
+            deaths: 0,
             waits: BTreeMap::new(),
             commands: BTreeMap::new(),
             actions: BTreeMap::new(),
@@ -577,7 +582,11 @@ impl Run {
         let at = text(event, "at");
         let seq = int(event, "seq");
         let now = time_ms(at).ok_or("time")?;
-        if kind != "lease_acquired" {
+        let after_death = kind == "lease_acquired" && text(data, "reason") == "worker_gone";
+        if after_death && self.state == Some(State::Running) {
+            self.deaths = self.deaths.saturating_add(1);
+        }
+        if !after_death || self.deaths > DEATHS {
             self.worked = self.worked(now);
         }
         self.last = now;
@@ -663,6 +672,7 @@ impl Run {
         let open_actions = self.actions.iter().filter(|(_, a)| !a.open.is_empty());
         match next {
             State::Running => {
+                self.deaths = 0;
                 need(self.leased, "lease_order")?;
                 let covered = !self.sends()
                     || self.approved.contains("live")

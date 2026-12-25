@@ -88,6 +88,7 @@ pub(crate) struct Replay<'a> {
     stopped: bool,
     limits: &'a Value,
     worked: i64,
+    deaths: u32,
     last: i64,
     commands: BTreeMap<&'a str, Vec<Attempt<'a>>>,
     maps: BTreeMap<&'a str, (i64, bool)>,
@@ -102,6 +103,8 @@ pub(crate) struct Replay<'a> {
 
 /// The most that one silence counts as work (IR-56).
 const SILENCE: i64 = 600_000;
+/// How many deaths of a worker in a row cost no time (IR-56).
+const DEATHS: u32 = 3;
 const ENDS: [&str; 3] = ["succeeded", "failed", "cancelled"];
 const ASIDE: [&str; 15] = [
     "card_shown",
@@ -168,6 +171,7 @@ pub(crate) fn replay<'a>(export: &'a Export, trust: &'a Trust) -> Step<Replay<'a
         stopped: false,
         limits: export.accepted().at(1)?.get("limits"),
         worked: 0,
+        deaths: 0,
         last: 0,
         commands: BTreeMap::new(),
         maps: BTreeMap::new(),
@@ -279,7 +283,13 @@ impl<'a> Replay<'a> {
 
     fn count_time(&mut self, kind: &str) {
         let now = millis(self.at()).unwrap_or(self.last);
-        if self.state == "running" && kind != "lease_acquired" {
+        let died = kind == "lease_acquired" && self.data("reason").str() == "worker_gone";
+        match (self.state, kind) {
+            ("running", _) if died => self.deaths = self.deaths.saturating_add(1),
+            (_, "run_running") => self.deaths = 0,
+            _ => {}
+        }
+        if self.state == "running" && (!died || self.deaths > DEATHS) {
             let silent = now.saturating_sub(self.last).clamp(0, SILENCE);
             self.worked = self.worked.saturating_add(silent);
         }

@@ -1364,7 +1364,8 @@
      "enum": [
       "start",
       "resume",
-      "takeover"
+      "takeover",
+      "worker_gone"
      ]
     }
    }

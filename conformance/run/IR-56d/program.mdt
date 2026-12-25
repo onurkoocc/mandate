@@ -1,0 +1,18 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{read_csv}
+use std.table.{sum}
+
+role owner "Owner"
+input list: File "List"
+type Row = { no: Text }
+
+workflow Case() -> Int
+  owner owner
+  caps [fs.read(list)]
+  budget { time: 5m }
+{
+  let r = read_csv(list, as: Row)
+  ignore(r.rejected, "none")
+  sum(r.rows, x => 1)
+}

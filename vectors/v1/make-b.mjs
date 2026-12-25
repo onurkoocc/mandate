@@ -489,7 +489,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
   let leased = false;
   let accepted = null;
   let limits = null;
-  let worked = 0;
+  let worked = 0, deaths = 0;
   let last = null;
   const approved = new Set();
   let stopping = false;
@@ -533,7 +533,10 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
     const openWaits = () => [...waits].filter(([, w]) => w.open).map(([k]) => k);
     const openActions = () => [...actions].filter(([, a]) => a.open.size > 0).map(([k]) => k);
 
-    if (state === "running" && type !== "lease_acquired") worked += Math.min(Math.max(Date.parse(e.at) - last, 0), SILENCE);
+    const died = type === "lease_acquired" && d.reason === "worker_gone";
+    if (state === "running" && died) deaths += 1;
+    if (type === "run_running") deaths = 0;
+    if (state === "running" && (!died || deaths > 3)) worked += Math.min(Math.max(Date.parse(e.at) - last, 0), SILENCE);
     last = Date.parse(e.at);
     if (type.startsWith("x_")) { notes += 1; continue; }
     if (type === "run_accepted") {
@@ -1167,7 +1170,12 @@ function journalCases() {
   no("time-not-used-up", "The time limit is said to be reached a second too early.", "limits_mismatch", longRun("time-not-used-up", 600, (x, work) => { work(400000); work(199000); }));
   ok("asleep-counts-once", "A worker that went on after three hours of silence worked ten minutes of them.", longRun("asleep", 600, (x, work) => work(3 * 3600000)), { state: "running" });
   no("asleep-counted-whole", "Three hours of silence count as more than ten minutes.", "limits_mismatch", longRun("asleep-whole", 660, (x, work) => work(3 * 3600000)));
-  no("dead-worker-counted", "The time before another worker took the run counts as work.", "limits_mismatch", longRun("dead-worker", 300, (x) => x.ev("lease_acquired", { fence: 2, reason: "takeover" }, { wait: 3 * 3600000 })));
+  no("dead-worker-counted", "The time before another worker took the run counts as work.", "limits_mismatch", longRun("dead-worker", 300, (x) => x.ev("lease_acquired", { fence: 2, reason: "worker_gone" }, { wait: 3 * 3600000 })));
+  ok("silent-worker-counts", "The time before a run was taken from a worker that nobody knows to be dead counts.", longRun("silent-worker", 600, (x) => x.ev("lease_acquired", { fence: 2, reason: "takeover" }, { wait: 11 * 60000 })), { state: "running" });
+  const deaths = (x, n) => { for (let i = 0; i < n; i += 1) x.ev("lease_acquired", { fence: i + 2, reason: "worker_gone" }, { wait: 9 * 60000 }); };
+  ok("fourth-death-counts", "Three deaths of a worker in a row cost no time, and the time before the next one counts.", longRun("fourth-death", 540, (x) => deaths(x, 4)), { state: "running" });
+  no("three-deaths-counted", "The time before the third death in a row counts as work.", "limits_mismatch", longRun("three-deaths", 540, (x) => deaths(x, 3)));
+  no("deaths-before-a-wait", "Deaths before a person was waited for are added to those after it.", "limits_mismatch", longRun("deaths-wait", 540, (x) => { deaths(x, 2); x.open("/ask", "answer", "Ödensin mi?"); x.pause(["/ask"]); x.decide("/ask", "answer", "es256", true); x.ev("run_running"); for (const fence of [4, 5]) x.ev("lease_acquired", { fence, reason: "worker_gone" }, { wait: 9 * 60000 }); }));
   no("wait-counted", "The time in which a person was waited for counts as work.", "limits_mismatch", longRun("wait-counted", 300, (x) => { x.open("/ask", "answer", "Ödensin mi?"); x.pause(["/ask"]); x.decide("/ask", "answer", "es256", true, { late: 30 * 60000 }); x.ev("run_running"); }));
   no("blind-resend", "A send with no answer is sent again though its class forbids it.", "resend_forbidden", hardRun("blind", { blindResend: true }));
   no("open-action-at-end", "The run ends as succeeded while a send has no answer.", "open_action_at_end", hardRun("open-end", { endOpen: true }));
@@ -1660,7 +1668,7 @@ const EXPORTS_OF = {
   "JNL-27": "allowed-by-other-decision reconcile-of-earlier-send reconcile-after-unsent-visit found-with-decision",
   "JNL-28": "other-mode limits-beyond-decision contradicted-person",
   "JNL-29": "limits-from-other limits-from-lower limit-dropped hard",
-  "JNL-91": "time-used-up time-not-used-up asleep-counts-once asleep-counted-whole dead-worker-counted wait-counted",
+  "JNL-91": "time-used-up time-not-used-up asleep-counts-once asleep-counted-whole dead-worker-counted silent-worker-counts fourth-death-counts three-deaths-counted deaths-before-a-wait wait-counted",
   "JNL-30": "static-with-decision approval-for-other-criterion approval-for-other-subject declined-criterion-and-sent declined-criterion-and-success",
   "JNL-31": "unproved-action evidence-after-send",
   "JNL-32": "sent-unauthorized late-send irreversible-by-policy policy-with-decision policy-without-end",
