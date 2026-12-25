@@ -1,0 +1,41 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-54",
+  "title": "An approval whose card is erased starts no new run, and a new approval does.",
+  "rules": ["JNL-54", "LOCK-23"],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "succeeded" } },
+    { "do": "erase", "run": "a", "by": "ana", "what": "card" },
+    { "do": "start", "run": "b", "expect": { "refused": "package_not_approved" } },
+    { "do": "verify", "run": "a", "expect": { "report": "verified", "erased": 1 } },
+    { "do": "approve_package", "by": "ana", "mode": "live" },
+    { "do": "start", "run": "c", "expect": { "state": "succeeded" } },
+    { "do": "verify", "run": "c", "expect": { "report": "verified", "erased": 0 } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } },
+          { "type": "payload_erased", "data": { "reason": "request" } }
+        ]
+      },
+      "c": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

@@ -85,6 +85,12 @@ mandate @ 1.0
   `stop` are questions of kind `answer` to the program's owner, and the answer is
   `true` or `false`. After `false` the run writes nothing more and does not
   succeed.
+- **LOCK-17** (case). The check of `sample_rows` is asked when the body has
+  ended and before the run writes anything (IR-65). It shows rows that a
+  contract accepted and no person decided, as many as the setting says or all of
+  them when there are fewer. A run without such a row does not ask. The question
+  is not the program's, so it does not count against `asks`. After `false` the
+  run fails as `sample_refused`.
 - **LOCK-15** (case). While fewer than `supervised_runs` runs of a package have
   succeeded in the mode `supervised` on this computer, the runtime MUST NOT
   start it in the mode `live`. One export cannot show this count.

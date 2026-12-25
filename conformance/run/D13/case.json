@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D13",
   "title": "The runtime's own permission is renewed when a write is sent again after it lapsed.",
-  "rules": ["JNL-32", "JNL-84"],
+  "rules": ["JNL-32", "JNL-84", "JNL-89"],
   "defects": [13],
   "old": [
     {

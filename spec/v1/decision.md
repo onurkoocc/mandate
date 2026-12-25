@@ -217,6 +217,10 @@ relies on the roles of its own trust document.
   be shown as its code, such as `[U+202E]`, in the text that is signed and on
   the page. A page MUST isolate the writing direction of each value from the
   text around it.
+- **DEC-66** (case). A text, number, amount, date, month, currency or enum value
+  stands on a card as IR-77 of [`ir.md`](ir.md) writes it, in every locale, with the
+  codes of DEC-63. Only the words that the template adds follow the locale, among
+  them those for `true`, `false` and `None`.
 - **DEC-60** (case). A page MUST NOT offer to sign a card that hides a field
   from the role.
 

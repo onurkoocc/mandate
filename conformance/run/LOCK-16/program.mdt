@@ -1,0 +1,25 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{read_csv, write_new_csv}
+use std.table.{check}
+
+role owner "Owner"
+input list: File "List"
+output out: Folder "Results"
+type Row = { no: Text }
+contract Named(r: Row) {
+  accept named "It has a number" by static len(r.no) > 0
+}
+
+workflow Case() -> Bool
+  owner owner
+  caps [fs.read(list), fs.write_new(out)]
+  budget { time: 5m }
+{
+  let read = read_csv(list, as: Row)
+  ignore(read.rejected, "none")
+  let c = check(read.rows, Named)
+  ignore(c.open, "none")
+  write_new_csv(out, "rows.csv", c.accepted)
+  true
+}

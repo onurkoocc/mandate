@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D11",
   "title": "A refusal of the second send says nothing about the first, which was applied.",
-  "rules": ["JNL-34"],
+  "rules": ["JNL-34", "JNL-86", "JNL-89"],
   "defects": [11],
   "old": [
     {

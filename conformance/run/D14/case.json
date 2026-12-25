@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D14",
   "title": "A write that may be repeated is not sent again when the halt came after its first send.",
-  "rules": ["JNL-36"],
+  "rules": ["JNL-36", "JNL-90"],
   "defects": [14],
   "old": [
     {

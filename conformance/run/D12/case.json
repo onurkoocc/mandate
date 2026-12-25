@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D12",
   "title": "An invalid parameters error after the send is an unknown outcome, and a later run does not send the same write.",
-  "rules": ["JNL-35"],
+  "rules": ["JNL-35", "JNL-88"],
   "defects": [12],
   "old": [
     {

@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "IR-100",
   "title": "What a model wrote and nobody accepted reaches no filter, in text or in IR.",
-  "rules": ["IR-100"],
+  "rules": ["IR-100", "IR-84"],
   "inputs": { "notes": { "texts": { "a.txt": "1" } } },
   "model": [],
   "steps": [

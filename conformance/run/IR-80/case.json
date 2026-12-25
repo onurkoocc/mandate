@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "IR-80",
   "title": "Two texts have no order.",
-  "rules": ["IR-80"],
+  "rules": ["IR-80", "IR-84"],
   "steps": [
     { "do": "check", "expect": { "refused": "type_error" } },
     {
