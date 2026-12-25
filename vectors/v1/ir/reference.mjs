@@ -124,7 +124,8 @@ export function plainText(s) {
   if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(s) || INVISIBLE.test(s)) refuse("text_control");
   return s;
 }
-const label = (s) => (plainText(s) === "" ? refuse("wrong_shape", "an empty label") : s);
+const levelled = (s) => s.split(/\s+/).filter((x) => x !== "").join(" ");
+const label = (s) => (levelled(plainText(s)) === "" ? refuse("wrong_shape", "an empty label") : s);
 
 export function checkProgram(p) {
   if (!isObject(p)) refuse("wrong_shape");
@@ -589,8 +590,9 @@ export function checkProgram(p) {
         if (has(x, "label") && label(x.label) === x.name) refuse("redundant_label", x.name);
         const more = (k) => (has(x, k) ? array(x[k], 1).map(label) : []);
         for (const l of [x.label ?? x.name, ...more("other_labels"), ...(has(x, "currency_label") ? [label(x.currency_label)] : []), ...more("other_currency_labels")]) {
-          if (labels.has(l)) refuse("duplicate_label", l);
-          labels.add(l);
+          const one = levelled(l);
+          if (labels.has(one)) refuse("duplicate_label", l);
+          labels.add(one);
         }
       }
       return seen;

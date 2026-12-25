@@ -144,6 +144,8 @@ fn a_column_has_one_of_its_names_in_an_answer() {
         (r#""Nummer":"A-1","Unit":"TRY""#, "missing_column"),
         (r#""number":"A-1","Unit":"TRY""#, "missing_column"),
         (r#""No":"A-1","Currencies":"TRY""#, "missing_column"),
+        (r#"" No ":"A-1","Unit":"TRY""#, "\"A-1 5 TRY\""),
+        (r#""No":"A-1","No ":"A-2","Unit":"TRY""#, "repeated_column"),
     ] {
         let answer = format!(r#"{{"file":"a.csv","rows":[{{{names},{row}}}]}}"#);
         let mut core = Script::default().file("claims", &answer);

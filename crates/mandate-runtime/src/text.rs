@@ -30,10 +30,17 @@ pub fn lower_en(text: &str) -> String {
     lower_plain(text)
 }
 
+/// Trimmed, with one space for inner white space. Labels are compared so
+/// (IR-40).
+#[must_use]
+pub fn level(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Trimmed, with one space for inner white space, in small letters.
 #[must_use]
 pub fn normalize(text: &str) -> String {
-    lower_tr(&text.split_whitespace().collect::<Vec<_>>().join(" "))
+    lower_tr(&level(text))
 }
 
 /// Only `0` to `9`.

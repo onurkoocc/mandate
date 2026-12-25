@@ -290,11 +290,11 @@ impl<'a> Parser<'a> {
     fn label(&mut self) -> Result<String> {
         let at = self.at();
         let label = self.constant()?;
-        if label.is_empty() {
+        if label.trim().is_empty() {
             return Err(Refusal::new(
                 "wrong_shape",
                 at,
-                "Write a text that is not empty here.",
+                "Write a text that is more than white space here.",
             ));
         }
         Ok(label)

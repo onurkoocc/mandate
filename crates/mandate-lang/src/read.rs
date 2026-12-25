@@ -193,7 +193,9 @@ fn plain(node: &Node) -> Result<String> {
 }
 
 fn label(node: &Node) -> Result<String> {
-    node.filled()?;
+    if node.filled()?.trim().is_empty() {
+        return Err(node.wrong("a text that is more than white space"));
+    }
     plain(node)
 }
 

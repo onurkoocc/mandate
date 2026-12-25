@@ -184,24 +184,29 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 | `workflow` | `params`, `returns`, `owner`, `caps`, `budget`, `body` |
 
 - **IR-40** (vector). A field, value or criterion MUST NOT appear twice in one
-  definition (`duplicate_item`), nor two columns or choices with one label
-  (`duplicate_label`). A label equal to the name is left out
-  (`redundant_label`).
+  definition (`duplicate_item`), nor two columns, choices or criteria with one label
+  (`duplicate_label`). Labels are compared with their white space levelled: one
+  or more characters with the Unicode property `White_Space` count as one space,
+  and at both ends as none. Capital letters count. A label of any
+  definition that is empty or white space alone is refused as `wrong_shape`. A
+  label equal to the name is left out (`redundant_label`).
 - **IR-41** (vector). `currency_label` stands only on a plain `Money`. Refused
   as `currency_label`.
 - **IR-120** (vector). A column may have more than one name: `other_labels` are
   the other names of the column of the field, and `other_currency_labels` those
   of its currency column. Each is a list that is not empty, in the order of the
   text. Two names in a record MUST NOT be equal, whichever column they belong to
-  (`duplicate_label`). `other_currency_labels` stands only beside
+  (`duplicate_label`). They are compared as in IR-40, and none is empty or white space
+  alone (`wrong_shape`). `other_currency_labels` stands only beside
   `currency_label`. Refused as `currency_label`. In the text form the other
   names follow the first one, each after `or`. The first name is always
   written before them, also when it is that of the field.
-- **IR-121** (case). A reader takes the column that has one of these names. When
-  the file has two of the names of one column, the read is refused as
-  `column_twice`, and when it has none, as `column_missing`. A name that is not
-  in the program is never taken for another. What the program writes, and what a
-  person is shown, has the first name.
+- **IR-121** (case). A reader takes the column that has one of these names. The
+  names in the file are compared with them as in IR-40: white space is levelled
+  and capital letters count. When the file has two of the names of one column, the
+  read is refused as `column_twice`, and when it has none, as `column_missing`. A
+  name that is not in the program is never taken for another. What the program
+  writes, and what a person is shown, has the first name.
 - **IR-42** (vector). A workflow MUST have an `owner`, refused as `missing_field`,
   and the owner MUST be a role of the program, refused as `unresolved_name`. The
   owner approves the program before it runs.
@@ -277,7 +282,7 @@ A body is `{"steps":[…],"result":expression}`.
   (`set_unused`). A `let` whose value is made from a set, or from such a `let`,
   MUST be read or ignored after it too. No row is lost in silence.
 - **IR-63** (vector). `ignore` takes any expression, a set of a named result or
-  a table made from one, and a constant reason that is not empty. An ignored
+  a table made from one, and a constant reason that is more than white space. An ignored
   value is shown on the card as an assumption.
 - **IR-64** (vector). `stop` stands only as the result of a branch, an arm or a
   body. Refused as `wrong_place`.

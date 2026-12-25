@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mandate_runtime::Currency;
+use mandate_runtime::{Currency, text};
 
 use super::files;
 use super::functions::{Effect, Function, Want, function};
@@ -253,9 +253,11 @@ impl<'a> Names<'a> {
                 self.refuse("redundant_label", at, name, message);
             }
             for label in all {
-                if !labels.insert(label) {
-                    let message =
-                        format!("Two items are labelled \"{}\"; change one.", shown(label));
+                if !labels.insert(text::level(label)) {
+                    let message = format!(
+                        "Two items are labelled \"{}\", white space aside; change one.",
+                        shown(label)
+                    );
                     self.refuse("duplicate_label", at, label, message);
                 }
             }

@@ -5,6 +5,7 @@ use mandate_card::Sight;
 use mandate_lang::check::Shape;
 use mandate_runtime::{
     Currency, Date, Dec, Enum, Fault, Int, Json, Money, Month, Origin, Record, Sources, Value,
+    text as texts,
 };
 
 use super::show::{self, label};
@@ -180,31 +181,31 @@ impl Sets<'_> {
             return Err(ANSWER);
         }
         let known = eval.known(name).map_err(|_| ANSWER)?;
-        let headers: Option<BTreeSet<&str>> = match list(answer, "columns")? {
+        let mut headers = Headers::new();
+        match list(answer, "columns")? {
             Some(columns) => {
-                let mut headers = BTreeSet::new();
                 for column in columns {
                     let Json::Text(column) = column else {
                         return Err(ANSWER);
                     };
-                    if !headers.insert(column.as_str()) {
+                    if headers.insert(texts::level(column), column).is_some() {
                         return Err("repeated_column");
                     }
                 }
-                Some(headers)
             }
-            None if rows.is_empty() => None,
-            None => Some(
-                rows.iter()
-                    .filter_map(|row| match row {
-                        Json::Object(cells) => Some(cells.keys().map(String::as_str)),
-                        _ => None,
-                    })
-                    .flatten()
-                    .collect(),
-            ),
-        };
-        let headers = headers.unwrap_or_default();
+            None => {
+                let cells = rows.iter().filter_map(|row| match row {
+                    Json::Object(cells) => Some(cells.keys()),
+                    _ => None,
+                });
+                for column in cells.flatten() {
+                    let other = headers.insert(texts::level(column), column);
+                    if other.is_some_and(|other| other != column) {
+                        return Err("repeated_column");
+                    }
+                }
+            }
+        }
         let mut places = Vec::new();
         if !rows.is_empty() || answer.contains_key("columns") {
             for one in known.iter() {
@@ -317,6 +318,9 @@ pub(super) fn columns(eval: &mut Eval<'_>, name: &str) -> Out<Json> {
     Ok(Json::List(columns.collect()))
 }
 
+/// The names in an answer, by what is compared of them (IR-40).
+type Headers<'h> = BTreeMap<String, &'h str>;
+
 /// The names in an answer under which a field stands.
 struct Place<'h> {
     cell: &'h str,
@@ -325,10 +329,10 @@ struct Place<'h> {
 
 /// The only one of these names that the answer has (IR-121).
 fn named<'h, 'n>(
-    headers: &BTreeSet<&'h str>,
+    headers: &Headers<'h>,
     names: impl Iterator<Item = &'n str>,
 ) -> Result<&'h str, &'static str> {
-    let mut found = names.filter_map(|name| headers.get(name).copied());
+    let mut found = names.filter_map(|name| headers.get(&texts::level(name)).copied());
     let one = found.next().ok_or("missing_column")?;
     match found.next() {
         Some(_) => Err("repeated_column"),
