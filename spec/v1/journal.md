@@ -35,6 +35,9 @@ or reorder an anchored event without a verifier saying so. Limits:
 - The binding stays home. Whether it named the key of a decision for its role
   (DEC-64), and how many supervised runs came before (LOCK-15), an export cannot
   show.
+- What a person signed is not always what happened next. A decision that no
+  event uses is counted in the report (JNL-73), not judged, but for the cases
+  of JNL-80 and JNL-30.
 - **A business key can be guessed also after an erasure** by someone who has the
   ledger with its secret: the keyed value of an operation stays (JNL-13).
 
@@ -55,7 +58,10 @@ or reorder an anchored event without a verifier saying so. Limits:
 - **JNL-5** (vector). A type that is not on this page is refused as
   `unknown_event`, except a **note**: a type that starts with `x_`. A note is
   hashed and counted and changes nothing. Whatever changes how a run is read
-  needs a feature name, never a note.
+  needs a feature name, never a note. In the data of a note every object that
+  has the members `commit`, `of` and `class`, at any depth, is a slot. It MUST
+  have the shape of one, refused as `shape`, and it is cited like any other
+  (JNL-64).
 - **JNL-6** (vector). `run_accepted.features` and the header's `features` name
   what a reader must know. An unknown name is refused as
   `unsupported_feature` before the shape is judged. A 1.0 reader knows none.
@@ -142,7 +148,7 @@ fields that the role may not see.
 | `command_dispatched` | `command`, `attempt`, `kind`, `request` ⟨request⟩, `reserved` | new, throttled or lost → dispatched |
 | `command_completed` | `command`, `attempt`, `outcome`, `fault`?, `result`? ⟨result⟩, `cost`? | dispatched → succeeded or failed; `cost` `null`: not known yet |
 | `command_throttled` | `command`, `attempt` | dispatched → throttled, nothing spent |
-| `charge_possible` | `command`, `attempt`, `reserved` | a lost attempt may have cost this much |
+| `charge_possible` | `command`, `attempt`, `reserved` | dispatched → lost; the attempt may have cost this much |
 | `charge_settled` | `command`, `attempt`, `cost` | an unknown cost is known |
 | `map_started` | `command`, `items`, `parallel` | |
 | `map_ended` | `command`, `succeeded`, `failed` | |
@@ -168,8 +174,8 @@ fields that the role may not see.
 | Wait `kind` | About | Decisions |
 |---|---|---|
 | `approve` | an action, or a criterion when `action` is `null` | `approve`, `decline` |
-| `answer` | a question of the program | `answer` |
-| `budget` | higher limits | `raise_limits`, `decline` |
+| `answer` | a question of the program, a check of `sample_rows` or a question of `retest` (LOCK-16) | `answer` |
+| `budget` | higher limits; asked of the program's owner | `raise_limits`, `decline` |
 | `reconcile` | an open action | `reconcile` |
 
 `about` is set exactly when an `approve` question is about a criterion:
@@ -200,13 +206,14 @@ visit is **open** from its `action_committed` until something settles it.
 ### Once across runs
 
 `operation` is a keyed value of JNL-13. `owner_run` and `owner_event` name the
-other run and the hash of its event.
+other run and the hash of its event. `receipt` is `null` when the owner has
+none: a person settled it (JNL-83), or its receipt was erased.
 
 | Type | Data | Meaning |
 |---|---|---|
 | `operation_claimed` | `command`, `operation`, `params` ⟨params⟩ | this action owns the operation |
 | `operation_taken_over` | `command`, `operation`, `params` ⟨params⟩, `owner_run`, `owner_event`, `reason` | it owns it now; the owner never applied it |
-| `operation_reused` | `command`, `operation`, `owner_run`, `owner_event`, `receipt` ⟨receipt⟩ | already done; nothing is sent |
+| `operation_reused` | `command`, `operation`, `owner_run`, `owner_event`, `receipt`? ⟨receipt⟩ | already done; nothing is sent |
 | `operation_conflict` | `command`, `operation`, `owner_run`, `owner_event` | same key, other parameters |
 | `operation_held` | `command`, `operation`, `owner_run`, `owner_event`, `reason` | a person must look |
 | `operation_reconciled` | `command`, `operation`, `owner_run`, `owner_event`, `answer` | what the other system said |
@@ -238,7 +245,9 @@ result.
 
 - **JNL-22** (vector). A `supervised` or `live` run MUST NOT enter `running`
   before a `package_approved` whose decision signs its package, its binding and
-  its mode; an approval of `live` also covers `supervised`. Refused as
+  its mode; an approval of `live` also covers `supervised`. With several
+  approvals one that covers the mode is enough: a later one takes none back.
+  Refused as
   `package_not_approved`, or as `terms_mismatch` when the event names another
   mode than the person signed.
 - **JNL-23** (vector). `fence` grows with every `lease_acquired`. `run_running`
@@ -247,11 +256,15 @@ result.
 - **JNL-24** (vector). Attempts of a command count from 1. A command is sent
   again only after `command_throttled`, or after `charge_possible` when its lost
   attempt had a reservation; its `reserved` is that of the attempt. `cost` `null`
-  and `charge_possible` are settled at most once. A success has a result and no fault; a failure has a fault.
+  and `charge_possible` are settled at most once. `charge_possible` gives the
+  attempt up: an answer that arrives later is not recorded, and its cost, when it
+  becomes known, is a `charge_settled`. A success has a result and no fault; a
+  failure has a fault.
   A map starts and ends once, with no more results than items.
   Refused as `command_order`.
-- **JNL-25** (vector). A question is opened once and ends once. `action` names an
-  action with an open visit for `reconcile`, a known action or `null` for
+- **JNL-25** (vector). A question is opened once and ends once. `role` is a role
+  of the exported program, and for `budget` its owner, who approved the limits.
+  `action` names an action with an open visit for `reconcile`, a known action or `null` for
   `approve`, and is `null` for the others.
   `wait_expired` comes after the deadline. `run_waiting` names exactly the open
   questions. Refused as `wait_order`. No question is open at the end of a run.
@@ -267,7 +280,8 @@ result.
   their decision themselves. Refused as `decision_reused`.
 - **JNL-27** (vector). An event that rests on a decision MUST name one received
   before it, of the right kind and for the same action. A reconcile answer covers
-  only the visits that began before its question was opened. Refused as
+  only the visits that began before its question was opened: it is used only
+  when no visit began after that, not even one that is settled. Refused as
   `authorization_missing` for `action_authorized`, otherwise as
   `decision_mismatch`.
 - **JNL-28** (vector). `mode`, `limits_raised.to` and the `answer` of a person
@@ -279,9 +293,11 @@ result.
   `human.approve` criterion names the decision on the question whose `about`
   equals the record's `command`, `contract`, `contract_digest`, `criterion` and
   `subject`, and passed exactly when the person approved. Refused as
-  `decision_mismatch`.
-- **JNL-31** (vector). `action_prepared.evidence` names evidence that passed.
-  Refused as `evidence_missing`.
+  `decision_mismatch`. While a received decision on a criterion has no evidence
+  record, there is no `action_committed` and no `run_succeeded`. Refused as
+  `evidence_missing`.
+- **JNL-31** (vector). `action_prepared.evidence` names evidence that an
+  earlier `evidence_recorded` recorded as passed. Refused as `evidence_missing`.
 - **JNL-32** (vector). An action is sent only when it is authorized, and no
   later than `expires`. A person's authorization ends with the decision's own
   `expires`. A policy's always has an end, may be renewed and never covers an
@@ -289,7 +305,10 @@ result.
   `authorization_expired`.
 - **JNL-80** (vector). After a `decline` on an action it is neither authorized
   nor sent again, whoever would authorize it; an open visit is still settled and
-  an action that is not done is cancelled. Refused as `action_declined`.
+  an action that is not done is cancelled. Refused as `action_declined`. In the
+  same way an action is not sent again once a person's reconcile answer
+  `applied` or `unknown` is received, whatever the adapter says. Refused as
+  `resend_forbidden`.
 - **JNL-81** (vector). In a `supervised` run only a person authorizes an action.
   Refused as `authorization_missing`.
 - **JNL-84** (vector). An authorization covers one write, however many sends that
@@ -315,8 +334,9 @@ result.
   `action_unknown`.
 - **JNL-36** (vector). After `cancel_requested` nothing is sent: no
   `action_committed` and no `command_dispatched` of any kind. Refused as
-  `send_after_stop`. In `test` and `dry_run` nothing is ever sent. Refused as
-  `mode_forbids_send`.
+  `send_after_stop`. In `test` and `dry_run` there is no
+  `action_committed`; files are read and models are called as in any run. Refused
+  as `mode_forbids_send`.
 - **JNL-37** (vector). `run_attention_required.actions` names exactly the
   actions with an open visit. Refused as `action_order`. At the end of a run
   every prepared action is done, and a run in which a person answered `unknown`
@@ -327,7 +347,11 @@ result.
 - **JNL-38** (vector). An action with an `operation` is sent only by the
   command that claimed it or took it over with the same `params` commitment, and
   an operation has one owner in a run. The owner does not reuse, hold or conflict
-  with its own operation. Refused as `claim_missing`, `claim_order`.
+  with its own operation. After `operation_reused` nobody in the run claims, takes
+  over or sends the operation, and after `operation_conflict` nobody claims it or
+  takes it over; an owner that claimed it before the conflict may still send.
+  After `operation_held` it may be claimed or taken over, because its owner may
+  have ended. Refused as `claim_missing`, `claim_order`.
 - **JNL-39** (case). A replay calls no adapter, reads times and salts from the
   journal and compares each event hash. It stops at the first difference as
   `replay_diverged` with its `seq`.
@@ -372,7 +396,11 @@ notes may be; the report counts them as `unanchored`.
 - **JNL-50** (case). Erasing MUST remove value, salt and file bytes and write
   `payload_erased` in one transaction, then clear the database's free pages and
   its write-ahead log. When several runs of the ledger cite a payload, each gets
-  the event in that transaction.
+  the event in that transaction, with a decision of the owner of its program over
+  the same list. A payload that a run without an end cites waits for that end: it
+  is not on the list, and the card names the run.
+- **JNL-54** (case). A run MUST NOT cite a payload that is erased. An approval
+  whose card is erased starts no new run: the owner approves the package again.
 - **JNL-51** (vector). A payload is erased only after the run's end.
   `commits` is the complete signed list, sorted; at least one is of this run,
   and none is first cited by the event itself. Refused as `run_order`,
@@ -476,8 +504,9 @@ It reads the export and a trust document, and nothing else:
 - **JNL-73** (vector). A verified report MUST say: the state and whether it is
   an end, the events, the last anchored `seq` and the events after it, payloads
   present, erased, withheld and given as digest only, decisions by the
-  protection of their keys, evidence, outcomes that a person called unknown, and
-  notes.
+  protection of their keys, evidence, outcomes that a person called unknown,
+  received decisions that no event used, and notes. An `answer`, and a `decline` that is
+  not about a criterion, need no such event and are not counted there.
 - **JNL-74** (vector). An export of format 0.1 is refused as
   `unsupported_format`: its first line is not a JSON object whose `line` is
   `header`, and its first 4096 bytes hold `mandate/journal-export/`. The verifier

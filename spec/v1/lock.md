@@ -81,6 +81,10 @@ mandate @ 1.0
   where it is stricter. The effective value is the strictest of the three. It
   is worked out when the run starts and recorded as `assurance` in the event
   `run_accepted`; it changes neither K nor B.
+- **LOCK-16** (case). The check of `sample_rows` and the question of `retest`
+  `stop` are questions of kind `answer` to the program's owner, and the answer is
+  `true` or `false`. After `false` the run writes nothing more and does not
+  succeed.
 - **LOCK-15** (case). While fewer than `supervised_runs` runs of a package have
   succeeded in the mode `supervised` on this computer, the runtime MUST NOT
   start it in the mode `live`. One export cannot show this count.

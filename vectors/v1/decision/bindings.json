@@ -1,0 +1,170 @@
+{
+ "about": "Whose keys count for a decision (DEC-64). Approvals stand in the order in which the ledger received them. Written and checked by make-b.mjs.",
+ "bindings": {
+  "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7": {
+   "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+   "roles": {
+    "owner": [
+     "sha256:9bf782760399adbe8d996cf7fcc58fcf6ab5b0d547d37e56970d662f6405d616"
+    ]
+   }
+  },
+  "sha256:99c2b3b6fff43d98037a42caea12fe0971757d10c083e13a64b05515fed2bcce": {
+   "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+   "roles": {
+    "owner": [
+     "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e"
+    ]
+   }
+  },
+  "sha256:7df76ec9f37866dcda61cff9135ed9fa1dec54a1ecad92ea2d80443bd3c3a242": {
+   "package": "sha256:a788a9fa0d089a222622e8c99971a1b4dd1b433d1b7eadcc61e00499a597af57",
+   "roles": {
+    "owner": [
+     "sha256:9bf782760399adbe8d996cf7fcc58fcf6ab5b0d547d37e56970d662f6405d616"
+    ]
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "erase-after-new-binding",
+   "why": "The owner lost the key of the run and approved a binding with a new one.",
+   "kind": "erase",
+   "role": "owner",
+   "binding": null,
+   "run": {
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+   },
+   "approvals": [
+    {
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+    },
+    {
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:99c2b3b6fff43d98037a42caea12fe0971757d10c083e13a64b05515fed2bcce"
+    },
+    {
+     "package": "sha256:a788a9fa0d089a222622e8c99971a1b4dd1b433d1b7eadcc61e00499a597af57",
+     "binding": "sha256:7df76ec9f37866dcda61cff9135ed9fa1dec54a1ecad92ea2d80443bd3c3a242"
+    }
+   ],
+   "expect": [
+    "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e"
+   ]
+  },
+  {
+   "name": "erase-under-old-binding",
+   "why": "No later binding was approved.",
+   "kind": "erase",
+   "role": "owner",
+   "binding": null,
+   "run": {
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+   },
+   "approvals": [
+    {
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+    }
+   ],
+   "expect": [
+    "sha256:9bf782760399adbe8d996cf7fcc58fcf6ab5b0d547d37e56970d662f6405d616"
+   ]
+  },
+  {
+   "name": "erase-of-dry-run",
+   "why": "The package was never approved, so the binding of the run counts.",
+   "kind": "erase",
+   "role": "owner",
+   "binding": null,
+   "run": {
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+   },
+   "approvals": [],
+   "expect": [
+    "sha256:9bf782760399adbe8d996cf7fcc58fcf6ab5b0d547d37e56970d662f6405d616"
+   ]
+  },
+  {
+   "name": "reconcile-after-new-binding",
+   "why": "An open send is settled with the new key. The record still names the binding of the run.",
+   "kind": "reconcile",
+   "role": "owner",
+   "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+   "run": {
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+   },
+   "approvals": [
+    {
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+    },
+    {
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:99c2b3b6fff43d98037a42caea12fe0971757d10c083e13a64b05515fed2bcce"
+    },
+    {
+     "package": "sha256:a788a9fa0d089a222622e8c99971a1b4dd1b433d1b7eadcc61e00499a597af57",
+     "binding": "sha256:7df76ec9f37866dcda61cff9135ed9fa1dec54a1ecad92ea2d80443bd3c3a242"
+    }
+   ],
+   "expect": [
+    "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e"
+   ]
+  },
+  {
+   "name": "approve-after-new-binding",
+   "why": "Any other question of the run keeps its binding.",
+   "kind": "approve",
+   "role": "owner",
+   "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+   "run": {
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+   },
+   "approvals": [
+    {
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+    },
+    {
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:99c2b3b6fff43d98037a42caea12fe0971757d10c083e13a64b05515fed2bcce"
+    },
+    {
+     "package": "sha256:a788a9fa0d089a222622e8c99971a1b4dd1b433d1b7eadcc61e00499a597af57",
+     "binding": "sha256:7df76ec9f37866dcda61cff9135ed9fa1dec54a1ecad92ea2d80443bd3c3a242"
+    }
+   ],
+   "expect": [
+    "sha256:9bf782760399adbe8d996cf7fcc58fcf6ab5b0d547d37e56970d662f6405d616"
+   ]
+  },
+  {
+   "name": "package-under-new-binding",
+   "why": "A package approval is checked with the binding that it names.",
+   "kind": "approve_package",
+   "role": "owner",
+   "binding": "sha256:99c2b3b6fff43d98037a42caea12fe0971757d10c083e13a64b05515fed2bcce",
+   "run": {
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+   },
+   "approvals": [
+    {
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7"
+    }
+   ],
+   "expect": [
+    "sha256:8045a9d7653bc8c9e2946aeb3ead160cad16e4a07a3ab04bdb742034de58bc4e"
+   ]
+  }
+ ]
+}
