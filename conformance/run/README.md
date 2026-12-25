@@ -186,9 +186,9 @@ breaks the case and not the format.
   way. The fence of JNL-23 keeps two workers apart whatever the number is, so the
   number sets only how long a dead run waits.
 - A model with a `destination` is asked nothing, in `test` and `dry_run` too, before
-  the owner approved the same package with the same binding in any mode (JNL-22,
-  JNL-22a). In those two modes a note names the decision, because
-  `package_approved` is for runs that write.
+  the owner approved the same package with the same binding in any mode (LOCK-25,
+  JNL-22, JNL-22a). In those two modes `egress_approved` names the decision,
+  because `package_approved` is for runs that write.
 - A request that did not leave, that has to wait or that is refused is a
   `command_throttled`: nothing was spent. The runtime waits as long as the service
   says, or 2, 4, 8, 16 and 32 seconds and a little more, and sends it a sixth time at

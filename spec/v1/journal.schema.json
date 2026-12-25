@@ -18,6 +18,74 @@
   "amounts": {
    "$ref": "decision.schema.json#/$defs/amounts"
   },
+  "cost": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [],
+   "properties": {
+    "tokens": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    },
+    "steps": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    },
+    "asks": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    },
+    "seconds": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    },
+    "spend": {
+     "type": "object",
+     "propertyNames": {
+      "$ref": "decision.schema.json#/$defs/currency"
+     },
+     "additionalProperties": {
+      "$ref": "decision.schema.json#/$defs/decimal"
+     }
+    },
+    "by_kind": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "cache_read",
+      "cache_write",
+      "input",
+      "output"
+     ],
+     "properties": {
+      "cache_read": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "cache_write": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "input": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "output": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      }
+     }
+    }
+   }
+  },
   "slot": {
    "type": "object",
    "additionalProperties": false,
@@ -93,6 +161,24 @@
     }
    }
   },
+  "manifest": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "paths"
+   ],
+   "properties": {
+    "paths": {
+     "type": "object",
+     "propertyNames": {
+      "$ref": "decision.schema.json#/$defs/name"
+     },
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   }
+  },
   "event": {
    "type": "object",
    "additionalProperties": false,
@@ -157,6 +243,7 @@
          "enum": [
           "run_accepted",
           "package_approved",
+          "egress_approved",
           "tariff_recorded",
           "lease_acquired",
           "lease_revoked",
@@ -239,6 +326,22 @@
       "properties": {
        "data": {
         "$ref": "#/$defs/data_package_approved"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "type": {
+        "const": "egress_approved"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "data": {
+        "$ref": "#/$defs/data_egress_approved"
        }
       }
      }
@@ -1324,6 +1427,40 @@
     }
    }
   },
+  "data_egress_approved": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "decision",
+    "mode",
+    "card",
+    "origin"
+   ],
+   "properties": {
+    "decision": {
+     "$ref": "decision.schema.json#/$defs/digest"
+    },
+    "mode": {
+     "enum": [
+      "supervised",
+      "live"
+     ]
+    },
+    "card": {
+     "$ref": "#/$defs/card"
+    },
+    "origin": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/origin"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
   "data_tariff_recorded": {
    "type": "object",
    "additionalProperties": false,
@@ -1789,7 +1926,7 @@
     "cost": {
      "anyOf": [
       {
-       "$ref": "#/$defs/amounts"
+       "$ref": "#/$defs/cost"
       },
       {
        "type": "null"
@@ -1856,7 +1993,7 @@
      "maximum": 9007199254740991
     },
     "cost": {
-     "$ref": "#/$defs/amounts"
+     "$ref": "#/$defs/cost"
     }
    }
   },

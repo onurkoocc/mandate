@@ -110,7 +110,10 @@ pub fn package_of(program: &str, manifest: &Json, libraries: &[Library]) -> Pack
                 (library.name.clone(), pin)
             })
             .collect(),
-        adapters: BTreeMap::from([("adapters.csv".to_owned(), pin)]),
+        adapters: BTreeMap::from([("adapters.csv".to_owned(), pin)])
+            .into_iter()
+            .filter(|(name, _)| program.contains(name))
+            .collect(),
         assurance: Assurance {
             supervised_runs: 0,
             sample_rows: 0,

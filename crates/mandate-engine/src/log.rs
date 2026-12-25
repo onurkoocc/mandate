@@ -8,10 +8,6 @@ use crate::json::{NULL, as_text, get, int, list, text};
 /// The notes of the engine (JNL-5). A replay reads from them what came from
 /// outside; to every other reader they only tell something.
 ///
-/// `{"decision","mode"}`: the approval that lets data leave for a model that is
-/// not on this computer, in a mode that writes nothing, or in any mode when it
-/// is another one than before.
-pub(crate) const LEAVE: &str = "x_egress";
 /// `{"steps":[{"step","tokens"}]}`: what each request has beside its texts.
 pub(crate) const SHARES: &str = "x_request_share";
 /// `{"command","attempt","reason","ms"}`: how long the run waits before it asks
@@ -79,6 +75,8 @@ pub(crate) struct Pause {
 
 pub(crate) struct Command {
     pub(crate) attempt: i64,
+    /// When this attempt was sent, in milliseconds since 1970.
+    pub(crate) at: i64,
     pub(crate) state: Did,
     /// The slot of the request.
     pub(crate) request: Json,
@@ -182,7 +180,7 @@ impl Log {
                     .retain(|_, one| !matches!(one.how, How::Held));
             }
             "tariff_recorded" => self.tariffs.extend(commit("tariff")),
-            "package_approved" | LEAVE => {
+            "package_approved" | "egress_approved" => {
                 self.leave = as_text(get(data, "decision")).map(str::to_owned);
             }
             SHARES => {
@@ -214,6 +212,7 @@ impl Log {
             "command_dispatched" => {
                 let one = Command {
                     attempt: int(data, "attempt"),
+                    at,
                     state: Did::Dispatched,
                     request: get(data, "request").clone(),
                     reserved: get(data, "reserved").clone(),

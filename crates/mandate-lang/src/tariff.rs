@@ -109,19 +109,39 @@ impl Tariff {
             }
             output = higher(output, band.output)?;
         }
-        let tokens = |n: Int| Dec::new(i128::from(n.get()), 0);
-        let cost = input
-            .times(tokens(tokens_in)?)?
-            .plus(output.times(tokens(tokens_out)?)?)?;
-        let unit = 10i128.checked_pow(cost.scale()).ok_or(Fault::Overflow)?;
-        let whole = cost
-            .coefficient()
-            .checked_add(unit.saturating_sub(1))
-            .and_then(|n| n.checked_div(unit));
-        whole
-            .and_then(|n| u64::try_from(n).ok())
-            .ok_or(Fault::Overflow)
+        rounded_up([(input, tokens_in), (output, tokens_out)])
     }
+
+    /// What a call has cost, in millionths of the currency, at the prices of a
+    /// minute of the UTC day. The tokens are those of `input`, `cache_read`,
+    /// `cache_write` and `output`.
+    ///
+    /// # Errors
+    ///
+    /// `overflow`, as for [`Tariff::reserve`], and for a minute that is in no
+    /// day.
+    pub fn cost(&self, minute: i64, tokens: [Int; 4]) -> std::result::Result<u64, Fault> {
+        let minute = u64::try_from(minute).map_err(|_| Fault::Overflow)?;
+        let mut bands = self.bands.iter();
+        let band = bands.find(|band| band.from <= minute && minute < band.to);
+        let band = band.ok_or(Fault::Overflow)?;
+        let prices = [band.input, band.cache_read, band.cache_write, band.output];
+        rounded_up(prices.into_iter().zip(tokens))
+    }
+}
+
+/// The sum of the tokens at their prices, rounded up once.
+fn rounded_up(all: impl IntoIterator<Item = (Dec, Int)>) -> std::result::Result<u64, Fault> {
+    let mut cost = Dec::ZERO;
+    for (price, tokens) in all {
+        cost = cost.plus(price.times(Dec::new(i128::from(tokens.get()), 0)?)?)?;
+    }
+    let unit = 10i128.checked_pow(cost.scale()).ok_or(Fault::Overflow)?;
+    let whole = cost.coefficient().checked_add(unit.saturating_sub(1));
+    whole
+        .and_then(|n| n.checked_div(unit))
+        .and_then(|n| u64::try_from(n).ok())
+        .ok_or(Fault::Overflow)
 }
 
 fn higher(a: Dec, b: Dec) -> std::result::Result<Dec, Fault> {

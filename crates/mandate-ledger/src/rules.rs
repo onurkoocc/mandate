@@ -86,6 +86,7 @@ impl State {
             State::Accepted => matches!(
                 event,
                 "package_approved"
+                    | "egress_approved"
                     | "tariff_recorded"
                     | "lease_acquired"
                     | "lease_revoked"
@@ -123,7 +124,11 @@ pub(crate) fn is_anchored(event: &str) -> bool {
     State::of(event).is_some()
         || matches!(
             event,
-            "package_approved" | "decision_received" | "action_committed" | "payload_erased"
+            "package_approved"
+                | "egress_approved"
+                | "decision_received"
+                | "action_committed"
+                | "payload_erased"
         )
 }
 
@@ -187,9 +192,12 @@ pub struct Action {
 #[derive(Clone, Debug)]
 struct Command {
     state: &'static str,
+    asks: bool,
     attempt: i64,
     reserved: Json,
     unknown_costs: BTreeSet<i64>,
+    /// The last attempt that was sent before a tariff was recorded.
+    unpriced: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -233,6 +241,8 @@ pub struct Run {
     roles: BTreeSet<String>,
     contracts: BTreeMap<String, Json>,
     limits: Json,
+    /// Whether a tariff was recorded.
+    priced: bool,
     approved: BTreeSet<String>,
     fence: i64,
     leased: bool,
@@ -287,6 +297,34 @@ struct Asked<'a> {
     payload: &'a Json,
     expires: &'a Json,
     card: &'a Json,
+}
+
+/// Whether a cost names the tokens of each kind when a model was asked, their
+/// sum and an amount in the currency of the limit, and no token and no money
+/// when none was (JNL-94). What the tokens cost follows from payloads, which a
+/// reader of an export checks.
+fn fits_cost(command: &Command, attempt: i64, cost: &Json, limits: &Json) -> bool {
+    if is_null(cost) {
+        return true;
+    }
+    let (by_kind, spend) = (get(cost, "by_kind"), get(cost, "spend"));
+    if !command.asks {
+        return is_null(by_kind) && is_null(spend) && is_null(get(cost, "tokens"));
+    }
+    let mut sum = Some(0_i64);
+    for (_, n) in members(by_kind) {
+        sum = sum.and_then(|sum| sum.checked_add(crate::bytes::as_int(n)?));
+    }
+    let limit = get(limits, "spend");
+    let mut currencies = members(spend);
+    let limited = currencies
+        .next()
+        .is_some_and(|(currency, _)| !is_null(get(limit, currency)));
+    !is_null(by_kind)
+        && sum == crate::bytes::as_int(get(cost, "tokens"))
+        && limited
+        && currencies.next().is_none()
+        && attempt > command.unpriced
 }
 
 /// Whether the members of a record fit its kind (DEC-3).
@@ -363,6 +401,7 @@ impl Run {
             roles: BTreeSet::new(),
             contracts: BTreeMap::new(),
             limits: Json::Null,
+            priced: false,
             approved: BTreeSet::new(),
             fence: 0,
             leased: false,
@@ -620,7 +659,21 @@ impl Run {
             named,
         };
         match kind {
-            "package_approved" => self.package_approved(&next),
+            "package_approved" => {
+                self.use_up(data)?;
+                let mode = self.approval(&next)?;
+                self.approved.insert(mode);
+                Ok(())
+            }
+            "egress_approved" => {
+                let signed = self.approval(&next)?;
+                let covers = !self.sends() || signed == self.mode() || signed == "live";
+                need(covers, "egress_not_approved")
+            }
+            "tariff_recorded" => {
+                self.priced = true;
+                Ok(())
+            }
             "lease_acquired" => {
                 need(int(data, "fence") > self.fence, "lease_order")?;
                 self.fence = int(data, "fence");
@@ -716,12 +769,16 @@ impl Run {
         need(all, "open_command_at_end")
     }
 
-    /// DEC-45 to DEC-55, and that no decision counts twice.
-    fn decide(&mut self, next: &Next<'_>, asked: &Asked<'_>) -> Result<Json, &'static str> {
+    /// No decision counts twice (JNL-26).
+    fn use_up(&mut self, data: &Json) -> Judged {
+        let id = text(data, "decision").to_owned();
+        need(self.used.insert(id), "decision_reused")
+    }
+
+    /// DEC-45 to DEC-55.
+    fn decide(&self, next: &Next<'_>, asked: &Asked<'_>) -> Result<Json, &'static str> {
         let envelope = next.named.envelope.ok_or("decision_missing")?;
         let record = get(envelope, "record");
-        let id = text(next.data, "decision").to_owned();
-        need(self.used.insert(id), "decision_reused")?;
         need(fits_kind(record), "shape")?;
         let origin = signed_origin(envelope)?;
         need(get(next.data, "origin") == &origin, "origin_mismatch")?;
@@ -767,8 +824,9 @@ impl Run {
         Ok(one.record.clone())
     }
 
-    fn package_approved(&mut self, next: &Next<'_>) -> Judged {
-        let accepted = self.accepted.clone();
+    /// The mode that a person signed for this package and this binding.
+    fn approval(&self, next: &Next<'_>) -> Result<String, &'static str> {
+        let accepted = &self.accepted;
         let expires = next
             .named
             .decision()
@@ -777,13 +835,13 @@ impl Run {
             next,
             &Asked {
                 kinds: &["approve_package"],
-                role: text(&accepted, "owner"),
-                package: get(&accepted, "package"),
-                binding: get(&accepted, "binding"),
+                role: text(accepted, "owner"),
+                package: get(accepted, "package"),
+                binding: get(accepted, "binding"),
                 run: Json::Null,
                 command: Json::Null,
                 revision: Json::Null,
-                subject: text(&accepted, "package").to_owned(),
+                subject: text(accepted, "package").to_owned(),
                 payload: &Json::Null,
                 expires,
                 card: get(next.data, "card"),
@@ -794,8 +852,7 @@ impl Run {
             text(get(&record, "terms"), "mode") == mode,
             "terms_mismatch",
         )?;
-        self.approved.insert(mode.to_owned());
-        Ok(())
+        Ok(mode.to_owned())
     }
 
     fn payload_erased(&mut self, next: &Next<'_>) -> Judged {
@@ -812,6 +869,7 @@ impl Run {
                 .named
                 .decision()
                 .map_or(&crate::bytes::NULL, |r| get(r, "expires"));
+            self.use_up(next.data)?;
             self.decide(
                 next,
                 &Asked {
@@ -930,6 +988,10 @@ impl Run {
                 };
                 need(current && fits, order)?;
                 command.state = if well { "succeeded" } else { "failed" };
+                need(
+                    fits_cost(command, attempt, cost, &self.limits),
+                    "cost_mismatch",
+                )?;
                 if is_null(cost) {
                     command.unknown_costs.insert(attempt);
                     self.hold(&key, "unknown");
@@ -953,6 +1015,10 @@ impl Run {
             }
             _ => {
                 need(command.unknown_costs.remove(&attempt), order)?;
+                need(
+                    fits_cost(command, attempt, cost, &self.limits),
+                    "cost_mismatch",
+                )?;
                 self.settle(&key, cost)
             }
         }
@@ -975,13 +1041,17 @@ impl Run {
             return Err(over);
         }
         let unknown_costs = old.map(|c| c.unknown_costs.clone()).unwrap_or_default();
+        let before = old.map_or(0, |c| c.unpriced);
+        let unpriced = if self.priced { before } else { key.1 };
         self.commands.insert(
             next.command.to_owned(),
             Command {
                 state: "dispatched",
+                asks: text(next.data, "kind") == "infer",
                 attempt: key.1,
                 reserved: reserved.clone(),
                 unknown_costs,
+                unpriced,
             },
         );
         let held = Reservation {

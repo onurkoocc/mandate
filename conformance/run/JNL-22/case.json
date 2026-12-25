@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "JNL-22",
   "title": "A model of a company is asked nothing in any mode before the owner approved the package with it.",
-  "rules": [],
+  "rules": ["LOCK-25"],
   "approved": null,
   "destination": { "company": "Made Up Ltd", "country": "US" },
   "inputs": { "notes": { "texts": { "a.txt": "1" } } },

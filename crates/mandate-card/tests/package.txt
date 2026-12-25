@@ -20,12 +20,12 @@ Other programs it uses
 
 The model it asks
   It is given data up to confidential.
-  small from made-up, at http://localhost:1
+  small from made_up, at http://localhost:1
   The service gives no exact name. When it changes the model behind this name without saying so, nobody notices.
   It works at its usual effort.
   One answer has at most 2000 tokens.
   Data goes to a program on this computer. Nobody can see here whether it hands the data on to another computer.
-  Nothing is sent there, not even to count its tokens, before a card like this one is signed.
+  Nothing is sent there, not even to count its tokens, before a card like this one is signed. After that data goes there also in runs of the modes test and dry_run, which write nothing.
   It is told: Read the number.
   It is given, for each row: r.no
 
@@ -60,9 +60,9 @@ Protection
   When the service says that another model answered, that answer is not used and the run stops.
 
 Who decides
-  Clerk: who holds the key sha256:a02a34ec084dfdc699c95e8b1587211c66034c27744a3d5a0940d33868edbe6a
-  Owner: who holds the key sha256:9db6ff163d2496727d214fb4e1911ef5fa06a7996ff19bbfb16015f278394b41
-  Owner approves this program.
+  Clerk (clerk): who holds the key sha256:a02a34ec084dfdc699c95e8b1587211c66034c27744a3d5a0940d33868edbe6a
+  Owner (owner): who holds the key sha256:9db6ff163d2496727d214fb4e1911ef5fa06a7996ff19bbfb16015f278394b41
+  Owner (owner) approves this program.
 
 The whole program, as it runs
   mandate @ 1.0
@@ -103,10 +103,10 @@ The whole program, as it runs
   }
 
 What you sign
-  Library std.table, version 1.0.0, sha256:made-up
+  Library std.table, version 1.0.0, sha256:c23139881111025d407ec29c229a284911718f14cb144769ad47db9f7cd22a9b
   It needs no more isolation from this computer than every program of this release has.
-  Package sha256:588060eb51ab65e66b3e4f11c02f24e0a87b352a138ee2e58b810646e940a599
-  Settings of this computer sha256:ad9aeb1e5f0955e0eb0870040ade55d6e665c7c88bc2ec251dc754cdad6a5c3b
+  Package sha256:98e0ebee538e53d493c571c1dd5a898a619a1aa45a1942899736d01463b074ac
+  Settings of this computer sha256:eecb1210f1693d73c69a4873d16f5212c6c7e4186f114d4077205822b222a415
 An approval cannot be taken back. It holds until its end date, if it has one, or until your key ends.
 
 Protection of your key: software. The key is a file on this computer, and any program that runs under your account can sign with it.

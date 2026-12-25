@@ -2,10 +2,11 @@ use mandate_card::Kept;
 use mandate_ledger::{Class, Error as Refused, Evidence, Ledger, Payload, Purpose, Tx, time_ms};
 use mandate_runtime::Json;
 
+use crate::engine::stored;
 use crate::json::{NULL, as_text, get, list, object, text, word};
 use crate::log::Log;
 use crate::seam::{Halted, Stop, Why};
-use crate::{Alter, Error};
+use crate::{Alter, Error, Settings};
 
 /// A part of the data of an event. What stands under a commitment is given
 /// as its value.
@@ -251,6 +252,48 @@ impl<'j, 'h> Journal<'j, 'h> {
         match written {
             Ok(true) => Ok(()),
             Ok(false) => halt(Why::Stopping),
+            Err(refused) => {
+                if !matches!(refused, Refused::Stopped | Refused::Unanswered) {
+                    self.again()?;
+                }
+                error(refused.into())
+            }
+        }
+    }
+
+    /// Whether data of the run may leave this computer for a model now. An
+    /// approval that the journal does not name yet is found, judged and written
+    /// down in one transaction.
+    pub(crate) fn may_leave(&mut self, accepted: &Json, settings: &Settings) -> Result<bool, Stop> {
+        use crate::start::{leave, name_approval};
+        let known = self.log.leave.clone();
+        let found = self.read(|tx| leave(tx, accepted, settings).map_err(stored))?;
+        let Some(found) = found else {
+            return Ok(false);
+        };
+        if known.as_ref() == Some(&found.0) {
+            return Ok(true);
+        }
+        let Journal {
+            ledger,
+            run,
+            log,
+            fence,
+            ..
+        } = self;
+        let written = ledger.write_held(run, *fence, |tx| {
+            catch_up(tx, run, log)?;
+            let Some(found) = leave(tx, accepted, settings).map_err(stored)? else {
+                return Ok(false);
+            };
+            if log.leave.as_ref() != Some(&found.0) {
+                name_approval(tx, run, "egress_approved", found)?;
+                catch_up(tx, run, log)?;
+            }
+            Ok(true)
+        });
+        match written {
+            Ok(may) => Ok(may),
             Err(refused) => {
                 if !matches!(refused, Refused::Stopped | Refused::Unanswered) {
                     self.again()?;

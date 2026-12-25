@@ -138,7 +138,7 @@ fn nothing_leaves_in_any_mode_before_a_card_with_this_program_and_binding_is_sig
     assert_eq!(text(&tried, "reason"), "proxy_refused");
     assert_eq!(proxy.lines(), ["CONNECT api.anthropic.com:443 HTTP/1.1"]);
     let journal = export(&desk, text(&tried, "run"));
-    assert!(journal.contains(r#""type":"x_egress""#));
+    assert!(journal.contains(r#""type":"egress_approved""#));
     assert!(!journal.contains(KEY));
 
     person(&desk, &outside("anthropic/claude-sonnet-5-6"));

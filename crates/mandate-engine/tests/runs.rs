@@ -170,6 +170,53 @@ fn the_rows_to_check_are_spread_and_a_replay_shows_them_again() {
     assert_eq!(seen.len(), 3, "{seen:?}");
 }
 
+#[test]
+fn a_run_that_writes_no_file_shows_its_rows_to_check_too() {
+    let (mut computer, key) = (Computer::new("sample-result"), Key::new(1));
+    computer.assurance = Some(Assurance {
+        supervised_runs: 0,
+        sample_rows: 1,
+        retest: Retest::Stop,
+    });
+    let program = PROGRAM
+        .replace("role owner", "use std.table.{check}\nrole owner")
+        .replace("use adapters.csv.{write_new_csv}\n", "")
+        .replace("output out: Folder \"Results\"\n", "")
+        .replace("caps [fs.write_new(out)]", "caps []")
+        .replace("(no: Text) -> Bool", "(rows: Table<Row>) -> Int")
+        .replace(
+            "\nworkflow",
+            "\ncontract Named(r: Row) { accept named \"It has a number\" by static len(r.no) > 0 }\nworkflow",
+        )
+        .replace(
+            "  write_new_csv(out, \"{no}.csv\", [Row { no: no }])\n  true",
+            "  let c = check(rows, Named)\n  ignore(c.open, \"none\")\n  len(c.accepted)",
+        );
+    let package = package_of(&program, &computer.manifest, &[Library::std_table()]);
+    let binding = binding(&package, &[&key]);
+    let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &binding, "live", &key);
+    let input = json(r#"{"rows":[{"no":"A-1"}]}"#);
+    for (answer, state) in [("false", "failed"), ("true", "succeeded")] {
+        let begun = engine
+            .start(&package, &binding, &[], "live", &input)
+            .unwrap();
+        assert_eq!(begun.state, "waiting");
+        let answer = json(answer);
+        let form = Form::Question {
+            run: &begun.run,
+            nth: 1,
+            deed: Deed::Answer(&answer),
+        };
+        let prepared = engine.prepare("ana", &form).unwrap();
+        assert!(prepared.card.contains("A-1"), "{}", prepared.card);
+        let signed = key.sign(&prepared.record);
+        let done = engine.decide(&signed, Some(&answer)).unwrap().unwrap();
+        assert_eq!(done.state, state);
+        assert!(engine.replay(&begun.run, None).unwrap().complete);
+    }
+}
+
 /// Two runs of it write one file in common and one of their own.
 fn sharing(computer: &mut Computer) -> Package {
     computer.manifest = keyed();

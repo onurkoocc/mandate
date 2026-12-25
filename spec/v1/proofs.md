@@ -160,13 +160,14 @@ the faults in its list, that a test fails.
 | LOCK-13 | vector |  | `lock/files.json`: a file without signatures, a setting missing |
 | LOCK-14 | vector |  | `lock/settings.json`: the strictest of each, looser settings change nothing |
 | LOCK-16 | case |  | case LOCK-16 |
-| LOCK-17 | case |  | case LOCK-16; case LOCK-17; `crates/mandate-engine/tests/runs.rs`: the_rows_to_check_are_spread_and_a_replay_shows_them_again |
+| LOCK-17 | case |  | case LOCK-16; case LOCK-17; `crates/mandate-engine/tests/runs.rs`: the_rows_to_check_are_spread_and_a_replay_shows_them_again, a_run_that_writes_no_file_shows_its_rows_to_check_too |
 | LOCK-18 | vector |  | `lock/sample.json`: some of many rows, as many rows in another run, one row more in the run, one row more in the setting, one of two rows, one of two rows in another run, as many as there are, fewer than the setting, no row, a setting of none, the most that the setting allows |
 | LOCK-15 | case |  | case LOCK-15; case LOCK-15a |
 | LOCK-20 | vector |  | `lock/files.json`: a file without signatures, one signature, two signatures and an earlier version; `lock/packages.json`: the package of files.json |
 | LOCK-21 | vector |  | `lock/packages.json`: another program, another library, another version of a library, another adapter, another version of an adapter, fewer supervised runs, fewer rows shown, tests run again without asking |
 | LOCK-22 | vector |  | `lock/files.json`: a comment in the program, two signatures and an earlier version |
 | LOCK-23 | case |  | case JNL-54; case LOCK-23; `crates/mandate-engine/tests/runs.rs`: an_approval_holds_for_the_binding_that_it_names |
+| LOCK-25 | case | `egress_not_approved` | case JNL-22; case JNL-22a; `crates/mandate-engine/tests/models.rs`: data_leaves_only_with_an_approval_of_this_package_and_binding, a_model_that_may_hand_the_question_on_needs_the_approval_of_one_elsewhere, an_approval_that_ends_between_two_rows_lets_no_other_row_leave |
 | LOCK-24 | case |  | case LOCK-24 |
 | LOCK-30 | vector | `library_mismatch` | `lock/closure.json`: a required library pinned under another version, a library that the reader has not loaded; `lock/files.json`: a loaded library that is not the pinned one; `lock/libraries.json`: std.table, a library that requires another, a library that is a list, a library whose name is no path, a library without a version of numbers, modules that are a list, a requirement whose name is no path, functions that are no list, a later format of a library, a library without its format, a library with another member, a requirement without a digest |
 | LOCK-31 | vector | `intrinsics` | `lock/libraries.json`: std.table, std.table without one of its functions, another library with functions of the language |
@@ -177,7 +178,7 @@ the faults in its list, that a test fails.
 | LOCK-43 | case | `adapter_tools` | case LOCK-43 |
 | LOCK-44 | vector |  | `lock/adapters.json`: an operation with a key and a way to reconcile, an unknown effect, an unknown retry, a key that is no name, a way to reconcile that is no name, a way to reconcile that does not exist, a way to reconcile that nothing uses, a write that says it only reads, idempotent without a key, a key that is no input, reconciled by a write |
 | LOCK-45 | vector | `operation` | `lock/adapters.json`: touches that are no list, an unknown kind of place, a kind of place twice, kinds of place out of order, a read that touches an output |
-| LOCK-46 | case |  | case LOCK-46 |
+| LOCK-46 | vector | `adapter_schema` | `lock/adapters.json`: every word that a schema may use, a number with a fraction in a schema, an unknown word in a schema, an unknown word deep in a schema, a word that only notes something for others, a schema with several types, a schema with alternatives, a schema that is a truth value, other members under a schema, a length below zero, a required name that is no text, a choice of nothing, a choice and one value together, a loose schema of the input; case LOCK-46 |
 | LOCK-50 | vector |  | `lock/bindings.json`: no model, another holder of the role, a model on this computer, another model, other weights under the same name, another model for one step, another model for the other step; `lock/separate.json`: a new model changes only B |
 | LOCK-51 | vector | `binding` | `lock/bindings.json`: a model on this computer, another model, other weights under the same name, a model elsewhere, a model missing, a model that does not say its revision, a model that nothing needs, a revision that is empty, a provider that is no name, a model without a name, an effort that is empty, a secret without a name, an answer of no tokens, an address that is a number, an address that is none, a fragment in the address, a password in the address, another protocol, a query in the address, a destination with another member, a destination without a company, a destination whose country is no code, a model with another member, http to another computer, a user name in the address, a model elsewhere that does not say where, a model for a step and none for the rest |
 | LOCK-57 | vector | `binding` | `lock/bindings.json`: another model for one step, another model for the other step, other models for two steps of three, a step beside two of one name, no step in models_by_step, models_by_step as null, models_by_step as a list, a step that is no name, a step without a model, a step whose model has another member, a step whose model is elsewhere and does not say where, a step that the program does not have, a step whose name two steps have, no step left for the model of the binding, a model for a step and none for the rest, a model for a step of a program that calls none; `lock/steps.json`: one step, two steps, not in the order of their names, a step inside a branch, one name in two branches |
@@ -188,7 +189,7 @@ the faults in its list, that a test fails.
 | LOCK-55 | vector | `binding_package` | `lock/bindings.json`: a binding for another package, a package that is no digest |
 | LOCK-60 | vector | `tariff` | `lock/tariffs.json`: two bands, the highest price counts, a later format of a tariff, a tariff with another member, a tariff without a time, a tariff in a currency that does not exist, a tariff without a model, a tariff whose provider is no name, a source with another member, an unknown kind of source, a source that says nothing, no band, a band with another member, a band that starts before the day, a band that ends after the day, a gap between bands, bands that overlap, a band of no time, a day that ends early, a negative price, a price with a zero at the end, a price without its source |
 | LOCK-61 | vector |  | `lock/separate.json`: a model and its tariff, a new tariff changes only T |
-| LOCK-62 | vector |  | `lock/tariffs.json`: two bands, the highest price counts, rounded up once, after the sum, a sum that a double would round up, writing to the cache costs more than input, nothing used |
+| LOCK-62 | vector |  | `lock/tariffs.json`: two bands, the highest price counts, rounded up once, after the sum, a sum that a double would round up, writing to the cache costs more than input, the cost of every kind of token in the first band, the last minute of the first band, the first minute of the second band, the last minute of the day, a cost that is rounded up once, after the sum, a cost of nothing, nothing used |
 | LOCK-63 | case |  | case IR-55d; case LOCK-63 |
 | LOCK-64 | case |  | `crates/mandate-engine/tests/models.rs`: each_step_asks_its_own_model_at_its_own_price |
 | LOCK-70 | vector |  | `lock/files.json`: one signature, the program changed after signing, an adapter changed after signing, a protection loosened after signing, the earlier version changed after signing, the time changed after signing, the key changed after signing |
@@ -254,6 +255,7 @@ the faults in its list, that a test fails.
 | DEC-62 | case |  | case D19; case DEC-62 |
 | DEC-63 | case |  | case DEC-63 |
 | DEC-66 | case |  | case D01; case IR-103 |
+| DEC-67 | case |  | `crates/mandate-card/tests/cards.rs`: no_member_of_a_package_or_a_binding_changes_behind_the_card, a_card_tells_two_roles_of_one_label_apart, what_no_card_can_show_gets_no_card |
 | DEC-60 | case |  | case D19a |
 
 ## journal.md
@@ -268,18 +270,21 @@ the faults in its list, that a test fails.
 | JNL-6 | vector |  | `journal/index.json`: unknown-feature, unknown-export-feature |
 | JNL-7 | case |  | case D13b; case D15; case D15a; case JNL-24; case JNL-24d; case JNL-7; case JNL-7a; case JNL-7b |
 | JNL-8 | case |  | case CAN-44; case JNL-8 |
-| JNL-10 | vector |  | `journal/index.json`: changed-payload, changed-salt, changed-file, card-not-text, withheld-as-other-purpose |
+| JNL-10 | vector | `payload_mismatch` | `journal/index.json`: changed-payload, changed-salt, changed-file, card-not-text, tariff-of-other-form, tariff-with-gap, tariff-with-overlap, tariff-out-of-range, manifest-of-other-form, withheld-as-other-purpose |
 | JNL-15 | vector | `depth`, `payload_mismatch` | `journal/index.json`: deepest, too-deep-payload, one-commitment-two-classes |
 | JNL-11 | case |  | case JNL-7; `crates/mandate-ledger/tests/ledger.rs`: an_erasure_leaves_no_old_byte_in_the_files |
 | JNL-12 | case |  | case D17; case D17a |
 | JNL-13 | vector |  | `journal/keyed.json`: mandate/operation/1.0; case JNL-13; case JNL-14; case JNL-53 |
 | JNL-16 | case |  | case JNL-16 |
 | JNL-14 | case |  | `journal/keyed.json`: mandate/idempotency/1.0; case JNL-14 |
+| JNL-95 | case |  | `crates/mandate-card/tests/cards.rs`: what_a_person_is_asked_is_stored_in_the_form_of_the_page |
 | JNL-20 | vector | `run_order` | `journal/index.json`: stopped, wrong-state-order, accepted-twice, begins-running |
 | JNL-21 | vector | `run_order` | `journal/index.json`: event-after-end, work-while-waiting, erased-before-end; case D18 |
 | JNL-22 | vector | `terms_mismatch` | `journal/index.json`: package-not-approved, other-mode, approved-twice, live-covers-supervised |
+| JNL-93 | vector | `terms_mismatch` | `journal/index.json`: egress-approved, egress-on-used-approval, egress-before-start, egress-by-supervised-approval, egress-below-mode, egress-for-other-mode, egress-for-other-binding, egress-after-approval-ended, egress-on-hidden-card, egress-is-no-package-approval, egress-while-waiting, egress-decision-missing |
 | JNL-23 | vector | `lease_order` | `journal/index.json`: old-fence, no-worker, fence-again, revoked-twice, revoked-other-lease, sent-without-lease; case D14a; case D14c; case D15b; case JNL-23; case JNL-23a |
 | JNL-24 | vector | `command_order` | `journal/index.json`: lost-charge, answer-after-possible-charge, attempt-skipped, called-after-answer, read-again, answer-of-other-attempt, success-without-result, success-with-fault, failure-without-fault, throttled-twice, throttled-other-attempt, charge-after-answer, charge-of-other-attempt, charge-of-other-amount, settled-twice, map-started-twice, map-ended-unstarted, map-ended-twice, map-of-too-many |
+| JNL-94 | vector | `cost_mismatch` | `journal/index.json`: full, hard, cost-in-other-band, cost-over-two-bands, late-cost-in-band-of-call, cost-of-every-kind, cost-of-withheld-request, cost-without-kinds, cost-of-other-sum, cost-without-sum, cost-of-other-amount, cost-of-other-band, cost-finer-than-millionths, cost-without-spend, cost-in-other-currency, cost-in-two-currencies, cost-of-other-model, cost-of-other-provider, cost-by-two-tariffs, cost-without-tariff, cost-by-late-tariff, cost-in-currency-of-no-limit, cost-withheld-without-spend, cost-withheld-without-tariff, request-without-model, request-of-nothing, request-with-more, request-of-empty-model, spend-of-a-read, tokens-of-a-read, cost-of-a-read-by-kind, late-cost-of-other-amount |
 | JNL-25 | vector | `wait_order`, `wait_left_open` | `journal/index.json`: question-left-open, expired-early, budget-asked-of-other-role, role-not-in-program, waits-for-other, asked-twice, reconcile-of-nothing, answer-about-action, approval-of-nothing, card-after-answer, answer-after-close, expired-after-close, expired-without-deadline, closed-twice; case D18 |
 | JNL-26 | vector | `decision_reused` | `journal/index.json`: no-user-verification, wrong-origin, unknown-member-key, other-revision, foreign-decision, unseen, hidden-field, late-decision, decision-reused, ended-key, approval-used-twice, reconcile-used-twice, card-of-earlier-state |
 | JNL-27 | vector |  | `journal/index.json`: reconcile-of-earlier-send, reconcile-after-unsent-visit, allowed-by-other-decision, found-with-decision |
@@ -330,6 +335,6 @@ the faults in its list, that a test fails.
 | JNL-70 | case |  | case JNL-70 |
 | JNL-71 | vector |  | `journal/index.json`: changed-byte, changed-hash, changed-and-chained |
 | JNL-72 | vector |  | `journal/index.json`: full, changed-byte, not-json, unknown-feature |
-| JNL-73 | vector |  | `journal/index.json`: full, hard, dry-run, unfinished, erased, withheld, outcome-never-known, unused-decision; case D21 |
+| JNL-73 | vector |  | `journal/index.json`: full, hard, dry-run, unfinished, erased, withheld, outcome-never-known, possible-charge-at-end, unused-decision, cost-of-withheld-request; case D21 |
 | JNL-74 | vector |  | `journal/index.json`: other-export-format, old-export |
 | JNL-75 | case |  | `crates/verify-journal/tests/journal.rs`: the_verifier_shares_no_code_with_the_compiler_or_the_runtime |

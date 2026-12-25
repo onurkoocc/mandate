@@ -179,7 +179,8 @@ without a name.
    exactly this program with exactly this binding nothing is sent in any mode,
    not even to count tokens: `egress_not_approved`. Another model, address or
    program needs another approval. A new price does not. The member who signed
-must still have the key and the role before each request.
+must still have the key and the role before each request. The journal names the
+approval that each request rests on.
 
 A run that is refused by the service or the network waits as
 `attention_required` and names the reason; `resume` goes on after it is mended.

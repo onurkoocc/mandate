@@ -58,6 +58,7 @@ function shapeFault(schema, v, file) {
     if (t !== schema.type) return "shape";
   }
   if (typeof v === "string" && schema.pattern && !new RegExp(schema.pattern, "u").test(v)) return "shape";
+  if (typeof v === "string" && [...v].length < (schema.minLength ?? 0)) return "shape";
   if (typeof v === "number" && (v < (schema.minimum ?? v) || v > (schema.maximum ?? v))) return "shape";
   if (Array.isArray(v)) {
     if (v.length < (schema.minItems ?? 0)) return "shape";
@@ -261,17 +262,18 @@ const NEXT = {
 const words = (s) => s.trim().split(/\s+/);
 const WORK = words(`budget_exceeded asks_exhausted violation command_dispatched command_completed command_throttled charge_possible charge_settled map_started map_ended
   action_prepared action_committed action_confirmed action_rejected action_not_sent action_unknown action_would_apply
-  operation_claimed operation_reused operation_conflict operation_held operation_taken_over operation_reconciled tariff_recorded`);
+  operation_claimed operation_reused operation_conflict operation_held operation_taken_over operation_reconciled tariff_recorded egress_approved`);
 const ANSWER = words("card_shown decision_received decision_refused wait_expired wait_closed limits_raised action_authorized evidence_recorded action_reconciled action_cancelled charge_possible charge_settled lease_acquired lease_revoked cancel_requested");
 const ALLOWED = {
-  accepted: words("package_approved tariff_recorded lease_acquired lease_revoked cancel_requested"),
+  accepted: words("package_approved egress_approved tariff_recorded lease_acquired lease_revoked cancel_requested"),
   running: [...WORK, ...ANSWER, "wait_opened"],
   waiting: ANSWER,
   attention_required: [...ANSWER, "wait_opened"],
   ended: ["charge_settled", "payload_erased"],
 };
-const ANCHORED = new Set(words("run_accepted run_running run_waiting run_attention_required run_succeeded run_failed run_cancelled package_approved decision_received action_committed payload_erased"));
+const ANCHORED = new Set(words("run_accepted run_running run_waiting run_attention_required run_succeeded run_failed run_cancelled package_approved egress_approved decision_received action_committed payload_erased"));
 const KINDS = { approve: ["approve", "decline"], answer: ["answer"], budget: ["raise_limits", "decline"], reconcile: ["reconcile"] };
+const TOKENS = ["cache_read", "cache_write", "input", "output"];
 const DAY = 86400000;
 const SILENCE = 600000;
 const sorted = (list) => list.every((x, i) => i === 0 || list[i - 1] < x);
@@ -416,6 +418,7 @@ function verifySteps(bytes, trust) {
     if (commitTo(p.of, p.salt, p.value) !== p.commit) throw new Refusal("payload_mismatch", slot.seq);
     if (p.data !== null && tagged(sha(unb64(p.data))) !== p.value) throw new Refusal("payload_mismatch", slot.seq);
     if (p.of === "card" ? typeof p.value !== "string" : p.of === "file" && !/^sha256:[0-9a-f]{64}$/.test(p.value)) throw new Refusal("payload_mismatch", slot.seq);
+    if ((p.of === "tariff" && !isTariff(p.value)) || (p.of === "manifest" && !isManifest(p.value))) throw new Refusal("payload_mismatch", slot.seq);
     if (p.of === "file" && p.data === null) tally.digest_only += 1;
     payload.set(p.commit, p.value);
   }
@@ -448,10 +451,33 @@ function verifySteps(bytes, trust) {
     decisions.set(l.id, l.envelope);
   }
   const roles = new Set(Object.entries(by.package[0].program.defs).filter(([, d]) => d?.kind === "role").map(([name]) => name));
-  const report = replay(events, header, trust, decisions, evidence, cited, contracts, roles);
+  const report = replay(events, header, trust, decisions, evidence, cited, contracts, roles, payload);
   return { ...report, events: events.length, anchored_through: last, unanchored: events.length - last, payloads: tally, evidence: evidence.size };
 }
 
+const isManifest = (v) => { try { needShape("journal", "manifest", v); return true; } catch { return false; } };
+const isTariff = (v) => {
+  try { needShape("lock", "Tariff", v); } catch { return false; }
+  if (v.bands.at(-1).to !== 1440 || !v.bands.every((b, i) => b.from === (v.bands[i - 1]?.to ?? 0) && b.from < b.to)) return false;
+  return v.bands.every((b) => TOKENS.every((k) => BigInt(b[k].replace(".", "")) < 1n << 127n));
+};
+const isAsking = (v) => v !== null && typeof v === "object" && same(Object.keys(v).sort(), ["give", "model", "prompt", "provider", "schema", "step"]) && ["model", "provider", "step"].every((k) => typeof v[k] === "string" && v[k] !== "");
+const isKnown = ({ request, tariffs }) => request !== undefined && !tariffs.includes(undefined);
+function costFits(cost, { kind, at, request, tariffs }, limits) {
+  if (cost === null) return true;
+  if (kind !== "infer") return ["by_kind", "spend", "tokens"].every((k) => cost[k] === undefined);
+  if (cost.by_kind === undefined || cost.tokens !== TOKENS.reduce((sum, k) => sum + cost.by_kind[k], 0)) return false;
+  const paid = Object.keys(cost.spend ?? {});
+  if (paid.length !== 1 || limits.spend?.[paid[0]] === undefined || tariffs.length === 0) return false;
+  if (!isKnown({ request, tariffs })) return true;
+  const own = tariffs.filter((t) => t.model === request.model && t.provider === request.provider);
+  if (own.length !== 1 || own[0].currency !== paid[0]) return false;
+  const minute = Math.floor(Date.parse(at) / 60000) % 1440;
+  const band = own[0].bands.find((b) => b.from <= minute && minute < b.to);
+  const exact = TOKENS.reduce((sum, k) => sum + BigInt(cost.by_kind[k]) * cents(band[k]), 0n);
+  const unit = 10n ** 18n;
+  return cents(cost.spend[paid[0]]) === ((exact + unit - 1n) / unit) * 10n ** 12n;
+}
 function contractsOf(program) {
   return (x, method, role = null) => {
     const definition = Object.hasOwn(program.defs, x.contract) ? program.defs[x.contract] : null;
@@ -483,7 +509,7 @@ const packageDigest = (line) => {
   return digest(line.document);
 };
 
-function replay(events, header, trust, decisions, evidence, cited, contracts, roles) {
+function replay(events, header, trust, decisions, evidence, cited, contracts, roles, payload) {
   let state = null;
   let fence = 0;
   let leased = false;
@@ -504,6 +530,11 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
   const elsewhere = new Set();
   const reused = new Set();
   const used = new Set();
+  const listed = new Set();
+  const tariffs = [];
+  const calls = new Map();
+  const owed = new Set();
+  let unchecked = 0;
   const protection = { authenticator: 0, software: 0 };
   let notes = 0;
   let unknown = 0;
@@ -511,13 +542,14 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
   for (const e of events) {
     const { type, data: d, seq } = e;
     const need = (ok, reason) => { if (!ok) throw new Refusal(reason, seq); };
-    const decide = (id, ctx) => {
+    const decide = (id, ctx, once = true) => {
       const envelope = decisions.get(id);
       need(envelope, "decision_missing");
-      need(!used.has(id), "decision_reused");
-      used.add(id);
+      need(!once || !used.has(id), "decision_reused");
+      if (once) used.add(id);
       try { checkDecision(envelope, trust.member_keys, { holders: null, ledger: header.ledger, at: e.at, ...ctx }); } catch (x) { if (x instanceof Refusal) x.seq = seq; throw x; }
-      protection[trust.member_keys.find((k) => k.key === envelope.record.key).protection] += 1;
+      if (!listed.has(id)) protection[trust.member_keys.find((k) => k.key === envelope.record.key).protection] += 1;
+      listed.add(id);
       return envelope.record;
     };
     const spend = (id, fits, reason) => {
@@ -565,16 +597,27 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
     }
     need(ALLOWED[TERMINAL.has(state) ? "ended" : state].includes(type), TERMINAL.has(state) ? "event_after_end" : "run_order");
     const c = commands.get(d.command);
+    const call = `${d.attempt} ${d.command}`;
+    const charge = () => {
+      need(costFits(d.cost, calls.get(call), limits), "cost_mismatch");
+      if (d.cost === null) return;
+      owed.delete(call);
+      if (calls.get(call).kind === "infer" && !isKnown(calls.get(call))) unchecked += 1;
+    };
     const w = waits.get(d.command);
     const a = actions.get(d.command);
 
     switch (type) {
+      case "egress_approved":
       case "package_approved": {
-        const p = decide(d.decision, { kinds: ["approve_package"], role: accepted.owner, package: header.package, binding: header.binding, run: null, command: null, revision: null, subject: header.package, payload: null, expires: decisions.get(d.decision)?.record.expires ?? null, origin: d.origin, ...cardOf(d.card) });
+        const starts = type === "package_approved";
+        const p = decide(d.decision, { kinds: ["approve_package"], role: accepted.owner, package: header.package, binding: header.binding, run: null, command: null, revision: null, subject: header.package, payload: null, expires: decisions.get(d.decision)?.record.expires ?? null, origin: d.origin, ...cardOf(d.card) }, starts);
         need(p.terms.mode === d.mode, "terms_mismatch");
-        approved.add(d.mode);
+        if (starts) approved.add(d.mode);
+        else need(["test", "dry_run", d.mode].includes(accepted.mode) || d.mode === "live", "egress_not_approved");
         break;
       }
+      case "tariff_recorded": tariffs.push(payload.get(d.tariff.commit)); break;
       case "lease_acquired": need(d.fence > fence, "lease_order"); fence = d.fence; leased = true; break;
       case "lease_revoked": need(leased && d.fence === fence, "lease_order"); leased = false; break;
       case "cancel_requested": stopping = true; break;
@@ -583,21 +626,29 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need(!stopping, "send_after_stop");
         need(d.attempt === (c?.attempt ?? 0) + 1, "command_order");
         need(!c || ["throttled", "lost"].includes(c.state) || (c.state === "dispatched" && Object.keys(c.reserved).length === 0), "command_order");
-        commands.set(d.command, { ...c, state: "dispatched", attempt: d.attempt, reserved: d.reserved, charges: c?.charges ?? new Set() });
+        const request = payload.get(d.request.commit);
+        need(d.kind !== "infer" || request === undefined || isAsking(request), "payload_mismatch");
+        calls.set(call, { kind: d.kind, at: e.at, request, tariffs: [...tariffs] });
+        if (d.kind === "infer") owed.add(call);
+        commands.set(d.command, { state: "dispatched", attempt: d.attempt, reserved: d.reserved, charges: c?.charges ?? new Set() });
         break;
       }
       case "command_completed":
         need(c?.state === "dispatched" && c.attempt === d.attempt, "command_order");
         need(d.outcome === "succeeded" ? d.result !== null && d.fault === null : d.fault !== null, "command_order");
         c.state = d.outcome;
-        if (d.cost === null) c.charges.add(d.attempt);
+        if (d.cost === null) { c.charges.add(d.attempt); owed.add(call); }
+        charge();
         break;
-      case "command_throttled": need(c?.state === "dispatched" && c.attempt === d.attempt, "command_order"); c.state = "throttled"; break;
+      case "command_throttled": need(c?.state === "dispatched" && c.attempt === d.attempt, "command_order"); c.state = "throttled"; owed.delete(call); break;
       case "charge_possible":
         need(c?.state === "dispatched" && c.attempt === d.attempt && same(c.reserved, d.reserved), "command_order");
-        c.state = "lost"; c.charges.add(d.attempt);
+        c.state = "lost"; c.charges.add(d.attempt); owed.add(call);
         break;
-      case "charge_settled": need(c?.charges.delete(d.attempt), "command_order"); break;
+      case "charge_settled":
+        need(c?.charges.delete(d.attempt), "command_order");
+        charge();
+        break;
       case "map_started": need(!maps.has(d.command), "command_order"); maps.set(d.command, d.items); break;
       case "map_ended": need(maps.has(d.command) && maps.get(d.command) !== null && d.succeeded + d.failed <= maps.get(d.command), "command_order"); maps.set(d.command, null); break;
       case "wait_opened":
@@ -702,10 +753,10 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
       default: break;
     }
   }
-  if (used.size !== decisions.size) throw new Refusal("decision_unreferenced");
-  if (!same([...used], [...decisions.keys()])) throw new Refusal("line_order");
+  if (listed.size !== decisions.size) throw new Refusal("decision_unreferenced");
+  if (!same([...listed], [...decisions.keys()])) throw new Refusal("line_order");
   const idle = [...received.values()].filter((g) => !g.spent && g.record.kind !== "answer" && (g.record.kind !== "decline" || g.wait.about !== null)).length;
-  return { state, final: TERMINAL.has(state), decisions: used.size, protection, notes, unknown_outcomes: unknown, unused_decisions: idle };
+  return { state, final: TERMINAL.has(state), decisions: listed.size, protection, notes, unknown_outcomes: unknown, unused_decisions: idle, unknown_costs: owed.size, unchecked_costs: unchecked };
 }
 
 const cents = (t) => { const [i, f = ""] = t.split("."); return BigInt(i + f.padEnd(18, "0")); };
@@ -720,6 +771,23 @@ const time = (ms) => new Date(ms).toISOString();
 const LEDGER = `ldg_${seed("ledger").toString("hex").slice(0, 32)}`;
 const OTHER_LEDGER = `ldg_${seed("another ledger").toString("hex").slice(0, 32)}`;
 const ORIGIN = "http://localhost:56091";
+const MODEL = { provider: "made_up", model: "made-up-model" };
+const TARIFF = {
+  format: "mandate/tariff/1.0", ...MODEL, currency: "USD", source: { kind: "table", ref: "made-up price list" }, as_of: "2026-12-01T00:00:00.000Z",
+  bands: [{ from: 0, to: 990, input: "3", output: "15", cache_read: "0.3", cache_write: "3.75" }, { from: 990, to: 1440, input: "1.5", output: "7.5", cache_read: "0.15", cache_write: "1.875" }],
+};
+const asking = (text = "made-up", more = {}) => ({ give: { text }, prompt: "made-up", schema: { type: "object" }, step: "one", ...MODEL, ...more });
+const bill = (usd, kinds) => {
+  const by_kind = { cache_read: 0, cache_write: 0, input: 0, output: 0, ...kinds };
+  return { by_kind, tokens: Object.values(by_kind).reduce((a, b) => a + b), ...(usd === null ? {} : { spend: { USD: usd } }) };
+};
+const SMALL = bill("0.0006", { input: 100, output: 20 });
+const requestOf = (kind, text, action, about) => {
+  if (kind === "budget") return { ask: "budget", dimension: "spend", limits: [{ name: "spend", currency: "USD", amount: { $dec: "1" } }], used: [{ name: "spend", currency: "USD", amount: { $dec: "1" } }] };
+  if (kind === "reconcile") return { ask: "reconcile", output: "Reports", file: "made-up.xlsx", shown: [] };
+  if (about !== null) return { ask: "criterion", label: text, shown: [] };
+  return action === null ? { ask: "question", question: text, shown: [], answer: { is: "text" } } : { ask: "write", output: "Reports", file: "made-up.xlsx", shown: [], irreversible: false };
+};
 const LEDGER_SECRET = seed("ledger value");
 const TEXT = `mandate @ 1.0
 module office.match @ 1.0
@@ -815,7 +883,7 @@ class Run {
   constructor({ name = "run", mode = "live", ledger = LEDGER, retention = null, limits = { asks: 5, seconds: 1800, spend: { USD: "2" }, tokens: 200000 }, features = [], source = MAIN, owner = "owner", assurance = source.document.assurance, workflow = "MatchInvoices" } = {}) {
     Object.assign(this, { source, owner, package: source.package, ledger, mode, events: [], anchors: [], decisions: [], evidence: [], payloads: new Map(), now: T0, revision: 0, salts: 0, nonces: 0, name, waits: {}, limits });
     this.run = `run_${seed(name).toString("hex").slice(0, 32)}`;
-    this.ev("run_accepted", { features, package: this.package, binding: BINDING, workflow, owner, mode, trigger: "manual", assurance, limits, input: this.slot("input", { month: { $month: "2026-11" } }), manifest: this.slot("manifest", { invoices: "C:/made-up/invoices" }), retention_days: retention });
+    this.ev("run_accepted", { features, package: this.package, binding: BINDING, workflow, owner, mode, trigger: "manual", assurance, limits, input: this.slot("input", { month: { $month: "2026-11" } }), manifest: this.slot("manifest", { paths: { invoices: "C:/made-up/invoices", reports: "C:/made-up/reports" } }), retention_days: retention });
   }
   slot(of, value, bytes = null, cls = "confidential") {
     this.salts += 1;
@@ -854,9 +922,14 @@ class Run {
     const decision = this.sign({ kind: "approve_package", role: this.owner, subject: this.package, terms: { mode: how.signedMode ?? this.mode } }, card, signer, how);
     return this.ev("package_approved", { decision, mode: this.mode, card, origin: signers[signer].entry.alg === "ed25519" ? null : ORIGIN });
   }
+  letOut(how = {}) {
+    const card = this.card("Kargo fişlerini eşleştirir. Bir modele sorar.");
+    const decision = this.sign({ kind: "approve_package", role: this.owner, subject: this.package, terms: { mode: how.signedMode ?? "live" }, ...how.fields }, card, "es256", how);
+    return this.ev("egress_approved", { decision, mode: how.mode ?? how.signedMode ?? "live", card, origin: ORIGIN }, how.event);
+  }
   start(how = {}) {
     if (["live", "supervised"].includes(this.mode) && !how.skipApproval) this.approvePackage(how);
-    this.ev("tariff_recorded", { tariff: this.slot("tariff", { model: "made-up", usd_per_mtok: "3" }, null, "public") });
+    for (const tariff of how.tariffs ?? [TARIFF]) this.ev("tariff_recorded", { tariff: this.slot("tariff", tariff, null, "public") });
     this.fence = 1;
     this.ev("lease_acquired", { fence: 1, reason: "start" });
     this.ev("run_running");
@@ -879,7 +952,7 @@ class Run {
   }
   open(command, kind, text, { action = null, minutes = 60, hidden = 0, role = "accounting", unseen = false, about = null } = {}) {
     const deadline = minutes === null ? null : time(this.now + minutes * 60000);
-    const e = this.ev("wait_opened", { command, kind, role, action, about, request: this.slot("request", { text }), deadline });
+    const e = this.ev("wait_opened", { command, kind, role, action, about, request: this.slot("request", requestOf(kind, text, action, about)), deadline });
     const w = { subject: this.events.at(-1).hash, deadline, role };
     this.waits[command] = w;
     this.hold ??= [];
@@ -927,7 +1000,7 @@ function fullRun(name, how = {}) {
   r.command("/clock", "clock", {}, { $date: "2026-12-01" });
   r.command("/read", "file", { file: "F-1.xml" }, { total: { $currency: "TRY", $money: "1250" } });
   r.ev("map_started", { command: "/map", items: 1, parallel: 1 });
-  r.command("/map[0]", "infer", { prompt: "Toplamı yaz.", text: "Toplam 1.250,00 TL" }, { $inferred: { total: "1250" } }, { spend: { USD: "0.0021" }, tokens: 412 }, { reserved: { spend: { USD: "0.01" }, tokens: 2000 } });
+  r.command("/map[0]", "infer", asking("Toplam 1.250,00 TL", { step: "r", prompt: "Write the total." }), { $inferred: { total: "1250" } }, bill("0.00111", { cache_read: 100, input: 300, output: 12 }), { reserved: { spend: { USD: "0.01" }, tokens: 2000 } });
   r.ev("map_ended", { command: "/map", succeeded: 1, failed: 0 });
   r.failed = r.prove("/check[0]", "amount", "static", false);
   const proof = r.prove("/check[1]", "amount", "static", true);
@@ -970,12 +1043,12 @@ function longRun(name, seconds, steps) {
 function hardRun(name, how = {}) {
   const r = new Run({ name, limits: { asks: 5, seconds: 1800, spend: { USD: "1" }, tokens: 1000 } });
   r.start();
-  r.command("/one", "infer", { text: "made-up" }, undefined, null, { reserved: { spend: { USD: "0.5" } } });
+  r.command("/one", "infer", asking(), undefined, null, { reserved: { spend: { USD: "0.5" } } });
   r.ev("command_throttled", { command: "/one", attempt: 1 });
-  r.command("/one", "infer", { text: "made-up" }, undefined, null, { attempt: 2, reserved: { spend: { USD: "0.5" } } });
+  r.command("/one", "infer", asking(), undefined, null, { attempt: 2, reserved: { spend: { USD: "0.5" } } });
   r.ev("lease_acquired", { fence: 2, reason: "takeover" });
   if (!how.skipPossible) r.ev("charge_possible", { command: "/one", attempt: 2, reserved: { spend: { USD: "0.5" } } });
-  r.ev("command_dispatched", { command: "/one", attempt: 3, kind: "infer", request: r.slot("request", { text: "made-up" }), reserved: { spend: { USD: "0.5" } } });
+  r.ev("command_dispatched", { command: "/one", attempt: 3, kind: "infer", request: r.slot("request", asking()), reserved: { spend: { USD: "0.5" } } });
   r.ev("command_completed", { command: "/one", attempt: 3, outcome: "failed", fault: "schema_mismatch", result: null, cost: null });
   r.ev("violation", { command: "/one", code: "schema_mismatch", detail: r.slot("detail", "beklenen alan yok: total") });
   r.ev("budget_exceeded", { episode: 1, dimension: "spend", currency: "USD" });
@@ -1014,8 +1087,8 @@ function hardRun(name, how = {}) {
   for (const [type, extra] of [["operation_reused", { receipt: r.slot("receipt", { no: "42" }) }], ["operation_conflict", {}], ["operation_held", { reason: "owner_active" }]]) r.ev(type, { command: `/${type}`, operation: operation(type), ...owner, ...extra });
   r.ev("asks_exhausted", { command: "/ask9", limit: 5 });
   r.ev("run_failed", { fault: "period_closed", command: "/send", detail: null });
-  r.ev("charge_settled", { command: "/one", attempt: 2, cost: { spend: { USD: "0.4" } } });
-  r.ev("charge_settled", { command: "/one", attempt: 3, cost: { spend: { USD: "0.1" } } });
+  r.ev("charge_settled", { command: "/one", attempt: 2, cost: SMALL });
+  r.ev("charge_settled", { command: "/one", attempt: 3, cost: bill("0.000115", { cache_read: 1, input: 33, output: 1 }) });
   return r;
 }
 
@@ -1274,9 +1347,9 @@ function journalCases() {
   ok("late-answer", "The answer to the first send arrives after the second.", simple("late-answer", (x) => { prepared(x); send(x); send(x, 2); receipt(x, 1); }), { state: "running" });
   no("unknown-then-not-sent", "A send without an answer is later called not sent.", "action_order", simple("lost-not-sent", (x) => { prepared(x); send(x); lost(x, 1); x.ev("action_not_sent", { command: "/a", visit: 1 }); }), 10);
   no("prepared-at-end", "The run ends with an action that was neither sent nor cancelled.", "open_action_at_end", simple("prepared-end", (x) => { prepared(x); x.ev("run_succeeded", { result: x.slot("result", null), outputs: [] }); }), 8);
-  const paid = (x) => x.command("/one", "infer", { text: "made-up" }, undefined, null, { reserved: { spend: { USD: "1" } } });
+  const paid = (x) => x.command("/one", "infer", asking(), undefined, null, { reserved: { spend: { USD: "1" } } });
   no("lost-charge-at-end", "The run ends while a paid call has no answer, and nobody says that it may have cost something.", "open_command_at_end", simple("lost-at-end", (x) => { paid(x); x.ev("run_failed", { fault: "made_up", command: "/one", detail: null }); }), 7);
-  ok("possible-charge-at-end", "The same with the possible charge written down.", simple("possible-at-end", (x) => { paid(x); x.ev("charge_possible", { command: "/one", attempt: 1, reserved: { spend: { USD: "1" } } }); x.ev("run_failed", { fault: "made_up", command: "/one", detail: null }); }), { state: "failed" });
+  ok("possible-charge-at-end", "The same with the possible charge written down.", simple("possible-at-end", (x) => { paid(x); x.ev("charge_possible", { command: "/one", attempt: 1, reserved: { spend: { USD: "1" } } }); x.ev("run_failed", { fault: "made_up", command: "/one", detail: null }); }), { state: "failed", unknown_costs: 1 });
   no("infer-after-stop", "A model is called after the run was asked to stop.", "send_after_stop", simple("infer-stop", (x) => { x.ev("cancel_requested", { by: "person" }); paid(x); }), 7);
   no("work-while-waiting", "A step begins while the run waits.", "run_order", simple("work-waiting", (x) => { x.open("/ask", "answer", "Bir?"); x.pause(["/ask"]); x.command("/clock", "clock", {}, null); }), 9);
   ok("old-name-inside", "The program's own text holds the name of the old export format.", new Run({ name: "old-name", mode: "dry_run", source: packaged(TEXT.replace("Accounting agrees", "mandate/journal-export/0.1")) }), { state: "accepted" });
@@ -1293,8 +1366,8 @@ function journalCases() {
     return x;
   })(), 6);
   const possible = (x) => { paid(x); x.ev("charge_possible", { command: "/one", attempt: 1, reserved: { spend: { USD: "1" } } }); };
-  last("answer-after-possible-charge", "An attempt that was given up gets an answer with a second cost.", "command_order", simple("answer-after-lost", (x) => { possible(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: null, result: x.slot("result", {}), cost: { spend: { USD: "0.4" } } }); }));
-  ok("dry-run-calls-model", "A dry run reads a file and calls a model; only a write is forbidden.", simple("dry-model", (x) => { x.command("/read", "file", { file: "F-1.xml" }, { rows: 1 }); x.command("/one", "infer", { text: "made-up" }, {}, { spend: { USD: "0.1" } }, { reserved: { spend: { USD: "1" } } }); x.ev("run_succeeded", { result: x.slot("result", null), outputs: [] }); }, { mode: "dry_run" }), { state: "succeeded" });
+  last("answer-after-possible-charge", "An attempt that was given up gets an answer with a second cost.", "command_order", simple("answer-after-lost", (x) => { possible(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: null, result: x.slot("result", {}), cost: SMALL }); }));
+  ok("dry-run-calls-model", "A dry run reads a file and calls a model; only a write is forbidden.", simple("dry-model", (x) => { x.command("/read", "file", { file: "F-1.xml" }, { rows: 1 }); x.command("/one", "infer", asking(), {}, SMALL, { reserved: { spend: { USD: "1" } } }); x.ev("run_succeeded", { result: x.slot("result", null), outputs: [] }); }, { mode: "dry_run" }), { state: "succeeded" });
   unread("note-with-odd-slot", "An object in a note has the three members of a slot and is none.", "shape", simple("odd-slot", (x) => x.ev("x_note", { deep: [{ commit: "a", of: "b", class: "c" }] })));
   no("note-payload-missing", "A payload that only a note cites is absent.", "payload_missing", simple("note-payload", (x) => { const slot = x.slot("detail", "made-up"); x.ev("x_note", { deep: [{ slot }] }); x.payloads.delete(slot.commit); }), 6);
   ok("approved-twice", "A package approved as live and then also as supervised runs as live.", (() => { const x = new Run({ name: "approved-twice" }); x.approvePackage(); x.mode = "supervised"; x.approvePackage(); x.start({ skipApproval: true }); return x; })(), { state: "running", decisions: 2 });
@@ -1325,7 +1398,61 @@ function journalCases() {
   const succeed = (x) => x.ev("run_succeeded", { result: x.slot("result", null), outputs: [] });
   const fails = (name, why, reason, steps, options) => last(name, why, reason, simple(name, steps, options));
 
-  fails("accepted-twice", "A run is accepted a second time.", "run_order", (x) => x.ev("run_accepted", { ...copy(x.events[0].event.data), input: x.slot("input", null), manifest: x.slot("manifest", {}) }));
+  const dryly = { mode: "dry_run" };
+  const answered = (x, cost = SMALL) => x.command("/one", "infer", asking(), {}, cost, { reserved: { spend: { USD: "1" } } });
+  const priced = (name, tariffs, steps) => { const x = new Run({ name, ...dryly }); x.start({ tariffs }); steps(x); return x; };
+  ok("egress-approved", "A dry run may ask a model that is elsewhere: the approval stands in its journal, and data leaves on it.", simple("egress", (x) => { x.letOut(); answered(x); succeed(x); }, dryly), { state: "succeeded", decisions: 1, notes: 0 });
+  ok("egress-on-used-approval", "Data leaves on the approval that started the run, then on a newer one, then on the first again.", simple("egress-again", (x) => { const { card, decision } = x.events[1].event.data; const first = () => x.ev("egress_approved", { decision, mode: "live", card, origin: ORIGIN }); first(); x.letOut(); first(); }), { state: "running", decisions: 2 });
+  ok("egress-before-start", "A supervised run names the approval that covers data leaving before that of its package.", (() => { const x = new Run({ name: "egress-first", mode: "supervised" }); const { card, decision, origin } = x.letOut().data; x.ev("package_approved", { decision, mode: "live", card, origin }); x.start({ skipApproval: true }); return x; })(), { state: "running", decisions: 1 });
+  ok("egress-by-supervised-approval", "In a mode that writes nothing an approval of any mode covers data leaving.", simple("egress-supervised", (x) => x.letOut({ signedMode: "supervised" }), dryly), { state: "running" });
+  fails("egress-below-mode", "Data of a live run leaves on an approval of supervised runs.", "egress_not_approved", (x) => x.letOut({ signedMode: "supervised" }));
+  fails("egress-for-other-mode", "The event names another mode than the person signed.", "terms_mismatch", (x) => x.letOut({ mode: "supervised" }), dryly);
+  fails("egress-for-other-binding", "Data leaves on the approval of another binding.", "wrong_binding", (x) => x.letOut({ fields: { binding: tagged(seed("other binding")) } }), dryly);
+  fails("egress-after-approval-ended", "Data leaves on an approval whose time is over.", "expired", (x) => x.letOut({ fields: { expires: time(x.now + 60000) }, event: { wait: 61000 } }), dryly);
+  fails("egress-on-hidden-card", "The card left out a field that the person may not see.", "not_visible_to_role", (x) => { const e = x.letOut; x.card = (text) => Run.prototype.card.call(x, text, 1); e.call(x); }, dryly);
+  last("egress-is-no-package-approval", "A supervised run starts on the event that lets data leave alone.", "package_not_approved", (() => { const x = new Run({ name: "egress-only", mode: "supervised" }); x.letOut(); x.start({ skipApproval: true }); return x; })());
+  fails("egress-while-waiting", "Data leaves while the run waits.", "run_order", (x) => { x.open("/ask", "answer", "Bir?"); x.pause(["/ask"]); x.letOut(); }, dryly);
+  no("egress-decision-missing", "The approval on which data left is not in the file.", "decision_missing", changed(simple("egress-dropped", (x) => x.letOut(), dryly), (l) => l.filter((x) => x.line !== "decision")), 5);
+
+  ok("cost-in-other-band", "The same tokens cost less in the second band of the day.", simple("cost-band", (x) => { x.now = Date.parse("2026-12-01T16:29:59.000Z"); answered(x, bill("0.0003", { input: 100, output: 20 })); }, dryly), { state: "running", unknown_costs: 0, unchecked_costs: 0 });
+  ok("cost-over-two-bands", "The call is sent in the last second of the first band and answered in the second band. It costs what the first says.", simple("cost-bands", (x) => { x.now = Date.parse("2026-12-01T16:29:58.000Z"); answered(x); }, dryly), { state: "running" });
+  ok("late-cost-in-band-of-call", "The cost becomes known an hour later, in the second band. It is that of the band in which the call was sent.", simple("late-band", (x) => { x.now = Date.parse("2026-12-01T16:00:00.000Z"); possible(x); x.ev("charge_settled", { command: "/one", attempt: 1, cost: SMALL }, { wait: 3600000 }); }, dryly), { state: "running", unknown_costs: 0 });
+  ok("cost-of-every-kind", "One token of each kind: 22.05 millionths are 23.", simple("cost-kinds", (x) => answered(x, bill("0.000023", { cache_read: 1, cache_write: 1, input: 1, output: 1 })), dryly), { state: "running" });
+  ok("cost-of-withheld-request", "The request is withheld, so the amount cannot be computed again and only the sum of the tokens is checked.", (() => { const x = simple("cost-withheld", (y) => answered(y, bill("9", { input: 100 })), dryly); x.payloads.forEach((p) => { if (p.of === "request") x.wipe(p.commit, "withheld"); }); return x; })(), { state: "running", payloads_withheld: 1, unknown_costs: 0, unchecked_costs: 1 });
+  const costs = (name, why, cost, tariffs = [TARIFF]) => last(name, why, "cost_mismatch", priced(name, tariffs, (x) => answered(x, cost)));
+  costs("cost-without-kinds", "The cost of a call does not say which kinds of tokens it is made of.", { spend: { USD: "0.0006" }, tokens: 120 });
+  costs("cost-of-other-sum", "The tokens are not the sum of their kinds.", { ...SMALL, tokens: 121 });
+  costs("cost-without-sum", "The kinds are there and their sum is not.", { by_kind: SMALL.by_kind, spend: SMALL.spend });
+  costs("cost-of-other-amount", "The amount is one millionth too low.", { ...SMALL, spend: { USD: "0.000599" } });
+  costs("cost-of-other-band", "The amount is that of another part of the day.", { ...SMALL, spend: { USD: "0.0003" } });
+  costs("cost-finer-than-millionths", "The amount is not rounded up to a millionth.", bill("0.00002205", { cache_read: 1, cache_write: 1, input: 1, output: 1 }));
+  costs("cost-without-spend", "The model has a tariff and the cost names no amount.", bill(null, { input: 100, output: 20 }));
+  costs("cost-in-other-currency", "The amount is in another currency than the tariff.", { ...SMALL, spend: { EUR: "0.0006" } });
+  costs("cost-in-two-currencies", "The amount of the tariff has another one beside it.", { ...SMALL, spend: { EUR: "0.0006", USD: "0.0006" } });
+  costs("cost-of-other-model", "The only tariff is that of another model.", SMALL, [{ ...TARIFF, model: "another-model" }]);
+  costs("cost-of-other-provider", "The only tariff is that of another provider.", SMALL, [{ ...TARIFF, provider: "another" }]);
+  costs("cost-by-two-tariffs", "Two tariffs price one model.", SMALL, [TARIFF, { ...TARIFF, currency: "EUR" }]);
+  costs("cost-without-tariff", "A run calls a model and no tariff was recorded, although its limit is in money.", bill(null, { input: 100, output: 20 }), []);
+  last("cost-by-late-tariff", "The tariff is recorded only after the model was asked.", "cost_mismatch", priced("cost-late-tariff", [], (x) => { paid(x); x.ev("tariff_recorded", { tariff: x.slot("tariff", TARIFF, null, "public") }); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: null, result: x.slot("result", {}), cost: SMALL }); }));
+  costs("cost-in-currency-of-no-limit", "The tariff and the amount are in euros and the limit is in dollars.", { ...SMALL, spend: { EUR: "0.0006" } }, [{ ...TARIFF, currency: "EUR" }]);
+  no("cost-withheld-without-spend", "The request is withheld, and the cost names no amount.", "cost_mismatch", (() => { const x = simple("withheld-bare", (y) => answered(y, bill(null, { input: 100 })), dryly); x.payloads.forEach((p) => { if (p.of === "request") x.wipe(p.commit, "withheld"); }); return x; })(), 6);
+  no("cost-withheld-without-tariff", "The request is withheld, and no tariff was recorded.", "cost_mismatch", (() => { const x = priced("withheld-untariffed", [], (y) => answered(y)); x.payloads.forEach((p) => { if (p.of === "request") x.wipe(p.commit, "withheld"); }); return x; })(), 5);
+  const oddly = (name, why, request) => fails(name, why, "payload_mismatch", (x) => x.command("/one", "infer", request, undefined, null, { reserved: { spend: { USD: "1" } } }), dryly);
+  oddly("request-without-model", "A model is asked and the request does not say which one.", (({ provider, model, ...rest }) => rest)(asking()));
+  oddly("request-of-nothing", "A model is asked and its request is null.", null);
+  oddly("request-with-more", "The request of a model has a member that the page does not name.", asking("made-up", { price: "0" }));
+  oddly("request-of-empty-model", "The request of a model names it with an empty text.", asking("made-up", { model: "" }));
+  fails("spend-of-a-read", "A step that asks no model says that it cost money.", "cost_mismatch", (x) => x.command("/read", "file", { file: "F-1.xml" }, { rows: 1 }, { spend: { USD: "0.0006" } }));
+  fails("tokens-of-a-read", "A step that asks no model says that it used tokens.", "cost_mismatch", (x) => x.command("/read", "adapter", { ...asking() }, { rows: 1 }, { tokens: 120 }));
+  fails("cost-of-a-read-by-kind", "A step that asks no model has a cost by kinds of tokens.", "cost_mismatch", (x) => x.command("/read", "file", { file: "F-1.xml" }, { rows: 1 }, { by_kind: SMALL.by_kind, tokens: 120 }));
+  fails("late-cost-of-other-amount", "A cost that became known later is not that of its tokens.", "cost_mismatch", (x) => { possible(x); x.ev("charge_settled", { command: "/one", attempt: 1, cost: { ...SMALL, spend: { USD: "0.4" } } }); });
+  no("tariff-of-other-form", "The value under a tariff is no tariff.", "payload_mismatch", priced("tariff-form", [{ model: "made-up", usd_per_mtok: "3" }], () => {}), 2);
+  no("tariff-with-gap", "The bands of a tariff leave out a part of the day.", "payload_mismatch", priced("tariff-gap", [{ ...TARIFF, bands: [TARIFF.bands[1]] }], () => {}), 2);
+  no("tariff-with-overlap", "Two bands of a tariff hold the same minutes, the first for nothing.", "payload_mismatch", priced("tariff-overlap", [{ ...TARIFF, bands: [{ from: 0, to: 1440, input: "0", output: "0", cache_read: "0", cache_write: "0" }, { ...TARIFF.bands[0], to: 1440 }] }], () => {}), 2);
+  no("tariff-out-of-range", "A price has more digits than a decimal can have.", "payload_mismatch", priced("tariff-range", [{ ...TARIFF, bands: [{ ...TARIFF.bands[0], input: "9".repeat(45) }] }], () => {}), 2);
+  no("manifest-of-other-form", "The value under a manifest does not say where the paths stand.", "payload_mismatch", changed(simple("manifest-form", () => {}, dryly), (l) => { const p = l.find((x) => x.of === "manifest"); p.value = { invoices: "C:/made-up/invoices" }; const e = l.find((x) => x.line === "event").event.data.manifest; const old = p.commit; p.commit = commitTo("manifest", p.salt, p.value); e.commit = p.commit; rehash(l, 1); chained(l); const at = l.findIndex((x) => x.line === "payload"); l.push(...l.splice(at).sort((a, b) => (a.commit < b.commit ? -1 : 1))); if (old === p.commit) throw new Error("the same commitment"); }), 1);
+
+  fails("accepted-twice", "A run is accepted a second time.", "run_order", (x) => x.ev("run_accepted", { ...copy(x.events[0].event.data), input: x.slot("input", null), manifest: x.slot("manifest", { paths: {} }) }));
   last("no-worker", "A run is running and no worker owns it.", "lease_order", (() => { const x = new Run({ name: "no-worker" }); x.approvePackage(); x.ev("run_running"); return x; })());
   ok("live-covers-supervised", "A package that was approved as live runs as supervised.", (() => { const x = new Run({ name: "live-covers", mode: "supervised" }); x.mode = "live"; x.approvePackage(); x.mode = "supervised"; x.start({ skipApproval: true }); return x; })(), { state: "running" });
   fails("waits-for-other", "The run says that it waits for a question that nobody opened.", "wait_order", (x) => { x.open("/ask", "answer", "Bir?"); x.ev("run_waiting", { waits: ["/ask", "/other"] }); });
@@ -1339,17 +1466,17 @@ function journalCases() {
   fails("attempt-skipped", "The first attempt of a command is called the second.", "command_order", (x) => x.command("/read", "file", { file: "F-1.xml" }, undefined, null, { attempt: 2 }));
   fails("called-after-answer", "A command that has its answer is sent again.", "command_order", (x) => { x.command("/read", "file", { file: "F-1.xml" }, { rows: 1 }); x.command("/read", "file", { file: "F-1.xml" }, undefined, null, { attempt: 2 }); });
   ok("read-again", "A read without an answer had no reservation and is made again.", simple("read-again", (x) => { x.command("/read", "file", { file: "F-1.xml" }); x.command("/read", "file", { file: "F-1.xml" }, { rows: 1 }, {}, { attempt: 2 }); }), { state: "running" });
-  fails("answer-of-other-attempt", "An answer names an attempt that was not made.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 2, outcome: "succeeded", fault: null, result: x.slot("result", 1), cost: {} }); });
-  fails("success-without-result", "A command succeeds and gives no result.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: null, result: null, cost: {} }); });
-  fails("success-with-fault", "A command succeeds and names a fault.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: "made_up", result: x.slot("result", 1), cost: {} }); });
-  fails("failure-without-fault", "A command fails and does not say with which fault.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "failed", fault: null, result: null, cost: {} }); });
+  fails("answer-of-other-attempt", "An answer names an attempt that was not made.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 2, outcome: "succeeded", fault: null, result: x.slot("result", 1), cost: SMALL }); });
+  fails("success-without-result", "A command succeeds and gives no result.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: null, result: null, cost: SMALL }); });
+  fails("success-with-fault", "A command succeeds and names a fault.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: "made_up", result: x.slot("result", 1), cost: SMALL }); });
+  fails("failure-without-fault", "A command fails and does not say with which fault.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "failed", fault: null, result: null, cost: SMALL }); });
   fails("throttled-twice", "One attempt is throttled twice.", "command_order", (x) => { paid(x); for (let i = 0; i < 2; i += 1) x.ev("command_throttled", { command: "/one", attempt: 1 }); });
   fails("throttled-other-attempt", "An attempt is throttled that was not made.", "command_order", (x) => { paid(x); x.ev("command_throttled", { command: "/one", attempt: 2 }); });
   const mayCost = (x, attempt = 1, usd = "1") => x.ev("charge_possible", { command: "/one", attempt, reserved: { spend: { USD: usd } } });
-  fails("charge-after-answer", "An attempt with an answer is given up.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: null, result: x.slot("result", 1), cost: {} }); mayCost(x); });
+  fails("charge-after-answer", "An attempt with an answer is given up.", "command_order", (x) => { paid(x); x.ev("command_completed", { command: "/one", attempt: 1, outcome: "succeeded", fault: null, result: x.slot("result", 1), cost: SMALL }); mayCost(x); });
   fails("charge-of-other-attempt", "An attempt is given up that was not made.", "command_order", (x) => { paid(x); mayCost(x, 2); });
   fails("charge-of-other-amount", "An attempt that is given up may have cost less than was kept for it.", "command_order", (x) => { paid(x); mayCost(x, 1, "0.5"); });
-  fails("settled-twice", "One unknown cost is settled twice.", "command_order", (x) => { possible(x); for (let i = 0; i < 2; i += 1) x.ev("charge_settled", { command: "/one", attempt: 1, cost: { spend: { USD: "0.4" } } }); });
+  fails("settled-twice", "One unknown cost is settled twice.", "command_order", (x) => { possible(x); for (let i = 0; i < 2; i += 1) x.ev("charge_settled", { command: "/one", attempt: 1, cost: SMALL }); });
   const map = (x, items = 1) => x.ev("map_started", { command: "/map", items, parallel: 1 });
   const mapped = (x, succeeded, failed) => x.ev("map_ended", { command: "/map", succeeded, failed });
   fails("map-started-twice", "A map starts twice.", "command_order", (x) => { map(x); map(x); });
@@ -1672,7 +1799,7 @@ const EXPORTS_OF = {
   "JNL-4": "wrong-revision",
   "JNL-5": "unknown-event dry-run note-with-odd-slot note-payload-missing",
   "JNL-6": "unknown-feature unknown-export-feature",
-  "JNL-10": "changed-payload changed-salt changed-file card-not-text withheld-as-other-purpose",
+  "JNL-10": "changed-payload changed-salt changed-file card-not-text withheld-as-other-purpose tariff-of-other-form tariff-out-of-range manifest-of-other-form tariff-with-gap tariff-with-overlap",
   "JNL-15": "deepest too-deep-payload one-commitment-two-classes",
   "JNL-20": "wrong-state-order accepted-twice begins-running stopped",
   "JNL-21": "event-after-end work-while-waiting erased-before-end",
@@ -1681,6 +1808,8 @@ const EXPORTS_OF = {
   "JNL-24": "lost-charge answer-after-possible-charge attempt-skipped called-after-answer answer-of-other-attempt success-without-result success-with-fault failure-without-fault throttled-twice throttled-other-attempt charge-after-answer charge-of-other-attempt charge-of-other-amount settled-twice map-started-twice map-ended-unstarted map-ended-twice map-of-too-many read-again",
   "JNL-25": "expired-early budget-asked-of-other-role role-not-in-program waits-for-other asked-twice reconcile-of-nothing answer-about-action approval-of-nothing card-after-answer answer-after-close expired-after-close expired-without-deadline closed-twice question-left-open",
   "JNL-26": "no-user-verification wrong-origin unknown-member-key other-revision card-of-earlier-state foreign-decision unseen hidden-field late-decision ended-key decision-reused approval-used-twice reconcile-used-twice",
+  "JNL-93": "egress-approved egress-on-used-approval egress-before-start egress-by-supervised-approval egress-below-mode egress-for-other-mode egress-for-other-binding egress-after-approval-ended egress-on-hidden-card egress-is-no-package-approval egress-while-waiting egress-decision-missing",
+  "JNL-94": "full hard cost-in-other-band cost-of-every-kind cost-without-tariff cost-of-withheld-request cost-without-kinds cost-of-other-sum cost-without-sum cost-of-other-amount cost-of-other-band cost-finer-than-millionths cost-without-spend cost-in-other-currency cost-in-two-currencies cost-of-other-model cost-of-other-provider cost-by-two-tariffs cost-of-a-read-by-kind late-cost-of-other-amount cost-over-two-bands late-cost-in-band-of-call cost-by-late-tariff cost-in-currency-of-no-limit cost-withheld-without-spend cost-withheld-without-tariff request-without-model request-of-nothing request-with-more request-of-empty-model spend-of-a-read tokens-of-a-read",
   "JNL-27": "allowed-by-other-decision reconcile-of-earlier-send reconcile-after-unsent-visit found-with-decision",
   "JNL-28": "other-mode limits-beyond-decision contradicted-person",
   "JNL-29": "limits-from-other limits-from-lower limit-dropped hard",
@@ -1715,7 +1844,7 @@ const EXPORTS_OF = {
   "JNL-68": "other-owner two-workflows other-workflow limits-over-budget limit-left-out assurance-loosened assurance-stricter old-name-inside",
   "JNL-71": "changed-byte changed-hash changed-and-chained",
   "JNL-72": "full changed-byte not-json unknown-feature",
-  "JNL-73": "full hard unfinished dry-run erased withheld outcome-never-known unused-decision",
+  "JNL-73": "full hard unfinished dry-run erased withheld outcome-never-known unused-decision possible-charge-at-end cost-of-withheld-request",
   "JNL-74": "old-export other-export-format",
 };
 const DECISIONS_OF = {

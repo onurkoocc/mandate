@@ -92,7 +92,7 @@ A quoted label is the column name in the file or the cell of an enum; without on
 
 ## 3. Tables: `std.table`
 
-`r => …` is one expression; put a longer one in a `fn`. **No row is lost in silence.** `read_…`, `unique`, `match_exact`, `check` and `infer_each` return sets: give the call a name with `let`, then use each set or write `ignore(set, "reason")`. A table made from a set must be used or ignored too.
+`r => …` is one expression; put a longer one in a `fn`. **Say what becomes of each set.** `read_…`, `unique`, `match_exact`, `check` and `infer_each` return sets: give the call a name with `let`, then use each set or write `ignore(set, "reason")`. A table made from a set must be used or ignored too.
 
 | Function | Result |
 |---|---|

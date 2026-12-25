@@ -1,6 +1,8 @@
 {
   "quiet": ["lease_acquired", "lease_revoked", "tariff_recorded", "command_dispatched", "command_completed", "map_started", "map_ended", "card_shown"],
   "elsewhere": {
+    "DEC-67": "a rule about the whole text of a card: a case names only some words of one",
+    "JNL-95": "a rule about the form of a stored question: a case sees the card that is made from it",
     "IR-118": "a rule about a reader of e-invoices: the adapters of the cases read none",
     "IR-122": "a rule about a reader of workbooks: the adapters of the cases read none",
     "LOCK-64": "a rule about the request that the journal keeps: a case sees what the model is asked",
@@ -27,7 +29,10 @@
       { "file": "crates/mandate-files/tests/files.rs", "test": "a_sheet_without_a_name_is_the_only_sheet_of_the_workbook", "shows": ["sheet_unclear"] },
       { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "a_sheet_that_the_program_does_not_name_is_named_by_the_answer" }
     ],
-    "LOCK-17": { "file": "crates/mandate-engine/tests/runs.rs", "test": "the_rows_to_check_are_spread_and_a_replay_shows_them_again" },
+    "LOCK-17": [
+      { "file": "crates/mandate-engine/tests/runs.rs", "test": "the_rows_to_check_are_spread_and_a_replay_shows_them_again" },
+      { "file": "crates/mandate-engine/tests/runs.rs", "test": "a_run_that_writes_no_file_shows_its_rows_to_check_too" }
+    ],
     "LOCK-64": { "file": "crates/mandate-engine/tests/models.rs", "test": "each_step_asks_its_own_model_at_its_own_price" },
     "JNL-35": { "file": "crates/mandate-host/tests/adapter.rs", "test": "only_the_typed_answer_proves_that_nothing_was_done" },
     "JNL-50": [
@@ -36,6 +41,17 @@
       { "file": "crates/mandate-engine/tests/runs.rs", "test": "a_value_that_an_open_run_cites_waits_for_its_end" }
     ],
     "LOCK-23": { "file": "crates/mandate-engine/tests/runs.rs", "test": "an_approval_holds_for_the_binding_that_it_names" },
+    "LOCK-25": [
+      { "file": "crates/mandate-engine/tests/models.rs", "test": "data_leaves_only_with_an_approval_of_this_package_and_binding", "shows": ["egress_not_approved", "package_not_approved"] },
+      { "file": "crates/mandate-engine/tests/models.rs", "test": "a_model_that_may_hand_the_question_on_needs_the_approval_of_one_elsewhere" },
+      { "file": "crates/mandate-engine/tests/models.rs", "test": "an_approval_that_ends_between_two_rows_lets_no_other_row_leave" }
+    ],
+    "DEC-67": [
+      { "file": "crates/mandate-card/tests/cards.rs", "test": "no_member_of_a_package_or_a_binding_changes_behind_the_card" },
+      { "file": "crates/mandate-card/tests/cards.rs", "test": "a_card_tells_two_roles_of_one_label_apart" },
+      { "file": "crates/mandate-card/tests/cards.rs", "test": "what_no_card_can_show_gets_no_card" }
+    ],
+    "JNL-95": { "file": "crates/mandate-card/tests/cards.rs", "test": "what_a_person_is_asked_is_stored_in_the_form_of_the_page" },
     "JNL-60": { "file": "crates/verify-journal/tests/journal.rs", "test": "a_line_over_16_mib_is_unreadable", "shows": ["too_large"] },
     "JNL-75": { "file": "crates/verify-journal/tests/journal.rs", "test": "the_verifier_shares_no_code_with_the_compiler_or_the_runtime" }
   }

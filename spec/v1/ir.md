@@ -280,7 +280,10 @@ A body is `{"steps":[…],"result":expression}`.
   reads return sets. Such a call MUST be given a name by `let`
   (`set_expected`), and each of its sets MUST be used or ignored after it
   (`set_unused`). A `let` whose value is made from a set, or from such a `let`,
-  MUST be read or ignored after it too. No row is lost in silence.
+  MUST be read or ignored after it too. So the program says what becomes of each
+  set. It does not say that each row reaches a file or a person: a `filter` leaves
+  rows out, and `ignore` passes over a whole set, which the card of the package
+  names (IR-63).
 - **IR-63** (vector). `ignore` takes any expression, a set of a named result or
   a table made from one, and a constant reason that is more than white space. An ignored
   value is shown on the card as an assumption.

@@ -73,7 +73,7 @@ mandate @ 1.0
 |---|---|---|
 | `supervised_runs` | how many first runs show every result to a person before writing | higher |
 | `sample_rows` | how many rows decided without a person are shown for a check in each run, 0 to 1000 | higher |
-| `retest` | when the model changes: `stop` ends the run; `auto` allows a later release to run the saved tests again first, and in 1.0 it ends the run, too | `stop` |
+| `retest` | when the model changes: both end the run in 1.0. `auto` allows a later release to start the saved tests by itself, `stop` does not. Going on with another model needs a new approval in every release | `stop` |
 
 - **LOCK-13** (vector). The three settings are always written. They are part of
   K, so loosening one needs a new approval.
@@ -87,7 +87,8 @@ mandate @ 1.0
 - **LOCK-17** (case). The check of `sample_rows` is asked when the body has
   ended and before the run writes anything (IR-65). It shows rows that a
   contract accepted and no person decided, as many as the setting says or all of
-  them when there are fewer. LOCK-18 says which. A run without such a row does
+  them when there are fewer. LOCK-18 says which. A run that writes no file asks,
+  too, because its result is used. A run without such a row does
   not ask. The question is not the program's, so it does not count against
   `asks`. After `false` the run fails as `sample_refused`.
 - **LOCK-18** (vector). The rows of the check are spread over the run and are not
@@ -119,8 +120,23 @@ T = digest(tariff)
   K, and the old approval no longer holds.
 - **LOCK-22** (vector). The same content MUST give the same K, whoever signed it
   and whatever version came before.
-- **LOCK-23** (case). A decision carries K and B in separate members. A run
-  starts only if both are those of a valid approval.
+- **LOCK-23** (case). A decision carries K and B in separate members. A run in
+  the mode `supervised` or `live` starts only on a valid approval of its K and
+  its B that covers the mode; one for `live` covers `supervised`, too. Refused
+  as `package_not_approved`. A run in the mode `test` or `dry_run` starts
+  without one, but for LOCK-25. In every mode LOCK-25 is judged first.
+- **LOCK-25** (case). Data leaves the computer for a model that has a
+  `destination`, and for one of which the runtime cannot tell that it answers
+  on this computer. A run whose binding names such a model needs a valid
+  approval of its K and its B in all four modes. When there is none, for either
+  mode, the run does not start, refused as `egress_not_approved`. In `test` and
+  `dry_run` one for either mode is enough. In `supervised` and `live` it must
+  cover the mode: when one is there and does not, the run is refused as
+  `package_not_approved` (LOCK-23). The runtime MUST look for the approval
+  again before each request to such a model. When none counts any more, or none
+  covers the mode of a `supervised` or `live` run, the request is not sent and
+  the run needs attention as `egress_not_approved`. The journal names each
+  approval on which data leaves (JNL-93).
 - **LOCK-24** (case). No path, person's name or secret may stand in a portable
   part. A path stands in neither B nor K; it belongs to the run.
 
@@ -181,8 +197,25 @@ output. Its manifest is a document, and the package pins the digest of it.
   operation is given: `input`, `output`. Another order is refused as
   `not_sorted`, a repeat as `duplicate_item`. A `read_only` operation MUST NOT
   touch an output. Refused as `operation`.
-- **LOCK-46** (case). A schema holds only integers. Amounts, decimals and dates
-  travel as text, in the forms of CAN-22 to CAN-26.
+- **LOCK-46** (vector). A schema is an object with these words of JSON Schema and
+  no other, at any depth:
+
+  | Word | Value |
+  |---|---|
+  | `type` | one of `array`, `boolean`, `integer`, `null`, `object`, `string` |
+  | `properties` | name → schema |
+  | `required` | a list of names |
+  | `additionalProperties` | `true` or `false` |
+  | `items` | a schema |
+  | `enum` | a list with at least one value; not beside `const` |
+  | `const` | one value |
+  | `minimum`, `maximum` | an integer |
+  | `minLength`, `maxLength`, `minItems`, `maxItems` | an integer, not negative |
+  | `title`, `description` | a text, for people |
+
+  Any other word or value is refused as `adapter_schema`, with the word. So a
+  schema holds only integers: amounts, decimals and dates travel as text, in the
+  forms of CAN-22 to CAN-26.
 
 ## Local binding
 
@@ -235,23 +268,32 @@ million tokens: `input`, `output`, `cache_read`, `cache_write`.
   0 to 1440 in order, without a gap or an overlap. Refused as `tariff`.
 - **LOCK-61** (vector). A new tariff MUST NOT change K or B. The approval signs
   the limit, not the price.
-- **LOCK-62** (vector). A call is reserved at the highest price of any band for
-  each kind of token, with input at the highest of `input`, `cache_read` and
-  `cache_write`. The cost is
-  `ceil((tokens_in × price_in + tokens_out × price_out))` in millionths of the
-  currency, worked out exactly and rounded up once.
+- **LOCK-62** (vector). Two amounts are worked out from a tariff, each in
+  millionths of the currency, exactly and rounded up once. Before a call the
+  runtime **reserves** the most that it can cost:
+  `ceil(tokens_in × high_in + tokens_out × high_out)`. `tokens_in` and
+  `tokens_out` are the most tokens that the call can use, `high_in` is the
+  highest of `input`, `cache_read` and `cache_write` in any band and `high_out`
+  the highest `output` in any band. After it the call **costs**
+  `ceil(n_input × input + n_cache_read × cache_read + n_cache_write × cache_write + n_output × output)`:
+  the count that the service gives for each kind of token, at the price of that
+  kind in one band. It is the band of the UTC minute in which the call was sent,
+  also when its cost becomes known later. This is what Mandate works out from its
+  own tariff, not the bill of the service, which may differ.
 - **LOCK-63** (case). A run with a model and a `spend` limit MUST NOT start
   without a tariff for that model in the currency of the limit
   (`no_tariff`). The same holds for each model of `models_by_step`. Each tariff
   that it uses is recorded in its journal, one for each model.
 - **LOCK-64** (case). The request of a call to a model, which its
   `command_dispatched` commits to, is
-  `{"give","model","prompt","provider","schema","step"}`: what the
-  model is asked (`give`, `prompt` and `schema`), the `provider` and the `model`
-  that the binding names for this step, and the name of the step (LOCK-57). The
-  last three are for the reader of the journal, not for the model. So a reader
-  finds for each call the one tariff with the same `provider` and `model`, and can
-  check LOCK-62.
+  `{"give","model","prompt","provider","schema","step"}`: what the model is
+  asked (`give`, `prompt` and `schema`), the `provider` and the `model` that
+  the binding names for this step, and the name of the step (LOCK-57). These
+  three are texts and not empty, and there is no other member. They
+  are for the reader of the journal, not for the model. So a reader finds for
+  each call the one tariff with the same `provider` and `model`. The `cost` of
+  the call holds the four counts of LOCK-62 (JNL-94), so the reader computes it
+  again.
 
 ## Signature of the preparer
 

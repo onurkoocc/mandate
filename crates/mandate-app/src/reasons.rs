@@ -879,6 +879,7 @@ const RULES: &[&str] = &[
     "claim_order",
     "cleared",
     "command_order",
+    "cost_mismatch",
     "decision_mismatch",
     "decision_missing",
     "decision_reused",
