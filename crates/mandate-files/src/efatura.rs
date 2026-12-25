@@ -90,6 +90,7 @@ fn tree(bytes: &[u8], limits: &Limits) -> Result<Node, FileFault> {
     let mut spaces: Vec<(String, String)> = Vec::new();
     let mut open: Vec<(Node, usize)> = Vec::new();
     let mut count = 0_usize;
+    let mut root = None;
     while let Some(event) = reader.next()? {
         match event {
             Event::Open(element) => {
@@ -126,12 +127,12 @@ fn tree(bytes: &[u8], limits: &Limits) -> Result<Node, FileFault> {
                 spaces.truncate(before);
                 match open.last_mut() {
                     Some((parent, _)) => parent.children.push(node),
-                    None => return Ok(node),
+                    None => root = Some(node),
                 }
             }
         }
     }
-    Err(FileFault::damaged("no element"))
+    root.ok_or_else(|| FileFault::damaged("no element"))
 }
 
 struct Amounts {
@@ -343,15 +344,18 @@ fn lines(root: &Node, totals: &Node, amounts: &Amounts, net: Dec) -> Result<(), 
         any = true;
         sum = plus(sum, amounts.need(line, "cbc:LineExtensionAmount")?)?;
     }
+    if !any {
+        return Err(missing("cac:InvoiceLine"));
+    }
     let Some(node) = totals.one("cbc:LineExtensionAmount")? else {
-        if any && sum != net {
+        if sum != net {
             let found = format!("{sum}, {net}");
             return Err(Reason::new("lines_differ", None, &found));
         }
         return Ok(());
     };
     let gross = amounts.read(node)?;
-    if any && sum != gross && sum != net {
+    if sum != gross && sum != net {
         return Err(Reason::new(
             "lines_differ",
             None,

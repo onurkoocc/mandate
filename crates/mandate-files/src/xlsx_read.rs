@@ -57,6 +57,7 @@ fn links(zip: &mut Zip<'_>, of: &str, limits: &Limits) -> Result<Vec<Link>, File
             target: resolve(of, &attr("Target"))
                 .ok_or_else(|| FileFault::damaged("a part points outside the workbook"))?,
         });
+        limits.list(out.len(), "links")?;
     }
     Ok(out)
 }
@@ -98,7 +99,7 @@ fn book(zip: &mut Zip<'_>, wanted: &str, limits: &Limits) -> Result<Book, FileFa
         match local(element.name) {
             "workbookPr" => from_1904 = yes(element.attr("date1904")),
             "sheet" => {
-                let name = element.attr("name").unwrap_or_default();
+                let name = unescaped(element.attr("name").unwrap_or_default());
                 if name == wanted {
                     let id = element.attr_with_prefix("id").unwrap_or_default();
                     let hidden = element
@@ -107,6 +108,7 @@ fn book(zip: &mut Zip<'_>, wanted: &str, limits: &Limits) -> Result<Book, FileFa
                     found = Some((id.to_owned(), hidden));
                 }
                 names.push(format!("\"{name}\""));
+                limits.list(names.len(), "sheets")?;
             }
             _ => {}
         }
@@ -219,6 +221,7 @@ fn shared(bytes: &[u8], limits: &Limits) -> Result<Vec<String>, FileFault> {
                     rich.close();
                 } else if depth == 2 {
                     out.push(rich.take());
+                    limits.list(out.len(), "texts")?;
                 }
                 depth = depth.saturating_sub(1);
             }
@@ -242,11 +245,13 @@ fn styles(bytes: &[u8], limits: &Limits) -> Result<Vec<Format>, FileFault> {
                     && let Some(id) = id()
                 {
                     own.insert(id, Format::of(element.attr("formatCode").unwrap_or("")));
+                    limits.list(own.len(), "formats")?;
                 }
                 if name == "xf" && path.last() == Some(&"cellXfs") {
                     let id = id().unwrap_or(0);
                     let known = own.get(&id).copied();
                     out.push(known.unwrap_or_else(|| Format::built_in(id)));
+                    limits.list(out.len(), "styles")?;
                 }
                 path.push(name);
             }
@@ -453,12 +458,14 @@ fn grid(
                         };
                         if let (Some(first), Some(last)) = (number("min"), number("max")) {
                             build.grid.hidden_columns.push((first, last));
+                            limits.list(build.grid.hidden_columns.len(), "columns")?;
                         }
                     }
                     ((2, Some("mergeCells")), "mergeCell") => {
                         let area = area(element.attr("ref").unwrap_or_default())
                             .ok_or_else(|| FileFault::damaged("a merged area"))?;
                         build.grid.merged.push(area);
+                        limits.list(build.grid.merged.len(), "merged areas")?;
                     }
                     ((4, Some("c")), "f") => {
                         if let Some(cell) = &mut build.cell {

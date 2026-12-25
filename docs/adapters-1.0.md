@@ -63,11 +63,25 @@ A number that stands as text, in CSV or in a workbook:
 - The currency of a `Money` column is in the column named for it, or beside
   the amount. No currency: `currency_missing`.
 
-A number cell of a workbook is read from the digits in the file, never through
-binary floating point. A workbook keeps 15 digits, so `70763.940000000002` is
-70763.94. More than 15 digits before the point are refused,
-`number_too_long`. The value counts, not its display: a cell shown as `20%`
-is 0.2. A currency in the cell's number format is compared as above.
+A number cell of a workbook is read from the digits in the file. A workbook
+keeps 15 digits, and a file may write the error of its binary form after them:
+`70763.940000000002` is 70763.94 and `0.7999999999999999` is 0.8. That is
+the only thing that is dropped:
+
+- the rest lies far below a thousandth, and the number without it has the same
+  binary form or, with at most 12 digits, one at most two steps away; or
+- the cell holds an amount and the rest is below 0.00001, which is no part of
+  an amount in any currency.
+
+Any other number of more than 15 digits is refused, `number_too_long`:
+`12345678901234.56`, and also a calculated rate such as
+`33.333333333333336`, which has to be rounded in the workbook.
+
+The value counts, not its display: a cell shown as `20%` is 0.2. A currency
+in the cell's number format is compared as above. Every word and every currency
+sign in the format must name that one currency; with any other, such as `¥`,
+`US$` or `"EURO"`, the row is rejected, `currency_differs`, or
+`currency_unknown` where the format would have to give the currency.
 
 An `Int` takes a number without a fraction (`not_whole`).
 
@@ -165,7 +179,8 @@ difference is `written_differs`.
 - The invoice must agree with itself: the lines with the net amount
   (before or after discounts), the taxes with their parts, the total with net
   and taxes, the amount to pay with what was withheld and prepaid. If not, it
-  is rejected, `lines_differ` or `totals_differ`, with both amounts.
+  is rejected, `lines_differ` or `totals_differ`, with both amounts. One
+  without lines is rejected, `missing_element`.
 - An invoice in another currency than `currency:` is rejected,
   `currency_differs`. So are negative amounts, a field missing or given twice,
   and a file that is not an invoice.
@@ -219,6 +234,7 @@ Counted while reading, before the memory is taken. More is `too_large`.
 | the text of the cells of one sheet | 256 MiB |
 | parts of a workbook | 10,000 |
 | rows and cells of a sheet | 1,048,576 and 5,000,000 |
+| texts, styles, merged areas and the like of a workbook, elements of an invoice | 5,000,000 each |
 | elements or objects inside each other | 64 |
 | pages and drawing steps of a PDF | 2,000 and 5,000,000 |
 

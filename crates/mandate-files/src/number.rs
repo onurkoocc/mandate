@@ -6,6 +6,8 @@ use crate::cell::Mark;
 
 /// The digits that a workbook keeps of a number.
 const KEPT: usize = 15;
+/// A number of so few digits is not mistaken for one that needs more than 15.
+const SHORT: usize = 12;
 
 fn is_digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
@@ -18,9 +20,29 @@ fn range(fault: Fault) -> &'static str {
     }
 }
 
-/// The number of a cell of a workbook. A workbook keeps 15 digits; what a
-/// file writes after them is the error of its binary form.
+/// How many steps of the binary form lie between two numbers above zero.
+fn steps(a: &str, b: &str) -> u64 {
+    let bits = |text: &str| text.parse::<f64>().map_or(u64::MAX, f64::to_bits);
+    bits(a).abs_diff(bits(b))
+}
+
+/// The number of a cell of a workbook. A workbook keeps 15 digits. What a file
+/// writes after them is dropped only when it is the error of the binary form:
+/// far below a thousandth, and the shorter number is stored in the same binary
+/// form or, being short, at most two steps beside it.
 pub(crate) fn stored(text: &str) -> Result<Dec, &'static str> {
+    read_stored(text, |_| false)
+}
+
+/// The number of a cell that holds an amount. No currency has a unit so small
+/// that a hundred-thousandth could be a part of the amount, so a rest below
+/// that is the error of a calculation.
+pub(crate) fn stored_amount(text: &str) -> Result<Dec, &'static str> {
+    read_stored(text, |below| below <= -5)
+}
+
+/// `is_error` gets the power of ten below which the dropped rest lies.
+fn read_stored(text: &str, is_error: impl Fn(i64) -> bool) -> Result<Dec, &'static str> {
     let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
     let exponent: i64 = exponent.parse().map_err(|_| "number_form")?;
     let digits = mantissa.strip_prefix('-').unwrap_or(mantissa);
@@ -33,32 +55,50 @@ pub(crate) fn stored(text: &str) -> Result<Dec, &'static str> {
         .chain(fraction.bytes())
         .skip_while(|b| *b == b'0')
         .collect();
+    let length = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    let mut exponent = exponent.saturating_sub(length(fraction.len()));
+    while kept.pop_if(|b| *b == b'0').is_some() {
+        exponent = exponent.saturating_add(1);
+    }
     if kept.is_empty() {
         return Ok(Dec::ZERO);
     }
-    let length = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
-    let mut exponent = exponent.saturating_sub(length(fraction.len()));
     if length(kept.len()).saturating_add(exponent) > length(KEPT) {
         return Err("number_too_long");
     }
-    let dropped = kept.len().saturating_sub(KEPT);
-    if dropped > 0 {
-        let up = kept.get(KEPT).is_some_and(|b| *b >= b'5');
-        kept.truncate(KEPT);
-        exponent = exponent.saturating_add(length(dropped));
+    let sign = if mantissa.starts_with('-') { "-" } else { "" };
+    let short = |kept: Vec<u8>, exponent: i64| {
+        let digits: String = kept.into_iter().map(char::from).collect();
+        format!("{digits}e{exponent}")
+    };
+    let number = if kept.len() <= KEPT {
+        short(kept, exponent)
+    } else {
+        let rest = kept.split_off(KEPT);
+        exponent = exponent.saturating_add(length(rest.len()));
+        let up = rest.first().is_some_and(|b| *b >= b'5');
+        let edge = if up { b'9' } else { b'0' };
+        let near = rest.iter().take_while(|b| **b == edge).count();
+        let below = exponent.saturating_sub(length(near));
+        while kept.pop_if(|b| *b == edge).is_some() {
+            exponent = exponent.saturating_add(1);
+        }
         if up {
-            let nines = kept.iter().rev().take_while(|b| **b == b'9').count();
-            kept.truncate(kept.len().saturating_sub(nines));
-            exponent = exponent.saturating_add(length(nines));
             match kept.last_mut() {
                 Some(last) => *last = last.saturating_add(1),
                 None => kept.push(b'1'),
             }
         }
-    }
-    let sign = if mantissa.starts_with('-') { "-" } else { "" };
-    let digits: String = kept.into_iter().map(char::from).collect();
-    Dec::from_outside(&format!("{sign}{digits}e{exponent}")).map_err(range)
+        let is_short = kept.len() <= SHORT;
+        let number = short(kept, exponent);
+        let apart = steps(text.strip_prefix('-').unwrap_or(text), &number);
+        let same = apart == 0 || (is_short && apart <= 2);
+        if !(is_error(below) || (same && below <= -3)) {
+            return Err("number_too_long");
+        }
+        number
+    };
+    Dec::from_outside(&format!("{sign}{number}")).map_err(range)
 }
 
 /// What the other cells of a column say about its points and commas.
@@ -265,15 +305,17 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_number_keeps_fifteen_digits() {
+    fn a_stored_number_keeps_fifteen_digits_and_loses_only_the_error_of_its_form() {
         for (text, number) in [
             ("70763.94", "70763.94"),
             ("70763.940000000002", "70763.94"),
             ("1234.5599999999999", "1234.56"),
             ("0.30000000000000004", "0.3"),
             ("9.9999999999999996", "10"),
-            ("99999999999999.96", "100000000000000"),
-            ("33.333333333333336", "33.3333333333333"),
+            ("0.7999999999999999", "0.8"),
+            ("8.5200000000000014", "8.52"),
+            ("8234567890123.4502", "8234567890123.45"),
+            ("12345678901234.500", "12345678901234.5"),
             ("-1.5E-3", "-0.0015"),
             ("1E+3", "1000"),
             ("46204", "46204"),
@@ -283,8 +325,45 @@ mod tests {
         ] {
             assert_eq!(stored(text).unwrap().to_string(), number, "{text}");
         }
-        assert_eq!(stored("1234567890123456"), Err("number_too_long"));
-        assert_eq!(stored("1.2345678901234501E+17"), Err("number_too_long"));
+        for text in [
+            "1234567890123456",
+            "1.2345678901234501E+17",
+            "12345678901234.56",
+            "12345678901234.01",
+            "-12345678901234.01",
+            "10000000000000.01",
+            "90071992547409.91",
+            "90071992547400.02",
+            "123456789012345.02",
+            "500000000000000.01",
+            "99999999999999.96",
+            "99999999999999.99",
+            "999999999999999.5",
+            "1234567890.123456",
+            "1234567890.000001",
+            "33.333333333333336",
+            "1234.5600000000013",
+        ] {
+            assert_eq!(stored(text), Err("number_too_long"), "{text}");
+        }
+        let amount = |text| stored_amount(text).map(|n| n.to_string());
+        for (text, number) in [
+            ("1234.5600000000013", "1234.56"),
+            ("12345678901.230002", "12345678901.23"),
+            ("33.333333333333336", "33.3333333333333"),
+        ] {
+            assert_eq!(amount(text).as_deref(), Ok(number), "{text}");
+        }
+        for text in [
+            "12345678901234.56",
+            "12345678901234.01",
+            "90071992547400.02",
+            "123456789012345.02",
+            "12345678901.23004",
+            "999999999999999.5",
+        ] {
+            assert_eq!(amount(text), Err("number_too_long"), "{text}");
+        }
         for text in ["", "abc", "1,5", ".5", "NaN", "1e", "+1"] {
             assert_eq!(stored(text), Err("number_form"), "{text}");
         }

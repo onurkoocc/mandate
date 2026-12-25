@@ -1,3 +1,5 @@
+use crate::FileFault;
+
 /// How much one reading may take. A file that needs more is refused as
 /// `too_large`, before the memory is taken.
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +20,17 @@ pub struct Limits {
     pub pages: usize,
     /// The drawing steps of one document.
     pub steps: usize,
+}
+
+impl Limits {
+    /// Refuses a list of a file, such as its styles, that is longer than a
+    /// sheet may have cells.
+    pub(crate) fn list(&self, length: usize, what: &str) -> Result<(), FileFault> {
+        if length > self.cells {
+            return Err(FileFault::too_large(format!("{length} {what}")));
+        }
+        Ok(())
+    }
 }
 
 impl Default for Limits {

@@ -343,6 +343,109 @@ fn a_cell_of_a_workbook_is_read_by_what_it_holds() {
 }
 
 #[test]
+fn no_digit_of_an_amount_is_dropped_in_silence() {
+    let numbers = [
+        "12345678901234.56",
+        "99999999999999.96",
+        "999999999999999.5",
+    ];
+    let rows: String = (2..)
+        .zip(numbers)
+        .map(|(n, digits)| {
+            format!(
+                r#"<row r="{n}"><c r="A{n}"><v>{digits}</v></c><c r="B{n}"><v>{digits}</v></c></row>"#
+            )
+        })
+        .collect();
+    let read = read_book(&workbook(&sheet_rows(&rows)), "Liste").unwrap();
+    assert_eq!(
+        seen(&read),
+        ["number_too_long No, number_too_long Tutar"; 3]
+    );
+}
+
+#[test]
+fn an_amount_in_a_currency_that_is_not_known_is_rejected() {
+    let marked = [column("a", "Tutar", CellKind::AnyMoney(None))];
+    for code in [
+        "#,##0.00 [$¥-411]",
+        "#,##0.00 [$₽-419]",
+        "[$US$-409]#,##0.00",
+        "#,##0.00 &quot;EURO&quot;",
+        "#,##0.00 &quot;kr&quot;",
+    ] {
+        let styles = STYLES.replace(r"#,##0.00\ [$€-407]", code);
+        assert!(styles.contains(code));
+        let sheet = sheet_rows(
+            r#"<row r="2"><c r="A2"><v>1</v></c><c r="B2" s="3"><v>1250.5</v></c></row>"#,
+        );
+        let book = zip(&[
+            ("_rels/.rels", RELS),
+            ("xl/workbook.xml", BOOK),
+            ("xl/_rels/workbook.xml.rels", LINKS),
+            ("xl/s.xml", &sheet),
+            ("xl/t.xml", TEXTS),
+            ("xl/y.xml", &styles),
+        ]);
+        let read = read_book(&book, "Liste").unwrap();
+        assert_eq!(seen(&read), ["currency_differs Tutar"], "{code}");
+        let limits = Limits::default();
+        let read = read_sheet(&book, "list", "a", "Liste", &marked, &limits).unwrap();
+        assert_eq!(seen(&read), ["currency_unknown Tutar"], "{code}");
+    }
+}
+
+#[test]
+fn every_list_of_a_file_is_counted() {
+    let small = Limits {
+        cells: 50,
+        ..Limits::default()
+    };
+    let wide = format!("Fatura No;Tutar;Vade{}", ";".repeat(60));
+    let fault = read_csv(wide.as_bytes(), "list", "a", &payments(), &small).unwrap_err();
+    assert_eq!((fault.rule(), fault.detail()), ("too_large", "row 1"));
+
+    let texts = TEXTS.replace("</sst>", &format!("{}</sst>", "<si/>".repeat(60)));
+    let styles = STYLES.replace("</cellXfs>", &format!("{}</cellXfs>", "<xf/>".repeat(60)));
+    let merged = format!(
+        "</sheetData><mergeCells>{}</mergeCells>",
+        r#"<mergeCell ref="A1:B1"/>"#.repeat(60)
+    );
+    let hidden = format!(
+        "<cols>{}</cols><sheetData>",
+        r#"<col min="9" max="9" hidden="1"/>"#.repeat(60)
+    );
+    let sheet = sheet_rows("");
+    let read = |sheet: &str, texts: &str, styles: &str| {
+        let book = zip(&[
+            ("_rels/.rels", RELS),
+            ("xl/workbook.xml", BOOK),
+            ("xl/_rels/workbook.xml.rels", LINKS),
+            ("xl/s.xml", sheet),
+            ("xl/t.xml", texts),
+            ("xl/y.xml", styles),
+        ]);
+        read_sheet(&book, "list", "a", "Liste", &workbook_columns(), &small)
+            .map_err(|fault| fault.detail().to_owned())
+    };
+    assert!(read(&sheet, TEXTS, STYLES).is_ok());
+    for (found, what) in [
+        (read(&sheet, &texts, STYLES), "51 texts"),
+        (read(&sheet, TEXTS, &styles), "51 styles"),
+        (
+            read(&sheet.replace("</sheetData>", &merged), TEXTS, STYLES),
+            "51 merged areas",
+        ),
+        (
+            read(&sheet.replace("<sheetData>", &hidden), TEXTS, STYLES),
+            "51 columns",
+        ),
+    ] {
+        assert_eq!(found.unwrap_err(), what);
+    }
+}
+
+#[test]
 fn a_workbook_that_cannot_be_read_as_a_whole_stops() {
     let rule = |bytes: &[u8], sheet: &str| read_book(bytes, sheet).unwrap_err().rule();
     let good = workbook(&sheet_rows(""));
@@ -504,7 +607,7 @@ fn what_is_written_is_read_back_the_same() {
 
         let sheets = [
             Sheet {
-                name: "Ödenecek & <1>",
+                name: "Ödenecek & _x0041_ b",
                 columns: &columns,
                 rows: &rows,
             },
@@ -520,7 +623,15 @@ fn what_is_written_is_read_back_the_same() {
         assert_eq!((written[0].rows, written[1].rows), (5, 0));
         assert_eq!(written[0].sums.len(), 3);
         let limits = Limits::default();
-        let read = read_sheet(&bytes, "list", "a", "Ödenecek & <1>", &columns, &limits).unwrap();
+        let read = read_sheet(
+            &bytes,
+            "list",
+            "a",
+            "Ödenecek & _x0041_ b",
+            &columns,
+            &limits,
+        )
+        .unwrap();
         assert_eq!(read.rejected(language), []);
         assert_eq!(read.notes(), []);
         for (read, row) in read.lines().iter().zip(&rows) {
@@ -686,6 +797,13 @@ fn an_invoice_that_does_not_agree_with_itself_is_rejected() {
         ),
         (changed("Invoice-2", "CreditNote-2"), "not_an_invoice"),
         (changed("</Invoice>", ""), "file_damaged"),
+        (format!("{INVOICE}{}", &INVOICE[39..]), "file_damaged"),
+        (format!("{INVOICE}<x"), "file_damaged"),
+        (format!("{INVOICE}zzz"), "file_damaged"),
+        (
+            INVOICE.replace("a:InvoiceLine>", "a:Other>"),
+            "missing_element",
+        ),
         (changed("UTF-8", "windows-1254"), "not_utf8"),
         (changed("100.00", "1.00E2x"), "number_form"),
     ];

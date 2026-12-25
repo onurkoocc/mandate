@@ -20,6 +20,16 @@ pub(crate) enum Shown {
 pub(crate) enum Mark {
     One(Currency),
     Dollar,
+    /// Something else is written beside the number.
+    Unknown,
+}
+
+fn is_currency_sign(c: char) -> bool {
+    matches!(c,
+        '$' | '\u{a2}'..='\u{a5}' | '\u{58f}' | '\u{60b}' | '\u{7fe}' | '\u{7ff}' | '\u{9f2}'
+        | '\u{9f3}' | '\u{9fb}' | '\u{af1}' | '\u{bf9}' | '\u{e3f}' | '\u{17db}'
+        | '\u{20a0}'..='\u{20cf}' | '\u{a838}' | '\u{fdfc}' | '\u{fe69}' | '\u{ff04}'
+        | '\u{ffe0}' | '\u{ffe1}' | '\u{ffe5}' | '\u{ffe6}')
 }
 
 impl Mark {
@@ -39,6 +49,7 @@ impl Mark {
         match self {
             Mark::One(one) => one == currency,
             Mark::Dollar => currency.code() == "USD",
+            Mark::Unknown => false,
         }
     }
 }
@@ -55,49 +66,74 @@ impl Format {
         mark: None,
     };
 
-    /// The meaning of a format code of a workbook, by its first section.
+    /// The meaning of a format code of a workbook, by its first section. Every
+    /// word and every currency sign in it must name the same currency.
     pub(crate) fn of(code: &str) -> Format {
         let mut bare = String::new();
-        let mut marks: Vec<String> = Vec::new();
-        let mut literal = String::new();
+        let mut words = String::new();
+        let mut has_text = false;
         let mut elapsed = false;
         let mut chars = code.chars();
         while let Some(c) = chars.next() {
             match c {
                 ';' => break,
-                '"' => literal.extend(chars.by_ref().take_while(|c| *c != '"')),
-                '\\' => literal.extend(chars.next()),
+                '"' => {
+                    has_text = true;
+                    words.extend(chars.by_ref().take_while(|c| *c != '"'));
+                }
+                '\\' => {
+                    has_text = true;
+                    words.extend(chars.next());
+                }
                 '_' | '*' => {
                     chars.next();
                 }
                 '[' => {
                     let inside: String = chars.by_ref().take_while(|c| *c != ']').collect();
                     if let Some(mark) = inside.strip_prefix('$') {
-                        let mark = mark.split('-').next().unwrap_or_default();
-                        marks.push(mark.trim().to_owned());
+                        words.push(' ');
+                        words.push_str(mark.split('-').next().unwrap_or_default());
+                        words.push(' ');
                     } else {
                         let unit = inside.to_ascii_lowercase();
                         elapsed |=
                             !unit.is_empty() && unit.chars().all(|c| matches!(c, 'h' | 'm' | 's'));
                     }
                 }
-                '₺' | '€' | '£' | '$' => marks.push(c.to_string()),
-                c => bare.push(c.to_ascii_lowercase()),
+                c if is_currency_sign(c) => words.push(c),
+                c => {
+                    words.push(' ');
+                    bare.push(c);
+                }
             }
         }
-        marks.extend(literal.split_whitespace().map(str::to_owned));
-        let mark = marks.iter().find_map(|mark| Mark::of(mark));
-        let bare = bare.trim();
+        let own = bare;
+        let bare = own.trim().to_ascii_lowercase();
         let time = elapsed || bare.contains(['h', 's']);
         let shown = if bare == "general" || bare == "@" || bare.is_empty() {
             Shown::Plain
         } else if time || bare.contains(['y', 'd', 'm']) {
             Shown::Date
-        } else if bare.chars().all(|c| c == '0') && literal.is_empty() {
+        } else if bare.chars().all(|c| c == '0') && !has_text {
             Shown::Zeros(bare.len())
         } else {
             Shown::Other
         };
+        if shown == Shown::Other {
+            for word in own.split(|c: char| !c.is_alphabetic()) {
+                if !word.eq_ignore_ascii_case("e") {
+                    words.push(' ');
+                    words.push_str(word);
+                }
+            }
+        }
+        let says = |c: char| c.is_alphabetic() || is_currency_sign(c);
+        let marks = words
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c| !says(c)))
+            .filter(|word| !word.is_empty())
+            .map(|word| Mark::of(word).unwrap_or(Mark::Unknown));
+        let mark = marks.reduce(|a, b| if a == b { a } else { Mark::Unknown });
         Format { shown, mark }
     }
 
@@ -219,4 +255,40 @@ pub(crate) fn place(text: &str) -> Option<(usize, usize)> {
     }
     let row = digits.parse().ok().filter(|row| *row > 0)?;
     Some((column.checked_sub(1)?, row))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_format_names_one_currency_or_an_unknown_one() {
+        let one = |code| Currency::parse(code).ok().map(Mark::One);
+        for (code, mark) in [
+            ("General", None),
+            ("#,##0.00", None),
+            ("0.00E+00", None),
+            ("[Red]#,##0.00_);(#,##0.00)", None),
+            ("[$-41F]#,##0.00", None),
+            ("#,##0.00 [$₺-41F]", one("TRY")),
+            ("#,##0.00\\ \"TL\"", one("TRY")),
+            ("\"(TL)\" #,##0.00\\ [$TRY]", one("TRY")),
+            ("_-* #,##0.00\\ €_-", one("EUR")),
+            ("\"-\"0.00\"€\"", one("EUR")),
+            ("[$CAD] #,##0.00", one("CAD")),
+            ("$#,##0.00", Some(Mark::Dollar)),
+            ("\"US\"$#,##0.00", Some(Mark::Unknown)),
+            ("[$US$-409]#,##0.00", Some(Mark::Unknown)),
+            ("#,##0.00 [$¥-411]", Some(Mark::Unknown)),
+            ("#,##0.00 ¥", Some(Mark::Unknown)),
+            ("#,##0.00 [$₽-419]", Some(Mark::Unknown)),
+            ("#,##0.00 \"EURO\"", Some(Mark::Unknown)),
+            ("#,##0.00 \"kr\"", Some(Mark::Unknown)),
+            ("#,##0.00 TL", one("TRY")),
+            ("#,##0.00 kr", Some(Mark::Unknown)),
+            ("[$TRY] 0.00 \"USD\"", Some(Mark::Unknown)),
+        ] {
+            assert_eq!(Format::of(code).mark, mark, "{code}");
+        }
+    }
 }

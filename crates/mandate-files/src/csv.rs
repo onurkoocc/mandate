@@ -47,6 +47,10 @@ fn parse(text: &str, separator: char, limits: &Limits) -> Parsed {
                 }
             };
             cells = cells.saturating_add(1);
+            if number > limits.rows || cells > limits.cells {
+                out.fault = Some(FileFault::too_large(format!("row {number}")));
+                return out;
+            }
             row.cells
                 .push((row.cells.len(), Cell::Text(unguarded(&cell).to_owned())));
             if let Some(after) = after.strip_prefix(separator) {
@@ -58,10 +62,6 @@ fn parse(text: &str, separator: char, limits: &Limits) -> Parsed {
                 .or_else(|| after.strip_prefix(['\r', '\n']))
                 .unwrap_or(after);
             break;
-        }
-        if number > limits.rows || cells > limits.cells {
-            out.fault = Some(FileFault::too_large(format!("row {number}")));
-            return out;
         }
         row.width = Some(row.cells.len());
         out.rows.push(row);

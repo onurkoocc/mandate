@@ -5,7 +5,7 @@ use mandate_runtime::{
 };
 
 use crate::cell::{Cell, Format, Grid, GridRow, Mark, Shown, column_name};
-use crate::number::{Style, amount, date, iso, month_of, serial, stored, written};
+use crate::number::{Style, amount, date, iso, month_of, serial, stored, stored_amount, written};
 use crate::reason::cut;
 use crate::{FileFault, NoteKind, Read, Reason};
 
@@ -180,7 +180,9 @@ fn not(cell: &Cell, otherwise: &'static str) -> &'static str {
 fn money(cell: &Cell, style: Style) -> Found<(Dec, Option<Mark>)> {
     match cell {
         Cell::Text(text) => amount(text, style).map_err(|rule| (rule, text.clone())),
-        Cell::Number(_, format) => dec(cell, style).map(|amount| (amount, format.mark)),
+        Cell::Number(digits, format) if format.shown != Shown::Date => stored_amount(digits)
+            .map(|amount| (amount, format.mark))
+            .map_err(|rule| (rule, digits.clone())),
         other => dec(other, style).map(|amount| (amount, None)),
     }
 }
@@ -287,6 +289,7 @@ fn value(place: &Place<'_>, row: &GridRow, from_1904: bool) -> Found<Value> {
             let currency = match (place.currency, mark) {
                 (Some((_, at)), _) => currency_in(row.cell(at))?,
                 (None, Some(Mark::One(currency))) => currency,
+                (None, Some(Mark::Unknown)) => return wrong("currency_unknown", cell),
                 (None, _) => return wrong("currency_missing", cell),
             };
             in_currency(cell, amount, mark, currency)?
