@@ -227,7 +227,8 @@ impl Desk {
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
-        self.folder.join("work").join(name)
+        let path = self.folder.join("work").join(name);
+        path.components().collect()
     }
 
     pub fn write(&self, name: &str, bytes: impl AsRef<[u8]>) {
@@ -288,6 +289,8 @@ impl Desk {
         use std::sync::mpsc::RecvTimeoutError;
         use std::time::{Duration, Instant};
 
+        /// The console draws the last lines a moment after the program ended.
+        const DRAWN_AFTER: Duration = Duration::from_millis(300);
         let size = PtySize {
             rows: 1000,
             cols: 400,
@@ -325,6 +328,7 @@ impl Desk {
         let mut says = says.iter();
         let mut code = None;
         let begun = Instant::now();
+        let mut ended_at = begun;
         loop {
             match written.recv_timeout(Duration::from_millis(20)) {
                 Ok(bytes) => {
@@ -338,14 +342,17 @@ impl Desk {
                 let ended = child.try_wait().unwrap();
                 code = ended.map(|status| status.exit_code().cast_signed());
                 if code.is_some() {
-                    drop(master.take());
+                    ended_at = Instant::now();
                 } else if let Some(line) = typed(&screen.text(from), &mut says) {
                     from = screen.row() + 1;
                     writer.write_all(format!("{line}\r").as_bytes()).unwrap();
                 }
+            } else if ended_at.elapsed() > DRAWN_AFTER {
+                drop(master.take());
             }
             if begun.elapsed() > LONGEST {
                 let _ = child.kill();
+                drop(master.take());
                 panic!("{args:?} did not end: {}", screen.text(0));
             }
         }
