@@ -92,6 +92,8 @@ pub(crate) struct State {
     pub(crate) applied: BTreeMap<String, u32>,
     pub(crate) files: BTreeMap<String, Value>,
     pub(crate) requests: Vec<Value>,
+    /// Whether the answer to the last request is not in the journal yet.
+    pub(crate) asking: bool,
     pub(crate) sent: Vec<(Value, Option<Value>, String)>,
     pub(crate) cards: BTreeMap<usize, String>,
     pub(crate) approved: Vec<String>,
@@ -313,6 +315,9 @@ impl<'a> World<'a> {
                     "action_committed" => state.sending = true,
                     "action_confirmed" | "action_rejected" | "action_not_sent"
                     | "action_reconciled" => state.sending = false,
+                    "command_completed" | "command_throttled" | "charge_possible" => {
+                        state.asking = false;
+                    }
                     _ => {}
                 }
             }
@@ -447,6 +452,7 @@ impl<'a> World<'a> {
         let nth = {
             let mut state = self.state.borrow_mut();
             state.requests.push(request.clone());
+            state.asking = true;
             state.requests.len()
         };
         let Some(entry) = self.case.list("model").get(nth.saturating_sub(1)) else {
@@ -496,6 +502,10 @@ impl<'a> World<'a> {
                 let nth = crash.get("nth").and_then(Value::as_i64).unwrap_or(1);
                 dies = dies || nth == i64::from(*seen);
             }
+        }
+        if state.asking && state.die_at == Some(boundary) {
+            state.requests.pop();
+            state.asking = false;
         }
         state.dead = dies;
         state.died_sending = state.died_sending || (dies && state.sending);

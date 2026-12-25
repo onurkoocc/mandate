@@ -99,7 +99,8 @@ that run and each time in `down_for`, dying there. Each of these runs must end w
 the same state, result and `applied`. Only a death between the commit of
 `action_committed` and the commit of what became of it may end instead in
 `attention_required`, applied at most as often, when the write can be neither
-repeated nor looked up and its visit is still open.
+repeated nor looked up and its visit is still open. An answer of the model that is
+lost in such a death is given again to the next request.
 
 ## How a journal is checked before a runtime exists
 
