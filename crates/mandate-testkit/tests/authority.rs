@@ -41,6 +41,9 @@ const EXCLUDED: &[&str] = &[
     "mandate-ledger",
     // The host is what opens the files of a run and starts its adapters.
     "mandate-host",
+    // The headless product is the outside of the engine: its files, its clock,
+    // its processes and the terminal of a person.
+    "mandate-app",
 ];
 
 /// The files under a crate's `src/` that are not library code: the `main.rs`
