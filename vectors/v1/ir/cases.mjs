@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import * as c from "../canonical/reference.mjs";
 import { loadSchema, matches } from "../canonical/schema.mjs";
 import { FEATURES, FUNCTIONS, KEYWORDS, TYPES, compareText, definitionDigest, programDigest, readProgram } from "./reference.mjs";
+import { apply, textOf } from "./run.mjs";
 import { decodeText, readProgramText } from "./text.mjs";
 
 const schema = loadSchema("ir.schema.json");
@@ -321,6 +322,145 @@ const order = {
 const sorted = ["\u00e7ay"];
 if (compareText("cam", sorted[0]) >= 0 || compareText("\u0131", "i") >= 0 || compareText("k\u00e2r", "kara") >= 0) throw new Error("the text order is wrong");
 
+const TRY = (n) => ({ $currency: "TRY", $money: n });
+const DEC = (n) => ({ $dec: n });
+const DATE = (d) => ({ $date: d });
+const origin = [{ input: "list", name: "list.xlsx", row: 2 }];
+const T = (name, value, text, labels) => ({ name, rules: ["IR-77"], value, ...(labels ? { labels } : {}), expect: { text } });
+const noText = (name, value, refused = "type_error") => ({ name, rules: ["IR-77"], value, refused });
+const templates = {
+  file: "ir/templates.json",
+  about: "How one value looks inside a template. `labels` are the labels of the enum's values.",
+  run: (x) => ({ text: textOf(x.value, x.labels) }),
+  cases: [
+    T("a text", "A-1", "A-1"),
+    T("a text keeps its spaces, quotes and line ends", ' "a"\n{b} ', ' "a"\n{b} '),
+    T("an empty text", "", ""),
+    T("a letter with a mark stays as it is", "s\u0327", "s\u0327"),
+    T("a whole number", 1250, "1250"),
+    T("a negative number", -1250000, "-1250000"),
+    T("the greatest Int", 9007199254740991, "9007199254740991"),
+    T("a Dec", DEC("0.5"), "0.5"),
+    T("a Dec that is whole", DEC("1250"), "1250"),
+    T("a negative Dec", DEC("-1234567.125"), "-1234567.125"),
+    T("a Dec with eighteen digits", DEC("0.000000000000000001"), "0.000000000000000001"),
+    T("an amount", TRY("1250.75"), "1250.75 TRY"),
+    T("an amount is not filled up with zeros", TRY("1250.5"), "1250.5 TRY"),
+    T("a whole amount", TRY("1250"), "1250 TRY"),
+    T("a negative amount", TRY("-0.05"), "-0.05 TRY"),
+    T("an amount with three digits", { $currency: "KWD", $money: "1.125" }, "1.125 KWD"),
+    T("an amount without a smaller unit", { $currency: "JPY", $money: "1200" }, "1200 JPY"),
+    T("a currency", { $currency: "TRY" }, "TRY"),
+    T("a date", DATE("2026-12-31"), "2026-12-31"),
+    T("a date with zeros", DATE("0001-02-03"), "0001-02-03"),
+    T("a month", { $month: "2026-02" }, "2026-02"),
+    T("true", true, "true"),
+    T("false", false, "false"),
+    T("an enum value with a label", { $enum: "Choice.pay" }, "\u00d6denecek", { "Choice.pay": "\u00d6denecek" }),
+    T("an enum value without a label", { $enum: "Choice.wait" }, "wait", { "Choice.pay": "\u00d6denecek" }),
+    noText("None", null),
+    noText("an Option with a value", { $some: "A-1" }),
+    noText("a list", ["A-1", "A-2"]),
+    noText("an empty list", []),
+    noText("a record", { no: "A-1" }),
+    noText("a row", { $row: { no: "A-1" }, $source: origin }),
+    noText("an origin", { $source: origin }),
+    noText("a written file", { $receipt: { bytes: 1, digest: `sha256:${"0".repeat(64)}`, file: "a.csv", output: "out" } }),
+    noText("a text that nobody has accepted", { $inferred: "A-1" }, "not_accepted"),
+    noText("a number that nobody has accepted", { $inferred: 5 }, "not_accepted"),
+  ],
+};
+
+const F = (rule, name, fn, args, value) => ({ name, rules: [rule], fn, args, expect: { canonical: c.write(value) } });
+const stops = (rule, name, fn, args, refused) => ({ name, rules: [rule], fn, args, refused });
+const M = (rule, text, value, is) => F(rule, `${c.write(value)} ${is ? "in" : "not in"} ${JSON.stringify(text)}`, "mentions", [text, value], is);
+const [ENDS, FORMS] = ["IR-105", "IR-106"];
+const functions = {
+  file: "ir/functions.json",
+  about: "A function, its arguments, and the canonical text of its value or the name under which it stops the run. A rounding mode is written as its name.",
+  run: (x) => ({ canonical: c.write(apply(x.fn, x.args)) }),
+  cases: [
+    F("IR-85", "no digit", "round", [DEC("2.5"), 0, "half_even"], DEC("2")),
+    F("IR-85", "eighteen digits", "ratio", [DEC("1"), DEC("3"), 18, "down"], DEC("0.333333333333333333")),
+    stops("IR-85", "round to fewer than no digits", "round", [DEC("1250"), -1, "down"], "decimal_scale"),
+    stops("IR-85", "round to nineteen digits", "round", [DEC("0.5"), 19, "down"], "decimal_scale"),
+    stops("IR-85", "a ratio with fewer than no digits", "ratio", [DEC("1"), DEC("3"), -1, "down"], "decimal_scale"),
+    stops("IR-85", "a ratio with nineteen digits", "ratio", [DEC("1"), DEC("3"), 19, "down"], "decimal_scale"),
+    F("IR-86", "the last day", "add_days", [DATE("9999-12-30"), 1], DATE("9999-12-31")),
+    stops("IR-86", "a day after the last one", "add_days", [DATE("9999-12-31"), 1], "date_range"),
+    F("IR-86", "the first day", "add_days", [DATE("0001-01-02"), -1], DATE("0001-01-01")),
+    stops("IR-86", "a day before the first one", "add_days", [DATE("0001-01-01"), -1], "date_range"),
+    F("IR-86", "the last month", "add_months", [DATE("9999-10-31"), 2], DATE("9999-12-31")),
+    stops("IR-86", "a month after the last one", "add_months", [DATE("9999-12-01"), 1], "date_range"),
+    stops("IR-86", "a month before the first one", "add_months", [DATE("0001-01-31"), -1], "date_range"),
+    F("IR-87", "a part", "slice", ["abcde", 1, 3], "bc"),
+    F("IR-87", "characters are counted, not bytes", "slice", ["\u0130\ud83d\ude00\u015f", 1, 2], "\ud83d\ude00"),
+    F("IR-87", "equal bounds", "slice", ["abc", 2, 2], ""),
+    F("IR-87", "an end past the text", "slice", ["abc", 1, 99], "bc"),
+    F("IR-87", "a start past the text", "slice", ["abc", 7, 99], ""),
+    F("IR-87", "an empty text", "slice", ["", 0, 1], ""),
+    stops("IR-87", "a negative start", "slice", ["abc", -1, 2], "slice_range"),
+    stops("IR-87", "a negative end", "slice", ["abc", 0, -1], "slice_range"),
+    stops("IR-87", "a start after the end", "slice", ["abc", 2, 1], "slice_range"),
+    stops("IR-87", "a start after the end, both past the text", "slice", ["abc", 9, 8], "slice_range"),
+    F("IR-88", "a week", "workdays", [DATE("2026-12-21"), DATE("2026-12-27"), []], 5),
+    F("IR-88", "one day", "workdays", [DATE("2026-12-25"), DATE("2026-12-25"), []], 1),
+    F("IR-88", "a weekend", "workdays", [DATE("2026-12-26"), DATE("2026-12-27"), []], 0),
+    F("IR-88", "an end before the start", "workdays", [DATE("2026-12-25"), DATE("2026-12-21"), []], 0),
+    F("IR-88", "a holiday listed twice", "workdays", [DATE("2026-12-21"), DATE("2026-12-27"), [DATE("2026-12-25"), DATE("2026-12-25")]], 4),
+    F("IR-88", "a holiday on a Saturday", "workdays", [DATE("2026-12-21"), DATE("2026-12-27"), [DATE("2026-12-26")]], 5),
+    F("IR-88", "a holiday outside the days", "workdays", [DATE("2026-12-21"), DATE("2026-12-27"), [DATE("2026-12-28")]], 5),
+    M(ENDS, "No: F-1", "F-1", true),
+    M(ENDS, "No: F-12", "F-1", false),
+    M(ENDS, "No: AF-1", "F-1", false),
+    M(ENDS, "F-1_2", "F-1", false),
+    M(ENDS, "Bas\u0327 geldi", "Bas", false),
+    M(ENDS, "Bas\u0327 geldi", "Bas\u0327", true),
+    M(ENDS, "Ba\u015f geldi", "Bas\u0327", false),
+    M(ENDS, "s\u0327F-1", "F-1", false),
+    M(ENDS, "12\u20e3", 12, false),
+    M(ENDS, "X-F-1", "F-1", false),
+    M(ENDS, "F-1-A", "F-1", false),
+    M(ENDS, "F-1 - paid", "F-1", true),
+    M(ENDS, "F-1-", "F-1", true),
+    M(ENDS, "5-10", 10, false),
+    M(ENDS, "-5", 5, false),
+    M(ENDS, "\u22125", 5, false),
+    M(ENDS, "- 5", 5, true),
+    M(ENDS, "12,5", 12, false),
+    M(ENDS, "12.5", 5, false),
+    M(ENDS, "12.", 12, true),
+    M(ENDS, "F-2,F-1", "F-1", true),
+    M(ENDS, "f-1", "F-1", false),
+    M(ENDS, "a b", " ", false),
+    M(ENDS, "2026-12-311", DATE("2026-12-31"), false),
+    M(FORMS, "1250", TRY("1250"), true),
+    M(FORMS, "1.250", TRY("1250"), true),
+    M(FORMS, "1250,00", TRY("1250"), true),
+    M(FORMS, "1250.00", TRY("1250"), true),
+    M(FORMS, "1.250,00", TRY("1250"), true),
+    M(FORMS, "1,250.00", TRY("1250"), false),
+    M(FORMS, "1.250.00", TRY("1250"), false),
+    M(FORMS, "1250,0", TRY("1250"), false),
+    M(FORMS, "750,5", TRY("750.5"), true),
+    M(FORMS, "750.50", TRY("750.5"), true),
+    M(FORMS, "750,500", TRY("750.5"), false),
+    M(FORMS, "0,20", DEC("0.2"), true),
+    M(FORMS, "12,00", 12, true),
+    M(FORMS, "1.234", DEC("1.234"), false),
+    M(FORMS, "1.234", 1234, true),
+    M(FORMS, "1,234", DEC("1.234"), true),
+    M(FORMS, "0.125", DEC("0.125"), true),
+    M(FORMS, "1234.567", DEC("1234.567"), true),
+    M(FORMS, "1.125", { $currency: "KWD", $money: "1.125" }, false),
+    M(FORMS, "1,125", { $currency: "KWD", $money: "1.125" }, true),
+    M(FORMS, "1.200", { $currency: "JPY", $money: "1200" }, true),
+    M(FORMS, "-5,00", TRY("-5"), true),
+    M(FORMS, "5,00", TRY("-5"), false),
+    M(FORMS, "\u22125,00", TRY("-5"), false),
+    M(FORMS, "- 5,00", TRY("-5"), false),
+  ],
+};
 const found = { op: new Set(), do: new Set(), kind: new Set(), fn: new Set(), type: new Set(), feature: new Set() };
 const collect = (x) => {
   if (typeof x !== "object" || x === null) return;
@@ -354,4 +494,4 @@ if (KEYWORDS.length !== 14) throw new Error("the page lists 14 keywords");
 
 export const page = "ir.md";
 export const schemas = ["ir.schema.json"];
-export const groups = [programs, texts, order];
+export const groups = [programs, texts, order, templates, functions];

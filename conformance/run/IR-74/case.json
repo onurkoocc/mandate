@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "IR-74",
   "title": "An option, a list or a text is no condition.",
-  "rules": ["IR-74"],
+  "rules": ["IR-74", "IR-84"],
   "steps": [
     { "do": "check", "expect": { "refused": "type_error" } },
     {

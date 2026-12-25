@@ -279,6 +279,23 @@ Only as an argument: `lambda` (`params`, `body`), `type`, `contract`,
 - **IR-76** (case). Evaluation goes in order: steps, left before right, list
   items and record fields as written, positional arguments and then named ones
   by name. `and`, `or`, `if` and `switch` evaluate only what they need.
+- **IR-77** (vector). A template writes a value in one way, whatever the language
+  or the settings of the computer:
+
+  | Type | Written | Example |
+  |---|---|---|
+  | `Text` | as it is | `A-1` |
+  | `Int`, `Dec` | the canonical number (CAN-10, CAN-22) | `-1250`, `0.5` |
+  | `Money` | its canonical amount, a space, the code | `1250.5 TRY` |
+  | `Date`, `Month` | as in CAN-26 | `2026-12-31`, `2026-12` |
+  | `Currency` | the code | `TRY` |
+  | `Bool` | `true` or `false` | `true` |
+  | enum value | its label, or its name when it has none | `To be paid` |
+
+  Nothing is grouped, padded or rounded. No other type has a text. An `Option`
+  is opened first (IR-83), a list of texts goes through `join`, and a record gives
+  its fields one by one. Anything else is refused as `type_error`, and model output
+  that nobody has accepted as `not_accepted`.
 
 ### Operators
 
@@ -305,6 +322,13 @@ Only as an argument: `lambda` (`params`, `body`), `type`, `contract`,
 - **IR-83** (case). An `Option` MUST be opened by `or_else`, `must`, `is_some`,
   `is_none` or `switch` before it is used in arithmetic, a comparison, a key or
   a text.
+- **IR-84** (case). Where no other rule gives a name, a value of a type that its
+  place does not take is refused as `type_error`: an operator without a row for
+  it, a condition that is no `Bool`, an `Option` that is not opened, a function
+  given another type than it takes. Where a value that nobody has accepted may
+  not stand (IR-100), it is refused as `not_accepted`. The compiler refuses the
+  program under these names, and a run that meets such a value stops under the
+  same ones. `in` is refused in the same way when its list is empty.
 
 ## Functions
 
@@ -375,6 +399,16 @@ Every read returns `.rows` and `.rejected`.
 - **IR-93** (vector). An answer is an enum of the program, `Bool`, `Money<C>`,
   `Date`, `Int` or `Text`. Refused as `answer_type`. There is no default
   answer.
+- **IR-85** (vector). The `digits` of `round` and `ratio` are 0 to 18. Any other
+  number stops the run as `decimal_scale`.
+- **IR-86** (vector). A result of `add_days` or `add_months` before 0001-01-01 or
+  after 9999-12-31 stops the run as `date_range`.
+- **IR-87** (vector). `slice(t, a, b)` stops the run as `slice_range` when `a` is
+  negative or greater than `b`. What lies past the end of the text is not there:
+  the result is shorter or empty, and no stop.
+- **IR-88** (vector). `workdays(a, b, holidays)` is 0 when `b` is before `a`. A
+  holiday that is listed twice counts once. One on a Saturday or a Sunday, or
+  outside the days from `a` to `b`, changes nothing.
 - **IR-94** (case). `upper` and `lower` follow the Turkish rules of Unicode
   16.0 (`i` with `İ`, `ı` with `I`), `lower_en` the rules without a language.
   `trim` removes white space at both ends, `normalize` also makes inner white
@@ -384,6 +418,29 @@ Every read returns `.rows` and `.rejected`.
   whole word: a number or amount as `1250.00`, `1250,00` or `1.250,00`, a date
   as `31.12.2026` or `2026-12-31`, a text letter by letter. An empty value is
   found nowhere.
+- **IR-105** (vector). For IR-95 a word is whole when both of its ends are free. An
+  end is not free where one of these stands directly beside it:
+  - a letter, a digit, a combining mark or `_`, by Unicode 16.0. So a mark belongs
+    to the word that it follows, and `Bas` is not in `Baş` written with U+0327;
+  - before it, a hyphen `-` or a minus sign U+2212. So `5` is not in `-5`, and
+    `F-1` is not in `X-F-1`;
+  - after it, a hyphen with a letter, a digit, a mark or `_` behind it. So `F-1` is
+    not in `F-1-A`, and is in `F-1 - paid`;
+  - a point or a comma between two digits, one of them the word's own. So `12` is
+    not in `12,5`, and is in `12.` at the end of a sentence.
+
+  Characters are compared as they are: a capital is not its small letter, and two
+  spellings of one letter are two texts. A text of white space alone is found
+  nowhere.
+- **IR-106** (vector). For IR-95 a number is looked for in these forms. The
+  whole part stands without groups, or with a point between groups of three. A
+  fraction follows after a comma. After a point it follows only a whole part
+  without groups, and not when it has three digits behind a whole part of one to
+  three digits that is not 0: `1.234` in a text is 1234. The fraction is the
+  shortest one, or the one filled up with zeros to the digits of the currency,
+  for `Int` and `Dec` to two. So 1250 TRY is found as `1250` and as `1250,00`. A
+  negative number is looked for with `-` directly before it. Groups with a comma
+  are no form.
 - **IR-96** (vector). Text and enum labels are sorted by the Turkish alphabet,
   never by the settings of the computer. Characters rank in this order: ASCII
   signs by code point, digits, the letters
