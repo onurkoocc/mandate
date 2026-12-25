@@ -803,6 +803,8 @@ name = "mandate-net"
 version = "1.0.0"
 dependencies = [
  "ed25519-compact",
+ "mandate-engine",
+ "mandate-lang",
  "rcgen",
  "rustls",
  "sha2",

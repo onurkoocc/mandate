@@ -1,5 +1,8 @@
 //! The permission to send.
 
+use mandate_engine::Permit;
+use mandate_lang::ir;
+
 /// The class of what a request carries. A restricted value has no name here,
 /// because it goes to no model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -69,6 +72,30 @@ pub struct Permission {
 }
 
 impl Permission {
+    /// The permission that a permit of the engine stands for, or `None` when
+    /// it names a mode that does not exist. A run that may give a restricted
+    /// value may still send only what is confidential.
+    #[must_use]
+    pub fn of(permit: &Permit) -> Option<Permission> {
+        Some(Permission {
+            package: permit.package().to_owned(),
+            binding: permit.binding().to_owned(),
+            endpoint: permit.endpoint().to_owned(),
+            max_class: match permit.max_class() {
+                ir::Class::Public => Class::Public,
+                ir::Class::Internal => Class::Internal,
+                ir::Class::Confidential | ir::Class::Restricted => Class::Confidential,
+            },
+            mode: match permit.mode() {
+                "test" => Mode::Test,
+                "dry_run" => Mode::DryRun,
+                "supervised" => Mode::Supervised,
+                "live" => Mode::Live,
+                _ => return None,
+            },
+        })
+    }
+
     /// The digest of the package.
     #[must_use]
     pub fn package(&self) -> &str {

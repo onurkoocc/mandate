@@ -8,6 +8,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The leave to send, which only the engine makes.
+mandate-engine = { path = "../mandate-engine" }
+mandate-lang = { path = "../mandate-lang" }
 ureq = { version = "=3.6.0", default-features = false, features = ["rustls"] }
 # aws-lc-rs, because rustls has deprecated ring: it has no key exchange that
 # holds against a quantum computer. ureq turns tls12, std and logging on by itself.
