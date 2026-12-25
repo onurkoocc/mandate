@@ -97,6 +97,14 @@ fn catch_up(tx: &mut Tx<'_>, run: &str, log: &mut Log) -> Result<(), Refused> {
     Ok(())
 }
 
+/// Whether one of the permissions of an action still holds (JNL-84).
+pub(crate) fn in_force(permissions: &[Json], now: i64) -> bool {
+    permissions.iter().any(|one| {
+        let end = as_text(get(one, "expires"));
+        end.is_none_or(|end| time_ms(end).is_some_and(|end| now <= end))
+    })
+}
+
 /// Whether an event tells what came from outside this worker: a person, an
 /// adapter, a model, another worker or another run.
 fn is_given(event: &Json) -> bool {
@@ -249,6 +257,19 @@ impl<'j, 'h> Journal<'j, 'h> {
                 error(refused.into())
             }
         }
+    }
+
+    /// Reads the halt, a cancel and the permissions of a write once more, right
+    /// before it is sent. The lease is fresh again after it.
+    pub(crate) fn may_send(&mut self, permissions: &[Json]) -> Result<bool, Stop> {
+        let Journal {
+            ledger, run, fence, ..
+        } = self;
+        let may = ledger.write_held(run, *fence, |tx| {
+            let stops = tx.is_halted()? || tx.run(run)?.is_stopping();
+            Ok(!stops && in_force(permissions, tx.now()))
+        });
+        may.or_else(|refused| error(refused.into()))
     }
 
     /// Reads the journal once more from its start: what a transaction that
@@ -421,31 +442,43 @@ impl<'j, 'h> Journal<'j, 'h> {
                 }
                 Ok(mandate_ledger::digest(&event) == hash)
             }
-            Step::Proof {
-                command,
-                contract,
-                criterion,
-                passed,
-                subject,
-            } => {
-                if text(stored, "type") != "evidence_recorded" {
-                    return Ok(false);
-                }
-                let record = self.read(|tx| tx.evidence(text(data, "evidence")))?;
-                let same = [
-                    ("command", command),
-                    ("contract", contract),
-                    ("criterion", criterion),
-                ]
-                .iter()
-                .all(|(name, wanted)| text(&record, name) == *wanted)
-                    && get(&record, "passed") == &Json::Bool(*passed)
-                    && get(&record, "decision") == &NULL;
-                let (class, value) = subject;
-                let slot = get(&record, "subject");
-                Ok(same && self.is_slot(slot, Purpose::Subject, *class, value)?)
-            }
+            Step::Proof { .. } => Ok(text(stored, "type") == "evidence_recorded"
+                && self.is_proof(step, text(data, "evidence"))?),
         }
+    }
+
+    /// Whether the evidence with this id is what a step would record.
+    pub(crate) fn is_proof(&mut self, step: &Step, id: &str) -> Result<bool, Stop> {
+        let Step::Proof {
+            command,
+            contract,
+            criterion,
+            passed,
+            subject: (class, value),
+        } = step
+        else {
+            return Ok(false);
+        };
+        let record = self.read(|tx| tx.evidence(id))?;
+        let same = [
+            ("command", command),
+            ("contract", contract),
+            ("criterion", criterion),
+        ]
+        .iter()
+        .all(|(name, wanted)| text(&record, name) == *wanted)
+            && get(&record, "passed") == &Json::Bool(*passed)
+            && get(&record, "decision") == &NULL;
+        let slot = get(&record, "subject");
+        Ok(same && self.is_slot(slot, Purpose::Subject, *class, value)?)
+    }
+
+    /// Whether stored data of an event is what a step would write.
+    pub(crate) fn is_data(&mut self, step: &Step, data: &Json) -> Result<bool, Stop> {
+        let Step::Event(_, parts) = step else {
+            return Ok(false);
+        };
+        Ok(self.again_object(parts, data)?.as_ref() == Some(data))
     }
 
     pub(crate) fn is_slot(

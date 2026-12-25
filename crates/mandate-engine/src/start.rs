@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 
 use mandate_lang::binding::{Binding, Needs};
 use mandate_lang::ir::{DefinitionKind, Workflow};
-use mandate_lang::lock::Package;
+use mandate_lang::lock::{Library, Package};
 use mandate_lang::tariff::Tariff;
 use mandate_ledger::{Class, Purpose, State, Tx};
 use mandate_runtime::{Dec, Json};
 
 use crate::drive::{Installed, installed};
-use crate::json::{NULL, as_text, get, int, number, object, text, word};
+use crate::json::{NULL, as_text, get, int, members, number, object, text, word};
 use crate::keys;
 use crate::{Error, Outside, Settings};
 
@@ -50,6 +50,22 @@ pub(crate) fn adapters(
         Ok((name.clone(), one))
     })
     .collect()
+}
+
+/// Holds the libraries that a package pins to those of this engine, which
+/// carries out their functions (LOCK-30, LOCK-31).
+pub(crate) fn libraries(pins: &Json) -> Result<(), Error> {
+    let own = Library::std_table();
+    let same = members(pins).all(|(name, pin)| {
+        name == own.name
+            && text(pin, "version") == own.version
+            && text(pin, "digest") == own.digest().as_str()
+    });
+    if same {
+        Ok(())
+    } else {
+        refuse("library_mismatch")
+    }
 }
 
 /// Reads a binding for a package.
@@ -142,6 +158,8 @@ pub(crate) fn ready(
     let Some((name, flow)) = workflow(package) else {
         return refuse("workflow_count");
     };
+    let (document, program) = documents(package);
+    libraries(get(&document, "libraries"))?;
     let adapters = adapters(package, outside)?;
     let binding = bound(package, order.binding, &adapters)?;
     let is_priced = prices(flow, &binding, order.tariff)?;
@@ -171,7 +189,6 @@ pub(crate) fn ready(
     }
     let least = package.portable.assurance;
     let assurance = settings.assurance.map_or(least, |own| own.strictest(least));
-    let (document, program) = documents(package);
     let days = settings.retention_days.map_or(Json::Null, number);
     let accepted = [
         ("features", Json::List(Vec::new())),

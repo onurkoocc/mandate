@@ -8,9 +8,9 @@ use mandate_runtime::{Int, Json, Receipt, Value};
 
 use crate::drive::{
     Asks, CORE, Drive, Kit, Question, attention, class, deadline, event, installed_digest, json_of,
-    name_or, named, waiting,
+    named, refusal, waiting,
 };
-use crate::journal::{Look, Part, Plan, Step, halt};
+use crate::journal::{Look, Part, Plan, Step, halt, in_force};
 use crate::json::{as_text, get, int, number, object, optional, text, word};
 use crate::log::How;
 use crate::params;
@@ -270,33 +270,35 @@ impl Drive<'_, '_, '_> {
         }
         let command = format!("{CORE}sample");
         self.journal.sync()?;
+        let shown = ended.undecided.iter().take(rows);
+        let of = shown.clone().map(|(_, of)| class(*of)).max();
+        let of = of.unwrap_or(Class::Confidential);
+        let shown: Vec<_> = shown.map(|(row, _)| row.clone()).collect();
+        let all = i64::try_from(ended.undecided.len()).unwrap_or(i64::MAX);
+        let question = |deadline: Json| Question {
+            command: &command,
+            kind: "answer",
+            role: kit.owner(),
+            action: None,
+            about: Part::Json(Json::Null),
+            request: Request::Sample {
+                rows: shown.clone(),
+                of: all,
+            },
+            class: of,
+            deadline,
+        };
         if self.journal.log.run.waits().contains_key(&command) {
+            self.same_question(question(Json::Null))?;
             return match self.answer(&command)? {
                 Value::Bool(true) => Ok(()),
                 _ => named("sample_refused", Some(&command)),
             };
         }
-        let shown = ended.undecided.iter().take(rows);
-        let of = shown.clone().map(|(_, of)| class(*of)).max();
-        let of = of.unwrap_or(Class::Confidential);
         self.visible(kit.owner(), of, &command)?;
-        let shown: Vec<_> = shown.map(|(row, _)| row.clone()).collect();
-        let all = i64::try_from(ended.undecided.len()).unwrap_or(i64::MAX);
         let within = self.settings.answer_within;
         self.open(false, &mut |now| {
-            let question = Question {
-                command: &command,
-                kind: "answer",
-                role: kit.owner(),
-                action: None,
-                about: Part::Json(Json::Null),
-                request: Request::Sample {
-                    rows: shown.clone(),
-                    of: all,
-                },
-                class: of,
-                deadline: deadline(now, within),
-            };
+            let question = question(deadline(now, within));
             vec![(command.clone(), question.step())]
         })
     }
@@ -326,6 +328,7 @@ impl Drive<'_, '_, '_> {
                 }
             }
         }
+        self.same_write(write)?;
         loop {
             self.journal.sync()?;
             let log = &self.journal.log;
@@ -349,7 +352,7 @@ impl Drive<'_, '_, '_> {
                         named(fault.map_or("rejected", String::as_str), Some(command))
                     }
                     "unknown" => named("unknown_outcome", Some(command)),
-                    _ if self.fits(kit, write) => named("declined", Some(command)),
+                    _ if log.is_declined(command) => named("declined", Some(command)),
                     _ => named("invalid_parameters", Some(command)),
                 };
             }
@@ -372,6 +375,26 @@ impl Drive<'_, '_, '_> {
                 return halt(Why::Rest);
             }
             self.step(kit, write, operation)?;
+        }
+    }
+
+    /// Goes on only when a write that stands in the journal is this one: what
+    /// a person approved, or what may have been sent, is sent and no other.
+    fn same_write(&mut self, write: &Write) -> Result<(), Stop> {
+        self.journal.sync()?;
+        let action = self.journal.log.run.actions().get(&write.command);
+        let Some(data) = action.map(|action| action.data.clone()) else {
+            return Ok(());
+        };
+        let (of, params) = (class(write.class), params::pack(&write.params));
+        let effect = effect_of(&write.adapter, &write.operation);
+        let slot = get(&data, "params");
+        let same = text(&data, "effect") == effect
+            && self.journal.is_slot(slot, Purpose::Params, of, &params)?;
+        if same {
+            Ok(())
+        } else {
+            self.journal.diverged()
         }
     }
 
@@ -421,7 +444,7 @@ impl Drive<'_, '_, '_> {
             let within = self.settings.answer_within;
             self.journal.commit(true, &mut |look| {
                 let empty = object([]);
-                if let Some(plan) = Self::budget(kit, within, look, command, &empty) {
+                if let Some(plan) = Self::budget(kit, within, look, command, &empty)? {
                     return Ok(plan);
                 }
                 let step = owned(look, &run, write, &ours)?;
@@ -448,7 +471,7 @@ impl Drive<'_, '_, '_> {
         let mut rests = false;
         self.journal.commit(true, &mut |look| {
             let empty = object([]);
-            if let Some(plan) = Self::budget(kit, within, look, command, &empty) {
+            if let Some(plan) = Self::budget(kit, within, look, command, &empty)? {
                 rests = true;
                 return Ok(plan);
             }
@@ -514,10 +537,8 @@ impl Drive<'_, '_, '_> {
                 return Ok(Plan::of(vec![plain(kind)]));
             }
             let at = look.now;
-            let in_force = action.authorizations.iter().any(|one| {
-                let end = as_text(get(one, "expires"));
-                end.is_none_or(|end| mandate_ledger::time_ms(end).is_some_and(|end| at <= end))
-            });
+            let in_force = in_force(&action.authorizations, at);
+            let is_open = !action.open.is_empty();
             if !in_force && !by_person {
                 return Ok(Plan::of(vec![event(
                     "action_authorized",
@@ -530,25 +551,19 @@ impl Drive<'_, '_, '_> {
                 )]));
             }
             if !in_force {
-                let mine = |name: &&String| {
-                    let wait = run.waits().get(*name);
-                    wait.is_some_and(|wait| {
-                        text(&wait.data, "kind") == "approve"
-                            && as_text(get(&wait.data, "action")) == Some(command)
-                    })
-                };
-                let asked: Vec<&String> = look.log.asked.iter().filter(mine).collect();
-                let declined = asked
-                    .last()
-                    .and_then(|last| look.log.decided(last))
-                    .is_some_and(|record| text(record, "kind") == "decline");
+                let declined = look.log.is_declined(command);
+                if declined && is_open {
+                    rests = true;
+                    return Ok(Plan::last(left(look, kit, &look.log.open_actions())?));
+                }
                 if declined {
                     return Ok(Plan::of(vec![plain("action_cancelled")]));
                 }
-                let name = if asked.is_empty() {
+                let asked = look.log.asked_about(command).count();
+                let name = if asked == 0 {
                     format!("{command}/approve")
                 } else {
-                    format!("{command}/approve/{}", asked.len().saturating_add(1))
+                    format!("{command}/approve/{}", asked.saturating_add(1))
                 };
                 let question = Question {
                     command: &name,
@@ -568,6 +583,10 @@ impl Drive<'_, '_, '_> {
                 let steps = vec![question.step(), waiting(look, &[&name])];
                 rests = true;
                 return Ok(Plan::last(steps));
+            }
+            if !fits && is_open {
+                rests = true;
+                return Ok(Plan::last(left(look, kit, &look.log.open_actions())?));
             }
             if !fits {
                 return Ok(Plan::of(vec![plain("action_cancelled")]));
@@ -625,8 +644,12 @@ impl Drive<'_, '_, '_> {
         let command = write.command.as_str();
         let key = self.idempotency(&write.adapter, &write.operation, operation, &write.params)?;
         let path = self.path(&write.output)?;
+        let action = self.journal.log.run.actions().get(command);
+        let permissions = action.map(|action| action.authorizations.clone());
+        let permissions = permissions.unwrap_or_default();
         let called = match kit.secrets(&write.adapter, self.outside) {
             None => Called::NotSent,
+            Some(_) if !self.journal.may_send(&permissions)? => Called::NotSent,
             Some(secrets) => self.outside.adapters.call(&Call {
                 adapter: &write.adapter,
                 operation: &write.operation,
@@ -654,9 +677,13 @@ impl Drive<'_, '_, '_> {
                     None => unknown("the receipt does not fit"),
                 }
             }
-            Called::NotApplied(fault) => {
-                let fault = Part::Json(word(&name_or(&fault, "not_applied")));
-                let parts = vec![("fault", fault), ("detail", Part::Json(Json::Null))];
+            Called::NotApplied(said) => {
+                let (fault, said) = refusal(&said, "not_applied");
+                let said = said.map(|said| Part::Put(Purpose::Detail, of, Json::Text(said)));
+                let parts = vec![
+                    ("fault", Part::Json(word(&fault))),
+                    ("detail", said.unwrap_or(Part::Json(Json::Null))),
+                ];
                 ("action_rejected", parts)
             }
             Called::NotSent => ("action_not_sent", Vec::new()),

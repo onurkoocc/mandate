@@ -137,7 +137,8 @@ These cases fix them; the runtime follows, or the case is changed with a reason.
   `refinement_failed`, `supervised_runs_missing`;
 - a step is refused: `run_ended`, `run_is_driven`, `stale_lease`, `not_reconcilable`;
 - a run fails: `refinement_failed`, `stopped`, `contract_unmet`,
-  `operation_conflict`, `too_many_questions`, `tokens`, `asks`, `answer_expired`;
+  `operation_conflict`, `declined`, `too_many_questions`, `tokens`, `asks`,
+  `answer_expired`;
 - a question is closed: `cancelled`.
 
 Where the page of a rule does give a name, the case uses that one.
@@ -153,5 +154,6 @@ breaks the case and not the format.
   D14c, JNL-36a). A case needs a place at which the process can die or lose its run. Only
   the commit of `action_committed` before the send is a rule.
 - A run that nobody has written to for 10 minutes may be taken over (D14a, D14c,
-  JNL-23). The fence of JNL-23 keeps two workers apart whatever the number is, so
-  the number sets only how long a dead run waits.
+  JNL-23), and not before a minute after the `time_ms` of a write that is under
+  way. The fence of JNL-23 keeps two workers apart whatever the number is, so the
+  number sets only how long a dead run waits.

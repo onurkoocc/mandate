@@ -1,0 +1,29 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-36c",
+  "title": "A halt that comes right before a send stops it.",
+  "rules": ["JNL-35", "JNL-36", "JNL-90"],
+  "interrupt": [{ "after_commit": "action_committed", "meanwhile": [{ "do": "halt" }] }],
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "cancelled" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "cancelled",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_not_sent", "data": { "command": "$w", "visit": 1 } },
+          { "type": "cancel_requested", "data": { "by": "halt" } },
+          { "type": "action_cancelled", "data": { "command": "$w" } },
+          "run_cancelled"
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } }
+  }
+}

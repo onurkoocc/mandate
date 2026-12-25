@@ -9,293 +9,18 @@
     clippy::indexing_slicing
 )]
 
-use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+mod computer;
 
-use ed25519_compact::{KeyPair, Seed};
-use mandate_engine::{
-    Adapters, Asked, Call, Called, Deed, Engine, Error, Form, Found, Model, Outside, Places,
-    Settings,
+use std::cell::Cell;
+use std::rc::Rc;
+
+use mandate_engine::{Called, Deed, Form};
+use mandate_lang::lock::Library;
+
+use computer::{
+    Computer, DAY, Key, PROGRAM, approve, binding, count, journal, manifest, package, package_of,
+    refused, start, text,
 };
-use mandate_lang::canonical::digest;
-use mandate_lang::lock::{Assurance, Package, Pin, Portable, Retest, join, open_file};
-use mandate_ledger::{Host, Ledger, base64url, raw_digest};
-use mandate_runtime::Json;
-
-const DAY: i64 = 24 * 60 * 60 * 1000;
-const PROGRAM: &str = r#"mandate @ 1.0
-module test.runs @ 1.0
-use adapters.csv.{write_new_csv}
-
-role owner "Owner"
-output out: Folder "Results"
-type Row = { no: Text }
-
-workflow Case(no: Text) -> Bool
-  owner owner
-  caps [fs.write_new(out)]
-  budget { time: 5m }
-{
-  write_new_csv(out, "{no}.csv", [Row { no: no }])
-  true
-}
-"#;
-
-fn json(text: &str) -> Json {
-    let text: String = text.split_whitespace().collect();
-    Json::read_outside(text.as_bytes()).unwrap()
-}
-
-fn get<'j>(json: &'j Json, name: &str) -> &'j Json {
-    match json {
-        Json::Object(members) => &members[name],
-        other => panic!("{other:?}"),
-    }
-}
-
-fn text<'j>(json: &'j Json, name: &str) -> &'j str {
-    match get(json, name) {
-        Json::Text(text) => text,
-        other => panic!("{other:?}"),
-    }
-}
-
-fn manifest() -> Json {
-    let file = format!(r#"{{"bytes":1,"digest":"sha256:{}"}}"#, "0".repeat(64));
-    let systems = [
-        "linux-aarch64",
-        "linux-x86_64",
-        "macos-aarch64",
-        "macos-x86_64",
-        "windows-x86_64",
-    ];
-    let targets = systems.map(|system| format!(r#""{system}":{file}"#));
-    json(&format!(
-        r#"{{"format":"mandate/adapter/1.0","name":"adapters.csv","version":"1.0.0",
-        "targets":{{{}}},"destinations":[],"secrets":[],"isolation":"defined",
-        "operations":{{"write_new_csv":{{"effect":"write","retry":"non_retryable","key":null,
-        "reconcile":null,"touches":["output"],"input_schema":{{"type":"object"}},
-        "output_schema":{{"type":"object"}},"time_ms":60000,"output_bytes":1048576}}}}}}"#,
-        targets.join(",")
-    ))
-}
-
-fn package() -> Package {
-    let pin = Pin {
-        version: "1.0.0".to_owned(),
-        digest: digest("mandate/adapter/1.0", &manifest()),
-    };
-    let portable = Portable {
-        libraries: BTreeMap::new(),
-        adapters: BTreeMap::from([("adapters.csv".to_owned(), pin)]),
-        assurance: Assurance {
-            supervised_runs: 0,
-            sample_rows: 0,
-            retest: Retest::Stop,
-        },
-        lineage: None,
-        signatures: Vec::new(),
-    };
-    open_file(join(PROGRAM, &portable).as_bytes(), &[]).unwrap()
-}
-
-/// A key of the made-up owner.
-struct Key(KeyPair);
-
-impl Key {
-    fn new(n: u8) -> Key {
-        Key(KeyPair::from_seed(Seed::new([n; 32])))
-    }
-
-    fn der(&self) -> Vec<u8> {
-        let head = [
-            0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
-        ];
-        [&head[..], &self.0.pk[..]].concat()
-    }
-
-    fn id(&self) -> String {
-        raw_digest(&self.der()).to_string()
-    }
-
-    fn known(&self) -> Json {
-        json(&format!(
-            r#"{{"alg":"ed25519","key":"{}","member":"ana","protection":"software",
-            "public_key":"{}","roles":["owner"],"rp_id":null,"until":null}}"#,
-            self.id(),
-            base64url(&self.der())
-        ))
-    }
-
-    fn sign(&self, record: &Json) -> Json {
-        let message = format!("mandate/decision/1.0\n{}", record.to_canonical());
-        let sig = base64url(&self.0.sk.sign(message.as_bytes(), None)[..]);
-        let signature = json(&format!(r#"{{"alg":"ed25519","sig":"{sig}"}}"#));
-        let members = [("record", record.clone()), ("signature", signature)];
-        Json::Object(members.map(|(name, value)| (name.to_owned(), value)).into())
-    }
-}
-
-fn binding(package: &Package, keys: &[&Key]) -> Json {
-    let mut keys: Vec<String> = keys.iter().map(|key| format!("\"{}\"", key.id())).collect();
-    keys.sort();
-    json(&format!(
-        r#"{{"format":"mandate/binding/1.0","package":"{}","model":null,
-        "roles":{{"owner":[{}]}},"secrets":{{}}}}"#,
-        package.package_digest.as_str(),
-        keys.join(",")
-    ))
-}
-
-struct Computer {
-    folder: PathBuf,
-    now: Cell<i64>,
-    draws: Cell<u8>,
-    writes: RefCell<Vec<Json>>,
-    host: KeyPair,
-}
-
-impl Computer {
-    fn new(name: &str) -> Computer {
-        let name = format!("mandate-engine-{name}-{}", std::process::id());
-        let folder = std::env::temp_dir().join(name);
-        std::fs::create_dir_all(&folder).unwrap();
-        Computer {
-            folder,
-            now: Cell::new(1_800_000_000_000),
-            draws: Cell::new(0),
-            writes: RefCell::default(),
-            host: KeyPair::from_seed(Seed::new([9; 32])),
-        }
-    }
-
-    fn engine(&self, keys: &[&Key], retention_days: Option<i64>) -> Engine<'_> {
-        let settings = Settings {
-            locale: mandate_card::LOCALE.to_owned(),
-            keys: keys.iter().map(|key| key.known()).collect(),
-            origin: None,
-            answer_within: None,
-            sees: BTreeMap::new(),
-            assurance: None,
-            retention_days,
-            worker: "one".to_owned(),
-        };
-        let outside = Outside {
-            host: self,
-            adapters: self,
-            model: self,
-            places: self,
-        };
-        let ledger = Ledger::create(&self.folder.join("ledger.db"), self).unwrap();
-        Engine::open(ledger, outside, settings).unwrap()
-    }
-}
-
-impl Drop for Computer {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.folder);
-    }
-}
-
-impl Host for Computer {
-    fn now(&self) -> i64 {
-        self.now.get()
-    }
-
-    fn random(&self) -> Option<[u8; 32]> {
-        self.draws.set(self.draws.get() + 1);
-        Some([self.draws.get(); 32])
-    }
-
-    fn public_key(&self) -> [u8; 32] {
-        self.host.pk[..].try_into().unwrap()
-    }
-
-    fn sign(&self, message: &[u8]) -> Option<[u8; 64]> {
-        self.host.sk.sign(message, None)[..].try_into().ok()
-    }
-}
-
-impl Adapters for Computer {
-    fn manifest(&self, _: &str) -> Option<Json> {
-        Some(manifest())
-    }
-
-    fn ready(&self, _: &str, _: &str) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn call(&self, call: &Call<'_>) -> Called {
-        self.writes.borrow_mut().push(call.params.clone());
-        let receipt = format!(r#"{{"bytes":7,"digest":"{}"}}"#, raw_digest(b"made-up"));
-        Called::Done(receipt.into_bytes())
-    }
-
-    fn find(&self, _: &Call<'_>) -> Found {
-        Found::Unknown
-    }
-}
-
-impl Model for Computer {
-    fn infer(&self, _: &Json, _: &Json, _: Option<&str>) -> Asked {
-        Asked::Lost
-    }
-}
-
-impl Places for Computer {
-    fn secret(&self, _: &str) -> Option<String> {
-        None
-    }
-
-    fn path(&self, name: &str) -> Option<String> {
-        Some(format!("/made-up/{name}"))
-    }
-}
-
-fn refused<T>(result: Result<T, Error>) -> String {
-    match result {
-        Ok(_) => "nothing refused it".to_owned(),
-        Err(error) => error.reason().to_owned(),
-    }
-}
-
-fn approve(engine: &mut Engine<'_>, package: &Package, binding: &Json, mode: &str, key: &Key) {
-    let form = Form::Package {
-        package,
-        binding,
-        mode,
-    };
-    let prepared = engine.prepare("ana", &form).unwrap();
-    assert!(!prepared.card.is_empty());
-    let report = engine.decide(&key.sign(&prepared.record), None).unwrap();
-    assert!(report.is_none());
-}
-
-fn start(engine: &mut Engine<'_>, package: &Package, binding: &Json, mode: &str, no: &str) -> Run {
-    let input = json(&format!(r#"{{"no":"{no}"}}"#));
-    engine
-        .start(package, binding, None, mode, &input)
-        .map(|report| (report.run, report.state))
-}
-
-type Run = Result<(String, String), Error>;
-
-fn journal(engine: &mut Engine<'_>, run: &str) -> Vec<Json> {
-    let export = engine.export(run).unwrap();
-    let lines = export
-        .split(|b| *b == b'\n')
-        .filter(|line| !line.is_empty());
-    let lines = lines.map(|line| Json::read(line).unwrap());
-    lines
-        .filter(|line| text(line, "line") == "event")
-        .map(|line| get(&line, "event").clone())
-        .collect()
-}
-
-fn count(events: &[Json], kind: &str) -> usize {
-    events.iter().filter(|e| text(e, "type") == kind).count()
-}
 
 #[test]
 fn a_test_and_a_dry_run_need_no_approval_and_send_nothing() {
@@ -412,4 +137,100 @@ fn an_owner_with_a_new_key_erases_after_an_approval_that_names_it() {
     let events = journal(&mut engine, &run);
     assert_eq!(count(&events, "payload_erased"), 1);
     assert_eq!(refused(engine.prepare("ana", &form)), "nothing_to_erase");
+}
+
+#[test]
+fn a_package_with_another_library_is_neither_approved_nor_started() {
+    let (computer, key) = (Computer::new("library"), Key::new(1));
+    let other = Library {
+        version: "9.9.9".to_owned(),
+        ..Library::std_table()
+    };
+    let program = PROGRAM
+        .replace("\n\nrole", "\nuse std.table.{sum}\n\nrole")
+        .replace("  true\n", "  sum([1], n => n) == 1\n");
+    for (library, wanted) in [(Library::std_table(), "started"), (other, "refused")] {
+        let package = package_of(&program, &computer.manifest, &[library]);
+        let binding = binding(&package, &[&key]);
+        let mut engine = computer.engine(&[&key], None);
+        let form = Form::Package {
+            package: &package,
+            binding: &binding,
+            mode: "live",
+        };
+        let prepared = engine.prepare("ana", &form);
+        let started = start(&mut engine, &package, &binding, "test", "A-1");
+        if wanted == "started" {
+            assert!(prepared.is_ok());
+            assert_eq!(started.unwrap().1, "succeeded");
+        } else {
+            assert_eq!(refused(prepared), "library_mismatch");
+            assert_eq!(refused(started), "library_mismatch");
+        }
+    }
+}
+
+#[test]
+fn a_worker_keeps_its_run_while_a_write_may_take_long() {
+    for (minutes, wanted) in [(20, "run_is_driven"), (1, "nothing refused it")] {
+        let mut computer = Computer::new(&format!("slow-{minutes}"));
+        computer.manifest = manifest(minutes * 60_000);
+        let key = Key::new(1);
+        let package = package_of(PROGRAM, &computer.manifest, &[]);
+        let binding = binding(&package, &[&key]);
+        let mut engine = computer.engine(&[&key], None);
+        approve(&mut engine, &package, &binding, "live", &key);
+        let found = Rc::new(Cell::new(None));
+        let tell = Rc::clone(&found);
+        *computer.during.borrow_mut() = Some(Box::new(move |computer: &Computer| {
+            computer.now.set(computer.now.get() + 11 * 60_000);
+            let mut other = computer.engine_of("two", &[], None);
+            let run = other.runs().unwrap()[0].run.clone();
+            let resumed = refused(other.resume(&run));
+            other.tick().unwrap();
+            tell.set(Some(resumed));
+        }));
+        let started = start(&mut engine, &package, &binding, "live", "A-1");
+        assert_eq!(found.take().unwrap(), wanted);
+        if minutes == 20 {
+            assert_eq!(started.unwrap().1, "succeeded");
+        } else {
+            assert_eq!(refused(started), "stale_lease");
+        }
+        assert_eq!(computer.writes.borrow().len(), 1);
+    }
+}
+
+#[test]
+fn what_an_adapter_says_in_place_of_a_fault_is_no_part_of_an_event() {
+    let program = PROGRAM
+        .replace("{write_new_csv}", "{read_csv, write_new_csv}")
+        .replace("output out", "input rows: File \"Rows\"\noutput out")
+        .replace("caps [", "caps [fs.read(rows), ")
+        .replace(
+            "{\n  write",
+            "{\n  let r = read_csv(rows, as: Row)\n  ignore(r.rejected, \"none\")\n  ignore(r.rows, \"none\")\n  write",
+        );
+    let (computer, key) = (Computer::new("said"), Key::new(1));
+    let package = package_of(&program, &computer.manifest, &[]);
+    let binding = binding(&package, &[&key]);
+    let mut engine = computer.engine(&[&key], None);
+    for (said, wanted) in [
+        ("tr330006100519786457841326", "adapter_failed"),
+        ("file_missing", "file_missing"),
+    ] {
+        let refusal = Called::NotApplied(said.to_owned());
+        computer.said.borrow_mut().push_back(refusal);
+        let (run, state) = start(&mut engine, &package, &binding, "test", "A-1").unwrap();
+        assert_eq!(state, "failed");
+        let events = journal(&mut engine, &run);
+        assert_eq!(
+            text(computer::get(events.last().unwrap(), "data"), "fault"),
+            wanted
+        );
+        let told = events.iter().any(|e| e.to_canonical().contains(said));
+        assert_eq!(told, said == wanted);
+        let export = String::from_utf8(engine.export(&run).unwrap()).unwrap();
+        assert!(export.contains(said));
+    }
 }

@@ -149,6 +149,22 @@ pub struct Engine<'a> {
 
 /// How long a worker may be silent before its run is taken from it.
 const STALE: i64 = 10 * 60 * 1000;
+/// How long after the time of a call its answer may be on its way.
+const LATE: i64 = 60 * 1000;
+
+/// How long the worker of a run may be silent: longer while a write is under
+/// way that may take longer.
+fn silence(tx: &mut Tx<'_>, run: &str, outside: &Outside<'_>) -> Result<i64, Error> {
+    let actions = tx.run(run)?.actions().values();
+    let open = actions.filter(|action| !action.open.is_empty());
+    let times = open.filter_map(|action| {
+        let (adapter, operation) = json::text(&action.data, "effect").rsplit_once('.')?;
+        let manifest = outside.adapters.manifest(adapter)?;
+        let operation = json::get(json::get(&manifest, "operations"), operation);
+        Some(json::int(operation, "time_ms").saturating_add(LATE))
+    });
+    Ok(times.fold(STALE, i64::max))
+}
 
 fn stored(error: Error) -> mandate_ledger::Error {
     match error {
@@ -201,12 +217,15 @@ impl<'a> Engine<'a> {
         })
     }
 
-    /// Reads what a run needs and holds its adapters to their pins.
+    /// Reads what a run needs and holds its libraries and adapters to their
+    /// pins.
     fn kit(&mut self, run: &str) -> Result<Kit, Error> {
         let outside = self.outside;
         let (kit, pins) = self.read(|tx| {
+            let package = json::text(tx.run(run)?.accepted(), "package").to_owned();
+            let (package, _) = tx.package(&package)?;
+            crate::start::libraries(json::get(&package, "libraries"))?;
             let kit = Kit::of(tx, run, &outside)?;
-            let (package, _) = tx.package(json::text(&kit.accepted, "package"))?;
             Ok((kit, json::get(&package, "adapters").clone()))
         })?;
         for (name, pin) in json::members(&pins) {
@@ -232,7 +251,7 @@ impl<'a> Engine<'a> {
             let other = holder.filter(|holder| *holder != worker);
             let stale = match other {
                 Some(other) if outside.places.is_gone(other) => 0,
-                _ => STALE,
+                _ => silence(tx, run, &outside)?,
             };
             let reason = match (&lease, other) {
                 (None, _) => "start",
@@ -283,10 +302,11 @@ impl<'a> Engine<'a> {
                 if !matches!(mode, "supervised" | "live") {
                     return crate::start::refuse("unknown_mode");
                 }
+                let (document, program) = crate::start::documents(package);
+                crate::start::libraries(json::get(&document, "libraries"))?;
                 let adapters = crate::start::adapters(package, &self.outside)?;
                 crate::start::bound(package, binding, &adapters)?;
                 let owner = crate::start::workflow(package).map(|(_, flow)| &flow.owner.name);
-                let (document, program) = crate::start::documents(package);
                 let one = Candidate {
                     package: package.package_digest.as_str(),
                     document,
@@ -458,11 +478,12 @@ impl<'a> Engine<'a> {
                 tx.append(run, "cancel_requested", data)?;
             }
             let now = tx.now();
+            let stale = silence(tx, run, &outside)?;
             let lease = tx.lease(run)?;
             Ok(lease.is_some_and(|lease| {
                 let silent = now.saturating_sub(lease.beat);
                 let other = lease.holder.filter(|holder| *holder != worker);
-                other.is_some_and(|holder| silent < STALE && !outside.places.is_gone(&holder))
+                other.is_some_and(|holder| silent < stale && !outside.places.is_gone(&holder))
             }))
         })?;
         if is_driven {
@@ -488,10 +509,11 @@ impl<'a> Engine<'a> {
             }
             for info in tx.runs(None)? {
                 let (now, at) = (tx.now(), tx.at().to_owned());
+                let stale = silence(tx, &info.run, &outside)?;
                 let is_driven = info.lease.as_ref().is_some_and(|lease| {
                     let other = lease.holder.as_ref().filter(|holder| **holder != worker);
                     other.is_some_and(|holder| {
-                        now.saturating_sub(lease.beat) < STALE && !outside.places.is_gone(holder)
+                        now.saturating_sub(lease.beat) < stale && !outside.places.is_gone(holder)
                     })
                 });
                 let run = tx.run(&info.run)?;
@@ -587,10 +609,16 @@ impl<'a> Engine<'a> {
     ///
     /// # Errors
     ///
-    /// [`Error::Diverged`] with the number of the first event that differs.
+    /// [`Error::Diverged`] with the number of the first event that differs, or
+    /// `library_mismatch`.
     pub fn replay(&mut self, run: &str, alter: Option<Alter<'_>>) -> Result<Report, Error> {
         let outside = self.outside;
-        let kit = self.read(|tx| Kit::of(tx, run, &outside))?;
+        let kit = self.read(|tx| {
+            let package = json::text(tx.run(run)?.accepted(), "package").to_owned();
+            let (package, _) = tx.package(&package)?;
+            crate::start::libraries(json::get(&package, "libraries"))?;
+            Kit::of(tx, run, &outside)
+        })?;
         let mut drive = Drive {
             outside: &outside,
             settings: &self.settings,
@@ -662,3 +690,6 @@ fn erase_what_is_due(tx: &mut Tx<'_>) -> Result<(), Error> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

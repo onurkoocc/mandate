@@ -6,18 +6,18 @@ use mandate_lang::adapter::{Adapter, Operation};
 use mandate_lang::check::Checked;
 use mandate_lang::ir::{self, DefinitionKind, Program};
 use mandate_lang::tariff::{Band, Tariff};
-use mandate_ledger::{Amounts, Class, Purpose, State, Tx, raw_digest, time_text};
+use mandate_ledger::{Amounts, Class, Error as Refused, Purpose, State, Tx, raw_digest, time_text};
 use mandate_runtime::{Dec, Int, Json, Value};
 
 use crate::eval;
-use crate::journal::{Journal, Look, Part, Plan, Step, halt};
+use crate::journal::{Journal, Look, Part, Plan, Planned, Step, halt};
 use crate::json::{NULL, as_int, as_text, get, int, number, object, optional, text, word};
 use crate::log::Did;
 use crate::seam::{Approval, Ask, Core, Fault, Halted, Infer, Proof, Read, Stop, Verdict, Why};
 use crate::{Asked, Call, Called, Error, Outside, Settings};
 
 /// What the commands of the core itself start with.
-pub(crate) const CORE: &str = "/core/";
+pub(crate) const CORE: &str = "/.core/";
 const MOST_LOST: i64 = 3;
 const MOST_THROTTLED: i64 = 5;
 const MILLIONTHS: u32 = 6;
@@ -162,6 +162,58 @@ pub(crate) fn name_or(name: &str, other: &str) -> String {
     if good { name } else { other }.to_owned()
 }
 
+/// What an adapter may refuse with under its own name: what a file or a place
+/// can be like. Any other text could be a value of the run (JNL-8).
+const REFUSALS: [&str; 33] = [
+    "cell_too_long",
+    "closed",
+    "column_missing",
+    "column_name",
+    "column_twice",
+    "column_type",
+    "file_damaged",
+    "file_exists",
+    "file_missing",
+    "file_name",
+    "input_changed",
+    "input_size",
+    "invalid_parameters",
+    "no_space",
+    "no_text",
+    "not_allowed",
+    "other_kind",
+    "output_exists",
+    "output_folder",
+    "pdf_form",
+    "pdf_hidden_text",
+    "pdf_letters",
+    "pdf_locked",
+    "pdf_unread_page",
+    "pdf_unsupported",
+    "separator_unclear",
+    "sheet_missing",
+    "sheet_name",
+    "text_nul",
+    "too_large",
+    "workbook_kind",
+    "written_differs",
+    "xml_doctype",
+];
+const MOST_SAID: usize = 1000;
+
+/// The name of a failure, and what was said when that is no name an event
+/// may hold.
+pub(crate) type Failed = (String, Option<String>);
+
+/// The fault of an adapter's refusal.
+pub(crate) fn refusal(said: &str, other: &str) -> Failed {
+    if said == other || REFUSALS.contains(&said) {
+        return (said.to_owned(), None);
+    }
+    let said = said.chars().take(MOST_SAID).collect();
+    (other.to_owned(), Some(said))
+}
+
 pub(crate) fn named<T>(fault: &str, command: Option<&str>) -> Result<T, Stop> {
     Err(Stop::Fault(Fault {
         name: fault.to_owned(),
@@ -189,8 +241,9 @@ pub(crate) struct Drive<'d, 'j, 'h> {
     pub(crate) asks: Asks,
 }
 
-/// The steps that end a run by a fault.
-pub(crate) fn failing(look: &Look<'_, '_>, fault: &Fault) -> Plan {
+/// The steps that end a run by a fault, or leave it to a person when a write
+/// has no answer.
+pub(crate) fn failing(look: &Look<'_, '_>, kit: &Kit, fault: &Fault) -> Planned {
     let log = look.log;
     let mut steps = Vec::new();
     let open = log.open_actions();
@@ -203,8 +256,8 @@ pub(crate) fn failing(look: &Look<'_, '_>, fault: &Fault) -> Plan {
         }
     }
     if !open.is_empty() {
-        steps.push(attention("open_actions", &open));
-        return Plan::last(steps);
+        steps.extend(crate::act::left(look, kit, &open)?);
+        return Ok(Plan::last(steps));
     }
     for command in log.open_waits() {
         steps.push(close(command, "run_ended"));
@@ -222,7 +275,7 @@ pub(crate) fn failing(look: &Look<'_, '_>, fault: &Fault) -> Plan {
             ("detail", detail.unwrap_or(Part::Json(Json::Null))),
         ],
     ));
-    Plan::last(steps)
+    Ok(Plan::last(steps))
 }
 
 pub(crate) fn event<const N: usize>(kind: &'static str, parts: [(&'static str, Part); N]) -> Step {
@@ -355,7 +408,12 @@ impl Drive<'_, '_, '_> {
             };
             let done = match self.after(stop) {
                 Ok(done) => done,
-                Err(Stop::Core(Halted(Why::Error(error)))) => return Err(*error),
+                Err(Stop::Core(Halted(Why::Error(error)))) => {
+                    if matches!(*error, Error::Diverged(_)) {
+                        self.journal.release()?;
+                    }
+                    return Err(*error);
+                }
                 Err(Stop::Core(Halted(Why::Rest))) => true,
                 Err(_) => false,
             };
@@ -397,9 +455,10 @@ impl Drive<'_, '_, '_> {
             ))))),
             Stop::Core(error) => Err(Stop::Core(error)),
             Stop::Fault(fault) => {
+                let kit = Rc::clone(&self.kit);
                 let ended = self
                     .journal
-                    .commit(true, &mut |look| Ok(failing(look, &fault)));
+                    .commit(true, &mut |look| failing(look, &kit, &fault));
                 match ended {
                     Err(Stop::Core(Halted(Why::Stopping))) => self.wind_down().map(|()| true),
                     other => other.map(|()| true),
@@ -530,6 +589,7 @@ impl Drive<'_, '_, '_> {
         counts: bool,
         questions: &mut dyn FnMut(i64) -> Vec<(String, Step)>,
     ) -> Result<T, Stop> {
+        let kit = Rc::clone(&self.kit);
         self.journal.commit(true, &mut |look| {
             let questions = questions(look.now);
             let limit = as_int(get(look.log.run.limits(), "asks"));
@@ -540,7 +600,7 @@ impl Drive<'_, '_, '_> {
                 && look.log.asks().saturating_add(new) > limit
             {
                 let first = first.unwrap_or_default();
-                let mut plan = failing(look, &exhausted(&first));
+                let mut plan = failing(look, &kit, &exhausted(&first))?;
                 plan.steps.insert(0, asks_exhausted(&first, limit));
                 return Ok(plan);
             }
@@ -573,8 +633,10 @@ impl Drive<'_, '_, '_> {
         look: &Look<'_, '_>,
         command: &str,
         reserved: &Json,
-    ) -> Option<Plan> {
-        let (dimension, currency) = over(look, reserved)?;
+    ) -> Result<Option<Plan>, Refused> {
+        let Some((dimension, currency)) = over(look, reserved) else {
+            return Ok(None);
+        };
         let log = look.log;
         let fault = |name: &str| Fault {
             name: name.to_owned(),
@@ -590,7 +652,7 @@ impl Drive<'_, '_, '_> {
             .and_then(|last| log.decided(last))
             .is_some_and(|record| text(record, "kind") == "decline");
         if declined {
-            return Some(failing(look, &fault(dimension)));
+            return failing(look, kit, &fault(dimension)).map(Some);
         }
         let episode = log.episodes.saturating_add(1);
         let exceeded = event(
@@ -604,15 +666,15 @@ impl Drive<'_, '_, '_> {
         let limits = log.run.limits();
         let limit = as_int(get(limits, "asks")).unwrap_or_default();
         if limit == 0 {
-            let mut plan = failing(look, &fault(dimension));
+            let mut plan = failing(look, kit, &fault(dimension))?;
             plan.steps.insert(0, exceeded);
-            return Some(plan);
+            return Ok(Some(plan));
         }
         if log.asks() >= limit {
-            let mut plan = failing(look, &fault("asks"));
+            let mut plan = failing(look, kit, &fault("asks"))?;
             plan.steps
                 .splice(0..0, [exceeded, asks_exhausted(command, limit)]);
-            return Some(plan);
+            return Ok(Some(plan));
         }
         let name = format!("{CORE}budget/{episode}");
         let question = Question {
@@ -630,7 +692,34 @@ impl Drive<'_, '_, '_> {
             deadline: deadline(look.now, within),
         };
         let steps = vec![exceeded, question.step(), waiting(look, &[&name])];
-        Some(Plan::last(steps))
+        Ok(Some(Plan::last(steps)))
+    }
+
+    /// Goes on only when a command that stands in the journal asked for the
+    /// same: its answer is no answer to another request.
+    fn same_request(&mut self, command: &str, of: Class, request: &Json) -> Result<(), Stop> {
+        self.journal.sync()?;
+        let known = self.journal.log.commands.get(command);
+        let Some(slot) = known.map(|known| known.request.clone()) else {
+            return Ok(());
+        };
+        if self.journal.is_slot(&slot, Purpose::Request, of, request)? {
+            Ok(())
+        } else {
+            self.journal.diverged()
+        }
+    }
+
+    /// Goes on only when the question that was opened under this command is
+    /// this one. Its deadline is not compared.
+    pub(crate) fn same_question(&mut self, question: Question<'_>) -> Result<(), Stop> {
+        let wait = self.journal.log.run.waits().get(question.command);
+        let stored = wait.map_or(Json::Null, |wait| wait.data.clone());
+        if self.journal.is_data(&question.step(), &stored)? {
+            Ok(())
+        } else {
+            self.journal.diverged()
+        }
     }
 
     /// Writes the next attempt of a command, or stops at a limit.
@@ -646,7 +735,7 @@ impl Drive<'_, '_, '_> {
         let within = self.settings.answer_within;
         let mut attempt = 0;
         self.journal.commit(true, &mut |look| {
-            if let Some(plan) = Self::budget(&kit, within, look, command, reserved) {
+            if let Some(plan) = Self::budget(&kit, within, look, command, reserved)? {
                 return Ok(plan);
             }
             let last = look.log.commands.get(command);
@@ -723,11 +812,14 @@ impl Drive<'_, '_, '_> {
         Ok(as_text(get(get(&manifest, "paths"), name)).map(str::to_owned))
     }
 
-    fn call_read(&mut self, read: &Read<'_>) -> Result<Result<Json, String>, Stop> {
+    /// Calls a read. A failure has its name, and what the adapter said when
+    /// that is another one.
+    fn call_read(&mut self, read: &Read<'_>) -> Result<Result<Json, Failed>, Stop> {
+        let failed = |fault: &str| Ok(Err((fault.to_owned(), None)));
         let kit = Rc::clone(&self.kit);
         let path = self.path(text(&read.params, "input"))?;
         let Some(secrets) = kit.secrets(read.adapter, self.outside) else {
-            return Ok(Err("missing_secret".to_owned()));
+            return failed("missing_secret");
         };
         let called = self.outside.adapters.call(&Call {
             adapter: read.adapter,
@@ -739,18 +831,18 @@ impl Drive<'_, '_, '_> {
         });
         let bytes = match called {
             Called::Done(bytes) => bytes,
-            Called::NotApplied(fault) => return Ok(Err(name_or(&fault, "adapter_failed"))),
-            Called::NotSent | Called::Unknown(_) => return Ok(Err("adapter_failed".to_owned())),
+            Called::NotApplied(said) => return Ok(Err(refusal(&said, "adapter_failed"))),
+            Called::NotSent | Called::Unknown(_) => return failed("adapter_failed"),
             Called::Stopped => return halt(Why::Error(Box::new(Error::Stopped))),
         };
         let most = kit.operation(read.adapter, read.operation);
         let most = most.map_or(0, |operation| operation.output_bytes);
         if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > most {
-            return Ok(Err("too_large".to_owned()));
+            return failed("too_large");
         }
         Ok((read.fit)(&bytes)
             .map(|value| json_of(&value))
-            .map_err(|fault| name_or(&fault, "wrong_result")))
+            .map_err(|fault| (name_or(&fault, "wrong_result"), None)))
     }
 
     fn infer_row(
@@ -761,6 +853,7 @@ impl Drive<'_, '_, '_> {
         prices: Option<&Tariff>,
     ) -> Result<Result<Value, String>, Stop> {
         let of = class(infer.class);
+        self.same_request(command, of, request)?;
         loop {
             self.journal.sync()?;
             let log = &self.journal.log;
@@ -867,6 +960,24 @@ impl Drive<'_, '_, '_> {
     }
 }
 
+/// The question that a program asks.
+fn question_of(ask: &Ask, deadline: Json) -> Question<'_> {
+    Question {
+        command: &ask.command,
+        kind: "answer",
+        role: &ask.role,
+        action: None,
+        about: Part::Json(Json::Null),
+        request: Request::Ask {
+            question: ask.question.clone(),
+            shown: ask.shown.clone(),
+            answer: ask.answer.clone(),
+        },
+        class: class(ask.class),
+        deadline,
+    }
+}
+
 fn exhausted(command: &str) -> Fault {
     Fault {
         name: "asks".to_owned(),
@@ -954,6 +1065,7 @@ fn amounts(given: i64, made: i64, prices: Option<&Tariff>) -> Result<Json, Stop>
 impl Core for Drive<'_, '_, '_> {
     fn read(&mut self, read: &Read<'_>) -> Result<Value, Stop> {
         let of = class(read.class);
+        self.same_request(read.command, of, &read.params)?;
         loop {
             self.journal.sync()?;
             let known = self.journal.log.commands.get(read.command);
@@ -974,8 +1086,11 @@ impl Core for Drive<'_, '_, '_> {
                 }
                 continue;
             }
-            let answer = self.call_read(read)?;
-            self.complete(read.command, of, answer, None, &object([]))?;
+            let (answer, said) = match self.call_read(read)? {
+                Ok(value) => (Ok(value), None),
+                Err((fault, said)) => (Err(fault), said),
+            };
+            self.complete(read.command, of, answer, said.as_deref(), &object([]))?;
         }
     }
 
@@ -1030,86 +1145,64 @@ impl Core for Drive<'_, '_, '_> {
     fn ask(&mut self, asks: &[Ask]) -> Result<Vec<Value>, Stop> {
         self.journal.sync()?;
         let waits = self.journal.log.run.waits();
-        let new: Vec<&Ask> = asks
-            .iter()
-            .filter(|ask| !waits.contains_key(&ask.command))
-            .collect();
-        if new.is_empty() {
+        if asks.iter().any(|ask| waits.contains_key(&ask.command)) {
+            for ask in asks {
+                self.same_question(question_of(ask, Json::Null))?;
+            }
             return asks.iter().map(|ask| self.answer(&ask.command)).collect();
         }
-        for ask in &new {
+        for ask in asks {
             self.visible(&ask.role, class(ask.class), &ask.command)?;
         }
         let within = self.settings.answer_within;
         self.open(true, &mut |now| {
-            let one = |ask: &&Ask| {
-                let question = Question {
-                    command: &ask.command,
-                    kind: "answer",
-                    role: &ask.role,
-                    action: None,
-                    about: Part::Json(Json::Null),
-                    request: Request::Ask {
-                        question: ask.question.clone(),
-                        shown: ask.shown.clone(),
-                        answer: ask.answer.clone(),
-                    },
-                    class: class(ask.class),
-                    deadline: deadline(now, within),
-                };
+            let one = |ask: &Ask| {
+                let question = question_of(ask, deadline(now, within));
                 (ask.command.clone(), question.step())
             };
-            new.iter().map(one).collect()
+            asks.iter().map(one).collect()
         })
     }
 
     fn prove(&mut self, command: &str, proofs: &[Proof]) -> Result<Vec<String>, Stop> {
         self.journal.sync()?;
-        let ids = |drive: &Self| -> Option<Vec<String>> {
-            let known = drive.journal.log.evidence.get(command)?;
-            let fits = known.len() == proofs.len()
-                && known
-                    .iter()
-                    .zip(proofs)
-                    .all(|(known, proof)| known.passed == proof.passed);
-            fits.then(|| known.iter().map(|one| one.id.clone()).collect())
+        let ids = |drive: &Self| -> Vec<String> {
+            let known = drive.journal.log.evidence.get(command);
+            let known = known.into_iter().flatten();
+            known.map(|one| one.id.clone()).collect()
         };
-        if let Some(ids) = ids(self) {
-            return Ok(ids);
+        let step = |proof: &Proof| Step::Proof {
+            command: command.to_owned(),
+            contract: proof.contract.clone(),
+            criterion: proof.criterion.clone(),
+            passed: proof.passed,
+            subject: (class(proof.class), json_of(&proof.subject)),
+        };
+        let known = ids(self);
+        if known.is_empty() {
+            self.journal.commit(true, &mut |_| {
+                Ok(Plan::of(proofs.iter().map(step).collect()))
+            })?;
+            return Ok(ids(self));
         }
-        self.journal.commit(true, &mut |_| {
-            let steps = proofs.iter().map(|proof| Step::Proof {
-                command: command.to_owned(),
-                contract: proof.contract.clone(),
-                criterion: proof.criterion.clone(),
-                passed: proof.passed,
-                subject: (class(proof.class), json_of(&proof.subject)),
-            });
-            Ok(Plan::of(steps.collect()))
-        })?;
-        ids(self).ok_or_else(|| Stop::fault("evidence_mismatch"))
+        if known.len() != proofs.len() {
+            return self.journal.diverged();
+        }
+        for (id, proof) in known.iter().zip(proofs) {
+            if !self.journal.is_proof(&step(proof), id)? {
+                return self.journal.diverged();
+            }
+        }
+        Ok(known)
     }
 
     fn approve(&mut self, approval: &Approval) -> Result<Verdict, Stop> {
         self.journal.sync()?;
         let command = approval.command.as_str();
-        let log = &self.journal.log;
-        if log.run.waits().contains_key(command) {
-            let proved = log.evidence.get(command).and_then(|all| all.last());
-            let Some(proved) = proved else {
-                return halt(Why::Rest);
-            };
-            return Ok(Verdict {
-                passed: proved.passed,
-                evidence: proved.id.clone(),
-            });
-        }
         let of = class(approval.class);
-        self.visible(&approval.role, of, command)?;
         let digest = self.kit.contract_digest(&approval.contract);
         let digest = digest.ok_or_else(|| Stop::fault("contract_mismatch"))?;
-        let within = self.settings.answer_within;
-        self.open(true, &mut |now| {
+        let question = |deadline: Json| {
             let subject = Part::Put(Purpose::Subject, of, json_of(&approval.subject));
             let about = Part::Object(vec![
                 ("command", Part::Json(word(command))),
@@ -1118,7 +1211,7 @@ impl Core for Drive<'_, '_, '_> {
                 ("criterion", Part::Json(word(&approval.criterion))),
                 ("subject", subject),
             ]);
-            let question = Question {
+            Question {
                 command,
                 kind: "approve",
                 role: &approval.role,
@@ -1129,8 +1222,25 @@ impl Core for Drive<'_, '_, '_> {
                     shown: approval.shown.clone(),
                 },
                 class: of,
-                deadline: deadline(now, within),
+                deadline,
+            }
+        };
+        if self.journal.log.run.waits().contains_key(command) {
+            self.same_question(question(Json::Null))?;
+            let log = &self.journal.log;
+            let proved = log.evidence.get(command).and_then(|all| all.last());
+            let Some(proved) = proved else {
+                return halt(Why::Rest);
             };
+            return Ok(Verdict {
+                passed: proved.passed,
+                evidence: proved.id.clone(),
+            });
+        }
+        self.visible(&approval.role, of, command)?;
+        let within = self.settings.answer_within;
+        self.open(true, &mut |now| {
+            let question = question(deadline(now, within));
             vec![(command.to_owned(), question.step())]
         })
     }

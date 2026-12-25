@@ -1,0 +1,31 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-8",
+  "title": "What an adapter says in place of the name of a fault is kept, and stands in no event.",
+  "rules": ["JNL-8"],
+  "script": [{ "on": "adapters.csv.write_new_csv", "do": "refuse", "fault": "tr330006100519786457841326" }],
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "failed" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          {
+            "type": "action_rejected",
+            "data": { "command": "$w", "visit": 1, "fault": "not_applied", "detail": "tr330006100519786457841326" }
+          },
+          { "type": "run_failed", "data": { "fault": "not_applied" } }
+        ]
+      }
+    },
+    "absent": { "events": ["tr330006100519786457841326"] },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 0 } }
+  }
+}

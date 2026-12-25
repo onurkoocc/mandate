@@ -9,6 +9,9 @@
 //! The crate is empty on WebAssembly.
 #![cfg(not(target_family = "wasm"))]
 
+#[cfg(test)]
+extern crate self as mandate_engine;
+
 mod act;
 mod decide;
 mod drive;

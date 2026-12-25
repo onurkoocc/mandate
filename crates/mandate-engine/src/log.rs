@@ -39,6 +39,8 @@ pub(crate) struct Log {
 pub(crate) struct Command {
     pub(crate) attempt: i64,
     pub(crate) state: Did,
+    /// The slot of the request.
+    pub(crate) request: Json,
     pub(crate) reserved: Json,
     pub(crate) fault: String,
     pub(crate) result: Option<String>,
@@ -139,6 +141,7 @@ impl Log {
                 let one = Command {
                     attempt: int(data, "attempt"),
                     state: Did::Dispatched,
+                    request: get(data, "request").clone(),
                     reserved: get(data, "reserved").clone(),
                     fault: String::new(),
                     result: None,
@@ -244,6 +247,24 @@ impl Log {
     pub(crate) fn decided(&self, wait: &str) -> Option<&Json> {
         let id = self.run.waits().get(wait)?.decision.as_deref()?;
         self.run.decision(id)
+    }
+
+    /// The questions about the permission for an action, in order.
+    pub(crate) fn asked_about<'l>(&'l self, action: &'l str) -> impl Iterator<Item = &'l String> {
+        self.asked.iter().filter(move |name| {
+            let wait = self.run.waits().get(*name);
+            wait.is_some_and(|wait| {
+                text(&wait.data, "kind") == "approve"
+                    && as_text(get(&wait.data, "action")) == Some(action)
+            })
+        })
+    }
+
+    /// Whether a person refused the permission for an action.
+    pub(crate) fn is_declined(&self, action: &str) -> bool {
+        let last = self.asked_about(action).last();
+        last.and_then(|last| self.decided(last))
+            .is_some_and(|record| text(record, "kind") == "decline")
     }
 
     pub(crate) fn failures(&self, command: &str, event: &str) -> i64 {
