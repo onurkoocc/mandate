@@ -2183,6 +2183,18 @@
    }
   },
   {
+   "file": "cost-withheld-without-tariff.ndjson",
+   "why": "The request is withheld, and no tariff was recorded.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 5
+   }
+  },
+  {
    "file": "request-without-model.ndjson",
    "why": "A model is asked and the request does not say which one.",
    "rules": [
