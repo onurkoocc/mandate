@@ -10,6 +10,8 @@
 # the functions on them; mandate-lang is the compiler of language 1.0, which
 # builds on mandate-runtime alone; mandate-ledger is the ledger of 1.0 on
 # SQLite; mandate-host is the gate of files and the host of adapters;
+# mandate-files reads and writes the tables and documents of 1.0, bytes in and
+# bytes out;
 # mandate-cli is the native command line (the
 # `mandate` binary); verify-journal verifies an exported run journal
 # independently of the runtime; mandate-conformance runs the cases of

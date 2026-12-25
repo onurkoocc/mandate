@@ -360,6 +360,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mandate-files"
+version = "1.0.0"
+dependencies = [
+ "mandate-runtime",
+]
+
+[[package]]
 name = "mandate-ir"
 version = "1.0.0"
 dependencies = [
