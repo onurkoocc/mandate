@@ -233,4 +233,16 @@ fn what_an_adapter_says_in_place_of_a_fault_is_no_part_of_an_event() {
         let export = String::from_utf8(engine.export(&run).unwrap()).unwrap();
         assert!(export.contains(said));
     }
+    let refusal = Called::Refused {
+        fault: "column_missing".to_owned(),
+        said: "the file list.csv has no column Ayse".to_owned(),
+    };
+    computer.said.borrow_mut().push_back(refusal);
+    let (run, _) = start(&mut engine, &package, &binding, "test", "A-1").unwrap();
+    let events = journal(&mut engine, &run);
+    let end = computer::get(events.last().unwrap(), "data");
+    assert_eq!(text(end, "fault"), "column_missing");
+    assert!(!events.iter().any(|e| e.to_canonical().contains("Ayse")));
+    let export = String::from_utf8(engine.export(&run).unwrap()).unwrap();
+    assert!(export.contains("no column Ayse"));
 }

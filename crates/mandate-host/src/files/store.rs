@@ -64,7 +64,13 @@ pub struct Store {
 }
 
 pub(crate) fn storage(error: &std::io::Error) -> Refused {
-    Refused::new("storage", error.to_string())
+    use std::io::ErrorKind;
+    let reason = match error.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "no_space",
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => "no_permission",
+        _ => "storage",
+    };
+    Refused::new(reason, error.to_string())
 }
 
 const PART: &str = ".part";

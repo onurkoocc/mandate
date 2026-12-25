@@ -136,6 +136,7 @@ pub(crate) struct Order<'o> {
 
 /// A run that is allowed, and what its first events say.
 pub(crate) struct Ready {
+    pub(crate) adapters: BTreeMap<String, String>,
     document: Json,
     program: Json,
     accepted: BTreeMap<String, Json>,
@@ -163,10 +164,6 @@ pub(crate) fn ready(
     let adapters = adapters(package, outside)?;
     let binding = bound(package, order.binding, &adapters)?;
     let is_priced = prices(flow, &binding, order.tariff)?;
-    for (name, one) in &adapters {
-        let ready = outside.adapters.ready(name, &one.digest);
-        ready.map_err(Error::Refused)?;
-    }
     let mut entries = binding.secrets.values().flat_map(BTreeMap::values);
     let of_model = binding.model.as_ref().and_then(|m| m.secret.as_ref());
     if entries.any(|entry| outside.places.secret(entry).is_none())
@@ -203,6 +200,10 @@ pub(crate) fn ready(
         ("retention_days", days),
     ];
     Ok(Ready {
+        adapters: adapters
+            .into_iter()
+            .map(|(name, one)| (name, one.digest))
+            .collect(),
         document,
         program,
         accepted: accepted
@@ -267,21 +268,21 @@ pub(crate) fn judge(
     )
 }
 
-/// Writes the first events of a run in one transaction, or nothing.
-pub(crate) fn accept(
+/// The approval that a start rests on, or none in `test` and `dry_run`.
+/// Until it is found no adapter starts and no secret leaves its place.
+pub(crate) fn allowed(
     tx: &mut Tx<'_>,
     ready: &Ready,
-    binding: &Json,
     settings: &Settings,
-) -> Result<String, Error> {
+) -> Result<Option<(String, Json, Json, String)>, Error> {
     if tx.is_halted()? {
         return refuse("halted");
     }
-    let mut accepted = ready.accepted.clone();
+    let accepted = &ready.accepted;
     let mode = accepted.get("mode").and_then(as_text).unwrap_or_default();
     let is_live = mode == "live";
     let approval = if matches!(mode, "supervised" | "live") {
-        Some(approval(tx, &accepted, settings)?)
+        Some(approval(tx, accepted, settings)?)
     } else {
         None
     };
@@ -293,6 +294,18 @@ pub(crate) fn accept(
             return refuse("supervised_runs_missing");
         }
     }
+    Ok(approval)
+}
+
+/// Writes the first events of a run in one transaction, or nothing.
+pub(crate) fn accept(
+    tx: &mut Tx<'_>,
+    ready: &Ready,
+    binding: &Json,
+    settings: &Settings,
+) -> Result<String, Error> {
+    let approval = allowed(tx, ready, settings)?;
+    let mut accepted = ready.accepted.clone();
     let _ = tx.keep_binding(binding)?;
     let input = tx.keep(Purpose::Input, Class::Confidential, &ready.input)?;
     let manifest = tx.keep(Purpose::Manifest, Class::Confidential, &ready.paths)?;

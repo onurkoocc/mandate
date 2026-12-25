@@ -418,6 +418,11 @@ impl<'a> Engine<'a> {
         };
         let ready = crate::start::ready(&order, &self.outside, &self.settings)?;
         let settings = self.settings.clone();
+        self.read(|tx| crate::start::allowed(tx, &ready, &settings))?;
+        for (name, digest) in &ready.adapters {
+            let started = self.outside.adapters.ready(name, digest);
+            started.map_err(Error::Refused)?;
+        }
         let run = self.write(|tx| crate::start::accept(tx, &ready, binding, &settings))?;
         let outside = self.outside;
         let kit = self.read(|tx| Kit::of(tx, &run, &outside))?;

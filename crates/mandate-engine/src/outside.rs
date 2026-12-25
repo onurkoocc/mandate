@@ -45,6 +45,14 @@ pub enum Called {
     Done(Vec<u8>),
     /// The typed answer `not_applied`, with its fault: nothing was done.
     NotApplied(String),
+    /// The same, with what a person needs to know about it, such as the file
+    /// and the column. It is kept beside the event and never in it.
+    Refused {
+        /// The fault.
+        fault: String,
+        /// What was found.
+        said: String,
+    },
     /// The host knows that not one byte left.
     NotSent,
     /// Anything else: no answer, an error, a dead adapter. The text says

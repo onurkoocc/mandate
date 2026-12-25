@@ -164,7 +164,7 @@ pub(crate) fn name_or(name: &str, other: &str) -> String {
 
 /// What an adapter may refuse with under its own name: what a file or a place
 /// can be like. Any other text could be a value of the run (JNL-8).
-const REFUSALS: [&str; 34] = [
+const REFUSALS: [&str; 39] = [
     "cell_too_long",
     "closed",
     "column_missing",
@@ -178,11 +178,14 @@ const REFUSALS: [&str; 34] = [
     "input_changed",
     "input_size",
     "invalid_parameters",
+    "link",
+    "no_permission",
     "no_space",
     "no_text",
     "not_allowed",
     "not_utf8",
     "other_kind",
+    "output_changed",
     "output_exists",
     "output_folder",
     "pdf_form",
@@ -194,6 +197,8 @@ const REFUSALS: [&str; 34] = [
     "separator_unclear",
     "sheet_missing",
     "sheet_name",
+    "storage",
+    "stored_changed",
     "text_nul",
     "too_large",
     "workbook_kind",
@@ -211,8 +216,19 @@ pub(crate) fn refusal(said: &str, other: &str) -> Failed {
     if said == other || REFUSALS.contains(&said) {
         return (said.to_owned(), None);
     }
-    let said = said.chars().take(MOST_SAID).collect();
-    (other.to_owned(), Some(said))
+    (other.to_owned(), Some(cut(said)))
+}
+
+/// The fault of a refusal that comes with what was found.
+pub(crate) fn told(fault: &str, said: &str, other: &str) -> Failed {
+    match refusal(fault, other) {
+        (fault, None) => (fault, Some(cut(said))),
+        (other, Some(fault)) => (other, Some(cut(&format!("{fault}: {said}")))),
+    }
+}
+
+fn cut(said: &str) -> String {
+    said.chars().take(MOST_SAID).collect()
 }
 
 pub(crate) fn named<T>(fault: &str, command: Option<&str>) -> Result<T, Stop> {
@@ -834,6 +850,9 @@ impl Drive<'_, '_, '_> {
         let bytes = match called {
             Called::Done(bytes) => bytes,
             Called::NotApplied(said) => return Ok(Err(refusal(&said, "adapter_failed"))),
+            Called::Refused { fault, said } => {
+                return Ok(Err(told(&fault, &said, "adapter_failed")));
+            }
             Called::NotSent | Called::Unknown(_) => return failed("adapter_failed"),
             Called::Stopped => return halt(Why::Error(Box::new(Error::Stopped))),
         };
