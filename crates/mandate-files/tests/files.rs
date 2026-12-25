@@ -9,8 +9,8 @@
 )]
 
 use mandate_files::{
-    About, CellKind, Column, FileFault, FolderFile, Language, Limits, NoteKind, Read, Reason, Sheet,
-    check_csv, check_workbook, columns_of_rejected, read_csv, read_efatura, read_sheet,
+    About, CellKind, Column, FileFault, FolderFile, Language, Limits, NoteKind, Read, Reason,
+    Sheet, check_csv, check_workbook, columns_of_rejected, read_csv, read_efatura, read_sheet,
     read_text_folder, write_csv, write_workbook,
 };
 use mandate_runtime::{Currency, Date, Dec, Int, Money, Month, Record, Value};
@@ -821,7 +821,10 @@ fn the_remarks_of_an_invoice_and_its_account_are_fields() {
         of("remarks"),
         ["Ask nobody.\nx\nOn a line", "-", "Pay it.", paid]
     );
-    assert_eq!(of("iban"), ["-", "-", "TR330006100519786457841326", "TR1, TR2"]);
+    assert_eq!(
+        of("iban"),
+        ["-", "-", "TR330006100519786457841326", "TR1, TR2"]
+    );
 }
 
 #[test]

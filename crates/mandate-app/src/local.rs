@@ -18,7 +18,6 @@ use crate::say::Fail;
 /// The argument that makes this program the guard of an adapter.
 pub const GUARD: &str = "guard-of-an-adapter";
 
-
 /// This computer as the engine sees it.
 pub(crate) struct Local {
     home: Home,

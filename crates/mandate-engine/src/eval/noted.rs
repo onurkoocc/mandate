@@ -157,9 +157,9 @@ pub(super) fn about(all: &[Noted], row: &Row) -> Vec<String> {
     let mut out = Vec::new();
     let origins = row.sources.origins();
     for origin in origins {
-        let of = all
-            .iter()
-            .filter(|noted| noted.input == origin.input() && noted.part.as_deref() == origin.part());
+        let of = all.iter().filter(|noted| {
+            noted.input == origin.input() && noted.part.as_deref() == origin.part()
+        });
         for note in of
             .flat_map(|noted| &noted.notes)
             .filter(|n| n.holds(origin))

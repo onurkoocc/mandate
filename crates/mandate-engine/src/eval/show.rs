@@ -56,7 +56,7 @@ impl Eval<'_> {
         Ok(match (value, shape) {
             (Value::Inferred(value), _) => {
                 Sight::Unaccepted(Box::new(self.sight_with(noted, value, shape)?))
-            },
+            }
             (Value::Option(None), _) => Sight::Nothing,
             (Value::Option(Some(value)), Shape::Option(inside)) => {
                 self.sight_with(noted, value, inside)?
@@ -72,9 +72,7 @@ impl Eval<'_> {
                         .collect::<Result<_, _>>()?,
                 )
             }
-            (Value::Record(fields), _) => {
-                Sight::Fields(self.shown(noted, fields, shape)?)
-            },
+            (Value::Record(fields), _) => Sight::Fields(self.shown(noted, fields, shape)?),
             (Value::Row(row), _) => {
                 let mut shown = self.shown(&[], &row.fields, shape)?;
                 let about = super::noted::about(noted, row);
