@@ -84,7 +84,10 @@ impl<'a> Lexer<'a> {
     }
 
     fn take(&mut self, length: usize) -> &'a str {
-        let (taken, rest) = self.rest.split_at_checked(length).unwrap_or((self.rest, ""));
+        let (taken, rest) = self
+            .rest
+            .split_at_checked(length)
+            .unwrap_or((self.rest, ""));
         self.rest = rest;
         taken
     }
@@ -138,10 +141,11 @@ impl<'a> Lexer<'a> {
                 .naming("/"));
             }
             ("%", _) => {
-                return Err(
-                    syntax(at, "There is no `%`; use mod(a, b), or portion(m, 20, 100, half_up) for a share.")
-                        .naming("%"),
-                );
+                return Err(syntax(
+                    at,
+                    "There is no `%`; use mod(a, b), or portion(m, 20, 100, half_up) for a share.",
+                )
+                .naming("%"));
             }
             ("&", _) => {
                 return Err(syntax(at, "There is no `&`; write `and`.").naming("&"));

@@ -204,7 +204,9 @@ fn workflow(w: &Workflow) -> Json {
 
 pub(crate) fn capability(c: &Capability) -> Json {
     match &c.kind {
-        CapabilityKind::Read { place } => object([("cap", text("fs.read")), ("place", text(place))]),
+        CapabilityKind::Read { place } => {
+            object([("cap", text("fs.read")), ("place", text(place))])
+        }
         CapabilityKind::WriteNew { place } => {
             object([("cap", text("fs.write_new")), ("place", text(place))])
         }
@@ -218,12 +220,10 @@ pub(crate) fn capability(c: &Capability) -> Json {
 fn budget(b: &Budget) -> Json {
     let json = object([("time_minutes", number(b.time_minutes))]);
     let json = with(json, "tokens", b.tokens.map(number));
-    let spend = b.spend.as_ref().map(|s| {
-        object([
-            ("amount", text(&s.amount)),
-            ("currency", text(&s.currency)),
-        ])
-    });
+    let spend = b
+        .spend
+        .as_ref()
+        .map(|s| object([("amount", text(&s.amount)), ("currency", text(&s.currency))]));
     let json = with(json, "spend", spend);
     with(json, "asks", b.asks.map(number))
 }
@@ -344,9 +344,8 @@ pub fn expr(e: &Expr) -> Json {
             ("args", list(args, expr)),
         ]),
         ExprKind::Call { name, args, named } => {
-            let named = (!named.is_empty()).then(|| {
-                Json::Object(named.iter().map(|(n, e)| (n.clone(), expr(e))).collect())
-            });
+            let named = (!named.is_empty())
+                .then(|| Json::Object(named.iter().map(|(n, e)| (n.clone(), expr(e))).collect()));
             with(
                 object([op("call"), ("fn", text(name)), ("args", list(args, expr))]),
                 "named",

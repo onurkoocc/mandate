@@ -289,13 +289,18 @@ pub(crate) fn keyed<T>(
 }
 
 fn pins(node: &Node, member: &str, form: fn(&str) -> bool) -> Result<BTreeMap<String, Pin>> {
-    keyed(node, form, "the dotted name of a library or adapter", |pin| {
-        pin.only(&[member, "version"])?;
-        Ok(Pin {
-            version: version(pin)?,
-            digest: digest_of(pin.need(member)?)?,
-        })
-    })
+    keyed(
+        node,
+        form,
+        "the dotted name of a library or adapter",
+        |pin| {
+            pin.only(&[member, "version"])?;
+            Ok(Pin {
+                version: version(pin)?,
+                digest: digest_of(pin.need(member)?)?,
+            })
+        },
+    )
 }
 
 pub(crate) fn version(node: &Node) -> Result<String> {
@@ -493,7 +498,9 @@ pub fn check_pins<'a>(
             return refuse(
                 "library_mismatch",
                 &name,
-                format!("Load `{name}` with the version and digest that the file pins; the one here is another."),
+                format!(
+                    "Load `{name}` with the version and digest that the file pins; the one here is another."
+                ),
             );
         };
         queue.extend(
@@ -561,7 +568,9 @@ pub fn split(bytes: &[u8]) -> Result<Parts<'_>> {
             return Err(Refusal::new(
                 "unsupported_trailer",
                 at,
-                format!("Release 1.0.0 reads only a portable part that starts with the line `{LINE}`."),
+                format!(
+                    "Release 1.0.0 reads only a portable part that starts with the line `{LINE}`."
+                ),
             )
             .naming(written));
         }

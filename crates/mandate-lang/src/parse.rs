@@ -324,11 +324,7 @@ impl<'a> Parser<'a> {
         Ok(out)
     }
 
-    fn within<T>(
-        &mut self,
-        records: bool,
-        read: impl FnOnce(&mut Self) -> Result<T>,
-    ) -> Result<T> {
+    fn within<T>(&mut self, records: bool, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         let outer = replace(&mut self.records, records);
         let out = read(self)?;
         self.records = outer;
@@ -400,7 +396,10 @@ impl<'a> Parser<'a> {
                 return Err(Refusal::new(
                     "duplicate_name",
                     name.at,
-                    format!("Rename this definition; `{}` is defined already.", name.name),
+                    format!(
+                        "Rename this definition; `{}` is defined already.",
+                        name.name
+                    ),
                 )
                 .naming(name.name));
             }
@@ -702,10 +701,7 @@ impl<'a> Parser<'a> {
 
     fn cap(&mut self) -> Result<Capability> {
         let Named { at, name } = self.path()?;
-        if !matches!(
-            name.as_str(),
-            "fs.read" | "fs.write_new" | "model.infer"
-        ) {
+        if !matches!(name.as_str(), "fs.read" | "fs.write_new" | "model.infer") {
             return Err(unknown_capability(at, &name));
         }
         self.need("(")?;
@@ -746,11 +742,17 @@ impl<'a> Parser<'a> {
             p.need(":")?;
             let again = match limit.name.as_str() {
                 "time" => time_minutes
-                    .replace(p.scaled("a time such as 30m, 2h or 1d", &[("m", 1), ("h", 60), ("d", 1440)])?)
+                    .replace(p.scaled(
+                        "a time such as 30m, 2h or 1d",
+                        &[("m", 1), ("h", 60), ("d", 1440)],
+                    )?)
                     .is_some(),
                 "tokens" => budget
                     .tokens
-                    .replace(p.scaled("a number of tokens such as 5000 or 200k", &[("k", 1000), ("", 1)])?)
+                    .replace(p.scaled(
+                        "a number of tokens such as 5000 or 200k",
+                        &[("k", 1000), ("", 1)],
+                    )?)
                     .is_some(),
                 "asks" => budget
                     .asks
@@ -759,10 +761,7 @@ impl<'a> Parser<'a> {
                 "spend" => {
                     let (at, number) = p.number("an amount such as 2.00 USD")?;
                     let (amount, currency) = p.money(at, number)?;
-                    budget
-                        .spend
-                        .replace(spend(at, amount, currency)?)
-                        .is_some()
+                    budget.spend.replace(spend(at, amount, currency)?).is_some()
                 }
                 "parallel" => return Err(unsupported_feature("parallel", limit.at)),
                 other => {
@@ -843,9 +842,7 @@ impl<'a> Parser<'a> {
             let mut steps = Vec::new();
             loop {
                 if p.is("}") {
-                    return Err(p.expected(
-                        "the result, the last expression of a body,",
-                    ));
+                    return Err(p.expected("the result, the last expression of a body,"));
                 }
                 let at = p.at();
                 let value = match p.step()? {
@@ -1264,10 +1261,7 @@ impl<'a> Parser<'a> {
         done(kind)
     }
 
-    fn quoted(
-        &mut self,
-        check: impl Fn(&str) -> std::result::Result<(), Fault>,
-    ) -> Result<String> {
+    fn quoted(&mut self, check: impl Fn(&str) -> std::result::Result<(), Fault>) -> Result<String> {
         self.need("(")?;
         let at = self.at();
         let text = self.constant()?;
@@ -1420,8 +1414,8 @@ impl<'a> Parser<'a> {
         let Token::Word(word) = self.token() else {
             return self.argument();
         };
-        let capital = names::is_type_name(word)
-            && !matches!(self.peek(1), Token::Sign("." | "{" | "("));
+        let capital =
+            names::is_type_name(word) && !matches!(self.peek(1), Token::Sign("." | "{" | "("));
         let kind = match slot {
             Slot::Type if capital => ExprKind::Type(self.type_of()?),
             Slot::Contract if capital => ExprKind::Contract(self.type_name()?.name),

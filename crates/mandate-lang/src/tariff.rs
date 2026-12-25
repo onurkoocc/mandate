@@ -84,9 +84,10 @@ impl Tariff {
                 .to_owned(),
             model: node.need("model")?.filled()?.to_owned(),
             currency: Currency::parse(currency.text()?).map_err(|f| fault(f, currency.at))?,
-            source: source
-                .need("kind")?
-                .one_of(&[("endpoint", SourceKind::Endpoint), ("table", SourceKind::Table)])?,
+            source: source.need("kind")?.one_of(&[
+                ("endpoint", SourceKind::Endpoint),
+                ("table", SourceKind::Table),
+            ])?,
             source_ref: source.need("ref")?.filled()?.to_owned(),
             as_of: time_of(node.need("as_of")?)?,
             bands: bands(node.need("bands")?)?,
@@ -163,7 +164,10 @@ fn bands(node: &Node) -> Result<Vec<Band>> {
         out.push(band);
     }
     if next != 1440 {
-        return Err(wrong(node.at, "Let the bands cover the day, from 0 to 1440."));
+        return Err(wrong(
+            node.at,
+            "Let the bands cover the day, from 0 to 1440.",
+        ));
     }
     Ok(out)
 }

@@ -153,7 +153,9 @@ fn feature(node: &Node) -> Result<Feature> {
         other => Err(Refusal::new(
             "unsupported_feature",
             node.at,
-            format!("Release 1.0.0 does not know the feature `{other}`; it has approve, ask and infer."),
+            format!(
+                "Release 1.0.0 does not know the feature `{other}`; it has approve, ask and infer."
+            ),
         )
         .naming(other)),
     }
@@ -435,8 +437,7 @@ fn budget(node: &Node) -> Result<Budget> {
     let count = |n: &Node| n.count(1, MAX_INT);
     let spend = |n: &Node| {
         n.only(&["amount", "currency"])?;
-        money(n)
-            .and_then(|(amount, currency)| spend(n.need("amount")?.at, amount, currency))
+        money(n).and_then(|(amount, currency)| spend(n.need("amount")?.at, amount, currency))
     };
     Ok(Budget {
         at: node.at,

@@ -46,7 +46,10 @@ impl Problem {
     pub fn in_text(source: &[u8], refusal: Refusal) -> Problem {
         let offset = usize::try_from(refusal.at.0).unwrap_or(usize::MAX);
         let before = source.get(..offset).unwrap_or(source);
-        let line = before.split(|b| *b == b'\n').next_back().unwrap_or_default();
+        let line = before
+            .split(|b| *b == b'\n')
+            .next_back()
+            .unwrap_or_default();
         let lines = before.iter().filter(|b| **b == b'\n').count();
         Problem::new(
             refusal,

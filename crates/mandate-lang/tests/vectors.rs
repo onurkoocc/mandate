@@ -9,7 +9,7 @@
 )]
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::PathBuf;
 
 use mandate_lang::adapter::Adapter;
 use mandate_lang::binding::{Binding, Needs};
@@ -78,12 +78,8 @@ impl Case {
     }
 }
 
-fn read(path: &str) -> Vec<u8> {
-    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path)).unwrap()
-}
-
 fn cases(path: &str) -> Vec<Case> {
-    let file = Json::read(&read(&format!("vectors/v1/{path}.json"))).unwrap();
+    let file = Json::read(&mandate_testkit::read_bytes(&format!("vectors/v1/{path}.json")).unwrap()).unwrap();
     list(Case::new(&file).get("cases"))
         .iter()
         .map(Case::new)
@@ -179,7 +175,7 @@ fn programs() {
     for case in cases("ir/programs") {
         let bytes = case.get("program").to_canonical();
         let got = compile_ir(bytes.as_bytes());
-        if let Ok((program, _)) = &got {
+        if let (Ok((program, _)), None) = (&got, case.maybe("refused")) {
             assert_eq!(to_json(program).to_canonical(), bytes);
             assert_eq!(program_digest(program).as_str(), case.text("digest"));
             let digests = Case::new(case.get("definitions"));
@@ -198,12 +194,11 @@ fn texts() {
         let got = compile_text(&case.bytes("text"));
         if let Ok((reading, _)) = &got {
             let ir = to_json(&reading.program);
-            assert_eq!(
-                ir.to_canonical(),
-                case.get("program").to_canonical(),
-                "{}",
-                case.name()
-            );
+            let digest = program_digest(&reading.program);
+            assert_eq!(digest.as_str(), case.text("digest"), "{}", case.name());
+            if let Some(program) = case.0.get("program") {
+                assert_eq!(ir.to_canonical(), program.to_canonical());
+            }
         }
         case.holds(got.map(|_| ()).map_err(first));
     }
@@ -212,9 +207,14 @@ fn texts() {
 fn stable(name: &str, text: &[u8]) {
     let first = read_text(text).unwrap_or_else(|r| panic!("{name}: {r:?}"));
     let printed = print(&first.program);
-    let second = read_text(printed.as_bytes()).unwrap_or_else(|r| panic!("{name}: {r:?}\n{printed}"));
+    let second =
+        read_text(printed.as_bytes()).unwrap_or_else(|r| panic!("{name}: {r:?}\n{printed}"));
     let ir = to_json(&first.program).to_canonical();
-    assert_eq!(ir, to_json(&second.program).to_canonical(), "{name}\n{printed}");
+    assert_eq!(
+        ir,
+        to_json(&second.program).to_canonical(),
+        "{name}\n{printed}"
+    );
     assert_eq!(printed, print(&second.program), "{name}");
     assert_eq!(first.program, read_ir(ir.as_bytes()).unwrap(), "{name}");
 }
@@ -238,21 +238,35 @@ fn text_and_ir_give_each_other() {
             count += 1;
         }
     }
-    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/run")];
-    folders.extend(std::env::var_os("MANDATE_LANG_PROGRAMS").map(Into::into));
+    let mut folders = vec![mandate_testkit::path("conformance/run")];
+    folders.extend(std::env::var_os("MANDATE_LANG_PROGRAMS").map(PathBuf::from));
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
+            let name = path.display().to_string();
             if path.is_dir() {
                 folders.push(path);
-            } else if path.extension().is_some_and(|e| e == "mdt") {
-                stable(&path.display().to_string(), &std::fs::read(&path).unwrap());
+            } else if name.ends_with(".mdt") && !is_refused(&path) {
+                stable(&name, &std::fs::read(&path).unwrap());
+                count += 1;
+            } else if name.ends_with(".ir.json") && !is_refused(&path) {
+                let program = read_ir(&std::fs::read(&path).unwrap())
+                    .unwrap_or_else(|r| panic!("{name}: {r:?}"));
+                let printed = print(&program);
+                let again = read_text(printed.as_bytes());
+                let again = again.unwrap_or_else(|r| panic!("{name}: {r:?}\n{printed}"));
+                assert_eq!(program, again.program, "{name}\n{printed}");
                 count += 1;
             }
         }
     }
     println!("{count} programs");
-    assert!(count > 100);
+    assert!(count > 150, "{count}");
+}
+
+/// D08 shows that a kept feature is refused.
+fn is_refused(path: &std::path::Path) -> bool {
+    path.parent().is_some_and(|folder| folder.ends_with("D08"))
 }
 
 #[test]

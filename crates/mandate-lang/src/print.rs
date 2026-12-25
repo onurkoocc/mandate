@@ -1,7 +1,7 @@
 use mandate_runtime::Currency;
 
 use crate::ir::{
-    Body, BinaryOp, Capability, CapabilityKind, Criterion, Definition, DefinitionKind, Expr,
+    BinaryOp, Body, Capability, CapabilityKind, Criterion, Definition, DefinitionKind, Expr,
     ExprKind, Field, Method, Param, Part, Program, RecordItem, Side, Step, StepKind, Type, UnaryOp,
     Workflow,
 };
@@ -77,7 +77,11 @@ fn definition(name: &str, d: &Definition) -> String {
             format!("type {name} = enum {}", block(values, Some(0)))
         }
         DefinitionKind::Const { ty, value } => {
-            format!("const {name}: {} = {}", type_text(ty), expr(value, false, Some(0)))
+            format!(
+                "const {name}: {} = {}",
+                type_text(ty),
+                expr(value, false, Some(0))
+            )
         }
         DefinitionKind::Contract { params, accept } => {
             let accept: Vec<_> = accept.iter().map(criterion).collect();
@@ -117,10 +121,9 @@ fn optional(word: &str, text: Option<&str>) -> String {
 }
 
 fn field(f: &Field) -> String {
-    let condition = f
-        .condition
-        .as_ref()
-        .map_or_else(String::new, |e| format!(" where {}", expr(e, false, Some(2))));
+    let condition = f.condition.as_ref().map_or_else(String::new, |e| {
+        format!(" where {}", expr(e, false, Some(2)))
+    });
     format!(
         "{}: {}{}{}{condition}",
         f.name,
@@ -162,7 +165,9 @@ fn workflow(name: &str, w: &Workflow) -> String {
         [(1440, 'd'), (60, 'h')]
             .into_iter()
             .find(|(unit, _)| minutes.is_multiple_of(*unit))
-            .and_then(|(unit, letter)| Some(format!("time: {}{letter}", minutes.checked_div(unit)?)))
+            .and_then(|(unit, letter)| {
+                Some(format!("time: {}{letter}", minutes.checked_div(unit)?))
+            })
             .unwrap_or_else(|| format!("time: {minutes}m")),
     ];
     limits.extend(w.budget.tokens.map(|n| {

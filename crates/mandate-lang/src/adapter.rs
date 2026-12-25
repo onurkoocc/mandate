@@ -134,9 +134,9 @@ pub(crate) fn is_country(text: &str) -> bool {
 
 fn is_host(text: &str) -> bool {
     !text.is_empty()
-        && text.bytes().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-')
-        })
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'))
 }
 
 impl Adapter {
@@ -333,5 +333,10 @@ fn check_operation(
     } else {
         return Ok(());
     };
-    Err(Refusal::new("operation", at, format!("In the operation `{name}`, {wrong}.")).naming(name))
+    Err(Refusal::new(
+        "operation",
+        at,
+        format!("In the operation `{name}`, {wrong}."),
+    )
+    .naming(name))
 }
