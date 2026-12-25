@@ -130,7 +130,8 @@ impl Gate {
             Some(body) => agent.run(asked.map(|()| body)),
             None => agent.run(asked),
         };
-        read(answered, endpoint.is_secure, limits.answer_bytes).map_err(|error| fault(&error, tally))?
+        read(answered, endpoint.is_secure, limits.answer_bytes)
+            .map_err(|error| fault(&error, tally))?
     }
 
     fn reach(

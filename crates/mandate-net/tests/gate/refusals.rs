@@ -172,11 +172,7 @@ fn headers_that_are_too_large_open_no_connection() {
     send(64 * 1024);
     let long = "a".repeat(60_000);
     let headers = &[("a", long.as_str())];
-    let gate = gate(
-        Settings::default(),
-        &outside.world,
-        certificates().store(),
-    );
+    let gate = gate(Settings::default(), &outside.world, certificates().store());
     let sent = gate.send(&permission(MODEL), &Request { headers, ..ask() });
     assert!(sent.is_ok(), "{sent:?}");
     assert!(outside.service.received().contains(&long));
