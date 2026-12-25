@@ -373,6 +373,13 @@ fn a_stop_carries_its_name() {
     let numbers = [one.clone(), half.clone()];
     assert_eq!(ops::is_in(&one, &numbers), Ok(true));
     assert_eq!(ops::is_in(&Value::Int(2.into()), &numbers), Ok(false));
+    assert_eq!(ops::is_in(&one, &[]), Ok(false));
+    let inside = Value::List(vec![guess.clone()]);
+    for list in [&[][..], &numbers[..]] {
+        assert_eq!(ops::is_in(&guess, list), Err(Fault::NotAccepted));
+        assert_eq!(ops::is_in(&inside, list), Err(Fault::NotAccepted));
+        assert_eq!(ops::is_in(&none, list), Err(Fault::TypeError));
+    }
     let mixed = [one.clone(), words.clone()];
     assert_eq!(ops::is_in(&one, &mixed), Err(Fault::TypeError));
     let sum = |rows: &[Value], of| table::sum(rows, of, itself);

@@ -130,12 +130,14 @@ pub fn compare(left: &Value, right: &Value) -> Result<Ordering, Fault> {
     })
 }
 
-/// `value in list`. Every item is compared.
+/// `value in list`. Every item is compared, and a value that has no `==` is
+/// refused for an empty list too.
 ///
 /// # Errors
 ///
 /// `type_error` or `not_accepted`.
 pub fn is_in(value: &Value, list: &[Value]) -> Result<bool, Fault> {
+    equal(value, value)?;
     list.iter()
         .try_fold(false, |found, item| Ok(equal(value, item)? || found))
 }
