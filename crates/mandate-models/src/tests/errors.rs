@@ -22,7 +22,8 @@ fn a_request_that_did_not_leave_was_not_sent() {
         for provider in ["anthropic", "openai"] {
             let service = Service::default().fails(Kind::NotSent, name);
             let (asked, left) = service.ask(&request(), &bound(provider), Some(KEY));
-            assert_eq!((asked, left), (Asked::NotSent, None), "{name}");
+            let unsent = Asked::NotSent(name.to_owned());
+            assert_eq!((asked, left), (unsent, None), "{name}");
         }
     }
 }
