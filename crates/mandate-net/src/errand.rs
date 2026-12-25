@@ -4,12 +4,19 @@
 //! on this computer. An [`Errand`] puts a set of questions that is part of the
 //! build to one model, after a person saw where it goes and what it may cost.
 //!
-//! No maker and no sender here takes a document, a row or free text. What a
-//! caller gives is an address, short names without a space, numbers and the
-//! key of the service; every other byte of a request is written by a
-//! [`Questions`], which is a type and holds no value.
+//! No maker and no sender here takes a document or a row. What a caller gives
+//! is an address, short names without a space, numbers and the key of the
+//! service. The key is the one text of a caller that leaves as it is: up to 1024
+//! characters without a space, the same for all requests of an errand.
+//!
+//! Every other byte is written by a [`QuestionWriter`]. The compiler does not see
+//! where an implementation takes its text from: code that reads a document from
+//! a file or a static could send it. So the product has one implementation, in
+//! `mandate-models`, whose text is a constant of the build, and a test of this
+//! crate fails when any other source of the product names the trait.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
+use std::fmt;
 use std::marker::PhantomData;
 
 use crate::endpoint::Endpoint;
@@ -168,9 +175,10 @@ pub struct Written {
     pub body: Vec<u8>,
 }
 
-/// A set of questions that is part of the build. It has no `self`, so there is
-/// no value in which a document could come along.
-pub trait Questions {
+/// A set of questions that is part of the build. It has no `self`, so a caller
+/// hands it nothing but a number, the target and the key. That its text is a
+/// constant is the duty of the implementation; see the [module](self).
+pub trait QuestionWriter {
     /// Writes one question, counted from 0, for a model. `None` when there is
     /// no such question or the model takes none like it.
     fn write(number: usize, target: &Target, key: Option<&str>) -> Option<Written>;
@@ -194,7 +202,7 @@ pub struct Offer<Q> {
     set: PhantomData<fn() -> Q>,
 }
 
-impl<Q: Questions> Offer<Q> {
+impl<Q: QuestionWriter> Offer<Q> {
     /// `None` when no request may leave, or when the target is not on this
     /// computer and the ceiling names no money.
     #[must_use]
@@ -217,6 +225,7 @@ impl<Q: Questions> Offer<Q> {
         match person(&self.target, &self.ceiling) {
             Said::Yes => Some(Errand {
                 left: Cell::new(self.ceiling.requests),
+                key: OnceCell::new(),
                 target: self.target,
                 set: PhantomData,
             }),
@@ -230,15 +239,16 @@ impl<Q: Questions> Offer<Q> {
 /// Nothing makes one but [`Offer::after_a_person_said`]:
 ///
 /// ```compile_fail,E0451
-/// use mandate_net::errand::{Errand, Questions, Target};
-/// fn made_up<Q: Questions>(target: Target) -> Errand<Q> {
-///     Errand { target, left: 9.into(), set: std::marker::PhantomData }
+/// use mandate_net::errand::{Errand, QuestionWriter, Target};
+/// fn made_up<Q: QuestionWriter>(target: Target) -> Errand<Q> {
+///     let (left, key) = (9.into(), Default::default());
+///     Errand { target, left, key, set: std::marker::PhantomData }
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
 /// fn wants<T: Clone>() {}
-/// fn again<Q: mandate_net::errand::Questions>() {
+/// fn again<Q: mandate_net::errand::QuestionWriter>() {
 ///     wants::<mandate_net::errand::Errand<Q>>();
 /// }
 /// ```
@@ -255,10 +265,25 @@ impl<Q: Questions> Offer<Q> {
 pub struct Errand<Q> {
     pub(crate) target: Target,
     pub(crate) left: Cell<u32>,
+    key: OnceCell<Key>,
     set: PhantomData<fn() -> Q>,
 }
 
+struct Key(Option<String>);
+
+impl fmt::Debug for Key {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Key")
+    }
+}
+
 impl<Q> Errand<Q> {
+    /// Whether this is the key of the errand, which the first one becomes.
+    pub(crate) fn is_its_key(&self, key: Option<&str>) -> bool {
+        let first = self.key.get_or_init(|| Key(key.map(str::to_owned)));
+        first.0.as_deref() == key
+    }
+
     /// The model that the person agreed to.
     #[must_use]
     pub fn target(&self) -> &Target {
