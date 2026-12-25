@@ -184,7 +184,8 @@ fn the_page_names_every_function_and_stays_short() {
     for (library, functions) in LIBRARIES {
         assert!(PAGE.contains(library), "{library}");
         for function in functions {
-            assert!(PAGE.contains(&format!("`{function}")), "{function}");
+            let is_there = ["`{}`", "{}("].map(|form| PAGE.contains(&form.replace("{}", function)));
+            assert!(is_there.contains(&true), "{function}");
         }
     }
     assert!(PAGE.len() < 16_000);
