@@ -1,0 +1,313 @@
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::Connection;
+
+use crate::bytes::{base64url, spki, time_text};
+use crate::store::{self, Identity};
+use crate::tx::Tx;
+use crate::{Error, Host, Moment, Run};
+
+/// How long a connection waits for another writer. The time a dead process
+/// keeps its lock has no bound that is known, so the wait is generous.
+pub const BUSY_WAIT: Duration = Duration::from_secs(20);
+
+/// The first SQLite without the fault that can damage a write-ahead log that
+/// several processes share, 3.51.3.
+pub const OLDEST_SQLITE: i32 = 3_051_003;
+
+/// A ledger in one file, open in this process. Other processes may have it
+/// open at the same time.
+pub struct Ledger<'h> {
+    pub(crate) conn: Connection,
+    pub(crate) host: &'h dyn Host,
+    pub(crate) identity: Identity,
+    runs: BTreeMap<String, Run>,
+    lost: bool,
+}
+
+impl std::fmt::Debug for Ledger<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ledger")
+            .field("id", &self.identity.id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'h> Ledger<'h> {
+    /// Opens the ledger at a path.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoLedger`] when there is none: a wrong path must not make a
+    /// second ledger, which would not know what the first one sent.
+    pub fn open(path: &Path, host: &'h dyn Host) -> Result<Ledger<'h>, Error> {
+        Ledger::open_waiting(path, host, BUSY_WAIT)
+    }
+
+    /// Opens the ledger with another wait for busy writers.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Ledger::open`].
+    pub fn open_waiting(
+        path: &Path,
+        host: &'h dyn Host,
+        wait: Duration,
+    ) -> Result<Ledger<'h>, Error> {
+        if rusqlite::version_number() < OLDEST_SQLITE {
+            return Err(Error::OldSqlite);
+        }
+        let conn = store::connect(path, wait)?;
+        if !store::is_made(&conn)? {
+            return Err(Error::NoLedger);
+        }
+        store::write_ahead(&conn, wait)?;
+        let identity = store::identity(&conn, host)?;
+        let mut ledger = Ledger {
+            conn,
+            host,
+            identity,
+            runs: BTreeMap::new(),
+            lost: false,
+        };
+        match ledger.scrub() {
+            Ok(_) | Err(Error::Busy | Error::DiskFull) => Ok(ledger),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Makes a ledger at a path, or opens the one that is there.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotALedger`] when another file is there.
+    pub fn create(path: &Path, host: &'h dyn Host) -> Result<Ledger<'h>, Error> {
+        if rusqlite::version_number() < OLDEST_SQLITE {
+            return Err(Error::OldSqlite);
+        }
+        store::make_file(path)?;
+        let conn = store::connect(path, BUSY_WAIT)?;
+        if !store::is_made(&conn)? {
+            store::write_ahead(&conn, BUSY_WAIT)?;
+            store::make_tables(&conn, host)?;
+        }
+        drop(conn);
+        Ledger::open(path, host)
+    }
+
+    /// The id of the ledger.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.identity.id
+    }
+
+    /// The id of the ledger's key.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.identity.key
+    }
+
+    /// The public key as a trust document has it, SPKI in base64url.
+    #[must_use]
+    pub fn public_key(&self) -> String {
+        base64url(&spki(&self.host.public_key()))
+    }
+
+    fn begin(&mut self, how: &str) -> Result<(String, i64), Error> {
+        if self.lost {
+            return Err(Error::Unanswered);
+        }
+        let now = self.host.now();
+        let at = time_text(now)?;
+        self.conn.execute_batch(how)?;
+        Ok((at, now))
+    }
+
+    fn undo(&mut self) {
+        self.runs.clear();
+        if !self.conn.is_autocommit() && self.conn.execute_batch("ROLLBACK").is_err() {
+            self.lost = true;
+        }
+    }
+
+    /// Reads from one snapshot of the ledger.
+    ///
+    /// # Errors
+    ///
+    /// The error of the closure, or that of the ledger.
+    pub fn read<T>(
+        &mut self,
+        look: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let (at, now) = self.begin("BEGIN")?;
+        let mut tx = Tx::new(self.parts(), at, now, false);
+        let found = look(&mut tx).and_then(|found| tx.finish().map(|_| found));
+        if found.is_err() {
+            self.undo();
+            return found;
+        }
+        self.conn.execute_batch("COMMIT")?;
+        found
+    }
+
+    /// Writes in one transaction, which starts with the lock of the only
+    /// writer. When the closure or any call in it fails, nothing is stored.
+    /// Nothing outside the ledger may be called in the closure.
+    ///
+    /// # Errors
+    ///
+    /// The first error of a call in the closure, that of the closure, or
+    /// that of the commit. After [`Error::Unanswered`] open the ledger again
+    /// and read what is stored.
+    pub fn write<T>(
+        &mut self,
+        change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let (at, now) = self.begin("BEGIN IMMEDIATE")?;
+        let mut tx = Tx::new(self.parts(), at, now, true);
+        let done = change(&mut tx).and_then(|done| tx.finish().map(|stored| (done, stored)));
+        let (done, stored) = match done {
+            Ok(done) => done,
+            Err(error) => {
+                self.undo();
+                return Err(error);
+            }
+        };
+        let types: Vec<&str> = stored
+            .events
+            .iter()
+            .map(|(kind, _)| kind.as_str())
+            .collect();
+        if !self.host.commit(Moment::BeforeCommit, &types) {
+            self.undo();
+            return Err(Error::Stopped);
+        }
+        if let Err(error) = self.conn.execute_batch("COMMIT") {
+            let hash = stored.events.last().map(|(_, hash)| hash.as_str());
+            self.settle_commit(error.into(), hash)?;
+        }
+        if !self.host.commit(Moment::AfterCommit, &types) {
+            return Err(Error::Stopped);
+        }
+        if stored.erased {
+            match self.scrub() {
+                Ok(_) | Err(Error::Busy | Error::DiskFull) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(done)
+    }
+
+    /// Like [`Ledger::write`], for a worker that holds the lease of a run:
+    /// it is refused as `stale_lease` when the lease is another's, and the
+    /// lease is fresh again after it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Ledger::write`].
+    pub fn write_held<T>(
+        &mut self,
+        run: &str,
+        fence: i64,
+        change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.write(|tx| {
+            tx.hold(run, fence)?;
+            change(tx)
+        })
+    }
+
+    /// After a commit that failed: a transaction that was still open is not
+    /// stored. Otherwise the last event is looked for. An error of the disk
+    /// leaves open what a later start will find, so this connection ends.
+    fn settle_commit(&mut self, error: Error, hash: Option<&str>) -> Result<(), Error> {
+        self.runs.clear();
+        if !self.conn.is_autocommit() {
+            self.undo();
+            return Err(error);
+        }
+        let known = hash.map(|hash| {
+            let find = "SELECT EXISTS (SELECT 1 FROM event WHERE hash = ?1)";
+            self.conn.query_row(find, [hash], |row| row.get(0))
+        });
+        match (known, &error) {
+            (Some(Ok(true)), _) => Ok(()),
+            (_, Error::DiskFull | Error::Busy | Error::ReadOnly) => Err(error),
+            _ => {
+                self.lost = true;
+                Err(Error::Unanswered)
+            }
+        }
+    }
+
+    pub(crate) fn parts(&mut self) -> Parts<'_> {
+        Parts {
+            conn: &self.conn,
+            host: self.host,
+            identity: &self.identity,
+            runs: &mut self.runs,
+        }
+    }
+
+    /// Clears what an erasure left in free pages and in the write-ahead log.
+    /// It runs after every erasure and at every opening. `false` when a
+    /// reader is in the way: the content is erased, but old bytes may still
+    /// be in the files, and it has to be called again.
+    ///
+    /// # Errors
+    ///
+    /// Those of the storage.
+    pub fn scrub(&mut self) -> Result<bool, Error> {
+        if self.lost {
+            return Err(Error::Unanswered);
+        }
+        let count = |conn: &Connection, name: &str| {
+            let find = format!("SELECT {name} FROM ledger");
+            conn.query_row(&find, [], |row| row.get::<_, i64>(0))
+        };
+        let mark = |conn: &Connection, name: &str, to: i64| {
+            conn.execute(&format!("UPDATE ledger SET {name} = max({name}, ?1)"), [to])
+        };
+        let erasures = count(&self.conn, "erasures")?;
+        if count(&self.conn, "vacuumed")? < erasures {
+            self.conn.execute_batch("VACUUM")?;
+            mark(&self.conn, "vacuumed", erasures)?;
+        }
+        let vacuumed = count(&self.conn, "vacuumed")?;
+        if count(&self.conn, "cleared")? < vacuumed {
+            let checkpoint = "PRAGMA wal_checkpoint(TRUNCATE)";
+            let busy: i64 = self.conn.query_row(checkpoint, [], |row| row.get(0))?;
+            if busy != 0 {
+                return Ok(false);
+            }
+            mark(&self.conn, "cleared", vacuumed)?;
+        }
+        Ok(count(&self.conn, "cleared")? >= erasures)
+    }
+
+    /// Reads the whole ledger: the file, every chain, every payload, and
+    /// that the operations, leases and reservations are those of the events.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Broken`] with the first fault.
+    pub fn check(&mut self) -> Result<(), Error> {
+        self.runs.clear();
+        let found: String = self
+            .conn
+            .query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
+        if found != "ok" {
+            return Err(Error::broken("", 0, "damaged_file"));
+        }
+        self.read(|tx| tx.check())
+    }
+}
+
+pub(crate) struct Parts<'a> {
+    pub(crate) conn: &'a Connection,
+    pub(crate) host: &'a dyn Host,
+    pub(crate) identity: &'a Identity,
+    pub(crate) runs: &'a mut BTreeMap<String, Run>,
+}

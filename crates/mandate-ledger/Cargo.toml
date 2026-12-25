@@ -1,0 +1,21 @@
+[package]
+name = "mandate-ledger"
+description = "The ledger of Mandate 1.0 on SQLite: runs, events, payloads, operations, leases and reservations, and the signed export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The crate is empty on WebAssembly: a ledger needs files, locks and processes.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mandate-runtime = { path = "../mandate-runtime" }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
+sha2 = { version = "=0.11.1", default-features = false }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+ed25519-compact = { version = "=2.6.0", default-features = false }
+verify-journal = { path = "../verify-journal" }
+
+[lints]
+workspace = true
