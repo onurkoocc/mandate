@@ -6,7 +6,8 @@ mod request;
 
 pub use request::{AnswerForm, Choice, Request, Shown, Sight};
 
-use mandate_runtime::Json;
+use mandate_lang::ir::{Program, Type};
+use mandate_runtime::{Json, Value};
 
 /// A text that a person signs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,25 +31,38 @@ pub struct Erasure<'a> {
     pub waiting: &'a [String],
 }
 
+/// What the journal says of a question beside its request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Setting<'a> {
+    /// The label of the role that is asked.
+    pub role: &'a str,
+    /// The workflow of the run.
+    pub workflow: &'a str,
+    /// The deadline, as the journal writes a time.
+    pub deadline: Option<&'a str>,
+}
+
 /// The card of an open question, from its stored request. `None` when the
 /// request or the language is not known.
 #[must_use]
-pub fn question(request: &Json, locale: &str) -> Option<Card> {
-    let _ = (request, locale);
+pub fn question(request: &Json, setting: &Setting<'_>, locale: &str) -> Option<Card> {
+    let _ = (request, setting, locale);
     None
 }
 
 /// The card on which the owner approves a package and a binding in a mode:
-/// the documents of `spec/v1/lock.md` and the program.
+/// the documents of `spec/v1/lock.md`, the program, and the manifest of each
+/// adapter that the package pins. `None` also when one of them is missing.
 #[must_use]
 pub fn package(
     package: &Json,
     program: &Json,
     binding: &Json,
+    manifests: &[Json],
     mode: &str,
     locale: &str,
 ) -> Option<Card> {
-    let _ = (package, program, binding, mode, locale);
+    let _ = (package, program, binding, manifests, mode, locale);
     None
 }
 
@@ -57,4 +71,13 @@ pub fn package(
 pub fn erasure(erasure: &Erasure<'_>, locale: &str) -> Option<Card> {
     let _ = (erasure, locale);
     None
+}
+
+/// A value as a card shows it, with the labels of the program: the fields of
+/// a record in the order of its type, the label of an enum value, the origins
+/// of a row. Without the type the fields stand by name.
+#[must_use]
+pub fn sight(program: &Program, ty: Option<&Type>, value: &Value) -> Sight {
+    let _ = (program, ty);
+    Sight::Plain(value.clone())
 }

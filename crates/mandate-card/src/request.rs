@@ -1,4 +1,4 @@
-use mandate_runtime::{Json, Value};
+use mandate_runtime::{Json, Sources, Value};
 
 /// What a person is asked. It is stored as the request of the question, as a
 /// value of the language, and the card is made from what is stored.
@@ -77,8 +77,8 @@ pub struct Shown {
 /// A value as a card shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sight {
-    /// A `Text`, `Int`, `Dec`, `Money`, `Currency`, `Date`, `Month` or
-    /// `Bool`. An enum value is a `Text`, its label.
+    /// A `Text`, `Int`, `Dec`, `Money`, `Currency`, `Date`, `Month`,
+    /// `Bool`, `SourceRef` or `Receipt`. An enum value is a `Text`, its label.
     Plain(Value),
     /// `None`.
     Nothing,
@@ -86,6 +86,10 @@ pub enum Sight {
     List(Vec<Sight>),
     /// The fields of a record, in the order of the program.
     Fields(Vec<Shown>),
+    /// The fields of a row, with where it came from.
+    Row(Vec<Shown>, Sources),
+    /// Model output that nobody has accepted.
+    Unaccepted(Box<Sight>),
 }
 
 /// What an answer may be (IR-93).

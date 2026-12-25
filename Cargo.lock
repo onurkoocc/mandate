@@ -279,8 +279,8 @@ dependencies = [
 name = "mandate-card"
 version = "1.0.0"
 dependencies = [
+ "mandate-lang",
  "mandate-runtime",
- "sha2",
 ]
 
 [[package]]
