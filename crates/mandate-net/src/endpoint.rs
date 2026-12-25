@@ -84,8 +84,7 @@ pub(crate) fn is_host(text: &str) -> bool {
 fn is_plain(path: &str) -> bool {
     let plain = |b: u8| b.is_ascii_alphanumeric() || b"-._~:@+".contains(&b);
     path.strip_prefix('/').is_some_and(|rest| {
-        rest.split('/').all(|part| {
-            !matches!(part, "" | "." | "..") && part.bytes().all(plain)
-        })
+        rest.split('/')
+            .all(|part| !matches!(part, "" | "." | "..") && part.bytes().all(plain))
     })
 }

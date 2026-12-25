@@ -89,11 +89,7 @@ impl Gate {
     ///
     /// The [`Failure`], which says whether the request may have been carried
     /// out.
-    pub fn send(
-        &self,
-        permission: &Permission,
-        request: &Request<'_>,
-    ) -> Result<Answer, Failure> {
+    pub fn send(&self, permission: &Permission, request: &Request<'_>) -> Result<Answer, Failure> {
         let mut trace = Trace::default();
         let tally = Arc::new(Tally::default());
         let answer = self.exchange(permission, request, &mut trace, &tally);
@@ -180,7 +176,11 @@ const RESERVED: &[&str] = &[
 
 fn written(endpoint: &Endpoint, request: &Request<'_>) -> Option<http::Request<()>> {
     let scheme = if endpoint.is_secure { "https" } else { "http" };
-    let method = if request.body.is_some() { "POST" } else { "GET" };
+    let method = if request.body.is_some() {
+        "POST"
+    } else {
+        "GET"
+    };
     let uri = format!("{scheme}://{}{}", endpoint.authority, request.path);
     let mut asked = http::Request::builder().method(method).uri(uri);
     for (name, value) in request.headers {

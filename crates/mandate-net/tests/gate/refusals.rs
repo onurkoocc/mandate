@@ -45,7 +45,10 @@ impl Outside {
             assert_eq!(why(Err(failure)), refused(name), "{endpoint} {request:?}");
         }
         assert!(self.world.is_untouched());
-        assert_eq!((self.service.connections(), self.proxy.connections()), (0, 0));
+        assert_eq!(
+            (self.service.connections(), self.proxy.connections()),
+            (0, 0)
+        );
     }
 }
 

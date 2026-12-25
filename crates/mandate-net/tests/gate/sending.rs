@@ -44,7 +44,10 @@ fn one_request_goes_to_the_endpoint_and_its_answer_comes_back() {
     assert_eq!(world.resolved(), ["model.example"]);
     assert_eq!(world.dialled(), ["93.184.215.14:443"]);
     let trace = answer.trace;
-    assert_eq!((trace.route, trace.trust), (Route::Direct, Some(Trust::Public)));
+    assert_eq!(
+        (trace.route, trace.trust),
+        (Route::Direct, Some(Trust::Public))
+    );
     assert!(trace.sent && trace.bytes_out > 300 && trace.bytes_in > 300);
 }
 
@@ -74,7 +77,10 @@ fn a_program_of_this_computer_is_reached_without_a_name_service() {
     };
     let local = permission("http://localhost:11434/v1");
     let answer = gate.send(&local, &tags).expect("an answer");
-    assert_eq!((answer.trace.route, answer.trace.trust), (Route::Local, None));
+    assert_eq!(
+        (answer.trace.route, answer.trace.trust),
+        (Route::Local, None)
+    );
     let request = service.received();
     assert!(request.starts_with("GET /api/tags HTTP/1.1\r\n"));
     assert!(request.to_lowercase().contains("host: localhost:11434\r\n"));

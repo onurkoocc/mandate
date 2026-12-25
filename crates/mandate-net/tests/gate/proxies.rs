@@ -59,11 +59,27 @@ fn the_proxy_of_the_settings_gets_the_name_and_nothing_else() {
 #[test]
 fn a_proxy_that_does_not_connect_gets_no_byte_of_the_request() {
     let cases: [(&[u8], Kind, &str); 9] = [
-        (b"HTTP/1.1 407 No\r\n\r\n", Kind::Refused, "proxy_auth_required"),
+        (
+            b"HTTP/1.1 407 No\r\n\r\n",
+            Kind::Refused,
+            "proxy_auth_required",
+        ),
         (b"HTTP/1.1 403 No\r\n\r\n", Kind::Refused, "proxy_refused"),
-        (b"HTTP/1.1 302 No\r\nLocation: http://a\r\n\r\n", Kind::Refused, "proxy_refused"),
-        (b"HTTP/1.1 502 No\r\n\r\n", Kind::NotSent, "proxy_unreachable"),
-        (b"HTTP/1.1 504 No\r\n\r\n", Kind::NotSent, "proxy_unreachable"),
+        (
+            b"HTTP/1.1 302 No\r\nLocation: http://a\r\n\r\n",
+            Kind::Refused,
+            "proxy_refused",
+        ),
+        (
+            b"HTTP/1.1 502 No\r\n\r\n",
+            Kind::NotSent,
+            "proxy_unreachable",
+        ),
+        (
+            b"HTTP/1.1 504 No\r\n\r\n",
+            Kind::NotSent,
+            "proxy_unreachable",
+        ),
         (b"", Kind::NotSent, "proxy_unreachable"),
         (b"HTTP/1.1 200 OK\r\n", Kind::NotSent, "proxy_unreachable"),
         (b"SSH-2.0-made-up\r\n\r\n", Kind::Refused, "proxy_refused"),
@@ -78,7 +94,10 @@ fn a_proxy_that_does_not_connect_gets_no_byte_of_the_request() {
         assert_eq!(proxy.connections(), 1);
     }
     let endless = Service::raw(|mut tcp, _| {
-        while tcp.write_all(b"HTTP/1.1 200 OK\r\nA: aaaaaaaaaaaaaaaaaaaaaaaaaaaaa").is_ok() {}
+        while tcp
+            .write_all(b"HTTP/1.1 200 OK\r\nA: aaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+            .is_ok()
+        {}
     });
     let (gate, _) = behind(Settings::default(), &endless);
     let failed = gate.send(&permission(MODEL), &ask());
@@ -175,8 +194,18 @@ fn a_proxy_of_the_environment_is_not_taken() {
     let proxy = Service::plain(OK);
     let address = format!("http://{}", proxy.at);
     let mut child = Command::new(current_exe().expect("this test"));
-    child.args(["--exact", "tests::proxies::a_proxy_of_the_environment_is_not_taken"]);
-    for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
+    child.args([
+        "--exact",
+        "tests::proxies::a_proxy_of_the_environment_is_not_taken",
+    ]);
+    for name in [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ] {
         child.env(name, &address);
     }
     let ended = child.env(CHILD, "1").output().expect("a child");
