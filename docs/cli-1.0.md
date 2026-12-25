@@ -164,6 +164,36 @@ to the `infer_each`. The step has all of its own: the usual address, effort and
 length are not taken over. At least one step has to be left to `--model`
 without a name.
 
+### The exam of a model
+
+No model is bound or asked before it passed an exam on this computer. A person
+puts it to the model, in a terminal:
+
+```
+mandate qualify ollama/small:1
+mandate qualify anthropic/claude-haiku-5-5 --secret model.anthropic=vault:claude \
+  --limit "5.00 USD"
+```
+
+The questions are made up and come with this program: 12 about what every model
+has to do, and 60 invoices. No document of yours is sent, so neither
+`model_classes` nor an approval is needed. The screen shows where the questions
+go and what they can cost, and asks for a `yes` with a number. There are 72
+requests as a rule. A service that is busy is asked again, and more than 432
+are never sent. A service that is not on this computer needs `--limit`; without
+it the refusal says the most that the exam can cost.
+
+`--endpoint`, `--effort`, `--max-output` and `--country` mean the same as for
+`bind`. The exam counts only for the model that is bound with the same ones, and
+for a model without a name for its version only 30 days. `bind` takes the
+version that sat the exam where the service names one.
+
+`qualify` ends with 0 when the model passed and with 5 when it did not; then it
+names each fault, and `explain NAME` says what to do. `bind` and `run` refuse a
+model without a passed exam as `model_not_qualified`, in every mode. How often a
+model failed before it passed, and how many exams came to no result, is said by
+`bind`, by `run` and beside the card: whoever tries often enough passes by luck.
+
 ### What has to be there before data leaves
 
 1. **The settings let the class go there.** A program says up to which class it
@@ -239,6 +269,126 @@ says, a JSON value or its text; `prompt` may be added when one text is asked
 about in two ways. A row without an answer stops the run as
 `model_unavailable`. The card says that the answers come from a file and shows
 its digest, so other answers need another approval.
+
+## A month that people have finished
+
+`rehearse` does a month again of which people have finished the table, and
+shows how the result lies beside theirs:
+
+```
+mandate rehearse office.mdt --key finished.xlsx --map map.json --set month=2026-07
+```
+
+- The run is a `test` in a process of its own. It is not told that there is a
+  finished table or where it is. The table is opened after the run has ended.
+  A table that lies among the inputs, or of which a copy does, is refused as
+  `key_in_input`.
+- `--in`, `--set` and `--answers` mean the same as for `run`. When a program
+  writes more than one file, `--output NAME` says which is compared.
+- When the run asks a person, answer it with `decide RUN`, and then give the
+  same command with `--run RUN`.
+- What differs is shown only in a terminal. Without one, and with `--json`,
+  there are only numbers, and the command ends with 4. No tool of a model that
+  writes programs can rehearse or read a difference.
+
+The person reads the map once, the numbers, each difference and what could not
+be compared, and then types one of these with the number on the screen:
+
+| Word | Meaning |
+|---|---|
+| `yes` | I have read this. It is no signature |
+| `key` | one of the differences is a mistake in our table. It is counted, and changes no number: mend the table and rehearse again |
+| `share` | whoever writes the program gets to know the differences. From then on the month is marked as not blind |
+
+Every comparison of the same month counts as an attempt, also with a changed
+program, and the attempt is shown beside the numbers and beside the card: a
+program that was mended five times until it fits is weaker evidence than one that
+fits at once. An upper limit for the errors is given only when there is no
+error and everything could be compared.
+
+### Beside the work, without writing
+
+A shadow is a `dry_run` over the month that people are working on, which writes
+nothing, and a comparison when their table is finished:
+
+```
+mandate run office.mdt --mode dry_run --set month=2026-08
+mandate rehearse office.mdt --key finished.xlsx --map map.json --run RUN
+```
+
+`--run` takes every run of the program that has succeeded, in any mode.
+
+### When the model changes
+
+A rehearsed month is kept with its input files, the finished table, the map and
+the result, in `samples/` of the data folder. `sample list` shows the kept
+months in numbers, and `sample forget MONTH` deletes one.
+
+A model is another one as soon as its version, its address, its effort or its
+length differs. Then nothing is written with it, in `supervised` or in `live`,
+before all of this is done:
+
+1. End or finish the runs with the old model. They never go on with the new one.
+2. `qualify` the new model, and `bind` the program to it. When the program was
+   used with another model and no month is kept, `bind` refuses as
+   `sample_missing` and the old binding stays. A run that has ended gives a month:
+   `rehearse PROGRAM --key FILE --map FILE --run RUN`.
+3. `rehearse PROGRAM` does every kept month again and shows what the new model
+   does differently, beside the old result and the finished table. Until a
+   person has read it, a run is refused as `retest_needed`.
+4. `approve PROGRAM`. An approval from before the difference was read does not
+   count: `sign_again`.
+
+A model that data leaves for needs an approval before the months can go to it.
+`approve` gives one for `supervised`, says that it only opens the way for the
+months, and is needed once more after step 3.
+
+With `"retest": "auto"` in the lock, `bind` does step 3 by itself, or `approve`
+where the months leave this computer. It shows only numbers. Reading the
+difference and signing stay with the person.
+
+### The map
+
+The map says where the two tables name the same things. A model may propose it.
+A person reads it, because a wrong map hides errors.
+
+```json
+{
+  "mandate_map": "1",
+  "units": { "bill": { "form": "file", "endings": [".txt"], "counts": true } },
+  "sets": { "done": "match", "open": "ask" },
+  "links": false,
+  "key": {
+    "sets": { "OK": "done", "ASK": "open" },
+    "tables": [{
+      "set_column": "Set",
+      "units": [{ "column": "Bill", "of": ["bill"] }],
+      "values": [{ "name": "total", "unit": "bill", "column": "Amount", "as": "money", "currency": "Currency" }]
+    }]
+  },
+  "result": {
+    "tables": [{
+      "set": "done",
+      "units": [{ "column": "File", "of": ["bill"] }],
+      "values": [{ "name": "total", "unit": "bill", "column": "Total", "as": "money", "currency": "Currency" }]
+    }]
+  }
+}
+```
+
+| Member | Meaning |
+|---|---|
+| `units` | what a row is about. `form` is `file` with its `endings`, `row` of a list with `first_row` and, when there are two lists, `file` or `sheet`, or `text`, the whole cell. `counts` marks the documents that the upper limit counts |
+| `sets` | the groups of the result: `match` found to agree, `ask` left to a person, `alone` without a partner, `open` not judged |
+| `links` | whether a unit has a partner that is compared |
+| `key`, `result` | the finished table and the file of the program |
+| `tables` | each with its `sheet`, the `set` of all its rows or the `set_column`, the `units`, the `values`, a `reason_column`, and `join` when one question stands in several rows |
+| `values` | `as` is `money`, `number`, `date` or `text`. `currency` names the column of the currency when the cell does not show it, as in a CSV file |
+| `sets` of `key` | what the words of its set column mean |
+| `reasons`, `reason_separator` | which reasons mean the same, and what stands between two |
+| `ignore` | sheets that are not compared |
+
+An unknown member is refused. So is a table that names no unit of the map.
 
 ## Secrets
 
@@ -337,7 +487,7 @@ answered and wrote is encrypted in it. The key is in the key store of this
 computer, as `mandate/ledger/ID`, and nowhere else: Mandate makes no copy of
 it. The events, the programs and the bindings in the ledger stay readable, and
 so do the other files of the data folder: `inputs/`, `answers/`, `bindings/`,
-`ledger.key` and the keys of the members.
+`samples/` with the kept months, `exams/`, `ledger.key` and the keys of the members.
 
 - **A backup** of the data folder can be read again only while the key store
   still has the key. Back up the key store too, in the way of your system.
@@ -399,7 +549,8 @@ Every command takes `--json` and then prints one line of JSON. A refusal is
 `{"error": {"message", "reason"}}`; `explain REASON` tells what it means, what to
 do and which rule gives it. A run that failed also has `detail`: the input, the
 file, the sheet and the columns, or the folder.
-`decide`, `approve` and `erase` still need their terminal.
+`decide`, `approve`, `erase`, `qualify` and `sample forget` still need their
+terminal, and `rehearse` shows no difference with `--json`.
 
 | Code | Meaning |
 |---|---|
@@ -407,8 +558,8 @@ file, the sheet and the columns, or the folder.
 | 1 | the program has problems |
 | 2 | the command line is wrong; nothing was done |
 | 3 | refused, or left by the person; nothing was done |
-| 4 | the run is not over: it waits for a person, or was left for one |
-| 5 | the run has ended as failed or cancelled |
+| 4 | the run is not over: it waits for a person, or was left for one; or a person has not read yet what a rehearsal shows |
+| 5 | the run has ended as failed or cancelled, or the model did not pass its exam |
 | 6 | the ledger, the key store, a file or the system failed |
 | 7 | a replay came to something else than the journal |
 

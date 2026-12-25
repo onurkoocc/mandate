@@ -20,8 +20,8 @@ whether to trust it.
 
 ## What is not there yet
 
-- **No model has been tried for a kind of work.** A model can be bound and
-  asked, and nothing says how well it reads.
+- **No real model has sat the exam yet.** The tests use made-up services that
+  know the answers.
 - **No window.** Everything is done in a terminal. `approve`, `decide` and
   `erase` need an interactive one.
 - **No scheduler.** `mandate tick` closes questions, goes on with runs and
@@ -104,6 +104,24 @@ leaves out.
   country, the training, the keeping and the prices. Nothing holds the service
   to it, and Mandate does not check in which other countries the data is
   worked on. A country that you give with `--country` is your word.
+- **The questions of the exam are public.** A model may have learned them. The
+  exam finds a model that cannot do the work; it does not show that one can do
+  yours. Its 60 invoices are made up and all of one kind.
+- **An exam can be passed by luck.** The questions are the same each time, so
+  a model that sits often enough passes. The failures and the exams without a
+  result are counted and shown, and nothing stops the next try.
+- **Exams and rehearsals are not signed.** They are files in the data folder. A
+  program of your own account can change them, or delete the failures, and what
+  a card says beside itself about them is only as good as that.
+- **The finished table is kept from the run, not locked away.** The run is not
+  told that there is one. An installed adapter can read every file of yours.
+- **A kept month is not encrypted.** Its input files and the finished table lie
+  in the data folder until `sample forget`; `erase` and the retention time do
+  not reach them.
+- **A rehearsal sees only what the map names.** A wrong map hides errors, and
+  one month says nothing about a kind of document that was not in it.
+- **A program that gets another module name is another program.** Its kept
+  months and its last model do not count for it.
 - **Most services do not name the exact version that answers.** Then a change
   behind the name is not noticed. The card says so.
 - **A key in an answer is found only as it was sent**: whole, and at least 8
