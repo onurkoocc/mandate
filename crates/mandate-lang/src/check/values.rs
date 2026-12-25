@@ -459,7 +459,7 @@ impl<'a> Values<'a> {
                     format!("`{}` is no part of a text; {hint}.", val.ty),
                 );
             }
-            flow = flow.join(&val.flow.all());
+            flow = flow.join(&self.accepted(e.at, &val));
         }
         Val::new(Ty::Text, flow)
     }

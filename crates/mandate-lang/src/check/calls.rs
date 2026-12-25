@@ -223,7 +223,7 @@ impl<'a> Values<'a> {
                 let mut class = self.opened(t.at, &table);
                 if let Some(question) = named.get("question") {
                     let val = self.apply(question, vec![row.clone()]);
-                    class = class.max(val.flow.all().class);
+                    class = class.max(self.accepted(result_at(question), &val).class);
                     self.is_text(question.at, &val);
                 }
                 let answer = self.written_type(named.get("answer"));
@@ -528,7 +528,7 @@ impl<'a> Values<'a> {
     fn ask(&mut self, named: Named<'a>) -> Val<'a> {
         let mut class = Class::Public;
         if let Some(question) = named.get("question") {
-            class = self.expect(question, &Ty::Text).flow.all().class;
+            class = self.take(question, &Ty::Text).class;
         }
         let ty = self.written_type(named.get("answer"));
         Val::new(ty, Flow::new(false, class))
