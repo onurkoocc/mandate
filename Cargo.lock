@@ -795,6 +795,10 @@ dependencies = [
 name = "mandate-models"
 version = "1.0.0"
 dependencies = [
+ "mandate-engine",
+ "mandate-lang",
+ "mandate-ledger",
+ "mandate-net",
  "mandate-runtime",
 ]
 

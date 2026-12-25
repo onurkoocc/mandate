@@ -1,0 +1,83 @@
+{
+  "provider": "qwen",
+  "company": "Alibaba Cloud",
+  "protocol": "chat",
+  "runs": "outside",
+  "endpoints": [
+    {
+      "url": "https://*.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+      "factor": "1"
+    },
+    {
+      "url": "https://*.eu-central-1.maas.aliyuncs.com/compatible-mode/v1",
+      "factor": "1"
+    }
+  ],
+  "schema": "strict",
+  "limit": "max_completion_tokens",
+  "body": {},
+  "models": [
+    {
+      "name": "qwen3.8-flash",
+      "effort": [
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "default": "medium"
+    }
+  ],
+  "revision": "none",
+  "codes": {
+    "Arrearage": "credit",
+    "AllocationQuota.FreeTierOnly": "credit",
+    "CommodityNotPurchased": "credit",
+    "PrepaidBillOverdue": "credit",
+    "PostpaidBillOverdue": "credit",
+    "BudgetLimitExceeded": "credit",
+    "CustomRoleBlocked": "refused",
+    "DataInspectionFailed": "refused",
+    "FaqRuleBlocked": "refused",
+    "IPInfringementSuspect": "refused",
+    "data_inspection_failed": "refused",
+    "ModelNotFound": "missing",
+    "model_not_found": "missing"
+  },
+  "statuses": {},
+  "messages": {},
+  "share": 2000,
+  "training": "Not used to train models.",
+  "kept": null,
+  "place": "Stored in the region of the address: Singapore or Frankfurt. The work may be done elsewhere.",
+  "sources": [
+    {
+      "url": "https://www.alibabacloud.com/help/en/model-studio/qwen-structured-output",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://www.alibabacloud.com/help/en/model-studio/error-code",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://www.alibabacloud.com/help/en/model-studio/privacy-notice",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://help.aliyun.com/en/model-studio/regions",
+      "read": "2026-12-25"
+    }
+  ],
+  "unread": [
+    "How long content is kept.",
+    "Whether max_completion_tokens may be sent with a schema. The page says not to set max_tokens then, because the JSON may be cut. The limit is sent all the same, because the money that is set aside stands on it, and a cut answer is a fault of its row.",
+    "Which version answers under the name of a model."
+  ]
+}

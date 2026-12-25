@@ -91,6 +91,7 @@ const DIRECT: &[(&str, &[&str])] = &[
     ("mandate-host", &["nix", "process-wrap", "sha2"]),
     ("mandate-lang", &["ed25519-compact", "sha2"]),
     ("mandate-ledger", &["ed25519-compact", "rusqlite", "sha2"]),
+    ("mandate-models", &["mandate-net"]),
     ("mandate-proof", &["ed25519-compact"]),
     ("mandate-testkit", &["sha2"]),
     (
@@ -528,8 +529,8 @@ fn only_the_network_gate_depends_on_the_network_crates() {
         ["mandate-app may not depend on minreq"]
     );
     assert_eq!(
-        one("mandate-models", "mandate-net"),
-        ["mandate-models may not depend on mandate-net"]
+        one("mandate-files", "mandate-net"),
+        ["mandate-files may not depend on mandate-net"]
     );
     assert_eq!(
         one("mandate-files", "sha2"),

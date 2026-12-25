@@ -1,0 +1,53 @@
+{
+  "provider": "lmstudio",
+  "company": null,
+  "protocol": "chat",
+  "runs": "unproven",
+  "endpoints": [
+    {
+      "url": "http://localhost:1234/v1",
+      "factor": "1"
+    }
+  ],
+  "schema": "strict",
+  "limit": "max_tokens",
+  "body": {},
+  "models": [
+    {
+      "name": "*",
+      "effort": [],
+      "default": null
+    }
+  ],
+  "revision": "none",
+  "codes": {},
+  "statuses": {},
+  "messages": {},
+  "share": 2000,
+  "training": null,
+  "kept": null,
+  "place": "This computer, or another one that LM Link connects. The program does not say which.",
+  "sources": [
+    {
+      "url": "https://lmstudio.ai/docs/developer/openai-compat/structured-output",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://lmstudio.ai/docs/developer/openai-compat/chat-completions",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://lmstudio.ai/docs/developer/rest/list",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://lmstudio.ai/docs/developer/core/lmlink",
+      "read": "2026-12-25"
+    }
+  ],
+  "unread": [
+    "What the answer names as its model. Another name than the one asked for is a fault.",
+    "Whether a model runs on this computer.",
+    "Which codes an error has."
+  ]
+}
