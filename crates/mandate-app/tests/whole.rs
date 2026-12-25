@@ -129,13 +129,16 @@ fn a_program_goes_from_a_file_to_a_verified_export_through_a_kill() {
     let begun = Instant::now();
     let id = loop {
         let runs = desk.ok(&["status"]);
-        if let Some(run) = list(&runs, "runs").last() {
-            assert_eq!(
-                text(run, "state"),
-                "running",
-                "the run ended before the kill"
-            );
-            break text(run, "run").to_owned();
+        match list(&runs, "runs").last() {
+            Some(run) if text(run, "state") != "accepted" => {
+                assert_eq!(
+                    text(run, "state"),
+                    "running",
+                    "the run ended before the kill"
+                );
+                break text(run, "run").to_owned();
+            }
+            _ => {}
         }
         assert!(begun.elapsed() < Duration::from_secs(120));
         std::thread::sleep(Duration::from_millis(5));
