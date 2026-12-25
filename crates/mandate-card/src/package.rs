@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use mandate_lang::adapter::{Adapter, Effect};
+use mandate_lang::adapter::{Adapter, Effect, Operation};
 use mandate_lang::canonical::digest;
 use mandate_lang::ir::{
     CapabilityKind, Class, DefinitionKind, Expr, ExprKind, Method, Place, Program, StepKind,
@@ -207,11 +207,16 @@ pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
         &[&program.module, &program.version],
     );
     out.put(0, mode, &[]);
-    places(&mut out, &reader, &found);
+    let asked = found
+        .files
+        .iter()
+        .filter(|file| is_asked(file, given, &adapters));
+    let asked = asked.count();
+    places(&mut out, &reader, &found, asked);
     programs(&mut out, given, &adapters);
     model(&mut out, given, &reader, &found);
     limits(&mut out, &reader);
-    questions(&mut out, given, &reader, &found, &adapters);
+    questions(&mut out, given, &reader, &found, &adapters, asked);
     rules(&mut out, &reader, &found);
     protection(&mut out, given);
     people(&mut out, given, &reader, owner);
@@ -220,8 +225,7 @@ pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
         out.line(1, line);
     }
     out.part(words.identity, &[]);
-    let package = digest("mandate/package/1.0", given.package);
-    out.put(1, words.package_id, &[package.as_str()]);
+    out.put(1, words.package_id, &[text(given.binding, "package")]);
     let binding = digest("mandate/binding/1.0", given.binding);
     out.put(1, words.binding_id, &[binding.as_str()]);
     out.put(0, words.approve_note, &[]);
@@ -237,7 +241,7 @@ fn class(class: Class, words: &Words) -> &'static str {
     }
 }
 
-fn places(out: &mut Lines<'_>, reader: &Reader<'_>, found: &Found<'_>) {
+fn places(out: &mut Lines<'_>, reader: &Reader<'_>, found: &Found<'_>, asked: usize) {
     let words = out.words;
     if !reader.workflow.params.is_empty() {
         out.part(words.given, &[]);
@@ -277,7 +281,21 @@ fn places(out: &mut Lines<'_>, reader: &Reader<'_>, found: &Found<'_>) {
         out.put(1, words.writes_nothing, &[]);
     } else {
         out.put(1, words.writes_new, &[]);
+        if asked < found.files.len() {
+            out.put(1, words.writes_silent, &[]);
+        }
     }
+}
+
+fn operation<'a>(file: &File<'_>, adapters: &'a [Adapter]) -> Option<&'a Operation> {
+    let adapter = adapters.iter().find(|one| one.name == file.adapter)?;
+    adapter.operations.get(file.operation)
+}
+
+/// Whether a person approves a file before it is written.
+fn is_asked(file: &File<'_>, given: &Given<'_>, adapters: &[Adapter]) -> bool {
+    given.mode == "supervised"
+        || operation(file, adapters).is_none_or(|one| one.effect == Effect::Irreversible)
 }
 
 fn programs(out: &mut Lines<'_>, given: &Given<'_>, adapters: &[Adapter]) {
@@ -368,6 +386,7 @@ fn questions(
     reader: &Reader<'_>,
     found: &Found<'_>,
     adapters: &[Adapter],
+    approved: usize,
 ) {
     let words = out.words;
     let owner = reader.label(&reader.workflow.owner.name);
@@ -389,17 +408,8 @@ fn questions(
         None => out.put(1, words.questions_no_limit, &[]),
         Some(_) => out.put(1, words.questions_rest, &[]),
     }
-    let operation = |file: &File<'_>| {
-        let mut adapters = adapters.iter();
-        let adapter = adapters.find(|one| one.name == file.adapter);
-        adapter.and_then(|one| one.operations.get(file.operation))
-    };
-    let is_asked = |file: &&File<'_>| {
-        given.mode == "supervised"
-            || operation(file).is_none_or(|one| one.effect == Effect::Irreversible)
-    };
-    let approved = found.files.iter().filter(is_asked).count();
-    let is_silent = |file: &File<'_>| operation(file).is_none_or(|one| one.reconcile.is_none());
+    let is_silent =
+        |file: &File<'_>| operation(file, adapters).is_none_or(|one| one.reconcile.is_none());
     let assurance = get(given.package, "assurance");
     let rows = number(assurance, "sample_rows").to_string();
     let count = approved.to_string();
