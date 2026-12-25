@@ -12,9 +12,22 @@ pub(crate) struct Font {
     letters: BTreeMap<u32, String>,
     widths: BTreeMap<u32, f64>,
     other_width: Option<f64>,
+    /// What the drawings of the letters do, for a font of drawings.
+    drawn: Option<BTreeMap<u32, Drawn>>,
+}
+
+/// What a letter puts on the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Drawn {
+    /// Its shape, in the colour of the text.
+    Shape,
+    /// A drawing with colours of its own.
+    InOwnColors,
+    Nothing,
 }
 
 pub(crate) struct Glyph {
+    pub drawn: Drawn,
     pub letters: String,
     /// In parts of the font size.
     pub width: f64,
@@ -160,9 +173,14 @@ fn table(bytes: &[u8]) -> Option<BTreeMap<u32, String>> {
                         };
                         if matches!(to, Obj::Str(_)) {
                             let end = text.last_mut()?;
-                            *end = end.checked_add(u16::try_from(step).ok()?)?;
+                            let Some(next) = end.checked_add(u16::try_from(step).ok()?) else {
+                                break;
+                            };
+                            *end = next;
                         }
-                        out.insert(at, String::from_utf16(&text).ok()?);
+                        if let Ok(text) = String::from_utf16(&text) {
+                            out.insert(at, text);
+                        }
                     }
                 }
             }
@@ -232,6 +250,7 @@ impl Font {
             letters,
             widths: widths.into_iter().map(|(c, w)| (c, w / 1000.0)).collect(),
             other_width: Some(pdf.get(font, "DW")?.num().unwrap_or(1000.0) / 1000.0),
+            drawn: None,
         })
     }
 
@@ -282,6 +301,10 @@ impl Font {
             letters,
             widths,
             other_width,
+            drawn: match kind {
+                "Type3" => Some(drawings(pdf, dict)?),
+                _ => None,
+            },
         })
     }
 
@@ -305,6 +328,10 @@ impl Font {
                 let letters = letters.ok_or_else(|| FileFault::new("pdf_letters", ""))?;
                 let width = self.widths.get(&code).copied().or(self.other_width);
                 Ok(Glyph {
+                    drawn: match &self.drawn {
+                        Some(drawn) => *drawn.get(&code).unwrap_or(&Drawn::Nothing),
+                        None => Drawn::Shape,
+                    },
                     letters: letters.clone(),
                     width: width.ok_or_else(|| unsupported("a letter comes without its width"))?,
                     is_space_code: !self.wide && code == 32,
@@ -312,6 +339,60 @@ impl Font {
             })
             .collect()
     }
+}
+
+/// What each letter of a font of drawings does.
+fn drawings(pdf: &Pdf<'_>, dict: &Dict) -> Result<BTreeMap<u32, Drawn>, FileFault> {
+    let steps = pdf.dict(dict, "CharProcs")?.unwrap_or_default();
+    let encoding = pdf.dict(dict, "Encoding")?.unwrap_or_default();
+    let mut known: BTreeMap<String, Drawn> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    let mut code = 0_u32;
+    for item in pdf.list(&encoding, "Differences")? {
+        let Obj::Name(name) = item else {
+            code = item
+                .count()
+                .and_then(|at| u32::try_from(at).ok())
+                .unwrap_or(0);
+            continue;
+        };
+        let drawn = match (known.get(&name), steps.get(&name)) {
+            (Some(drawn), _) => *drawn,
+            (None, Some(steps)) => match pdf.stream(steps)? {
+                Some(stream) => drawing(&pdf.unpack(&stream)?),
+                None => Drawn::Nothing,
+            },
+            (None, None) => Drawn::Nothing,
+        };
+        known.insert(name, drawn);
+        out.insert(code, drawn);
+        code = code.saturating_add(1);
+    }
+    Ok(out)
+}
+
+fn drawing(steps: &[u8]) -> Drawn {
+    const PAINT: &[&str] = &[
+        "S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "sh", "Do", "BI", "Tj", "TJ", "'", "\"",
+    ];
+    const COLOR: &[&str] = &["g", "rg", "k", "cs", "G", "RG", "K", "CS", "sh", "Do", "BI"];
+    let (mut has_colors, mut is_own) = (false, false);
+    let mut lexer = Lexer::new(steps, 0);
+    while let Some(object) = lexer.next() {
+        let Obj::Op(op) = &object else {
+            continue;
+        };
+        is_own |= op == "d0";
+        has_colors |= COLOR.contains(&op.as_str());
+        if PAINT.contains(&op.as_str()) {
+            return if is_own && has_colors {
+                Drawn::InOwnColors
+            } else {
+                Drawn::Shape
+            };
+        }
+    }
+    Drawn::Nothing
 }
 
 /// Text that says which letters it is: no private and no replaced character.
@@ -420,5 +501,13 @@ mod tests {
         .unwrap();
         let text: Vec<&str> = table.values().map(String::as_str).collect();
         assert_eq!(text, ["İ", "fi", "A", "B", "C", "1", "2"]);
+    }
+
+    #[test]
+    fn a_table_of_every_code_has_no_letter_for_half_a_pair() {
+        let table = table(b"1 beginbfrange <0000> <ffff> <0000> endbfrange").unwrap();
+        assert_eq!(table.get(&0x131).map(String::as_str), Some("ı"));
+        assert_eq!(table.get(&0xd800), None);
+        assert_eq!(table.len(), 0x1_0000 - 0x800);
     }
 }

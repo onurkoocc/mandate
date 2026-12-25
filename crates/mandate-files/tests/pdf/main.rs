@@ -11,6 +11,7 @@
 
 mod damaged;
 mod drawn;
+mod samples;
 mod seen;
 
 use mandate_files::{FolderFile, Limits, NoteKind, read_text_folder};
@@ -18,7 +19,7 @@ use mandate_runtime::Value;
 
 /// The text of a file, or the name and the details of what refuses it, and the
 /// places that are noted for its pictures.
-pub fn read(bytes: &[u8]) -> (Result<String, String>, Vec<String>) {
+fn read(bytes: &[u8]) -> (Result<String, String>, Vec<String>) {
     let file = FolderFile {
         name: "a.pdf",
         bytes,
@@ -41,6 +42,6 @@ pub fn read(bytes: &[u8]) -> (Result<String, String>, Vec<String>) {
     )
 }
 
-pub fn rule(bytes: &[u8]) -> Result<String, String> {
+fn rule(bytes: &[u8]) -> Result<String, String> {
     read(bytes).0
 }

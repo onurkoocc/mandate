@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format" font-family="DejaVu Sans" font-size="11pt">
+<fo:layout-master-set><fo:simple-page-master master-name="a" page-width="210mm" page-height="297mm" margin="20mm"><fo:region-body/></fo:simple-page-master></fo:layout-master-set>
+<fo:page-sequence master-reference="a"><fo:flow flow-name="xsl-region-body">
+<fo:block>FATURA</fo:block>
+<fo:block>Fatura No: ORN2026000000017</fo:block>
+<fo:block>Satıcı: Uydurma Kırtasiye Ltd. Şti.</fo:block>
+<fo:block>Çizgili defter  450,00 TL</fo:block>
+<fo:block>İğne, ağ ve şömiz  784,56 TL</fo:block>
+<fo:block background-color="#224466" color="white">Genel Toplam: 1.234,56 TL</fo:block>
+</fo:flow></fo:page-sequence></fo:root>

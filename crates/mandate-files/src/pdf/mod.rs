@@ -6,21 +6,44 @@ mod font;
 mod layout;
 mod object;
 mod page;
+mod paint;
+mod seen;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::rc::Rc;
 
 use crate::{FileFault, Limits};
 use file::{Pdf, broken, unsupported};
 use font::Font;
 use object::{Dict, Obj};
-use page::{Matrix, Page};
+use page::Page;
+use seen::Pictures;
+
+/// A page with pictures, and how they meet its text.
+pub(crate) struct WithPictures {
+    page: usize,
+    meet: Pictures,
+}
+
+impl fmt::Display for WithPictures {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.page)?;
+        if self.meet.is_over {
+            f.write_str(" (text under a picture)")
+        } else if self.meet.is_below {
+            f.write_str(" (text on a picture)")
+        } else {
+            Ok(())
+        }
+    }
+}
 
 /// The text of a file, and the pages with something that is no text.
 #[derive(Default)]
 pub(crate) struct Found {
     pub text: String,
-    pub pictures: Vec<usize>,
+    pub pictures: Vec<WithPictures>,
     pub remarks: Vec<usize>,
 }
 
@@ -133,6 +156,7 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits) -> Result<Found, FileFault> {
     }
     let mut fonts: BTreeMap<u32, Rc<Font>> = BTreeMap::new();
     let mut steps = limits.steps;
+    let mut compared = limits.steps.saturating_mul(100);
     let mut found = Found::default();
     let mut texts = Vec::new();
     for (number, dict) in (1_usize..).zip(pages(&pdf, &root, limits)?) {
@@ -147,13 +171,14 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits) -> Result<Found, FileFault> {
         };
         let resources = pdf.dict(&dict, "Resources")?.unwrap_or_default();
         let mut page = Page::new(&pdf, &mut fonts, &mut steps, shown);
-        page.draw(&content(&pdf, &dict)?, &resources, Matrix::ONE, 0)?;
+        page.whole(&content(&pdf, &dict)?, &resources)?;
+        let meet = page.judge(&mut compared)?;
         let text = layout::lines(&page.pieces, turn);
         if text.is_empty() && (page.pictures > 0 || page.drawings > 0) {
             return Err(FileFault::new("pdf_unread_page", number.to_string()));
         }
         if page.pictures > 0 {
-            found.pictures.push(number);
+            found.pictures.push(WithPictures { page: number, meet });
         }
         for remark in pdf.list(&dict, "Annots")? {
             let Obj::Dict(remark) = remark else {

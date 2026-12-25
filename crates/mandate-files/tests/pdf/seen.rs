@@ -51,21 +51,24 @@ fn text_is_compared_with_what_was_painted_below_it() {
         ("0 g 40 690 200 30 re f 1 g 40 690 200 30 re f TEXT", HIDDEN),
         ("0 g 40 690 200 30 re S 1 g TEXT", HIDDEN),
         ("0 g 40 690 200 30 re n 1 g TEXT", HIDDEN),
-        ("0 g 40 690 m 240 690 l 240 720 l 40 720 l h f 1 g TEXT", SHOWN),
-        ("0 g 40 690 m 240 690 l 40 691 l h f 1 g TEXT", HIDDEN),
         (
-            "0 g 40 690 200 30 re 30 680 220 50 re f* 1 g TEXT",
-            HIDDEN,
-        ),
-        ("0 g 40 690 200 30 re 30 680 220 50 re f 1 g TEXT", SHOWN),
-        ("30 w 0 G 40 705 m 240 705 l S 1 g TEXT", SHOWN),
-        ("30 w 0 G [1 1000] 0 d 40 705 m 240 705 l S 1 g TEXT", UNSURE),
-        (
-            "0 g 0 0 m -600 1100 1100 1100 600 0 c f 1 g TEXT",
+            "0 g 40 690 m 240 690 l 240 720 l 40 720 l h f 1 g TEXT",
             SHOWN,
         ),
+        ("0 g 40 690 m 240 690 l 40 691 l h f 1 g TEXT", HIDDEN),
+        ("0 g 40 690 200 30 re 30 680 220 50 re f* 1 g TEXT", HIDDEN),
+        ("0 g 40 690 200 30 re 30 680 220 50 re f 1 g TEXT", SHOWN),
+        ("30 w 0 G 40 705 m 240 705 l S 1 g TEXT", SHOWN),
+        (
+            "30 w 0 G [1 1000] 0 d 40 705 m 240 705 l S 1 g TEXT",
+            UNSURE,
+        ),
+        ("0 g 0 0 m -600 1100 1100 1100 600 0 c f 1 g TEXT", SHOWN),
         ("q 2 0 0 2 0 0 cm 0 g 20 345 100 15 re f Q 1 g TEXT", SHOWN),
-        ("q 0 0 10 10 re W n 0 g 40 690 200 30 re f Q 1 g TEXT", HIDDEN),
+        (
+            "q 0 0 10 10 re W n 0 g 40 690 200 30 re f Q 1 g TEXT",
+            HIDDEN,
+        ),
     ] {
         check(steps, "", &[], wanted);
     }
@@ -130,7 +133,10 @@ fn transparency_is_followed() {
 #[test]
 fn colours_of_every_kind_are_known_or_not_trusted() {
     let light = "<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>";
-    let program = stream("/FunctionType 4 /Domain [0 1] /Range [0 1]", "{ 1 exch sub }");
+    let program = stream(
+        "/FunctionType 4 /Domain [0 1] /Range [0 1]",
+        "{ 1 exch sub }",
+    );
     let profile = stream("/N 3", "made-up");
     let samples = stream(
         "/FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /Filter /ASCIIHexDecode",
@@ -186,7 +192,12 @@ fn colours_of_every_kind_are_known_or_not_trusted() {
     }
     let shading = "/Shading << /S << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Extend [true true] \
         /Function << /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0.3] /N 1 >> >> >>";
-    check("q 40 690 200 30 re W n /S sh Q 1 g TEXT", shading, &[], SHOWN);
+    check(
+        "q 40 690 200 30 re W n /S sh Q 1 g TEXT",
+        shading,
+        &[],
+        SHOWN,
+    );
     check("q 40 690 200 30 re W n /S sh Q TEXT", shading, &[], UNSURE);
     check("TEXT /S sh", shading, &[], HIDDEN);
 }
@@ -260,16 +271,44 @@ fn letters_that_are_drawings_have_to_draw_something() {
 }
 
 #[test]
+fn a_letter_that_is_drawn_as_a_shape_is_not_left_out() {
+    let sign = |x: u32, y: u32, size: u32| {
+        let (right, top, middle) = (x + size, y + size, x + size / 2);
+        format!("{TEXT} {x} {y} m {right} {y} l {middle} {top} l h f")
+    };
+    let letters = Err("pdf_letters");
+    for (steps, wanted) in [
+        (sign(88, 700, 7), letters),
+        (sign(43, 700, 7), letters),
+        (sign(30, 700, 7), SHOWN),
+        (sign(110, 700, 7), SHOWN),
+        (sign(88, 680, 7), SHOWN),
+        (sign(88, 690, 40), SHOWN),
+    ] {
+        check(&steps, "", &[], wanted);
+    }
+}
+
+#[test]
 fn text_under_a_picture_and_on_one_is_noted() {
     let own = "/XObject << /I 6 0 R >>";
     let picture = "q 200 0 0 30 40 690 cm /I Do Q";
     let beside = "q 200 0 0 30 40 500 cm /I Do Q";
     let within = "q 200 0 0 30 40 690 cm BI /W 1 /H 1 /BPC 8 /CS /G ID x EI Q";
     for (steps, wanted) in [
-        (format!("{TEXT} {picture}"), "a.pdf › 1 (text under a picture)"),
-        (format!("{TEXT} {within}"), "a.pdf › 1 (text under a picture)"),
+        (
+            format!("{TEXT} {picture}"),
+            "a.pdf › 1 (text under a picture)",
+        ),
+        (
+            format!("{TEXT} {within}"),
+            "a.pdf › 1 (text under a picture)",
+        ),
         (format!("{picture} {TEXT}"), "a.pdf › 1 (text on a picture)"),
-        (format!("{picture} 1 g {TEXT}"), "a.pdf › 1 (text on a picture)"),
+        (
+            format!("{picture} 1 g {TEXT}"),
+            "a.pdf › 1 (text on a picture)",
+        ),
         (
             format!("{picture} {TEXT} {picture}"),
             "a.pdf › 1 (text under a picture)",
@@ -288,10 +327,11 @@ fn text_under_a_picture_and_on_one_is_noted() {
 
 #[test]
 fn a_page_full_of_drawings_is_refused_in_time() {
-    let mut steps = String::new();
+    let mut steps = String::from("1 g ");
     for at in 0..40_000 {
         steps.push_str(&format!("{} 0 m 600 800 l 0 {} l f ", at % 600, at % 800));
     }
+    steps.push_str("0 g ");
     for _ in 0..20_000 {
         steps.push_str("BT /F 10 Tf 50 700 Td (Pay 100) Tj ET ");
     }

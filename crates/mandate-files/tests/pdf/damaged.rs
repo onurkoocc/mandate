@@ -46,6 +46,6 @@ fn a_page_with_every_kind_of_step_may_be_damaged() {
         /Pattern cs /P scn 9 9 9 9 re f /Q scn 30 9 9 9 re b* /L cs 50 1 2 sc 60 9 9 9 re f* \
         q 20 0 0 20 300 300 cm /I Do Q";
     let whole = page(steps, resources, &[&form, &tile]);
-    assert_eq!(read(&whole).0.as_deref(), Ok("a\nb\tc\nin"));
+    assert_eq!(read(&whole).0.as_deref(), Ok("a\nb c\nin"));
     damage(&whole, 200, 4_000);
 }
