@@ -359,9 +359,29 @@ fn step(
     Ok(step)
 }
 
+/// The text of a trace with its numbers cut to whole ones: a program of 0.8
+/// may hold a fraction, and no twin compares a number of a trace.
+fn whole(text: &str) -> String {
+    let (mut out, mut quoted, mut escaped, mut cut) = (String::new(), false, false, false);
+    for c in text.chars() {
+        if quoted {
+            quoted = escaped || c != '"';
+            escaped = !escaped && c == '\\';
+        } else {
+            quoted = c == '"';
+            cut = c == '.' || cut && c.is_ascii_digit();
+            if cut {
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// The case of a twin, whose expectations are those of its trace.
 fn case(id: &str, twin: &Value, reasons: &BTreeSet<String>) -> Result<Case, String> {
-    let trace = read_json(&format!("{TRACES}/{id}.json"))?;
+    let trace = parse_json(whole(&read_text(&format!("{TRACES}/{id}.json"))?).as_bytes())?;
     let given = trace.get("given").unwrap();
     let mut steps = Vec::new();
     let mut taken: BTreeSet<i64> = BTreeSet::new();

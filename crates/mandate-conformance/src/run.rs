@@ -332,8 +332,8 @@ impl Judge<'_, '_> {
         }
         let key = self.world.key(by);
         let forged = text(step, "forge");
-        if forged == Some("text") {
-            record = with_other_text(record);
+        if let Some(member) = forged.filter(|member| *member != "signature") {
+            record = with_another(record, member);
         }
         let mut envelope = key.envelope(&record, 1);
         if forged == Some("signature") {
@@ -479,6 +479,11 @@ impl Judge<'_, '_> {
             && answer.state.as_deref() != Some(state)
         {
             return failed(format!("the run is {:?} and not {state}", answer.state));
+        }
+        if let Some(complete) = expected.get("complete")
+            && answer.value.as_ref().and_then(|v| v.get("complete")) != Some(complete)
+        {
+            return failed("the replay made another part of the run again");
         }
         if let Some(page) = expected.get("page") {
             for (name, value) in members(Some(page)) {
@@ -703,12 +708,30 @@ fn says(expected: &Value, there: &str, what: &str) -> Checked {
     Ok(())
 }
 
-fn with_other_text(mut record: Value) -> Value {
-    if let Value::Object(record) = &mut record
-        && let Some(Value::Object(shown)) = record.get_mut("shown")
-    {
-        let other = format!("sha256:{}", "0".repeat(64));
-        shown.insert("text", other.as_str());
+/// The record with another member, which the person then signs.
+fn with_another(mut record: Value, member: &str) -> Value {
+    let digest = format!("sha256:{}", "0".repeat(64));
+    let Value::Object(inner) = &mut record else {
+        return record;
+    };
+    match member {
+        "text" => {
+            if let Some(Value::Object(shown)) = inner.get_mut("shown") {
+                shown.insert("text", digest.as_str());
+            }
+        }
+        "revision" => {
+            inner.insert(member, parse_json(b"1").unwrap_or(Value::Null));
+        }
+        "command" => {
+            inner.insert(member, "/another");
+        }
+        "role" => {
+            inner.insert(member, "another");
+        }
+        _ => {
+            inner.insert(member, digest.as_str());
+        }
     }
     record
 }

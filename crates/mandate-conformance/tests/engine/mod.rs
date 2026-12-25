@@ -231,7 +231,12 @@ impl Turn<'_> {
                     other => other.clone(),
                 };
                 let alter = changed.then_some(&other as mandate_engine::Alter<'_>);
-                self.engine.replay(&run, alter)?
+                let report = self.engine.replay(&run, alter)?;
+                let complete = format!(r#"{{"complete":{}}}"#, report.complete);
+                return Ok(Answer {
+                    value: mandate_testkit::parse_json(complete.as_bytes()).ok(),
+                    ..done(Some(report.state))
+                });
             }
             Act::Export(run) => {
                 let run = self.id(run)?;
