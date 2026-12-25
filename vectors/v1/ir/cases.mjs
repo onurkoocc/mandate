@@ -70,6 +70,11 @@ const nested = (n) => {
   for (let i = 0; i < n; i++) e = { op: "unary", fn: "-", value: e };
   return e;
 };
+const deepSide = (side, n) => {
+  let e = int(1);
+  for (let i = 0; i < n; i++) e = { op: "binary", fn: "-", left: int(1), right: int(1), [side]: e };
+  return e;
+};
 const camel = (() => {
   const p = small();
   p.defs.mainBoss = { kind: "role", label: "Chief" };
@@ -133,6 +138,8 @@ const programs = {
     no("a character of the tag block", ["IR-5"], inConst(text("a\u{e0041}")), "text_control"),
     { name: "as deep as a program may be", rules: ["IR-7"], program: inConst(nested(55)) },
     no("one deeper", ["IR-7"], inConst(nested(56)), "depth"),
+    { name: "deep on the right side", rules: ["IR-7"], program: inConst(deepSide("right", 55)) },
+    { name: "deep on the left side", rules: ["IR-7"], program: inConst(deepSide("left", 55)) },
     { name: "a role and a criterion with a capital inside", rules: ["IR-20"], program: camel },
     no("a bell in a literal", ["IR-5"], inConst(text("a\u0007")), "text_control"),
     no("no workflow", ["IR-6"], change(["defs", "Small"], undefined), "workflow_count"),
@@ -219,7 +226,7 @@ const bytes = (s) => Buffer.from(s, "utf8");
 const TWO = "contract Two(a: Row, b: Row) { accept no \"Same\" by static a.no == b.no }\n";
 const HUMAN = "contract Seen(r: Row) { accept ok \"Fine\" by human.approve(role: clerk) }\n";
 const add = (defs, use = "") => SMALL.replace("const LIMIT", () => `${defs}const LIMIT`).replace("{unique}", `{unique${use}}`);
-const ASK = '  let a = ask_each(u.kept, role: clerk, question: r => "{r.no}?", answer: Kind, max: 5)';
+const ASK = '  let a = ask_each(u.kept, role: clerk, question: r => "{r.no}?", answer: Kind, max: 5)\n  ignore(a, "asked for nothing")';
 const asks = (n, limits, extra, refused) => ({
   name: n, rules: refused === "asks_too_low" ? ["IR-54"] : ["IR-53"],
   text: add(HUMAN, ", ask_each").replace("time: 5m", `time: 5m${limits}`).replace("  ignore(u.rep", () => `${ASK}\n${extra}  ignore(u.rep`),
@@ -286,6 +293,42 @@ const texts = {
     verified("the verified value is the second argument", "verify 1 against Any(u.kept, 1)"),
     verified("a value that the contract never sees", "verify u.kept against Any([], 1)", "verify_value"),
     verified("an equal value that is written in another way", "verify 1 + 1 against Any(u.kept, 2)", "verify_value"),
+    V("a set under another name that nothing reads", ["IR-62"], "  let k = u.kept", { refused: "set_unused" }),
+    V("a value made from a set that nothing reads", ["IR-62"], "  let k = len(u.kept)\n  let n = k + 1", { refused: "set_unused" }),
+    V("a value made from a set that is ignored", ["IR-62"], '  let k = len(u.kept)\n  ignore(k, "counted for nothing")'),
+    ...[
+      ["a path to the folder above", "../a.csv"], ["a path from a drive", "C:/a.csv"], ["a path with a backslash", "b\\\\a.csv"],
+      ["no name", ""], ["an ending alone", ".csv"], ["another ending", "a.exe"], ["the ending in capitals", "a.CSV"], ["a space at the start", " a.csv"],
+      ["a device of Windows", "Nul.csv"], ["129 characters", `${"a".repeat(125)}.csv`],
+      ["a path before a value", "../{day}.csv"], ["another ending after a value", "{day}.exe"],
+    ].map(([n, to]) => swap(`a file name: ${n}`, ["IR-66"], '"a-{day}.csv"', `"${to}"`, { refused: "file_name" })),
+    ...[
+      ["128 characters", `${"a".repeat(124)}.csv`], ["a value alone", "{day}"], ["an ending made in part", "{day}sv"], ["words and points", "a b.v1.csv"],
+    ].map(([n, to]) => swap(`a file name: ${n}`, ["IR-66"], '"a-{day}.csv"', `"${to}"`)),
+    ...[
+      ["one name in two cases", ["Rows", "ROWS"], "sheet_name"], ["32 characters", ["a".repeat(32)], "sheet_name"], ["no name", [""], "sheet_name"],
+      ["a bracket", ["a[1]"], "sheet_name"], ["a quote at the end", ["a'"], "sheet_name"], ["the name Excel keeps", ["history"], "sheet_name"],
+      ["31 characters and another", ["a".repeat(31), "it's"], null],
+    ].map(([n, all, refused]) => ({
+      name: `a sheet name: ${n}`, rules: ["IR-67"], ...(refused ? { refused } : {}),
+      text: SMALL.replace("adapters.csv.{read_csv, write_new_csv}", "adapters.csv.{read_csv}\nuse adapters.excel.{sheet, write_new_workbook}")
+        .replace('write_new_csv(out, "a-{day}.csv", u.kept)', () => `write_new_workbook(out, "a.xlsx", [${all.map((x) => `sheet("${x}", u.kept)`).join(", ")}])`),
+    })),
+    ...[
+      ["that tests nothing, in check", "contract Free(r: Row) { accept a \"A thing\" by static true }\n", "check", "untested_value"],
+      ["that tests nothing, in verify", "contract Free(r: Row) { accept a \"A thing\" by static LIMIT > 1 }\n", "verify", "untested_value"],
+      ["that tests another parameter", "contract Free(r: Row, n: Int) { accept a \"A thing\" by static n > 1 }\n", "both", "untested_value"],
+      ["that a person tests", "contract Free(r: Row) { accept a \"A thing\" by human.approve(role: clerk) }\n", "asks", null],
+    ].map(([n, c0, how, refused]) => ({
+      name: `a contract ${n}`, rules: ["IR-107"], ...(refused ? { refused } : {}),
+      text: add(c0, how === "check" ? ", check" : ", first")
+        .replace("time: 5m", how === "asks" ? "time: 5m, asks: 1" : "time: 5m")
+        .replace("  ignore(u.rep", how === "check"
+          ? '  let k = check(u.kept, Free)\n  ignore(k.accepted + select(k.open, o => o.row), "a")\n  ignore(u.rep'
+          : `  let e = must(first(u.kept), "none")\n  verify e against Free(e${how === "both" ? ", 2" : ""})\n  ignore(u.rep`)
+        .replace(", check}", ", check, select}"),
+    })),
+    V("a constant by the name of a field called const", ["IR-117"], "  let w = { const: 1 }\n  let x = w.const\n  let y = Kind.a"),
     V("a value that is dropped", ["IR-60"], "  twice(2)", { refused: "dropped_value" }),
     V("an if without else that does not stop", ["IR-117"], "  if LIMIT == 1 { 2 }", { refused: "syntax" }),
     V("a division", ["IR-117"], "  let x = 4 / 2", { refused: "syntax" }),

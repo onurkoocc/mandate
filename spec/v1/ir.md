@@ -193,7 +193,9 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
   `confidential`.
 - **IR-52** (case). Data of a class above `max_class` MUST NOT reach a model,
   and `restricted` data never does. A value made from several has the highest
-  class of them.
+  class of them. The same holds for how many rows a table has, and for which rows
+  a filter, a key, an order or a contract chose: they tell of the data that
+  decided them.
 - **IR-53** (vector). `budget` MUST have `time_minutes`; `tokens` and `spend`
   exactly when a model is called; `asks` exactly when a person is asked or
   approves by criterion. Refused as `budget_missing` or `budget_unused`.
@@ -227,7 +229,8 @@ A body is `{"steps":[…],"result":expression}`.
 - **IR-62** (vector). `unique`, `match_exact`, `check`, `infer_each` and the
   reads return sets. Such a call MUST be given a name by `let`
   (`set_expected`), and each of its sets MUST be used or ignored after it
-  (`set_unused`). No row is lost in silence.
+  (`set_unused`). A `let` whose value is made from a set, or from such a `let`,
+  MUST be read or ignored after it too. No row is lost in silence.
 - **IR-63** (vector). `ignore` takes any expression, a set of a named result or
   a table made from one, and a constant reason that is not empty. An ignored
   value is shown on the card as an assumption.
@@ -235,6 +238,22 @@ A body is `{"steps":[…],"result":expression}`.
   body. Refused as `wrong_place`.
 - **IR-65** (case). A stop ends the run with its reason and with no file
   written. Files are written together when the body has ended.
+- **IR-66** (vector). The name of a written file is one name and never a path. It
+  has 1 to 128 characters and ends with `.csv` for `write_new_csv` and `.xlsx` for
+  `write_new_workbook`, with something before that ending. It MUST NOT hold `/`,
+  `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`, a control character or one of IR-5, nor
+  start with a space or a point. What stands before its first point, without the
+  spaces at the end and in any case, MUST NOT be `con`, `prn`, `aux`, `nul`, or
+  `com` or `lpt` with one digit. A program whose written parts of the name break
+  this is refused as `file_name`. The run looks at the whole name, after the
+  check for an empty key, and stops under the same name before any file is
+  written.
+- **IR-67** (vector). The name of a sheet has 1 to 31 UTF-16 units, holds none of
+  `[`, `]`, `:`, `*`, `?`, `/`, `\`, a control character or one of IR-5, does not
+  start or end with `'`, and is not `History` in any case. Two sheets of one
+  workbook MUST NOT have one name, small and capital letters taken as equal.
+  Refused as `sheet_name`, by the compiler for what the program writes out and
+  by the run for the rest.
 
 ## Expressions
 
@@ -396,6 +415,10 @@ Every read returns `.rows` and `.rejected`.
 - **IR-99** (vector). The `value` of a `verify` MUST be one of its `args`: the
   same expression, compared as canonical text. Refused as `verify_value`. It is
   evaluated once. So a contract never releases a value that it was not given.
+- **IR-107** (vector). A contract that `check` or `verify` names MUST look at what
+  it releases: a static criterion reads the parameter that receives the value, or
+  a criterion is human. For a parameter of type `Reading`, reading `.row` alone
+  is not enough. Refused as `untested_value`. So `static true` releases nothing.
 - **IR-93** (vector). An answer is an enum of the program, `Bool`, `Money<C>`,
   `Date`, `Int` or `Text`. Refused as `answer_type`. There is no default
   answer.
@@ -470,7 +493,9 @@ Every read returns `.rows` and `.rejected`.
 - **IR-100** (case). `value` of a `Reading` is model output that nobody has
   accepted. It MUST NOT reach a condition, a filter, a calculation, a key or a
   file. It may only be shown, and be tested by the contract that `check` or
-  `verify` names.
+  `verify` names. How many rows a list in it has is model output too, whichever
+  function would count them, and such a list is no table for `check`,
+  `match_exact`, `ask_each` or `infer_each`.
 - **IR-101** (case). It becomes usable when `check` accepts the row, when
   `verify` passes, or when a person has answered on the row. `verify` releases
   its `value` and no other argument. The runtime
@@ -507,7 +532,7 @@ Every read returns `.rows` and `.rejected`.
   `not_imported`.
 - **IR-116** (case). Printing an IR as text and reading it back MUST give the
   same P. Every node has a spelling, and the grammar has no spelling without a
-  node.
+  node. Only a program whose text would be over 1 MiB (IR-111) has no text form.
 - **IR-117** (vector). Text outside the grammar is refused as `syntax`.
 
 ```text
