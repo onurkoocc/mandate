@@ -208,6 +208,12 @@ const asked = (edit) => edited(
   SMALL.replace("{unique}", "{ask_each, unique}").replace("time: 5m", "time: 5m, asks: 5")
     .replace("  ignore(u.rep", () => '  let a = ask_each(u.kept, role: clerk, question: r => "?", answer: Kind, max: 5)\n  ignore(a, "a")\n  ignore(u.rep'),
   (body) => edit(body.steps.find((s) => s.name === "a").value.named));
+const modelled = (() => {
+  const p = change(["uses", 1, "names"], ["infer_each", "unique"]);
+  const give = { op: "lambda", params: ["r"], body: text("a") };
+  p.defs.twice.body = result(call("infer_each", [{ op: "list", items: [] }], { as: { op: "type", type: { name: "Row" } }, give, prompt: text("a") }));
+  return p;
+})();
 const moved = (() => {
   const p = small();
   p.uses.reverse();
@@ -290,6 +296,23 @@ const programs = {
       ["another side than left", (x) => (x.many.side = "right"), "wrong_shape"],
     ].map(([n, edit, refused]) => no(n, [refused === "wrong_argument" ? "IR-91" : "IR-1"], paired(edit), refused)),
     no("no question asked at all", ["IR-91"], asked((x) => (x.max = int(0))), "wrong_argument"),
+    no("a let whose name is no name", ["IR-20"], change([...STEPS, 0, "name"], "The rows"), "wrong_shape"),
+    no("a let by the name of a keyword", ["IR-21"], change([...STEPS, 0, "name"], "if"), "name_taken"),
+    no("a let by the name of a rounding mode", ["IR-21"], change([...STEPS, 0, "name"], "down"), "name_taken"),
+    no("a type named like a place", ["IR-21"], change(["defs", "File"], small().defs.Row), "name_taken"),
+    no("a role by the name of a rounding mode", ["IR-21"], change(["defs", "down"], small().defs.clerk), "name_taken"),
+    no("a function by the name of a literal", ["IR-21"], change(["defs", "month"], small().defs.twice), "name_taken"),
+    { name: "a role by the name of a built-in function", rules: ["IR-21"], program: change(["defs", "sum"], small().defs.clerk) },
+    no("parameters of a function value that are no list", ["IR-1"], change([...STEPS, 1, "value", "named", "by", "params"], {}), "wrong_shape"),
+    no("a record type with a currency", ["IR-30"], type({ name: "Row", currency: "TRY" }), "type_arguments"),
+    no("a limit of money in a currency that does not exist", ["IR-70"], change([...W, "budget", "spend"], { amount: "1", currency: "ABC" }), "currency"),
+    no("a limit of money below zero", ["IR-1"], change([...W, "budget", "spend"], { amount: "-1", currency: "TRY" }), "wrong_shape"),
+    no("another call among the sheets", ["IR-91"], book((x) => x[2].items.push(call("abs", [int(1)]))), "wrong_argument"),
+    no("a step write that holds another call", ["IR-1"], change(ADDED, { do: "write", value: call("abs", [int(1)]) }), "wrong_shape"),
+    { name: "an amount in one currency as an answer", rules: ["IR-93"], program: asked((x) => (x.answer.type = { name: "Money", currency: "TRY" })) },
+    no("an amount in any currency as an answer", ["IR-93"], asked((x) => (x.answer.type = { name: "Money" })), "answer_type"),
+    no("a function that reads a file", ["IR-44"], change(["defs", "twice", "body"], result(call("read_csv", [name("list")], { as: { op: "type", type: { name: "Row" } } }))), "not_pure"),
+    no("a function that calls a model", ["IR-44"], modelled, "not_pure"),
     no("features out of order", ["IR-3"], change(["features"], ["infer", "ask"]), "not_sorted"),
     no("a feature twice", ["IR-3"], change(["features"], ["ask", "ask"]), "duplicate_item"),
     no("uses out of order", ["IR-3"], moved, "not_sorted"),
@@ -469,11 +492,11 @@ const texts = {
       ["a path before a value", "../{day}.csv"], ["another ending after a value", "{day}.exe"],
     ].map(([n, to]) => swap(`a file name: ${n}`, ["IR-66"], '"a-{day}.csv"', `"${to}"`, { refused: "file_name" })),
     ...[
-      ["128 characters", `${"a".repeat(124)}.csv`], ["a value alone", "{day}"], ["an ending made in part", "{day}sv"], ["words and points", "a b.v1.csv"],
+      ["128 characters", `${"a".repeat(124)}.csv`], ["a value alone", "{day}"], ["an ending made in part", "{day}sv"], ["words and points", "a b.v1.csv"], ["a device of Windows before a value", "con{day}.csv"],
     ].map(([n, to]) => swap(`a file name: ${n}`, ["IR-66"], '"a-{day}.csv"', `"${to}"`)),
     ...[
       ["one name in two cases", ["Rows", "ROWS"], "sheet_name"], ["32 characters", ["a".repeat(32)], "sheet_name"], ["no name", [""], "sheet_name"],
-      ["a bracket", ["a[1]"], "sheet_name"], ["a quote at the end", ["a'"], "sheet_name"], ["the name Excel keeps", ["history"], "sheet_name"],
+      ["a bracket", ["a[1]"], "sheet_name"], ["a quote at the end", ["a'"], "sheet_name"], ["a quote at the start", ["'a"], "sheet_name"], ["the name Excel keeps", ["history"], "sheet_name"],
       ["31 characters and another", ["a".repeat(31), "it's"], null],
     ].map(([n, all, refused]) => ({
       name: `a sheet name: ${n}`, rules: ["IR-67"], ...(refused ? { refused } : {}),
@@ -519,10 +542,13 @@ const texts = {
     ].map(([n, cap]) => swap(`without ${n}`, ["IR-117"], "[fs.read", `[${cap}, fs.read`, { refused: "syntax" })),
     ...[
       ["a number that starts with a zero", "01"], ["a number with two points", "1.2.3"], ["a number that ends in a letter", "5x"], ["a record without a colon", "{ a 1 }"],
-      ["a bracket that stays open", "(1 + 2"], ["an if without else as a value", "if LIMIT == 1 { 2 }"], ["a switch without its opening brace", "switch LIMIT 1 => 2 }"],
+      ["a bracket that stays open", "(1 + 2"], ["an if without else as a value", "if LIMIT == 1 { 2 }"], ["a switch without its opening brace", "switch LIMIT a => 2 }"],
       ["a case whose name stays open", "switch LIMIT { Some(v => 1, None => 2 }"], ["a case without its arrow", "switch LIMIT { Some(v) 1, None => 2 }"], ["a verify without against", "verify 1 Good(1)"],
       ["a verify without its opening bracket", "verify 1 against Good 1)"], ["a date that stays open", 'date("2026-12-31"'], ["Some without its opening bracket", "Some 1)"], ["Some that stays open", "Some(1"],
     ].map(([n, e]) => V(n, ["IR-117"], `  let x = ${e}`, { refused: "syntax" })),
+    V("an if without else that does more than stop", ["IR-117"], '  if LIMIT == 1 { let y = 1 stop "one" }', { refused: "syntax" }),
+    { name: "a positional argument that a name gives again", rules: ["IR-90"], text: add("fn plus(a: Int, b: Int) -> Int { a + b }\n").replace("  ignore(u.rep", "  let x = plus(1, a: 2)\n  ignore(u.rep"), refused: "argument_count" },
+    { name: "a function that verifies against a static contract", rules: ["IR-44"], text: add("fn good(r: Row) -> Row { verify r against Good(r) }\n") },
     V("a keyword as the name of a let", ["IR-117"], "  let in = 1", { refused: "syntax" }),
     V("a number as the name of a field", ["IR-117"], "  let x = { 1: 2 }", { refused: "syntax" }),
     swap("an if without else as the result", ["IR-117"], "{ n * 2 }", '{ if n == 1 { stop "one" } }', { refused: "syntax" }),

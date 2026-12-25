@@ -26,7 +26,8 @@ const read = {
     { name: "a raw tab in a string", rules: ["CAN-2"], input: '"a\tb"', refused: "syntax" },
     { name: "a no-break space outside a string", rules: ["CAN-2"], input: "\u00a01", refused: "syntax" },
     ...[
-      ["a text that does not end", '"a'], ["an escape that JSON does not know", '"\\q"'], ["an escape of three digits", '"\\u12g4"'], ["a name without quotes", "{a:1}"],
+      ["a text that does not end", '"a'], ["an escape that JSON does not know", '"\\q"'], ["an escape of three digits", '"\\u12g4"'], ["a name without quotes", "{a:1}"], ["a name without its first quote", '{xa":1}'],
+      ["a comma for a colon", '{"a",1}'], ["another sign between members", '{"a":1;"b":2}'], ["another sign between items", "[1;2]"],
       ["a name without its value", '{"a" 1}'], ["two members without a comma", '{"a":1 "b":2}'], ["two items without a comma", "[1 2]"],
     ].map(([name, input]) => ({ name, rules: ["CAN-2"], input, refused: "syntax" })),
     { name: "one name twice", rules: ["CAN-3"], input: '{"a":1,"a":1}', refused: "duplicate_name" },
@@ -125,7 +126,7 @@ const values = {
     { name: "a currency that does not exist", rules: ["CAN-25"], value: { $currency: "ABC" }, refused: "currency" },
     { name: "a metal is not a currency", rules: ["CAN-25"], value: { $money: "1", $currency: "XAU" }, refused: "currency" },
     { name: "a currency in lower case", rules: ["CAN-25"], value: { $currency: "try" }, refused: "currency" },
-    ...["2026-02-29", "1900-02-29", "2026-04-31", "2026-13-01", "2026-00-10", "2026-01-00", "0000-01-01", "2026-1-1", "31.12.2026", "2026-12-31Z"].map((t) => ({
+    ...["2026-02-29", "1900-02-29", "2026-04-31", "2028-04-31", "2026-13-01", "2026-00-10", "2026-01-00", "0000-01-01", "2026-1-1", "31.12.2026", "2026-12-31Z"].map((t) => ({
       name: `date ${t}`, rules: ["CAN-26"], value: { $date: t }, refused: "date",
     })),
     ...["2026-13", "2026-00", "2026-1", "0000-01"].map((t) => ({
@@ -142,6 +143,8 @@ const values = {
     { name: "a Receipt of less than nothing", rules: ["CAN-20"], value: { $receipt: { bytes: -1, digest: `sha256:${zeros}`, file: "a.csv", output: "reports" } }, refused: "tag_shape" },
     { name: "a Receipt of an output that is no name", rules: ["CAN-20"], value: { $receipt: { bytes: 1, digest: `sha256:${zeros}`, file: "a.csv", output: "Reports 1" } }, refused: "tag_shape" },
     { name: "a Receipt without a digest of its file", rules: ["CAN-20", "CAN-42"], value: { $receipt: { bytes: 1, digest: "made-up", file: "a.csv", output: "reports" } }, refused: "digest" },
+    { name: "a Receipt of a file without a name", rules: ["CAN-20"], value: { $receipt: { bytes: 1, digest: `sha256:${zeros}`, file: "", output: "reports" } }, refused: "tag_shape" },
+    { name: "a Receipt whose size is a text", rules: ["CAN-20"], value: { $receipt: { bytes: "1", digest: `sha256:${zeros}`, file: "a.csv", output: "reports" } }, refused: "tag_shape" },
     { name: "a Receipt with another member", rules: ["CAN-20"], value: { $receipt: { bytes: 1, digest: `sha256:${zeros}`, file: "a.csv", output: "reports", path: "made-up" } }, refused: "tag_shape" },
     { name: "a row that is a list", rules: ["CAN-28"], value: { $row: [1], $source: [origin] }, refused: "tag_shape" },
     { name: "a row that is a tagged value", rules: ["CAN-28"], value: { $row: { $dec: "1" }, $source: [origin] }, refused: "tag_shape" },
@@ -296,6 +299,7 @@ const signatures = {
     { name: "valid only in the form with the cofactor", rules: ["CAN-55"], ...crafted(ours, encode(add(seven, [0n, 2n ** 255n - 20n])), 7n, own), refused: "signature_invalid" },
     { name: "the same signature without the added point", rules: ["CAN-55"], ...crafted(ours, encode(seven), 7n, own) },
     { name: "a key without its SPKI header", rules: ["CAN-53"], public_key: Buffer.from(signer.publicKey, "base64url").subarray(12).toString("base64url"), statement, signature: good, refused: "signature_invalid" },
+    { name: "a signature of 63 bytes", rules: ["CAN-53"], public_key: signer.publicKey, statement, signature: Buffer.from(good, "base64url").subarray(0, 63).toString("base64url"), refused: "signature_invalid" },
     { name: "padding", rules: ["CAN-51"], public_key: signer.publicKey, statement, signature: `${good}==`, refused: "base64url" },
     { name: "the plain base64 alphabet", rules: ["CAN-51"], public_key: signer.publicKey, statement, signature: `+${good.slice(1)}`, refused: "base64url" },
     { name: "an unused bit that is set", rules: ["CAN-51"], public_key: signer.publicKey, statement, signature: good.slice(0, -1) + { A: "B", Q: "R", g: "h", w: "x" }[good.at(-1)], refused: "base64url" },

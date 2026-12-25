@@ -242,6 +242,7 @@ const closure = {
   cases: [
     { name: "a required library is pinned too", rules: ["LOCK-11", "LOCK-32"], uses: ["std.more"], pins: pins(middle, table), loaded: [middle, table] },
     no("a required library without its pin", ["LOCK-32"], { uses: ["std.more"], pins: pins(middle), loaded: [middle, table] }, "pin_missing"),
+    no("a required library pinned under another version", ["LOCK-30"], { uses: ["std.table"], pins: { "std.table": { digest: c.digest(table), version: "1.0.1" } }, loaded: [table] }, "library_mismatch"),
     no("a library that the reader has not loaded", ["LOCK-30"], { uses: ["std.more"], pins: pins(middle, table), loaded: [table] }, "library_missing"),
     no("a requirement that names another digest than the pin", ["LOCK-32"], { uses: ["std.more"], pins: pins(strange, table), loaded: [strange, table] }, "library_mismatch"),
     no("a required library pinned with another digest", ["LOCK-32"], { uses: ["std.more"], pins: { ...pins(middle), "std.table": { digest: older, version: "1.0.0" } }, loaded: [middle, table] }, "library_mismatch"),
@@ -297,6 +298,7 @@ const adapters = {
       ["an unknown effect", "effect", "delete"], ["an unknown retry", "retry", "always"], ["a key that is no name", "key", "The name"],
       ["a way to reconcile that is no name", "reconcile", "Read it"],
     ].map(([n, member, value]) => no(n, ["LOCK-44"], { manifest: change(keyed, ["operations", "write_new_csv", member], value) }, "wrong_shape")),
+    no("a way to reconcile that does not exist", ["LOCK-44"], { manifest: change(keyed, ["operations", "write_new_csv", "reconcile"], "read_xml") }, "operation"),
     no("a way to reconcile that nothing uses", ["LOCK-44"], OP(["write_new_csv", "reconcile"], "read_csv"), "operation"),
     ...[
       ["touches that are no list", {}, "wrong_shape"], ["an unknown kind of place", ["screen"], "wrong_shape"], ["a kind of place twice", ["output", "output"], "duplicate_item"],
@@ -349,7 +351,9 @@ const bindings = {
     ...[
       ["a revision that is empty", ["revision"], ""], ["a provider that is no name", ["provider"], "Made Up"], ["a model without a name", ["model"], ""],
       ["an effort that is empty", ["effort"], ""], ["a secret without a name", ["secret"], ""], ["an answer of no tokens", ["max_output_tokens"], 0],
-      ["an address that is a number", ["endpoint"], 1], ["an address that is none", ["endpoint"], "made-up", "binding"], ["a query in the address", ["endpoint"], "https://api.example.com/v1?a=1", "binding"],
+      ["an address that is a number", ["endpoint"], 1], ["an address that is none", ["endpoint"], "made-up", "binding"], ["a fragment in the address", ["endpoint"], "https://api.example.com/v1#a", "binding"],
+      ["a password in the address", ["endpoint"], "https://:made-up@api.example.com/v1", "binding"], ["another protocol", ["endpoint"], "ftp://api.example.com/v1", "binding"],
+      ["a query in the address", ["endpoint"], "https://api.example.com/v1?a=1", "binding"],
       ["a destination with another member", ["destination", "host"], "api.example.com", "unknown_field"], ["a destination without a company", ["destination", "company"], ""],
       ["a destination whose country is no code", ["destination", "country"], "usa"], ["a model with another member", ["path"], "made-up", "unknown_field"],
     ].map(([n, path, value, refused = "wrong_shape"]) => no(n, ["LOCK-51"], { needs: infer, binding: change({ ...binding, model: far }, ["model", ...path], value) }, refused)),
@@ -417,6 +421,7 @@ const tariffs = {
     ].map(([n, path, value, refused = "wrong_shape"]) => no(n, ["LOCK-60"], { tariff: change(tariff, path, value) }, refused)),
     no("a gap between bands", ["LOCK-60"], banded(band(0, 600), band(601, 1440)), "tariff"),
     no("bands that overlap", ["LOCK-60"], banded(band(0, 600), band(599, 1440)), "tariff"),
+    no("a band of no time", ["LOCK-60"], banded(band(0, 0), band(0, 1440)), "tariff"),
     no("a day that ends early", ["LOCK-60"], banded(band(0, 1439)), "tariff"),
     no("a negative price", ["LOCK-60"], banded(band(0, 1440, { input: "-1" })), "tariff"),
     no("a price with a zero at the end", ["LOCK-60"], banded(band(0, 1440, { input: "3.00" })), "decimal_form"),
