@@ -9,6 +9,14 @@ publish.workspace = true
 
 [dependencies]
 mandate-runtime = { path = "../mandate-runtime" }
+sha2 = { version = "=0.11.1", default-features = false }
+# The same crate and features as in verify-journal. Its equation has the
+# cofactor, which spec/v1/canonical.md does not allow; src/signature.rs
+# checks the equation without it as well.
+ed25519-compact = { version = "=2.6.0", default-features = false }
+
+[dev-dependencies]
+mandate-testkit = { path = "../mandate-testkit" }
 
 [lints]
 workspace = true

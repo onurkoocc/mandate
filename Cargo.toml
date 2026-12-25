@@ -7,7 +7,8 @@
 # mandate-doors is the JSON doors, one dispatcher over the compiler's
 # functions; mandate-wasm is the compiler as a wasm32-wasip1 command module for
 # the Node runtime to call; mandate-runtime is the values of language 1.0 and
-# the functions on them; mandate-cli is the native command line (the
+# the functions on them; mandate-lang is the compiler of language 1.0, which
+# builds on mandate-runtime alone; mandate-cli is the native command line (the
 # `mandate` binary); verify-journal verifies an exported run journal
 # independently of the runtime; mandate-conformance runs the cases of
 # conformance/run/ against a runtime; and mandate-testkit is what their tests

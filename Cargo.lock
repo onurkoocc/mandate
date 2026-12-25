@@ -120,6 +120,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mandate-lang"
+version = "1.0.0"
+dependencies = [
+ "ed25519-compact",
+ "mandate-runtime",
+ "mandate-testkit",
+ "sha2",
+]
+
+[[package]]
 name = "mandate-lib"
 version = "1.0.0"
 dependencies = [

@@ -30,6 +30,15 @@ impl Json {
     ///
     /// The fault the rule names.
     pub fn read(bytes: &[u8]) -> Result<Json, Fault> {
+        read(bytes, false).map_err(|(fault, _)| fault)
+    }
+
+    /// [`Json::read`], with the byte offset at which a fault was met.
+    ///
+    /// # Errors
+    ///
+    /// The fault the rule names, and where.
+    pub fn read_located(bytes: &[u8]) -> Result<Json, (Fault, usize)> {
         read(bytes, false)
     }
 
@@ -53,7 +62,7 @@ impl Json {
     ///
     /// The fault the rule names.
     pub fn read_outside(bytes: &[u8]) -> Result<Json, Fault> {
-        read(bytes, true)
+        read(bytes, true).map_err(|(fault, _)| fault)
     }
 
     /// The canonical text (CAN-10, CAN-11), for a value [`Json::read`] gave.
@@ -131,19 +140,21 @@ pub(crate) fn write_object<'a, T: 'a>(
     out.push('}');
 }
 
-fn read(bytes: &[u8], outside: bool) -> Result<Json, Fault> {
+fn read(bytes: &[u8], outside: bool) -> Result<Json, (Fault, usize)> {
     if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
-        return Err(Fault::ByteOrderMark);
+        return Err((Fault::ByteOrderMark, 0));
     }
-    let rest = std::str::from_utf8(bytes).map_err(|_| Fault::InvalidUtf8)?;
+    let rest = std::str::from_utf8(bytes).map_err(|e| (Fault::InvalidUtf8, e.valid_up_to()))?;
     let mut reader = Reader { rest, outside };
-    let value = reader.value(1)?;
-    reader.space();
-    if reader.rest.is_empty() {
-        Ok(value)
-    } else {
-        Err(Fault::Syntax)
-    }
+    let value = reader.value(1).and_then(|value| {
+        reader.space();
+        if reader.rest.is_empty() {
+            Ok(value)
+        } else {
+            Err(Fault::Syntax)
+        }
+    });
+    value.map_err(|fault| (fault, bytes.len().saturating_sub(reader.rest.len())))
 }
 
 struct Reader<'a> {
