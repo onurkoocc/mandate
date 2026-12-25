@@ -634,6 +634,18 @@ impl<'a> Engine<'a> {
         })
     }
 
+    /// Looks at one snapshot of the ledger, for a page or a list.
+    ///
+    /// # Errors
+    ///
+    /// That of the closure, or those of the ledger.
+    pub fn look<T>(
+        &mut self,
+        look: impl FnOnce(&mut Tx<'_>) -> Result<T, mandate_ledger::Error>,
+    ) -> Result<T, Error> {
+        Ok(self.ledger.read(look)?)
+    }
+
     /// The runs of the ledger, the oldest first.
     ///
     /// # Errors

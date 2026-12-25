@@ -33,6 +33,9 @@ pub struct Call<'a> {
     pub secrets: &'a BTreeMap<String, String>,
     /// The path of the input or output that the parameters name.
     pub path: Option<&'a str>,
+    /// The columns that a read of a table wants, as
+    /// [`seam::Read`](crate::seam::Read) has them.
+    pub columns: Option<&'a Json>,
 }
 
 /// What came of a request to an adapter.

@@ -155,6 +155,7 @@ impl Drive<'_, '_, '_> {
             key: key.as_deref(),
             secrets: &secrets,
             path: path.as_deref(),
+            columns: None,
         });
         let (answer, receipt) = match found {
             Found::Applied(bytes) => match receipt_of(&kit, adapter, name, &bytes, &params) {
@@ -657,6 +658,7 @@ impl Drive<'_, '_, '_> {
                 key: key.as_deref(),
                 secrets: &secrets,
                 path: path.as_deref(),
+                columns: None,
             }),
         };
         let of = class(write.class);

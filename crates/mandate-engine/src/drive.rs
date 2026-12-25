@@ -164,7 +164,7 @@ pub(crate) fn name_or(name: &str, other: &str) -> String {
 
 /// What an adapter may refuse with under its own name: what a file or a place
 /// can be like. Any other text could be a value of the run (JNL-8).
-const REFUSALS: [&str; 33] = [
+const REFUSALS: [&str; 34] = [
     "cell_too_long",
     "closed",
     "column_missing",
@@ -181,6 +181,7 @@ const REFUSALS: [&str; 33] = [
     "no_space",
     "no_text",
     "not_allowed",
+    "not_utf8",
     "other_kind",
     "output_exists",
     "output_folder",
@@ -828,6 +829,7 @@ impl Drive<'_, '_, '_> {
             key: None,
             secrets: &secrets,
             path: path.as_deref(),
+            columns: read.columns,
         });
         let bytes = match called {
             Called::Done(bytes) => bytes,

@@ -242,6 +242,49 @@ impl Sets<'_> {
     }
 }
 
+/// What the columns of a record hold, for whoever reads the file.
+pub(super) fn columns(eval: &mut Eval<'_>, name: &str) -> Out<Json> {
+    let known = eval.known(name)?;
+    let columns = known.iter().map(|one| {
+        let (shape, optional) = match &one.shape {
+            Shape::Option(inside) => (&**inside, true),
+            shape => (shape, false),
+        };
+        let word = |text: &str| Json::Text(text.to_owned());
+        let mut column = BTreeMap::from([
+            ("label".to_owned(), word(header(one))),
+            ("optional".to_owned(), Json::Bool(optional)),
+        ]);
+        let kind = match shape {
+            Shape::Bool => "bool",
+            Shape::Int => "int",
+            Shape::Dec => "dec",
+            Shape::Date => "date",
+            Shape::Month => "month",
+            Shape::Currency => "currency",
+            Shape::Money(currency) => {
+                if let Some(currency) = currency {
+                    column.insert("currency".to_owned(), word(currency.code()));
+                }
+                if let Some(label) = &one.field.currency_label {
+                    column.insert("currency_label".to_owned(), word(label));
+                }
+                "money"
+            }
+            Shape::Enum(ty) => {
+                let values = enum_values(eval.program, ty);
+                let labels = values.iter().map(|(_, label)| word(label)).collect();
+                column.insert("values".to_owned(), Json::List(labels));
+                "enum"
+            }
+            _ => "text",
+        };
+        column.insert("kind".to_owned(), word(kind));
+        Json::Object(column)
+    });
+    Ok(Json::List(columns.collect()))
+}
+
 fn header<'k>(one: &'k Known<'_>) -> &'k str {
     one.field.label.as_deref().unwrap_or(&one.field.name)
 }
