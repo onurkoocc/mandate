@@ -23,6 +23,8 @@ static FOLDERS: AtomicU32 = AtomicU32::new(0);
 struct Runs {
     /// The names whose runs are known, with their ids.
     known: Vec<(String, String)>,
+    /// The workers that died.
+    dead: Vec<u32>,
     /// The names that were started and gave no answer yet, in order.
     begun: Vec<String>,
 }
@@ -212,6 +214,7 @@ impl Turn<'_> {
                 let run = self.id(run)?;
                 let other = |_: &str, json: &Json| match json {
                     Json::Bool(value) => Json::Bool(!value),
+                    Json::Number(value) => Json::Number(format!("{value}1")),
                     other => other.clone(),
                 };
                 let alter = changed.then_some(&other as mandate_engine::Alter<'_>);
@@ -278,6 +281,7 @@ impl Runtime for OnEngine {
         let around = Around {
             world,
             setup: &setup,
+            dead: self.runs.borrow().dead.clone(),
         };
         let outside = Outside {
             host: &around,
@@ -297,9 +301,13 @@ impl Runtime for OnEngine {
         });
         match answer {
             Ok(answer) => Reply::Done(answer),
-            Err(Error::Stopped) => Reply::Died,
+            Err(Error::Stopped) => {
+                self.runs.borrow_mut().dead.push(worker);
+                Reply::Died
+            }
             Err(Error::Refused(name)) if name == "not_implemented" => Reply::NotImplemented,
             Err(Error::Refused(name)) => Reply::Refused(name),
+            Err(Error::Diverged(_)) => Reply::Refused("replay_diverged".to_owned()),
             Err(Error::Ledger(error)) => Reply::Refused(format!("the ledger: {error:?}")),
         }
     }

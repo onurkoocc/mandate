@@ -10,7 +10,7 @@ const SPKI: [u8; 12] = [
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 pub(crate) const RP_ID: &str = "localhost";
-pub(crate) const ORIGIN: &str = "http://localhost";
+pub(crate) const ORIGIN: &str = "http://localhost:56091";
 
 pub(crate) fn sha(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()

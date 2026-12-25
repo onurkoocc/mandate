@@ -3,7 +3,7 @@
 use mandate_conformance as world;
 use mandate_conformance::World;
 use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Places};
-use mandate_ledger::{Host, Moment};
+use mandate_ledger::{Host, Moment, raw_digest};
 use mandate_runtime::Json;
 
 use super::setup::{Setup, given, mine, raw};
@@ -16,6 +16,8 @@ pub(crate) const REVISION: &str = "made-up-revision-1";
 pub(crate) struct Around<'a> {
     pub(crate) world: &'a World<'a>,
     pub(crate) setup: &'a Setup,
+    /// The workers whose process has died.
+    pub(crate) dead: Vec<u32>,
 }
 
 impl Host for Around<'_> {
@@ -59,12 +61,12 @@ impl Around<'_> {
     }
 }
 
+/// What a write says of its file: the world names it, and the engine needs
+/// its size and its digest.
 fn receipt(call: &Call<'_>) -> Vec<u8> {
-    let Json::Object(params) = call.params else {
-        return b"null".to_vec();
-    };
-    let name = params.get("name").map_or(Json::Null, Clone::clone);
-    format!("{{\"name\":{}}}", name.to_canonical()).into_bytes()
+    let bytes = call.params.to_canonical().into_bytes();
+    let digest = raw_digest(&bytes);
+    format!("{{\"bytes\":{},\"digest\":\"{digest}\"}}", bytes.len()).into_bytes()
 }
 
 impl Adapters for Around<'_> {
@@ -82,6 +84,9 @@ impl Adapters for Around<'_> {
 
     fn call(&self, call: &Call<'_>) -> Called {
         match self.ask(call) {
+            world::Called::Done(_) if call.operation.starts_with("write_") => {
+                Called::Done(receipt(call))
+            }
             world::Called::Done(value) => Called::Done(mine(&value).to_canonical().into_bytes()),
             world::Called::Raw(text) => Called::Done(text.into_bytes()),
             world::Called::Refused(fault) => Called::NotApplied(fault),
@@ -145,5 +150,11 @@ impl Places for Around<'_> {
         } else {
             self.world.folder(name)
         })
+    }
+
+    fn is_gone(&self, worker: &str) -> bool {
+        let number = worker.strip_prefix("worker-");
+        let number = number.and_then(|number| number.parse().ok());
+        number.is_some_and(|number| self.dead.contains(&number))
     }
 }

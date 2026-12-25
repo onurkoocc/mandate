@@ -388,11 +388,14 @@ impl<'a> World<'a> {
             let at = entry.get("nth").and_then(Value::as_i64);
             text(entry, "on") == Some(operation) && at.is_none_or(|at| at == i64::from(nth))
         });
-        if let Some(steps) = entry.and_then(|e| e.get("meanwhile")) {
-            run::meanwhile(self, steps);
-        }
+        let others = || {
+            if let Some(steps) = entry.and_then(|e| e.get("meanwhile")) {
+                run::meanwhile(self, steps);
+            }
+        };
         let what = entry.and_then(|e| text(e, "do")).unwrap_or("apply");
         if what == "not_sent" {
+            others();
             return Called::NotSent;
         }
         count(&mut self.state.borrow_mut().calls, operation);
@@ -408,6 +411,7 @@ impl<'a> World<'a> {
         } else {
             self.apply(operation, params)
         };
+        others();
         let code = || entry.and_then(|e| e.get("code")).and_then(Value::as_i64);
         let given = |member| {
             entry
