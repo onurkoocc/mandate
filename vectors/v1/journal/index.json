@@ -934,6 +934,14 @@
    }
   },
   {
+   "file": "earlier-authorization-holds.ndjson",
+   "why": "A second authorization ends early; the first one still covers the send.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
    "file": "outcome-never-known.ndjson",
    "why": "A person signs that nobody can know the outcome; the run ends and its payloads can be erased.",
    "expect": {

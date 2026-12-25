@@ -313,7 +313,8 @@ result.
   Refused as `authorization_missing`.
 - **JNL-84** (vector). An authorization covers one write, however many sends that
   takes. It stays in force until `expires` after `action_not_sent` and after
-  `not_applied`, because then nothing was written.
+  `not_applied`, because then nothing was written. With several
+  authorizations one that has not ended is enough: a later one takes none back.
 - **JNL-33** (vector). Visits count from 1. While a visit is open, only an
   `idempotent` action is sent again. An answer may belong to any open visit, also
   to an earlier one that is answered late. Refused as `action_order`,
