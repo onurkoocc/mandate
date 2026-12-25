@@ -152,11 +152,11 @@ impl Noted {
     }
 }
 
-/// What was noted about the places a row came from.
-pub(super) fn about(all: &[Noted], row: &Row) -> Vec<String> {
+/// What was noted about those places of a row that are in `places`.
+pub(super) fn about(all: &[Noted], row: &Row, places: &[&Origin]) -> Vec<String> {
     let mut out = Vec::new();
-    let origins = row.sources.origins();
-    for origin in origins {
+    let many = row.sources.origins().len() > 1;
+    for origin in places.iter().copied() {
         let of = all.iter().filter(|noted| {
             noted.input == origin.input() && noted.part.as_deref() == origin.part()
         });
@@ -164,7 +164,7 @@ pub(super) fn about(all: &[Noted], row: &Row) -> Vec<String> {
             .flat_map(|noted| &noted.notes)
             .filter(|n| n.holds(origin))
         {
-            let text = if origins.len() > 1 {
+            let text = if many {
                 format!("{}: {}", super::files::place(origin), note.text())
             } else {
                 note.text()
