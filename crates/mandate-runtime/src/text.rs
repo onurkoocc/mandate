@@ -141,7 +141,8 @@ pub fn compare(a: &str, b: &str) -> Ordering {
         .then_with(|| forms(a).cmp(&forms(b)))
 }
 
-/// True when the value stands in the text as a whole word (IR-95).
+/// True when the value stands in the text as a whole word (IR-95). A
+/// combining mark belongs to the word it follows.
 ///
 /// # Errors
 ///

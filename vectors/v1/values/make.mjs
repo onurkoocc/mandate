@@ -169,6 +169,8 @@ for (const [t, value, expected] of [
   ["31.12.2026", { $date: "2026-12-31" }, true], ["2026-12-31", { $date: "2026-12-31" }, true], ["31/12/2026", { $date: "2026-12-31" }, false], ["2026-12-311", { $date: "2026-12-31" }, false], ["1.2.2026", { $date: "2026-02-01" }, false], ["Tarih:01.02.2026,", { $date: "2026-02-01" }, true],
   ["No: F-1", "F-1", true], ["No: F-12", "F-1", false], ["No: AF-1", "F-1", false], ["F-1-A", "F-1", false], ["X-F-1", "F-1", false], ["F-12 F-1", "F-1", true], ["F-2,F-1", "F-1", true], ["(F-1)", "F-1", true], ["F-1'in", "F-1", true], ["f-1", "F-1", false], ["F -1", "F-1", false], ["F-1_2", "F-1", false],
   ["", "", false], ["a b", "", false], ["a b", " ", false], ["ACME A.Ş. Ankara", "ACME A.Ş.", true], ["ışıklı", "ışık", false],
+  ["Bas\u0327 geldi", "Bas", false], ["Bas\u0327 geldi", "Bas\u0327", true], ["cafe\u0301 x", "cafe", false], ["s\u0327F-1", "F-1", false], ["I\u0307", "I", false], ["\u0327a", "a", false],
+  ["12\u20e3", 12, false], ["F-1\ufe0f", "F-1", false], ["\u093f\u094d1", 1, false], ["F-1\u1acf", "F-1", true],
 ]) {
   same(`mentions ${JSON.stringify([t, value])}`, o.mentions(t, value), expected);
   texts.push(["mentions", t, value, expected]);
@@ -201,7 +203,7 @@ for (let start = 0; start < 0x110000; start += BLOCK) {
   }
   blocks.push([start.toString(16), hash.digest("hex")]);
 }
-write("characters.json", "ir.md", "For each 4096 characters from the first one, without surrogates, the SHA-256 of one line for each character c: upper(c), lower(c), lower_en(c), lower_en(acΣ), lower_en(aΣca), lower(Ic and U+0307), `word` if it is a letter, a digit or `_`, and `space` if it is white space, joined by `|`.", blocks);
+write("characters.json", "ir.md", "For each 4096 characters from the first one, without surrogates, the SHA-256 of one line for each character c: upper(c), lower(c), lower_en(c), lower_en(acΣ), lower_en(aΣca), lower(Ic and U+0307), `word` if it is a letter, a digit, a combining mark or `_`, and `space` if it is white space, joined by `|`.", blocks);
 
 const keyed = (v) => (typeof v === "number" ? `{"$dec":"${v}"}` : JSON.stringify(v));
 const KEYS = [["A-1", "A-2", "a-1", "B", "ç"], [1, 2, DEC("1"), DEC("2"), DEC("1.5")], [{ $date: "2026-12-25" }, { $date: "2026-12-26" }]];

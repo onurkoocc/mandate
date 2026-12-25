@@ -143,7 +143,7 @@ const keepOld = (f) => (text) => {
 export const upper = keepOld((t) => t.toLocaleUpperCase("tr"));
 export const lower = keepOld((t) => t.toLocaleLowerCase("tr"));
 export const lowerEn = keepOld((t) => t.toLowerCase());
-export const isWord = (c) => /[\p{Alphabetic}\p{N}_]/u.test(c) && !isNew(c);
+export const isWord = (c) => /[\p{Alphabetic}\p{N}\p{M}_]/u.test(c) && !isNew(c);
 export const isSpace = (c) => /\p{White_Space}/u.test(c);
 export const normalize = (t) => lower(t.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "").replace(/\p{White_Space}+/gu, " "));
 
