@@ -27,6 +27,9 @@ They are not conformance cases (`conformance/`): a case states a rule and
 is checked against the spec; a vector records what the reference
 implementation does, down to the message text and the column.
 
+`v1/` holds the vectors of language and formats 1.0. They have nothing to do with
+the TypeScript compiler, and their rules are the pages of `spec/v1/` ("v1/" below).
+
 ## Frozen at the tag ts-reference-final
 
 The TypeScript reference compiler (`compiler/`, the package
@@ -1782,6 +1785,31 @@ The traces were recorded on Windows. A case that skips itself there is in
 `EXCLUDED.json`. CI does not harvest.
 The tag `ts-runtime-final` names the last commit that holds both the TypeScript runtime and
 this tool as the traces were made.
+
+## v1/: the formats of 1.0
+
+These vectors belong to the pages of `spec/v1/`. A case names the rule it holds a
+reader to, and the page wins over the vector. The expected results come from the
+JavaScript here, which shares no code with the Rust that is held to them.
+
+| Directory | Page | Written and checked by |
+|---|---|---|
+| `v1/canonical/` | `canonical.md` | `v1/make-a.mjs` |
+| `v1/ir/` | `ir.md`: programs, texts, the order of texts, templates, functions | `v1/make-a.mjs` |
+| `v1/lock/` | `lock.md` | `v1/make-a.mjs` |
+| `v1/decision/` | `decision.md` | `v1/make-b.mjs` |
+| `v1/journal/` | `journal.md`: exports and the trust document to check them with | `v1/make-b.mjs` |
+| `v1/values/` | `canonical.md` and `ir.md`: exact numbers, dates, texts, tables | `v1/values/make.mjs` |
+
+```sh
+node vectors/v1/make-a.mjs --check        # without --check it writes the files
+node vectors/v1/make-b.mjs                # with --write it writes the files
+node vectors/v1/values/make.mjs --check   # without --check it writes the files
+```
+
+CI runs all three, and `conformance/run/check.mjs` for the run cases of 1.0.
+`v1/decision/browser.json` is the one file that no script writes: a real browser
+made its signatures.
 
 ## Where the Rust compiler is not held to the TypeScript
 
