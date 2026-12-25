@@ -237,7 +237,7 @@ fn takes(request: &Request, answer: &Json) -> bool {
     };
     match request {
         Request::Ask { answer: form, .. } => form.takes(&answer),
-        Request::Sample { .. } | Request::Retest { .. } => matches!(answer, Value::Bool(_)),
+        Request::Sample { .. } => matches!(answer, Value::Bool(_)),
         _ => false,
     }
 }

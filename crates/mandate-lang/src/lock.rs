@@ -40,9 +40,9 @@ pub struct Pin {
 /// What happens when the model changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Retest {
-    /// The saved tests run again.
+    /// The run ends; a later release may run the saved tests again first.
     Auto,
-    /// A person is asked.
+    /// The run ends.
     Stop,
 }
 
@@ -315,12 +315,14 @@ fn assurance(node: &Node) -> Result<Assurance> {
         &["retest", "sample_rows", "supervised_runs"],
         &[("question_rate", "question_rate"), ("shadow", "shadow")],
     )?;
+    let retest = node.need("retest")?;
+    if retest.text()? == "ask" {
+        return Err(unsupported_feature("ask", retest.at));
+    }
     Ok(Assurance {
         supervised_runs: node.need("supervised_runs")?.count(0, MAX_INT)?,
         sample_rows: node.need("sample_rows")?.count(0, 1000)?,
-        retest: node
-            .need("retest")?
-            .one_of(&[("auto", Retest::Auto), ("stop", Retest::Stop)])?,
+        retest: retest.one_of(&[("auto", Retest::Auto), ("stop", Retest::Stop)])?,
     })
 }
 

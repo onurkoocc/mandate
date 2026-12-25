@@ -413,7 +413,7 @@ fn questions(
     let assurance = get(given.package, "assurance");
     let rows = number(assurance, "sample_rows").to_string();
     let count = approved.to_string();
-    let beside: [(bool, &str, &[&str]); 5] = [
+    let beside: [(bool, &str, &[&str]); 4] = [
         (approved > 0, words.beside_files, &[owner, &count]),
         (
             found.files.iter().any(is_silent),
@@ -421,11 +421,6 @@ fn questions(
             &[owner],
         ),
         (rows != "0", words.beside_sample, &[owner, &rows]),
-        (
-            !found.told.is_empty() && text(assurance, "retest") == "stop",
-            words.beside_retest,
-            &[owner],
-        ),
         (approved > 0, words.beside_again, &[]),
     ];
     if beside.iter().any(|(is, _, _)| *is) {
@@ -488,11 +483,7 @@ fn protection(out: &mut Lines<'_>, given: &Given<'_>) {
     out.put(1, words.protect_runs, &[&count("supervised_runs")]);
     out.put(1, words.protect_rows, &[&count("sample_rows")]);
     if get(given.binding, "model") != &Json::Null {
-        let word = match text(assurance, "retest") {
-            "auto" => words.protect_auto,
-            _ => words.protect_ask,
-        };
-        out.put(1, word, &[]);
+        out.put(1, words.protect_model, &[]);
     }
 }
 

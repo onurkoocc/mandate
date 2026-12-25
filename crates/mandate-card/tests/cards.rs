@@ -110,9 +110,10 @@ fn a_budget_and_a_choice_come_back_from_what_is_stored() {
         question(&other, &setting(None), Kept::Software, LOCALE),
         None
     );
-    let stored = Request::Retest {
-        approved: "a".to_owned(),
-        found: "b".to_owned(),
+    let stored = Request::Ask {
+        question: "Which one?".to_owned(),
+        shown: vec![],
+        answer: AnswerForm::Bool,
     };
     assert_eq!(
         question(&stored.to_json(), &setting(None), Kept::Software, "xx"),

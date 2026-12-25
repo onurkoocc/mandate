@@ -178,7 +178,7 @@ fields that the role may not see.
 | Wait `kind` | About | Decisions |
 |---|---|---|
 | `approve` | an action, or a criterion when `action` is `null` | `approve`, `decline` |
-| `answer` | a question of the program, a check of `sample_rows` or a question of `retest` (LOCK-16) | `answer` |
+| `answer` | a question of the program or a check of `sample_rows` (LOCK-16) | `answer` |
 | `budget` | higher limits; asked of the program's owner | `raise_limits`, `decline` |
 | `reconcile` | an open action | `reconcile` |
 

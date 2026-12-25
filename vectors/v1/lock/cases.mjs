@@ -130,6 +130,7 @@ const files = {
     no("a setting missing", ["LOCK-13"], file(change(portable, ["assurance", "retest"], undefined)), "missing_field"),
     no("the kept setting shadow", ["LOCK-10"], file(change(portable, ["assurance", "shadow"], true)), "unsupported_feature"),
     no("the kept setting question_rate", ["LOCK-10"], file(change(portable, ["assurance", "question_rate"], 1)), "unsupported_feature"),
+    no("the kept value ask of retest", ["LOCK-10"], file(change(portable, ["assurance", "retest"], "ask")), "unsupported_feature"),
     no("isolation that 1.0 cannot give", ["LOCK-12"], file(change(portable, ["isolation"], "isolated")), "unavailable_isolation"),
     no("a library without its pin", ["LOCK-11"], file(change(portable, ["libraries"], {})), "pin_missing"),
     no("an adapter without its pin", ["LOCK-11"], file(change(portable, ["adapters"], {})), "pin_missing"),

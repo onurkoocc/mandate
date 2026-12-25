@@ -40,7 +40,6 @@ Questions to people
   Not in that number:
     a question to Owner when nobody knows whether a file was written
     a check by Owner of up to 3 rows that nobody decided
-    a question to Owner when the model changes
 
 What it holds rows and values to
   The number is the same: checked by the rule r.value.no == r.row.no
@@ -55,7 +54,7 @@ When it stops without a result
 Protection
   Supervised runs that must succeed before a live one: 1
   Rows shown for a check in each run: 3
-  When the model changes, a person is asked.
+  When the model changes, the run stops and fails.
 
 Who decides
   Clerk: who holds the key sha256:a02a34ec084dfdc699c95e8b1587211c66034c27744a3d5a0940d33868edbe6a

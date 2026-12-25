@@ -58,13 +58,6 @@ pub enum Request {
         /// Everything that was to be written.
         shown: Vec<Shown>,
     },
-    /// Whether the run may go on with another model.
-    Retest {
-        /// The model that was approved.
-        approved: String,
-        /// The one that answers now.
-        found: String,
-    },
 }
 
 /// A value under its label.
@@ -393,11 +386,6 @@ impl Request {
                 ("file", text(file)),
                 ("shown", shown(content)),
             ]),
-            Request::Retest { approved, found } => record([
-                ("ask", text("retest")),
-                ("approved", text(approved)),
-                ("found", text(found)),
-            ]),
         };
         Json::read(value.to_canonical().as_bytes()).unwrap_or(Json::Null)
     }
@@ -438,10 +426,6 @@ impl Request {
                 output: text_of(value, "output")?,
                 file: text_of(value, "file")?,
                 shown: read_shown(value, "shown")?,
-            },
-            "retest" => Request::Retest {
-                approved: text_of(value, "approved")?,
-                found: text_of(value, "found")?,
             },
             _ => return None,
         })

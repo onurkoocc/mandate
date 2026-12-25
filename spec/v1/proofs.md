@@ -147,7 +147,7 @@ the faults in its list, that a test fails.
 | LOCK-4 | vector |  | `lock/files.json`: no portable part |
 | LOCK-5 | vector |  | `lock/sources.json`: without signatures, with signatures, without the portable part, a later format |
 | LOCK-6 | vector | `depth` | `lock/files.json`: a portable part that is too deep |
-| LOCK-10 | vector | `unsupported_feature` | `lock/bindings.json`: the kept member models_by_step, a path in a binding; `lock/files.json`: an unknown member, a tariff in the file, a member missing, the kept setting shadow, the kept setting question_rate |
+| LOCK-10 | vector | `unsupported_feature` | `lock/bindings.json`: the kept member models_by_step, a path in a binding; `lock/files.json`: an unknown member, a tariff in the file, a member missing, the kept setting shadow, the kept setting question_rate, the kept value ask of retest |
 | LOCK-11 | vector |  | `lock/closure.json`: a required library is pinned too; `lock/files.json`: a file without signatures, a library without its pin, an adapter without its pin, a pin that nothing uses |
 | LOCK-12 | vector |  | `lock/adapters.json`: an adapter that needs isolation; `lock/files.json`: isolation that 1.0 cannot give |
 | LOCK-13 | vector |  | `lock/files.json`: a file without signatures, a setting missing |

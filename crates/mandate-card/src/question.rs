@@ -89,14 +89,6 @@ pub(crate) fn text(request: &Request, setting: &Setting<'_>, words: &Words) -> S
             out.put(0, words.reconcile_not_applied, &[]);
             out.put(0, words.reconcile_unknown, &[]);
         }
-        Request::Retest { approved, found } => {
-            out.put(0, words.retest_title, &[role]);
-            out.put(0, words.retest_from, &[workflow]);
-            out.part(words.retest_approved, &[approved]);
-            out.put(0, words.retest_found, &[found]);
-            out.part(words.retest_yes, &[]);
-            out.put(0, words.retest_no, &[]);
-        }
     }
     match setting.deadline {
         Some(deadline) => out.part(words.deadline, &[&time(deadline)]),

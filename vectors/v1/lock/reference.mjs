@@ -70,6 +70,7 @@ export function checkPortable(d) {
 }
 function checkAssurance(a) {
   shape(a, ["retest", "sample_rows", "supervised_runs"], [], HOOKS);
+  if (a.retest === "ask") refuse("unsupported_feature", "ask");
   oneOf(a.retest, ["auto", "stop"]);
   integer(a.sample_rows, 0, 1000);
   integer(a.supervised_runs, 0);
