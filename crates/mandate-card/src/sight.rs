@@ -61,9 +61,11 @@ fn built_in(ty: &Type) -> &'static [(&'static str, Option<usize>)] {
             ("issue_date", None),
             ("seller_vkn", None),
             ("seller_name", None),
+            ("iban", None),
             ("net", None),
             ("vat", None),
             ("total", None),
+            ("remarks", None),
         ],
         _ => &[],
     }

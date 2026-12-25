@@ -24,16 +24,11 @@ mod zip;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mandate_files::NoteKind;
 use mandate_files::tr_checks::{valid_iban, valid_vkn};
 
 use files::{Files, LIST, SHEET};
 use month::{DOCUMENTS, Month, Set};
-use office::{Office, Outcome, PROGRAM, rows_of};
-
-/// The traps that the program cannot see, because an `EInvoice` of 1.0 holds
-/// no remark: the reader notes them for a person instead.
-const ONLY_NOTED: &str = "order_in_e_invoice";
+use office::{Office, PROGRAM, rows_of};
 
 fn seeds() -> u64 {
     let given = std::env::var("MANDATE_INVOICE_SEEDS").ok();
@@ -97,24 +92,19 @@ fn found(workbook: &[u8]) -> Found {
     out
 }
 
-/// What came to another set than that of the key, and the e-invoices whose
-/// order to the reader is only noted.
+/// What came to another set than that of the key.
 struct Judged {
     silent: Vec<String>,
     loud: Vec<String>,
-    noted: Vec<usize>,
 }
 
 /// An answer is silent when nobody is asked and it is not the one of the key.
-fn judge(month: &Month, outcome: &Outcome, found: &Found) -> Judged {
+fn judge(month: &Month, found: &Found) -> Judged {
     let key = key::planted(month);
     let mut out = Judged {
         silent: Vec::new(),
         loud: Vec::new(),
-        noted: Vec::new(),
     };
-    let remarks = outcome.notes.iter().find(|n| n.kind == NoteKind::Remark);
-    let is_noted = |file: &str| remarks.is_some_and(|n| n.places.iter().any(|p| p == file));
     let trap_of = |i: usize| {
         let mut traps = month.traps.iter();
         let trap = traps.find(|t| t.invoices.iter().any(|(other, _)| *other == i));
@@ -130,20 +120,14 @@ fn judge(month: &Month, outcome: &Outcome, found: &Found) -> Judged {
     };
     for (i, invoice) in month.invoices.iter().enumerate() {
         let (set, wanted) = (found.documents[&invoice.file][0], key.invoices[i]);
-        if set == wanted {
-            continue;
-        }
-        if trap_of(i) == ONLY_NOTED && is_noted(&invoice.file) {
-            out.noted.push(i);
-        } else {
+        if set != wanted {
             wrong(set, wanted, format!("{} ({})", invoice.file, trap_of(i)));
         }
     }
     for (p, payment) in month.payments.iter().enumerate() {
         let (set, wanted) = (found.rows[&payment.row][0], key.payments[p]);
         let no = payment.no.replace(' ', "");
-        let is_noted = out.noted.iter().any(|i| month.invoices[*i].no == no);
-        if set != wanted && !is_noted {
+        if set != wanted {
             wrong(set, wanted, format!("row {} {no}", payment.row));
         }
     }
@@ -185,15 +169,13 @@ fn hold(seed: u64) {
 
     let found = found(&outcome.workbook);
     is_whole(&month, &found);
-    let judged = judge(&month, &outcome, &found);
+    let judged = judge(&month, &found);
     assert!(
         judged.silent.is_empty(),
         "seed {seed}: {:#?}",
         judged.silent
     );
     assert!(judged.loud.is_empty(), "seed {seed}: {:#?}", judged.loud);
-    let planted = month.traps.iter().filter(|trap| trap.kind == ONLY_NOTED);
-    assert_eq!(judged.noted.len(), planted.count());
 
     let count = |set| {
         let documents = found.documents.values().filter(|s| s[0] == set).count();
@@ -201,14 +183,13 @@ fn hold(seed: u64) {
         (documents, rows)
     };
     println!(
-        "seed {seed}: {DOCUMENTS} documents and {} rows, {} traps; (documents, rows) matched {:?}, to ask {:?}, only invoice {:?}, only payment {:?}; {} trap invoices not asked: e-invoices with an order to their reader, which are matched and only noted; 0 other silent errors",
+        "seed {seed}: {DOCUMENTS} documents and {} rows, {} traps; (documents, rows) matched {:?}, to ask {:?}, only invoice {:?}, only payment {:?}; 0 silent errors",
         month.payments.len(),
         month.traps.len(),
         count(Set::Matched),
         count(Set::Ask),
         count(Set::OnlyInvoice),
-        count(Set::OnlyPayment),
-        judged.noted.len()
+        count(Set::OnlyPayment)
     );
 }
 
@@ -233,13 +214,15 @@ fn a_program_that_looks_away_makes_silent_errors() {
             "static not r.value.tells",
             "static r.value.no == r.value.no",
         ),
+        ("remark", "static i.quiet", "static p.no == i.no"),
+        ("own account", "if is_some(own)", "if vkn == \"\""),
     ] {
         assert!(PROGRAM.contains(looks), "{name}");
         let program = PROGRAM.replace(looks, looks_away);
         let outcome = Office::new(&files, name).compare(&program);
         let found = found(&outcome.workbook);
         is_whole(&month, &found);
-        let judged = judge(&month, &outcome, &found);
+        let judged = judge(&month, &found);
         assert!(!judged.silent.is_empty(), "{name}: the key saw nothing");
     }
 }
@@ -258,7 +241,7 @@ fn the_key_is_the_same_by_what_was_planted_and_by_the_rules() {
         assert_eq!(month.invoices.len(), DOCUMENTS);
         assert_eq!(key::planted(&month), key::derived(&month), "seed {seed}");
         let kinds: BTreeSet<&str> = month.traps.iter().map(|trap| trap.kind).collect();
-        assert_eq!(kinds.len(), 24, "{kinds:?}");
+        assert_eq!(kinds.len(), 26, "{kinds:?}");
     }
 }
 

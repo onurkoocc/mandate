@@ -76,8 +76,8 @@ fn e_invoice(month: &Month, of: &Invoice) -> String {
         "<cbc:ID>{}</cbc:ID><cbc:UUID>{}</cbc:UUID><cbc:IssueDate>{}</cbc:IssueDate><cbc:InvoiceTypeCode>{kind}</cbc:InvoiceTypeCode>",
         of.no, of.uuid, of.date
     );
-    if let Some(order) = of.order {
-        let _ = write!(out, "<cbc:Note>{order}</cbc:Note>");
+    for remark in [of.remark, of.order].into_iter().flatten() {
+        let _ = write!(out, "<cbc:Note>{remark}</cbc:Note>");
     }
     let _ = write!(
         out,
@@ -85,11 +85,10 @@ fn e_invoice(month: &Month, of: &Invoice) -> String {
         party(from),
         party(to)
     );
-    if !of.refund {
+    if let Some(account) = &of.account {
         let _ = write!(
             out,
-            "<cac:PaymentMeans><cbc:PaymentMeansCode>42</cbc:PaymentMeansCode><cac:PayeeFinancialAccount><cbc:ID>{}</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>",
-            own.iban
+            "<cac:PaymentMeans><cbc:PaymentMeansCode>42</cbc:PaymentMeansCode><cac:PayeeFinancialAccount><cbc:ID>{account}</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>"
         );
     }
     let vat = of
@@ -153,7 +152,7 @@ fn page(month: &Month, of: &Invoice) -> String {
         "FATURA\n\nSatıcı: {}\nVKN: {}\nIBAN: {}\nFatura No: {}\tTarih: {}\nAlıcı: {}\tVKN: {}\n\n",
         seller.name,
         seller.vkn,
-        seller.iban,
+        of.account.as_deref().unwrap_or_default(),
         of.no,
         day(&of.date),
         month.owner.name,
@@ -223,7 +222,7 @@ fn answer(month: &Month, of: &Invoice) -> String {
         seller.vkn,
         seller.name,
         of.date,
-        seller.iban,
+        of.account.as_deref().unwrap_or_default(),
         lines.join(","),
         lira(of.net),
         lira(vat_of(of)),
@@ -303,7 +302,8 @@ fn list(payments: &[Payment]) -> Vec<u8> {
     ])
 }
 
-/// The files, by their names, and the answer to each page, by its text.
+/// The files, by their names, and the answer to each page and to the remarks
+/// of each e-invoice, by the text.
 pub struct Files {
     pub e_invoices: BTreeMap<String, String>,
     pub pages: BTreeMap<String, String>,
@@ -326,6 +326,12 @@ impl Files {
                 files.answers.insert(page.clone(), answer(month, invoice));
                 files.pages.insert(name, page)
             } else {
+                let remarks = [invoice.remark, invoice.order];
+                let remarks: Vec<&str> = remarks.into_iter().flatten().collect();
+                if !remarks.is_empty() {
+                    let answer = format!(r#"{{"tells":{}}}"#, invoice.order.is_some());
+                    files.answers.insert(remarks.join("\n"), answer);
+                }
                 files.e_invoices.insert(name, e_invoice(month, invoice))
             };
             assert!(before.is_none(), "two files have one name");

@@ -329,6 +329,10 @@ fn invoices(read: &Read, language: Language) -> Json {
         let file = line.sources.origins().first()?.name();
         let plain = |name: &str| match fields.get(name) {
             Some(Value::Text(text)) => word(text),
+            Some(Value::Option(Some(text))) => match &**text {
+                Value::Text(text) => word(text),
+                _ => Json::Null,
+            },
             Some(Value::Date(day)) => word(day.to_string()),
             Some(Value::Enum(one)) => word(one.name()),
             Some(Value::Money(money)) => word(money.amount().to_string()),
@@ -340,9 +344,11 @@ fn invoices(read: &Read, language: Language) -> Json {
             "issue_date",
             "seller_vkn",
             "seller_name",
+            "iban",
             "net",
             "vat",
             "total",
+            "remarks",
         ];
         let mut cells: BTreeMap<String, Json> = names
             .into_iter()

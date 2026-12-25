@@ -161,7 +161,7 @@ workflow Claims(month: Month, late: Bool) -> Receipt
 | Function | Rule |
 |---|---|
 | `read_sheet(input, "Sheet", as: T)` in `adapters.excel`, `read_csv(input, as: T)` in `adapters.csv` | `.rows` and `.rejected` `{source, reason, raw}`. Reads `1.234,56`, `31.12.2026` and `2026-12`. A cell that does not fit, is empty without `Option`, or breaks `where` rejects its row. |
-| `read_efatura(folder, currency: TRY)` in `adapters.efatura` | rows of `EInvoice`: `invoice_no`, `kind` (`InvoiceKind.sale`, `InvoiceKind.refund`), `issue_date`, `seller_vkn`, `seller_name`, `net`, `vat`, `total`. The amounts of a refund are positive. |
+| `read_efatura(folder, currency: TRY)` in `adapters.efatura` | rows of `EInvoice`: `invoice_no`, `kind` (`InvoiceKind.sale`, `InvoiceKind.refund`), `issue_date`, `seller_vkn`, `seller_name`, `iban: Option<Text>`, `net`, `vat`, `total`, `remarks: Option<Text>`. The amounts of a refund are positive. A remark can change what the invoice asks for: use it. |
 | `read_text_folder(folder)` in `adapters.text` | rows of `Document`: `name`, `text`, from `.txt` and digital PDF |
 | `write_new_workbook(folder, "a.xlsx", [sheet("Name", t)])` in `adapters.excel`, `write_new_csv(folder, "a.csv", t)` in `adapters.csv` | always a new file: when the name is taken, nothing is replaced and the run ends as `output_exists`, so put a name in the input, such as the month. The columns are the labels of the row type; a record inside a row cannot be written. All files are written together at the end. |
 | `valid_vkn(t)` `valid_tckn(t)` `valid_iban(t)` in `adapters.tr_checks` | are the check digits right? |

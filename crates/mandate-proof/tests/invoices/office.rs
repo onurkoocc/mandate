@@ -11,7 +11,7 @@ use mandate_engine::{
     Adapters, Asked, Call, Called, Engine, Form, Found, Model, Outside, Places, Report, Settings,
 };
 use mandate_files::{
-    CellKind, Column, FolderFile, Language, Limits, Note, Read, Sheet, check_workbook,
+    CellKind, Column, FolderFile, Language, Limits, Read, Sheet, check_workbook,
     read_efatura, read_sheet, read_text_folder, write_workbook,
 };
 use mandate_lang::canonical::digest;
@@ -225,8 +225,6 @@ fn write(params: &Json) -> Vec<u8> {
 pub struct Outcome {
     pub report: Report,
     pub workbook: Vec<u8>,
-    /// What the reader of e-invoices noted for a person.
-    pub notes: Vec<Note>,
     pub export: Vec<u8>,
     pub trust: Json,
     pub replayed: Report,
@@ -240,7 +238,6 @@ pub struct Office<'f> {
     clerk: KeyPair,
     calls: Cell<usize>,
     written: RefCell<Vec<Vec<u8>>>,
-    notes: RefCell<Vec<Note>>,
 }
 
 impl<'f> Office<'f> {
@@ -256,7 +253,6 @@ impl<'f> Office<'f> {
             clerk: KeyPair::from_seed(Seed::new([1; 32])),
             calls: Cell::new(0),
             written: RefCell::default(),
-            notes: RefCell::default(),
         }
     }
 
@@ -326,7 +322,6 @@ impl<'f> Office<'f> {
         Outcome {
             report,
             workbook: self.written.borrow().first().cloned().unwrap_or_default(),
-            notes: self.notes.take(),
             export,
             trust,
             replayed,
@@ -372,7 +367,6 @@ impl<'f> Office<'f> {
         let lira = Currency::parse("TRY").unwrap();
         let files = folder(&self.files.e_invoices);
         let read = read_efatura(files, "einvoices", lira, &Limits::default()).unwrap();
-        *self.notes.borrow_mut() = read.notes().to_vec();
         let (rows, _, rejected) = told(&read, |file, fields| {
             let mut cells: BTreeMap<String, Json> = fields
                 .iter()

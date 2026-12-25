@@ -588,7 +588,7 @@ fn the_tour_runs_to_its_two_files() {
             {"Unit":"USD","Month":"2026-11","Rate":"2"},
             {"Unit":"EUR","Month":"2026-11","Rate":"3"}]}"#)
         .file("notes", "{\"texts\":{\"a.txt\":\"about C00001\"}}")
-        .file("invoices", r#"{"rows":[{"file":"i.xml","invoice_no":"I1","kind":"refund","issue_date":"2026-12-01","seller_vkn":"1234567890","seller_name":"S","currency":"TRY","net":"1","vat":"0.2","total":"1.2"},{"file":"j.xml"}]}"#)
+        .file("invoices", r#"{"rows":[{"file":"i.xml","invoice_no":"I1","kind":"refund","issue_date":"2026-12-01","seller_vkn":"1234567890","seller_name":"S","iban":null,"remarks":"Made up.","currency":"TRY","net":"1","vat":"0.2","total":"1.2"},{"file":"j.xml"}]}"#)
         .answer("true");
     let input = "{\"today\":{\"$date\":\"2026-12-25\"},\"budget\":null}";
     let ended = run_of(&compiled(&source), input, &mut core).unwrap();

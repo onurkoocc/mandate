@@ -32,25 +32,24 @@ The damage is blind: it does not follow which code an input reached.
 
 `month.rs` makes a month from a seed: 300 e-invoices and pages, a payment list
 and traps in both. `files.rs` writes them as UBL, text and a workbook, and
-records what a model would answer about the pages, now and then wrongly.
+records what a model would answer about the pages, now and then wrongly, and
+about the remarks of the e-invoices.
 `program.mdt` compares them. `key.rs` holds the right answer twice, by what
 was planted and by the rules on the numbers, without any code of Mandate.
 
 The test runs the program through `mandate-files` and `mandate-engine`,
 verifies the export, replays the run and compares the written workbook with
 the key. Every document and every row must be in exactly one set, and no wrong
-one may be in a set that nobody is asked about. Four programs that leave out
+one may be in a set that nobody is asked about. Six programs that leave out
 one check must fail that comparison.
 
 `MANDATE_INVOICE_SEEDS=20` runs 20 months.
 
-An `EInvoice` of 1.0 holds neither the account to pay to nor the remarks of
-the invoice. The program therefore compares an account with the one that the
-list uses most for the seller, and an order to the reader in an e-invoice is
-only noted by the file reader (`remark`): its invoice is matched and nobody is
-asked. The key wants a question there. So a month has two trap invoices that are
-not asked, which the test prints and counts, and no other silent error. That is
-not the same as no silent error.
+The program compares the account of a payment with the one that the invoice
+names, and only for an invoice without one with the account that the list uses
+most for the seller. The remarks of an e-invoice go to the model, which only
+says whether they tell their reader what to do; such an invoice goes to a
+person. No trap is excepted: a month has no silent error or the test fails.
 
 No person, company, tax number or account in these files exists. The tax
 numbers and accounts have wrong check digits on purpose.

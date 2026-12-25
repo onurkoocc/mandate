@@ -415,6 +415,10 @@ fn invoice(cells: &Cells, wanted: Currency) -> Result<Record, String> {
             .map_err(|reason| format!("{name}: {reason}"))
     };
     let plain = |name: &str| field(name).map(|text| Value::Text(text.to_owned()));
+    let maybe = |name: &str| match cells.get(name) {
+        Some(Json::Null) => Ok(Value::Option(None)),
+        _ => plain(name).map(|text| Value::Option(Some(Box::new(text)))),
+    };
     let kind = field("kind")?;
     if !["sale", "refund"].contains(&kind) {
         return Err("kind: this is neither a sale nor a refund".to_owned());
@@ -428,9 +432,11 @@ fn invoice(cells: &Cells, wanted: Currency) -> Result<Record, String> {
         ("issue_date", Value::Date(date)),
         ("seller_vkn", plain("seller_vkn")?),
         ("seller_name", plain("seller_name")?),
+        ("iban", maybe("iban")?),
         ("net", money("net")?),
         ("vat", money("vat")?),
         ("total", money("total")?),
+        ("remarks", maybe("remarks")?),
     ];
     let fields = fields.map(|(name, value)| (name.to_owned(), value));
     Record::new(fields).map_err(|f| f.name().to_owned())

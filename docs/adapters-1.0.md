@@ -168,9 +168,11 @@ difference is `written_differs`.
 | `invoice_no`, `issue_date` | `cbc:ID`, `cbc:IssueDate` |
 | `kind` | `cbc:InvoiceTypeCode`; the types of refund give `refund`, an unknown type is refused |
 | `seller_vkn`, `seller_name` | the only VKN or TCKN and the name of `cac:AccountingSupplierParty`, also in a refund |
+| `iban` | `cbc:ID` of `cac:PayeeFinancialAccount` in `cac:PaymentMeans`, without white space; `None` when the invoice names no account |
 | `net` | `cbc:TaxExclusiveAmount` |
 | `vat` | the sum of the taxes with code 0015 |
 | `total` | `cbc:PayableAmount`: what is to be paid, after withholding and prepayment |
+| `remarks` | every `cbc:Note`, `cbc:PaymentNote` and `cbc:InstructionNote`, those of the lines too, each on its own line; `None` when there is none |
 
 - `total` differs from the total with taxes when VAT is withheld, for
   example. Such invoices are noted, `payable_differs`.
@@ -184,8 +186,13 @@ difference is `written_differs`.
 - An invoice in another currency than `currency:` is rejected,
   `currency_differs`. So are negative amounts, a field missing or given twice,
   and a file that is not an invoice.
-- The remarks of an invoice (`cbc:Note`) and the account to pay to are no
-  fields of an `EInvoice`. An invoice with a remark is noted, `remark`.
+- The account is given as it is written; whether it is an IBAN is for
+  `valid_iban` to say. An invoice that names several accounts gives them all,
+  with a comma between them. Such a text is equal to no account, so a
+  comparison with it does not hold.
+- An invoice with a remark is noted, `remark`. A remark can change what the
+  invoice asks for. A program that decides about invoices looks at the field.
+  What a remark says is data and never an instruction.
 - **The signature is not checked**, nor the tax number's check digits.
 
 ## Text of documents

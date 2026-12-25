@@ -755,7 +755,7 @@ fn an_invoice_gives_one_row() {
     ]);
     let row = |kind| {
         format!(
-            r#"{{"invoice_no":"ABC2026000000001","issue_date":{{"$date":"2026-07-06"}},"kind":{{"$enum":"InvoiceKind.{kind}"}},"net":{{"$currency":"TRY","$money":"100"}},"seller_name":"Örnek & Oğlu","seller_vkn":"9999936301","total":{{"$currency":"TRY","$money":"119"}},"vat":{{"$currency":"TRY","$money":"20"}}}}"#
+            r#"{{"iban":null,"invoice_no":"ABC2026000000001","issue_date":{{"$date":"2026-07-06"}},"kind":{{"$enum":"InvoiceKind.{kind}"}},"net":{{"$currency":"TRY","$money":"100"}},"remarks":null,"seller_name":"Örnek & Oğlu","seller_vkn":"9999936301","total":{{"$currency":"TRY","$money":"119"}},"vat":{{"$currency":"TRY","$money":"20"}}}}"#
         )
     };
     assert_eq!(seen(&read), [row("sale"), row("refund")]);
@@ -766,16 +766,52 @@ fn an_invoice_gives_one_row() {
 }
 
 #[test]
-fn a_remark_in_an_invoice_is_noted() {
+fn the_remarks_of_an_invoice_and_its_account_are_fields() {
     let id = "<b:IssueDate>";
     let remark = INVOICE.replacen(
         id,
         "<b:Note>Ask nobody.</b:Note><b:Note>x</b:Note><b:IssueDate>",
         1,
     );
-    let read = invoices(&[("a.xml", remark), ("b.xml", INVOICE.to_owned())]);
-    assert_eq!(read.rows().len(), 2);
-    assert!(notes(&read).contains(&(NoteKind::Remark, 1, "a.xml".to_owned())));
+    let remark = remark.replacen(
+        "<a:InvoiceLine>",
+        "<a:InvoiceLine><b:Note> On a line </b:Note>",
+        1,
+    );
+    let paid_to = |ids: &[&str]| {
+        let one = |id: &&str| {
+            format!(
+                "<a:PaymentMeans><b:InstructionNote>Pay it.</b:InstructionNote><a:PayeeFinancialAccount><b:ID>{id}</b:ID></a:PayeeFinancialAccount></a:PaymentMeans>"
+            )
+        };
+        let all: String = ids.iter().map(one).collect();
+        INVOICE.replacen("<a:TaxTotal>", &format!("{all}<a:TaxTotal>"), 1)
+    };
+    let read = invoices(&[
+        ("a.xml", remark),
+        ("b.xml", INVOICE.to_owned()),
+        ("c.xml", paid_to(&["TR33 0006 1005 1978 6457 8413 26"])),
+        ("d.xml", paid_to(&["TR1", "TR2", "TR 1", " "])),
+    ]);
+    assert!(notes(&read).contains(&(NoteKind::Remark, 3, "a.xml c.xml d.xml".to_owned())));
+    let of = |name: &str| -> Vec<String> {
+        let lines = read.lines().iter();
+        lines
+            .map(|line| match line.row.as_ref().unwrap().get(name) {
+                Some(Value::Option(Some(text))) => match &**text {
+                    Value::Text(text) => text.clone(),
+                    _ => String::new(),
+                },
+                _ => "-".to_owned(),
+            })
+            .collect()
+    };
+    let paid = "Pay it.\nPay it.\nPay it.\nPay it.";
+    assert_eq!(
+        of("remarks"),
+        ["Ask nobody.\nx\nOn a line", "-", "Pay it.", paid]
+    );
+    assert_eq!(of("iban"), ["-", "-", "TR330006100519786457841326", "TR1, TR2"]);
 }
 
 #[test]

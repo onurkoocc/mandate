@@ -16,7 +16,8 @@ pub enum NoteKind {
     MergedCells,
     /// Pages with pictures, whose content was not read.
     Picture,
-    /// Remarks on a page or in an e-invoice, which were not read.
+    /// Remarks on a page, which were not read, or in an e-invoice, where they
+    /// are the field `remarks`.
     Remark,
     /// Invoices whose amount to pay differs from the total with taxes.
     PayableDiffers,

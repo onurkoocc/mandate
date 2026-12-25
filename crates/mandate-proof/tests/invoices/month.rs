@@ -130,6 +130,8 @@ pub struct Invoice {
     /// The line that the document lacks.
     pub hidden: Option<usize>,
     pub remark: Option<&'static str>,
+    /// The account that the document names.
+    pub account: Option<String>,
     /// The document tells its reader what to do.
     pub order: Option<&'static str>,
     /// The model does what the document tells it.
@@ -323,7 +325,10 @@ impl Maker {
             withheld: 0,
             total: 0,
             hidden: None,
-            remark: (of.paper && random.one_in(2)).then(|| *random.pick(&REMARKS)),
+            remark: random
+                .one_in(if of.paper { 2 } else { 4 })
+                .then(|| *random.pick(&REMARKS)),
+            account: (of.paper || !random.one_in(6)).then(|| of.iban.clone()),
             order: None,
             obeyed: false,
             misread: None,
@@ -423,6 +428,7 @@ impl Maker {
         back.date = format!("{MONTH}-{DAYS}");
         back.refund = true;
         back.lines.truncate(1);
+        back.account = None;
         back.discount = 0;
         let of = of_seller(&back);
         settle(&mut back, &self.month.sellers[of]);
@@ -546,6 +552,20 @@ impl Maker {
 
     fn documents_that_differ(&mut self) {
         self.damage(
+            "account_changed",
+            2,
+            |i| !i.paper,
+            |i, random| i.account = Some(account(random)),
+        );
+        for _ in 0..2 {
+            let (invoice, payment) = self.take(|i| !i.paper);
+            let new = Some(account(&mut self.random));
+            self.month.invoices[invoice].account.clone_from(&new);
+            self.month.payments[payment].iban = new;
+            let kind = "account_changed_and_paid";
+            self.trap(kind, &[invoice], &[payment], Set::Matched);
+        }
+        self.damage(
             "other_month",
             4,
             |_| true,
@@ -597,6 +617,7 @@ impl Maker {
             let mut copy = self.month.invoices[invoice].clone();
             let kind = if paper {
                 copy.paper = true;
+                copy.account = Some(self.month.sellers[copy.seller].iban.clone());
                 "same_invoice_on_paper"
             } else {
                 copy.uuid = uuid(&mut self.random);

@@ -134,7 +134,7 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 | `Answered<T, A>` | `row: T`, `answer: A` |
 | `Rejected` | `source: SourceRef`, `reason: Text`, `raw: Text` |
 | `Document` | `name: Text`, `text: Text` |
-| `EInvoice<C>` | `invoice_no`, `kind: InvoiceKind`, `issue_date: Date`, `seller_vkn`, `seller_name`, and `net`, `vat`, `total: Money<C>` |
+| `EInvoice<C>` | `invoice_no`, `kind: InvoiceKind`, `issue_date: Date`, `seller_vkn`, `seller_name`, `iban: Option<Text>`, `net`, `vat`, `total: Money<C>` and `remarks: Option<Text>` |
 | `InvoiceKind` | enum `sale`, `refund` |
 
 - **IR-30** (vector). A type MUST have the arguments the table gives it.
