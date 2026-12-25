@@ -1,8 +1,9 @@
-use mandate_card::{Shown, Sight};
+use mandate_card::{Shown, Sight, noted_label};
 use mandate_lang::check::Shape;
 use mandate_lang::ir::Program;
 use mandate_runtime::{Fault, Record, Value};
 
+use super::noted::Noted;
 use super::types::enum_values;
 use super::walk::Eval;
 
@@ -38,38 +39,69 @@ pub(super) fn text(program: &Program, value: &Value) -> Result<String, Fault> {
 
 impl Eval<'_> {
     /// A value as a card shows it, with the labels and the order of the
-    /// program.
+    /// program. A row also says what was noted about the places it came from.
     pub(super) fn sight(&mut self, value: &Value, shape: &Shape) -> Result<Sight, Fault> {
+        let noted = std::mem::take(&mut self.noted);
+        let sight = self.sight_with(&noted, value, shape);
+        self.noted = noted;
+        sight
+    }
+
+    fn sight_with(
+        &mut self,
+        noted: &[Noted],
+        value: &Value,
+        shape: &Shape,
+    ) -> Result<Sight, Fault> {
         Ok(match (value, shape) {
-            (Value::Inferred(value), _) => Sight::Unaccepted(Box::new(self.sight(value, shape)?)),
+            (Value::Inferred(value), _) => {
+                Sight::Unaccepted(Box::new(self.sight_with(noted, value, shape)?))
+            },
             (Value::Option(None), _) => Sight::Nothing,
-            (Value::Option(Some(value)), Shape::Option(inside)) => self.sight(value, inside)?,
-            (Value::Option(Some(value)), _) => self.sight(value, &Shape::Any)?,
+            (Value::Option(Some(value)), Shape::Option(inside)) => {
+                self.sight_with(noted, value, inside)?
+            }
+            (Value::Option(Some(value)), _) => self.sight_with(noted, value, &Shape::Any)?,
             (Value::Enum(e), _) => Sight::Plain(Value::Text(label(self.program, e))),
             (Value::List(items), _) => {
                 let row = shape.row();
                 Sight::List(
                     items
                         .iter()
-                        .map(|item| self.sight(item, row))
+                        .map(|item| self.sight_with(noted, item, row))
                         .collect::<Result<_, _>>()?,
                 )
             }
-            (Value::Record(fields), _) => Sight::Fields(self.shown(fields, shape)?),
+            (Value::Record(fields), _) => {
+                Sight::Fields(self.shown(noted, fields, shape)?)
+            },
             (Value::Row(row), _) => {
-                Sight::Row(self.shown(&row.fields, shape)?, row.sources.clone())
+                let mut shown = self.shown(&[], &row.fields, shape)?;
+                let about = super::noted::about(noted, row);
+                if !about.is_empty() {
+                    shown.push(Shown {
+                        label: noted_label().to_owned(),
+                        value: Sight::Plain(Value::Text(about.join("; "))),
+                    });
+                }
+                Sight::Row(shown, row.sources.clone())
             }
             (plain, _) => Sight::Plain(plain.clone()),
         })
     }
 
-    fn shown(&mut self, record: &Record, shape: &Shape) -> Result<Vec<Shown>, Fault> {
+    fn shown(
+        &mut self,
+        noted: &[Noted],
+        record: &Record,
+        shape: &Shape,
+    ) -> Result<Vec<Shown>, Fault> {
         let mut out = Vec::new();
         for (name, label, shape) in self.fields(record, shape)? {
             let value = record.get(&name).ok_or(Fault::TypeError)?;
             out.push(Shown {
                 label,
-                value: self.sight(value, &shape)?,
+                value: self.sight_with(noted, value, &shape)?,
             });
         }
         Ok(out)

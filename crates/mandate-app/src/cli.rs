@@ -854,7 +854,7 @@ fn told(seen: &Seen, notes: &[String]) -> Done {
     for one in &seen.planned {
         trial(&mut told, one);
     }
-    for note in notes {
+    for note in seen.notes.iter().chain(notes) {
         let _ = writeln!(told, "Note: {}", harmless_name(note));
     }
     if let Some(needs) = seen.needs() {
@@ -873,7 +873,7 @@ fn told(seen: &Seen, notes: &[String]) -> Done {
         all.insert("detail".to_owned(), detail);
         all.insert(
             "notes".to_owned(),
-            Json::List(notes.iter().map(word).collect()),
+            Json::List(seen.notes.iter().chain(notes).map(word).collect()),
         );
     }
     let code = match seen.state.as_str() {

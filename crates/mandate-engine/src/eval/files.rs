@@ -68,15 +68,15 @@ pub(super) fn read(eval: &mut Eval<'_>, reader: &Reader, bytes: &[u8]) -> Result
     let known: &[&str] = match &reader.content {
         Content::Table(name) => {
             sets.table(eval, name, answer)?;
-            &["columns", "file", "numbers", "rejected", "rows"]
+            &["columns", "file", "notes", "numbers", "rejected", "rows"]
         }
         Content::Invoices(currency) => {
             sets.invoices(answer, *currency)?;
-            &["rejected", "rows"]
+            &["notes", "rejected", "rows"]
         }
         Content::Texts => {
             sets.texts(answer)?;
-            &["rejected", "texts"]
+            &["notes", "rejected", "texts"]
         }
     };
     if answer.keys().any(|name| !known.contains(&name.as_str())) {
@@ -101,10 +101,15 @@ pub(super) fn read(eval: &mut Eval<'_>, reader: &Reader, bytes: &[u8]) -> Result
     }
     sets.rejected.sort_by(|(a, _), (b, _)| a.cmp(b));
     let rejected = sets.rejected.into_iter().map(|(_, row)| row).collect();
-    let sets = Record::new([
+    let mut fields = vec![
         ("rows".to_owned(), Value::List(sets.rows)),
         ("rejected".to_owned(), Value::List(rejected)),
-    ]);
+    ];
+    if let Some(notes) = list(answer, "notes")?.filter(|notes| !notes.is_empty()) {
+        let notes = super::noted::stored(notes).ok_or(ANSWER)?;
+        fields.push(("notes".to_owned(), notes));
+    }
+    let sets = Record::new(fields);
     sets.map(Value::Record).map_err(|f| f.name().to_owned())
 }
 
@@ -463,7 +468,7 @@ fn column_type(shape: &Shape) -> (&'static str, Option<Currency>) {
     }
 }
 
-fn place(origin: &Origin) -> String {
+pub(super) fn place(origin: &Origin) -> String {
     let mut out = origin.name().to_owned();
     if let Some(part) = origin.part() {
         out.push_str(" / ");

@@ -414,6 +414,11 @@ Adapters:
 
 Every read returns `.rows` and `.rejected`.
 
+- **IR-108** (case). What a reader noticed and did not refuse, such as a hidden
+  row or a remark, is a note of the read. No value of the program holds it, and
+  it is stored with the result of the read. A question that shows a row says
+  what was noted about the places the row came from.
+
 - **IR-92** (vector). `accept` takes a contract of two parameters, `check` a
   contract of one, and neither may have a human criterion. Refused as
   `contract_parameters` or `human_criterion`. `verify` gives as many arguments

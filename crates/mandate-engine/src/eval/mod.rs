@@ -14,7 +14,10 @@
 //! - `read_text_folder`: `texts`, the text of each file by its name.
 //!
 //! Each may have `rejected`, a list of `file`, `row`, `reason` and `raw`, of
-//! which `reason` alone is always there.
+//! which `reason` alone is always there, and `notes` (IR-108), a list of
+//! `note`, a name in small letters, `count` and `places`, texts. `rows`, a list
+//! of the first and the last number of each run of rows, or `files`, a list of
+//! names, says what the note is about; without both it is about everything.
 //!
 //! A write is given `output`, `name`, and `columns` and `rows`, or `sheets`
 //! with a `name`, `columns` and `rows` each. A column has a `name`, a `type`
@@ -26,6 +29,7 @@ mod answers;
 mod calls;
 mod files;
 mod line;
+mod noted;
 mod show;
 mod types;
 mod walk;

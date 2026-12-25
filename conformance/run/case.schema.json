@@ -74,7 +74,7 @@
     },
     "input": {
       "oneOf": [
-        { "type": "object", "additionalProperties": false, "required": ["file", "rows"], "properties": { "file": { "$ref": "#/$defs/text" }, "rows": { "type": "array", "items": { "type": "object" } } } },
+        { "type": "object", "additionalProperties": false, "required": ["file", "rows"], "properties": { "file": { "$ref": "#/$defs/text" }, "rows": { "type": "array", "items": { "type": "object" } }, "notes": { "type": "array", "minItems": 1, "items": { "type": "object" } } } },
         { "type": "object", "additionalProperties": false, "required": ["texts"], "properties": { "texts": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } } } }
       ]
     },

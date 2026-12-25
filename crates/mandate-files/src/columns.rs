@@ -7,7 +7,7 @@ use mandate_runtime::{
 use crate::cell::{Cell, Format, Grid, GridRow, Mark, Shown, column_name};
 use crate::number::{Style, amount, date, iso, month_of, serial, stored, stored_amount, written};
 use crate::reason::cut;
-use crate::{FileFault, NoteKind, Read, Reason};
+use crate::{About, FileFault, NoteKind, Read, Reason};
 
 /// What a column holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -408,10 +408,15 @@ pub(crate) fn rows(
             read.note(
                 NoteKind::Formula,
                 format!("{}{}", column_name(*column), row.number),
+                About::Rows(vec![(row.number, row.number)]),
             );
         }
         if row.hidden {
-            read.note(NoteKind::HiddenRow, row.number.to_string());
+            read.note(
+                NoteKind::HiddenRow,
+                row.number.to_string(),
+                About::Rows(vec![(row.number, row.number)]),
+            );
         }
         read.lines.push(crate::Line {
             sources,
@@ -457,15 +462,19 @@ fn record(
 
 fn notes(read: &mut Read, grid: &Grid, header: &Header, above: &[GridRow]) {
     for row in above.iter().filter(|row| !row.is_blank()) {
-        read.note(NoteKind::AboveHeader, row.number.to_string());
+        read.note(
+            NoteKind::AboveHeader,
+            row.number.to_string(),
+            About::Rows(Vec::new()),
+        );
     }
     if grid.hidden {
-        read.note(NoteKind::HiddenSheet, "");
+        read.note(NoteKind::HiddenSheet, "", About::All);
     }
     for (_, at) in &header.wanted {
         let hides = |(first, last): &(usize, usize)| (first..=last).contains(&at);
         if grid.hidden_columns.iter().any(hides) {
-            read.note(NoteKind::HiddenColumn, column_name(*at));
+            read.note(NoteKind::HiddenColumn, column_name(*at), About::All);
         }
     }
     let line = grid.rows.get(header.at).map_or(0, |row| row.number);
@@ -476,7 +485,11 @@ fn notes(read: &mut Read, grid: &Grid, header: &Header, above: &[GridRow]) {
                 column_name(*left),
                 column_name(*right)
             );
-            read.note(NoteKind::MergedCells, place);
+            read.note(
+                NoteKind::MergedCells,
+                place,
+                About::Rows(vec![(*top, *bottom)]),
+            );
         }
     }
 }

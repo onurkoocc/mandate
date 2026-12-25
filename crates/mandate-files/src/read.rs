@@ -1,6 +1,6 @@
 use mandate_runtime::{Record, Row, Sources, Value};
 
-use crate::notes::{Note, NoteKind, add};
+use crate::notes::{About, Note, NoteKind, add};
 use crate::reason::{Language, Reason};
 
 /// A file of a folder.
@@ -39,8 +39,8 @@ fn row(fields: Record, sources: &Sources) -> Value {
 }
 
 impl Read {
-    pub(crate) fn note(&mut self, kind: NoteKind, place: impl Into<String>) {
-        add(&mut self.notes, kind, place.into());
+    pub(crate) fn note(&mut self, kind: NoteKind, place: impl Into<String>, about: About) {
+        add(&mut self.notes, kind, place.into(), about);
     }
 
     /// The rows and files.

@@ -232,6 +232,18 @@ of four. That a number is valid does not mean that it was given to someone.
 `merged_cells`, `picture`, `remark`, `payable_differs`, `tax_not_named`. Each
 has a count and its first twenty places.
 
+A person gets them at two places, and a program at none. The result of a run
+names for each read how many rows were read, the first five that were not, with
+the reason, and every note; so does `status RUN` for as long as the values of the
+run are kept. A question that shows a row, also a sample or a file to approve,
+says under `Noted by the reader` what was noted about the places the row came
+from.
+
+An adapter of your own notes in the same way: `notes` in the answer to a read,
+a list of `note`, a name in small letters, `count` and `places`. `rows`, such as
+`[[7, 9]]` for the rows 7 to 9, or `files`, a list of names, says what the note
+is about; without both it is about every row of the read.
+
 ## Limits
 
 Counted while reading, before the memory is taken. More is `too_large`.

@@ -9,7 +9,7 @@
 )]
 
 use mandate_files::{
-    CellKind, Column, FileFault, FolderFile, Language, Limits, NoteKind, Read, Reason, Sheet,
+    About, CellKind, Column, FileFault, FolderFile, Language, Limits, NoteKind, Read, Reason, Sheet,
     check_csv, check_workbook, columns_of_rejected, read_csv, read_efatura, read_sheet,
     read_text_folder, write_csv, write_workbook,
 };
@@ -329,6 +329,16 @@ fn a_cell_of_a_workbook_is_read_by_what_it_holds() {
             (NoteKind::MergedCells, 1, "A3:A4".to_owned()),
             (NoteKind::Formula, 2, "B3 B6".to_owned()),
             (NoteKind::HiddenRow, 1, "3".to_owned()),
+        ]
+    );
+    let about: Vec<&About> = read.notes().iter().map(|note| &note.about).collect();
+    assert_eq!(
+        about[..4],
+        [
+            &About::All,
+            &About::Rows(vec![(3, 4)]),
+            &About::Rows(vec![(3, 3), (6, 6)]),
+            &About::Rows(vec![(3, 3)]),
         ]
     );
     let origin = read.lines()[3].sources.origins()[0].clone();

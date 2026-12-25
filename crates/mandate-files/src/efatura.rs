@@ -2,7 +2,7 @@ use mandate_runtime::{Currency, Date, Dec, Enum, Money, Origin, Record, Sources,
 
 use crate::reason::cut;
 use crate::xml::{Event, Reader, local, text};
-use crate::{FileFault, FolderFile, Limits, Line, NoteKind, Read, Reason};
+use crate::{About, FileFault, FolderFile, Limits, Line, NoteKind, Read, Reason};
 
 const UBL: &str = "urn:oasis:names:specification:ubl:schema:xsd:";
 const SALES: &[&str] = &[
@@ -498,7 +498,7 @@ pub fn read_efatura<'a>(
         let row = match found {
             Ok(invoice) => {
                 for note in invoice.notes {
-                    read.note(note, file.name);
+                    read.note(note, file.name, About::Files(vec![file.name.to_owned()]));
                 }
                 Ok(invoice.fields)
             }

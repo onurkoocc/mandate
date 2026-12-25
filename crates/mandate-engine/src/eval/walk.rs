@@ -13,6 +13,7 @@ use mandate_runtime::{
 };
 
 use super::line::Line;
+use super::noted::Noted;
 use super::show;
 use super::types::{Known, inferred, is_marked, released};
 use crate::seam::{Ended, Returned, Stop, Write};
@@ -152,6 +153,7 @@ pub(super) struct Eval<'p> {
     pub(super) writes: Vec<Write>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) undecided: Vec<Accepted>,
+    pub(super) noted: Vec<Noted>,
 }
 
 impl<'p> Eval<'p> {
@@ -175,6 +177,7 @@ impl<'p> Eval<'p> {
             writes: Vec::new(),
             evidence: Vec::new(),
             undecided: Vec::new(),
+            noted: Vec::new(),
         }
     }
 

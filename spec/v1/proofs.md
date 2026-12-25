@@ -107,6 +107,7 @@ the faults in its list, that a test fails.
 | IR-84 | case | `type_error`, `not_accepted` | case IR-100; case IR-74; case IR-80; case IR-83 |
 | IR-90 | vector |  | `ir/programs.json`: an argument missing, an argument too many, a parameter given twice, a parameter that does not exist; `ir/texts.json`: arguments of a fn by name; case D05; case D05a; case D05b |
 | IR-91 | vector | `wrong_argument` | `ir/programs.json`: a rounding mode missing, a function value as a value, an output read as an input, an input as a value |
+| IR-108 | case |  | case IR-108 |
 | IR-92 | vector |  | `ir/texts.json`: a program with every other construct, a contract of two in check, a human criterion in check |
 | IR-99 | vector | `verify_value` | `ir/texts.json`: the verified value is an argument, the verified value is the second argument, a value that the contract never sees, an equal value that is written in another way |
 | IR-107 | vector | `untested_value` | `ir/texts.json`: a contract that tests nothing, in check, a contract that tests nothing, in verify, a contract that tests another parameter, a contract that a person tests |

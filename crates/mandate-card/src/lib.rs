@@ -78,6 +78,33 @@ pub fn question(request: &Json, setting: &Setting<'_>, kept: Kept, locale: &str)
     Some(made(locale, words, text, kept))
 }
 
+/// The label under which a row says what its reader noted.
+#[must_use]
+pub fn noted_label() -> &'static str {
+    ENGLISH.noted
+}
+
+/// What a note of a reader says, by its name. A name that is not known here is
+/// given as it is.
+#[must_use]
+pub fn noted(name: &str) -> String {
+    let words = &ENGLISH;
+    match name {
+        "above_header" => words.noted_above,
+        "formula" => words.noted_formula,
+        "hidden_row" => words.noted_row,
+        "hidden_column" => words.noted_column,
+        "hidden_sheet" => words.noted_sheet,
+        "merged_cells" => words.noted_merged,
+        "picture" => words.noted_picture,
+        "remark" => words.noted_remark,
+        "payable_differs" => words.noted_payable,
+        "tax_not_named" => words.noted_tax,
+        other => return other.replace('_', " "),
+    }
+    .to_owned()
+}
+
 /// The card on which the owner approves a package and a binding in a mode:
 /// the documents of `spec/v1/lock.md`, the program, and the manifest of each
 /// adapter that the package pins. `None` also when one of them is missing.
