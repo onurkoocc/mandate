@@ -370,6 +370,11 @@ fn a_stop_carries_its_name() {
     assert_eq!(ops::equal(&guess, &one), Err(Fault::NotAccepted));
     assert_eq!(ops::add(&guess, &one), Err(Fault::NotAccepted));
     assert_eq!(table::key_text(&none), Err(Fault::TypeError));
+    let numbers = [one.clone(), half.clone()];
+    assert_eq!(ops::is_in(&one, &numbers), Ok(true));
+    assert_eq!(ops::is_in(&Value::Int(2.into()), &numbers), Ok(false));
+    let mixed = [one.clone(), words.clone()];
+    assert_eq!(ops::is_in(&one, &mixed), Err(Fault::TypeError));
     let sum = |rows: &[Value], of| table::sum(rows, of, itself);
     assert_eq!(sum(&[], SumOf::AnyMoney), Err(Fault::EmptySum));
     let zero = SumOf::Money(Currency::parse("TRY").unwrap());
