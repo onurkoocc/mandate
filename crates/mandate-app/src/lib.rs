@@ -11,6 +11,7 @@ mod local;
 pub mod mcp;
 mod program;
 mod reasons;
+mod rights;
 mod say;
 mod session;
 mod terminal;

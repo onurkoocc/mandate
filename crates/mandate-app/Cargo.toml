@@ -33,6 +33,11 @@ verify-journal = { path = "../verify-journal" }
 [target.'cfg(unix)'.dev-dependencies]
 nix = { version = "=0.32.0", default-features = false, features = ["fs", "process", "signal", "term"] }
 
+# The pseudo console of the tests. The workspace forbids unsafe code, so the
+# calls to Windows have to be a crate's; this one is wezterm's own.
+[target.'cfg(windows)'.dev-dependencies]
+portable-pty = "=0.9.0"
+
 # The digest of the readers and writers that are built in.
 [build-dependencies]
 sha2 = { version = "=0.11.1", default-features = false }
