@@ -11,6 +11,11 @@ runtime. `crates/mandate-conformance` runs them on `crates/mandate-engine`. A ca
 that needs something the runtime cannot do yet is pending, which is never counted
 as passed.
 
+`crates/mandate-conformance/tests/twins/` holds twins of the recorded runs of the old
+runtime in `vectors/run-traces/`: programs of 1.0 that are held to what a trace shows,
+with a named rule for each difference. `twins.json` also names every kept behaviour
+that has no twin, with the reason.
+
 ## A case
 
 `conformance/run/<ID>/` holds `case.json`, closed by `case.schema.json`, and

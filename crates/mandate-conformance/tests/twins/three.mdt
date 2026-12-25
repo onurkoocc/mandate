@@ -1,0 +1,18 @@
+mandate @ 1.0
+module test.twin @ 1.0
+use adapters.csv.{write_new_csv}
+
+role owner "Owner"
+output out: Folder "Results"
+type Row = { no: Text, n: Int }
+
+workflow Twin(a: Text, b: Text, c: Text) -> Bool
+  owner owner
+  caps [fs.write_new(out)]
+  budget { time: 30d }
+{
+  write_new_csv(out, "{a}.csv", [Row { no: a, n: 1 }])
+  write_new_csv(out, "{b}.csv", [Row { no: b, n: 2 }])
+  write_new_csv(out, "{c}.csv", [Row { no: c, n: 3 }])
+  true
+}
