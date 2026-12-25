@@ -4,9 +4,11 @@ use crate::crypto::{Key, base64url, commitment, digest, raw_digest, signed_bytes
 use crate::decision;
 use crate::fault::{Check, Fault, fault, must, named};
 use crate::format::{features, format, no_deeper_than_60};
+use crate::price::KINDS_OF_TOKENS;
 use crate::program::{Program, no_looser};
 use crate::read::read;
 use crate::schema::schemas;
+use crate::times::in_range;
 use crate::value::Value;
 
 const LINE_BYTES: usize = 16 * 1024 * 1024;
@@ -197,7 +199,7 @@ fn is_slot(value: &Value) -> bool {
     has("commit") && has("of") && has("class")
 }
 
-pub(crate) const ANCHORED: [&str; 11] = [
+pub(crate) const ANCHORED: [&str; 12] = [
     "run_accepted",
     "run_running",
     "run_waiting",
@@ -206,12 +208,13 @@ pub(crate) const ANCHORED: [&str; 11] = [
     "run_failed",
     "run_cancelled",
     "package_approved",
+    "egress_approved",
     "decision_received",
     "action_committed",
     "payload_erased",
 ];
 
-pub(crate) const EVENTS: [&str; 47] = [
+pub(crate) const EVENTS: [&str; 48] = [
     "run_accepted",
     "run_running",
     "run_waiting",
@@ -220,6 +223,7 @@ pub(crate) const EVENTS: [&str; 47] = [
     "run_failed",
     "run_cancelled",
     "package_approved",
+    "egress_approved",
     "tariff_recorded",
     "lease_acquired",
     "lease_revoked",
@@ -579,6 +583,12 @@ impl Export {
     }
 }
 
+fn is_tariff(value: &Value) -> bool {
+    let bands = value.get("bands").items().iter();
+    let mut prices = bands.flat_map(|band| KINDS_OF_TOKENS.map(|kind| band.get(kind).str()));
+    schemas().lock("Tariff", value).is_ok() && prices.all(in_range)
+}
+
 fn payload(line: &Value, erased: bool) -> Check {
     let (value, salt, data) = (line.get("value"), line.get("salt"), line.get("data"));
     let of = line.get("of").str();
@@ -590,6 +600,8 @@ fn payload(line: &Value, erased: bool) -> Check {
             let formed = match of {
                 "file" => schemas().decision("digest", value).is_ok(),
                 "card" => value.text().is_some(),
+                "tariff" => is_tariff(value),
+                "manifest" => schemas().journal("manifest", value).is_ok(),
                 _ => true,
             };
             must(formed, "payload_mismatch")?;

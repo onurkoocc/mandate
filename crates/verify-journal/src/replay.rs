@@ -5,6 +5,7 @@ use crate::crypto::digest;
 use crate::decision::{self, until};
 use crate::export::{At, Export, Step, Trust};
 use crate::fault::{Check, fault, must};
+use crate::price::{KINDS_OF_TOKENS, is_price};
 use crate::program::Program;
 use crate::times::{DAY, decimals, millis};
 use crate::value::Value;
@@ -19,6 +20,8 @@ enum Call {
 
 struct Attempt<'a> {
     call: Call,
+    kind: &'a str,
+    request: &'a str,
     reserved: &'a Value,
     cost_open: bool,
 }
@@ -76,6 +79,8 @@ pub(crate) struct Replay<'a> {
     decisions: BTreeMap<&'a str, &'a Value>,
     records: BTreeMap<&'a str, &'a Value>,
     named: Vec<&'a str>,
+    values: BTreeMap<&'a str, &'a Value>,
+    tariffs: Vec<Option<&'a Value>>,
     accepted: &'a Value,
     event: &'a Value,
     hash: &'a str,
@@ -133,6 +138,7 @@ fn allowed(state: &str, kind: &str) -> bool {
         "accepted" => matches!(
             kind,
             "package_approved"
+                | "egress_approved"
                 | "tariff_recorded"
                 | "lease_acquired"
                 | "lease_revoked"
@@ -159,6 +165,12 @@ pub(crate) fn replay<'a>(export: &'a Export, trust: &'a Trust) -> Step<Replay<'a
             .map(|line| (id(&line.value), line.value.get("record")))
             .collect(),
         named: Vec::new(),
+        values: export
+            .of("payload")
+            .filter(|line| line.value.get("state").str() == "present")
+            .map(|line| (line.value.get("commit").str(), line.value.get("value")))
+            .collect(),
+        tariffs: Vec::new(),
         accepted: export.accepted().at(1)?,
         event: &export.header,
         hash: "",
@@ -235,7 +247,20 @@ impl<'a> Replay<'a> {
             }));
         }
         match kind {
-            "package_approved" => self.package_approved(),
+            "package_approved" => {
+                let id = self.data("decision").str();
+                let mode = self.approval()?;
+                must(self.spent.insert(id), "decision_reused")?;
+                self.same_mode(mode)?;
+                self.approved.insert(mode);
+                Ok(())
+            }
+            "egress_approved" => self.egress_approved(),
+            "tariff_recorded" => {
+                let tariff = self.data("tariff").get("commit").str();
+                self.tariffs.push(self.values.get(tariff).copied());
+                Ok(())
+            }
             "lease_acquired" => self.lease_acquired(),
             "lease_revoked" => self.lease_revoked(),
             "cancel_requested" => {
@@ -244,7 +269,7 @@ impl<'a> Replay<'a> {
             }
             "command_dispatched" => self.command_dispatched(),
             "command_completed" => self.command_completed(),
-            "command_throttled" => self.answer(Call::Throttled, false),
+            "command_throttled" => self.answer(Call::Throttled, false).map(|_| ()),
             "charge_possible" => self.charge_possible(),
             "charge_settled" => self.charge_settled(),
             "map_started" | "map_ended" => self.map(kind == "map_started"),
@@ -365,7 +390,7 @@ impl<'a> Replay<'a> {
         Ok(envelope.get("record"))
     }
 
-    fn unasked(&mut self, kind: &str, subject: Value, package: [&Value; 2]) -> Check<&'a Value> {
+    fn unasked(&self, kind: &str, subject: Value, package: [&Value; 2]) -> Check<&'a Value> {
         let id = self.data("decision").str();
         let expires = self
             .decisions
@@ -383,19 +408,60 @@ impl<'a> Replay<'a> {
             ("shown", shown(card)),
             ("hidden", card.get("hidden").clone()),
         ];
-        let record = self.check(id, &context)?;
-        must(self.spent.insert(id), "decision_reused")?;
-        Ok(record)
+        self.check(id, &context)
     }
 
-    fn package_approved(&mut self) -> Check {
+    fn approval(&self) -> Check<&'a str> {
         let package = self.accepted.get("package");
         let binding = self.accepted.get("binding");
         let record = self.unasked("approve_package", package.clone(), [package, binding])?;
-        let mode = self.data("mode");
-        must(mode == record.get("terms").get("mode"), "terms_mismatch")?;
-        self.approved.insert(mode.str());
-        Ok(())
+        Ok(record.get("terms").get("mode").str())
+    }
+
+    fn same_mode(&self, signed: &str) -> Check {
+        must(self.data("mode").str() == signed, "terms_mismatch")
+    }
+
+    fn egress_approved(&self) -> Check {
+        let signed = self.approval()?;
+        self.same_mode(signed)?;
+        let mode = self.accepted.get("mode").str();
+        let covers = !matches!(mode, "supervised" | "live") || signed == mode || signed == "live";
+        must(covers, "egress_not_approved")
+    }
+
+    /// Whether the cost that the event names can be that of this attempt (JNL-94).
+    fn costs(&self, kind: &str, request: &str) -> Check {
+        let cost = self.data("cost");
+        let by_kind = cost.get("by_kind");
+        if cost.is_null() {
+            return Ok(());
+        }
+        if kind != "infer" {
+            return must(by_kind.is_null(), "cost_mismatch");
+        }
+        let counts = KINDS_OF_TOKENS.map(|kind| by_kind.get(kind).num());
+        let sum = counts.iter().try_fold(0_i64, |sum, n| sum.checked_add(*n));
+        let whole = !by_kind.is_null() && cost.get("tokens").int() == sum;
+        must(whole, "cost_mismatch")?;
+        let request = self.values.get(request);
+        let tariffs: Option<Vec<_>> = self.tariffs.iter().copied().collect();
+        let (Some(request), Some(tariffs)) = (request, tariffs) else {
+            return Ok(());
+        };
+        let own = |tariff: &&&Value| {
+            ["model", "provider"]
+                .iter()
+                .all(|name| tariff.get(name) == request.get(name))
+        };
+        let own: Vec<_> = tariffs.iter().filter(own).collect();
+        let spend = cost.get("spend");
+        let fits = match own.as_slice() {
+            [] => spend.is_null(),
+            [tariff] => is_price(tariff, &counts, spend, self.at()),
+            _ => false,
+        };
+        must(fits, "cost_mismatch")
     }
 
     fn lease_acquired(&mut self) -> Check {
@@ -416,6 +482,8 @@ impl<'a> Replay<'a> {
     fn command_dispatched(&mut self) -> Check {
         must(!self.stopped, "send_after_stop")?;
         let reserved = self.data("reserved");
+        let (kind, request) = (self.data("kind").str(), self.data("request"));
+        let request = request.get("commit").str();
         let attempt = self.data("attempt").clone();
         let attempts = self.commands.entry(self.command()).or_default();
         let free = attempts.last().is_none_or(|last| match last.call {
@@ -427,13 +495,15 @@ impl<'a> Replay<'a> {
         must(free && attempt == next, "command_order")?;
         attempts.push(Attempt {
             call: Call::Sent,
+            kind,
+            request,
             reserved,
             cost_open: false,
         });
         Ok(())
     }
 
-    fn answer(&mut self, call: Call, cost_open: bool) -> Check {
+    fn answer(&mut self, call: Call, cost_open: bool) -> Check<(&'a str, &'a str)> {
         let attempt = self.data("attempt");
         let attempts = self.commands.get_mut(self.command());
         let last = attempts.filter(|all| *attempt == Value::from(all.len()));
@@ -442,7 +512,7 @@ impl<'a> Replay<'a> {
         let sent = sent.ok_or(fault("command_order"))?;
         sent.call = call;
         sent.cost_open = cost_open;
-        Ok(())
+        Ok((sent.kind, sent.request))
     }
 
     fn command_completed(&mut self) -> Check {
@@ -453,7 +523,8 @@ impl<'a> Replay<'a> {
             !fault.is_null()
         };
         must(fits, "command_order")?;
-        self.answer(Call::Answered, self.data("cost").is_null())
+        let (kind, request) = self.answer(Call::Answered, self.data("cost").is_null())?;
+        self.costs(kind, request)
     }
 
     fn charge_possible(&mut self) -> Check {
@@ -469,8 +540,10 @@ impl<'a> Replay<'a> {
         let attempts = self.commands.get_mut(self.command());
         let attempt = attempts.and_then(|all| all.get_mut(at.checked_sub(1)?));
         let open = attempt.filter(|attempt| attempt.cost_open);
-        open.ok_or(fault("command_order"))?.cost_open = false;
-        Ok(())
+        let open = open.ok_or(fault("command_order"))?;
+        open.cost_open = false;
+        let (kind, request) = (open.kind, open.request);
+        self.costs(kind, request)
     }
 
     fn map(&mut self, starts: bool) -> Check {

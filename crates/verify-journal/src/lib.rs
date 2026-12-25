@@ -16,6 +16,7 @@ mod export;
 mod fault;
 mod format;
 mod pattern;
+mod price;
 mod program;
 mod read;
 mod replay;

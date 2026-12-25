@@ -62,6 +62,10 @@ impl Schemas {
         self.definition(DECISION, definition, value)
     }
 
+    pub(crate) fn lock(&self, definition: &str, value: &Value) -> Check {
+        self.definition(LOCK, definition, value)
+    }
+
     fn definition(&self, file: &str, definition: &str, value: &Value) -> Check {
         self.refer(file, &format!("#/$defs/{definition}"), value)
             .map_err(shape)
