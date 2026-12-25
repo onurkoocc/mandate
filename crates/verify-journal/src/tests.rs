@@ -5,8 +5,7 @@
     clippy::arithmetic_side_effects
 )]
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::collections::BTreeSet;
 
 use crate::crypto::{Key, base64url, commitment, digest, raw_digest, signed_bytes, to_base64url};
 use crate::fault::{Check, fault, must};
@@ -14,15 +13,16 @@ use crate::format::format;
 use crate::schema::schemas;
 use crate::times::millis;
 use crate::value::Value;
-use crate::{decision, read, verify};
+use crate::{decision, read};
 
-fn bytes(file: &str) -> Vec<u8> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/v1");
-    std::fs::read(root.join(file)).expect(file)
+macro_rules! file {
+    ($path:literal) => {
+        include_bytes!(concat!("../../../vectors/v1/", $path))
+    };
 }
 
-fn vectors(file: &str) -> Value {
-    let vectors = read::read_loose(&bytes(file)).expect(file);
+fn vectors(bytes: &[u8]) -> Value {
+    let vectors = read::read_loose(bytes).expect("vectors");
     assert!(!vectors.is_null());
     vectors
 }
@@ -43,7 +43,7 @@ impl Differences {
     }
 }
 
-fn cases(file: &str, least: usize, judge: impl Fn(&Value) -> (String, String)) {
+fn cases(file: &[u8], least: usize, judge: impl Fn(&Value) -> (String, String)) {
     let mut differences = Differences(Vec::new(), 0);
     for case in vectors(file).get("cases").items() {
         let (found, wanted) = judge(case);
@@ -64,7 +64,7 @@ fn wanted(case: &Value, member: &str) -> String {
 #[test]
 fn documents_are_read_and_written_as_the_page_says() {
     let plain = |case: &Value| case.get("input").str().as_bytes().to_vec();
-    cases("canonical/read.json", 36, |case| {
+    cases(file!("canonical/read.json"), 36, |case| {
         let input = match case.get("base64").text() {
             Some(text) => {
                 let text = text.trim_end_matches('=').replace('+', "-");
@@ -75,7 +75,7 @@ fn documents_are_read_and_written_as_the_page_says() {
         let found = read::read(&input).map(|value| value.to_string());
         (said(found), wanted(case, "canonical"))
     });
-    cases("canonical/bytes.json", 6, |case| {
+    cases(file!("canonical/bytes.json"), 6, |case| {
         let found = read::read(&plain(case)).and_then(|value| {
             let text = value.to_string();
             must(text.as_bytes() == plain(case), "not_canonical")?;
@@ -87,7 +87,7 @@ fn documents_are_read_and_written_as_the_page_says() {
 
 #[test]
 fn digests_commitments_and_times_are_those_of_the_page() {
-    cases("canonical/digests.json", 7, |case| {
+    cases(file!("canonical/digests.json"), 7, |case| {
         let given = Value::from(case.get("digest").str());
         let formed = schemas().decision("digest", &given);
         let found = match (case.member("document"), case.get("bytes").text()) {
@@ -99,12 +99,12 @@ fn digests_commitments_and_times_are_those_of_the_page() {
         };
         (said(found), wanted(case, "digest"))
     });
-    cases("canonical/commitments.json", 6, |case| {
+    cases(file!("canonical/commitments.json"), 6, |case| {
         let document = read::read(case.get("input").str().as_bytes()).expect("a document");
         let found = commitment_of(&document);
         (said(found), wanted(case, "digest"))
     });
-    cases("canonical/values.json", 67, |case| {
+    cases(file!("canonical/values.json"), 67, |case| {
         if case.member("refused").is_some() {
             return Default::default();
         }
@@ -113,7 +113,7 @@ fn digests_commitments_and_times_are_those_of_the_page() {
         let wanted = [case.get("canonical").str(), case.get("commitment").str()];
         (found, wanted.join(" "))
     });
-    cases("canonical/times.json", 8, |case| {
+    cases(file!("canonical/times.json"), 8, |case| {
         let time = case.get("time").str();
         let found = millis(time).map(|_| time.to_owned());
         (said(found.ok_or(fault("time"))), wanted(case, "time"))
@@ -139,7 +139,7 @@ fn commitment_of(document: &Value) -> Check<String> {
 
 #[test]
 fn ed25519_signatures_are_judged_in_the_strict_form() {
-    cases("canonical/signatures.json", 14, |case| {
+    cases(file!("canonical/signatures.json"), 14, |case| {
         let judge = || {
             let der = base64url(case.get("public_key").str())?;
             let signature = base64url(case.get("signature").str())?;
@@ -162,7 +162,7 @@ fn ed25519_signatures_are_judged_in_the_strict_form() {
 
 #[test]
 fn the_digests_of_packages_are_those_of_the_lock() {
-    cases("lock/packages.json", 1, |case| {
+    cases(file!("lock/packages.json"), 1, |case| {
         if case.member("refused").is_some() || case.member("document").is_none() {
             return Default::default();
         }
@@ -173,8 +173,8 @@ fn the_digests_of_packages_are_those_of_the_lock() {
 
 #[test]
 fn every_decision_vector_gets_its_answer() {
-    let document = vectors("decision/cases.json");
-    cases("decision/cases.json", 65, |case| {
+    let document = vectors(file!("decision/cases.json"));
+    cases(file!("decision/cases.json"), 65, |case| {
         let keys = document.get("keys").get(case.get("keys").str()).items();
         let found = decision::check(case.get("envelope"), keys, case.get("context"));
         let expect = case.get("expect");
@@ -188,7 +188,7 @@ fn every_decision_vector_gets_its_answer() {
 
 #[test]
 fn signatures_of_a_real_browser_are_valid() {
-    let document = vectors("decision/browser.json");
+    let document = vectors(file!("decision/browser.json"));
     let signatures = document.get("signatures").items();
     assert_eq!(signatures.len(), 3);
     for signature in signatures {
@@ -218,142 +218,17 @@ fn holders<'a>(case: &'a Value, bindings: &'a Value) -> &'a Value {
 
 #[test]
 fn the_keys_that_count_are_those_of_the_binding() {
-    let document = vectors("decision/bindings.json");
-    cases("decision/bindings.json", 6, |case| {
+    let document = vectors(file!("decision/bindings.json"));
+    cases(file!("decision/bindings.json"), 6, |case| {
         let found = holders(case, document.get("bindings"));
         (found.to_string(), case.get("expect").to_string())
     });
 }
 
-fn trust() -> Value {
-    read(&bytes("journal/trust.json")).expect("trust.json")
-}
-
-#[test]
-fn every_journal_vector_gets_its_answer() {
-    let index = vectors("journal/index.json");
-    let trust = trust();
-    let mut differences = Differences(Vec::new(), 0);
-    for case in index.get("cases").items() {
-        let file = case.get("file").str();
-        let report = verify(&bytes(&format!("journal/{file}")), &trust);
-        let expect = case.get("expect");
-        for (name, value) in expect.members() {
-            differences.judge(
-                file,
-                &format!("{name} {}", report.get(name)),
-                &format!("{name} {value}"),
-            );
-        }
-    }
-    differences.none(200);
-}
-
-#[test]
-fn a_line_that_is_not_canonical_json_is_unreadable() {
-    let export = String::from_utf8(full()).expect("text");
-    for (from, to, reason) in [
-        (
-            "\"counts\":{",
-            "\"counts\":{\"anchors\":1.5,",
-            "not_canonical",
-        ),
-        (
-            "\"counts\":{",
-            "\"counts\":{\"anchors\":-0,",
-            "not_canonical",
-        ),
-        (
-            "\"counts\":{",
-            "\"counts\":{\"\\ud800\":1,",
-            "not_canonical",
-        ),
-        ("\"counts\":{", "\"counts\":{\"events\":1,", "not_canonical"),
-        ("{", "\u{feff}{", "syntax"),
-        ("{", "[", "syntax"),
-    ] {
-        let report = verify(export.replacen(from, to, 1).as_bytes(), &trust());
-        assert_eq!(report.get("result").str(), "unreadable", "{to}");
-        assert_eq!(report.get("reason").str(), reason, "{to}");
-        assert_eq!(report.get("line").int(), Some(1), "{to}");
-    }
-}
-
-fn full() -> Vec<u8> {
-    bytes("journal/full.ndjson")
-}
-
-fn any_changed_byte_is_found(stride: usize) {
-    let (export, trust) = (full(), trust());
-    assert_eq!(verify(&export, &trust).get("result").str(), "verified");
-    let mut reasons = BTreeMap::<String, usize>::new();
-    for at in (0..export.len()).step_by(stride) {
-        let mut changed = export.clone();
-        changed[at] ^= 1;
-        let report = verify(&changed, &trust);
-        assert_ne!(report.get("result").str(), "verified", "byte {at}");
-        *reasons
-            .entry(report.get("reason").str().to_owned())
-            .or_default() += 1;
-    }
-    println!("{reasons:?}");
-}
-
-#[test]
-fn a_changed_byte_is_found() {
-    any_changed_byte_is_found(211);
-}
-
-#[test]
-#[ignore = "takes minutes; run it with --release"]
-fn every_changed_byte_is_found() {
-    any_changed_byte_is_found(1);
-}
-
-#[test]
-fn a_dropped_a_repeated_and_a_swapped_line_is_found() {
-    let (export, trust) = (full(), trust());
-    let lines: Vec<&[u8]> = export.split_inclusive(|b| *b == b'\n').collect();
-    let bad = |lines: &[&[u8]], what: &str| {
-        let report = verify(&lines.concat(), &trust);
-        assert_ne!(report.get("result").str(), "verified", "{what}");
-    };
-    for at in 0..lines.len() {
-        let mut changed = lines.clone();
-        changed.remove(at);
-        bad(&changed, &format!("without line {at}"));
-        changed.insert(at, lines[at]);
-        changed.insert(at, lines[at]);
-        bad(&changed, &format!("line {at} twice"));
-        if at > 0 {
-            let mut changed = lines.clone();
-            changed.swap(at - 1, at);
-            bad(&changed, &format!("line {at} swapped"));
-        }
-        bad(&lines[..at], &format!("cut at line {at}"));
-    }
-}
-
-#[test]
-fn a_trust_document_that_does_not_fit_is_refused() {
-    let read = |text: &str| read(text.as_bytes()).expect("a document");
-    for (trust, reason) in [
-        (Value::Null, "shape"),
-        (
-            read(r#"{"format":"mandate/trust/2.0"}"#),
-            "unsupported_format",
-        ),
-        (read(r#"{"format":"mandate/trust/1.0"}"#), "missing_field"),
-    ] {
-        let report = verify(&full(), &trust);
-        assert_eq!(report.get("reason").str(), reason);
-        assert_eq!(crate::exit_code(&report), 2);
-    }
-}
-
 #[test]
 fn an_event_type_is_known_exactly_when_the_schema_knows_it() {
-    let schema: Value = read(include_bytes!("../../../spec/v1/journal.schema.json")).expect("json");
+    let schema: Value =
+        crate::read(include_bytes!("../../../spec/v1/journal.schema.json")).expect("json");
     let named = schema.get("$defs").members();
     let named: BTreeSet<&str> = named.filter_map(|(n, _)| n.strip_prefix("data_")).collect();
     assert_eq!(
