@@ -321,6 +321,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mandate-host"
+version = "1.0.0"
+dependencies = [
+ "mandate-lang",
+ "mandate-runtime",
+ "sha2",
+]
+
+[[package]]
 name = "mandate-ir"
 version = "1.0.0"
 dependencies = [

@@ -1,0 +1,16 @@
+[package]
+name = "mandate-host"
+description = "The outside of Mandate 1.0: the gate that files pass, the host that runs adapters over MCP, and the core readers and writers of files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mandate-lang = { path = "../mandate-lang" }
+mandate-runtime = { path = "../mandate-runtime" }
+sha2 = { version = "=0.11.1", default-features = false }
+
+[lints]
+workspace = true
