@@ -4,23 +4,37 @@ use std::rc::Rc;
 use mandate_card::Request;
 use mandate_lang::adapter::{Adapter, Operation};
 use mandate_lang::check::Checked;
-use mandate_lang::ir::{self, DefinitionKind, Program};
-use mandate_lang::tariff::{Band, Tariff};
+use mandate_lang::ir::{self, CapabilityKind, DefinitionKind, Program};
+use mandate_lang::tariff::Tariff;
 use mandate_ledger::{Amounts, Class, Error as Refused, Purpose, State, Tx, raw_digest, time_text};
-use mandate_runtime::{Dec, Int, Json, Value};
+use mandate_runtime::{Dec, Fault as Broken, Int, Json, Value};
 
 use crate::eval;
 use crate::journal::{Journal, Look, Part, Plan, Planned, Step, halt};
 use crate::json::{NULL, as_int, as_text, get, int, number, object, optional, text, word};
-use crate::log::Did;
+use crate::log::{Did, PAUSE, REFUSED, SENT};
+use crate::outside::SHARE;
 use crate::seam::{Approval, Ask, Core, Fault, Halted, Infer, Proof, Read, Stop, Verdict, Why};
-use crate::{Asked, Call, Called, Error, Outside, Settings};
+use crate::{Asked, Call, Called, Error, Outside, Permit, Sent, Settings, Tokens};
 
 /// What the commands of the core itself start with.
 pub(crate) const CORE: &str = "/.core/";
 const MOST_LOST: i64 = 3;
-const MOST_THROTTLED: i64 = 5;
+/// How often a command is sent again after a wait.
+const MOST_PAUSES: i64 = 5;
+/// The longest wait for which a run does not turn to a person.
+const LONGEST_PAUSE: i64 = 60_000;
+const FIRST_PAUSE: i64 = 2000;
+/// How long a run may wait before it looks for a cancel and a halt again.
+const LOOK: i64 = 1000;
+const MAX_WAIT: i64 = 1_000_000_000_000;
+/// Beyond it some services ask a higher price for the whole request.
+const MOST_GIVEN: i64 = 100_000;
+/// What one of `<`, `>` and `&` may grow by when it is written for a model.
+const ESCAPED: i64 = 5;
 const MILLIONTHS: u32 = 6;
+/// The refusal that is a mistake of Mandate itself.
+const WRONG_REQUEST: &str = "model_request";
 
 pub(crate) struct Installed {
     pub(crate) manifest: Json,
@@ -91,6 +105,19 @@ impl Kit {
         }
     }
 
+    /// The highest class that a model may be given.
+    fn max_class(&self) -> ir::Class {
+        let mut caps = self.program.defs.values().flat_map(|one| match &one.kind {
+            DefinitionKind::Workflow(flow) => flow.caps.as_slice(),
+            _ => &[],
+        });
+        let max = caps.find_map(|cap| match &cap.kind {
+            CapabilityKind::Infer { max_class } => Some(*max_class),
+            _ => None,
+        });
+        max.unwrap_or(ir::Class::Public)
+    }
+
     fn contract_digest(&self, contract: &str) -> Option<String> {
         let definition = self.program.defs.get(contract)?;
         let digest = mandate_lang::definition_digest(contract, definition);
@@ -110,6 +137,14 @@ impl Kit {
                 Some((name.to_owned(), value))
             })
             .collect()
+    }
+}
+
+/// The model that a binding names for a step (LOCK-57).
+pub(crate) fn model_of<'b>(binding: &'b Json, step: &str) -> &'b Json {
+    match get(get(binding, "models_by_step"), step) {
+        Json::Null => get(binding, "model"),
+        own => own,
     }
 }
 
@@ -206,6 +241,36 @@ const REFUSALS: [&str; 40] = [
     "written_differs",
     "xml_doctype",
 ];
+/// Why a request to a model may be refused, by names that a person can mend
+/// and the one that nobody can.
+const UNASKED: [&str; 14] = [
+    "egress_not_approved",
+    "missing_secret",
+    "model_credit",
+    "model_key",
+    "model_missing",
+    "model_not_local",
+    "model_not_qualified",
+    "model_redirected",
+    "model_request",
+    "model_unavailable",
+    "proxy_unsupported",
+    "tls_private_root",
+    "vault_locked",
+    "vault_unavailable",
+];
+/// Why a text that was paid for is no answer.
+const UNANSWERED: [&str; 4] = [
+    "model_cut_off",
+    "model_empty",
+    "model_refused",
+    "model_schema",
+];
+
+fn listed(said: &str, names: &[&str], other: &str) -> String {
+    if names.contains(&said) { said } else { other }.to_owned()
+}
+
 const MOST_SAID: usize = 1000;
 
 /// The name of a failure, and what was said when that is no name an event
@@ -320,6 +385,38 @@ fn close(command: &str, reason: &str) -> Step {
             ("reason", Part::Json(word(reason))),
         ],
     )
+}
+
+/// Why an attempt to ask a model brought nothing.
+enum Nothing {
+    /// It may have cost something.
+    Lost,
+    /// Nothing was spent.
+    Busy(Option<i64>),
+    NotSent,
+    Refused(String),
+}
+
+/// What left this computer for a request, as a note.
+fn sent_note(command: &str, attempt: i64, of: Class, sent: &Sent) -> Step {
+    let detail = object([("address", word(&sent.address)), ("body", word(&sent.body))]);
+    event(
+        SENT,
+        [
+            ("command", Part::Json(word(command))),
+            ("attempt", Part::Json(number(attempt))),
+            ("bytes_out", Part::Json(number(sent.bytes_out))),
+            ("bytes_in", Part::Json(number(sent.bytes_in))),
+            ("proxy", Part::Json(Json::Bool(sent.proxy))),
+            ("private_root", Part::Json(Json::Bool(sent.private_root))),
+            ("detail", Part::Put(Purpose::Detail, of, detail)),
+        ],
+    )
+}
+
+fn attempt_of(look: &Look<'_, '_>, command: &str) -> i64 {
+    let command = look.log.commands.get(command);
+    command.map_or(0, |one| one.attempt)
 }
 
 /// The attempts that were paid for, perhaps, and have no answer.
@@ -785,12 +882,12 @@ impl Drive<'_, '_, '_> {
         answer: Result<Json, String>,
         raw: Option<&str>,
         cost: &Json,
+        sent: Option<&Sent>,
     ) -> Result<(), Stop> {
         let mut answer = answer;
         loop {
             let written = self.journal.commit(false, &mut |look| {
-                let attempt = look.log.commands.get(command);
-                let attempt = attempt.map_or(0, |one| one.attempt);
+                let attempt = attempt_of(look, command);
                 let (outcome, fault, result) = match &answer {
                     Ok(value) => ("succeeded", Json::Null, Some(value.clone())),
                     Err(fault) => ("failed", word(fault), raw.map(word)),
@@ -798,7 +895,7 @@ impl Drive<'_, '_, '_> {
                 let result = result.map_or(Part::Json(Json::Null), |value| {
                     Part::Put(Purpose::Result, of, value)
                 });
-                Ok(Plan::of(vec![event(
+                let completed = event(
                     "command_completed",
                     [
                         ("command", Part::Json(word(command))),
@@ -808,7 +905,11 @@ impl Drive<'_, '_, '_> {
                         ("result", result),
                         ("cost", Part::Json(cost.clone())),
                     ],
-                )]))
+                );
+                let sent = sent.map(|sent| sent_note(command, attempt, of, sent));
+                Ok(Plan::of(
+                    [Some(completed), sent].into_iter().flatten().collect(),
+                ))
             });
             match written {
                 Err(Stop::Core(Halted(Why::Error(error))))
@@ -866,16 +967,70 @@ impl Drive<'_, '_, '_> {
             .map_err(|fault| (name_or(&fault, "wrong_result"), None)))
     }
 
+    /// The prices of a model, when the run has them.
+    fn prices(&mut self, model: &Json) -> Result<Option<Tariff>, Stop> {
+        for tariff in self.journal.log.tariffs.clone() {
+            let tariff = self.journal.value(&tariff)?;
+            let fits = ["model", "provider"]
+                .iter()
+                .all(|name| text(&tariff, name) == text(model, name));
+            if fits {
+                return Ok(Tariff::read(&tariff).ok());
+            }
+        }
+        Ok(None)
+    }
+
+    /// The leave to send the rows of a step to its model. Without the approval
+    /// that a start needs for it the run goes no further.
+    fn permit(&self, command: &str, model: &Json) -> Result<Permit, Stop> {
+        let accepted = &self.kit.accepted;
+        let decision = self.journal.log.leave.clone();
+        if decision.is_none() && get(model, "destination") != &NULL {
+            return named("egress_not_approved", Some(command));
+        }
+        Ok(Permit {
+            package: text(accepted, "package").to_owned(),
+            binding: text(accepted, "binding").to_owned(),
+            endpoint: text(model, "endpoint").to_owned(),
+            max_class: self.kit.max_class(),
+            mode: text(accepted, "mode").to_owned(),
+            decision,
+        })
+    }
+
+    /// Why nobody asks again now, as the events since the last lease say.
+    fn gives_up(&self, command: &str) -> Option<&str> {
+        let log = &self.journal.log;
+        if let Some(reason) = log.refused.get(command) {
+            return Some(reason);
+        }
+        if log
+            .pauses
+            .get(command)
+            .is_some_and(|ms| *ms > LONGEST_PAUSE)
+        {
+            return Some("model_busy");
+        }
+        let is_over = log.failures(command, "charge_possible") >= MOST_LOST
+            || log.failures(command, "command_throttled") > MOST_PAUSES;
+        is_over.then_some("model_unavailable")
+    }
+
     fn infer_row(
         &mut self,
         infer: &Infer<'_>,
         command: &str,
         asked: &Json,
-        prices: Option<&Tariff>,
+        service: &Service,
     ) -> Result<Result<Value, String>, Stop> {
         let of = class(infer.class);
-        let model = get(&self.kit.binding, "model").clone();
-        let request = &sent(asked, &model, infer.step);
+        let model = &service.model;
+        let given = most_given(asked, service.share);
+        if given > MOST_GIVEN {
+            return Ok(Err("row_too_large".to_owned()));
+        }
+        let request = &sent(asked, model, infer.step);
         self.same_request(command, of, request)?;
         loop {
             self.journal.sync()?;
@@ -901,19 +1056,21 @@ impl Drive<'_, '_, '_> {
                 }
                 Some(Did::Again) | None => {}
             }
-            let given_up = log.failures(command, "charge_possible") >= MOST_LOST
-                || log.failures(command, "command_throttled") >= MOST_THROTTLED;
-            if given_up {
+            if let Some(reason) = self.gives_up(command).map(str::to_owned) {
+                if reason == WRONG_REQUEST {
+                    return named(&reason, Some(command));
+                }
                 self.journal.commit(true, &mut |look| {
                     let open = look.log.open_actions();
-                    Ok(Plan::last(vec![attention("model_unavailable", &open)]))
+                    Ok(Plan::last(vec![attention(&reason, &open)]))
                 })?;
                 return halt(Why::Rest);
             }
-            let reserved = reserve(asked, int(&model, "max_output_tokens"), prices)?;
+            let most = int(model, "max_output_tokens");
+            let reserved = amounts(given, most, service.prices.as_ref())?;
             self.dispatch(command, "infer", of, request, &reserved)?;
             if !self.journal.is_replay() {
-                self.ask_model(infer, command, asked, &model, prices)?;
+                self.ask_model(infer, command, asked, service)?;
             }
         }
     }
@@ -929,48 +1086,46 @@ impl Drive<'_, '_, '_> {
         infer: &Infer<'_>,
         command: &str,
         request: &Json,
-        model: &Json,
-        prices: Option<&Tariff>,
+        service: &Service,
     ) -> Result<(), Stop> {
         let of = class(infer.class);
+        let model = &service.model;
+        let places = self.outside.places;
         let entry = as_text(get(model, "secret"));
-        let secret = entry.and_then(|entry| self.outside.places.secret(entry));
-        if entry.is_some() && secret.is_none() {
-            let missing = Err("missing_secret".to_owned());
-            return self.complete(command, of, missing, None, &object([]));
+        let secret = entry.and_then(|entry| places.secret(entry));
+        if let Some(entry) = entry.filter(|_| secret.is_none()) {
+            let refused = Nothing::Refused(places.no_secret(entry));
+            return self.nothing(command, of, &refused, None);
         }
-        let answer = self.outside.model.infer(request, model, secret.as_deref());
-        let (raw, tokens, revision) = match answer {
+        let asked = self.outside.model;
+        let answer = asked.infer(request, model, secret.as_deref(), &service.permit);
+        let left = asked.sent();
+        let left = left.as_ref();
+        let (raw, tokens, revision, fault) = match answer {
             Asked::Text {
                 raw,
-                tokens_in,
-                tokens_out,
+                tokens,
                 revision,
-            } => (raw, tokens_in.zip(tokens_out), revision),
-            Asked::Throttled => {
-                return self.journal.commit(false, &mut |look| {
-                    let attempt = look.log.commands.get(command);
-                    let attempt = attempt.map_or(0, |one| one.attempt);
-                    Ok(Plan::of(vec![event(
-                        "command_throttled",
-                        [
-                            ("command", Part::Json(word(command))),
-                            ("attempt", Part::Json(number(attempt))),
-                        ],
-                    )]))
-                });
+                fault,
+            } => (raw, tokens, revision, fault),
+            Asked::Throttled(after) => {
+                return self.nothing(command, of, &Nothing::Busy(after), left);
             }
-            Asked::Lost => return self.lose(),
+            Asked::NotSent => return self.nothing(command, of, &Nothing::NotSent, left),
+            Asked::Refused(reason) => {
+                return self.nothing(command, of, &Nothing::Refused(reason), left);
+            }
+            Asked::Lost => return self.nothing(command, of, &Nothing::Lost, left),
             Asked::Stopped => return halt(Why::Error(Box::new(Error::Stopped))),
         };
-        let cost = tokens.and_then(|(given, made)| {
-            let now = self.outside.host.now();
-            cost(given, made, prices, now)
-        });
+        let now = self.outside.host.now();
+        let cost = tokens.and_then(|tokens| cost(&tokens, service.prices.as_ref(), now));
         let approved = as_text(get(model, "revision"));
         let changed = approved.is_some() && revision.as_deref() != approved;
         let answer = if changed {
             Err("model_changed".to_owned())
+        } else if let Some(fault) = fault {
+            Err(listed(&fault, &UNANSWERED, "wrong_answer"))
         } else {
             (infer.fit)(&raw)
                 .map(|value| json_of(&value))
@@ -978,8 +1133,114 @@ impl Drive<'_, '_, '_> {
         };
         let digest = raw_digest(&raw);
         let cost = cost.unwrap_or(Json::Null);
-        self.complete(command, of, answer, Some(&digest), &cost)
+        self.complete(command, of, answer, Some(&digest), &cost, left)
     }
+
+    /// Writes that an attempt brought nothing, and why. When asking again may
+    /// bring something, the run waits first.
+    fn nothing(
+        &mut self,
+        command: &str,
+        of: Class,
+        why: &Nothing,
+        sent: Option<&Sent>,
+    ) -> Result<(), Stop> {
+        let (name, after) = match why {
+            Nothing::Lost => ("lost", None),
+            Nothing::Busy(after) => ("throttled", *after),
+            Nothing::NotSent => ("not_sent", None),
+            Nothing::Refused(reason) => (reason.as_str(), None),
+        };
+        let is_lost = matches!(why, Nothing::Lost);
+        let pause = match why {
+            Nothing::Refused(_) => None,
+            _ => self.pause(command, is_lost, after),
+        };
+        self.journal.commit(false, &mut |look| {
+            let attempt = attempt_of(look, command);
+            let start = || {
+                [
+                    ("command", Part::Json(word(command))),
+                    ("attempt", Part::Json(number(attempt))),
+                ]
+            };
+            let note = |reason: &str| {
+                let reason = ("reason", Part::Json(word(reason)));
+                start().into_iter().chain([reason]).collect::<Vec<_>>()
+            };
+            let mut steps = if is_lost {
+                charges(look)
+            } else {
+                vec![event("command_throttled", start())]
+            };
+            if matches!(why, Nothing::Refused(_)) {
+                let reason = listed(name, &UNASKED, "model_unavailable");
+                steps.push(Step::Event(REFUSED, note(&reason)));
+            }
+            if let Some(ms) = pause {
+                let mut parts = note(name);
+                parts.push(("ms", Part::Json(number(ms))));
+                steps.push(Step::Event(PAUSE, parts));
+            }
+            steps.extend(sent.map(|sent| sent_note(command, attempt, of, sent)));
+            Ok(Plan::of(steps))
+        })?;
+        match pause {
+            Some(ms) if ms <= LONGEST_PAUSE => self.wait(ms),
+            _ => Ok(()),
+        }
+    }
+
+    /// How long to wait before the next attempt, or `None` when this was the
+    /// last one: what the service said, or 2, 4, 8, 16 and 32 seconds and up to
+    /// a quarter more.
+    fn pause(&self, command: &str, is_lost: bool, after: Option<i64>) -> Option<i64> {
+        let (event, most) = if is_lost {
+            ("charge_possible", MOST_LOST.saturating_sub(1))
+        } else {
+            ("command_throttled", MOST_PAUSES)
+        };
+        let before = self.journal.log.failures(command, event);
+        if before >= most {
+            return None;
+        }
+        if let Some(after) = after.filter(|after| *after > 0) {
+            return Some(after.min(MAX_WAIT));
+        }
+        let times = u32::try_from(before).ok()?;
+        let base = FIRST_PAUSE.saturating_mul(2_i64.saturating_pow(times));
+        let random = self
+            .outside
+            .host
+            .random()
+            .map_or(0, |bytes| i64::from(bytes[0]));
+        let more = base.saturating_mul(random).div_euclid(1024);
+        Some(base.saturating_add(more))
+    }
+
+    /// Lets time pass while nothing is under way. A cancel or a halt ends it,
+    /// and the lease stays fresh.
+    fn wait(&mut self, ms: i64) -> Result<(), Stop> {
+        let mut left = ms;
+        while left > 0 {
+            let slice = left.min(LOOK);
+            if !self.outside.model.wait(slice) {
+                return halt(Why::Error(Box::new(Error::Stopped)));
+            }
+            left = left.saturating_sub(slice);
+            self.journal.commit(true, &mut |_| Ok(Plan::default()))?;
+        }
+        Ok(())
+    }
+}
+
+/// What the rows of one step are asked with.
+struct Service {
+    model: Json,
+    prices: Option<Tariff>,
+    /// The tokens of a request beside its texts.
+    share: i64,
+    permit: Permit,
 }
 
 /// The question that a program asks.
@@ -1041,12 +1302,16 @@ fn used(look: &Look<'_, '_>) -> Json {
     Json::Object(out)
 }
 
-/// The most that a question to a model can cost (LOCK-62). No text has more
-/// tokens than bytes, but nearly all have at most one for three.
-fn reserve(request: &Json, most: i64, prices: Option<&Tariff>) -> Result<Json, Stop> {
-    let bytes = i64::try_from(request.to_canonical().len()).unwrap_or(i64::MAX);
-    let given = bytes.div_euclid(3).saturating_add(100);
-    amounts(given, most, prices)
+/// The most tokens that a model can read of a request: no text has more of
+/// them than bytes.
+fn most_given(request: &Json, share: i64) -> i64 {
+    let text = request.to_canonical();
+    let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    let marks = text.bytes().filter(|b| matches!(b, b'<' | b'>' | b'&'));
+    count(marks.count())
+        .saturating_mul(ESCAPED)
+        .saturating_add(count(text.len()))
+        .saturating_add(share)
 }
 
 /// The request of a call as the journal keeps it: what the model is asked, and
@@ -1063,26 +1328,45 @@ fn sent(asked: &Json, model: &Json, step: &str) -> Json {
     Json::Object(request)
 }
 
-fn cost(given: i64, made: i64, prices: Option<&Tariff>, now: i64) -> Option<Json> {
+/// What an answer costs at the prices of this minute, each kind of token at
+/// its own.
+fn cost(tokens: &Tokens, prices: Option<&Tariff>, now: i64) -> Option<Json> {
+    let kinds = [
+        tokens.input,
+        tokens.cache_read,
+        tokens.cache_write,
+        tokens.output,
+    ];
+    let mut all = 0_i64;
+    for kind in kinds {
+        all = all.checked_add(kind).filter(|_| kind >= 0)?;
+    }
+    let Some(prices) = prices else {
+        return Some(object([("tokens", number(all))]));
+    };
     let minute = now.div_euclid(60_000).rem_euclid(1440);
     let minute = u64::try_from(minute).ok()?;
-    let prices = match prices {
-        None => None,
-        Some(prices) => {
-            let mut bands = prices.bands.iter();
-            let band = bands.find(|band| band.from <= minute && minute < band.to)?;
-            let mut one = prices.clone();
-            one.bands = vec![Band {
-                cache_read: band.input,
-                cache_write: band.input,
-                ..*band
-            }];
-            Some(one)
-        }
-    };
-    amounts(given, made, prices.as_ref()).ok()
+    let mut bands = prices.bands.iter();
+    let band = bands.find(|band| band.from <= minute && minute < band.to)?;
+    let each = [band.input, band.cache_read, band.cache_write, band.output];
+    let millionths = whole(&kinds, &each).ok()?;
+    let spend = Dec::new(millionths, MILLIONTHS).ok()?;
+    let spend = object([(prices.currency.code(), Json::Text(spend.to_string()))]);
+    Some(object([("spend", spend), ("tokens", number(all))]))
 }
 
+/// The sum of the tokens at their prices, rounded up once.
+fn whole(tokens: &[i64], prices: &[Dec]) -> Result<i128, Broken> {
+    let mut sum = Dec::ZERO;
+    for (n, price) in tokens.iter().zip(prices) {
+        sum = sum.plus(price.times(Dec::new(i128::from(*n), 0)?)?)?;
+    }
+    let unit = 10_i128.checked_pow(sum.scale()).ok_or(Broken::Overflow)?;
+    let up = sum.coefficient().checked_add(unit.saturating_sub(1));
+    up.and_then(|n| n.checked_div(unit)).ok_or(Broken::Overflow)
+}
+
+/// The most that a call can cost (LOCK-62).
 fn amounts(given: i64, made: i64, prices: Option<&Tariff>) -> Result<Json, Stop> {
     let tokens = number(given.saturating_add(made));
     let Some(prices) = prices else {
@@ -1126,17 +1410,22 @@ impl Core for Drive<'_, '_, '_> {
                 Ok(value) => (Ok(value), None),
                 Err((fault, said)) => (Err(fault), said),
             };
-            self.complete(read.command, of, answer, said.as_deref(), &object([]))?;
+            let free = object([]);
+            self.complete(read.command, of, answer, said.as_deref(), &free, None)?;
         }
     }
 
     fn infer(&mut self, infer: &Infer<'_>) -> Result<Vec<Result<Value, String>>, Stop> {
         let command = infer.command;
-        let prices = match self.journal.log.tariff.clone() {
-            Some(tariff) => Tariff::read(&self.journal.value(&tariff)?).ok(),
-            None => None,
-        };
         self.journal.sync()?;
+        let model = model_of(&self.kit.binding, infer.step).clone();
+        let share = self.journal.log.shares.get(infer.step).copied();
+        let service = Service {
+            prices: self.prices(&model)?,
+            share: share.unwrap_or(SHARE),
+            permit: self.permit(command, &model)?,
+            model,
+        };
         if !self.journal.log.maps.contains_key(command) {
             let items = i64::try_from(infer.give.len()).unwrap_or(i64::MAX);
             self.journal.commit(true, &mut |_| {
@@ -1158,7 +1447,7 @@ impl Core for Drive<'_, '_, '_> {
                 ("schema", Json::Text(infer.schema.to_canonical())),
             ]);
             let row = format!("{command}/{}", i.saturating_add(1));
-            answers.push(self.infer_row(infer, &row, &request, prices.as_ref())?);
+            answers.push(self.infer_row(infer, &row, &request, &service)?);
         }
         if self.journal.log.maps.get(command) != Some(&true) {
             let count = |n: usize| number(i64::try_from(n).unwrap_or(i64::MAX));

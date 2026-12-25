@@ -5,6 +5,24 @@ use mandate_runtime::Json;
 
 use crate::json::{NULL, as_text, get, int, list, text};
 
+/// The notes of the engine (JNL-5). A replay reads from them what came from
+/// outside; to every other reader they only tell something.
+///
+/// `{"decision","mode"}`: in a mode that writes nothing, the approval that lets
+/// data leave for a model that is not on this computer.
+pub(crate) const LEAVE: &str = "x_egress";
+/// `{"steps":[{"step","tokens"}]}`: what each request has beside its texts.
+pub(crate) const SHARES: &str = "x_request_share";
+/// `{"command","attempt","reason","ms"}`: how long the run waits before it asks
+/// again.
+pub(crate) const PAUSE: &str = "x_model_wait";
+/// `{"command","attempt","reason"}`: why nobody is asked again.
+pub(crate) const REFUSED: &str = "x_model_refused";
+/// `{"command","attempt","bytes_out","bytes_in","proxy","private_root",
+/// "detail"}`: what left this computer, with the address and the digest of the
+/// body in the slot.
+pub(crate) const SENT: &str = "x_model_sent";
+
 /// What the journal says so far, as far as the engine needs it beside the
 /// [`Run`] of the ledger. It is made from the events alone, live and in a
 /// replay.
@@ -28,7 +46,16 @@ pub(crate) struct Log {
     pub(crate) attention: String,
     /// The purpose of each payload that the run cites.
     pub(crate) cited: BTreeMap<String, String>,
-    pub(crate) tariff: Option<String>,
+    /// The prices, one for each model that the run uses.
+    pub(crate) tariffs: Vec<String>,
+    /// The decision that lets data leave for a model that is not here.
+    pub(crate) leave: Option<String>,
+    /// The tokens of a request beside its texts, by step.
+    pub(crate) shares: BTreeMap<String, i64>,
+    /// What this drive was told to wait before it asks again, by command.
+    pub(crate) pauses: BTreeMap<String, i64>,
+    /// Why this drive cannot ask again, by command.
+    pub(crate) refused: BTreeMap<String, String>,
     /// How often this drive sent a command, by command.
     pub(crate) sent: BTreeMap<String, i64>,
     /// How often this drive got no use of a send, by command and event.
@@ -89,7 +116,11 @@ impl Log {
             ended: 0,
             attention: String::new(),
             cited: BTreeMap::new(),
-            tariff: None,
+            tariffs: Vec::new(),
+            leave: None,
+            shares: BTreeMap::new(),
+            pauses: BTreeMap::new(),
+            refused: BTreeMap::new(),
             sent: BTreeMap::new(),
             failed: BTreeMap::new(),
         }
@@ -126,12 +157,30 @@ impl Log {
             "lease_acquired" => {
                 self.sent.clear();
                 self.failed.clear();
+                self.pauses.clear();
+                self.refused.clear();
             }
             "run_running" => {
                 self.operations
                     .retain(|_, one| !matches!(one.how, How::Held));
             }
-            "tariff_recorded" => self.tariff = commit("tariff"),
+            "tariff_recorded" => self.tariffs.extend(commit("tariff")),
+            "package_approved" | LEAVE => {
+                self.leave = as_text(get(data, "decision")).map(str::to_owned);
+            }
+            SHARES => {
+                let steps = list(get(data, "steps")).iter();
+                self.shares = steps
+                    .map(|one| (text(one, "step").to_owned(), int(one, "tokens")))
+                    .collect();
+            }
+            PAUSE => {
+                self.pauses.insert(command(), int(data, "ms"));
+            }
+            REFUSED => {
+                let reason = text(data, "reason").to_owned();
+                self.refused.insert(command(), reason);
+            }
             "run_attention_required" => text(data, "reason").clone_into(&mut self.attention),
             "budget_exceeded" => self.episodes = int(data, "episode"),
             "command_dispatched" => {

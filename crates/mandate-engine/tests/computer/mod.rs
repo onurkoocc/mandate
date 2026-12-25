@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use ed25519_compact::{KeyPair, Seed};
 use mandate_engine::{
-    Adapters, Asked, Call, Called, Engine, Error, Form, Found, Model, Outside, Places, Settings,
+    Adapters, Asked, Call, Called, Engine, Error, Form, Found, Model, Outside, Permit, Places,
+    Sent, Settings,
 };
 use mandate_lang::canonical::digest;
 use mandate_lang::ir::Class;
@@ -182,6 +183,16 @@ pub struct Computer {
     /// What the model answers to its next calls; no answer comes when nothing
     /// is left.
     pub answers: RefCell<VecDeque<Asked>>,
+    /// Each request to a model: the request, the model and the leave.
+    pub asked: RefCell<Vec<(Json, Json, Permit)>>,
+    /// What left for the next requests, as the gate says.
+    pub left: RefCell<VecDeque<Sent>>,
+    /// The waits, in milliseconds.
+    pub waits: RefCell<Vec<i64>>,
+    /// What happens during the next request to a model, and during the next wait.
+    pub during_request: RefCell<Option<During>>,
+    pub during_wait: RefCell<Option<During>>,
+    pub secrets: RefCell<BTreeMap<String, String>>,
     /// What the roles may see, other than all but the restricted.
     pub sees: RefCell<BTreeMap<String, Class>>,
     pub assurance: Option<Assurance>,
@@ -205,6 +216,12 @@ impl Computer {
             manifest: manifest(60_000),
             said: RefCell::default(),
             answers: RefCell::default(),
+            asked: RefCell::default(),
+            left: RefCell::default(),
+            waits: RefCell::default(),
+            during_request: RefCell::default(),
+            during_wait: RefCell::default(),
+            secrets: RefCell::default(),
             sees: RefCell::default(),
             assurance: None,
             during: RefCell::default(),
@@ -295,14 +312,34 @@ impl Adapters for Computer {
 }
 
 impl Model for Computer {
-    fn infer(&self, _: &Json, _: &Json, _: Option<&str>) -> Asked {
+    fn infer(&self, request: &Json, model: &Json, _: Option<&str>, permit: &Permit) -> Asked {
+        let asked = (request.clone(), model.clone(), permit.clone());
+        self.asked.borrow_mut().push(asked);
+        let during = self.during_request.take();
+        if let Some(during) = during {
+            during(self);
+        }
         self.answers.borrow_mut().pop_front().unwrap_or(Asked::Lost)
+    }
+
+    fn wait(&self, ms: i64) -> bool {
+        self.waits.borrow_mut().push(ms);
+        self.now.set(self.now.get() + ms);
+        let during = self.during_wait.take();
+        if let Some(during) = during {
+            during(self);
+        }
+        true
+    }
+
+    fn sent(&self) -> Option<Sent> {
+        self.left.borrow_mut().pop_front()
     }
 }
 
 impl Places for Computer {
-    fn secret(&self, _: &str) -> Option<String> {
-        None
+    fn secret(&self, entry: &str) -> Option<String> {
+        self.secrets.borrow().get(entry).cloned()
     }
 
     fn path(&self, name: &str) -> Option<String> {
@@ -338,7 +375,7 @@ pub fn start(
 ) -> Run {
     let input = json(&format!(r#"{{"no":"{no}"}}"#));
     engine
-        .start(package, binding, None, mode, &input)
+        .start(package, binding, &[], mode, &input)
         .map(|report| (report.run, report.state))
 }
 

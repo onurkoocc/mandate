@@ -306,7 +306,10 @@ impl<'a> Engine<'a> {
                 let (document, program) = crate::start::documents(package);
                 crate::start::libraries(json::get(&document, "libraries"))?;
                 let adapters = crate::start::adapters(package, &self.outside)?;
-                crate::start::bound(package, binding, &adapters)?;
+                let bound = crate::start::bound(package, binding, &adapters)?;
+                if !bound.models_by_step.is_empty() {
+                    return crate::start::refuse("models_by_step");
+                }
                 let owner = crate::start::workflow(package).map(|(_, flow)| &flow.owner.name);
                 let one = Candidate {
                     package: package.package_digest.as_str(),
@@ -397,7 +400,8 @@ impl<'a> Engine<'a> {
         })
     }
 
-    /// Starts a run and drives it until it ends or rests.
+    /// Starts a run and drives it until it ends or rests. `tariffs` has one for
+    /// each model of the binding, and others are left out.
     ///
     /// # Errors
     ///
@@ -406,14 +410,14 @@ impl<'a> Engine<'a> {
         &mut self,
         package: &Package,
         binding: &Json,
-        tariff: Option<&Json>,
+        tariffs: &[Json],
         mode: &str,
         input: &Json,
     ) -> Result<Report, Error> {
         let order = Order {
             package,
             binding,
-            tariff,
+            tariffs,
             mode,
             input,
         };

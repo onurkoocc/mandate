@@ -9,7 +9,8 @@
   "steps": [
     { "do": "start", "run": "a", "expect": { "state": "attention_required" } },
     { "do": "tick" },
-    { "do": "resume", "run": "a", "expect": { "state": "succeeded" } }
+    { "do": "resume", "run": "a", "expect": { "state": "succeeded" } },
+    { "do": "verify", "run": "a", "expect": { "report": "verified", "erased": 0 } }
   ],
   "expect": {
     "runs": {

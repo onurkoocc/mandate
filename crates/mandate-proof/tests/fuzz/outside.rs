@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use ed25519_compact::{KeyPair, Seed};
 use mandate_engine::seam::{Approval, Ask, Core, Infer, Proof, Read, Stop, Verdict};
 use mandate_engine::{
-    Adapters, Asked, Call, Called, Engine, Form, Found, Model, Outside, Places, Settings, eval,
+    Adapters, Asked, Call, Called, Engine, Form, Found, Model, Outside, Permit, Places, Settings,
+    eval,
 };
 use mandate_host::adapter::answer_in;
 use mandate_lang::compile_text;
@@ -214,7 +215,7 @@ impl Desk {
         }
     }
 
-    fn key(&self) -> Vec<u8> {
+    pub fn key(&self) -> Vec<u8> {
         let head = [
             0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
         ];
@@ -222,6 +223,15 @@ impl Desk {
     }
 
     pub fn engine(&self) -> Engine<'_> {
+        self.engine_with(Outside {
+            host: self,
+            adapters: self,
+            model: self,
+            places: self,
+        })
+    }
+
+    pub fn engine_with<'a>(&'a self, outside: Outside<'a>) -> Engine<'a> {
         let der = self.key();
         let known = format!(
             r#"{{"alg":"ed25519","key":"{}","member":"ana","protection":"software","public_key":"{}","roles":["owner"],"rp_id":null,"until":null}}"#,
@@ -237,12 +247,6 @@ impl Desk {
             assurance: None,
             retention_days: None,
             worker: "one".to_owned(),
-        };
-        let outside = Outside {
-            host: self,
-            adapters: self,
-            model: self,
-            places: self,
         };
         let ledger = Ledger::create(&self.folder.join("ledger.db"), self).unwrap();
         Engine::open(ledger, outside, settings).unwrap()
@@ -331,8 +335,12 @@ impl Adapters for Desk {
 }
 
 impl Model for Desk {
-    fn infer(&self, _: &Json, _: &Json, _: Option<&str>) -> Asked {
+    fn infer(&self, _: &Json, _: &Json, _: Option<&str>, _: &Permit) -> Asked {
         panic!("no model is asked")
+    }
+
+    fn wait(&self, _: i64) -> bool {
+        panic!("nothing is waited for")
     }
 }
 

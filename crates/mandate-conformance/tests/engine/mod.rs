@@ -129,11 +129,11 @@ impl Turn<'_> {
         self.name_new_runs()?;
         self.store.runs.borrow_mut().begun.retain(|n| n != name);
         self.store.runs.borrow_mut().begun.push(name.to_owned());
-        let tariff = ready.tariff.as_ref();
+        let tariffs = ready.tariff.as_slice();
         let input = mine(input);
         let started = self
             .engine
-            .start(&ready.package, &ready.binding, tariff, mode, &input);
+            .start(&ready.package, &ready.binding, tariffs, mode, &input);
         if matches!(started, Err(Error::Refused(_) | Error::Ledger(_))) {
             self.store.runs.borrow_mut().begun.retain(|n| n != name);
         } else if started.is_ok() {

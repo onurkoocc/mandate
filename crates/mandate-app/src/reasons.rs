@@ -147,6 +147,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The program divided by zero. Nothing was written. Look at the input, or correct the program.",
     ),
     (
+        "egress_not_approved",
+        "The model is not on this computer, and nobody approved that data goes to it from this package with this binding. Nothing was sent. Approve the package, then start again.",
+    ),
+    (
         "empty_key",
         "The name that tells one write from another is empty. Correct the program or the input.",
     ),
@@ -269,19 +273,67 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "missing_secret",
-        "A secret of an adapter has no value that can be used. `run` in a terminal says which one and why.",
+        "A key of an adapter or of the model has no value that can be used. `run` in a terminal says which one and why. Store the key; a run that waits goes on with `resume`.",
+    ),
+    (
+        "model_busy",
+        "The service of the model asks to wait for more than a minute. Nothing more was sent. Go on later with `resume`.",
     ),
     (
         "model_changed",
         "Another model answered than the approved one. Bind the program to the new one and approve it again.",
     ),
     (
+        "model_credit",
+        "The account at the service of the model has no credit left, or its limit is reached. Mend that there, then go on with `resume`.",
+    ),
+    (
+        "model_cut_off",
+        "The model stopped in the middle of an answer. Its row was put aside. Give the binding a higher `max_output_tokens`, or shorten the row.",
+    ),
+    (
+        "model_empty",
+        "The model answered with nothing. Its row was put aside for a person.",
+    ),
+    (
+        "model_key",
+        "The service of the model does not take the key. Store the right one, then go on with `resume`.",
+    ),
+    (
+        "model_missing",
+        "The service does not know the model that the binding names, or Mandate cannot reach such a service yet. Mend it there and go on with `resume`, or bind another model.",
+    ),
+    (
+        "model_not_local",
+        "The binding says that the model is on this computer, but its address is not. Nothing was sent. Bind the program again.",
+    ),
+    (
+        "model_not_qualified",
+        "This model was not tried for this kind of work, or it did badly. Bind another one.",
+    ),
+    (
+        "model_redirected",
+        "The service of the model sent the request on to another address. It was not followed. Check the address and bind the program again.",
+    ),
+    (
+        "model_refused",
+        "The model refused to answer. Its row was put aside for a person.",
+    ),
+    (
+        "model_request",
+        "The service of the model says that the request itself is wrong. Trying again brings nothing. Keep the run and report it.",
+    ),
+    (
+        "model_schema",
+        "The model gave an answer that is not in the form that was asked for. Its row was put aside for a person.",
+    ),
+    (
         "model_unavailable",
-        "The model gave no answer. With recorded answers this means that a row has none: add it to the file, bind it and start again.",
+        "The model gave no answer. With recorded answers this means that a row has none: add it to the file, bind it and start again. For any other model, try `resume` later.",
     ),
     (
         "models_by_step",
-        "The binding names a model for one step, which this version cannot use yet. Take `models_by_step` out of the binding.",
+        "The binding names a model for one step, which the card of an approval cannot show yet. Take `models_by_step` out of the binding.",
     ),
     (
         "money_scale",
@@ -462,6 +514,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The PDF uses something that is not read. Print it to a new PDF.",
     ),
     (
+        "proxy_unsupported",
+        "This computer reaches the network through a proxy of a kind that Mandate cannot use. Nothing was sent. Set another proxy, then go on with `resume`.",
+    ),
+    (
         "recorded_answers",
         "This is no file of recorded answers. docs/cli-1.0.md shows one.",
     ),
@@ -478,6 +534,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "This member does not hold the role. Bind the program with `--role role=member`.",
     ),
     ("run_ended", "The run has ended. `run` starts a new one."),
+    (
+        "row_too_large",
+        "The row has more than 100 000 bytes. It was put aside and not sent. Shorten what the program gives the model.",
+    ),
     (
         "run_is_driven",
         "Another process works on this run now. Wait for it, or look with `status`.",
@@ -559,6 +619,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The file is no text: it holds a NUL character. Save it as CSV in UTF-8.",
     ),
     (
+        "tls_private_root",
+        "The certificate of the service rests on a root that somebody added to this computer. Nothing was sent. Ask who looks after the computer whether that is right.",
+    ),
+    (
         "tokens",
         "The run reached its limit of tokens, and nobody raised it. Raise `tokens` in the budget of the program.",
     ),
@@ -569,6 +633,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "too_many_questions",
         "The program would ask more questions than it allows itself. Give the run less work, or raise `max` in the program.",
+    ),
+    (
+        "two_tariffs",
+        "There are two price lists for one model. Bind the program again.",
     ),
     (
         "unknown_input",
@@ -617,6 +685,14 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "usage",
         "The command line is not right. Nothing was done. `help` shows how each command is written.",
+    ),
+    (
+        "vault_locked",
+        "The safe that holds the key is locked. Unlock it, then go on with `resume`.",
+    ),
+    (
+        "vault_unavailable",
+        "The safe that holds the key cannot be opened on this computer. Mend that, then go on with `resume`.",
     ),
     (
         "workbook_kind",

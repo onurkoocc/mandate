@@ -11,7 +11,8 @@
   "steps": [
     { "do": "start", "run": "a", "mode": "test", "expect": { "state": "succeeded" } },
     { "do": "start", "run": "b", "mode": "dry_run", "expect": { "state": "succeeded" } },
-    { "do": "start", "run": "c", "mode": "live", "expect": { "refused": "package_not_approved" } }
+    { "do": "start", "run": "c", "mode": "live", "expect": { "refused": "package_not_approved" } },
+    { "do": "verify", "run": "a", "expect": { "report": "verified", "erased": 0 } }
   ],
   "expect": {
     "runs": {

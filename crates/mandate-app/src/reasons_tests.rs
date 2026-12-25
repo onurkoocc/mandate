@@ -123,16 +123,12 @@ fn reasons() -> BTreeMap<String, PathBuf> {
         }
     }
     let drive = std::fs::read_to_string(own.join("../mandate-engine/src/drive.rs")).unwrap();
-    let list = drive.split("const REFUSALS").nth(1).unwrap();
-    for name in list
-        .split("];")
-        .next()
-        .unwrap()
-        .split('"')
-        .skip(1)
-        .step_by(2)
-    {
-        found.insert(name.to_owned(), PathBuf::from("REFUSALS"));
+    for list in ["REFUSALS", "UNASKED", "UNANSWERED"] {
+        let names = drive.split(&format!("const {list}")).nth(1).unwrap();
+        let names = names.split("];").next().unwrap().split('"');
+        for name in names.skip(1).step_by(2) {
+            found.insert(name.to_owned(), PathBuf::from(list));
+        }
     }
     found
 }
@@ -141,7 +137,15 @@ fn reasons() -> BTreeMap<String, PathBuf> {
 fn every_reason_has_a_sentence_with_a_next_step() {
     let found = reasons();
     assert!(found.len() > 200, "the search finds only {}", found.len());
-    for name in ["declined", "answer_expired", "storage_error", "no_space"] {
+    for name in [
+        "declined",
+        "answer_expired",
+        "storage_error",
+        "no_space",
+        "model_key",
+        "model_refused",
+        "row_too_large",
+    ] {
         assert!(found.contains_key(name), "the search misses {name}");
     }
     let left: Vec<_> = found
