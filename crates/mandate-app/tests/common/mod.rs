@@ -158,7 +158,11 @@ pub fn seal(folder: &Path, is_sealed: bool) {
 
 #[cfg(windows)]
 pub fn seal(folder: &Path, is_sealed: bool) {
-    let everyone = if is_sealed { "*S-1-1-0:(WD)" } else { "*S-1-1-0" };
+    let everyone = if is_sealed {
+        "*S-1-1-0:(WD)"
+    } else {
+        "*S-1-1-0"
+    };
     let change = if is_sealed { "/deny" } else { "/remove:d" };
     icacls(folder, &[change, everyone]);
 }

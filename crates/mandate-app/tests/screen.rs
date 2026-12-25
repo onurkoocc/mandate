@@ -41,7 +41,10 @@ fn a_screen_is_read_as_a_person_sees_it() {
     );
     screen.take(WRITTEN[5].as_bytes());
     let all = screen.text(0);
-    assert!(all.starts_with("\n  1   Örnek & Oğlu —    end\n-- page 1"), "{all}");
+    assert!(
+        all.starts_with("\n  1   Örnek & Oğlu —    end\n-- page 1"),
+        "{all}"
+    );
     assert!(all.ends_with("\n> yes 4321\n"), "{all}");
 }
 
