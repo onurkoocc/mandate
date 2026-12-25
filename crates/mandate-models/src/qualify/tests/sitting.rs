@@ -13,6 +13,10 @@ fn with(item: &Item, name: &str, value: Json) -> String {
     Json::Object(members).to_canonical()
 }
 
+fn unsent() -> Asked {
+    Asked::NotSent("unreachable".to_owned())
+}
+
 #[test]
 fn a_model_without_a_mistake_passes() {
     let sat = sit_with(&paper(&ollama(), None), &|item, _| right(item, SHOWN));
@@ -159,7 +163,7 @@ fn a_question_is_asked_again_only_when_that_may_help() {
         &paper(&ollama(), None),
         &|item, before| match (item.id.as_str(), before) {
             ("c01", 0) => Asked::Throttled(Some(700)),
-            ("c01", 1) => Asked::NotSent,
+            ("c01", 1) => unsent(),
             ("c02", 0 | 1) => Asked::Lost,
             _ => right(item, SHOWN),
         },
@@ -175,7 +179,7 @@ fn a_question_is_asked_again_only_when_that_may_help() {
         (ended.reason, sat.asked.len())
     };
     let gone = |many| ("model_unavailable".to_owned(), many);
-    assert_eq!(ends(|_| Asked::NotSent), gone(6));
+    assert_eq!(ends(|_| unsent()), ("unreachable".to_owned(), 6));
     assert_eq!(ends(|_| Asked::Lost), gone(3));
     assert_eq!(ends(|_| Asked::Throttled(Some(60_001))), gone(1));
     assert_eq!(
@@ -192,13 +196,7 @@ fn a_question_is_asked_again_only_when_that_may_help() {
 #[test]
 fn an_exam_stops_when_its_wait_is_cut() {
     let paper = paper(&ollama(), None);
-    let came = sit::sit(
-        &paper,
-        &mut |_| Asked::NotSent,
-        NOW,
-        &|_| false,
-        &mut |_| (),
-    );
+    let came = sit::sit(&paper, &mut |_| unsent(), NOW, &|_| false, &mut |_| ());
     assert_eq!(came.unwrap_err().reason, "stopped");
 }
 

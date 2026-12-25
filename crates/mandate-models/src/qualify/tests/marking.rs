@@ -8,16 +8,11 @@ use crate::fields::text;
 
 #[test]
 fn the_set_is_what_its_maker_writes() {
+    let made = made::set();
     assert!(
-        Questions::TEXT == made::set(),
-        "print it with `the_text_of_the_set` and put it into questions.json"
+        Questions::TEXT == made,
+        "questions.json has to be this text:\n{made}"
     );
-}
-
-#[test]
-#[ignore = "it only prints the set"]
-fn the_text_of_the_set() {
-    print!("{}", made::set());
 }
 
 #[test]

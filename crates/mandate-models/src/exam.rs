@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
-use mandate_net::errand::{Questions, Target, Written};
+use mandate_net::errand::{QuestionWriter, Target, Written};
 use mandate_net::permission::Class;
 use mandate_runtime::Json;
 
@@ -126,7 +126,7 @@ pub(crate) fn bodies<S: QuestionSet>(target: &Target) -> Option<Vec<Vec<u8>>> {
     bodies.map(|one| one.map(|one| one.body)).collect()
 }
 
-impl<S: QuestionSet> Questions for Set<S> {
+impl<S: QuestionSet> QuestionWriter for Set<S> {
     fn write(number: usize, target: &Target, key: Option<&str>) -> Option<Written> {
         written(&item::<S>(number)?, target, key)
     }

@@ -134,8 +134,10 @@ pub enum Asked {
     /// The service asks to wait, for so many milliseconds when it says how
     /// long. Nothing was spent.
     Throttled(Option<i64>),
-    /// The network was not reached, and not one byte of the request left.
-    NotSent,
+    /// The network was not reached, and not one byte of the request left, for
+    /// the reason that the name says. A person sees it when trying again did not
+    /// help.
+    NotSent(String),
     /// It is refused, nothing was spent, and asking again brings nothing
     /// until somebody mends what the name says. `model_request` ends the run,
     /// because then the request itself is wrong.

@@ -69,8 +69,8 @@ pub enum Modelled {
     /// The provider asks to wait, for so many milliseconds when it says how
     /// long.
     Throttled(Option<i64>),
-    /// The request never left.
-    NotSent,
+    /// The request never left, for the reason of this name.
+    NotSent(String),
     /// The request is refused, by this name, and nothing was spent.
     Refused(String),
     /// The request left and may have cost something; by this name it must not
@@ -504,7 +504,9 @@ impl<'a> World<'a> {
         }
         match text(entry, "do") {
             Some("throttled") => Modelled::Throttled(text(entry, "after").map(span)),
-            Some("not_sent") => Modelled::NotSent,
+            Some("not_sent") => {
+                Modelled::NotSent(text(entry, "fault").unwrap_or_default().to_owned())
+            }
             Some("refused") => {
                 Modelled::Refused(text(entry, "fault").unwrap_or_default().to_owned())
             }

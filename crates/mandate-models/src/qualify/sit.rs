@@ -236,7 +236,7 @@ impl Sitting<'_> {
             if self.spend.saturating_add(most) > self.paper.limit {
                 return Err("spend_limit".to_owned());
             }
-            let after = match (self.ask)(number) {
+            let (after, name) = match (self.ask)(number) {
                 Asked::Text {
                     raw,
                     tokens,
@@ -276,16 +276,16 @@ impl Sitting<'_> {
                     if lost >= MOST_LOST {
                         return Err(UNAVAILABLE.to_owned());
                     }
-                    None
+                    (None, UNAVAILABLE.to_owned())
                 }
-                Asked::Throttled(after) => after,
-                Asked::NotSent => None,
+                Asked::Throttled(after) => (after, UNAVAILABLE.to_owned()),
+                Asked::NotSent(name) => (None, name),
             };
             let longer = FIRST_PAUSE.saturating_mul(2_i64.saturating_pow(pauses));
             let pause = after.unwrap_or(longer);
             pauses = pauses.saturating_add(1);
             if pauses > MOST_PAUSES || pause > LONGEST_PAUSE {
-                return Err(UNAVAILABLE.to_owned());
+                return Err(name);
             }
             if !(self.wait)(pause) {
                 return Err("stopped".to_owned());

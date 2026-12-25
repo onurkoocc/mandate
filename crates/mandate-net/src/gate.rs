@@ -9,7 +9,7 @@ use ureq::config::Config;
 use ureq::{Agent, Body, http};
 
 use crate::endpoint::{Endpoint, is_host};
-use crate::errand::{Errand, Listing, Questions};
+use crate::errand::{Errand, Listing, QuestionWriter};
 use crate::outcome::{Answer, Failure, Kind, Trace};
 use crate::permission::{Class, Permission};
 use crate::reach::{System, Way, World};
@@ -110,14 +110,14 @@ impl Gate {
     }
 
     /// Puts one question of a set, counted from 0, to the model that a person
-    /// agreed to. `key` is that of the service.
+    /// agreed to. `key` is that of the service, and the same for each question.
     ///
     /// # Errors
     ///
     /// As [`Gate::send`]; `egress_spent` when as many requests have left as
     /// the person agreed to, and `model_request` when there is no such question
-    /// or the key is none.
-    pub fn carry<Q: Questions>(
+    /// or the key is none or another one than before.
+    pub fn carry<Q: QuestionWriter>(
         &self,
         errand: &Errand<Q>,
         number: usize,
@@ -133,7 +133,8 @@ impl Gate {
         };
         let written = Some(key)
             .filter(|key| key.is_none_or(is_key))
-            .and_then(|key| Q::write(number, &errand.target, key));
+            .and_then(|key| Q::write(number, &errand.target, key))
+            .filter(|_| errand.is_its_key(key));
         let Some(written) = written else {
             return no(refused("model_request"));
         };

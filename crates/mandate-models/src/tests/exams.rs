@@ -1,4 +1,4 @@
-use mandate_net::errand::Questions;
+use mandate_net::errand::QuestionWriter;
 
 use super::*;
 use crate::body::body;

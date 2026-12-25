@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::service::{OK, Service};
 use super::world::{Fake, MODEL, certificates, gate, model, refused, why};
-use crate::errand::{Ceiling, Errand, Listing, Offer, Questions, Said, Target, Written};
+use crate::errand::{Ceiling, Errand, Listing, Offer, QuestionWriter, Said, Target, Written};
 use crate::outcome::Kind;
 use crate::settings::Settings;
 
@@ -11,7 +11,7 @@ const HERE: &str = "http://localhost:11434/v1";
 #[derive(Debug)]
 struct Two;
 
-impl Questions for Two {
+impl QuestionWriter for Two {
     fn write(number: usize, target: &Target, key: Option<&str>) -> Option<Written> {
         let question = ["one", "two"].get(number)?;
         Some(Written {
@@ -133,16 +133,58 @@ fn a_target_holds_names_and_no_sentence() {
 }
 
 #[test]
+fn an_errand_keeps_to_its_first_key() {
+    let service = Service::tls(certificates().server(true), OK);
+    let world = model(&service);
+    let gate = gate(Settings::default(), &world, certificates().store());
+    let errand = errand(MODEL, 3);
+    let first = gate.carry(&errand, 0, Some("made-up"));
+    assert_eq!(first.expect("an answer").status, 200);
+    for other in [Some("a;row;of;a;document"), None] {
+        let answer = gate.carry(&errand, 1, other);
+        assert_eq!(why(answer), refused("model_request"), "{other:?}");
+    }
+    assert_eq!((errand.left(), service.connections()), (2, 1));
+    assert!(!format!("{errand:?}").contains("made-up"));
+    let same = gate.carry(&errand, 1, Some("made-up"));
+    assert_eq!(same.expect("an answer").status, 200);
+}
+
+fn words(code: &str) -> impl Iterator<Item = &str> {
+    code.split(|c: char| !c.is_alphanumeric() && c != '_')
+}
+
+/// Whether a source could give the gate questions of its own: it names the
+/// trait, whatever stands around the name. No other thing has this name.
+fn names_the_trait(code: &str) -> bool {
+    words(code).any(|word| word == "QuestionWriter")
+}
+
+#[test]
+fn a_source_that_names_the_trait_is_found_however_it_is_written() {
+    for code in [
+        "impl mandate_net::errand::QuestionWriter for Doc {}",
+        "use mandate_net::errand::QuestionWriter as Writes;\nimpl Writes for Doc {}",
+        "impl<S: Some> mandate_net::errand::QuestionWriter\n    for Other<S> {}",
+        "use crate::other::*;\nimpl QuestionWriter for Doc {}",
+        "use mandate_net::{errand as e, gate};\nimpl e::r#QuestionWriter for Doc {}",
+    ] {
+        assert!(names_the_trait(code), "{code}");
+    }
+    assert!(!names_the_trait("use mandate_net::errand::Listing;"));
+}
+
+#[test]
 fn one_place_of_the_product_writes_questions() {
-    fn search(folder: &std::path::Path, found: &mut Vec<String>) {
+    fn search(folder: &std::path::Path, found: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(folder).expect("a folder") {
             let path = entry.expect("an entry").path();
             if path.is_dir() {
                 search(&path, found);
             } else if path.extension().is_some_and(|end| end == "rs") {
                 let code = std::fs::read_to_string(&path).expect("a source");
-                if code.contains(&["Questions", "for"].join(" ")) {
-                    found.push(path.display().to_string().replace('\\', "/"));
+                if names_the_trait(&code) {
+                    found.push((path.display().to_string().replace('\\', "/"), code));
                 }
             }
         }
@@ -155,9 +197,21 @@ fn one_place_of_the_product_writes_questions() {
             search(&source, &mut found);
         }
     }
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].ends_with("mandate-models/src/exam.rs"),
-        "{found:?}"
-    );
+    let known = [
+        "mandate-models/src/exam.rs",
+        "mandate-models/src/tests/exams.rs",
+        "mandate-net/src/errand.rs",
+        "mandate-net/src/gate.rs",
+    ];
+    let mut names: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names.len(), known.len(), "{names:?}");
+    for (name, known) in names.iter().zip(known) {
+        assert!(name.ends_with(known), "{name}");
+    }
+    let writer = found.iter().find(|(name, _)| name.ends_with(known[0]));
+    let (_, code) = writer.expect("the writer");
+    let named = words(code).filter(|word| *word == "QuestionWriter").count();
+    assert_eq!(named, 2, "one use and one implementation");
+    assert!(code.contains("impl<S: QuestionSet> QuestionWriter for Set<S> {"));
 }
