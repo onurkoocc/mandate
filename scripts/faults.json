@@ -4,7 +4,7 @@
   {"id":"E03","rule":"IR-56","file":"crates/mandate-ledger/src/rules.rs","from":"if !after_death || self.deaths > DEATHS {","to":"if !kind.is_empty() {"},
   {"id":"E04","rule":"IR-56","file":"crates/mandate-ledger/src/rules.rs","from":"if self.state != Some(State::Running) {\n            return self.worked;","to":"if self.state.is_none() {\n            return self.worked;"},
   {"id":"E05","rule":"JNL-85","file":"crates/mandate-engine/src/act.rs","from":"is_some_and(|key| key.trim().is_empty())","to":"is_some_and(|key| key.is_empty())"},
-  {"id":"E06","rule":"LOCK-17","file":"crates/mandate-engine/src/act.rs","from":"ended.undecided.iter().take(rows)","to":"ended.undecided.iter().take(rows.saturating_add(1))"},
+  {"id":"E06","rule":"LOCK-17","file":"crates/mandate-engine/src/act.rs","from":"ended.undecided.len(), rows);","to":"ended.undecided.len(), rows.saturating_add(1));"},
   {"id":"E07","rule":"LOCK-17","file":"crates/mandate-engine/src/act.rs","from":"self.open(false, &mut |now| {","to":"self.open(true, &mut |now| {"},
   {"id":"E08","rule":"LOCK-15","file":"crates/mandate-engine/src/start.rs","from":"&& text(accepted, \"mode\") == \"supervised\" {","to":"{"},
   {"id":"E09","rule":"LOCK-15","file":"crates/mandate-engine/src/start.rs","from":"if text(accepted, \"package\") == package && ","to":"if "},
@@ -74,5 +74,14 @@
   {"id":"V09","rule":"JNL-30","file":"crates/verify-journal/src/replay.rs","from":"must(!succeeded || !self.owes_evidence(), \"evidence_missing\")?;","to":""},
   {"id":"V10","rule":"JNL-52","file":"crates/verify-journal/src/replay.rs","from":"must(bare && past, \"erasure_unauthorized\")","to":"must(bare && due.is_some(), \"erasure_unauthorized\")"},
   {"id":"V50","rule":"IR-56","file":"crates/verify-journal/src/replay.rs","from":"(!died || self.deaths > DEATHS)","to":"!died"},
-  {"id":"V51","rule":"IR-56","file":"crates/verify-journal/src/replay.rs","from":"(_, \"run_running\") => self.deaths = 0,\n","to":""}
+  {"id":"V51","rule":"IR-56","file":"crates/verify-journal/src/replay.rs","from":"(_, \"run_running\") => self.deaths = 0,\n","to":""},
+  {"id":"N01","rule":"LOCK-18","file":"crates/mandate-lang/src/lock.rs","from":"ranked.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));","to":""},
+  {"id":"N02","rule":"LOCK-18","file":"crates/mandate-engine/src/act.rs","from":"sample(self.journal.run(), ","to":"sample(\"\", "},
+  {"id":"N03","rule":"IR-121","file":"crates/mandate-files/src/columns.rs","from":"std::iter::once(first).chain(others)","to":"std::iter::once(first).chain(others.iter().take(0))"},
+  {"id":"N04","rule":"IR-121","file":"crates/mandate-engine/src/eval/files.rs","from":"Some(_) => Err(\"repeated_column\"),","to":"Some(_) => Ok(one),"},
+  {"id":"N05","rule":"IR-122","file":"crates/mandate-files/src/xlsx_read.rs","from":"if wanted.is_none() && names.len() > 1 {","to":"if wanted.is_none() && names.is_empty() {"},
+  {"id":"N06","rule":"IR-118","file":"crates/mandate-files/src/in_words.rs","from":"ends.iter().any(|end| said == format!(\"{start}{end}\"))","to":"ends.iter().any(|end| said == format!(\"{start}{end}\") || said.starts_with(\"yalnız\"))"},
+  {"id":"N07","rule":"IR-118","file":"crates/mandate-files/src/efatura.rs","from":"const BUYER: &str = \"cac:AccountingCustomerParty\";","to":"const BUYER: &str = \"cac:AccountingSupplierParty\";"},
+  {"id":"N08","rule":"LOCK-57","file":"crates/mandate-engine/src/start.rs","from":"if binding.models_by_step.is_empty() {","to":"if binding.models_by_step.len() < 9 {"},
+  {"id":"N09","rule":"LOCK-57","file":"crates/mandate-lang/src/binding.rs","from":"filter(|step| *step == name).count() == 1;","to":"filter(|step| *step == name).count() > 0;"}
 ]
