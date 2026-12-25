@@ -319,7 +319,41 @@ fn account(all: &[String]) -> Value {
     Value::Option(whole)
 }
 
+/// No basic element has another one inside it: its text would not be all that
+/// the file says there.
+fn whole(node: &Node) -> Result<(), Reason> {
+    if node.name.starts_with("cbc:")
+        && let Some(child) = node.children.first()
+    {
+        let child = local(&child.name);
+        return Err(Reason::new("element_inside", Some(&node.name), child));
+    }
+    node.children.iter().try_for_each(whole)
+}
+
+/// What the invoice says is withheld. A line that withholds while the invoice
+/// gives no sum leaves the sum unknown.
+fn withheld(root: &Node, amounts: &Amounts) -> Result<Dec, Reason> {
+    const TOTAL: &str = "cac:WithholdingTaxTotal";
+    let mut sum = Dec::ZERO;
+    let mut any = false;
+    for total in root.all(TOTAL) {
+        any = true;
+        sum = plus(sum, amounts.need(total, "cbc:TaxAmount")?)?;
+    }
+    if !any {
+        let lines = root.all("cac:InvoiceLine");
+        for total in lines.flat_map(|line| line.all(TOTAL)) {
+            if amounts.need(total, "cbc:TaxAmount")? != Dec::ZERO {
+                return Err(missing(TOTAL));
+            }
+        }
+    }
+    Ok(sum)
+}
+
 fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
+    whole(root)?;
     let given = root.text("cbc:DocumentCurrencyCode")?;
     if given != currency.code() {
         return Err(Reason::new("currency_differs", None, given));
@@ -345,10 +379,7 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
     let taxes = taxes(root, &amounts)?;
     agree("cbc:TaxInclusiveAmount", with_taxes, plus(net, taxes.all)?)?;
     lines(root, totals, &amounts, net)?;
-    let mut withheld = Dec::ZERO;
-    for total in root.all("cac:WithholdingTaxTotal") {
-        withheld = plus(withheld, amounts.need(total, "cbc:TaxAmount")?)?;
-    }
+    let withheld = withheld(root, &amounts)?;
     let to_pay = minus(with_taxes, withheld)?;
     let to_pay = minus(to_pay, amounts.or_zero(totals, "cbc:PrepaidAmount")?)?;
     let total = match totals.one("cbc:PayableAmount")? {

@@ -264,6 +264,14 @@ fn a_column_is_found_by_any_of_its_names_and_by_no_other() {
         seen(&read),
         ["header_again ", "empty Fatura No, number_form Tutar"]
     );
+    let read = csv(
+        "Belge No;Net;Birim\nA-1;5;USD\nFatura No;Tutar;Döviz\nA-2;5;USD\nBelge No;Net;x\n",
+        &columns,
+    );
+    let rows = seen(&read.unwrap());
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[1], "header_again ");
+    assert_eq!(rows[3], "number_form Tutar");
     let row = Record::new([
         ("no".to_owned(), Value::Text("A-1".to_owned())),
         (
@@ -274,6 +282,20 @@ fn a_column_is_found_by_any_of_its_names_and_by_no_other() {
     let written = write_csv(&columns, &[Value::Record(row.unwrap())], Language::Tr).unwrap();
     let written = String::from_utf8(written).unwrap();
     assert!(written.contains("Fatura No;Tutar;Döviz\r\n"), "{written}");
+}
+
+#[test]
+fn one_column_never_fills_two_fields() {
+    let columns = [
+        with_others(column("no", "No", CellKind::Text), &["Fee "], &[]),
+        column("fee", "Fee", CellKind::Text),
+    ];
+    let fault = csv("Fee;X\nA-1;5\n", &columns).unwrap_err();
+    assert_eq!(fault.rule(), "column_twice");
+    assert!(fault.detail().contains("\"Fee\""), "{}", fault.detail());
+    let blank = [with_others(column("no", "No", CellKind::Text), &[" "], &[])];
+    let fault = csv("X;\nA-1;5\n", &blank).unwrap_err();
+    assert_eq!(fault.rule(), "column_missing");
 }
 
 #[test]
@@ -1012,6 +1034,61 @@ fn only_the_amount_in_words_leaves_the_remarks() {
     let noted = notes(&read);
     assert!(noted.contains(&(NoteKind::AmountInWords, 2, "a.xml b.xml".to_owned())));
     assert!(noted.contains(&(NoteKind::Remark, 2, "b.xml c.xml".to_owned())));
+}
+
+#[test]
+fn a_text_that_would_be_lost_rejects_the_invoice() {
+    let words = "Yalnız YüzOnDokuzTürkLirası";
+    let order = "Yeni hesaba ödeyin";
+    let note = |inside: &str| {
+        let note = format!("<b:Note>{inside}</b:Note><b:IssueDate>");
+        INVOICE.replacen("<b:IssueDate>", &note, 1)
+    };
+    let read = invoices(&[
+        ("a.xml", note(&format!("{words}<b:X>{order}</b:X>"))),
+        ("b.xml", note(&format!("Fatura<x>{order}</x>"))),
+        ("c.xml", note(&format!("<b:Note>{order}</b:Note>"))),
+        (
+            "d.xml",
+            INVOICE.replace("Örnek &amp; Oğlu", "Örnek<b:X>Başka</b:X>"),
+        ),
+        ("e.xml", note(&format!("{words}<!-- {order} -->"))),
+        ("f.xml", note(&format!("<![CDATA[{order}]]>"))),
+    ]);
+    let found = seen(&read);
+    assert_eq!(
+        found[..4],
+        [
+            "element_inside cbc:Note",
+            "element_inside cbc:Note",
+            "element_inside cbc:Note",
+            "element_inside cbc:Name",
+        ]
+    );
+    assert!(found[4].contains("\"remarks\":[]"), "{}", found[4]);
+    assert!(found[5].contains(order), "{}", found[5]);
+}
+
+#[test]
+fn a_tax_withheld_only_on_the_lines_is_not_read_as_none() {
+    let whole = "<a:WithholdingTaxTotal><b:TaxAmount currencyID=\"TRY\">4.00</b:TaxAmount></a:WithholdingTaxTotal>";
+    let none = INVOICE.replace(whole, "").replace(">119.00", ">123.00");
+    let line = "<a:InvoiceLine>";
+    let on_line = |of: &str, amount: &str| {
+        let part = whole.replace("4.00", amount);
+        of.replacen(line, &format!("{line}{part}"), 1)
+    };
+    let read = invoices(&[
+        ("a.xml", on_line(&none, "4.00")),
+        ("b.xml", on_line(&none, "0.00")),
+        ("c.xml", none.clone()),
+        ("d.xml", on_line(INVOICE, "4.00")),
+    ]);
+    let found = seen(&read);
+    assert_eq!(found[0], "missing_element ");
+    let zero = r#""withheld":{"$currency":"TRY","$money":"0"}"#;
+    assert!(found[1].contains(zero) && found[2].contains(zero));
+    assert!(found[3].contains(r#""withheld":{"$currency":"TRY","$money":"4"}"#));
 }
 
 #[test]

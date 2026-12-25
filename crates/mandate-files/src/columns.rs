@@ -64,10 +64,6 @@ pub struct Others {
 const HEADER_ROWS: usize = 100;
 const RAW: usize = 2_000;
 
-fn name_of(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 pub(crate) struct Header {
     /// The place of the row in the grid.
     at: usize,
@@ -82,10 +78,8 @@ pub(crate) struct Header {
 }
 
 struct Wanted {
-    /// The first name of the column.
-    first: String,
-    /// The name that the file has.
-    found: String,
+    /// The names of the column, the first one first.
+    names: Vec<String>,
     at: usize,
 }
 
@@ -93,7 +87,9 @@ struct Wanted {
 fn wanted(columns: &[Column]) -> Vec<Vec<String>> {
     let names = |first: &String, others: &[String]| {
         let all = std::iter::once(first).chain(others);
-        all.map(|name| name_of(name)).collect::<Vec<_>>()
+        all.map(|name| text::level(name))
+            .filter(|name| !name.is_empty())
+            .collect::<Vec<_>>()
     };
     let mut out = Vec::new();
     for column in columns {
@@ -124,14 +120,18 @@ pub(crate) fn header(rows: &[GridRow], columns: &[Column]) -> Result<Header, Fil
         let names: Vec<(usize, String)> = row
             .cells
             .iter()
-            .map(|(column, cell)| (*column, name_of(cell.shown())))
+            .map(|(column, cell)| (*column, text::level(cell.shown())))
             .collect();
         let absent: Vec<&Vec<String>> = wanted
             .iter()
             .filter(|column| !names.iter().any(|(_, name)| column.contains(name)))
             .collect();
         if absent.is_empty() {
-            let mut places = Vec::new();
+            let twice = |what| {
+                let detail = format!("row {} has {what}", row.number);
+                Err(FileFault::new("column_twice", detail))
+            };
+            let mut places: Vec<Wanted> = Vec::new();
             for column in &wanted {
                 let mut found = names.iter().filter(|(_, name)| column.contains(name));
                 let Some((at, name)) = found.next() else {
@@ -145,14 +145,15 @@ pub(crate) fn header(rows: &[GridRow], columns: &[Column]) -> Result<Header, Fil
                             "the column \"{name}\" and the column \"{other}\", which are names of one column"
                         )
                     };
-                    return Err(FileFault::new(
-                        "column_twice",
-                        format!("row {} has {what}", row.number),
+                    return twice(what);
+                }
+                if places.iter().any(|place| place.at == *at) {
+                    return twice(format!(
+                        "the column \"{name}\", which is a name of two columns"
                     ));
                 }
                 places.push(Wanted {
-                    first: column.first().cloned().unwrap_or_default(),
-                    found: name.clone(),
+                    names: column.clone(),
                     at: *at,
                 });
             }
@@ -405,11 +406,11 @@ pub(crate) fn rows(
     origin: (&str, &str, Option<&str>),
 ) -> Result<Read, FileFault> {
     let at_name = |label: &str| {
-        let name = name_of(label);
+        let name = text::level(label);
         header
             .wanted
             .iter()
-            .find(|column| column.first == name)
+            .find(|column| column.names.first() == Some(&name))
             .map(|column| column.at)
             .ok_or_else(|| FileFault::new("column_missing", name))
     };
@@ -426,7 +427,7 @@ pub(crate) fn rows(
                 _ => None,
             },
             style: Style::default(),
-            label: name_of(&column.label),
+            label: text::level(&column.label),
         });
     }
     let (above, below) = grid
@@ -480,7 +481,10 @@ fn record(
     places: &[Place<'_>],
     row: &GridRow,
 ) -> Result<Result<Record, Vec<Reason>>, FileFault> {
-    let again = |column: &Wanted| name_of(row.cell(column.at).shown()) == column.found;
+    let again = |column: &Wanted| {
+        let shown = text::level(row.cell(column.at).shown());
+        column.names.contains(&shown)
+    };
     if header.wanted.iter().all(again) {
         return Ok(Err(vec![Reason::new("header_again", None, "")]));
     }

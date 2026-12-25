@@ -154,6 +154,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "a field stands twice in the invoice",
     ),
     (
+        "element_inside",
+        "faturanın bir alanının içinde başka alan var",
+        "a field of the invoice has another one inside it",
+    ),
+    (
         "invoice_type",
         "bilinmeyen fatura tipi",
         "unknown invoice type",

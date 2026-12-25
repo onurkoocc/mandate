@@ -23,13 +23,16 @@ The first of the first 100 rows that has a name of every column. Names must
 be equal, capital letters included; only white space is levelled. The order of
 the columns does not matter and other columns are allowed. A program may give a
 column more than one name, `no: Text "Invoice no" or "Document no"`. The file
-has one of them. A name that the program does not give is never guessed.
+has one of them. The program itself cannot give two columns names that differ only
+in white space. A name that the program does not give is never guessed.
 
 - No such row: the run stops, `column_missing`, with the names not found.
 - A name twice in that row, or two names of one column: the run stops,
   `column_twice`.
 - Rows above it are not read; those with content are noted.
-- The same names again further down: the row is rejected, `header_again`.
+- A row further down that has one of its names in every wanted column: it is
+  rejected, `header_again`, also when it is another name than the first row has.
+  This is how lists of several offices look when they are put below each other.
 
 Blank rows are skipped. A total row at the end is a row like any other; it is
 rejected when it lacks a field.
@@ -178,12 +181,18 @@ difference is `written_differs`.
 | `iban` | `cbc:ID` of `cac:PayeeFinancialAccount` in `cac:PaymentMeans`, without white space; `None` when the invoice names no account |
 | `net` | `cbc:TaxExclusiveAmount` |
 | `vat` | the sum of the taxes with code 0015 |
-| `withheld` | the sum of `cac:WithholdingTaxTotal`; zero when nothing is withheld |
+| `withheld` | the sum of the `cac:WithholdingTaxTotal` of the whole invoice, not of its lines; zero when there is none |
 | `total` | `cbc:PayableAmount`: what is to be paid, after withholding and prepayment |
 | `remarks` | every `cbc:Note`, `cbc:PaymentNote` and `cbc:InstructionNote`, those of the lines too, as a list in the order of the file; empty when there is none |
 
 - `total` differs from the total with taxes when VAT is withheld, for
   example. Such invoices are noted, `payable_differs`.
+- An invoice whose lines withhold a tax and that gives no
+  `cac:WithholdingTaxTotal` of its own is rejected, `missing_element`. One of a
+  type with withholding, such as `TEVKIFAT`, that states none anywhere is read
+  with a `withheld` of zero when its amounts agree.
+- An element for a text or an amount, such as `cbc:Note`, that has another
+  element inside it rejects the invoice, `element_inside`.
 - A tax amount without the name of the tax is read as VAT and noted,
   `tax_not_named`.
 - The invoice must agree with itself: the lines with the net amount
