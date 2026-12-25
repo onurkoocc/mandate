@@ -1,5 +1,5 @@
 {"format":"mandate/binding/1.0",
  "package":"sha256:588060eb51ab65e66b3e4f11c02f24e0a87b352a138ee2e58b810646e940a599",
- "model":{"provider":"made-up","endpoint":"http://localhost:1","model":"small","revision":null,"effort":null,"max_output_tokens":2000,"secret":null,"destination":null},
+ "model":{"provider":"made_up","endpoint":"http://localhost:1","model":"small","revision":null,"effort":null,"max_output_tokens":2000,"secret":null,"destination":null},
  "roles":{"clerk":["sha256:a02a34ec084dfdc699c95e8b1587211c66034c27744a3d5a0940d33868edbe6a"],"owner":["sha256:9db6ff163d2496727d214fb4e1911ef5fa06a7996ff19bbfb16015f278394b41"]},
  "secrets":{"adapters.csv":{"TOKEN":"made-up-entry"}}}

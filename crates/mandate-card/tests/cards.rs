@@ -1,13 +1,14 @@
 //! What stands on a card, on whole texts.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use mandate_card::{
-    AnswerForm, Erasure, Kept, LOCALE, Request, Setting, Shown, Sight, erasure, package, printed,
-    question, sight,
+    AnswerForm, Card, Erasure, Kept, LOCALE, Request, Setting, Shown, Sight, erasure, package,
+    printed, question, sight,
 };
+use mandate_lang::canonical::digest;
 use mandate_lang::ir::Type;
-use mandate_lang::{compile_text, to_json};
+use mandate_lang::{compile_text, program_digest, to_json};
 use mandate_runtime::{Json, Value};
 
 const PROGRAM: &str = include_str!("claims.mdt");
@@ -121,98 +122,116 @@ fn a_budget_and_a_choice_come_back_from_what_is_stored() {
     );
 }
 
+/// The documents of one approval, which name each other by digest.
+#[derive(Clone)]
+struct Papers {
+    package: Json,
+    program: Json,
+    binding: Json,
+}
+
+fn set(json: &mut Json, name: &str, value: Json) {
+    let Json::Object(members) = json else {
+        panic!("{json:?}");
+    };
+    members.insert(name.to_owned(), value);
+}
+
+const PINS: &str = r#"{"adapters":{"adapters.csv":{"manifest":"MANIFEST","version":"1.0.0"}},
+    "assurance":{"retest":"stop","sample_rows":3,"supervised_runs":1},
+    "format":"mandate/package/1.0","isolation":"defined",
+    "libraries":{"std.table":{"digest":"LIBRARY","version":"1.0.0"}}}"#;
+
+impl Papers {
+    fn of(text: &str) -> Papers {
+        let (reading, _) = compile_text(text.as_bytes()).unwrap();
+        let manifest = json(include_str!("csv.json"));
+        let manifest = digest("mandate/adapter/1.0", &manifest);
+        let library = digest("mandate/library/1.0", &Json::Null);
+        let pins = PINS.replace("MANIFEST", manifest.as_str());
+        let mut package = json(&pins.replace("LIBRARY", library.as_str()));
+        let program = program_digest(&reading.program).as_str().to_owned();
+        set(&mut package, "program", Json::Text(program));
+        let papers = Papers {
+            package,
+            program: to_json(&reading.program),
+            binding: json(include_str!("binding.json")),
+        };
+        papers.bound()
+    }
+
+    /// The same with a binding that names the package as it is now.
+    fn bound(mut self) -> Papers {
+        let package = digest("mandate/package/1.0", &self.package);
+        let package = Json::Text(package.as_str().to_owned());
+        set(&mut self.binding, "package", package);
+        self
+    }
+
+    fn with(&self, name: &str, value: &str) -> Papers {
+        let mut papers = self.clone();
+        set(&mut papers.binding, name, json(value));
+        papers
+    }
+
+    fn card_with(&self, manifests: &[Json], mode: &str) -> Option<Card> {
+        let kept = Kept::Software;
+        let Papers {
+            package: pins,
+            program,
+            binding,
+        } = self;
+        package(pins, program, binding, manifests, mode, kept, LOCALE)
+    }
+
+    fn card(&self) -> Option<String> {
+        let card = self.card_with(&[json(include_str!("csv.json"))], "live");
+        card.map(|card| card.text)
+    }
+
+    /// The card without the line that holds the digest of the binding, which
+    /// every change of a binding changes and no person can read.
+    fn told(&self) -> Option<String> {
+        let card = self.card()?;
+        let lines = card.lines();
+        let told: Vec<_> = lines
+            .filter(|line| !line.starts_with("  Settings of this computer "))
+            .collect();
+        assert_eq!(told.len().checked_add(1), Some(card.lines().count()));
+        Some(told.join("\n"))
+    }
+}
+
 #[test]
 fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
-    let (reading, _) = compile_text(PROGRAM.as_bytes()).unwrap();
-    let manifest = json(include_str!("csv.json"));
-    let digest = mandate_lang::canonical::digest("mandate/adapter/1.0", &manifest);
-    let pins = |name: &str| {
-        format!(
-            r#"{{"{name}":{{"manifest":"{}","version":"1.0.0"}}}}"#,
-            digest.as_str()
-        )
-    };
-    let whole = json(&format!(
-        r#"{{"adapters":{},"assurance":{{"retest":"stop","sample_rows":3,"supervised_runs":1}},"isolation":"defined","libraries":{{"std.table":{{"digest":"sha256:made-up","version":"1.0.0"}}}}}}"#,
-        pins("adapters.csv")
-    ));
-    let binding = json(include_str!("binding.json"));
-    let program = to_json(&reading.program);
-    let card = |mode: &str, manifests: &[Json]| {
-        package(
-            &whole,
-            &program,
-            &binding,
-            manifests,
-            mode,
-            Kept::Software,
-            LOCALE,
-        )
-    };
-    mandate_lang::adapter::Adapter::read(&manifest).unwrap();
-    mandate_lang::read_ir(program.to_canonical().as_bytes()).unwrap();
-    let manifests = [manifest];
-    let live = card("live", &manifests).unwrap();
+    let papers = Papers::of(PROGRAM);
+    let manifests = [json(include_str!("csv.json"))];
+    let live = papers.card_with(&manifests, "live").unwrap();
     golden("package", &live.text, include_str!("package.txt"));
-    let isolated = whole.to_canonical().replace("defined", "isolated");
-    let isolated = json(&isolated);
-    let kept = Kept::Software;
-    let isolated = package(
-        &isolated, &program, &binding, &manifests, "live", kept, LOCALE,
-    );
-    assert_eq!(isolated, None, "a card says only what it knows");
-    let supervised = card("supervised", &manifests).unwrap().text;
+    let supervised = papers.card_with(&manifests, "supervised").unwrap().text;
     assert!(supervised.contains("an approval by Owner for each file it writes, up to 1\n"));
-    let auto = Json::read(whole.to_canonical().replace("stop", "auto").as_bytes()).unwrap();
-    let auto = package(
-        &auto,
-        &program,
-        &binding,
-        &manifests,
-        "live",
-        Kept::Software,
-        LOCALE,
-    );
-    let auto = auto.unwrap().text;
+    let mut auto = papers.clone();
+    let looser = r#"{"retest":"auto","sample_rows":3,"supervised_runs":1}"#;
+    set(&mut auto.package, "assurance", json(looser));
+    let auto = auto.bound().card().unwrap();
     assert!(auto.contains("Going on with another model always needs a new approval."));
     assert!(!auto.contains("without asking you"));
     assert!(!live.text.contains("later release"));
-    assert_eq!(card("live", &[]), None);
-    assert_eq!(card("test", &manifests), None);
+    assert_eq!(papers.card_with(&[], "live"), None);
+    assert_eq!(papers.card_with(&manifests, "test"), None);
     assert_eq!(
-        live.template, "sha256:1e999773692bb76b68f6dd76c389c92031d60f9c364d68d3daaca13b86c9ab90",
+        live.template, "sha256:f716bcfc720d037754a96050ae5b212136a760966e33586ed16df76e61e8b09a",
         "a card that reads otherwise needs another LAYOUT or other words, and this digest"
     );
 }
 
-/// The card of the claims program with other models in its binding.
-fn asks(model: &str, more: &str) -> Option<String> {
-    let text = PROGRAM.replace(
+/// The claims program with two steps that ask a model.
+fn twice() -> Papers {
+    Papers::of(&PROGRAM.replace(
         "  let same = check(",
         "  let again = infer_each(c.rows, as: Read, give: r => r.no, prompt: \"Look again.\")\n  \
          ignore(again.done, \"compared\")\n  ignore(again.failed, \"compared\")\n  let same = check(",
-    );
-    let (reading, _) = compile_text(text.as_bytes()).unwrap();
-    let manifest = json(include_str!("csv.json"));
-    let digest = mandate_lang::canonical::digest("mandate/adapter/1.0", &manifest);
-    let whole = format!(
-        r#"{{"adapters":{{"adapters.csv":{{"manifest":"{}","version":"1.0.0"}}}},"assurance":{{"retest":"stop","sample_rows":3,"supervised_runs":1}}}}"#,
-        digest.as_str()
-    );
-    let binding = include_str!("binding.json");
-    let (before, rest) = binding.split_once("\"model\":").unwrap();
-    let (_, after) = rest.split_once("},").unwrap();
-    let binding = format!("{before}\"model\":{model},{more}{after}");
-    let card = package(
-        &json(&whole),
-        &to_json(&reading.program),
-        &json(&binding),
-        &[manifest],
-        "live",
-        Kept::Software,
-        LOCALE,
-    );
-    card.map(|card| card.text)
+    ))
 }
 
 const LOCAL: &str = r#"{"provider":"ollama","endpoint":"http://localhost:1/v1","model":"small:1","revision":"3f1c","effort":null,"max_output_tokens":2000,"secret":null,"destination":null}"#;
@@ -220,8 +239,9 @@ const AWAY: &str = r#"{"provider":"anthropic","endpoint":"https://models.example
 
 #[test]
 fn a_card_shows_all_that_the_binding_says_of_each_model() {
-    let steps = format!("\"models_by_step\":{{\"again\":{AWAY}}},");
-    let card = asks(LOCAL, &steps).unwrap();
+    let asks = |model: &str| twice().with("model", model);
+    let steps = format!("{{\"again\":{AWAY}}}");
+    let card = asks(LOCAL).with("models_by_step", &steps).card().unwrap();
     let (first, again) = card
         .split_once("  The step again asks another model:\n")
         .unwrap();
@@ -247,14 +267,16 @@ fn a_card_shows_all_that_the_binding_says_of_each_model() {
         assert!(!first.contains(part), "{part}: {first}");
     }
     let studio = LOCAL.replace("ollama", "lmstudio");
-    let card = asks(&studio, "").unwrap();
+    let card = asks(&studio).card().unwrap();
     assert!(card.contains("Nobody can see here whether"), "{card}");
-    let recorded = asks(&LOCAL.replace("ollama", "recorded"), "").unwrap();
+    let recorded = asks(&LOCAL.replace("ollama", "recorded")).card().unwrap();
     assert!(
         recorded.contains("No model. The answers come from a file with recorded answers, 3f1c.")
     );
     assert!(!recorded.contains("Data goes to"), "{recorded}");
-    let recorded = asks(&AWAY.replace("\"anthropic\"", "\"recorded\""), "").unwrap();
+    let recorded = asks(&AWAY.replace("\"anthropic\"", "\"recorded\""))
+        .card()
+        .unwrap();
     for part in [
         "No model.",
         "large from recorded, at https://models.example/v1",
@@ -267,13 +289,30 @@ fn a_card_shows_all_that_the_binding_says_of_each_model() {
     }
 }
 
-/// Changes every member of a document in turn, to its last value.
-fn changed(json: &Json, place: &str, out: &mut Vec<(String, Json)>) {
-    let other = match json {
+/// Documents that differ from this one in one member: each value is another one,
+/// or empty, or null, and each object lacks a member or has one more.
+fn changed(json: &Json, place: &str) -> Vec<(String, Json)> {
+    let mut out = vec![];
+    change(json, place, &mut out);
+    out.retain(|(_, other)| other != json);
+    out
+}
+
+fn change(json: &Json, place: &str, out: &mut Vec<(String, Json)>) {
+    let word = |text: &str| Json::Text(text.to_owned());
+    let others = match json {
         Json::Object(members) => {
+            let mut more = members.clone();
+            more.insert("another".to_owned(), word("another"));
+            out.push((format!("{place}/another"), Json::Object(more)));
+            for name in members.keys() {
+                let mut fewer = members.clone();
+                fewer.remove(name);
+                out.push((format!("{place} without {name}"), Json::Object(fewer)));
+            }
             for (name, value) in members {
                 let mut inner = vec![];
-                changed(value, &format!("{place}/{name}"), &mut inner);
+                change(value, &format!("{place}/{name}"), &mut inner);
                 for (place, value) in inner {
                     let mut members = members.clone();
                     members.insert(name.clone(), value);
@@ -285,7 +324,7 @@ fn changed(json: &Json, place: &str, out: &mut Vec<(String, Json)>) {
         Json::List(items) => {
             for (at, value) in items.iter().enumerate() {
                 let mut inner = vec![];
-                changed(value, &format!("{place}/{at}"), &mut inner);
+                change(value, &format!("{place}/{at}"), &mut inner);
                 for (place, value) in inner {
                     let mut items = items.clone();
                     if let Some(one) = items.get_mut(at) {
@@ -296,69 +335,76 @@ fn changed(json: &Json, place: &str, out: &mut Vec<(String, Json)>) {
             }
             return;
         }
-        Json::Text(text) if text == "stop" => Json::Text("auto".to_owned()),
-        Json::Text(_) => Json::Text("another".to_owned()),
-        Json::Number(_) => Json::Number("7".to_owned()),
-        _ => Json::Text("another".to_owned()),
+        Json::Text(text) if text == "stop" => vec![word("auto"), word("")],
+        Json::Text(text) if text.starts_with("sha256:") => {
+            vec![word(&format!("sha256:{}", "7".repeat(64))), word("")]
+        }
+        Json::Text(_) => vec![word("another"), word(""), Json::Null],
+        Json::Number(_) => vec![Json::Number("7".to_owned()), Json::Null],
+        _ => vec![word("another"), word("")],
     };
-    out.push((place.to_owned(), other));
+    let others = others.into_iter().map(|other| (place.to_owned(), other));
+    out.extend(others);
 }
 
-/// DEC-67: whatever K and B cover changes the card, or there is no card. The
-/// digest of the package that a binding names is not shown: the card shows the
-/// package.
+/// DEC-67: whatever K and B cover changes what the card tells, or there is no
+/// card.
 #[test]
 fn no_member_of_a_package_or_a_binding_changes_behind_the_card() {
-    let (reading, _) = compile_text(PROGRAM.as_bytes()).unwrap();
-    let program = to_json(&reading.program);
-    let manifest = json(include_str!("csv.json"));
-    let digest = mandate_lang::canonical::digest("mandate/adapter/1.0", &manifest);
-    let whole = json(&format!(
-        r#"{{"adapters":{{"adapters.csv":{{"manifest":"{}","version":"1.0.0"}}}},"assurance":{{"retest":"stop","sample_rows":3,"supervised_runs":1}},"format":"mandate/package/1.0","isolation":"defined","libraries":{{"std.table":{{"digest":"sha256:made-up","version":"1.0.0"}}}}}}"#,
-        digest.as_str()
-    ));
-    let binding = |model: &str| {
-        let binding = include_str!("binding.json");
-        let (before, rest) = binding.split_once("\"model\":").unwrap();
-        let (_, after) = rest.split_once("},").unwrap();
-        json(&format!("{before}\"model\":{model},{after}"))
-    };
-    let manifests = [manifest];
-    let card = |whole: &Json, binding: &Json| {
-        let kept = Kept::Software;
-        let card = package(whole, &program, binding, &manifests, "live", kept, LOCALE);
-        card.map(|card| card.text)
-    };
     let mut problems = vec![];
-    let mut tried = 0;
+    let (mut tried, mut told) = (0, 0);
     let recorded = LOCAL.replace("ollama", "recorded");
-    for model in [LOCAL, AWAY, &recorded, "null"] {
-        let bound = if model == "null" {
-            json(include_str!("binding.json"))
-        } else {
-            binding(model)
-        };
-        let shown = card(&whole, &bound);
+    let plain = twice();
+    let steps = |model: &str| format!("{{\"again\":{model}}}");
+    let mut all = vec![("as it is", plain.clone())];
+    for model in [LOCAL, AWAY, &recorded] {
+        let bound = plain.with("model", model);
+        all.push((model, bound.with("models_by_step", &steps(AWAY))));
+        all.push((model, bound.with("models_by_step", &steps(&recorded))));
+        all.push((model, bound));
+    }
+    for (model, papers) in &all {
+        let shown = papers.told();
         assert!(shown.is_some(), "{model}");
-        let (mut packages, mut bindings) = (vec![], vec![]);
-        changed(&whole, "package", &mut packages);
-        changed(&bound, "binding", &mut bindings);
-        for (place, other) in packages {
-            tried += 1;
-            if card(&other, &bound) == shown {
-                problems.push(format!("{place} with {model}"));
-            }
+        let mut changes = vec![];
+        for (place, package) in changed(&papers.package, "package") {
+            let other = Papers {
+                package,
+                ..papers.clone()
+            };
+            changes.push((place, other.bound()));
         }
-        for (place, other) in bindings {
+        for (place, binding) in changed(&papers.binding, "binding") {
+            let other = Papers {
+                binding,
+                ..papers.clone()
+            };
+            changes.push((place, other));
+        }
+        for (place, other) in changes {
             tried += 1;
-            if place != "binding/package" && card(&whole, &other) == shown {
+            let other = other.told();
+            told += usize::from(other.is_some());
+            if other == shown {
                 problems.push(format!("{place} with {model}"));
             }
         }
     }
-    println!("{tried} changes");
+    println!("{tried} changes, {told} on a card");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    assert!(tried > 60);
+    assert!(told > 60 && tried > 2 * told, "{tried} {told}");
+}
+
+/// Two roles may have one label (IR-40), and the card still says which of them
+/// a key gets.
+#[test]
+fn a_card_tells_two_roles_of_one_label_apart() {
+    let papers = Papers::of(&PROGRAM.replace("role clerk \"Clerk\"", "role clerk \"Owner\""));
+    let key = |n: char| format!("\"sha256:{}\"", n.to_string().repeat(64));
+    let (a, b, c) = (key('a'), key('b'), key('c'));
+    let one = papers.with("roles", &format!(r#"{{"clerk":[{a},{b}],"owner":[{c}]}}"#));
+    let other = papers.with("roles", &format!(r#"{{"clerk":[{a}],"owner":[{b},{c}]}}"#));
+    assert_ne!(one.told().unwrap(), other.told().unwrap());
 }
 
 /// JNL-95, each form as it is stored.
@@ -452,12 +498,41 @@ fn what_a_person_is_asked_is_stored_in_the_form_of_the_page() {
 
 #[test]
 fn what_no_card_can_show_gets_no_card() {
-    assert!(asks(LOCAL, "").is_some());
+    let papers = twice().with("model", LOCAL);
+    let is_shown = |papers: Papers| papers.card().is_some();
+    assert!(is_shown(papers.clone()));
     let more = LOCAL.replace("\"effort\"", "\"made_up\":1,\"effort\"");
-    assert_eq!(asks(&more, ""), None);
-    assert_eq!(asks(LOCAL, "\"made_up\":1,"), None);
-    let steps = format!("\"models_by_step\":{{\"again\":{more}}},");
-    assert_eq!(asks(LOCAL, &steps), None);
+    let unnamed = LOCAL.replace("\"effort\":null", "\"effort\":\"\"");
+    let step = |model: &str| format!("{{\"again\":{model}}}");
+    let key = format!("\"sha256:{}\"", "a".repeat(64));
+    let roles = format!(r#"{{"clerk":[{key}],"owner":[{key}]}}"#);
+    let ghost = roles.replace("\"owner\"", &format!("\"ghost\":[{key}],\"owner\""));
+    assert!(is_shown(papers.with("roles", &roles)));
+    let secrets = r#"{"adapters.csv":{"TOKEN":"a"},"adapters.other":{"KEY":"b"}}"#;
+    for (name, value) in [
+        ("model", more.as_str()),
+        ("model", &unnamed),
+        ("model", "null"),
+        ("made_up", "1"),
+        ("models_by_step", &step(&more)),
+        ("models_by_step", &step(LOCAL).replace("again", "ghost")),
+        ("roles", &ghost),
+        ("roles", &format!(r#"{{"owner":[{key}]}}"#)),
+        ("secrets", secrets),
+    ] {
+        assert!(!is_shown(papers.with(name, value)), "{name} {value}");
+    }
+    let mut hidden = papers.with("model", "null");
+    set(&mut hidden.binding, "models_by_step", json(&step(AWAY)));
+    assert!(!is_shown(hidden), "a model for a step beside none");
+    let mut unbound = papers.clone();
+    set(&mut unbound.binding, "package", json(&key));
+    assert!(!is_shown(unbound), "a binding of another package");
+    for (name, value) in [("program", key.as_str()), ("isolation", "\"isolated\"")] {
+        let mut other = papers.clone();
+        set(&mut other.package, name, json(value));
+        assert!(!is_shown(other.bound()), "{name}");
+    }
 }
 
 #[test]

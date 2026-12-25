@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
 use mandate_lang::adapter::{Adapter, Effect, Operation};
+use mandate_lang::binding::{Binding, Needs, model_steps};
 use mandate_lang::canonical::digest;
 use mandate_lang::ir::{
-    CapabilityKind, Class, DefinitionKind, Expr, ExprKind, Method, Place, Program, StepKind,
-    Workflow,
+    CapabilityKind, Class, DefinitionKind, Expr, ExprKind, Feature, Method, Place, Program,
+    StepKind, Workflow,
 };
-use mandate_lang::{library, print, print_expr, print_type, read_ir};
+use mandate_lang::lock::Portable;
+use mandate_lang::{library, print, print_expr, print_type, program_digest, read_ir};
 use mandate_runtime::Json;
 
 use crate::question::limit;
@@ -205,62 +207,43 @@ fn adapters(given: &Given<'_>) -> Option<Vec<Adapter>> {
 }
 
 const PACKAGE: &str = "mandate/package/1.0";
-const BINDING: &str = "mandate/binding/1.0";
 
-/// What a card can show. With another member nobody could see all of what is
-/// signed, so there is no card.
-fn is_known(given: &Given<'_>) -> bool {
-    let has_only = |json: &Json, known: &[&str]| match json {
-        Json::Object(all) => all.keys().all(|name| known.contains(&name.as_str())),
-        _ => false,
+/// Whether the documents are those of this program and keep every rule of
+/// `spec/v1/lock.md`. With a member that breaks one, or that this release does
+/// not know, nobody could see all of what is signed (DEC-67).
+fn is_whole(given: &Given<'_>, program: &Program, adapters: &[Adapter]) -> bool {
+    let Json::Object(pins) = given.package else {
+        return false;
     };
-    let model = |json: &Json| {
-        json == &Json::Null
-            || has_only(
-                json,
-                &[
-                    "destination",
-                    "effort",
-                    "endpoint",
-                    "max_output_tokens",
-                    "model",
-                    "provider",
-                    "revision",
-                    "secret",
-                ],
-            )
+    let mut pins = pins.clone();
+    pins.remove("program");
+    for (name, value) in [
+        ("format", Json::Text("mandate/portable/1.0".to_owned())),
+        ("lineage", Json::Null),
+        ("signatures", Json::List(Vec::new())),
+    ] {
+        pins.insert(name.to_owned(), value);
+    }
+    let Ok(pins) = Portable::read(&Json::Object(pins)) else {
+        return false;
     };
-    has_only(
-        given.binding,
-        &[
-            "format",
-            "model",
-            "models_by_step",
-            "package",
-            "roles",
-            "secrets",
-        ],
-    ) && has_only(
-        given.package,
-        &[
-            "adapters",
-            "assurance",
-            "format",
-            "isolation",
-            "libraries",
-            "program",
-        ],
-    ) && matches!(text(given.package, "isolation"), "" | "defined")
-        && matches!(text(given.package, "format"), "" | PACKAGE)
-        && text(given.binding, "format") == BINDING
-        && model(get(given.binding, "model"))
-        && members(given.binding, "models_by_step").all(|(_, one)| model(one))
+    let package = pins.package_digest(&program_digest(program));
+    let is_role = |kind: &DefinitionKind| matches!(kind, DefinitionKind::Role { .. });
+    let roles = program.defs.iter().filter(|(_, one)| is_role(&one.kind));
+    let secrets = adapters.iter().filter(|one| !one.secrets.is_empty());
+    let needs = Needs {
+        model: program.features.contains(&Feature::Infer),
+        steps: model_steps(program),
+        roles: roles.map(|(name, _)| name.clone()).collect(),
+        secrets: secrets
+            .map(|one| (one.name.clone(), one.secrets.clone()))
+            .collect(),
+        package,
+    };
+    needs.package == digest(PACKAGE, given.package) && Binding::read(given.binding, &needs).is_ok()
 }
 
 pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
-    if !is_known(given) {
-        return None;
-    }
     let program = read_ir(given.program.to_canonical().as_bytes()).ok()?;
     let mut workflows = program.defs.iter();
     let (name, workflow) = workflows.find_map(|(name, d)| match &d.kind {
@@ -272,6 +255,9 @@ pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
         workflow,
     };
     let adapters = adapters(given)?;
+    if !is_whole(given, &program, &adapters) {
+        return None;
+    }
     let found = reader.found();
     let owner = reader.label(&workflow.owner.name);
     let mode = match given.mode {
@@ -309,9 +295,7 @@ pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
         let with = [name, text(pin, "version"), text(pin, "digest")];
         out.put(1, words.package_library, &with);
     }
-    if text(given.package, "isolation") == "defined" {
-        out.put(1, words.package_isolation, &[]);
-    }
+    out.put(1, words.package_isolation, &[]);
     out.put(1, words.package_id, &[text(given.binding, "package")]);
     let binding = digest("mandate/binding/1.0", given.binding);
     out.put(1, words.binding_id, &[binding.as_str()]);
@@ -636,10 +620,11 @@ fn people(out: &mut Lines<'_>, given: &Given<'_>, reader: &Reader<'_>, owner: &s
         if let Some(Json::List(keys)) = roles.get(name.as_str()) {
             for key in keys {
                 if let Json::Text(key) = key {
-                    out.put(1, words.person, &[label, key]);
+                    out.put(1, words.person, &[label, name, key]);
                 }
             }
         }
     }
-    out.put(1, words.owner, &[owner]);
+    let of = &reader.workflow.owner.name;
+    out.put(1, words.owner, &[owner, of]);
 }

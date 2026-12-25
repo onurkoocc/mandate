@@ -83,7 +83,7 @@ same of `package` and `binding`. A member that is not set is `null`.
 | `answer` | the answer to a question | same | the answer, a canonical value | none | yes | yes |
 | `raise_limits` | new limits | same | none | `{"limits":…}`, the complete new limits | yes | yes |
 | `reconcile` | what became of a send with no answer | same | none | `{"answer":"applied"}`, `"not_applied"` or `"unknown"` | yes | yes |
-| `approve_package` | runs of this package may write | the package digest | none | `{"mode":"supervised"}` or `"live"` | no | yes |
+| `approve_package` | runs of this package with this binding may write in this mode, and in `test` and `dry_run`, too, data may leave for the models of the binding (LOCK-25 of [`lock.md`](lock.md)) | the package digest | none | `{"mode":"supervised"}` or `"live"` | no | yes |
 | `erase` | erase these payloads | digest of the erasure statement | none | none | no | no |
 
 `unknown` says that nobody can find out. What each answer does is JNL-83. Limits
@@ -231,10 +231,13 @@ proves" says.
   codes of DEC-63. Only the words that the template adds follow the locale, among
   them those for `true`, `false` and `None`.
 - **DEC-67** (case). The card for `approve_package` shows every member of the
-  package document and of the binding, with its value, or, for the digest of the
-  program or of the package, what it is the digest of. They are what K and B cover.
-  Where the template cannot show one of them, there is no card, and the package is
-  not offered for signing.
+  package document and of the binding, with its value, or, for the digest of
+  the program or of the package, what it is the digest of. They are what K and
+  B cover. Only `format` is not shown: it has one value. A holder of a role is
+  shown with the name of the role beside its label, because two roles may have
+  one label. There is no card, and the package is not offered for signing, when
+  a document breaks a rule of [`lock.md`](lock.md), when one is not that of the
+  program shown, or when the template cannot show a member.
 - **DEC-60** (case). A page MUST NOT offer to sign a card that hides a field
   from the role.
 
