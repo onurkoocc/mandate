@@ -26,6 +26,9 @@ fn every_case_passes_on_the_engine() {
                 Err(why) => Outcome::Failed(why),
                 Ok(case) => run_case(&case, &|| Box::new(OnEngine::new()), Some(verifier)),
             };
+            if outcome != Outcome::Passed {
+                println!("{id}: {outcome:?}");
+            }
             done.push((id, outcome));
         }
         done
