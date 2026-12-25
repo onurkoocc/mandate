@@ -135,6 +135,9 @@ impl Wire {
                 break "adapter_protocol";
             }
             let wait = end.map_or(time, |end| end.saturating_duration_since(Instant::now()));
+            if wait.is_zero() {
+                break "adapter_time";
+            }
             match self.events.recv_timeout(wait) {
                 Ok(Event::Wrote) => wrote = true,
                 Ok(Event::WriteFailed { some_left }) => {
@@ -152,8 +155,7 @@ impl Wire {
                         Some(rest) => left = rest,
                         None => break "adapter_output",
                     }
-                    held.extend_from_slice(&bytes);
-                    match messages(&mut held, &answer, &mut found) {
+                    match messages(&mut held, &bytes, &answer, &mut found) {
                         Ok(()) => {}
                         Err(reason) => break reason,
                     }
@@ -173,8 +175,8 @@ impl Wire {
             let wait = end.map_or(GRACE, |end| end.saturating_duration_since(Instant::now()));
             match self.events.recv_timeout(wait) {
                 Ok(Event::WriteFailed { some_left }) => return some_left,
-                Ok(Event::Read(_) | Event::ReadEnd) => {}
-                Ok(Event::Wrote) | Err(_) => return true,
+                Ok(Event::Read(_) | Event::ReadEnd) if !wait.is_zero() => {}
+                _ => return true,
             }
         }
     }
@@ -187,14 +189,18 @@ impl Wire {
     }
 }
 
+/// Takes in `bytes`, which follow the unfinished line in `held`.
 fn messages<T>(
     held: &mut Vec<u8>,
+    mut bytes: &[u8],
     answer: impl Fn(Json) -> Result<Option<T>, &'static str>,
     found: &mut Option<T>,
 ) -> Result<(), &'static str> {
-    while let Some(end) = held.iter().position(|b| *b == b'\n') {
-        let rest = held.split_off(end.saturating_add(1));
-        let line = std::mem::replace(held, rest);
+    while let Some(end) = bytes.iter().position(|b| *b == b'\n') {
+        let (last, rest) = bytes.split_at_checked(end).unwrap_or_default();
+        held.extend_from_slice(last);
+        bytes = rest.strip_prefix(b"\n").unwrap_or_default();
+        let line = std::mem::take(held);
         let json = Json::read_outside(line.trim_ascii()).map_err(|_| "adapter_protocol")?;
         if let Some(one) = answer(json)? {
             if found.is_some() {
@@ -203,6 +209,7 @@ fn messages<T>(
             *found = Some(one);
         }
     }
+    held.extend_from_slice(bytes);
     Ok(())
 }
 

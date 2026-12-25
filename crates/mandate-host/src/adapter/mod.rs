@@ -50,7 +50,7 @@ use mandate_lang::adapter::{Adapter, Operation, Retry};
 use mandate_lang::canonical::Digest;
 use mandate_runtime::Json;
 
-use crate::files::{Kind, Source, Store, private_folder, unique};
+use crate::files::{Kind, Source, Store, WorkFolder, private_folder};
 use crate::guard::Guard;
 use crate::{Refused, adapter::wire::Wire};
 
@@ -113,14 +113,6 @@ pub enum Reconciled {
     NotApplied,
     /// The adapter cannot say, or did not answer.
     Unknown,
-}
-
-struct WorkFolder(PathBuf);
-
-impl Drop for WorkFolder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 enum Reply {
@@ -200,9 +192,9 @@ impl Host {
         let program = self.program(&manifest, program)?;
         let secrets = secrets(&manifest, entries, safe)?;
 
-        let work = WorkFolder(private_folder(&self.work.join(unique("run")))?);
+        let work = WorkFolder::new(&self.work)?;
         let mut command = Command::new(program);
-        command.current_dir(&work.0).env_clear().envs(secrets);
+        command.current_dir(work.inside()).env_clear().envs(secrets);
         if cfg!(windows)
             && let Some(root) = std::env::var_os("SystemRoot")
         {

@@ -210,6 +210,12 @@ mod adapter {
             "flood" => loop {
                 std::io::stdout().write_all(&[b' '; 4096])?;
             },
+            "chatter" => loop {
+                say(&object([
+                    ("jsonrpc", text("2.0")),
+                    ("method", text("notifications/message")),
+                ]))?;
+            },
             "garbage" => {
                 println!("made-up");
                 Ok(())

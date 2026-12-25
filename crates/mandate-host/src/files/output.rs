@@ -83,6 +83,11 @@ impl OutputFolder {
 
     fn look_at_itself(&self) -> Result<(), Refused> {
         let refused = |reason| Refused::new(reason, &self.name);
+        match resolved(&self.path) {
+            Ok((path, _)) if path == self.path => {}
+            Ok(_) => return Err(refused("link")),
+            Err(_) => return Err(refused("output_folder")),
+        }
         let kind = self
             .path
             .symlink_metadata()
@@ -103,13 +108,14 @@ impl OutputFolder {
     ///
     /// # Errors
     ///
-    /// `file_name`, `output_exists` or `storage`.
+    /// `file_name`, `output_exists`, `output_folder`, `link` or `storage`.
     pub fn plan(
         &self,
         name: &str,
         bytes: &[u8],
         taken: &BTreeSet<String>,
     ) -> Result<Plan, Refused> {
+        self.look_at_itself()?;
         let exists = |name: &str| match self.path.join(name).symlink_metadata() {
             Ok(_) => Ok(true),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
@@ -182,16 +188,13 @@ impl OutputFolder {
     /// happened.
     #[must_use]
     pub fn look(&self, plan: &Plan) -> Found {
+        if self.look_at_itself().is_err() {
+            return Found::Other;
+        }
         let place = self.path.join(&plan.name);
         let _ = std::fs::remove_file(self.path.join(part_name(plan)));
         match place.symlink_metadata() {
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                return if self.look_at_itself().is_ok() {
-                    Found::Nothing
-                } else {
-                    Found::Other
-                };
-            }
+            Err(error) if error.kind() == ErrorKind::NotFound => return Found::Nothing,
             Err(_) => return Found::Other,
             Ok(_) => {}
         }

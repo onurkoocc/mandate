@@ -305,6 +305,49 @@ fn a_write_that_was_cut_off_is_told_from_one_that_happened() {
     );
 }
 
+#[test]
+fn only_old_leftovers_without_an_owner_are_removed() {
+    let folder = Folder::new();
+    let place = folder.path().join("store");
+    fs::create_dir(&place).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    let make = |name: &str| {
+        let file = fs::File::create_new(place.join(name)).unwrap();
+        file.set_modified(old).unwrap();
+        file
+    };
+    let held = make(".part-1-1");
+    held.lock().unwrap();
+    drop(make(".part-1-2"));
+    drop(make("other"));
+    fs::write(place.join(".part-1-3"), "young").unwrap();
+    store(&folder);
+    let mut names: Vec<_> = fs::read_dir(&place)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, [".part-1-1", ".part-1-3", "other"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_above_that_became_a_link_is_not_followed() {
+    let folder = Folder::new();
+    let at = |name: &str| folder.path().join(name);
+    fs::create_dir_all(at("p/out")).unwrap();
+    fs::create_dir_all(at("evil/out")).unwrap();
+    let output = OutputFolder::open(&at("p/out")).unwrap();
+    let plan = output.plan("a.csv", b"ours", &BTreeSet::new()).unwrap();
+    fs::rename(at("p"), at("q")).unwrap();
+    std::os::unix::fs::symlink(at("evil"), at("p")).unwrap();
+    assert!(matches!(output.write(&plan, b"ours"), Err(Unwritten::Not(r)) if r.reason == "link"));
+    assert_eq!(output.look(&plan), Found::Other);
+    let refused = output.plan("b.csv", b"ours", &BTreeSet::new()).unwrap_err();
+    assert_eq!(refused.reason, "link");
+    assert_eq!(fs::read_dir(at("evil/out")).unwrap().count(), 0);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_under_the_planned_name_is_left_alone() {

@@ -1,6 +1,7 @@
-use std::fs::{DirBuilder, File, OpenOptions};
+use std::fs::{DirBuilder, File, Metadata, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use mandate_lang::canonical::Digest;
 
@@ -66,24 +67,114 @@ pub(crate) fn storage(error: &std::io::Error) -> Refused {
     Refused::new("storage", error.to_string())
 }
 
-/// A name that no other thread or living process uses.
-pub(crate) fn unique(kind: &str) -> String {
+const PART: &str = ".part";
+const RUN: &str = ".run";
+const LOCK: &str = "lock";
+/// How long something without an owner is left alone. It is far longer than
+/// the moments in which a new file has no lock yet, or no longer.
+const LEFT_AFTER: Duration = Duration::from_secs(3600);
+
+/// Makes something under a name that is not taken. An earlier process with the
+/// number of this one may have left some.
+fn make_new<T>(
+    folder: &Path,
+    kind: &str,
+    make: impl Fn(&Path) -> std::io::Result<T>,
+) -> Result<(PathBuf, T), Refused> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    format!(".{kind}-{}-{n}", std::process::id())
+    loop {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = folder.join(format!("{kind}-{}-{n}", std::process::id()));
+        match make(&path) {
+            Ok(made) => return Ok((path, made)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(storage(&error)),
+        }
+    }
 }
 
-/// Makes a folder that only this account can open; on Windows it has the
-/// permissions of the folder that it is in.
-pub(crate) fn private_folder(path: &Path) -> Result<PathBuf, Refused> {
+/// Removes what processes that are gone have left in a folder. A living one
+/// holds a lock. Where the disk has no locks, nothing is removed.
+fn remove_leftovers(folder: &Path) {
+    let is_old = |metadata: std::io::Result<Metadata>| {
+        let changed = metadata.and_then(|m| m.modified()).ok();
+        let age = changed.and_then(|changed| changed.elapsed().ok());
+        age.is_some_and(|age| age > LEFT_AFTER)
+    };
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let is = |kind| name.to_str().is_some_and(|name| name.starts_with(kind));
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let lock = if kind.is_file() && is(PART) {
+            path.clone()
+        } else if kind.is_dir() && is(RUN) {
+            path.join(LOCK)
+        } else {
+            continue;
+        };
+        let is_left = match File::open(&lock) {
+            Ok(file) => is_old(file.metadata()) && file.try_lock().is_ok(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => is_old(entry.metadata()),
+            Err(_) => false,
+        };
+        if is_left && kind.is_dir() {
+            let _ = std::fs::remove_dir_all(&path);
+        } else if is_left {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+/// A folder of its own for one adapter, which goes away with it.
+pub(crate) struct WorkFolder {
+    path: PathBuf,
+    lock: Option<File>,
+}
+
+impl WorkFolder {
+    pub(crate) fn new(work: &Path) -> Result<WorkFolder, Refused> {
+        remove_leftovers(work);
+        let (path, ()) = make_new(work, RUN, |path| private(false).create(path))?;
+        let mut folder = WorkFolder { path, lock: None };
+        let lock = File::create_new(folder.path.join(LOCK)).map_err(|e| storage(&e))?;
+        let _ = lock.try_lock();
+        folder.lock = Some(lock);
+        let inside = private(false).create(folder.inside());
+        inside.map_err(|e| storage(&e))?;
+        Ok(folder)
+    }
+
+    /// The empty folder in which the adapter starts.
+    pub(crate) fn inside(&self) -> PathBuf {
+        self.path.join("work")
+    }
+}
+
+impl Drop for WorkFolder {
+    fn drop(&mut self) {
+        self.lock = None;
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+fn private(recursive: bool) -> DirBuilder {
     let mut builder = DirBuilder::new();
-    builder.recursive(true);
+    builder.recursive(recursive);
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt as _;
         builder.mode(0o700);
     }
-    builder.create(path).map_err(|e| storage(&e))?;
+    builder
+}
+
+/// Makes a folder that only this account can open; on Windows it has the
+/// permissions of the folder that it is in.
+pub(crate) fn private_folder(path: &Path) -> Result<PathBuf, Refused> {
+    private(true).create(path).map_err(|e| storage(&e))?;
     let (real, name) = resolved(path)?;
     let metadata = real.symlink_metadata().map_err(|e| storage(&e))?;
     if metadata.file_type().is_symlink() {
@@ -107,7 +198,6 @@ struct Part {
 
 impl Part {
     fn new(folder: &Path) -> Result<Part, Refused> {
-        let path = folder.join(unique("part"));
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -115,7 +205,8 @@ impl Part {
             use std::os::unix::fs::OpenOptionsExt as _;
             options.mode(0o600);
         }
-        let file = options.open(&path).map_err(|e| storage(&e))?;
+        let (path, file) = make_new(folder, PART, |path| options.open(path))?;
+        let _ = file.try_lock();
         Ok(Part {
             path,
             file: Some(file),
@@ -152,7 +243,9 @@ impl Store {
     ///
     /// `link` or `storage`.
     pub fn open(folder: &Path) -> Result<Store, Refused> {
-        private_folder(folder).map(|folder| Store { folder })
+        let folder = private_folder(folder)?;
+        remove_leftovers(&folder);
+        Ok(Store { folder })
     }
 
     /// Takes one file.

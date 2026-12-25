@@ -20,7 +20,7 @@ It has one operation of each retry class:
 The optional input `do` makes it misbehave: `refuse` answers the typed refusal;
 `error_before` and `error_after` answer an error of the protocol, before or after the
 write; `die_before` and `die_after` end the program; `silent` never answers; `flood`
-answers without end; `garbage` writes a line that is no JSON; `fraction` answers a number
+answers without end; `chatter` sends notifications without end; `garbage` writes a line that is no JSON; `fraction` answers a number
 with a fraction; `other_id` answers another request; `asks` sends a request of its own;
 `twice` answers twice; `says` sends a notification first; `ends` answers and ends;
 `deaf` answers and reads no more; `child` leaves a process behind that writes to

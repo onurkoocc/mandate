@@ -6,7 +6,11 @@
 //!
 //! An output is a new file, always. It is written beside its place under a
 //! name of its own, flushed, given its name by a step that fails when the name
-//! is taken, and read back.
+//! is taken, and read back. When a folder above the output folder was replaced
+//! by a link since the folder was opened, nothing is written. A swap in the
+//! moment between that look and the write, or by another real folder, is not
+//! seen; it takes the right to change the folder above. No file is written over
+//! in any case.
 //!
 //! | Reason | Meaning |
 //! |---|---|
@@ -35,7 +39,7 @@ pub use output::{Found, OutputFolder, Plan, Unwritten, Written};
 pub use store::{Folder, Frozen, Limits, Store};
 
 pub(crate) use source::Source;
-pub(crate) use store::{Kind, private_folder, unique};
+pub(crate) use store::{Kind, WorkFolder, private_folder};
 
 use std::path::{Component, Path, PathBuf};
 

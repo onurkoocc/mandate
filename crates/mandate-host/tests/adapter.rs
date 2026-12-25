@@ -332,6 +332,48 @@ fn a_connection_that_fails_after_the_send_leaves_the_outcome_unknown() {
 }
 
 #[test]
+fn an_adapter_that_never_stops_writing_cannot_hold_the_host() {
+    let operations = OPERATIONS
+        .replace(
+            r#""output_bytes": 4096"#,
+            r#""output_bytes": 1099511627776"#,
+        )
+        .replace(r#""time_ms": 3000"#, r#""time_ms": 500"#);
+    for how in ["flood", "chatter"] {
+        let setup = Setup::with(&operations);
+        let mut server = setup.start().unwrap();
+        let from = Instant::now();
+        assert_eq!(
+            pay(&mut server, how),
+            Outcome::Unknown("adapter_time"),
+            "{how}"
+        );
+        assert!(from.elapsed() < Duration::from_secs(4), "{how}");
+    }
+}
+
+#[test]
+fn what_a_killed_host_left_does_not_reach_a_later_one() {
+    let setup = Setup::new();
+    let host = setup.folder.path().join("host");
+    fs::create_dir_all(host.join("programs")).unwrap();
+    for n in 1..=500 {
+        let name = format!("{}-{n}", std::process::id());
+        let run = host.join("work").join(format!(".run-{name}"));
+        fs::create_dir_all(run.join("work")).unwrap();
+        fs::write(run.join("work").join("old"), "x").unwrap();
+        fs::write(run.join("old"), "x").unwrap();
+        fs::write(host.join("programs").join(format!(".part-{name}")), "x").unwrap();
+    }
+    let mut server = setup.start().unwrap();
+    let ask = json(r#"{"text":"","do":"environment"}"#);
+    let Outcome::Done(answer) = server.call("echo", &ask, None) else {
+        panic!("no answer");
+    };
+    assert!(answer.to_canonical().contains("files=0"), "{answer:?}");
+}
+
+#[test]
 fn an_adapter_that_ends_after_its_answer_is_not_written_to_again() {
     let setup = Setup::new();
     let mut server = setup.start().unwrap();
