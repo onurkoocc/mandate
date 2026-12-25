@@ -5,17 +5,15 @@ differs after it.
 
 ## Specification
 
-The section of `spec/` that states it, linked. If the specification changes,
+The section of `spec/v1/` that states it, linked. If the specification changes,
 say how.
 
 ## Checks run
 
-- [ ] `npm run typecheck`
-- [ ] `npm test`
 - [ ] `cargo fmt --check`
 - [ ] `cargo clippy --all-targets --locked -- -D warnings`
 - [ ] `cargo test --locked`
-- [ ] A new diagnostic has a case under `conformance/`
+- [ ] A new or changed rule has a vector in `vectors/v1/` or a case in `conformance/run/`
 
 List anything else you ran, and anything you could not run.
 

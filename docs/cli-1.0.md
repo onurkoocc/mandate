@@ -3,8 +3,7 @@
 One program does everything on one computer: it checks and locks a program,
 binds it to folders and people, shows its card, takes the signature of a
 person, runs it, goes on after a crash and exports what happened. It has no
-server and calls no model in this release. Until the older `mandate` is gone
-its name is `mandate-1`; this page writes `mandate`.
+server and calls no model in this release.
 
 `mandate new FOLDER` makes an example with a README that runs in five
 commands. `mandate help` lists the commands.
