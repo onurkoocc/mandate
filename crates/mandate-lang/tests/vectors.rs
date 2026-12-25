@@ -193,7 +193,11 @@ fn programs() {
 #[test]
 fn texts() {
     for case in cases("ir/texts") {
-        let got = compile_text(&case.bytes("text"));
+        let bytes = match case.0.get("padding") {
+            Some(_) => "a".repeat(usize::try_from(case.number("padding")).unwrap()).into_bytes(),
+            None => case.bytes("text"),
+        };
+        let got = compile_text(&bytes);
         if let Ok((reading, _)) = &got {
             let ir = to_json(&reading.program);
             let digest = program_digest(&reading.program);
@@ -248,12 +252,22 @@ fn text_and_ir_give_each_other() {
             let name = path.display().to_string();
             if path.is_dir() {
                 folders.push(path);
-            } else if name.ends_with(".mdt") && !is_refused(&path) {
-                stable(&name, &std::fs::read(&path).unwrap());
+            } else if name.ends_with(".mdt") {
+                let text = std::fs::read(&path).unwrap();
+                if let Err(refusal) = read_text(&text) {
+                    expects(&path, refusal.reason);
+                    continue;
+                }
+                stable(&name, &text);
                 count += 1;
-            } else if name.ends_with(".ir.json") && !is_refused(&path) {
-                let program = read_ir(&std::fs::read(&path).unwrap())
-                    .unwrap_or_else(|r| panic!("{name}: {r:?}"));
+            } else if name.ends_with(".ir.json") {
+                let program = match read_ir(&std::fs::read(&path).unwrap()) {
+                    Ok(program) => program,
+                    Err(refusal) => {
+                        expects(&path, refusal.reason);
+                        continue;
+                    }
+                };
                 let printed = print(&program);
                 let again = read_text(printed.as_bytes());
                 let again = again.unwrap_or_else(|r| panic!("{name}: {r:?}\n{printed}"));
@@ -266,9 +280,12 @@ fn text_and_ir_give_each_other() {
     assert!(count > 150, "{count}");
 }
 
-/// D08 shows that a kept feature is refused.
-fn is_refused(path: &std::path::Path) -> bool {
-    path.parent().is_some_and(|folder| folder.ends_with("D08"))
+/// A program that the reader refuses belongs to a case about that refusal.
+fn expects(program: &std::path::Path, reason: &str) {
+    let case = std::fs::read_to_string(program.with_file_name("case.json")).unwrap();
+    let expected = format!("\"refused\": \"{reason}\"");
+    assert!(case.contains(&expected), "{}: {reason}", program.display());
+    println!("{}: {reason}", program.display());
 }
 
 #[test]

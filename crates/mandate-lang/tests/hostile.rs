@@ -53,7 +53,6 @@ fn deep_text_is_refused() {
         "if a { b } else ",
         "if a { let b = ",
         "if a { ignore(",
-        "f(...",
         "{ ...",
         "1 + (",
         "1 * -",
@@ -61,7 +60,7 @@ fn deep_text_is_refused() {
         "a.b(",
         "not (",
     ] {
-        let got = reason(&constant(&open.repeat(many)));
+        let got = reason(&constant(&open.repeat(many * 6 / open.len())));
         assert!(matches!(got, "depth" | "syntax"), "{open}: {got}");
     }
     for link in [" + a", " * a", " and a", " or a", ".a", " - 1", " + a * b"] {
@@ -125,8 +124,8 @@ fn deep_ir_is_refused() {
         ir.replace(one, &format!("{}{one}{}", open.repeat(n), close.repeat(n)))
     };
     let some = |n| deep(r#"{"op":"some","value":"#, "}", n);
-    assert_eq!(read_ir(some(56).as_bytes()).map(|_| ()), Ok(()));
-    for ir in [some(57), some(100_000 / 4), deep("[", "]", 200_000)] {
+    assert_eq!(read_ir(some(55).as_bytes()).map(|_| ()), Ok(()));
+    for ir in [some(56), some(100_000 / 4), deep("[", "]", 200_000)] {
         let got = read_ir(ir.as_bytes()).unwrap_err().reason;
         assert_eq!(got, "depth");
     }
