@@ -13,6 +13,7 @@ use mandate_models::tariff::{Missing, Rate, Table};
 use mandate_models::{Place, Profile, Runs};
 use mandate_runtime::{Currency, Date, Dec, Int, Json};
 
+use crate::home::Home;
 use crate::json::{NULL, as_text, get, members, number, object, text, word};
 use crate::local::RECORDED;
 use crate::program::workflow;
@@ -79,17 +80,22 @@ pub(crate) fn is_live(binding: &Json) -> bool {
 }
 
 /// Whether data may leave this computer for a model.
-fn goes_out(model: &Json) -> bool {
+pub(crate) fn goes_out(model: &Json) -> bool {
     let provider = text(model, "provider");
     provider != RECORDED && Profile::named(provider).is_none_or(|one| one.runs != Runs::Ollama)
 }
 
-fn no_leave(provider: &str, class: Class) -> Fail {
+fn no_leave(home: &Home, provider: &str, class: Class) -> Fail {
     let class = class_name(class);
+    let (path, text) = match home.letting(provider, class) {
+        Ok(letting) => letting,
+        Err(fail) => return fail,
+    };
     Fail::new(
         "egress_class",
         format!(
-            "The program gives its model data up to {class}, and the settings of this computer let no such data go to {provider}. Nothing was sent. If your company allows it, a person writes into settings.json: \"model_classes\": {{\"{provider}\": \"{class}\"}}"
+            "The program gives its model data up to {class}, and the settings of this computer let no such data go to {provider}. Nothing was sent. If your company allows it, a person writes this as the whole file {}: {text}",
+            path.display()
         ),
     )
 }
@@ -321,7 +327,7 @@ impl Wanted {
         let class = class_of(package);
         let goes_out = profile.runs != Runs::Ollama;
         if goes_out && !session.home.lets(provider, class)? {
-            return Err(no_leave(provider, class));
+            return Err(no_leave(&session.home, provider, class));
         }
         let revision = if goes_out {
             NULL
@@ -472,7 +478,7 @@ impl Session {
         for model in models(binding).into_iter().filter(|one| goes_out(one)) {
             let provider = text(model, "provider");
             if !self.home.lets(provider, class)? {
-                return Err(no_leave(provider, class));
+                return Err(no_leave(&self.home, provider, class));
             }
         }
         Ok(())

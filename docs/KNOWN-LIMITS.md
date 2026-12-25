@@ -48,7 +48,8 @@ whether to trust it.
 - **The approval holds for what a program does, not for where.** The real
   files and folders are shown beside the card and no signature covers them;
   `run --in` and `--out` can name others.
-- **In a `test`, every member of the computer may answer every question.**
+- **In a `test`, every member of the computer may answer every question**,
+  unless the test asks a bound model.
 
 ## The journal
 
@@ -105,6 +106,9 @@ leaves out.
   worked on. A country that you give with `--country` is your word.
 - **Most services do not name the exact version that answers.** Then a change
   behind the name is not noticed. The card says so.
+- **A key in an answer is found only as it was sent**: whole, and at least 8
+  characters long. A service that gives it back in parts or in another
+  encoding is not noticed.
 - **A program at the address of Ollama is taken for Ollama.** What it says
   about a model is believed. Another program of your account can stand there.
 - **It cannot be seen whether LM Studio hands a question on** to another

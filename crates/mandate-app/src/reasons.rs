@@ -152,11 +152,11 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "egress_class",
-        "The settings of this computer let no data of this class go to this model. Nothing was sent. `model_classes` in settings.json says what may go where; a person changes it, or binds another model.",
+        "The settings of this computer let no data of this class go to this model. Nothing was sent. `model_classes` in settings.json says what may go where; a person changes it, or binds another model and starts a new run.",
     ),
     (
         "egress_not_approved",
-        "Data could leave this computer for the model, and nobody approved that for this package with this binding. Nothing was sent. Approve the package in a terminal, then start again.",
+        "Data could leave this computer for the model, and nobody approved that for this package with this binding. Nothing was sent. Look that the key and the role of who approved it are still there, or approve the package in a terminal. A run whose program was bound anew stays held back: end it with `cancel` and start a new one.",
     ),
     (
         "egress_path",
@@ -176,7 +176,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "endpoint",
-        "The address of the model in the binding cannot be used. Nothing was sent. Bind the program again.",
+        "The address of the model in the binding cannot be used. Nothing was sent. Bind the program again and start a new run.",
     ),
     (
         "example",
@@ -309,7 +309,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_changed",
-        "Another model answered than the approved one. Bind the program to the new one and approve it again.",
+        "Another model answered than the approved one, and its answer was not used. Bind the program to the new one, approve it and start a new run.",
     ),
     (
         "model_credit",
@@ -317,7 +317,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_cut_off",
-        "The model stopped in the middle of an answer. Its row was put aside. Give the binding a higher `max_output_tokens`, or shorten the row.",
+        "The model stopped in the middle of an answer. Its row was put aside. Bind the program again with a higher `--max-output`, approve it and start a new run, or shorten the row.",
     ),
     (
         "model_empty",
@@ -333,15 +333,15 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_missing",
-        "The service does not know the model that the binding names, or this release does not know the service. Mend it there and go on with `resume`, or bind another model.",
+        "The service does not know the model that the binding names, or this release does not know the service. Mend it there and go on with `resume`, or bind another model and start a new run.",
     ),
     (
         "model_not_local",
-        "The binding says that the model is on this computer, but another computer runs it. The answer was not used. Bind the program again.",
+        "The binding says that the model is on this computer, but another computer runs it. The answer was not used. Bind the program again and start a new run.",
     ),
     (
         "model_not_qualified",
-        "This model was not tried for this kind of work, or it did badly. Bind another one.",
+        "This model was not tried for this kind of work, or it did badly. Bind another one and start a new run.",
     ),
     (
         "model_outside",
@@ -349,7 +349,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_redirected",
-        "The service of the model sent the request on to another address. It was not followed. Check the address and bind the program again.",
+        "The service of the model sent the request on to another address. It was not followed. The request may have cost something. Check the address, bind the program again, approve it and start a new run.",
     ),
     (
         "model_refused",
@@ -365,7 +365,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_unavailable",
-        "The model gave no answer that can be used. With recorded answers this means that a row has none: add it to the file, bind it and start again. For any other model, try `resume` later.",
+        "The model gave no answer that can be used, also when it was asked again. Go on later with `resume`. With recorded answers it means that a row has none: add it to the file, bind it and start a new run.",
     ),
     (
         "money_scale",
@@ -615,7 +615,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "request_too_large",
-        "The request is larger than Mandate sends. Nothing was sent. Give the model less of each row.",
+        "The request is larger than Mandate sends. Nothing was sent. Give the model less of each row in the program and start a new run.",
     ),
     (
         "role_not_held",
@@ -656,7 +656,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "settings",
-        "settings.json in the data folder is not right. docs/cli-1.0.md shows its members.",
+        "settings.json in the data folder is not right: it is no valid JSON, or a member is wrong. docs/cli-1.0.md shows its members.",
     ),
     (
         "sheet_missing",
@@ -724,7 +724,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "tls_private_root",
-        "The certificate of the service rests on a root that is on no public list. Nothing was sent. The note says which. Ask who runs your network whether it is right, and put it into settings.json only then.",
+        "The certificate of the service rests on a root that is on no public list. Nothing was sent. A note with its digest is shown when the run stops, and again by `resume`. Ask who runs your network whether it is right, and put it into settings.json only then.",
     ),
     (
         "tls_refused",
@@ -780,7 +780,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "unreachable",
-        "The service cannot be reached. Nothing was sent. Look at the network, then go on with `resume`.",
+        "The service cannot be reached. Nothing was sent. Look at the network, or start the program when the model is on this computer, then go on with `resume`.",
     ),
     (
         "unreadable",

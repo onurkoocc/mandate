@@ -17,6 +17,7 @@ use crate::core;
 use crate::home::Home;
 use crate::json::{as_text, get, int, list, members, number, object, text, word};
 use crate::say::Fail;
+use crate::target::goes_out;
 
 /// The argument that makes this program the guard of an adapter.
 pub const GUARD: &str = "guard-of-an-adapter";
@@ -35,6 +36,8 @@ pub(crate) struct Local {
     models: OnceCell<Models>,
     /// Whether nothing here may ask a model.
     is_closed: Cell<bool>,
+    /// The records of the members that the engine judges with.
+    members: RefCell<Vec<Json>>,
 }
 
 /// An adapter that a person has installed.
@@ -67,6 +70,7 @@ impl Local {
             trouble: RefCell::default(),
             models: OnceCell::new(),
             is_closed: Cell::default(),
+            members: RefCell::default(),
         })
     }
 
@@ -88,6 +92,39 @@ impl Local {
     /// Keeps this process from ever asking a model.
     pub(crate) fn close(&self) {
         self.is_closed.set(true);
+    }
+
+    /// Remembers the members that the engine judges with from here on.
+    pub(crate) fn judges_with(&self, members: &[Json]) {
+        members.clone_into(&mut self.members.borrow_mut());
+    }
+
+    /// Whether every member still has the key and the roles that the engine
+    /// judged the approval with.
+    fn has_same_members(&self) -> bool {
+        let Ok(now) = self.home.members() else {
+            return false;
+        };
+        let known = self.members.borrow();
+        known.iter().all(|one| {
+            now.iter().any(|new| {
+                members(one).all(|(name, was)| match name {
+                    "roles" => list(one, name)
+                        .iter()
+                        .all(|role| list(new, name).contains(role)),
+                    _ => get(new, name) == was,
+                })
+            })
+        })
+    }
+
+    /// Whether the program was bound to something else since the run started.
+    fn is_bound_anew(&self, permit: &Permit) -> bool {
+        match self.home.bound(permit.package()) {
+            Ok(Some(bound)) => mandate_ledger::digest(&bound.binding) != permit.binding(),
+            Ok(None) => false,
+            Err(_) => true,
+        }
     }
 
     fn models(&self) -> Result<&Models, Fail> {
@@ -428,6 +465,45 @@ fn is_ollama(provider: &str) -> bool {
     Profile::named(provider).is_some_and(|profile| profile.runs == Runs::Ollama)
 }
 
+/// A shorter key cannot be told from the words of an answer.
+const SHORTEST_KEY: usize = 8;
+
+/// Whether a secret stands in a text or in a name of a value.
+fn holds(json: &Json, secret: &str) -> bool {
+    match json {
+        Json::Text(text) => text.contains(secret),
+        Json::List(all) => all.iter().any(|one| holds(one, secret)),
+        Json::Object(all) => all
+            .iter()
+            .any(|(name, one)| name.contains(secret) || holds(one, secret)),
+        _ => false,
+    }
+}
+
+/// Empties an answer that holds the key which was sent for it.
+fn hold_back(asked: &mut Asked, secret: &str) -> bool {
+    let Asked::Text {
+        raw,
+        revision,
+        fault,
+        ..
+    } = asked
+    else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(raw);
+    let is_in = text.contains(secret)
+        || Json::read_outside(raw).is_ok_and(|json| holds(&json, secret))
+        || revision.as_ref().is_some_and(|one| one.contains(secret));
+    if secret.len() < SHORTEST_KEY || !is_in {
+        return false;
+    }
+    raw.clear();
+    *revision = None;
+    fault.get_or_insert_with(|| "model_schema".to_owned());
+    true
+}
+
 /// The tokens that a request with recorded answers counts beside its texts.
 const RECORDED_SHARE: i64 = 500;
 
@@ -473,10 +549,24 @@ impl Model for Local {
         if !is_ollama(provider) && !is_let().unwrap_or(false) {
             return Asked::Refused("egress_class".to_owned());
         }
+        if goes_out(binding) && self.is_bound_anew(permit) {
+            self.note(
+                "The program was bound anew since this run started, so nothing more goes to its old model. End this run with cancel and start a new one.".to_owned(),
+            );
+            return Asked::Refused("egress_not_approved".to_owned());
+        }
+        if goes_out(binding) && !self.has_same_members() {
+            return Asked::Refused("egress_not_approved".to_owned());
+        }
         let Ok(models) = self.models() else {
             return Asked::Refused("model_unavailable".to_owned());
         };
-        let asked = models.infer(request, binding, secret, permit);
+        let mut asked = models.infer(request, binding, secret, permit);
+        if secret.is_some_and(|secret| hold_back(&mut asked, secret)) {
+            self.note(
+                "The service gave the key back in an answer. That answer was not used and not stored. Ask the service why, and use a new key.".to_owned(),
+            );
+        }
         if let Some(root) = models.offered_root() {
             self.note(format!(
                 "The certificate of the service rests on the root {root}, which is on no public list. Whoever holds its key can read what is sent. If your company opens its connections, ask who runs its network whether this is its root. When it is, add {{\"digest\": \"{root}\"}} to roots of network in settings.json."

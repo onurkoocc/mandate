@@ -180,12 +180,55 @@ fn with_a_key_store_a_typed_secret_is_kept_there_alone() {
         let (code, screen) = desk.person(&["secret", "set", &name], &[value]);
         assert_eq!(code, 0, "{screen}");
         assert!(!screen.contains(value), "{screen}");
-        assert!(screen.contains(&format!("vault:{name}")), "{screen}");
+        for entry in ["ADAPTER.NAME", "model.PROVIDER"] {
+            let place = format!("--secret {entry}=vault:{name}");
+            assert!(screen.contains(&place), "{screen}");
+        }
         let kept = vault.get(&entry).unwrap().unwrap();
         assert_eq!(kept.expose(), value.as_bytes());
         assert_eq!(holding(&desk, value), Vec::<String>::new());
     }
     vault.delete(&entry).unwrap();
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "needs a key store that is unlocked"]
+fn with_a_key_store_that_is_away_or_lost_its_key_runs_are_seen_and_stopped() {
+    for is_lost in [false, true] {
+        let mut desk = Desk::with_keys();
+        common::notes(&desk);
+        desk.ok(&["adapter", "pin", "notes.mdt"]);
+        let test = ["run", "notes.mdt", "--mode", "test"];
+        let more = ["--in", "notes=notes", "--answers", "answers.json"];
+        let test = [&test[..], &more].concat();
+        let waits = desk.ends(4, &test);
+        let run = text(&waits, "run");
+        if is_lost {
+            let vault = mandate_vault::system(std::env::var_os).unwrap();
+            assert!(vault.delete(&desk.ledger_entry().unwrap()).unwrap());
+        } else {
+            let away = "unix:path=/made-up/bus".to_owned();
+            desk.env.push(("DBUS_SESSION_BUS_ADDRESS".to_owned(), away));
+            assert_eq!(error(&desk.ends(6, &test)), "vault_unavailable");
+        }
+        assert_eq!(text(&desk.ok(&["status", run]), "state"), "waiting");
+        assert!(desk.says(&["waits"]).1.contains(run));
+        desk.ok(&["halt"]);
+        assert!(desk.says(&["status"]).1.contains("halted"));
+        let (_, said) = desk.says(&["cancel", run]);
+        assert!(said.contains("asked to stop"), "{said}");
+        assert_eq!(
+            error(&desk.ends(3, &["cancel", "run_made_up"])),
+            "unknown_run"
+        );
+        if !is_lost {
+            desk.env.pop();
+            desk.ok(&["lift"]);
+            desk.json(&["cancel", run]);
+            assert_eq!(text(&desk.ok(&["status", run]), "state"), "cancelled");
+        }
+    }
 }
 
 #[test]

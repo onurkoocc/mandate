@@ -62,7 +62,9 @@ destination.
 A `test` of a program that is bound to a model asks that model, also without
 `--answers`; with `--answers FILE` it asks none.
 
-In a `test` every member of this computer may answer every question.
+In a `test` every member of this computer may answer every question. That does
+not hold when the test asks a model that is bound: then the real roles count,
+as they do for the approval.
 
 ### Parameters
 
@@ -176,11 +178,17 @@ without a name.
    country, effort, length and the name of its secret. Without an approval of
    exactly this program with exactly this binding nothing is sent in any mode,
    not even to count tokens: `egress_not_approved`. Another model, address or
-   program needs another approval. A new price does not.
+   program needs another approval. A new price does not. The member who signed
+must still have the key and the role before each request.
 
 A run that is refused by the service or the network waits as
 `attention_required` and names the reason; `resume` goes on after it is mended.
 `cancel RUN` in another terminal also ends a run that waits for a busy service.
+
+A run keeps the binding that it started with. After `bind` with another model an
+older run sends nothing more to a model that data leaves for. End it with
+`cancel RUN` and start a new one. The same holds when only another binding helps,
+as after `model_changed` or `model_redirected`.
 
 ### Models on this computer
 
@@ -252,8 +260,10 @@ command says that it is stored. To remove one, use the program of your system
 that shows the key store; the entry is called `mandate/secret/NAME`.
 
 The value is read when the adapter starts, or before a request to the model,
-given to that one alone and never printed. It stands in no ledger and in no
-export.
+given to that one alone and never printed. Mandate writes it into no ledger and
+no export. When an answer of a model holds the key that was sent for it, the
+answer is not used and not stored. The key of a model has no space in it; one
+with a space is refused before anything is sent.
 A file that other accounts can read is refused, and the refusal says what to
 type to change that.
 
@@ -278,6 +288,10 @@ command stops with one of these names, and `explain` tells what to do:
 | `vault_twice` | it holds the entry more than once |
 | `vault_name`, `vault_value` | it cannot hold this name or this value |
 | `secret_not_kept`, `payload_key_not_kept` | it took a value and did not give it back |
+
+`halt` and `cancel RUN` ask every run or one run to stop also when the key store
+is locked, away or has lost the key of the ledger. `status` and `waits` then
+show the runs without their content. `lift` needs the key.
 
 The key store protects from other accounts, from a copy of the disk and from
 whoever finds a backup. It does not protect from a program that runs under your
@@ -329,8 +343,8 @@ so do the other files of the data folder: `inputs/`, `answers/`, `bindings/`,
   still has the key. Back up the key store too, in the way of your system.
 - **When the key is lost**, every command says `payload_key_lost`. `status`
   still shows the runs, and `export` writes a file that verifies and says of
-  every value that it is withheld. Nothing new can be written, and nothing
-  counts as erased.
+  every value that it is withheld. `halt` and `cancel` still ask runs to stop;
+  nothing else can be written, and nothing counts as erased.
 - **Where there is no key store**, no ledger is made. `ledger new --plain`
   makes one that is not encrypted: whoever can read the data folder can read
   what is in it. That cannot be changed later.
@@ -350,7 +364,8 @@ An export is not encrypted, so that its reader can check it.
 | `model_classes` | up to which class of data each provider may get: `public`, `internal` or `confidential`. A provider that is not named gets nothing |
 | `network` | how a request to a model leaves this computer; see below |
 
-A wrong setting stops every command that needs the ledger, as `settings`.
+A wrong setting stops every command that starts or changes a run, as `settings`;
+the message names the file, and the line when it is no valid JSON.
 
 `network` has these members, all optional:
 
@@ -371,7 +386,8 @@ A wrong setting stops every command that needs the ledger, as `settings`.
 A proxy in the environment, such as `HTTPS_PROXY`, is not used. A root of your
 company means that a device of the company may read what is sent, and a run
 over one says so. When a service shows a root that is not trusted, the run
-stops as `tls_private_root` before anything is sent, and names its digest.
+stops as `tls_private_root` before anything is sent, and names its digest;
+`resume` names it again.
 
 `adapter pin` locks a new program with 1 supervised run, no check of
 sample rows and `stop` when the model changes, or stricter when `assurance`

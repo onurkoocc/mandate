@@ -8,7 +8,7 @@ use mandate_engine::Settings;
 use mandate_lang::canonical::raw_digest;
 use mandate_lang::ir::Class;
 use mandate_lang::lock::Assurance;
-use mandate_ledger::{BUSY_WAIT, Error, Host, Key as PayloadKey, Ledger};
+use mandate_ledger::{Access, BUSY_WAIT, Error, Host, Key as PayloadKey, Ledger};
 use mandate_models::{Profile, Runs};
 use mandate_net::settings::Settings as Network;
 use mandate_runtime::Json;
@@ -223,6 +223,12 @@ fn without_store(fail: Fail) -> Fail {
     }
 }
 
+fn no_value(entry: &str, why: &str) -> Fail {
+    let (adapter, name) = entry.rsplit_once('.').unwrap_or(("the program", entry));
+    let told = format!("The secret {name} of {adapter} cannot be used: {why}");
+    Fail::new("missing_secret", harmless_name(&told))
+}
+
 fn wrong(what: &str) -> Fail {
     Fail::new(
         "settings",
@@ -351,6 +357,27 @@ impl Home {
         Ok(file)
     }
 
+    /// Asks one run to stop, or all of them, whatever the key store does. It
+    /// waits neither for the key store nor for a command that waits for it.
+    /// `false` when there is no ledger yet.
+    pub(crate) fn stop(&self, run: Option<&str>) -> Result<bool, Fail> {
+        let Some(key) = Key::read(&self.place("ledger.key"))? else {
+            return Ok(false);
+        };
+        let ledger = self.place("ledger.db");
+        if !ledger.exists() {
+            return Err(Fail::named("lost_ledger"));
+        }
+        let access = if Ledger::standing(&ledger)?.sealed {
+            Access::KeyLost
+        } else {
+            Access::Plain
+        };
+        let system = System(key);
+        Ledger::open_as(&ledger, &system, access, BUSY_WAIT)?.stop(run)?;
+        Ok(true)
+    }
+
     /// The host of the ledger, and how the ledger is opened. A ledger is made
     /// once: where one was made before and is gone, a new one would forget what
     /// was written.
@@ -420,6 +447,9 @@ impl Home {
             let _ = self.forget_orphan();
         }
         let opened = self.opened(&system)?;
+        if let Opened::Shut(fault) = opened {
+            return Err(fault.into());
+        }
         fs::rename(&new, &key).map_err(|e| Fail::storage(key.display(), &e))?;
         Ok((system, opened))
     }
@@ -461,9 +491,13 @@ impl Home {
         let ledger = self.place("ledger.db");
         let standing = Ledger::standing(&ledger)?;
         let opened = if standing.sealed {
-            let kept = self.keys.get(&of_ledger(&standing.id))?;
-            let kept = kept.and_then(|kept| PayloadKey::new(kept.expose()));
-            kept.map_or(Opened::Lost, Opened::Key)
+            match self.keys.get(&of_ledger(&standing.id)) {
+                Ok(kept) => {
+                    let kept = kept.and_then(|kept| PayloadKey::new(kept.expose()));
+                    kept.map_or(Opened::Lost, Opened::Key)
+                }
+                Err(fault) => Opened::Shut(fault),
+            }
         } else {
             Opened::Plain
         };
@@ -664,11 +698,19 @@ impl Home {
     /// engine and the adapter that the binding names. A refusal says what is
     /// wrong with the place, and never the value.
     pub(crate) fn secret(&self, entry: &str) -> Result<String, Fail> {
-        let refuse = |why: &str| {
-            let (adapter, name) = entry.rsplit_once('.').unwrap_or(("the program", entry));
-            let told = format!("The secret {name} of {adapter} cannot be used: {why}");
-            Err(Fail::new("missing_secret", harmless_name(&told)))
-        };
+        let value = self.value(entry)?;
+        let is_key = value.bytes().all(|byte| byte.is_ascii_graphic());
+        if entry.starts_with("model.") && !is_key {
+            return Err(no_value(
+                entry,
+                "it holds a space or another character that no key of a service has. The service was not asked. Store the key again without it.",
+            ));
+        }
+        Ok(value)
+    }
+
+    fn value(&self, entry: &str) -> Result<String, Fail> {
+        let refuse = |why: &str| Err(no_value(entry, why));
         let all = load(&self.place("secrets.json"))?.unwrap_or(Json::Null);
         let from = as_text(get(&all, entry)).unwrap_or_default();
         if let Some(name) = from.strip_prefix("env:") {
@@ -742,8 +784,42 @@ impl Home {
         (found.as_str() == digest).then_some(answers)
     }
 
+    /// What a person wrote into `settings.json`. Some editors begin a file with
+    /// a byte order mark.
     fn own_settings(&self) -> Result<Json, Fail> {
-        Ok(load(&self.place("settings.json"))?.unwrap_or(Json::Null))
+        let path = self.place("settings.json");
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Json::Null),
+            Err(error) => return Err(Fail::storage(path.display(), &error)),
+        };
+        let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+        Json::read_located(text).map_err(|(_, at)| {
+            let before = text.get(..at).unwrap_or(text);
+            let line = before.split(|byte| *byte == b'\n').count();
+            let told = format!(
+                "{} is no valid JSON: look at line {line}. The whole file stands in one pair of braces, with a comma between two members and none after the last. docs/cli-1.0.md shows one.",
+                path.display()
+            );
+            Fail::new("settings", told)
+        })
+    }
+
+    /// The place of `settings.json`, and its whole text once data up to a class
+    /// may go to a provider.
+    pub(crate) fn letting(&self, provider: &str, class: &str) -> Result<(PathBuf, String), Fail> {
+        let mut own = match self.own_settings()? {
+            Json::Object(own) => own,
+            _ => BTreeMap::new(),
+        };
+        let mut classes = match own.remove("model_classes") {
+            Some(Json::Object(classes)) => classes,
+            _ => BTreeMap::new(),
+        };
+        classes.insert(provider.to_owned(), word(class));
+        own.insert("model_classes".to_owned(), Json::Object(classes));
+        let text = Json::Object(own).to_canonical();
+        Ok((self.place("settings.json"), text))
     }
 
     /// How the network is reached.
@@ -810,7 +886,7 @@ impl Home {
 
     /// The language of the words that readers and writers add to files.
     pub(crate) fn language(&self) -> mandate_files::Language {
-        let own = load(&self.place("settings.json")).ok().flatten();
+        let own = self.own_settings().ok();
         match own.as_ref().map(|own| text(own, "language")) {
             Some("tr") => mandate_files::Language::Tr,
             _ => mandate_files::Language::En,

@@ -316,6 +316,183 @@ fn an_ollama_under_the_name_of_lm_studio_is_not_asked() {
     let refused = desk.ends(4, &[&RUN[..], &["dry_run"]].concat());
     assert_eq!(text(&refused, "reason"), "model_not_local");
     assert_eq!(cloud.questions(), 0);
+    let run = text(&refused, "run");
+    let (_, said) = desk.says(&["status", run]);
+    assert!(
+        said.contains(&format!("end it with: cancel {run}")),
+        "{said}"
+    );
+    assert!(!said.contains("resume"), "{said}");
+}
+
+/// An LM Studio that is bound and approved, with what it answers.
+fn studio(
+    desk: &Desk,
+    answers: impl Fn(&str) -> (String, String) + Send + Sync + 'static,
+) -> Service {
+    let studio = Service::new(move |asked| {
+        if asked.starts_with("GET ") {
+            ("404 Not Found".to_owned(), "{}".to_owned())
+        } else {
+            answers(asked)
+        }
+    });
+    let at = format!("http://127.0.0.1:{}/v1", studio.port);
+    set(desk, r#"{"model_classes":{"lmstudio":"confidential"}}"#);
+    person(
+        desk,
+        &bind(&["--model", "lmstudio/small", "--endpoint", &at]),
+    );
+    person(desk, &["approve", "notes.mdt"]);
+    studio
+}
+
+/// Takes all roles from the member.
+fn without_roles(member: &std::path::Path) {
+    let mut record = Json::read(&std::fs::read(member).unwrap()).unwrap();
+    let Json::Object(all) = &mut record else {
+        panic!("{record:?}");
+    };
+    all.insert("roles".to_owned(), Json::List(Vec::new()));
+    std::fs::write(member, record.to_canonical()).unwrap();
+}
+
+#[test]
+fn a_test_invents_no_role_for_who_approved_a_live_model() {
+    let desk = desk();
+    let studio = studio(&desk, number);
+    without_roles(&desk.folder.join("home/members/me.json"));
+    refused_in_every_mode(&desk, "egress_not_approved");
+    assert_eq!(studio.lines(), [""; 0]);
+}
+
+#[test]
+fn a_member_who_loses_the_role_or_the_key_ends_the_questions_of_a_run() {
+    for is_gone in [false, true] {
+        let desk = desk();
+        let member = desk.folder.join("home/members/me.json");
+        let studio = studio(&desk, move |asked| {
+            if is_gone {
+                let _ = std::fs::remove_file(&member);
+            } else {
+                without_roles(&member);
+            }
+            number(asked)
+        });
+        let held = desk.ends(4, &[&RUN[..], &["test"]].concat());
+        assert_eq!(text(&held, "reason"), "egress_not_approved");
+        assert_eq!(studio.questions(), 1, "{is_gone}");
+        let held = desk.json(&["resume", text(&held, "run")]).1;
+        assert!(held.to_canonical().contains("egress_not_approved"));
+        assert_eq!(studio.questions(), 1, "{is_gone}");
+    }
+}
+
+#[test]
+fn a_run_asks_its_model_no_more_once_the_program_is_bound_to_another() {
+    let desk = desk();
+    let proxy = Service::proxy();
+    through(&desk, proxy.port, r#"{"anthropic":"confidential"}"#);
+    person(&desk, &outside(OUTSIDE));
+    person(&desk, &["approve", "notes.mdt"]);
+    let held = desk.ends(4, &[&RUN[..], &["dry_run"]].concat());
+    let run = text(&held, "run");
+    desk.ends(4, &["resume", run]);
+    assert_eq!(proxy.lines().len(), 2, "the same binding goes on");
+    person(&desk, &outside("anthropic/claude-sonnet-5-6"));
+    let held = desk.ends(4, &["resume", run]);
+    assert_eq!(text(&held, "reason"), "egress_not_approved");
+    assert!(held.to_canonical().contains("bound anew"));
+    assert_eq!(proxy.lines().len(), 2);
+}
+
+#[test]
+fn a_model_that_is_away_is_not_taken_for_recorded_answers() {
+    let desk = desk();
+    let gone = studio(&desk, number).port;
+    let at = "http://127.0.0.1:1/v1";
+    assert_ne!(gone, 1);
+    person(
+        &desk,
+        &bind(&["--model", "lmstudio/small", "--endpoint", at]),
+    );
+    person(&desk, &["approve", "notes.mdt"]);
+    let held = desk.ends(4, &[&RUN[..], &["dry_run"]].concat());
+    assert_eq!(text(&held, "reason"), "unreachable");
+    let (_, said) = desk.says(&["status", text(&held, "run")]);
+    assert!(said.contains("Nothing was sent"), "{said}");
+    assert!(
+        said.contains("resume") && !said.contains("recorded"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_model_that_stays_busy_is_not_taken_for_recorded_answers() {
+    let desk = desk();
+    let _busy = studio(&desk, |_| ("503 Busy".to_owned(), "{}".to_owned()));
+    let held = desk.ends(4, &[&RUN[..], &["dry_run"]].concat());
+    assert_eq!(text(&held, "reason"), "model_unavailable");
+    let (_, said) = desk.says(&["status", text(&held, "run")]);
+    assert!(
+        said.contains("resume") && !said.contains("recorded"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_answer_that_was_cut_off_is_counted_with_what_to_do() {
+    let desk = desk();
+    let _studio = studio(&desk, |asked| {
+        let (status, body) = number(asked);
+        let is_first = asked.contains("A-1");
+        let end = if is_first { "length" } else { "stop" };
+        (status, body.replace("\"stop\"", &format!("\"{end}\"")))
+    });
+    let (_, said) = desk.says(&[&RUN[..], &["dry_run"]].concat());
+    assert!(said.contains("1 row without an answer"), "{said}");
+    assert!(said.contains("[model_cut_off]"), "{said}");
+    assert!(said.contains("--max-output"), "{said}");
+}
+
+#[test]
+fn a_key_with_a_space_is_refused_before_the_service_is_asked() {
+    let mut desk = desk();
+    let proxy = Service::proxy();
+    through(&desk, proxy.port, r#"{"anthropic":"confidential"}"#);
+    person(&desk, &outside(OUTSIDE));
+    person(&desk, &["approve", "notes.mdt"]);
+    for wrong in ["made-up-word ", "made up", "s\u{f6}z"] {
+        desk.env.pop();
+        desk.env.push(("MADE_UP_KEY".to_owned(), wrong.to_owned()));
+        for mode in &MODES[..3] {
+            let refused = desk.ends(3, &[&RUN[..], &[*mode]].concat());
+            assert_eq!(error(&refused), "missing_secret", "{mode}");
+            assert!(message(&refused).contains("space"), "{refused:?}");
+        }
+    }
+    assert_eq!(proxy.lines(), [""; 0]);
+}
+
+#[test]
+fn a_refusal_gives_the_whole_file_that_lets_a_class_go() {
+    let desk = desk();
+    let file = desk.folder.join("home/settings.json");
+    set(&desk, r#"{"retention_days":30}"#);
+    let refused = desk.ends(3, &outside(OUTSIDE));
+    let told = message(&refused);
+    assert!(told.contains(&*file.to_string_lossy()), "{told}");
+    let whole = &told[told.find('{').unwrap()..];
+    assert!(whole.contains("retention_days"), "{told}");
+    set(&desk, &format!("\u{feff}{whole}"));
+    person(&desk, &outside(OUTSIDE));
+
+    set(&desk, "{\n  \"retention_days\": 30,\n}");
+    let refused = desk.ends(6, &["status"]);
+    assert_eq!(error(&refused), "settings");
+    let told = message(&refused);
+    assert!(told.contains("line 3"), "{told}");
+    assert!(told.contains(&*file.to_string_lossy()), "{told}");
 }
 
 #[test]
@@ -501,26 +678,69 @@ impl Drop for Child {
     }
 }
 
+/// A service with TLS behind a proxy, once it has written its port into the
+/// folder.
+#[cfg(target_os = "linux")]
+fn serve(folder: &std::path::Path, answer: &str) -> Child {
+    std::fs::create_dir(folder).unwrap();
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/service.py");
+    let service = std::process::Command::new("python3")
+        .arg(script)
+        .arg(folder)
+        .args(["api.anthropic.com", answer])
+        .spawn();
+    let service = Child(service.unwrap());
+    let begun = Instant::now();
+    while !folder.join("port").exists() {
+        assert!(begun.elapsed().as_secs() < 30, "the service did not start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    service
+}
+
+/// Every address outside is reached through this service, whose root is known.
+#[cfg(target_os = "linux")]
+fn through_tls(desk: &Desk, port: u16, root: &str) {
+    let network =
+        format!(r#"{{"proxy":"http://127.0.0.1:{port}","roots":[{{"digest":"{root}"}}]}}"#);
+    let classes = r#"{"anthropic":"confidential"}"#;
+    set(
+        desk,
+        &format!(r#"{{"model_classes":{classes},"network":{network}}}"#),
+    );
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_key_that_comes_back_in_an_answer_is_not_stored() {
+    for value in ["KEY", "\\\\u006dade-up-word"] {
+        let desk = desk();
+        let folder = desk.folder.join("service");
+        let answer = format!(
+            r#"{{"model":"claude-haiku-5-5","stop_reason":"end_turn","content":[{{"type":"text","text":"{{\"no\":\"{value}\"}}"}}],"usage":{{"input_tokens":40,"output_tokens":5}}}}"#
+        );
+        let _service = serve(&folder, &answer);
+        let file = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap_or_default();
+        through_tls(&desk, file("port").parse().unwrap(), &file("root"));
+        person(&desk, &outside(OUTSIDE));
+        person(&desk, &["approve", "notes.mdt"]);
+        let (_, done) = desk.json(&[&RUN[..], &["dry_run"]].concat());
+        assert_eq!(file("asked").matches("POST /v1/messages").count(), 2);
+        let journal = export(&desk, text(&done, "run"));
+        let shown = [done.to_canonical(), journal].concat();
+        assert!(!shown.contains(KEY), "{shown}");
+        assert!(shown.contains("gave the key back"), "{shown}");
+    }
+}
+
 #[test]
 #[cfg(target_os = "linux")]
 fn a_service_over_tls_reads_and_its_key_is_found_nowhere() {
     let desk = desk();
     let folder = desk.folder.join("service");
-    std::fs::create_dir(&folder).unwrap();
     let answer = r#"{"model":"claude-haiku-5-5","id":"KEY","KEY":"KEY","stop_reason":"end_turn","content":[{"type":"text","text":"{\"no\":\"A-1\"}"}],"usage":{"input_tokens":40,"output_tokens":5}}"#;
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/service.py");
-    let service = std::process::Command::new("python3")
-        .arg(script)
-        .arg(&folder)
-        .args(["api.anthropic.com", answer])
-        .spawn();
-    let _service = Child(service.unwrap());
+    let _service = serve(&folder, answer);
     let file = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap_or_default();
-    let begun = Instant::now();
-    while file("port").is_empty() {
-        assert!(begun.elapsed().as_secs() < 30, "the service did not start");
-        std::thread::sleep(Duration::from_millis(20));
-    }
     let port = file("port").parse().unwrap();
     through(&desk, port, r#"{"anthropic":"confidential"}"#);
     let bound = person(&desk, &outside(OUTSIDE));
@@ -534,13 +754,7 @@ fn a_service_over_tls_reads_and_its_key_is_found_nowhere() {
     assert!(said.contains(&file("root")), "{said}");
     assert_eq!(file("asked"), "CONNECT api.anthropic.com:443 HTTP/1.1\n");
 
-    set(
-        &desk,
-        &format!(
-            r#"{{"model_classes":{{"anthropic":"confidential"}},"network":{{"proxy":"http://127.0.0.1:{port}","roots":[{{"digest":"{}"}}]}}}}"#,
-            file("root")
-        ),
-    );
+    through_tls(&desk, port, &file("root"));
     let done = desk.ok(&dry);
     assert_eq!(text(&done, "state"), "succeeded", "{}", done.to_canonical());
     assert!(

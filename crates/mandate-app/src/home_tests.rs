@@ -9,6 +9,7 @@ use mandate_vault::{Fault, Memory, Secret, Vault};
 
 use super::{Home, Key, System};
 use crate::keys::{Keys, Opened, of_ledger, of_secret};
+use crate::say::Fail;
 
 const FAULTS: [Fault; 5] = [
     Fault::Unavailable,
@@ -72,8 +73,15 @@ impl<F: Fn(&Memory, &str, &[u8]) -> Result<(), Fault> + Send + Sync> Vault for O
     }
 }
 
+fn refused(home: &Home) -> Fail {
+    match home.system() {
+        Ok((_, Opened::Shut(fault))) => fault.into(),
+        found => found.map(|_| ()).unwrap_err(),
+    }
+}
+
 fn reason(home: &Home) -> String {
-    home.system().map(|_| ()).unwrap_err().reason
+    refused(home).reason
 }
 
 #[test]
@@ -220,11 +228,31 @@ fn a_lost_key_is_told_apart_from_a_store_that_does_not_open() {
 }
 
 #[test]
+fn a_store_that_does_not_open_keeps_nobody_from_stopping() {
+    let (place, vault) = (Place::new(), Arc::new(Memory::new()));
+    let home = place.home(&vault);
+    assert!(!home.stop(None).unwrap(), "there is no ledger yet");
+    home.system().unwrap();
+    for fault in FAULTS {
+        vault.refuse(Some(fault));
+        let (system, opened) = home.system().unwrap();
+        assert!(matches!(opened, Opened::Shut(found) if found == fault));
+        assert!(home.stop(None).unwrap());
+        let unknown = home.stop(Some("run_made_up")).unwrap_err();
+        assert_eq!(unknown.reason, "unknown_run");
+        let path = place.0.join("ledger.db");
+        let wait = mandate_ledger::BUSY_WAIT;
+        let mut ledger = Ledger::open_as(&path, &system, opened.access(), wait).unwrap();
+        assert!(ledger.read(|tx| tx.is_halted()).unwrap());
+    }
+}
+
+#[test]
 fn only_a_persons_word_makes_a_ledger_that_is_not_sealed() {
     let (place, vault) = (Place::new(), Arc::new(Memory::new()));
     vault.refuse(Some(Fault::Unavailable));
     let home = place.home(&vault);
-    let told = home.system().map(|_| ()).unwrap_err().message;
+    let told = refused(&home).message;
     assert!(told.contains("ledger new --plain"), "{told}");
     assert!(!home.new_ledger(true).unwrap());
     assert!(!place.is_sealed());

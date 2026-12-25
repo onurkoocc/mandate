@@ -48,6 +48,8 @@ pub(crate) struct Seen {
     /// What came of each read: how much was read, what was not and why, and
     /// what the reader noted. It may hold data of the run.
     pub(crate) notes: Vec<String>,
+    /// Whether its answers come from a file.
+    pub(crate) is_recorded: bool,
 }
 
 /// A file that was not written, because the mode writes none.
@@ -221,6 +223,10 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
     let mut reads = BTreeMap::new();
     let mut done = Vec::new();
     let mut said = BTreeMap::new();
+    let mut asked = BTreeSet::new();
+    let mut aside: BTreeMap<String, usize> = BTreeMap::new();
+    let binding = tx.binding(text(&accepted, "binding"))?;
+    out.is_recorded = binding.is_some_and(|binding| !is_live(&binding));
     for (event, _) in &events {
         let data = get(event, "data");
         match text(event, "type") {
@@ -241,6 +247,15 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
             "command_dispatched" if text(data, "kind") == "adapter" => {
                 let request = text(get(data, "request"), "commit").to_owned();
                 reads.insert(text(data, "command").to_owned(), request);
+            }
+            "command_dispatched" if text(data, "kind") == "infer" => {
+                asked.insert(text(data, "command").to_owned());
+            }
+            "command_completed" if asked.contains(text(data, "command")) => {
+                if let Some(fault) = as_text(get(data, "fault")) {
+                    let count = aside.entry(fault.to_owned()).or_default();
+                    *count = count.saturating_add(1);
+                }
             }
             "command_completed" if reads.contains_key(text(data, "command")) => {
                 if text(data, "outcome") == "succeeded" {
@@ -292,6 +307,13 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
             out.notes.extend(read_told(input, &result.value));
         }
     }
+    for (fault, count) in aside {
+        let rows = if count == 1 { "row" } else { "rows" };
+        out.notes.push(format!(
+            "{count} {rows} without an answer that can be used [{fault}]. {}",
+            sentence(&fault)
+        ));
+    }
     for params in would {
         if let Some(params) = readable(tx, &params)? {
             out.planned.push(planned(&params.value));
@@ -312,7 +334,26 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
     Ok(out)
 }
 
+/// What only another binding mends, which a run never takes.
+const NEEDS_NEW_RUN: [&str; 6] = [
+    "endpoint",
+    "model_changed",
+    "model_not_local",
+    "model_not_qualified",
+    "model_redirected",
+    "request_too_large",
+];
+
 impl Seen {
+    /// Why the run failed or needs a person.
+    pub(crate) fn sentence(&self) -> String {
+        match self.reason.as_str() {
+            "model_unavailable" if self.is_recorded => "The file of recorded answers has none for one of the rows. Add it to the file, bind the file again and start a new run.".to_owned(),
+            "model_unavailable" => "The model gave no answer that can be used, also when it was asked again. Go on later.".to_owned(),
+            reason => sentence(reason),
+        }
+    }
+
     /// What a person has to do now, if anything.
     pub(crate) fn needs(&self) -> Option<String> {
         if self.waits.iter().any(|wait| wait.is_over) {
@@ -331,11 +372,16 @@ impl Seen {
             ));
         }
         match self.state.as_str() {
-            "attention_required" => Some(format!(
-                "{} When it is seen to, run: resume {}",
-                sentence(&self.reason),
-                self.run
-            )),
+            "attention_required" => {
+                let is_over = NEEDS_NEW_RUN.contains(&self.reason.as_str())
+                    || (self.is_recorded && self.reason == "model_unavailable");
+                let next = if is_over {
+                    "This run stays with its old binding, so end it with: cancel"
+                } else {
+                    "When it is seen to, run: resume"
+                };
+                Some(format!("{} {next} {}", self.sentence(), self.run))
+            }
             "accepted" | "running" | "waiting" => Some(format!(
                 "If no process works on it any more, run: resume {}",
                 self.run
@@ -445,6 +491,16 @@ pub(crate) fn read_answers(path: &Path) -> Result<Json, Fail> {
 
 impl Session {
     pub(crate) fn open() -> Result<Session, Fail> {
+        let session = Session::to_look()?;
+        match session.opened {
+            Opened::Shut(fault) => Err(fault.into()),
+            _ => Ok(session),
+        }
+    }
+
+    /// Opens the ledger also when the key store does not give its key. The runs
+    /// can then be looked at without their content.
+    pub(crate) fn to_look() -> Result<Session, Fail> {
         let home = Home::open()?;
         let (system, opened) = home.system()?;
         let worker = home.worker()?;
@@ -474,12 +530,12 @@ impl Session {
         }
     }
 
-    /// Reads the ledger, also when its key is lost.
+    /// Reads the ledger, also without its key.
     fn look<T>(
         &self,
         look: impl FnOnce(&mut Tx<'_>) -> Result<T, mandate_ledger::Error>,
     ) -> Result<T, Fail> {
-        if matches!(self.opened, Opened::Lost) {
+        if !self.opened.is_open() {
             return Ok(self.without_key()?.read(look)?);
         }
         self.engine(&[], |engine| engine.look(look))
@@ -526,7 +582,11 @@ impl Session {
         all: &[String],
         work: impl FnOnce(&mut Engine<'_>) -> Result<T, Error>,
     ) -> Result<T, Fail> {
+        if let Opened::Shut(fault) = self.opened {
+            return Err(fault.into());
+        }
         let mut settings = self.home.settings(&self.worker.name)?;
+        self.local.judges_with(&settings.keys);
         if !all.is_empty() {
             for key in &mut settings.keys {
                 if let Json::Object(key) = key {
@@ -549,12 +609,17 @@ impl Session {
     }
 
     /// The roles that count for everybody in this run: all of its program
-    /// when it is a test, and none otherwise.
+    /// when it is a test that asks no live model, and none otherwise. What goes
+    /// to a live model stands on an approval, for which only real roles count.
     pub(crate) fn test_roles(&self, run: &str) -> Result<Vec<String>, Fail> {
         self.engine(&[], |engine| {
             engine.look(|tx| {
                 let accepted = tx.run(run)?.accepted().clone();
                 if text(&accepted, "mode") != "test" {
+                    return Ok(Vec::new());
+                }
+                let binding = tx.binding(text(&accepted, "binding"))?;
+                if binding.is_none_or(|binding| is_live(&binding)) {
                     return Ok(Vec::new());
                 }
                 let (_, program) = tx.package(text(&accepted, "package"))?;
@@ -715,7 +780,7 @@ impl Session {
         }
         let paths = self.paths(order, &bound)?;
         self.local.set_paths(paths);
-        let all: Vec<String> = if is_test {
+        let all: Vec<String> = if is_test && !is_live(&bound.binding) {
             roles(&package.program).into_keys().collect()
         } else {
             Vec::new()

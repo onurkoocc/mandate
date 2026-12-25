@@ -32,14 +32,21 @@ pub(crate) enum Opened {
     Key(mandate_ledger::Key),
     /// It is encrypted, and the key store has no key or another one.
     Lost,
+    /// It is encrypted, and the key store does not give its key now.
+    Shut(Fault),
 }
 
 impl Opened {
+    /// Whether the key is there or none is needed.
+    pub(crate) fn is_open(&self) -> bool {
+        matches!(self, Opened::Plain | Opened::Key(_))
+    }
+
     pub(crate) fn access(&self) -> Access<'_> {
         match self {
             Opened::Plain => Access::Plain,
             Opened::Key(key) => Access::Key(key),
-            Opened::Lost => Access::KeyLost,
+            Opened::Lost | Opened::Shut(_) => Access::KeyLost,
         }
     }
 }

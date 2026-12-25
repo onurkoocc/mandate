@@ -70,7 +70,8 @@ echo "--- unlocked"
 start --unlock
 check with_a_key_store_the_ledger_is_sealed_and_a_lost_key_loses_no_event
 check with_a_key_store_a_typed_secret_is_kept_there_alone
+check with_a_key_store_that_is_away_or_lost_its_key_runs_are_seen_and_stopped
 echo "--- started again, locked"
 start
 check with_a_locked_key_store_no_ledger_is_made
-echo "real key store: $ran of 3 passed"
+echo "real key store: $ran of 4 passed"

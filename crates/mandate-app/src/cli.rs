@@ -293,10 +293,7 @@ fn command(given: &[String]) -> Result<Done, Fail> {
             args.takes(&[], 1, 1)?;
             driven(&args, |engine, run| engine.resume(run))
         }
-        "cancel" => {
-            args.takes(&[], 1, 1)?;
-            driven(&args, |engine, run| engine.cancel(run))
-        }
+        "cancel" => cancel(&args),
         "reconcile" => {
             args.takes(&[], 1, 1)?;
             driven(&args, |engine, run| engine.reconcile(run))
@@ -546,9 +543,14 @@ fn secret(args: &Args) -> Result<Done, Fail> {
         "The value of {name}, which is not shown. Enter ends it, Ctrl-C leaves.\n> "
     ))?;
     home.keep_secret(name, &value)?;
+    let spaced = if value.trim() == value {
+        ""
+    } else {
+        "It begins or ends with a space, which no key of a model has. If that is a slip, set it again.\n"
+    };
     Ok(Done::new(
         format!(
-            "The key store of this computer has the secret. Name it to a program with: bind PROGRAM --secret ADAPTER.NAME=vault:{name}\n"
+            "The key store of this computer has the secret.\n{spaced}For the key of a model: bind PROGRAM --secret model.PROVIDER=vault:{name}\nFor a secret of an adapter: bind PROGRAM --secret ADAPTER.NAME=vault:{name}\n"
         ),
         object([("place", word(format!("vault:{name}")))]),
     ))
@@ -1099,12 +1101,7 @@ fn trial_json(one: &Planned) -> Json {
 fn told(seen: &Seen, notes: &[String]) -> Done {
     let mut told = format!("Run {} is {}.\n", seen.run, seen.state.replace('_', " "));
     if !seen.reason.is_empty() && seen.state == "failed" {
-        let _ = writeln!(
-            told,
-            "{} [{}]",
-            crate::say::sentence(&seen.reason),
-            seen.reason
-        );
+        let _ = writeln!(told, "{} [{}]", seen.sentence(), seen.reason);
     }
     if let Some(detail) = &seen.detail {
         let _ = writeln!(told, "Detail: {}", harmless_name(detail));
@@ -1150,6 +1147,20 @@ fn told(seen: &Seen, notes: &[String]) -> Done {
     Done { code, told, json }
 }
 
+/// A session for a command that shows runs, with a word about what it cannot
+/// show.
+fn to_look() -> Result<Session, Fail> {
+    let session = Session::to_look()?;
+    if let Opened::Shut(fault) = session.opened {
+        let fail = Fail::from(fault);
+        eprintln!(
+            "{} Until then the runs are shown without their content. [{}]",
+            fail.message, fail.reason
+        );
+    }
+    Ok(session)
+}
+
 fn start(args: &Args) -> Result<Done, Fail> {
     args.takes(&["mode", "set", "in", "out", "answers"], 1, 1)?;
     let mode = args.mode("test", &["test", "dry_run", "supervised", "live"])?;
@@ -1192,9 +1203,38 @@ fn driven(
     Ok(told(&seen, &session.local.take_notes()))
 }
 
+/// The request to stop is written first, and needs no key store. What is left
+/// to do for the run comes after it.
+fn cancel(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 1, 1)?;
+    let run = args.word(0);
+    if !Home::open()?.stop(Some(run))? {
+        return Err(Fail::named("unknown_run"));
+    }
+    let end = || -> Result<Done, Fail> {
+        let session = Session::to_look()?;
+        if !session.opened.is_open() {
+            let mut done = told(&session.seen(run)?, &[]);
+            done.told = format!(
+                "The run is asked to stop. The process that works on it ends it before its next request. If it does not end, run `cancel {run}` again once the key store gives the key of the ledger.\n"
+            );
+            return Ok(done);
+        }
+        let seen = match session.drive(run, |engine| engine.cancel(run)) {
+            Err(fail) if fail.reason == "run_ended" => session.seen(run)?,
+            seen => seen?,
+        };
+        Ok(told(&seen, &session.local.take_notes()))
+    };
+    end().map_err(|fail| Fail {
+        message: format!("The run is asked to stop. {}", fail.message),
+        ..fail
+    })
+}
+
 fn status(args: &Args) -> Result<Done, Fail> {
     args.takes(&[], 0, 1)?;
-    let session = Session::open()?;
+    let session = to_look()?;
     if args.words.len() == 1 {
         let mut done = told(&session.seen(args.word(0))?, &[]);
         done.code = code::DONE;
@@ -1230,7 +1270,7 @@ fn status(args: &Args) -> Result<Done, Fail> {
 
 fn waits(args: &Args) -> Result<Done, Fail> {
     args.takes(&[], 0, 0)?;
-    let (runs, _) = Session::open()?.all()?;
+    let (runs, _) = to_look()?.all()?;
     let mut told = String::new();
     let mut all = Vec::new();
     for seen in &runs {
@@ -1299,12 +1339,15 @@ fn tick(args: &Args) -> Result<Done, Fail> {
 
 fn halt(args: &Args, halted: bool) -> Result<Done, Fail> {
     args.takes(&[], 0, 0)?;
-    Session::open()?.engine(
-        &[],
-        |engine| {
-            if halted { engine.halt() } else { engine.lift() }
-        },
-    )?;
+    let is_done = halted && Home::open()?.stop(None)?;
+    if !is_done {
+        Session::open()?.engine(
+            &[],
+            |engine| {
+                if halted { engine.halt() } else { engine.lift() }
+            },
+        )?;
+    }
     let told = if halted {
         "Everything is halted. Nothing starts, sends or goes on until lift.\n"
     } else {
