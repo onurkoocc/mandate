@@ -466,7 +466,7 @@ input notes: Folder "Notes"
 type Got = { n: Int }
 workflow Run(more: Bool) -> Int
   owner owner
-  caps [fs.read(notes), model.infer(max_class: public)]
+  caps [fs.read(notes), model.infer(max_class: confidential)]
   budget { time: 5m, tokens: 1k, spend: 1.00 USD }
 {
   let d = read_text_folder(notes)

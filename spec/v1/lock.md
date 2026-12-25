@@ -87,9 +87,9 @@ mandate @ 1.0
 - **LOCK-17** (case). The check of `sample_rows` is asked when the body has
   ended and before the run writes anything (IR-65). It shows rows that a
   contract accepted and no person decided, as many as the setting says or all of
-  them when there are fewer. LOCK-18 says which. A run without such a row does not ask. The question
-  is not the program's, so it does not count against `asks`. After `false` the
-  run fails as `sample_refused`.
+  them when there are fewer. LOCK-18 says which. A run without such a row does
+  not ask. The question is not the program's, so it does not count against
+  `asks`. After `false` the run fails as `sample_refused`.
 - **LOCK-18** (vector). The rows of the check are spread over the run and are not
   known before it starts. The rows that a contract accepted and no person
   decided have the places 0, 1, 2 and so on, in the order of the run. The rank
