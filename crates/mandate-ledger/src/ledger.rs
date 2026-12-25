@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
-use crate::bytes::{base64url, spki, time_text};
+use crate::bytes::{base64url, object, spki, time_text, word};
 use crate::seal::{Access, Key, Seal};
 use crate::store::{self, Identity};
 use crate::tx::Tx;
@@ -275,6 +275,38 @@ impl<'h> Ledger<'h> {
         if self.seal.is_lost() {
             return Err(Error::KeyLost);
         }
+        self.commit(change)
+    }
+
+    /// Asks one run to stop, or every run when none is named. A person has to be
+    /// able to do this at any time, so it works without the key: it writes no
+    /// payload. Whoever works on a run ends it before the next thing it sends.
+    ///
+    /// # Errors
+    ///
+    /// `unknown_run` and `run_ended`, or those of [`Ledger::write`] but for
+    /// [`Error::KeyLost`].
+    pub fn stop(&mut self, run: Option<&str>) -> Result<(), Error> {
+        self.commit(|tx| {
+            let Some(run) = run else {
+                return tx.halt(true);
+            };
+            let known = tx.run(run)?;
+            if known.state().is_end() {
+                return Err(Error::refused("run_ended"));
+            }
+            if !known.is_stopping() {
+                let data = object([("by", word("person"))]);
+                tx.append(run, "cancel_requested", data)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn commit<T>(
+        &mut self,
+        change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let (at, now) = self.begin("BEGIN IMMEDIATE")?;
         let mut tx = Tx::new(self.parts(), at, now, true);
         let done = change(&mut tx).and_then(|done| tx.finish().map(|stored| (done, stored)));

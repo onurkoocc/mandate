@@ -306,10 +306,7 @@ impl<'a> Engine<'a> {
                 let (document, program) = crate::start::documents(package);
                 crate::start::libraries(json::get(&document, "libraries"))?;
                 let adapters = crate::start::adapters(package, &self.outside)?;
-                let bound = crate::start::bound(package, binding, &adapters)?;
-                if !bound.models_by_step.is_empty() {
-                    return crate::start::refuse("models_by_step");
-                }
+                crate::start::bound(package, binding, &adapters)?;
                 let owner = crate::start::workflow(package).map(|(_, flow)| &flow.owner.name);
                 let one = Candidate {
                     package: package.package_digest.as_str(),

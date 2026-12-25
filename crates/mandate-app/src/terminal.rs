@@ -51,6 +51,101 @@ fn listen(prompt: &str) -> Result<String, Fail> {
     Ok(line.trim().to_owned())
 }
 
+/// The value that a person types, which the terminal does not show.
+pub(crate) fn unseen(prompt: &str) -> Result<String, Fail> {
+    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        return Err(Fail::new(
+            "no_terminal",
+            "A person types the value, in an interactive terminal. Run this command in one, without a pipe.",
+        ));
+    }
+    let value = read_unseen(prompt)?;
+    if value.is_empty() {
+        return Err(Fail::named("vault_value"));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(Fail::named("secret_form"));
+    }
+    Ok(value)
+}
+
+/// Reads a line of which the terminal shows nothing. Ctrl-C leaves, and what
+/// was typed or pasted after the line is thrown away.
+#[cfg(unix)]
+fn read_unseen(prompt: &str) -> Result<String, Fail> {
+    use nix::sys::termios::{LocalFlags, SetArg, Termios, tcgetattr, tcsetattr};
+    use std::io::Read as _;
+
+    struct Back(Termios);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let _ = tcsetattr(std::io::stdin(), SetArg::TCSAFLUSH, &self.0);
+        }
+    }
+
+    let failed = |error: nix::errno::Errno| failed(&error.into());
+    let back = Back(tcgetattr(std::io::stdin()).map_err(failed)?);
+    let mut quiet = back.0.clone();
+    let shown = LocalFlags::ECHO | LocalFlags::ECHONL;
+    let own = LocalFlags::ICANON | LocalFlags::ISIG | LocalFlags::IEXTEN;
+    quiet.local_flags.remove(shown | own);
+    tcsetattr(std::io::stdin(), SetArg::TCSAFLUSH, &quiet).map_err(failed)?;
+    tell(prompt)?;
+    let mut line = Vec::new();
+    for byte in std::io::stdin().lock().bytes() {
+        match byte.map_err(|e| self::failed(&e))? {
+            b'\r' | b'\n' => {
+                tell("\n")?;
+                return String::from_utf8(line).map_err(|_| Fail::named("secret_form"));
+            }
+            3 | 4 => break,
+            8 | 127 => while line.pop().is_some_and(|byte| byte & 0xc0 == 0x80) {},
+            byte => line.push(byte),
+        }
+    }
+    tell("\n")?;
+    Err(Fail::new("left", "You left. Nothing was stored."))
+}
+
+/// The same with a tool of Windows, since the console has no other way to it
+/// without unsafe code. It hands the value over as numbers, which no code page
+/// changes, and past what a transcript records.
+#[cfg(windows)]
+fn read_unseen(prompt: &str) -> Result<String, Fail> {
+    use std::process::{Command, Stdio};
+    const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; \
+        $typed = Read-Host -AsSecureString; \
+        $whole = New-Object System.Management.Automation.PSCredential('x', $typed); \
+        $units = $whole.GetNetworkCredential().Password.ToCharArray() | ForEach-Object { [int]$_ }; \
+        [Console]::Out.Write('=' + ($units -join ' '))";
+
+    tell(prompt)?;
+    let system = std::env::var_os("SystemRoot").unwrap_or_default();
+    let tool = std::path::Path::new(&system)
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe");
+    let output = Command::new(tool)
+        .args(["-NoProfile", "-NoLogo", "-Command", SCRIPT])
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|e| failed(&e))?;
+    let said = String::from_utf8(output.stdout).unwrap_or_default();
+    let units = said.strip_prefix('=').filter(|_| output.status.success());
+    let units = units.map(|units| units.split_whitespace().map(str::parse::<u16>));
+    let units = units.and_then(|units| units.collect::<Result<Vec<u16>, _>>().ok());
+    let units = units.ok_or_else(|| {
+        Fail::new(
+            "left",
+            "Nothing was typed that can be used. Nothing was stored.",
+        )
+    })?;
+    String::from_utf16(&units).map_err(|_| Fail::named("secret_form"))
+}
+
 /// Shows a whole card, page after page.
 fn show(card: &str) -> Result<(), Fail> {
     let lines: Vec<&str> = card.lines().collect();
@@ -87,6 +182,13 @@ fn choose(choices: &[(&str, &str)]) -> Result<usize, Fail> {
         .iter()
         .position(|(choice, _)| said == format!("{choice} {code}"));
     found.ok_or_else(left)
+}
+
+/// Shows where data would go, and lets a person agree to it.
+pub(crate) fn agree(told: &str) -> Result<(), Fail> {
+    person()?;
+    show(told)?;
+    choose(&[("yes", "bind the program to it; an approval has to follow")]).map(|_| ())
 }
 
 impl Session {

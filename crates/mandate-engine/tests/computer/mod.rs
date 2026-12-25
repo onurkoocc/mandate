@@ -201,6 +201,8 @@ pub struct Computer {
     /// The process has to stop in the next wait, or after the next commit with
     /// an event of this type.
     pub dies_in_wait: Cell<bool>,
+    /// The models without a destination may be on another computer all the same.
+    pub hands_on: Cell<bool>,
     pub dies_after: Cell<Option<&'static str>>,
     pub secrets: RefCell<BTreeMap<String, String>>,
     /// How often an entry of the safe was read, and how long that takes.
@@ -245,6 +247,7 @@ impl Computer {
             during_request: RefCell::default(),
             during_wait: RefCell::default(),
             dies_in_wait: Cell::default(),
+            hands_on: Cell::default(),
             dies_after: Cell::default(),
             secrets: RefCell::default(),
             secret_reads: Cell::default(),
@@ -375,6 +378,10 @@ impl Model for Computer {
             during(self);
         }
         !self.dies_in_wait.take()
+    }
+
+    fn stays(&self, _: &Json) -> bool {
+        !self.hands_on.get()
     }
 
     fn sent(&self) -> Option<Sent> {

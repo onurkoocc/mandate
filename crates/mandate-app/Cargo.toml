@@ -19,12 +19,19 @@ mandate-files = { path = "../mandate-files" }
 mandate-host = { path = "../mandate-host" }
 mandate-lang = { path = "../mandate-lang" }
 mandate-ledger = { path = "../mandate-ledger" }
+mandate-models = { path = "../mandate-models" }
+mandate-net = { path = "../mandate-net" }
 mandate-runtime = { path = "../mandate-runtime" }
+mandate-vault = { path = "../mandate-vault" }
 # The keys of the members and of the ledger. The same crate and features as in
 # mandate-lang.
 ed25519-compact = { version = "=2.6.0", default-features = false }
 # The secure random source of the system, on Windows too.
 getrandom = { version = "=0.3.4", default-features = false }
+
+# The terminal while a person types a secret.
+[target.'cfg(unix)'.dependencies]
+nix = { version = "=0.32.0", default-features = false, features = ["term"] }
 
 [dev-dependencies]
 verify-journal = { path = "../verify-journal" }

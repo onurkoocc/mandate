@@ -12,7 +12,7 @@ use mandate_runtime::{Dec, Fault as Broken, Int, Json, Value};
 use crate::eval;
 use crate::journal::{Journal, Look, Part, Plan, Planned, Step, halt};
 use crate::json::{NULL, as_int, as_text, get, int, number, object, optional, text, word};
-use crate::log::{Did, LEAVE, PAUSE, REFUSED, SENT};
+use crate::log::{Did, HELD, LEAVE, PAUSE, REFUSED, SENT};
 use crate::seam::{Approval, Ask, Core, Fault, Halted, Infer, Proof, Read, Stop, Verdict, Why};
 use crate::{Asked, Call, Called, Error, Outside, Permit, Sent, Settings, Tokens};
 
@@ -32,8 +32,10 @@ const MOST_GIVEN: i64 = 100_000;
 /// What one of `<`, `>` and `&` may grow by when it is written for a model.
 const ESCAPED: i64 = 5;
 const MILLIONTHS: u32 = 6;
-/// The refusal that is a mistake of Mandate itself.
-const WRONG_REQUEST: &str = "model_request";
+/// The refusals that are a mistake of Mandate itself.
+const WRONG_REQUEST: [&str; 2] = ["model_request", "request_too_large"];
+const NOT_LOCAL: &str = "model_not_local";
+const CHANGED: &str = "model_changed";
 
 pub(crate) struct Installed {
     pub(crate) manifest: Json,
@@ -147,6 +149,11 @@ pub(crate) fn model_of<'b>(binding: &'b Json, step: &str) -> &'b Json {
     }
 }
 
+/// Whether what this model is asked may leave this computer.
+pub(crate) fn leaves(model: &Json, outside: &Outside<'_>) -> bool {
+    model != &NULL && (get(model, "destination") != &NULL || !outside.model.stays(model))
+}
+
 pub(crate) fn installed_digest(kit: &Kit, adapter: &str) -> String {
     let known = kit.adapters.get(adapter);
     known.map_or_else(String::new, |one| one.digest.clone())
@@ -240,10 +247,16 @@ const REFUSALS: [&str; 40] = [
     "written_differs",
     "xml_doctype",
 ];
-/// Why a request to a model may be refused, by names that a person can mend
-/// and the one that nobody can.
-const UNASKED: [&str; 14] = [
+/// Why a request to a model did not leave or was refused: names that a person
+/// can mend, with every one of the network gate and the vault, and those that
+/// nobody can.
+const UNASKED: [&str; 34] = [
+    "address_private",
+    "egress_class",
     "egress_not_approved",
+    "egress_path",
+    "egress_spent",
+    "endpoint",
     "missing_secret",
     "model_credit",
     "model_key",
@@ -253,10 +266,33 @@ const UNASKED: [&str; 14] = [
     "model_redirected",
     "model_request",
     "model_unavailable",
+    "name_unresolved",
+    "proxy_auth_required",
+    "proxy_refused",
+    "proxy_unreachable",
     "proxy_unsupported",
+    "request_too_large",
+    "tls_certificate",
+    "tls_interrupted",
     "tls_private_root",
+    "tls_refused",
+    "unreachable",
+    "vault_bus_refused",
+    "vault_denied",
+    "vault_entry_locked",
     "vault_locked",
+    "vault_name",
+    "vault_twice",
     "vault_unavailable",
+    "vault_value",
+];
+/// Why a request that left, and may have cost something, is not sent again
+/// before a person has looked.
+const UNREPEATED: [&str; 4] = [
+    "model_changed",
+    "model_failed",
+    "model_not_local",
+    "model_redirected",
 ];
 /// Why a text that was paid for is no answer.
 const UNANSWERED: [&str; 4] = [
@@ -390,9 +426,12 @@ fn close(command: &str, reason: &str) -> Step {
 enum Nothing {
     /// It may have cost something.
     Lost,
+    /// The same, and it is not sent again before a person has looked. The cost
+    /// is there when the service said it.
+    Held(String, Option<Json>),
     /// Nothing was spent.
     Busy(Option<i64>),
-    NotSent,
+    NotSent(String),
     Refused(String),
 }
 
@@ -980,13 +1019,13 @@ impl Drive<'_, '_, '_> {
         Ok(None)
     }
 
-    /// The leave to send one request to a model, or `None` when that is not on
-    /// this computer and no approval counts for it now. The journal names each
+    /// The leave to send one request to a model, or `None` when data may
+    /// leave this computer for it and no approval counts for it now. The journal names each
     /// approval that data leaves on.
     fn permit(&mut self, model: &Json) -> Result<Option<Permit>, Stop> {
         let kit = Rc::clone(&self.kit);
         let accepted = &kit.accepted;
-        if get(model, "destination") != &NULL {
+        if leaves(model, self.outside) {
             let settings = self.settings;
             let found = self.journal.read(|tx| {
                 crate::start::leave(tx, accepted, settings).map_err(crate::engine::stored)
@@ -1015,6 +1054,9 @@ impl Drive<'_, '_, '_> {
     /// Why nobody asks again now, as the journal says.
     fn gives_up(&self, command: &str) -> Option<&str> {
         let log = &self.journal.log;
+        if let Some(reason) = log.held.get(command) {
+            return Some(reason);
+        }
         if let Some(reason) = log.refused.get(command) {
             return Some(reason);
         }
@@ -1053,7 +1095,7 @@ impl Drive<'_, '_, '_> {
                 Some(Did::Done) => {
                     let known = known.map(|one| (one.fault.clone(), one.result.clone()));
                     let (fault, result) = known.unwrap_or_default();
-                    if fault == "model_changed" {
+                    if fault == CHANGED {
                         return named(&fault, Some(command));
                     }
                     if !fault.is_empty() {
@@ -1070,7 +1112,7 @@ impl Drive<'_, '_, '_> {
                 Some(Did::Again) | None => {}
             }
             if let Some(reason) = self.gives_up(command).map(str::to_owned) {
-                if reason == WRONG_REQUEST {
+                if WRONG_REQUEST.contains(&reason.as_str()) {
                     return named(&reason, Some(command));
                 }
                 self.journal.commit(true, &mut |look| {
@@ -1134,9 +1176,14 @@ impl Drive<'_, '_, '_> {
             Asked::Throttled(after) => {
                 return self.nothing(command, of, &Nothing::Busy(after), left);
             }
-            Asked::NotSent => return self.nothing(command, of, &Nothing::NotSent, left),
+            Asked::NotSent(reason) => {
+                return self.nothing(command, of, &Nothing::NotSent(reason), left);
+            }
             Asked::Refused(reason) => {
                 return self.nothing(command, of, &Nothing::Refused(reason), left);
+            }
+            Asked::Held(reason) => {
+                return self.nothing(command, of, &Nothing::Held(reason, None), left);
             }
             Asked::Lost => return self.nothing(command, of, &Nothing::Lost, left),
             Asked::Stopped => return halt(Why::Error(Box::new(Error::Stopped))),
@@ -1145,8 +1192,13 @@ impl Drive<'_, '_, '_> {
         let cost = tokens.and_then(|tokens| cost(&tokens, service.prices.as_ref(), now));
         let approved = as_text(get(model, "revision"));
         let changed = approved.is_some() && revision.as_deref() != approved;
+        let is_remote = fault.as_deref() == Some(NOT_LOCAL);
+        if is_remote || (!changed && fault.as_deref() == Some(CHANGED)) {
+            let held = Nothing::Held(fault.unwrap_or_default(), cost);
+            return self.nothing(command, of, &held, left);
+        }
         let answer = if changed {
-            Err("model_changed".to_owned())
+            Err(CHANGED.to_owned())
         } else if let Some(fault) = fault {
             Err(listed(&fault, &UNANSWERED, "wrong_answer"))
         } else {
@@ -1171,12 +1223,15 @@ impl Drive<'_, '_, '_> {
         let (name, after) = match why {
             Nothing::Lost => ("lost", None),
             Nothing::Busy(after) => ("throttled", *after),
-            Nothing::NotSent => ("not_sent", None),
-            Nothing::Refused(reason) => (reason.as_str(), None),
+            Nothing::NotSent(reason) => {
+                let known = UNASKED.iter().find(|known| *known == reason);
+                (known.copied().unwrap_or("not_sent"), None)
+            }
+            Nothing::Refused(reason) | Nothing::Held(reason, _) => (reason.as_str(), None),
         };
-        let is_lost = matches!(why, Nothing::Lost);
+        let is_lost = matches!(why, Nothing::Lost | Nothing::Held(..));
         let pause = match why {
-            Nothing::Refused(_) => None,
+            Nothing::Refused(_) | Nothing::Held(..) => None,
             _ => self.pause(command, is_lost, after),
         };
         self.journal.commit(false, &mut |look| {
@@ -1196,7 +1251,17 @@ impl Drive<'_, '_, '_> {
             } else {
                 vec![event("command_throttled", start())]
             };
-            if matches!(why, Nothing::Refused(_)) {
+            if let Nothing::Held(_, cost) = why {
+                if let Some(cost) = cost {
+                    let cost = ("cost", Part::Json(cost.clone()));
+                    let settled = start().into_iter().chain([cost]).collect();
+                    steps.push(Step::Event("charge_settled", settled));
+                }
+                let reason = listed(name, &UNREPEATED, "model_failed");
+                steps.push(Step::Event(HELD, note(&reason)));
+            }
+            let is_over = pause.is_none() && matches!(why, Nothing::NotSent(_));
+            if is_over || matches!(why, Nothing::Refused(_)) {
                 let reason = listed(name, &UNASKED, "model_unavailable");
                 steps.push(Step::Event(REFUSED, note(&reason)));
             }

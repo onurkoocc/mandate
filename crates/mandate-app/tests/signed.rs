@@ -9,9 +9,6 @@
 
 mod common;
 
-use std::io::Write as _;
-use std::process::Stdio;
-
 use common::{Desk, TEST_RUN, error, get, link, list, notes, seal, share, text};
 use mandate_runtime::Json;
 
@@ -65,7 +62,7 @@ const HOW: &str = if cfg!(windows) { "icacls" } else { "chmod 600" };
 /// A folder that other accounts can read, and that Mandate did not make.
 #[test]
 fn a_data_folder_that_others_can_read_is_refused() {
-    let desk = Desk::new();
+    let desk = Desk::bare();
     let home = desk.folder.join("home");
     std::fs::create_dir(&home).unwrap();
     share(&home, true);
@@ -379,24 +376,8 @@ fn supervised(desk: &Desk) -> String {
 
 const MONTH: &str = r#"{"file":"match-invoices.mdt","parameters":{"month":"2026-07"}}"#;
 
-/// What the server of the folder `try` answers to one call of a model.
 fn model(desk: &Desk, tool: &str, arguments: &str) -> String {
-    let start = r#"{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"made-up","version":"1"}}}"#;
-    let call = format!(
-        r#"{{"id":2,"jsonrpc":"2.0","method":"tools/call","params":{{"arguments":{arguments},"name":"{tool}"}}}}"#
-    );
-    let mut server = desk
-        .command(&["mcp", "try"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut input = server.stdin.take().unwrap();
-    writeln!(input, "{start}\n{call}").unwrap();
-    drop(input);
-    let said = String::from_utf8(server.wait_with_output().unwrap().stdout).unwrap();
-    let answer = said.lines().find(|line| line.contains("\"id\":2,"));
-    answer.unwrap().to_owned()
+    common::tool(desk, "try", tool, arguments)
 }
 
 #[cfg(target_os = "linux")]

@@ -89,6 +89,18 @@ impl Rate {
     pub fn lira(&self) -> Dec {
         self.lira
     }
+
+    /// The day of the rate.
+    #[must_use]
+    pub fn day(&self) -> Date {
+        self.day
+    }
+
+    /// Where it is from.
+    #[must_use]
+    pub fn from(&self) -> &str {
+        &self.from
+    }
 }
 
 fn between<'t>(text: &'t str, before: &str, after: &str) -> Option<&'t str> {

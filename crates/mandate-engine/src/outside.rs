@@ -126,18 +126,26 @@ pub enum Asked {
         revision: Option<String>,
         /// Why the text is no answer although it is paid for: `model_refused`,
         /// `model_cut_off`, `model_empty` or `model_schema`. Its row is put
-        /// aside and not asked about again.
+        /// aside and not asked about again. After `model_changed` and
+        /// `model_not_local` no other row is asked about before a person has
+        /// looked, because each would be paid for in vain.
         fault: Option<String>,
     },
     /// The service asks to wait, for so many milliseconds when it says how
     /// long. Nothing was spent.
     Throttled(Option<i64>),
-    /// The network was not reached, and not one byte of the request left.
-    NotSent,
+    /// The network was not reached, and not one byte of the request left, for
+    /// the reason that the name says. A person sees it when trying again did not
+    /// help.
+    NotSent(String),
     /// It is refused, nothing was spent, and asking again brings nothing
     /// until somebody mends what the name says. `model_request` ends the run,
     /// because then the request itself is wrong.
     Refused(String),
+    /// It left, it may have cost something, and it must not be sent again
+    /// before a person has looked, for the reason that the name says:
+    /// `model_redirected` or `model_failed`.
+    Held(String),
     /// No answer came. It may have cost something.
     Lost,
     /// The process has to stop now.
@@ -247,6 +255,14 @@ pub trait Model {
     fn share(&self, binding: &Json) -> i64 {
         let _ = binding;
         SHARE
+    }
+
+    /// Whether a model without a destination surely stays on this computer.
+    /// One that may hand the question to another computer needs the approval
+    /// that a model elsewhere needs.
+    fn stays(&self, binding: &Json) -> bool {
+        let _ = binding;
+        true
     }
 
     /// What left this computer for the last request, once.

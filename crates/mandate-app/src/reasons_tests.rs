@@ -24,12 +24,15 @@ const OTHER: &[&str] = &[
     "max",
     "notes",
     "numbers",
+    "private_hosts",
     "prompt",
     "question",
     "reason",
     "rejected",
     "right_key",
     "role",
+    "root_digest",
+    "roots",
     "rows",
     "sheets",
     "size",
@@ -123,7 +126,7 @@ fn reasons() -> BTreeMap<String, PathBuf> {
         }
     }
     let drive = std::fs::read_to_string(own.join("../mandate-engine/src/drive.rs")).unwrap();
-    for list in ["REFUSALS", "UNASKED", "UNANSWERED"] {
+    for list in ["REFUSALS", "UNASKED", "UNREPEATED", "UNANSWERED"] {
         let names = drive.split(&format!("const {list}")).nth(1).unwrap();
         let names = names.split("];").next().unwrap().split('"');
         for name in names.skip(1).step_by(2) {
@@ -169,4 +172,24 @@ fn a_reason_has_one_sentence_and_the_list_is_in_order() {
     for (name, sentence) in SENTENCES {
         assert!(sentence.ends_with('.'), "{name}");
     }
+}
+
+#[test]
+fn every_fault_of_the_key_store_has_a_sentence_of_its_own() {
+    use mandate_vault::Fault;
+    let faults = [
+        Fault::Unavailable,
+        Fault::Locked,
+        Fault::EntryLocked,
+        Fault::Denied,
+        Fault::BusRefused,
+        Fault::Name,
+        Fault::Value,
+        Fault::Twice,
+    ];
+    let names = faults.iter().map(|fault| fault.name());
+    let left: Vec<&str> = names.filter(|name| known(name).is_none()).collect();
+    assert!(left.is_empty(), "no sentence: {left:?}");
+    let all: BTreeSet<_> = faults.iter().map(|fault| known(fault.name())).collect();
+    assert_eq!(all.len(), faults.len());
 }

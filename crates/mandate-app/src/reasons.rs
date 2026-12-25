@@ -43,6 +43,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The adapter offers other tools than its manifest. Ask who made it for a version whose manifest fits.",
     ),
     (
+        "address_private",
+        "The name of the service leads to an address inside a private network. Nothing was sent. Allow that name in the settings if it is right, then go on with `resume`.",
+    ),
+    (
         "answer_expired",
         "Nobody answered a question of this run in time, so nothing more was written. Start the run again. `answer_within_hours` in settings.json says how long a question waits.",
     ),
@@ -147,8 +151,20 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The program divided by zero. Nothing was written. Look at the input, or correct the program.",
     ),
     (
+        "egress_class",
+        "The settings of this computer let no data of this class go to this model. Nothing was sent. `model_classes` in settings.json says what may go where; a person changes it, or binds another model and starts a new run.",
+    ),
+    (
         "egress_not_approved",
-        "The model is not on this computer, and nobody approved that data goes to it from this package with this binding. Nothing was sent. Approve the package, then start again.",
+        "Data could leave this computer for the model, and nobody approved that for this package with this binding. Nothing was sent. Look that the key and the role of who approved it are still there, or approve the package in a terminal. A run whose program was bound anew stays held back: end it with `cancel` and start a new one.",
+    ),
+    (
+        "egress_path",
+        "The request would have gone to another place than the approved one. Nothing was sent. Keep the run and report it.",
+    ),
+    (
+        "egress_spent",
+        "As many questions were sent as you agreed to. Start again and agree to more.",
     ),
     (
         "empty_key",
@@ -157,6 +173,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "empty_sum",
         "The program added up no amounts at all, so the sum has no currency. Look whether the input has rows, or correct the program.",
+    ),
+    (
+        "endpoint",
+        "The address of the model in the binding cannot be used. Nothing was sent. Bind the program again and start a new run.",
     ),
     (
         "example",
@@ -289,7 +309,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_changed",
-        "Another model answered than the approved one. Bind the program to the new one and approve it again.",
+        "Another model answered than the approved one, and its answer was not used. Bind the program to the new one, approve it and start a new run.",
     ),
     (
         "model_credit",
@@ -297,11 +317,15 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_cut_off",
-        "The model stopped in the middle of an answer. Its row was put aside. Give the binding a higher `max_output_tokens`, or shorten the row.",
+        "The model stopped in the middle of an answer. Its row was put aside. Bind the program again with a higher `--max-output`, approve it and start a new run, or shorten the row.",
     ),
     (
         "model_empty",
         "The model answered with nothing. Its row was put aside for a person.",
+    ),
+    (
+        "model_failed",
+        "The service of the model failed and says not to ask again. The request may have cost something. Look at the account there, then `resume` asks once more.",
     ),
     (
         "model_key",
@@ -309,19 +333,23 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_missing",
-        "The service does not know the model that the binding names, or Mandate cannot reach such a service yet. Mend it there and go on with `resume`, or bind another model.",
+        "The service does not know the model that the binding names, or this release does not know the service. Mend it there and go on with `resume`, or bind another model and start a new run.",
     ),
     (
         "model_not_local",
-        "The binding says that the model is on this computer, but its address is not. Nothing was sent. Bind the program again.",
+        "The binding says that the model is on this computer, but another computer runs it. The answer was not used. Bind the program again and start a new run.",
     ),
     (
         "model_not_qualified",
-        "This model was not tried for this kind of work, or it did badly. Bind another one.",
+        "This model was not tried for this kind of work, or it did badly. Bind another one and start a new run.",
+    ),
+    (
+        "model_outside",
+        "A tool of a model never asks a live model, and this program is bound to one. Name a file of recorded answers for a test. A person starts the program in a terminal.",
     ),
     (
         "model_redirected",
-        "The service of the model sent the request on to another address. It was not followed. Check the address and bind the program again.",
+        "The service of the model sent the request on to another address. It was not followed. The request may have cost something. Check the address, bind the program again, approve it and start a new run.",
     ),
     (
         "model_refused",
@@ -337,15 +365,15 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_unavailable",
-        "The model gave no answer. With recorded answers this means that a row has none: add it to the file, bind it and start again. For any other model, try `resume` later.",
-    ),
-    (
-        "models_by_step",
-        "The binding names a model for one step, which the card of an approval cannot show yet. Take `models_by_step` out of the binding.",
+        "The model gave no answer that can be used, also when it was asked again. Go on later with `resume`. With recorded answers it means that a row has none: add it to the file, bind it and start a new run.",
     ),
     (
         "money_scale",
         "An amount is finer than the smallest unit of its currency. Round it in the program or correct the input.",
+    ),
+    (
+        "name_unresolved",
+        "The name of the service was not found. Nothing was sent. Look at the network, then go on with `resume`.",
     ),
     (
         "network_drive",
@@ -373,7 +401,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "no_model",
-        "The program asks a model and none is bound. Name a file of recorded answers with `--answers`.",
+        "The program asks a model and none is bound. Bind one with `--model`, or name a file of recorded answers with `--answers`.",
     ),
     (
         "no_permission",
@@ -397,7 +425,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "no_tariff",
-        "The program has a limit in money and the binding has no prices in that currency. Bind the program again.",
+        "The program has a limit in money, and there is no price of its model in that currency. Bind the program again.",
     ),
     (
         "no_terminal",
@@ -538,8 +566,40 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The PDF uses something that is not read. Print it to a new PDF.",
     ),
     (
+        "price_currency",
+        "The prices of the model are in dollars, and Mandate works out only a limit in USD or TRY. Give the budget of the program one of them.",
+    ),
+    (
+        "price_missing",
+        "This release has no price of this model at this address, so the limit in money cannot be kept. Bind another model.",
+    ),
+    (
+        "proxy_auth_required",
+        "The proxy wants a password, which Mandate does not send. Nothing was sent. Use a proxy without one, then go on with `resume`.",
+    ),
+    (
+        "proxy_refused",
+        "The proxy does not let this service through. Nothing was sent. Ask who runs the proxy, then go on with `resume`.",
+    ),
+    (
+        "proxy_unreachable",
+        "The proxy of the settings does not answer. Nothing was sent. Look at the network, then go on with `resume`.",
+    ),
+    (
         "proxy_unsupported",
         "This computer reaches the network through a proxy of a kind that Mandate cannot use. Nothing was sent. Set another proxy, then go on with `resume`.",
+    ),
+    (
+        "rate_file",
+        "The file is no bulletin of the Turkish central bank with a rate for the dollar. Save today.xml of the bank, or write the rate: rate LIRA --day DAY --from WHERE.",
+    ),
+    (
+        "rate_missing",
+        "The limit in TRY needs the lira for a dollar. Give it with: rate LIRA --day DAY --from WHERE.",
+    ),
+    (
+        "rate_old",
+        "The lira for a dollar that you gave is more than seven days old, or of a later day. Give a new one with: rate LIRA --day DAY --from WHERE.",
     ),
     (
         "recorded_answers",
@@ -552,6 +612,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "repeated_column",
         "The reader gave a column twice. Rename one of the two in the file.",
+    ),
+    (
+        "request_too_large",
+        "The request is larger than Mandate sends. Nothing was sent. Give the model less of each row in the program and start a new run.",
     ),
     (
         "role_not_held",
@@ -579,12 +643,20 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The run used all the time of its budget. Raise `time` in the budget of the program, or give the run less work.",
     ),
     (
+        "secret_form",
+        "The value holds a control character, such as an arrow key. Nothing was stored. Type or paste it again as one line of text.",
+    ),
+    (
+        "secret_not_kept",
+        "The key store of this computer took the value and did not give the same one back. Set it to give Mandate its entries without a question, then set the secret again.",
+    ),
+    (
         "separator_unclear",
         "It is not clear what separates the cells of the CSV file. Save it with `;` or with `,` alone.",
     ),
     (
         "settings",
-        "settings.json in the data folder is not right. docs/cli-1.0.md shows its members.",
+        "settings.json in the data folder is not right: it is no valid JSON, or a member is wrong. docs/cli-1.0.md shows its members.",
     ),
     (
         "sheet_missing",
@@ -643,8 +715,20 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The file is no text: it holds a NUL character. Save it as CSV in UTF-8.",
     ),
     (
+        "tls_certificate",
+        "The certificate of the service is not valid for it. Nothing was sent. Look at the clock of this computer and at the address, then go on with `resume`.",
+    ),
+    (
+        "tls_interrupted",
+        "The secure connection broke off before anything was sent. Go on with `resume`.",
+    ),
+    (
         "tls_private_root",
-        "The certificate of the service rests on a root that somebody added to this computer. Nothing was sent. Ask who looks after the computer whether that is right.",
+        "The certificate of the service rests on a root that is on no public list. Nothing was sent. A note with its digest is shown when the run stops, and again by `resume`. Ask who runs your network whether it is right, and put it into settings.json only then.",
+    ),
+    (
+        "tls_refused",
+        "The service and Mandate found no secure way to speak. Nothing was sent. Look at the address, then go on with `resume`.",
     ),
     (
         "tokens",
@@ -660,7 +744,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "two_tariffs",
-        "There are two price lists for one model. Bind the program again.",
+        "One model is bound at two addresses with two prices, so its cost cannot be counted. Bind it at one address.",
     ),
     (
         "unknown_input",
@@ -695,6 +779,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "There is no run with this id. `status` lists them.",
     ),
     (
+        "unreachable",
+        "The service cannot be reached. Nothing was sent. Look at the network, or start the program when the model is on this computer, then go on with `resume`.",
+    ),
+    (
         "unreadable",
         "The system does not let this account read it. Change its permissions or take a copy you can read.",
     ),
@@ -711,12 +799,36 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The command line is not right. Nothing was done. `help` shows how each command is written.",
     ),
     (
+        "vault_bus_refused",
+        "DBUS_SESSION_BUS_ADDRESS does not name one Unix socket, so the key store of this computer was not asked. Start Mandate from your desktop session, or set the variable to a `unix:` address.",
+    ),
+    (
+        "vault_denied",
+        "The key store of this computer refused access, or somebody said no in its window. Try again and allow it.",
+    ),
+    (
+        "vault_entry_locked",
+        "The key store of this computer is open, but it asks before it gives this entry. Set it to give Mandate its entries without a question, then try again.",
+    ),
+    (
         "vault_locked",
-        "The safe that holds the key is locked. Unlock it, then go on with `resume`.",
+        "The key store of this computer is locked. Unlock it, or run the command in a terminal, which opens its window. A run that waits goes on with `resume`.",
+    ),
+    (
+        "vault_name",
+        "This is no name for an entry of the key store. Use 1 to 180 letters without accents, digits and . _ / - @ : +.",
+    ),
+    (
+        "vault_twice",
+        "The key store of this computer holds this entry more than once, so it cannot be told which one counts. Remove one of them in the program that shows the key store.",
     ),
     (
         "vault_unavailable",
-        "The safe that holds the key cannot be opened on this computer. Mend that, then go on with `resume`.",
+        "The key store of this computer is missing or does not answer. Mandate uses the Credential Manager of Windows and the Secret Service of a Linux desktop. Start it and try again; a run that waits goes on with `resume`.",
+    ),
+    (
+        "vault_value",
+        "The key store takes a value of 1 to 2560 bytes. Nothing was stored.",
     ),
     (
         "workbook_kind",

@@ -7,13 +7,16 @@ mod desk;
 mod example;
 mod home;
 mod json;
+mod keys;
 mod local;
 pub mod mcp;
+mod network;
 mod program;
 mod reasons;
 mod rights;
 mod say;
 mod session;
+mod target;
 mod terminal;
 mod why;
 

@@ -142,6 +142,14 @@ fn prices(flow: &Workflow, binding: &Binding, tariffs: &[Json]) -> Result<Vec<Js
     Ok(used)
 }
 
+/// Whether data may leave this computer for one of the models.
+fn leaves(package: &Package, raw: &Json, outside: &Outside<'_>) -> bool {
+    let steps = model_steps(&package.program);
+    let of_steps = steps.iter().map(|step| crate::drive::model_of(raw, step));
+    let mut all = std::iter::once(get(raw, "model")).chain(of_steps);
+    all.any(|model| crate::drive::leaves(model, outside))
+}
+
 /// What the requests of each step have beside their texts.
 fn shares(package: &Package, binding: &Binding, raw: &Json, outside: &Outside<'_>) -> Vec<Json> {
     if binding.model.is_none() {
@@ -244,7 +252,7 @@ pub(crate) fn ready(
         paths: object([("paths", Json::Object(paths))]),
         tariffs,
         shares: shares(package, &binding, order.binding, outside),
-        leaves: models(&binding).any(|model| model.destination.is_some()),
+        leaves: leaves(package, order.binding, outside),
         entries,
     })
 }

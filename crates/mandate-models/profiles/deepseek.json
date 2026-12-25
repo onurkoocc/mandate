@@ -6,7 +6,8 @@
   "endpoints": [
     {
       "url": "https://api.deepseek.com",
-      "factor": "1"
+      "factor": "1",
+      "country": "CN"
     }
   ],
   "schema": "shown",

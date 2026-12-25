@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use mandate_engine::Adapters as _;
+use mandate_lang::lock::Package;
 use mandate_runtime::Json;
 
 use crate::json::list;
@@ -8,6 +9,7 @@ use crate::mcp::{Desk, Refused, Start, Test};
 use crate::program::{load, locked};
 use crate::say::Fail;
 use crate::session::{Order, Paths, Session, read_answers};
+use crate::target::is_live;
 
 /// Reasons that name a sample file, which the model gave itself.
 const ABOUT_SAMPLES: [&str; 10] = [
@@ -28,7 +30,18 @@ pub(crate) struct Here(Session);
 
 impl Here {
     pub(crate) fn open() -> Result<Here, Fail> {
-        Session::open().map(Here)
+        let session = Session::open()?;
+        session.local.close();
+        Ok(Here(session))
+    }
+
+    /// Refuses a program whose binding names a live model.
+    fn no_model(&self, package: &Package) -> Result<(), Refused> {
+        let bound = self.0.home.bound(package.package_digest.as_str())?;
+        if bound.is_some_and(|bound| is_live(&bound.binding)) {
+            return Err(Fail::named("model_outside").bare());
+        }
+        Ok(())
     }
 }
 
@@ -59,6 +72,9 @@ impl Desk for Here {
         }) {
             return Err(Fail::named("adapter_outside").bare());
         }
+        if test.answers.is_none() {
+            self.no_model(&package)?;
+        }
         let answers = test.answers.as_ref().map(|path| read_answers(path));
         let order = Order {
             package: &package,
@@ -79,6 +95,7 @@ impl Desk for Here {
 
     fn start(&mut self, start: &Start) -> Result<Json, Refused> {
         let package = load(&start.file)?.package()?;
+        self.no_model(&package)?;
         let order = Order {
             package: &package,
             mode: &start.mode,

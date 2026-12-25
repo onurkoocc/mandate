@@ -6,20 +6,23 @@ use mandate_engine::{Engine, Error, Outside, Report};
 use mandate_host::files::OutputFolder;
 use mandate_lang::ir::Feature;
 use mandate_lang::lock::Package;
-use mandate_ledger::{Ledger, Tx};
+use mandate_ledger::{BUSY_WAIT, Export, Ledger, Payload, Tx};
 use mandate_runtime::{Dec, Json, Origin, Value};
 
 use crate::home::{Bound, Home, System, Worker};
 use crate::json::{NULL, as_text, get, int, list, members, number, object, text, word};
+use crate::keys::Opened;
 use crate::local::{Local, RECORDED};
 use crate::program::{places, roles, workflow};
 use crate::say::{Fail, sentence};
+use crate::target::is_live;
 
 /// One process over the ledger of this account.
 pub(crate) struct Session {
     pub(crate) home: Home,
     pub(crate) local: Local,
-    system: System,
+    pub(crate) system: System,
+    pub(crate) opened: Opened,
     worker: Worker,
 }
 
@@ -45,6 +48,8 @@ pub(crate) struct Seen {
     /// What came of each read: how much was read, what was not and why, and
     /// what the reader noted. It may hold data of the run.
     pub(crate) notes: Vec<String>,
+    /// Whether its answers come from a file.
+    pub(crate) is_recorded: bool,
 }
 
 /// A file that was not written, because the mode writes none.
@@ -175,6 +180,14 @@ fn read_told(input: &str, result: &Json) -> Vec<String> {
     out
 }
 
+/// A payload, or `None` when it is erased or its key is lost.
+fn readable(tx: &Tx<'_>, commit: &str) -> Result<Option<Payload>, mandate_ledger::Error> {
+    match tx.payload(commit) {
+        Err(mandate_ledger::Error::KeyLost) => Ok(None),
+        found => found,
+    }
+}
+
 fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
     let events = tx.events(run, 0)?;
     let known = tx.run(run)?;
@@ -210,6 +223,10 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
     let mut reads = BTreeMap::new();
     let mut done = Vec::new();
     let mut said = BTreeMap::new();
+    let mut asked = BTreeSet::new();
+    let mut aside: BTreeMap<String, usize> = BTreeMap::new();
+    let binding = tx.binding(text(&accepted, "binding"))?;
+    out.is_recorded = binding.is_some_and(|binding| !is_live(&binding));
     for (event, _) in &events {
         let data = get(event, "data");
         match text(event, "type") {
@@ -230,6 +247,15 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
             "command_dispatched" if text(data, "kind") == "adapter" => {
                 let request = text(get(data, "request"), "commit").to_owned();
                 reads.insert(text(data, "command").to_owned(), request);
+            }
+            "command_dispatched" if text(data, "kind") == "infer" => {
+                asked.insert(text(data, "command").to_owned());
+            }
+            "command_completed" if asked.contains(text(data, "command")) => {
+                if let Some(fault) = as_text(get(data, "fault")) {
+                    let count = aside.entry(fault.to_owned()).or_default();
+                    *count = count.saturating_add(1);
+                }
             }
             "command_completed" if reads.contains_key(text(data, "command")) => {
                 if text(data, "outcome") == "succeeded" {
@@ -270,24 +296,31 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
         .as_ref()
         .and_then(|slot| as_text(get(slot, "commit")))
     {
-        out.detail = tx.payload(slot)?.map(|payload| match payload.value {
+        out.detail = readable(tx, slot)?.map(|payload| match payload.value {
             Json::Text(text) => text,
             json => json.to_canonical(),
         });
     }
     for (request, result) in done {
-        if let (Some(request), Some(result)) = (tx.payload(&request)?, tx.payload(&result)?) {
+        if let (Some(request), Some(result)) = (readable(tx, &request)?, readable(tx, &result)?) {
             let input = text(&request.value, "input");
             out.notes.extend(read_told(input, &result.value));
         }
     }
+    for (fault, count) in aside {
+        let rows = if count == 1 { "row" } else { "rows" };
+        out.notes.push(format!(
+            "{count} {rows} without an answer that can be used [{fault}]. {}",
+            sentence(&fault)
+        ));
+    }
     for params in would {
-        if let Some(params) = tx.payload(&params)? {
+        if let Some(params) = readable(tx, &params)? {
             out.planned.push(planned(&params.value));
         }
     }
     for receipt in receipts {
-        if let Some(payload) = tx.payload(&receipt)? {
+        if let Some(payload) = readable(tx, &receipt)? {
             let receipt = get(&payload.value, "$receipt");
             let receipt = if receipt == &NULL {
                 &payload.value
@@ -301,7 +334,26 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
     Ok(out)
 }
 
+/// What only another binding mends, which a run never takes.
+const NEEDS_NEW_RUN: [&str; 6] = [
+    "endpoint",
+    "model_changed",
+    "model_not_local",
+    "model_not_qualified",
+    "model_redirected",
+    "request_too_large",
+];
+
 impl Seen {
+    /// Why the run failed or needs a person.
+    pub(crate) fn sentence(&self) -> String {
+        match self.reason.as_str() {
+            "model_unavailable" if self.is_recorded => "The file of recorded answers has none for one of the rows. Add it to the file, bind the file again and start a new run.".to_owned(),
+            "model_unavailable" => "The model gave no answer that can be used, also when it was asked again. Go on later.".to_owned(),
+            reason => sentence(reason),
+        }
+    }
+
     /// What a person has to do now, if anything.
     pub(crate) fn needs(&self) -> Option<String> {
         if self.waits.iter().any(|wait| wait.is_over) {
@@ -320,11 +372,16 @@ impl Seen {
             ));
         }
         match self.state.as_str() {
-            "attention_required" => Some(format!(
-                "{} When it is seen to, run: resume {}",
-                sentence(&self.reason),
-                self.run
-            )),
+            "attention_required" => {
+                let is_over = NEEDS_NEW_RUN.contains(&self.reason.as_str())
+                    || (self.is_recorded && self.reason == "model_unavailable");
+                let next = if is_over {
+                    "This run stays with its old binding, so end it with: cancel"
+                } else {
+                    "When it is seen to, run: resume"
+                };
+                Some(format!("{} {next} {}", self.sentence(), self.run))
+            }
             "accepted" | "running" | "waiting" => Some(format!(
                 "If no process works on it any more, run: resume {}",
                 self.run
@@ -434,16 +491,88 @@ pub(crate) fn read_answers(path: &Path) -> Result<Json, Fail> {
 
 impl Session {
     pub(crate) fn open() -> Result<Session, Fail> {
+        let session = Session::to_look()?;
+        match session.opened {
+            Opened::Shut(fault) => Err(fault.into()),
+            _ => Ok(session),
+        }
+    }
+
+    /// Opens the ledger also when the key store does not give its key. The runs
+    /// can then be looked at without their content.
+    pub(crate) fn to_look() -> Result<Session, Fail> {
         let home = Home::open()?;
-        let system = home.system()?;
+        let (system, opened) = home.system()?;
         let worker = home.worker()?;
         let local = Local::new(&home)?;
         Ok(Session {
             home,
             local,
             system,
+            opened,
             worker,
         })
+    }
+
+    fn ledger(&self) -> Result<Ledger<'_>, Fail> {
+        let path = self.home.place("ledger.db");
+        let access = self.opened.access();
+        Ok(Ledger::open_as(&path, &self.system, access, BUSY_WAIT)?)
+    }
+
+    /// The ledger without its key, after a look at all that can be read. An
+    /// engine does not work on it.
+    fn without_key(&self) -> Result<Ledger<'_>, Fail> {
+        let mut ledger = self.ledger()?;
+        match ledger.check() {
+            Ok(()) | Err(mandate_ledger::Error::KeyLost) => Ok(ledger),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Reads the ledger, also without its key.
+    fn look<T>(
+        &self,
+        look: impl FnOnce(&mut Tx<'_>) -> Result<T, mandate_ledger::Error>,
+    ) -> Result<T, Fail> {
+        if !self.opened.is_open() {
+            return Ok(self.without_key()?.read(look)?);
+        }
+        self.engine(&[], |engine| engine.look(look))
+    }
+
+    /// The signed export of a run, the keys to trust, and whether the content
+    /// is withheld because its key is lost.
+    pub(crate) fn export(&self, run: &str) -> Result<(Vec<u8>, Json, bool), Fail> {
+        if matches!(self.opened, Opened::Lost) {
+            let mut ledger = self.without_key()?;
+            let withhold = Export {
+                withhold: Some(&|_, _| true),
+                ..Export::default()
+            };
+            let bytes = ledger.export(run, &withhold)?;
+            return Ok((bytes, self.trust(&ledger)?, true));
+        }
+        let all = self.test_roles(run)?;
+        self.engine(&all, |engine| {
+            Ok((engine.export(run)?, engine.trust(), false))
+        })
+    }
+
+    /// The trust document that an engine gives, where there can be none.
+    fn trust(&self, ledger: &Ledger<'_>) -> Result<Json, Fail> {
+        let mut members = self.home.settings(&self.worker.name)?.keys;
+        members.retain(|key| !list(key, "roles").is_empty());
+        let key = object([
+            ("key", word(ledger.key())),
+            ("public_key", word(ledger.public_key())),
+        ]);
+        Ok(object([
+            ("format", word("mandate/trust/1.0")),
+            ("ledger", word(ledger.id())),
+            ("ledger_keys", Json::List(vec![key])),
+            ("member_keys", Json::List(members)),
+        ]))
     }
 
     /// Works with an engine over the ledger. In a run of the mode `test`
@@ -453,7 +582,11 @@ impl Session {
         all: &[String],
         work: impl FnOnce(&mut Engine<'_>) -> Result<T, Error>,
     ) -> Result<T, Fail> {
+        if let Opened::Shut(fault) = self.opened {
+            return Err(fault.into());
+        }
         let mut settings = self.home.settings(&self.worker.name)?;
+        self.local.judges_with(&settings.keys);
         if !all.is_empty() {
             for key in &mut settings.keys {
                 if let Json::Object(key) = key {
@@ -464,7 +597,7 @@ impl Session {
                 }
             }
         }
-        let ledger = Ledger::open(&self.home.place("ledger.db"), &self.system)?;
+        let ledger = self.ledger()?;
         let outside = Outside {
             host: &self.system,
             adapters: &self.local,
@@ -476,12 +609,17 @@ impl Session {
     }
 
     /// The roles that count for everybody in this run: all of its program
-    /// when it is a test, and none otherwise.
+    /// when it is a test that asks no live model, and none otherwise. What goes
+    /// to a live model stands on an approval, for which only real roles count.
     pub(crate) fn test_roles(&self, run: &str) -> Result<Vec<String>, Fail> {
         self.engine(&[], |engine| {
             engine.look(|tx| {
                 let accepted = tx.run(run)?.accepted().clone();
                 if text(&accepted, "mode") != "test" {
+                    return Ok(Vec::new());
+                }
+                let binding = tx.binding(text(&accepted, "binding"))?;
+                if binding.is_none_or(|binding| is_live(&binding)) {
                     return Ok(Vec::new());
                 }
                 let (_, program) = tx.package(text(&accepted, "package"))?;
@@ -493,18 +631,16 @@ impl Session {
     }
 
     pub(crate) fn seen(&self, run: &str) -> Result<Seen, Fail> {
-        self.engine(&[], |engine| engine.look(|tx| seen(tx, run)))
+        self.look(|tx| seen(tx, run))
     }
 
     /// All runs, the oldest first, and whether everything is halted.
     pub(crate) fn all(&self) -> Result<(Vec<Seen>, bool), Fail> {
-        self.engine(&[], |engine| {
-            engine.look(|tx| {
-                let runs = tx.runs(None)?;
-                let runs = runs.iter().map(|info| seen(tx, &info.run));
-                let runs = runs.collect::<Result<_, _>>()?;
-                Ok((runs, tx.is_halted()?))
-            })
+        self.look(|tx| {
+            let runs = tx.runs(None)?;
+            let runs = runs.iter().map(|info| seen(tx, &info.run));
+            let runs = runs.collect::<Result<_, _>>()?;
+            Ok((runs, tx.is_halted()?))
         })
     }
 
@@ -549,7 +685,7 @@ impl Session {
         let Some(answers) = answers else {
             return Err(Fail::new(
                 "no_model",
-                "The program asks a model. This release gives it recorded answers only: name their file with --answers.",
+                "The program asks a model and none is bound. In a terminal, bind one with --model PROVIDER/MODEL. For a trial, name a file of recorded answers with --answers.",
             ));
         };
         let digest = self.home.keep_answers(answers)?;
@@ -635,21 +771,22 @@ impl Session {
                 ));
             }
         };
+        self.lets(package, &bound.binding)?;
+        let mut tariffs: Vec<Json> = bound.tariff.iter().cloned().collect();
+        if is_live(&bound.binding) {
+            let prices = self.prices(package, &bound.binding)?;
+            tariffs.extend(prices.tariffs);
+            self.local.note_all(prices.notes);
+        }
         let paths = self.paths(order, &bound)?;
         self.local.set_paths(paths);
-        let all: Vec<String> = if is_test {
+        let all: Vec<String> = if is_test && !is_live(&bound.binding) {
             roles(&package.program).into_keys().collect()
         } else {
             Vec::new()
         };
         let started = self.engine(&all, |engine| {
-            engine.start(
-                package,
-                &bound.binding,
-                bound.tariff.as_slice(),
-                order.mode,
-                order.input,
-            )
+            engine.start(package, &bound.binding, &tariffs, order.mode, order.input)
         })?;
         self.seen(&started.run)
     }

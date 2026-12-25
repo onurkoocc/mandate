@@ -78,6 +78,7 @@ const DIRECT: &[(&str, &[&str])] = &[
         &[
             "ed25519-compact",
             "getrandom",
+            "mandate-net",
             "nix",
             "portable-pty",
             "sha2",

@@ -20,7 +20,8 @@ whether to trust it.
 
 ## What is not there yet
 
-- **No live call to a model.** `infer_each` runs with recorded answers.
+- **No model has been tried for a kind of work.** A model can be bound and
+  asked, and nothing says how well it reads.
 - **No window.** Everything is done in a terminal. `approve`, `decide` and
   `erase` need an interactive one.
 - **No scheduler.** `mandate tick` closes questions, goes on with runs and
@@ -47,7 +48,8 @@ whether to trust it.
 - **The approval holds for what a program does, not for where.** The real
   files and folders are shown beside the card and no signature covers them;
   `run --in` and `--out` can name others.
-- **In a `test`, every member of the computer may answer every question.**
+- **In a `test`, every member of the computer may answer every question**,
+  unless the test asks a bound model.
 
 ## The journal
 
@@ -56,7 +58,18 @@ whether to trust it.
 - **The newest events can be cut off** together with their signatures, and the
   shorter run verifies.
 - **Times come from the computer's clock.**
-- **The values are not encrypted.** Who can read the data folder can read them.
+- **The values are encrypted in the ledger, and only there.** The events are
+  not, nor are the copies of the inputs of open runs, recorded answers, the
+  paths in the bindings, the key files and an export.
+- **There is no copy of the key of the ledger.** When the key store loses it,
+  the values are lost and the events stay.
+- **Without a key store the ledger is not encrypted**, after a person said so
+  with `ledger new --plain`. macOS and a Linux without a desktop have none.
+- **The key store does not protect from a program of your own account.** It
+  can ask for the same entries.
+- **A key store that asks before each access does not work.** KeePassXC does
+  so unless that question is switched off; it has not been tried with a real
+  one.
 - **A business key can be guessed after an erasure** by someone who has the
   ledger with its secret.
 
@@ -80,6 +93,48 @@ whether to trust it.
 
 [`docs/adapters-1.0.md`](adapters-1.0.md) says what each reader refuses or
 leaves out.
+
+## Models
+
+[`docs/cli-1.0.md`](cli-1.0.md) says what has to be there before data leaves.
+
+- **No real service has been asked.** The tests use made-up services. The
+  first call to a real one may be refused or read wrong.
+- **What is known of a service is what its public pages said on one day**: the
+  country, the training, the keeping and the prices. Nothing holds the service
+  to it, and Mandate does not check in which other countries the data is
+  worked on. A country that you give with `--country` is your word.
+- **Most services do not name the exact version that answers.** Then a change
+  behind the name is not noticed. The card says so.
+- **A key in an answer is found only as it was sent**: whole, and at least 8
+  characters long. A service that gives it back in parts or in another
+  encoding is not noticed.
+- **A program at the address of Ollama is taken for Ollama.** What it says
+  about a model is believed. Another program of your account can stand there.
+- **It cannot be seen whether LM Studio hands a question on** to another
+  computer, so it is treated like a service outside.
+- **A limit in money is kept with the prices of the release**, and in `TRY` also
+  with the rate that you gave. The bill of the service alone counts. A request
+  without an answer may have cost something; it is counted as if it had.
+- **The class of data is what the program says.** Nothing reads a document to
+  find out how confidential it is.
+- **`cancel` does not cut off a request that is under way.** The run ends when
+  the answer comes or its time is over, `answer_seconds` in the settings.
+- **What was sent stays sent.** An approval that ends keeps only the later
+  requests back.
+
+## The network
+
+These hold for the settings of [`docs/cli-1.0.md`](cli-1.0.md).
+
+- **A certificate that was revoked is not noticed.**
+- **Behind a proxy the addresses of a host are not checked**, since the proxy
+  finds them.
+- **A proxy that wants a password is not supported**, nor one that only a
+  script knows.
+- **`private_hosts` does not open every address.** 100.64.0.0/10, this
+  computer, the link and the metadata services of clouds stay refused.
+- **No real proxy, and no device that opens TLS, has been tried.**
 
 ## The files of a release
 

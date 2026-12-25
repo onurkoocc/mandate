@@ -39,7 +39,7 @@ fn list(send: Send<'_>) -> Result<Answer, Asked> {
     };
     send(&request).map_err(|failure| match (failure.kind, failure.name) {
         (Kind::Lost, REDIRECTED) => refused(REDIRECTED),
-        (Kind::NotSent | Kind::Lost, _) => Asked::NotSent,
+        (Kind::NotSent | Kind::Lost, name) => Asked::NotSent(name.to_owned()),
         (Kind::Refused, _) => unreadable(),
     })
 }

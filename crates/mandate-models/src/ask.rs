@@ -33,15 +33,10 @@ fn refused(name: &str) -> Asked {
 /// The names of the gate in those of the engine.
 fn failed(failure: &Failure) -> Asked {
     match (failure.kind, failure.name) {
-        (Kind::NotSent, _) => Asked::NotSent,
-        (Kind::Lost, REDIRECTED) => refused(REDIRECTED),
+        (Kind::NotSent, name) => Asked::NotSent(name.to_owned()),
+        (Kind::Lost, REDIRECTED) => Asked::Held(REDIRECTED.to_owned()),
         (Kind::Lost, _) => Asked::Lost,
-        (Kind::Refused, "egress_class" | "egress_path") => refused("egress_not_approved"),
-        (Kind::Refused, "request_too_large") => refused("model_request"),
-        (Kind::Refused, name @ ("model_request" | "proxy_unsupported" | "tls_private_root")) => {
-            refused(name)
-        }
-        (Kind::Refused, _) => refused("model_unavailable"),
+        (Kind::Refused, name) => refused(name),
     }
 }
 
@@ -57,16 +52,31 @@ fn left_of(body: &[u8], trace: &Trace) -> Option<Sent> {
     })
 }
 
-struct Prepared<'a> {
+pub(crate) struct Prepared<'a> {
     profile: Profile,
     model: &'a str,
-    path: String,
+    pub(crate) path: String,
     key: Option<String>,
-    body: Body,
+    pub(crate) body: Body,
+}
+
+impl Prepared<'_> {
+    pub(crate) fn headers(&self) -> Vec<(&'static str, &str)> {
+        let mut headers = vec![("content-type", "application/json")];
+        let name = match self.profile.protocol {
+            Protocol::Messages => {
+                headers.push(("anthropic-version", VERSION));
+                "x-api-key"
+            }
+            Protocol::Chat => "authorization",
+        };
+        headers.extend(self.key.as_deref().map(|key| (name, key)));
+        headers
+    }
 }
 
 /// Everything that can be refused before a byte leaves.
-fn prepare<'a>(question: &Question<'a>) -> Result<Prepared<'a>, &'static str> {
+pub(crate) fn prepare<'a>(question: &Question<'a>) -> Result<Prepared<'a>, &'static str> {
     let binding = question.binding;
     let of = |name| text(binding, name).ok_or("model_missing");
     let (endpoint, model) = (of("endpoint")?, of("model")?);
@@ -121,17 +131,7 @@ pub(crate) fn ask(send: Send<'_>, question: &Question<'_>, left: &mut Option<Sen
         Ok(before) => before,
         Err(asked) => return asked,
     };
-    let mut headers = vec![("content-type", "application/json")];
-    let name = match profile.protocol {
-        Protocol::Messages => {
-            headers.push(("anthropic-version", VERSION));
-            "x-api-key"
-        }
-        Protocol::Chat => "authorization",
-    };
-    if let Some(key) = &prepared.key {
-        headers.push((name, key));
-    }
+    let headers = prepared.headers();
     let bytes = &prepared.body.bytes;
     let answer = send(&Request {
         body: Some(bytes),

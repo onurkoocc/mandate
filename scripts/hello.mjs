@@ -29,6 +29,7 @@ const must = (holds, what) => {
 
 try {
   run("mandate", ["version"], 0);
+  run("mandate", ["ledger", "new", "--plain"], 0);
   run("mandate", ["new", "hello"], 0);
   const program = "hello/match-invoices.mdt";
   run("mandate", ["check", program], 0);

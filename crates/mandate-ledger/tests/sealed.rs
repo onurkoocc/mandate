@@ -335,6 +335,33 @@ fn a_lost_key_erases_nothing() {
 }
 
 #[test]
+fn runs_are_stopped_without_the_key() {
+    let folder = Folder::new("stopped");
+    let host = Fake::new("stopped");
+    let (mut ledger, ended, key) = finished_sealed(&folder.db(), &host);
+    let run = ledger.write(|tx| accept(tx, "test", "null")).unwrap();
+    drop(ledger);
+    let mut ledger = locked(&folder.db(), &host);
+    assert_eq!(reason(ledger.stop(Some(&ended))), "run_ended");
+    assert_eq!(reason(ledger.stop(Some("run_made_up"))), "unknown_run");
+    for _ in 0..2 {
+        ledger.stop(Some(&run)).unwrap();
+        ledger.stop(None).unwrap();
+    }
+    drop(ledger);
+    let mut ledger = unlock(&folder.db(), &host, &key).unwrap();
+    ledger.check().unwrap();
+    let events = ledger.read(|tx| tx.events(&run, 0)).unwrap();
+    let asked = events.iter().filter(|(event, _)| {
+        event
+            .to_canonical()
+            .contains("\"type\":\"cancel_requested\"")
+    });
+    assert_eq!(asked.count(), 1);
+    assert_eq!(ledger.read(|tx| tx.is_halted()), Ok(true));
+}
+
+#[test]
 fn damage_is_not_taken_for_a_lost_key() {
     let folder = Folder::new("damaged");
     let host = Fake::new("damaged");

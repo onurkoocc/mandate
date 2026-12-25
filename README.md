@@ -111,7 +111,7 @@ mode; what the list says of them does not apply to it.
 first:
 
 - No one outside the project has tried it.
-- There is no live call to a model: a program runs with recorded answers.
+- No real model service has been asked yet; the tests use made-up ones.
 - A key is a file. A program of your own account can use it.
 - A journal is evidence against someone who does not have the key of the
   ledger, not against someone who does.

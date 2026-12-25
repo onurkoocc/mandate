@@ -107,7 +107,7 @@
       "type": "object", "additionalProperties": false, "minProperties": 1,
       "properties": {
         "raw": { "type": "string" },
-        "do": { "enum": ["throttled", "not_sent", "refused", "lost"] },
+        "do": { "enum": ["throttled", "not_sent", "refused", "held", "lost"] },
         "after": { "$ref": "#/$defs/duration" },
         "fault": { "$ref": "#/$defs/name" },
         "tokens": { "type": "integer", "minimum": 0 },

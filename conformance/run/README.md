@@ -60,9 +60,10 @@ git's history, last at commit `60d71398`.
 The `revision` of a model's answer is the approved one when it is absent, and `null`
 when the service names none. A `fault` beside `raw` says why an answer that was paid
 for is none. Instead of an answer, `do` is `throttled`, the service asks to wait,
-for the time in `after` when it says one; `not_sent`, with proof that nothing left;
-`refused`, nothing was spent and asking again brings nothing until what `fault`
-names is mended; or `lost`, no answer. `calls` of the model counts each of them.
+for the time in `after` when it says one; `not_sent`, with proof that nothing left, because
+of `fault`; `refused`, nothing was spent and asking again brings nothing until what `fault`
+names is mended; `held`, the request left, may have cost something and must not be
+sent again before a person has looked, because of `fault`; or `lost`, no answer. `calls` of the model counts each of them.
 
 A `script` entry: `apply`; `refuse` with a typed `fault`; `not_sent`, with proof
 that nothing left, which is not counted as a call; `lost_before` and `lost_after`,
@@ -161,7 +162,10 @@ These cases fix them; the runtime follows, or the case is changed with a reason.
   `answer_expired`, `model_request`, which says that the request itself is wrong;
 - a row of `infer_each` fails: `model_refused`;
 - a run needs a person: `model_key` and `model_credit`, which the service refuses,
-  `model_busy`, a wait of more than a minute, `model_unavailable`, and
+  `model_busy`, a wait of more than a minute, `model_unavailable`,
+  a name of the network such as `name_unresolved` when no attempt left,
+  `model_redirected`, an address that answers with another one, `model_not_local`, a
+  model that another computer runs, and
   `egress_not_approved`, when the approval for an outside model has ended since the start;
 - a question is closed: `cancelled`.
 
@@ -188,5 +192,10 @@ breaks the case and not the format.
 - A request that did not leave, that has to wait or that is refused is a
   `command_throttled`: nothing was spent. The runtime waits as long as the service
   says, or 2, 4, 8, 16 and 32 seconds and a little more, and sends it a sixth time at
-  most (JNL-24 to JNL-24e). A cancel or a halt ends the wait. For a longer wait than
+  most (JNL-24 to JNL-24e, JNL-24h). A cancel or a halt ends the wait. For a longer wait than
   a minute, and for what a person has to mend, the run needs attention.
+- A request that left, may have cost something and must not be repeated is a
+  `charge_possible`, and its reservation stays held (JNL-24f). An answer of a model
+  that is not the one of the binding is no answer of a row: its cost is a
+  `charge_settled` (JNL-24g). In both the run needs attention before any other row is
+  asked about, and a person who resumes it asks again.

@@ -9,6 +9,7 @@ use ureq::config::Config;
 use ureq::{Agent, Body, http};
 
 use crate::endpoint::{Endpoint, is_host};
+use crate::errand::{Errand, Listing, QuestionWriter};
 use crate::outcome::{Answer, Failure, Kind, Trace};
 use crate::permission::{Class, Permission};
 use crate::reach::{System, Way, World};
@@ -90,9 +91,83 @@ impl Gate {
     /// The [`Failure`], which says whether the request may have been carried
     /// out.
     pub fn send(&self, permission: &Permission, request: &Request<'_>) -> Result<Answer, Failure> {
+        self.pass(&permission.endpoint, permission.max_class, request)
+    }
+
+    /// Asks a program of this computer for the list of its models.
+    ///
+    /// # Errors
+    ///
+    /// As [`Gate::send`].
+    pub fn list(&self, listing: &Listing) -> Result<Answer, Failure> {
+        let request = Request {
+            body: None,
+            path: LIST,
+            headers: &[],
+            class: Class::Public,
+        };
+        self.pass(&listing.endpoint, Class::Public, &request)
+    }
+
+    /// Puts one question of a set, counted from 0, to the model that a person
+    /// agreed to. `key` is that of the service, and the same for each question.
+    ///
+    /// # Errors
+    ///
+    /// As [`Gate::send`]; `egress_spent` when as many requests have left as
+    /// the person agreed to, and `model_request` when there is no such question
+    /// or the key is none or another one than before.
+    pub fn carry<Q: QuestionWriter>(
+        &self,
+        errand: &Errand<Q>,
+        number: usize,
+        key: Option<&str>,
+    ) -> Result<Answer, Failure> {
+        let is_key = |key: &str| key.len() <= KEY && key.bytes().all(|b| b.is_ascii_graphic());
+        let no = |(kind, name)| {
+            let trace = Trace::default();
+            Err(Failure { kind, name, trace })
+        };
+        let Some(left) = errand.left.get().checked_sub(1) else {
+            return no(refused("egress_spent"));
+        };
+        let written = Some(key)
+            .filter(|key| key.is_none_or(is_key))
+            .and_then(|key| Q::write(number, &errand.target, key))
+            .filter(|_| errand.is_its_key(key));
+        let Some(written) = written else {
+            return no(refused("model_request"));
+        };
+        let headers = written.headers.iter();
+        let headers: Vec<_> = headers
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
+        let request = Request {
+            body: Some(&written.body),
+            path: &written.path,
+            headers: &headers,
+            class: Class::Public,
+        };
+        let answer = self.pass(errand.target.endpoint(), Class::Public, &request);
+        let is_sent = match &answer {
+            Ok(_) => true,
+            Err(failure) => failure.trace.sent,
+        };
+        if is_sent {
+            errand.left.set(left);
+        }
+        answer
+    }
+
+    fn pass(
+        &self,
+        endpoint: &str,
+        max_class: Class,
+        request: &Request<'_>,
+    ) -> Result<Answer, Failure> {
         let mut trace = Trace::default();
         let tally = Arc::new(Tally::default());
-        let answer = self.exchange(permission, request, &mut trace, &tally);
+        let answer = self.exchange((endpoint, max_class), request, &mut trace, &tally);
         tally.tell(&mut trace);
         match answer {
             Ok((status, headers, body)) => Ok(Answer {
@@ -107,14 +182,14 @@ impl Gate {
 
     fn exchange(
         &self,
-        permission: &Permission,
+        (endpoint, max_class): (&str, Class),
         request: &Request<'_>,
         trace: &mut Trace,
         tally: &Arc<Tally>,
     ) -> Result<Whole, Stop> {
         let limits = &self.settings.limits;
-        let endpoint = Endpoint::of(&permission.endpoint).ok_or(refused("endpoint"))?;
-        if request.class > permission.max_class {
+        let endpoint = Endpoint::of(endpoint).ok_or(refused("endpoint"))?;
+        if request.class > max_class {
             return Err(refused("egress_class"));
         }
         if !endpoint.takes(request.path) {
@@ -175,6 +250,8 @@ const RESERVED: &[&str] = &[
 ];
 
 const HEAD: usize = 64 * 1024;
+const KEY: usize = 1024;
+const LIST: &str = "/api/tags";
 
 fn head(request: &Request<'_>) -> usize {
     let lines = request.headers.iter();
