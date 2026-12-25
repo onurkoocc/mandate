@@ -290,6 +290,7 @@ jobs:
           node vectors/v1/make-b.mjs
           node vectors/v1/values/make.mjs --check
           node conformance/run/check.mjs
+          node scripts/rules.mjs
       - run: npm ci --ignore-scripts
       - run: npm run build
       # The runtime that makes the run below loads the bridge, which answers with the Rust compiler's module (built here,

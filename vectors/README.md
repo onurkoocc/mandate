@@ -1803,6 +1803,7 @@ JavaScript here, which shares no code with the Rust that is held to them.
 
 ```sh
 node vectors/v1/make-a.mjs --check        # without --check it writes the files
+node scripts/rules.mjs                    # what proves each rule: spec/v1/proofs.md; --write writes it
 node vectors/v1/make-b.mjs                # with --write it writes the files
 node vectors/v1/values/make.mjs --check   # without --check it writes the files
 ```

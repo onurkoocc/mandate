@@ -68,7 +68,10 @@ stay under 1000 tokens. So a call never fits into 1000 tokens and always into 50
 
 `steps` run in order. `worker: another` is a second process over the same store.
 After a crash the next step is done by a new process. `decide` reads the card,
-checks what `card` says of it, and signs with the key of the person.
+checks what `card` says of it, and signs with the key of the person. With `forge`
+another key signs, or that member of the record is another before it is signed. A
+`replay` whose `expect` says `complete` tells whether every event was made again; a
+replay after an erasure cannot do that.
 
 ## What is expected
 
@@ -115,7 +118,10 @@ events, slots, decisions, evidence, anchors and the seal. The reference verifier
 expected order that the journal rules forbid is found here. It also checks each
 case against the schema, reads each program with the reference reader, and wants
 every defect 1 to 25 and every rule marked "case" in a case, or in `rules.json`
-with the reason why it is proved elsewhere. A name of a refusal, a fault or a reason
+with the reason why it is proved elsewhere. `node scripts/rules.mjs` then writes
+`spec/v1/proofs.md`, the list of what proves each rule, and wants a proof for each
+reason that a rule refuses with; `tests` in `rules.json` names the Rust tests
+among them. A name of a refusal, a fault or a reason
 must stand in `spec/v1/` or on this page.
 
 ## Limits

@@ -61,6 +61,7 @@ job_rust() {
   node vectors/v1/make-b.mjs
   node vectors/v1/values/make.mjs --check
   node conformance/run/check.mjs
+  node scripts/rules.mjs
   step "npm ci --ignore-scripts"
   npm ci --ignore-scripts
   step "npm run build"

@@ -2,5 +2,11 @@
   "quiet": ["lease_acquired", "lease_revoked", "tariff_recorded", "command_dispatched", "command_completed", "map_started", "map_ended", "card_shown"],
   "elsewhere": {
     "JNL-75": "a rule about the source of the verifier: its manifest names no crate of the compiler or the runtime"
+  },
+  "tests": {
+    "JNL-11": { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "an_erasure_leaves_no_old_byte_in_the_files" },
+    "JNL-50": { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "an_erasure_leaves_no_old_byte_in_the_files" },
+    "JNL-60": { "file": "crates/verify-journal/tests/journal.rs", "test": "a_line_over_16_mib_is_unreadable", "shows": ["too_large"] },
+    "JNL-75": { "file": "crates/verify-journal/tests/journal.rs", "test": "the_verifier_shares_no_code_with_the_compiler_or_the_runtime" }
   }
 }
