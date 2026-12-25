@@ -181,6 +181,7 @@ fn an_approval_holds_for_the_binding_that_it_names() {
     let approved = binding(&package, &[&key]);
     let other = binding(&package, &[&key, &Key::new(2)]);
     let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &other, "supervised", &key);
     approve(&mut engine, &package, &approved, "live", &key);
     let started = start(&mut engine, &package, &other, "live", "A-1");
     assert_eq!(refused(started), "package_not_approved");
