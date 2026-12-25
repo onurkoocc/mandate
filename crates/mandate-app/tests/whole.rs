@@ -174,7 +174,7 @@ fn a_program_goes_from_a_file_to_a_verified_export_through_a_kill() {
     let report = verify_journal::verify(&export, &trust);
     assert_eq!(verify_journal::exit_code(&report), 0, "{report}");
     let export = String::from_utf8(export).unwrap();
-    assert!(export.contains("\"takeover\""), "nobody took over");
+    assert!(export.contains("\"worker_gone\""), "nobody took over");
     for asks in ["\"infer\"", "map_started", "tariff_recorded"] {
         assert!(!export.contains(asks), "a model was asked: {asks}");
     }
