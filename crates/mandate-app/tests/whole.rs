@@ -1,7 +1,6 @@
 //! The whole way of a program on one computer: written, checked, bound,
 //! approved by a person at a terminal, run, killed, resumed, exported and
 //! verified. The network is off and no model is asked.
-#![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
     clippy::panic,

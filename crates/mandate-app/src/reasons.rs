@@ -232,7 +232,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "ledger_not_private",
-        "Other accounts can read or write ledger.db in the data folder. Leave the folder and the file to your account alone, for example with `chmod 600`.",
+        "Other accounts can read or write ledger.db in the data folder. Leave the folder and the file to your account alone, for example with `chmod 600`, or with `icacls` on Windows.",
     ),
     (
         "ledger_read_only",

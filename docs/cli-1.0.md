@@ -140,9 +140,8 @@ the file, so other answers need another approval.
 Only an installed adapter can ask for one. `bind --secret
 ADAPTER.NAME=env:VARIABLE` or `=file:PATH` says where its value is. Only that
 place is stored. The value is read when the adapter starts, given to it alone
-and never printed. On Linux and macOS a file that other accounts can read is
-refused. On Windows nobody checks that: look at the permissions of the file
-yourself.
+and never printed. A file that other accounts can read is refused, and the
+refusal says what to type to change that.
 
 ## Adapters
 
@@ -167,9 +166,10 @@ has a member `path` is told where the copy of an input file, or the folder, is.
 | Windows | `%LOCALAPPDATA%\mandate\1.0` |
 | elsewhere | the folder in `MANDATE_HOME` |
 
-On Linux and macOS it is made for your account alone, and a key or a ledger
-that others can read is refused. On Windows a new folder gets such permissions,
-but nobody checks them later. It holds the ledger with everything that ran,
+It is made for your account alone. When others can read the folder, a key or
+the ledger, it is refused, and so is a folder in `MANDATE_HOME` that was there
+before and that others can read. On Windows the permissions are read with
+`icacls`; the system and the administrators do not count as others. It holds the ledger with everything that ran,
 the key of the ledger, the keys of the members, the bindings, copies of the
 inputs of open runs, installed adapters and the places of the secrets. There
 is one ledger for each account. If it is lost while its key is there, no

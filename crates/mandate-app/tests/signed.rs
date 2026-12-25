@@ -1,6 +1,5 @@
-//! What needs a person at a terminal, or a system that says who can read a
-//! file. `Desk::person` plays the terminal of a Unix system.
-#![cfg(unix)]
+//! What needs a person at a terminal, or somebody else who can read a file.
+//! `Desk::person` plays the terminal, on Windows with a pseudo console.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -11,14 +10,14 @@
 mod common;
 
 use std::io::Write as _;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-use std::path::Path;
 use std::process::Stdio;
 
-use common::{Desk, TEST_RUN, error, get, list, notes, text};
+use common::{Desk, TEST_RUN, error, get, link, list, notes, seal, share, text};
 use mandate_runtime::Json;
 
-fn mode(path: &Path) -> u32 {
+#[cfg(unix)]
+fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::MetadataExt as _;
     std::fs::metadata(path).unwrap().mode() & 0o777
 }
 
@@ -34,13 +33,15 @@ fn the_example_runs_as_it_is_and_only_its_owner_can_read_the_data() {
         0
     );
     let home = desk.folder.join("home");
-    assert_eq!(mode(&home), 0o700);
     desk.ok(&["key", "new", "me"]);
+    #[cfg(unix)]
+    assert_eq!(mode(&home), 0o700);
+    #[cfg(unix)]
     for file in ["ledger.db", "ledger.key", "members/me.key"] {
         assert_eq!(mode(&home.join(file)), 0o600, "{file}");
     }
     let key = home.join("members/me.key");
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    share(&key, true);
     desk.ok(&[
         "bind",
         "try/match-invoices.mdt",
@@ -52,6 +53,26 @@ fn the_example_runs_as_it_is_and_only_its_owner_can_read_the_data() {
     let (code, screen) = desk.person(&["approve", "try/match-invoices.mdt"], &["yes"]);
     assert_eq!(code, 3, "{screen}");
     assert!(screen.contains("not_private"), "{screen}");
+    assert!(screen.contains(HOW), "{screen}");
+    share(&key, false);
+    let (code, screen) = desk.person(&["approve", "try/match-invoices.mdt"], &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+}
+
+/// The tool that a refusal names.
+const HOW: &str = if cfg!(windows) { "icacls" } else { "chmod 600" };
+
+/// A folder that other accounts can read, and that Mandate did not make.
+#[test]
+fn a_data_folder_that_others_can_read_is_refused() {
+    let desk = Desk::new();
+    let home = desk.folder.join("home");
+    std::fs::create_dir(&home).unwrap();
+    share(&home, true);
+    let (code, said) = desk.says(&["status"]);
+    assert_eq!(code, 3, "{said}");
+    assert!(said.contains("not_private"), "{said}");
+    assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
 }
 
 #[test]
@@ -60,7 +81,7 @@ fn a_folder_that_cannot_be_written_is_the_reason_of_the_run() {
     approved(&desk);
     let results = desk.path("try/results");
     let id = supervised(&desk);
-    std::fs::set_permissions(&results, std::fs::Permissions::from_mode(0o500)).unwrap();
+    seal(&results, true);
     if std::fs::write(results.join("probe"), "").is_ok() {
         return;
     }
@@ -70,7 +91,7 @@ fn a_folder_that_cannot_be_written_is_the_reason_of_the_run() {
     let status = desk.ok(&["status", &id]);
     let folder = results.to_string_lossy();
     assert!(text(&status, "detail").contains(&*folder), "{screen}");
-    std::fs::set_permissions(&results, std::fs::Permissions::from_mode(0o700)).unwrap();
+    seal(&results, false);
 }
 
 #[test]
@@ -145,11 +166,49 @@ fn a_signer_sees_the_folders_and_a_name_cannot_steer_the_terminal() {
     let bound = desk.path("try/results");
     assert!(screen.contains(&format!("into Results: {}", bound.display())));
 
+    if cfg!(windows) {
+        return;
+    }
     let name = "try/invoices/\u{1b}]0;PWN\u{7}.xml";
-    std::os::unix::fs::symlink("/dev/null", desk.path(name)).unwrap();
+    assert!(link(&desk.path(name)));
     let (code, said) = desk.says(&TEST_RUN);
     assert_eq!(code, 3, "{said}");
     assert!(said.contains("PWN") && !said.contains('\u{1b}'), "{said:?}");
+}
+
+#[test]
+fn an_answer_is_signed_in_the_letters_that_were_typed() {
+    let desk = Desk::new();
+    notes(&desk);
+    let program = common::NOTES.replace("answer: Bool", "answer: Text");
+    desk.write("notes.mdt", program.replace("Leave {o", "Çıksın mı: {o"));
+    desk.ok(&["key", "new", "me"]);
+    let test = ["run", "notes.mdt", "--in", "notes=notes"];
+    let rests = desk.ends(4, &[&test[..], &["--answers", "answers.json"]].concat());
+    let id = text(&rests, "run");
+    let typed = "Hayır, şu ığüöç kalsın — €";
+    let (code, screen) = desk.person(&["decide", id], &[typed, "yes"]);
+    assert_eq!(code, 0, "{screen}");
+    assert!(screen.contains("Çıksın mı: b.txt out?"), "{screen}");
+    assert!(screen.contains(typed), "{screen}");
+    desk.ok(&["export", id, "--out", "run.ndjson"]);
+    let export = std::fs::read_to_string(desk.path("run.ndjson")).unwrap();
+    assert!(export.contains(typed));
+}
+
+#[test]
+#[cfg(windows)]
+fn ctrl_c_at_the_last_question_decides_nothing() {
+    let desk = Desk::new();
+    desk.ok(&["new", "try"]);
+    desk.ok(&["key", "new", "me"]);
+    let program = "try/match-invoices.mdt";
+    let bind = ["bind", program, "--role", "accounting=me"];
+    desk.ok(&[&bind[..], &["--out", "results=try/results"]].concat());
+    let (code, screen) = desk.person(&["approve", program], &["\u{3}"]);
+    assert_ne!(code, 0, "{screen}");
+    let run = [&TEST_RUN[..], &["--mode", "supervised"]].concat();
+    assert_eq!(error(&desk.ends(3, &run)), "package_not_approved");
 }
 
 #[test]
@@ -169,9 +228,10 @@ fn a_model_that_starts_a_program_learns_no_name_of_a_bound_place() {
         }
     };
     let telling = desk.path("try/invoices/Ayse Yilmaz.xml");
-    std::os::unix::fs::symlink("/dev/null", &telling).unwrap();
-    start("(link)");
-    std::fs::remove_file(&telling).unwrap();
+    if link(&telling) {
+        start("(link)");
+        std::fs::remove_file(&telling).unwrap();
+    }
     std::fs::rename(desk.path("try/results"), desk.path("try/moved")).unwrap();
     start("(output_folder)");
     std::fs::rename(desk.path("try/moved"), desk.path("try/results")).unwrap();
@@ -241,10 +301,10 @@ fn a_readable_ledger_is_refused_with_what_to_do() {
     let desk = Desk::new();
     desk.ok(&["status"]);
     let ledger = desk.folder.join("home/ledger.db");
-    std::fs::set_permissions(&ledger, std::fs::Permissions::from_mode(0o644)).unwrap();
+    share(&ledger, true);
     let (code, said) = desk.says(&["status"]);
     assert_eq!(code, 6, "{said}");
-    assert!(said.contains("chmod 600"), "{said}");
+    assert!(said.contains(HOW), "{said}");
 }
 
 #[test]
@@ -412,7 +472,7 @@ fn an_adapter_ends_with_its_worker_and_its_secret_is_never_shown() {
     assert!(text(get(&missing, "error"), "message").contains("adapters.csv.TOKEN"));
     let secret = desk.path("token");
     std::fs::write(&secret, "made-up-token\n").unwrap();
-    std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
+    share(&secret, false);
     let place = format!("adapters.csv.TOKEN=file:{}", secret.display());
     let bound = desk.ok(&[&bind[..], &["--secret", &place]].concat());
     let started = desk.path("out.txt.started");
@@ -425,15 +485,14 @@ fn an_adapter_ends_with_its_worker_and_its_secret_is_never_shown() {
     let said = model(&desk, "test", sample);
     assert!(said.contains("adapter_outside"), "{said}");
     assert!(!started.exists(), "the adapter ran before an approval");
-    let rights = |mode| std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(mode));
-    rights(0o644).unwrap();
+    share(&secret, true);
     let (code, said) = desk.says(&["run", "count.mdt", "--mode", "dry_run"]);
     assert_eq!(code, 3, "{said}");
     for part in ["TOKEN", "adapters.csv", "other accounts can read", "chmod"] {
         assert!(said.contains(part), "{part}: {said}");
     }
     assert!(!said.contains("made-up-token"));
-    rights(0o600).unwrap();
+    share(&secret, false);
     let verified = desk.ok(&["adapter", "verify", "count.mdt"]);
     let mut worker = desk.start(&["run", "count.mdt", "--mode", "dry_run"]);
     let begun = std::time::Instant::now();

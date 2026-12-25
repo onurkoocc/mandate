@@ -459,15 +459,12 @@ fn key(args: &Args) -> Result<Done, Fail> {
     let home = Home::open()?;
     let record = home.new_member(args.word(1))?;
     let place = home.place("members").join(format!("{}.key", args.word(1)));
-    let mut told = format!(
+    let told = format!(
         "{} has the key {}.\nIt is a file: {}\nProtection: software. Any program that runs under your account can sign with it.\n",
         args.word(1),
         text(&record, "key"),
         place.display()
     );
-    if !crate::home::SEES_READERS {
-        told.push_str("On Windows nobody checks whether other accounts can read this file. Look at the permissions of its folder yourself.\n");
-    }
     let json = object([
         ("file", word(place.to_string_lossy())),
         ("key", get(&record, "key").clone()),
@@ -706,10 +703,6 @@ fn bind(args: &Args) -> Result<Done, Fail> {
     home.save_bound(&digest, &bound)?;
     let id = mandate_ledger::digest(&bound.binding);
     let mut told = format!("Bound to this computer. The binding is {id}\n");
-    let from_file = given.values().any(|from| from.starts_with("file:"));
-    if from_file && !crate::home::SEES_READERS {
-        told.push_str("On Windows nobody checks whether other accounts can read the file of a secret. Look at its permissions yourself.\n");
-    }
     for spot in &spots {
         let path = bound.paths.get(&spot.name);
         let path = path.map_or("to be named at each start", String::as_str);

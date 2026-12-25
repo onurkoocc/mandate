@@ -175,8 +175,8 @@ fn setting<T: rusqlite::types::FromSql>(conn: &Connection, name: &str) -> Result
     Ok(conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))?)
 }
 
-/// Refuses a file that other accounts may read or write. On Windows the
-/// permissions are those of the folder and are not looked at.
+/// Refuses a file that other accounts may read or write. On Windows
+/// that is left to the caller.
 pub(crate) fn refuse_shared(path: &Path) -> Result<(), Error> {
     #[cfg(unix)]
     {

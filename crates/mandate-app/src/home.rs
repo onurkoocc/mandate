@@ -11,6 +11,7 @@ use mandate_ledger::{Host, Ledger};
 use mandate_runtime::Json;
 
 use crate::json::{as_text, get, int, list, members, number, object, text, word};
+use crate::rights::{Readers, close, how, readers, refuse_shared};
 use crate::say::{Fail, harmless_name};
 
 const SPKI: [u8; 12] = [
@@ -48,52 +49,6 @@ pub(crate) fn base64url(bytes: &[u8]) -> String {
 pub(crate) fn is_plain_name(name: &str) -> bool {
     let is_in = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_';
     (1..=40).contains(&name.len()) && name.bytes().all(is_in) && !name.starts_with('-')
-}
-
-/// Whether this system says which other accounts can read a file. On Windows
-/// that is not looked at, and every place that relies on it says so.
-pub(crate) const SEES_READERS: bool = cfg!(unix);
-
-#[cfg(unix)]
-fn refuse_shared(path: &Path) -> Result<(), Fail> {
-    use std::os::unix::fs::MetadataExt as _;
-    let found = fs::metadata(path).map_err(|e| Fail::storage(path.display(), &e))?;
-    if found.mode() & 0o077 != 0 {
-        return Err(Fail::about("not_private", &path.to_string_lossy()));
-    }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn refuse_shared(_: &Path) -> Result<(), Fail> {
-    Ok(())
-}
-
-/// Leaves a new folder to its owner alone.
-#[cfg(windows)]
-fn close(folder: &Path) -> Result<(), Fail> {
-    let var = |name: &str| std::env::var(name).unwrap_or_default();
-    let tool = Path::new(&var("SystemRoot"))
-        .join("System32")
-        .join("icacls.exe");
-    let owner = format!("{}\\{}:(OI)(CI)F", var("USERDOMAIN"), var("USERNAME"));
-    let done = std::process::Command::new(tool)
-        .arg(folder)
-        .args(["/inheritance:r", "/grant:r", &owner])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    if done.is_ok_and(|status| status.success()) {
-        Ok(())
-    } else {
-        Err(Fail::named("not_private"))
-    }
-}
-
-#[cfg(not(windows))]
-#[allow(clippy::unnecessary_wraps)]
-fn close(_: &Path) -> Result<(), Fail> {
-    Ok(())
 }
 
 pub(crate) fn make_folder(folder: &Path) -> Result<(), Fail> {
@@ -230,6 +185,17 @@ pub(crate) struct Bound {
     pub(crate) paths: BTreeMap<String, String>,
 }
 
+fn ledger_shared(ledger: &Path) -> Fail {
+    let told = Fail::named("ledger_not_private").message;
+    Fail {
+        code: crate::say::code::STORAGE,
+        ..Fail::new(
+            "ledger_not_private",
+            format!("{told} Run: {}", harmless_name(&how(ledger))),
+        )
+    }
+}
+
 /// The private folder of this account.
 #[derive(Clone, Debug)]
 pub(crate) struct Home {
@@ -295,7 +261,10 @@ impl Home {
         for name in [
             "adapters", "answers", "bindings", "inputs", "members", "workers", "writes",
         ] {
-            make_folder(&folder.join(name))?;
+            let inner = folder.join(name);
+            if !cfg!(windows) || !inner.is_dir() {
+                make_folder(&inner)?;
+            }
         }
         Ok(Home { folder })
     }
@@ -323,10 +292,13 @@ impl Home {
         let (key, new) = (self.place("ledger.key"), self.place("ledger.key.new"));
         let ledger = self.place("ledger.db");
         if let Some(found) = Key::read(&key)? {
-            return if ledger.exists() {
-                Ok(System(found))
-            } else {
-                Err(Fail::named("lost_ledger"))
+            if !ledger.exists() {
+                return Err(Fail::named("lost_ledger"));
+            }
+            return match readers(&ledger) {
+                Readers::Others => Err(ledger_shared(&ledger)),
+                Readers::Unknown => refuse_shared(&ledger).map(|()| System(found)),
+                Readers::Own => Ok(System(found)),
             };
         }
         let made = match Key::read(&new)? {
@@ -540,10 +512,19 @@ impl Home {
             }
             Err(error) => return refuse(&format!("the file {path} cannot be read: {error}.")),
         };
-        if refuse_shared(Path::new(path)).is_err() {
-            return refuse(&format!(
-                "other accounts can read the file {path}. Leave it to your account alone: chmod 600"
-            ));
+        match readers(Path::new(path)) {
+            Readers::Own => {}
+            Readers::Others => {
+                return refuse(&format!(
+                    "other accounts can read the file {path}. Leave it to your account alone: {}",
+                    how(Path::new(path))
+                ));
+            }
+            Readers::Unknown => {
+                return refuse(&format!(
+                    "it cannot be told which accounts can read the file {path}."
+                ));
+            }
         }
         match value.trim_end_matches(['\r', '\n']) {
             "" => refuse(&format!("the file {path} is empty.")),

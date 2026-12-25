@@ -1,5 +1,8 @@
 #![allow(dead_code)]
 
+#[cfg(windows)]
+mod screen;
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -112,6 +115,69 @@ pub fn offline(program: &str) -> Command {
     Command::new(program)
 }
 
+const LONGEST: std::time::Duration = std::time::Duration::from_secs(150);
+
+/// The line that a person types after this text, if it asks for one.
+fn typed(new: &str, says: &mut std::slice::Iter<'_, &str>) -> Option<String> {
+    if new.ends_with("q to leave -- ") {
+        return Some(String::new());
+    }
+    if !new.ends_with("\n> ") && !(new.ends_with(": ") && new.contains("our answer")) {
+        return None;
+    }
+    let said = says.next().copied().unwrap_or("");
+    let coded = new.split("type: ").skip(1);
+    let coded = coded.filter_map(|one| one.lines().next());
+    let mut coded = coded.map(str::trim_end);
+    let line = coded.find(|one| one.split(' ').next() == Some(said));
+    Some(line.unwrap_or(said).to_owned())
+}
+
+/// Lets every account of the computer read a file, or takes that back.
+#[cfg(unix)]
+pub fn share(path: &Path, is_shared: bool) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = if is_shared { 0o644 } else { 0o600 };
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(windows)]
+pub fn share(path: &Path, is_shared: bool) {
+    let everyone = if is_shared { "*S-1-1-0:R" } else { "*S-1-1-0" };
+    let change = if is_shared { "/grant" } else { "/remove" };
+    icacls(path, &[change, everyone]);
+}
+
+/// Takes the right to make files in a folder, or gives it back.
+#[cfg(unix)]
+pub fn seal(folder: &Path, is_sealed: bool) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = if is_sealed { 0o500 } else { 0o700 };
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(windows)]
+pub fn seal(folder: &Path, is_sealed: bool) {
+    let everyone = if is_sealed { "*S-1-1-0:(WD)" } else { "*S-1-1-0" };
+    let change = if is_sealed { "/deny" } else { "/remove:d" };
+    icacls(folder, &[change, everyone]);
+}
+
+#[cfg(windows)]
+fn icacls(path: &Path, change: &[&str]) {
+    let output = Command::new("icacls").arg(path).args(change).output();
+    let output = output.unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+/// Makes a link that leads nowhere. Windows lets only some accounts do that.
+pub fn link(at: &Path) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink("/dev/null", at).is_ok();
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file("nowhere", at).is_ok();
+}
+
 impl Desk {
     pub fn new() -> Desk {
         static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -119,8 +185,9 @@ impl Desk {
         let name = format!("mandate-app-{}-{n}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         std::fs::create_dir_all(folder.join("work")).unwrap();
-        #[cfg(unix)]
         let folder = folder.canonicalize().unwrap();
+        #[cfg(windows)]
+        let folder = PathBuf::from(folder.to_str().unwrap().trim_start_matches(r"\\?\"));
         Desk {
             folder,
             env: Vec::new(),
@@ -209,14 +276,88 @@ impl Desk {
     /// A person at a terminal: turns every page, and types what `says` gives
     /// for each prompt after the card. Gives the exit code and all that stood
     /// on the screen.
+    #[cfg(windows)]
+    pub fn person(&self, args: &[&str], says: &[&str]) -> (i32, String) {
+        use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+        use std::io::{Read as _, Write as _};
+        use std::sync::mpsc::RecvTimeoutError;
+        use std::time::{Duration, Instant};
+
+        let size = PtySize {
+            rows: 1000,
+            cols: 400,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        let pty = native_pty_system().openpty(size).unwrap();
+        let asked = self.command(args);
+        let mut command = CommandBuilder::new(asked.get_program());
+        command.args(asked.get_args());
+        command.cwd(asked.get_current_dir().unwrap());
+        command.env_clear();
+        for (name, value) in std::env::vars_os() {
+            command.env(name, value);
+        }
+        for (name, value) in asked.get_envs() {
+            command.env(name, value.unwrap());
+        }
+        let mut child = pty.slave.spawn_command(command).unwrap();
+        drop(pty.slave);
+        let mut reader = pty.master.try_clone_reader().unwrap();
+        let mut writer = pty.master.take_writer().unwrap();
+        let mut master = Some(pty.master);
+        let (sender, written) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut bytes = [0; 4096];
+            while let Ok(n @ 1..) = reader.read(&mut bytes) {
+                if sender.send(bytes[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut screen = screen::Screen::default();
+        let mut from = 0;
+        let mut says = says.iter();
+        let mut code = None;
+        let begun = Instant::now();
+        loop {
+            match written.recv_timeout(Duration::from_millis(20)) {
+                Ok(bytes) => {
+                    let answers = screen.take(&bytes);
+                    let _ = writer.write_all(answers.as_bytes());
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            if code.is_none() {
+                let ended = child.try_wait().unwrap();
+                code = ended.map(|status| status.exit_code().cast_signed());
+                if code.is_some() {
+                    drop(master.take());
+                } else if let Some(line) = typed(&screen.text(from), &mut says) {
+                    from = screen.row() + 1;
+                    writer.write_all(format!("{line}\r").as_bytes()).unwrap();
+                }
+            }
+            if begun.elapsed() > LONGEST {
+                let _ = child.kill();
+                panic!("{args:?} did not end: {}", screen.text(0));
+            }
+        }
+        let shown = screen.text(0);
+        (
+            code.unwrap_or_else(|| panic!("{args:?} lost its console: {shown}")),
+            shown,
+        )
+    }
+
+    /// A person at a terminal, as above.
     #[cfg(unix)]
     pub fn person(&self, args: &[&str], says: &[&str]) -> (i32, String) {
         use std::fs::File;
         use std::io::{Read as _, Write as _};
         use std::sync::mpsc::RecvTimeoutError;
-        use std::time::Duration;
 
-        const LONGEST: Duration = Duration::from_secs(150);
         let pty = nix::pty::openpty(None, None).unwrap();
         for end in [&pty.master, &pty.slave] {
             use nix::fcntl::{FcntlArg, FdFlag, fcntl};
@@ -251,19 +392,10 @@ impl Desk {
             screen.push_str(std::str::from_utf8(&rest[..good]).unwrap());
             rest.drain(..good);
             let new = &screen[seen..];
-            if new.ends_with("q to leave -- ") {
-                master.write_all(b"\n").unwrap();
-            } else if new.ends_with("\n> ") || new.ends_with(": ") && new.contains("our answer") {
-                let said = says.next().copied().unwrap_or("");
-                let coded = new.split("type: ").skip(1);
-                let coded = coded.filter_map(|one| one.lines().next());
-                let mut coded = coded.map(str::trim_end);
-                let line = coded.find(|one| one.split(' ').next() == Some(said));
-                writeln!(master, "{}", line.unwrap_or(said)).unwrap();
-            } else {
-                continue;
+            if let Some(line) = typed(new, &mut says) {
+                writeln!(master, "{line}").unwrap();
+                seen = screen.len();
             }
-            seen = screen.len();
         }
         let status = child.wait().unwrap();
         drop(over);
