@@ -86,6 +86,9 @@ pub enum Trust {
 pub struct Trace {
     /// The way.
     pub route: Route,
+    /// The address and port that were connected to: the proxy's behind a
+    /// proxy.
+    pub address: Option<String>,
     /// The root, once the certificate is accepted. `None` without TLS.
     pub trust: Option<Trust>,
     /// The digest of the last certificate that a server without a known root

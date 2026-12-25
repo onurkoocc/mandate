@@ -48,6 +48,7 @@ fn one_request_goes_to_the_endpoint_and_its_answer_comes_back() {
         (trace.route, trace.trust),
         (Route::Direct, Some(Trust::Public))
     );
+    assert_eq!(trace.address.as_deref(), Some("93.184.215.14:443"));
     assert!(trace.sent && trace.bytes_out > 300 && trace.bytes_in > 300);
 }
 

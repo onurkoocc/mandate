@@ -58,11 +58,12 @@ pub(crate) struct Way<'a> {
 }
 
 impl Way<'_> {
-    pub(crate) fn open(&self, endpoint: &Endpoint) -> Result<(Timed, Route), Stop> {
+    pub(crate) fn open(&self, endpoint: &Endpoint, trace: &mut Trace) -> Result<Timed, Stop> {
         let port = endpoint.port;
         if !endpoint.local.is_empty() {
-            let tcp = self.dial(endpoint.local, port);
-            return Ok((tcp.ok_or(not_sent("unreachable"))?, Route::Local));
+            trace.route = Route::Local;
+            let tcp = self.dial(endpoint.local, port, trace);
+            return tcp.ok_or(not_sent("unreachable"));
         }
         if let Some(ip) = endpoint.ip {
             self.check(&endpoint.host, &[ip])?;
@@ -70,14 +71,15 @@ impl Way<'_> {
         match &self.settings.proxy {
             Proxy::Script => Err(refused("proxy_unsupported")),
             Proxy::Http { host, port } => {
+                trace.route = Route::Proxy;
                 let away = not_sent("proxy_unreachable");
                 let all = match host.parse() {
                     Ok(ip) => vec![ip],
                     Err(_) => self.resolve(host).ok_or(away)?,
                 };
-                let mut tcp = self.dial(&all, *port).ok_or(away)?;
+                let mut tcp = self.dial(&all, *port, trace).ok_or(away)?;
                 through(&mut tcp, endpoint)?;
-                Ok((tcp, Route::Proxy))
+                Ok(tcp)
             }
             Proxy::None => {
                 let all = match endpoint.ip {
@@ -87,8 +89,8 @@ impl Way<'_> {
                         .ok_or(not_sent("name_unresolved"))?,
                 };
                 self.check(&endpoint.host, &all)?;
-                let tcp = self.dial(&all, port);
-                Ok((tcp.ok_or(not_sent("unreachable"))?, Route::Direct))
+                let tcp = self.dial(&all, port, trace);
+                tcp.ok_or(not_sent("unreachable"))
             }
         }
     }
@@ -114,12 +116,13 @@ impl Way<'_> {
         }
     }
 
-    fn dial(&self, all: &[IpAddr], port: u16) -> Option<Timed> {
+    fn dial(&self, all: &[IpAddr], port: u16, trace: &mut Trace) -> Option<Timed> {
         for (at, ip) in all.iter().enumerate() {
             let others = u32::try_from(all.len().saturating_sub(at)).ok()?;
             let share = self.left()?.checked_div(others)?;
             let to = SocketAddr::new(*ip, port);
             if let Ok(tcp) = self.world.dial(to, share.max(Duration::from_millis(1))) {
+                trace.address = Some(to.to_string());
                 let _ = tcp.set_nodelay(true);
                 return Some(Timed::new(tcp, self.until, self.tally.clone()));
             }

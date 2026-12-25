@@ -125,6 +125,14 @@ fn an_answer_that_takes_too_long_is_lost() {
 }
 
 #[test]
+fn a_request_that_was_handed_over_never_counts_as_not_sent() {
+    let service = Service::tls(certificates().server(true), OK);
+    let mut settings = quick();
+    settings.limits.answer = Duration::ZERO;
+    assert_eq!(why(send_to(&service, settings)), lost("answer_late"));
+}
+
+#[test]
 fn an_answer_is_read_up_to_its_limit() {
     let send = |answer: &[u8], most: usize| {
         let mut settings = Settings::default();

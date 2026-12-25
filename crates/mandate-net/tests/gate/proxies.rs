@@ -47,6 +47,7 @@ fn the_proxy_of_the_settings_gets_the_name_and_nothing_else() {
     let (gate, world) = behind(Settings::default(), &proxy);
     let answer = gate.send(&permission(MODEL), &ask()).expect("an answer");
     assert_eq!(answer.trace.route, Route::Proxy);
+    assert_eq!(answer.trace.address.as_deref(), Some("10.0.0.5:3128"));
     assert_eq!(
         proxy.received(),
         "CONNECT model.example:443 HTTP/1.1\r\nHost: model.example:443\r\n\r\n"
@@ -88,8 +89,9 @@ fn a_proxy_that_does_not_connect_gets_no_byte_of_the_request() {
     for (answer, kind, name) in cases {
         let proxy = Service::plain(answer);
         let (gate, _) = behind(quick(), &proxy);
-        let failed = gate.send(&permission(MODEL), &ask());
-        assert_eq!(why(failed), (kind, name));
+        let failure = gate.send(&permission(MODEL), &ask()).expect_err("no");
+        assert_eq!(failure.trace.route, Route::Proxy);
+        assert_eq!(why(Err(failure)), (kind, name));
         assert!(!proxy.received().contains("made-up"));
         assert_eq!(proxy.connections(), 1);
     }

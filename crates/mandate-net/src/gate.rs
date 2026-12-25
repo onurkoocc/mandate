@@ -146,8 +146,7 @@ impl Gate {
             until: after(limits.reach),
             tally,
         };
-        let (tcp, route) = way.open(endpoint)?;
-        trace.route = route;
+        let tcp = way.open(endpoint, trace)?;
         let line = if endpoint.is_secure {
             Line::Tls(way.shield(tcp, &endpoint.host, &self.public, trace)?)
         } else {
