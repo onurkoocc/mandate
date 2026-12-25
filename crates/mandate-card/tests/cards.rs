@@ -174,12 +174,13 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
         LOCALE,
     );
     let auto = auto.unwrap().text;
-    assert!(auto.contains("allows a later release to run the saved tests again"));
+    assert!(auto.contains("Going on with another model always needs a new approval."));
+    assert!(!auto.contains("without asking you"));
     assert!(!live.text.contains("later release"));
     assert_eq!(card("live", &[]), None);
     assert_eq!(card("test", &manifests), None);
     assert_eq!(
-        live.template, "sha256:4825d075b87edd1c6c0fb4891565dd71b82af342e3f51149bb5a09d6a57c2965",
+        live.template, "sha256:1e999773692bb76b68f6dd76c389c92031d60f9c364d68d3daaca13b86c9ab90",
         "a card that reads otherwise needs another LAYOUT or other words, and this digest"
     );
 }
@@ -253,6 +254,200 @@ fn a_card_shows_all_that_the_binding_says_of_each_model() {
         recorded.contains("No model. The answers come from a file with recorded answers, 3f1c.")
     );
     assert!(!recorded.contains("Data goes to"), "{recorded}");
+    let recorded = asks(&AWAY.replace("\"anthropic\"", "\"recorded\""), "").unwrap();
+    for part in [
+        "No model.",
+        "large from recorded, at https://models.example/v1",
+        "at the effort high.",
+        "at most 77 tokens.",
+        "the secret model.anthropic of",
+        "Made-up Inc. in US",
+    ] {
+        assert!(recorded.contains(part), "{part}: {recorded}");
+    }
+}
+
+/// Changes every member of a document in turn, to its last value.
+fn changed(json: &Json, place: &str, out: &mut Vec<(String, Json)>) {
+    let other = match json {
+        Json::Object(members) => {
+            for (name, value) in members {
+                let mut inner = vec![];
+                changed(value, &format!("{place}/{name}"), &mut inner);
+                for (place, value) in inner {
+                    let mut members = members.clone();
+                    members.insert(name.clone(), value);
+                    out.push((place, Json::Object(members)));
+                }
+            }
+            return;
+        }
+        Json::List(items) => {
+            for (at, value) in items.iter().enumerate() {
+                let mut inner = vec![];
+                changed(value, &format!("{place}/{at}"), &mut inner);
+                for (place, value) in inner {
+                    let mut items = items.clone();
+                    if let Some(one) = items.get_mut(at) {
+                        *one = value;
+                    }
+                    out.push((place, Json::List(items)));
+                }
+            }
+            return;
+        }
+        Json::Text(text) if text == "stop" => Json::Text("auto".to_owned()),
+        Json::Text(_) => Json::Text("another".to_owned()),
+        Json::Number(_) => Json::Number("7".to_owned()),
+        _ => Json::Text("another".to_owned()),
+    };
+    out.push((place.to_owned(), other));
+}
+
+/// DEC-67: whatever K and B cover changes the card, or there is no card. The
+/// digest of the package that a binding names is not shown: the card shows the
+/// package.
+#[test]
+fn no_member_of_a_package_or_a_binding_changes_behind_the_card() {
+    let (reading, _) = compile_text(PROGRAM.as_bytes()).unwrap();
+    let program = to_json(&reading.program);
+    let manifest = json(include_str!("csv.json"));
+    let digest = mandate_lang::canonical::digest("mandate/adapter/1.0", &manifest);
+    let whole = json(&format!(
+        r#"{{"adapters":{{"adapters.csv":{{"manifest":"{}","version":"1.0.0"}}}},"assurance":{{"retest":"stop","sample_rows":3,"supervised_runs":1}},"format":"mandate/package/1.0","isolation":"defined","libraries":{{"std.table":{{"digest":"sha256:made-up","version":"1.0.0"}}}}}}"#,
+        digest.as_str()
+    ));
+    let binding = |model: &str| {
+        let binding = include_str!("binding.json");
+        let (before, rest) = binding.split_once("\"model\":").unwrap();
+        let (_, after) = rest.split_once("},").unwrap();
+        json(&format!("{before}\"model\":{model},{after}"))
+    };
+    let manifests = [manifest];
+    let card = |whole: &Json, binding: &Json| {
+        let kept = Kept::Software;
+        let card = package(whole, &program, binding, &manifests, "live", kept, LOCALE);
+        card.map(|card| card.text)
+    };
+    let mut problems = vec![];
+    let mut tried = 0;
+    let recorded = LOCAL.replace("ollama", "recorded");
+    for model in [LOCAL, AWAY, &recorded, "null"] {
+        let bound = if model == "null" {
+            json(include_str!("binding.json"))
+        } else {
+            binding(model)
+        };
+        let shown = card(&whole, &bound);
+        assert!(shown.is_some(), "{model}");
+        let (mut packages, mut bindings) = (vec![], vec![]);
+        changed(&whole, "package", &mut packages);
+        changed(&bound, "binding", &mut bindings);
+        for (place, other) in packages {
+            tried += 1;
+            if card(&other, &bound) == shown {
+                problems.push(format!("{place} with {model}"));
+            }
+        }
+        for (place, other) in bindings {
+            tried += 1;
+            if place != "binding/package" && card(&whole, &other) == shown {
+                problems.push(format!("{place} with {model}"));
+            }
+        }
+    }
+    println!("{tried} changes");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(tried > 60);
+}
+
+/// JNL-95, each form as it is stored.
+#[test]
+fn what_a_person_is_asked_is_stored_in_the_form_of_the_page() {
+    let shown = vec![Shown {
+        label: "Number".to_owned(),
+        value: Sight::Plain(Value::Text("C-1".to_owned())),
+    }];
+    let row = json(
+        r#"[{"$row":{"no":"C-1"},"$source":[{"input":"claims","name":"claims.csv","row":2}]},{"$inferred":{"no":"C-2"}}]"#,
+    );
+    let row = match rows(&row.to_canonical()) {
+        Sight::List(rows) => rows,
+        other => vec![other],
+    };
+    let ask = |answer| Request::Ask {
+        question: "Which?".to_owned(),
+        shown: shown.clone(),
+        answer,
+    };
+    let choices = vec![mandate_card::Choice {
+        name: "yes".to_owned(),
+        label: "Yes".to_owned(),
+    }];
+    let enum_of = AnswerForm::Enum {
+        ty: "Reply".to_owned(),
+        choices,
+    };
+    let limits = json(r#"{"spend":{"USD":"1.5"},"tokens":1000}"#);
+    let used = json(r#"{"tokens":7}"#);
+    let of_question = |answer: &str| {
+        format!(
+            r#"{{"answer":{answer},"ask":"question","question":"Which?","shown":[{{"label":"Number","value":"C-1"}}]}}"#
+        )
+    };
+    for (request, stored) in [
+        (ask(AnswerForm::Bool), of_question(r#"{"is":"bool"}"#)),
+        (ask(AnswerForm::Int), of_question(r#"{"is":"int"}"#)),
+        (ask(AnswerForm::Text), of_question(r#"{"is":"text"}"#)),
+        (ask(AnswerForm::Date), of_question(r#"{"is":"date"}"#)),
+        (
+            ask(AnswerForm::Money("TRY".to_owned())),
+            of_question(r#"{"currency":"TRY","is":"money"}"#),
+        ),
+        (
+            ask(enum_of),
+            of_question(r#"{"choices":[{"label":"Yes","name":"yes"}],"is":"enum","ty":"Reply"}"#),
+        ),
+        (
+            Request::Criterion {
+                label: "It is paid".to_owned(),
+                shown: shown.clone(),
+            },
+            r#"{"ask":"criterion","label":"It is paid","shown":[{"label":"Number","value":"C-1"}]}"#.to_owned(),
+        ),
+        (
+            Request::Write {
+                output: "Results".to_owned(),
+                file: "a.csv".to_owned(),
+                shown: shown.clone(),
+                irreversible: false,
+            },
+            r#"{"ask":"write","file":"a.csv","irreversible":false,"output":"Results","shown":[{"label":"Number","value":"C-1"}]}"#.to_owned(),
+        ),
+        (
+            Request::Reconcile {
+                output: "Results".to_owned(),
+                file: "a.csv".to_owned(),
+                shown: shown.clone(),
+            },
+            r#"{"ask":"reconcile","file":"a.csv","output":"Results","shown":[{"label":"Number","value":"C-1"}]}"#.to_owned(),
+        ),
+        (
+            Request::Budget {
+                dimension: "tokens".to_owned(),
+                limits,
+                used,
+            },
+            r#"{"ask":"budget","dimension":"tokens","limits":[{"amount":{"$dec":"1.5"},"currency":"USD","name":"spend"},{"amount":1000,"name":"tokens"}],"used":[{"amount":7,"name":"tokens"}]}"#.to_owned(),
+        ),
+        (
+            Request::Sample { rows: row, of: 9 },
+            r#"{"ask":"sample","of":9,"rows":[{"fields":[{"label":"Number","value":"C-1"}],"from":{"$source":[{"input":"claims","name":"claims.csv","row":2}]}},{"$inferred":{"fields":[{"label":"Number","value":"C-2"}]}}]}"#.to_owned(),
+        ),
+    ] {
+        assert_eq!(request.to_json().to_canonical(), stored);
+        assert_eq!(Request::read(&json(&stored)), Some(request));
+    }
 }
 
 #[test]

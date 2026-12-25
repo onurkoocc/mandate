@@ -195,11 +195,17 @@ fn adapters(given: &Given<'_>) -> Option<Vec<Adapter>> {
     for (name, pin) in members(given.package, "adapters") {
         let mut known = known.iter();
         let pinned = text(pin, "manifest");
-        let adapter = known.find(|one| one.name == name && one.digest.as_str() == pinned)?;
+        let version = text(pin, "version");
+        let adapter = known.find(|one| {
+            one.name == name && one.version == version && one.digest.as_str() == pinned
+        })?;
         all.push(adapter.clone());
     }
     Some(all)
 }
+
+const PACKAGE: &str = "mandate/package/1.0";
+const BINDING: &str = "mandate/binding/1.0";
 
 /// What a card can show. With another member nobody could see all of what is
 /// signed, so there is no card.
@@ -245,6 +251,8 @@ fn is_known(given: &Given<'_>) -> bool {
             "program",
         ],
     ) && matches!(text(given.package, "isolation"), "" | "defined")
+        && matches!(text(given.package, "format"), "" | PACKAGE)
+        && text(given.binding, "format") == BINDING
         && model(get(given.binding, "model"))
         && members(given.binding, "models_by_step").all(|(_, one)| model(one))
 }
@@ -413,12 +421,14 @@ fn programs(out: &mut Lines<'_>, given: &Given<'_>, adapters: &[Adapter]) {
 fn model(out: &mut Lines<'_>, indent: usize, model: &Json) {
     let words = out.words;
     let provider = text(model, "provider");
-    if provider == "recorded" {
-        return out.put(indent, words.model_recorded, &[text(model, "revision")]);
+    let is_recorded = provider == "recorded";
+    if is_recorded {
+        out.put(indent, words.model_recorded, &[text(model, "revision")]);
     }
     let with = ["model", "provider", "endpoint"].map(|name| text(model, name));
     out.put(indent, words.model_name, &with);
     match text(model, "revision") {
+        _ if is_recorded => {}
         "" => out.put(indent, words.model_no_revision, &[]),
         revision => out.put(indent, words.model_revision, &[revision]),
     }
@@ -441,6 +451,9 @@ fn model(out: &mut Lines<'_>, indent: usize, model: &Json) {
             words.model_places
         };
         out.put(indent, places, &[company]);
+    }
+    if is_recorded {
+        return;
     }
     if to == &Json::Null && provider == "ollama" {
         return out.put(indent, words.model_ollama, &[]);
@@ -605,13 +618,11 @@ fn protection(out: &mut Lines<'_>, given: &Given<'_>) {
     let count = |name: &str| number(assurance, name).to_string();
     out.put(1, words.protect_runs, &[&count("supervised_runs")]);
     out.put(1, words.protect_rows, &[&count("sample_rows")]);
-    if get(given.binding, "model") != &Json::Null {
-        let word = match text(assurance, "retest") {
-            "auto" => words.protect_auto,
-            _ => words.protect_stop,
-        };
-        out.put(1, word, &[]);
-    }
+    let word = match text(assurance, "retest") {
+        "auto" => words.protect_auto,
+        _ => words.protect_stop,
+    };
+    out.put(1, word, &[]);
 }
 
 fn people(out: &mut Lines<'_>, given: &Given<'_>, reader: &Reader<'_>, owner: &str) {

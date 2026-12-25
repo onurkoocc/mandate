@@ -87,7 +87,7 @@ words! {
     sample_title: "{0}, please check what nobody decided",
     sample_from: "A run of {0} accepted these by its rules, without a person. Nothing is written yet.",
     sample_count: "Shown: {0} of {1}",
-    sample_yes: "Yes: they are right, and the run writes its files.",
+    sample_yes: "Yes: they are right, and the run goes on. It writes its files, if it has any.",
     sample_no: "No: the run writes nothing and fails.",
 
 
@@ -163,7 +163,7 @@ words! {
     protect_runs: "Supervised runs that must succeed before a live one: {0}",
     protect_rows: "Rows shown for a check in each run: {0}",
     protect_stop: "When the service says that another model answered, that answer is not used and the run stops.",
-    protect_auto: "When the service says that another model answered, that answer is not used and the run stops. But the program allows a later release to run the saved tests again and to go on without asking you.",
+    protect_auto: "When the service says that another model answered, that answer is not used and the run stops. The program allows a later release to start the saved tests by itself then. Going on with another model always needs a new approval.",
     people: "Who decides",
     person: "{0}: who holds the key {1}",
     owner: "{0} approves this program.",
