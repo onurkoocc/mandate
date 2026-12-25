@@ -282,6 +282,14 @@ jobs:
       # The product's version (Cargo.toml) is the one every package.json and both lock files state.
       - name: One version in every file that states it
         run: node scripts/version.mjs
+      # The vectors and the run cases of 1.0 are what their scripts write, and fit the pages of spec/v1/. The scripts
+      # need Node alone (vectors/README.md, "v1/").
+      - name: The vectors and the run cases of spec/v1 are what their scripts say
+        run: |
+          node vectors/v1/make-a.mjs --check
+          node vectors/v1/make-b.mjs
+          node vectors/v1/values/make.mjs --check
+          node conformance/run/check.mjs
       - run: npm ci --ignore-scripts
       - run: npm run build
       # The runtime that makes the run below loads the bridge, which answers with the Rust compiler's module (built here,

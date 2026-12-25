@@ -56,6 +56,11 @@ job_rust() {
   fi
   step "One version in every file that states it"
   node scripts/version.mjs
+  step "The vectors and the run cases of spec/v1 are what their scripts say"
+  node vectors/v1/make-a.mjs --check
+  node vectors/v1/make-b.mjs
+  node vectors/v1/values/make.mjs --check
+  node conformance/run/check.mjs
   step "npm ci --ignore-scripts"
   npm ci --ignore-scripts
   step "npm run build"
