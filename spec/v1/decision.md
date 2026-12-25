@@ -191,11 +191,19 @@ ledger names for the package of the run, also when that approval has expired
 since, and that of the run when there is none. An owner who lost a key approves
 the package with a binding that names a new one, and can then still erase and
 settle an open send. The `binding` in a `reconcile` record stays that of the run.
-When an erasure touches several runs, the step is done for each of them. So
-a key that a program adds to the local list
-decides nothing until a person approves a binding that names it. An export holds
+When an erasure touches several runs, the step is done for each of them. An
+export holds
 only the digest of the binding: its reader cannot do this step, skips it and
 relies on the roles of its own trust document.
+
+For `approve_package` the binding of this step is the one that is being approved.
+So the step alone does not keep out a key that a program added to the local list:
+such a key could approve a binding that names it. This is the rule for it:
+**Only an accepted key accepts a new key. When every accepted key is lost, the
+list of keys is reset, and the approvals from before the reset lapse.** This
+sentence is a draft and is ahead of the code: `mandate` does not do it yet. Until
+it does, whoever can write to the local list can approve, as "What a decision
+proves" says.
 
 - **DEC-56** (vector). A base64url member with unused bits set is refused as
   `base64url` when it is decoded.
@@ -222,6 +230,11 @@ relies on the roles of its own trust document.
   stands on a card as IR-77 of [`ir.md`](ir.md) writes it, in every locale, with the
   codes of DEC-63. Only the words that the template adds follow the locale, among
   them those for `true`, `false` and `None`.
+- **DEC-67** (case). The card for `approve_package` shows every member of the
+  package document and of the binding, with its value, or, for the digest of the
+  program or of the package, what it is the digest of. They are what K and B cover.
+  Where the template cannot show one of them, there is no card, and the package is
+  not offered for signing.
 - **DEC-60** (case). A page MUST NOT offer to sign a card that hides a field
   from the role.
 

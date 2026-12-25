@@ -156,6 +156,30 @@ export function libraryDigest(d) {
   return digest(d);
 }
 
+const TYPES = ["array", "boolean", "integer", "null", "object", "string"];
+const count = (v, min) => Number.isSafeInteger(v) && v >= min;
+const WORDS = {
+  type: (v) => TYPES.includes(v),
+  properties: (v) => isObject(v) && Object.values(v).every((x) => !checkSchema(x)),
+  required: (v) => Array.isArray(v) && v.every((x) => typeof x === "string"),
+  additionalProperties: (v) => typeof v === "boolean",
+  items: (v) => !checkSchema(v),
+  enum: (v) => Array.isArray(v) && v.length > 0,
+  const: () => true,
+  minimum: (v) => count(v, Number.MIN_SAFE_INTEGER),
+  maximum: (v) => count(v, Number.MIN_SAFE_INTEGER),
+  minLength: (v) => count(v, 0),
+  maxLength: (v) => count(v, 0),
+  minItems: (v) => count(v, 0),
+  maxItems: (v) => count(v, 0),
+  title: (v) => typeof v === "string",
+  description: (v) => typeof v === "string",
+};
+function checkSchema(s) {
+  if (!isObject(s)) refuse("adapter_schema", "a schema is an object");
+  if (has(s, "enum") && has(s, "const")) refuse("adapter_schema", "const");
+  for (const [word, v] of Object.entries(s)) if (!has(WORDS, word) || !WORDS[word](v)) refuse("adapter_schema", word);
+}
 export function checkAdapter(d) {
   format(d, "adapter");
   shape(d, ["destinations", "format", "isolation", "name", "operations", "secrets", "targets", "version"]);
@@ -186,8 +210,10 @@ export function checkAdapter(d) {
     shape(o, ["effect", "input_schema", "key", "output_bytes", "output_schema", "reconcile", "retry", "time_ms", "touches"]);
     oneOf(o.effect, ["read_only", "write", "irreversible"]);
     oneOf(o.retry, ["read_only", "idempotent", "reconcilable", "non_retryable"]);
-    map(o.input_schema);
-    map(o.output_schema);
+    for (const s of [o.input_schema, o.output_schema]) {
+      map(s);
+      checkSchema(s);
+    }
     integer(o.output_bytes, 1);
     integer(o.time_ms, 1);
     for (const x of array(o.touches)) oneOf(x, ["input", "output"]);
@@ -319,14 +345,18 @@ export function checkTariff(d) {
   }
   if (at !== 1440) refuse("tariff", "bands");
 }
+const at18 = (t) => {
+  const x = decimal(t);
+  return BigInt(x.digits) * 10n ** BigInt(18 - x.scale);
+};
+const wholeUp = (sum) => Number((sum + 10n ** 18n - 1n) / 10n ** 18n);
+export function cost(d, minute, byKind) {
+  checkTariff(d);
+  const band = d.bands.find((b) => b.from <= minute && minute < b.to);
+  return wholeUp(KINDS.reduce((sum, k) => sum + BigInt(byKind[k]) * at18(band[k]), 0n));
+}
 export function reserve(d, tokensIn, tokensOut) {
   checkTariff(d);
-  const at18 = (t) => {
-    const x = decimal(t);
-    return BigInt(x.digits) * 10n ** BigInt(18 - x.scale);
-  };
   const top = (kinds) => d.bands.flatMap((b) => kinds.map((k) => at18(b[k]))).reduce((a, b) => (a > b ? a : b));
-  const sum = BigInt(tokensIn) * top(["cache_read", "cache_write", "input"]) + BigInt(tokensOut) * top(["output"]);
-  const unit = 10n ** 18n;
-  return Number((sum + unit - 1n) / unit);
+  return wholeUp(BigInt(tokensIn) * top(["cache_read", "cache_write", "input"]) + BigInt(tokensOut) * top(["output"]));
 }

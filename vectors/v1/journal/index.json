@@ -5,6 +5,7 @@
    "file": "full.ndjson",
    "why": "Evidence, an answer, two approvals and one file written; four signature algorithms.",
    "rules": [
+    "JNL-94",
     "JNL-72",
     "JNL-73"
    ],
@@ -18,6 +19,7 @@
    "file": "hard.ndjson",
    "why": "A throttled and a lost call, a raised budget, a send with no answer that a person settles, late charges.",
    "rules": [
+    "JNL-94",
     "JNL-29",
     "JNL-83",
     "JNL-73"
@@ -1778,6 +1780,411 @@
     "result": "verified",
     "state": "failed",
     "unused_decisions": 1
+   }
+  },
+  {
+   "file": "egress-approved.ndjson",
+   "why": "A dry run may ask a model that is elsewhere: the approval stands in its journal, and data leaves on it.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "succeeded",
+    "decisions": 1,
+    "notes": 0
+   }
+  },
+  {
+   "file": "egress-on-used-approval.ndjson",
+   "why": "Data leaves on the approval that started the run, then on a newer one, then on the first again.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running",
+    "decisions": 2
+   }
+  },
+  {
+   "file": "egress-before-start.ndjson",
+   "why": "A supervised run names the approval that covers data leaving before that of its package.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running",
+    "decisions": 1
+   }
+  },
+  {
+   "file": "egress-by-supervised-approval.ndjson",
+   "why": "In a mode that writes nothing an approval of any mode covers data leaving.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "egress-below-mode.ndjson",
+   "why": "Data of a live run leaves on an approval of supervised runs.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "egress_not_approved",
+    "seq": 6
+   }
+  },
+  {
+   "file": "egress-for-other-mode.ndjson",
+   "why": "The event names another mode than the person signed.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "terms_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "egress-for-other-binding.ndjson",
+   "why": "Data leaves on the approval of another binding.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "wrong_binding",
+    "seq": 5
+   }
+  },
+  {
+   "file": "egress-after-approval-ended.ndjson",
+   "why": "Data leaves on an approval whose time is over.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "expired",
+    "seq": 5
+   }
+  },
+  {
+   "file": "egress-on-hidden-card.ndjson",
+   "why": "The card left out a field that the person may not see.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "not_visible_to_role",
+    "seq": 5
+   }
+  },
+  {
+   "file": "egress-is-no-package-approval.ndjson",
+   "why": "A supervised run starts on the event that lets data leave alone.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "package_not_approved",
+    "seq": 5
+   }
+  },
+  {
+   "file": "egress-while-waiting.ndjson",
+   "why": "Data leaves while the run waits.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "run_order",
+    "seq": 8
+   }
+  },
+  {
+   "file": "egress-decision-missing.ndjson",
+   "why": "The approval on which data left is not in the file.",
+   "rules": [
+    "JNL-93"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "decision_missing",
+    "seq": 5
+   }
+  },
+  {
+   "file": "cost-in-other-band.ndjson",
+   "why": "The same tokens cost less in the second band of the day.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "cost-of-every-kind.ndjson",
+   "why": "One token of each kind: 22.05 millionths are 23.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "cost-without-tariff.ndjson",
+   "why": "A run without a tariff for the model says what was used and no amount.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "cost-of-withheld-request.ndjson",
+   "why": "The request is withheld, so the amount cannot be computed again and only the sum of the tokens is checked.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running",
+    "payloads_withheld": 1
+   }
+  },
+  {
+   "file": "cost-without-kinds.ndjson",
+   "why": "The cost of a call does not say which kinds of tokens it is made of.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-of-other-sum.ndjson",
+   "why": "The tokens are not the sum of their kinds.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-without-sum.ndjson",
+   "why": "The kinds are there and their sum is not.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-of-other-amount.ndjson",
+   "why": "The amount is one millionth too low.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-of-other-band.ndjson",
+   "why": "The amount is that of another part of the day.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-finer-than-millionths.ndjson",
+   "why": "The amount is not rounded up to a millionth.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-without-spend.ndjson",
+   "why": "The model has a tariff and the cost names no amount.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-in-other-currency.ndjson",
+   "why": "The amount is in another currency than the tariff.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-in-two-currencies.ndjson",
+   "why": "The amount of the tariff has another one beside it.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-of-other-model.ndjson",
+   "why": "The only tariff is that of another model.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-of-other-provider.ndjson",
+   "why": "The only tariff is that of another provider.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-by-two-tariffs.ndjson",
+   "why": "Two tariffs price one model.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "cost-outside-the-bands.ndjson",
+   "why": "No band of the tariff holds the minute.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-of-a-read-by-kind.ndjson",
+   "why": "A step that asks no model has a cost by kinds of tokens.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "late-cost-of-other-amount.ndjson",
+   "why": "A cost that became known later is not that of its tokens.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 8
+   }
+  },
+  {
+   "file": "tariff-of-other-form.ndjson",
+   "why": "The value under a tariff is no tariff.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 2
+   }
+  },
+  {
+   "file": "tariff-out-of-range.ndjson",
+   "why": "A price has more digits than a decimal can have.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 2
+   }
+  },
+  {
+   "file": "manifest-of-other-form.ndjson",
+   "why": "The value under a manifest does not say where the paths stand.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 1
    }
   },
   {

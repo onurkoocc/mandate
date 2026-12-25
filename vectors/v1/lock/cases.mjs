@@ -304,6 +304,25 @@ const adapters = {
       ["touches that are no list", {}, "wrong_shape"], ["an unknown kind of place", ["screen"], "wrong_shape"], ["a kind of place twice", ["output", "output"], "duplicate_item"],
       ["kinds of place out of order", ["output", "input"], "not_sorted"],
     ].map(([n, value, refused]) => no(n, ["LOCK-45"], OP(["write_new_csv", "touches"], value), refused)),
+    { name: "every word that a schema may use", rules: ["LOCK-46"], manifest: change(manifest, ["operations", "read_csv", "output_schema"], {
+      type: "object", title: "Rows", description: "made-up", additionalProperties: false, required: ["rows"],
+      properties: { type: { const: null }, rows: { type: "array", minItems: 0, maxItems: 9, items: { type: "object", additionalProperties: true, properties: { no: { type: "string", minLength: 1, maxLength: 9 }, n: { type: "integer", minimum: -1, maximum: 9 }, paid: { type: "boolean" }, none: { type: "null" }, kind: { enum: ["a", 1, null] } } } } },
+    }) },
+    ...[
+      ["a number with a fraction in a schema", { type: "number" }],
+      ["an unknown word in a schema", { type: "string", pattern: "^a$" }],
+      ["an unknown word deep in a schema", { type: "array", items: { type: "object", properties: { a: { format: "date" } } } }],
+      ["a word that only notes something for others", { $schema: "made-up", type: "object" }],
+      ["a schema with several types", { type: ["string", "null"] }],
+      ["a schema with alternatives", { anyOf: [{ type: "string" }] }],
+      ["a schema that is a truth value", { type: "array", items: true }],
+      ["other members under a schema", { type: "object", additionalProperties: { type: "string" } }],
+      ["a length below zero", { type: "string", minLength: -1 }],
+      ["a required name that is no text", { type: "object", required: [1] }],
+      ["a choice of nothing", { enum: [] }],
+      ["a choice and one value together", { enum: ["a"], const: "a" }],
+    ].map(([n, value]) => no(n, ["LOCK-46"], OP(["read_csv", "output_schema"], value), "adapter_schema")),
+    no("a loose schema of the input", ["LOCK-46"], { manifest: change(keyed, ["operations", "write_new_csv", "input_schema", "examples"], []) }, "adapter_schema"),
     no("an adapter that needs isolation", ["LOCK-12"], { manifest: { ...manifest, isolation: "isolated" } }, "unavailable_isolation"),
     no("no target", ["LOCK-41"], { manifest: { ...manifest, targets: {} } }, "wrong_shape"),
     no("an unknown target", ["LOCK-41"], { manifest: { ...manifest, targets: { "other-x86_64": manifest.targets["linux-x86_64"] } } }, "wrong_shape"),
@@ -410,10 +429,11 @@ const tariff = {
 const banded = (...bands) => ({ tariff: { ...tariff, bands } });
 const tariffs = {
   file: "lock/tariffs.json",
-  about: "Tariffs, their digests, and what a call reserves in millionths of the currency.",
+  about: "Tariffs, their digests, and what a call reserves and costs in millionths of the currency.",
   run: (x) => {
     const micros = l.reserve(x.tariff, x.tokens_in ?? 0, x.tokens_out ?? 0);
-    return { digest: c.digest(x.tariff), reserved_micros: micros };
+    const cost = x.by_kind && { cost_micros: l.cost(x.tariff, x.minute, x.by_kind) };
+    return { digest: c.digest(x.tariff), ...(x.by_kind ? cost : { reserved_micros: micros }) };
   },
   also: (x, reason) => agrees(x.tariff, reason),
   cases: [
@@ -421,6 +441,14 @@ const tariffs = {
     { name: "rounded up once, after the sum", rules: ["LOCK-62"], ...banded(band(0, 1440, { input: "0.3", cache_write: "0.3", output: "0.3" })), tokens_in: 1, tokens_out: 1, expect: { reserved_micros: 1 } },
     { name: "a sum that a double would round up", rules: ["LOCK-62"], ...banded(band(0, 1440, { input: "0.8", cache_write: "0.8", output: "0.6" })), tokens_in: 3, tokens_out: 1, expect: { reserved_micros: 3 } },
     { name: "writing to the cache costs more than input", rules: ["LOCK-62"], ...banded(band(0, 1440, { input: "3", cache_write: "3.75", output: "15" })), tokens_in: 1000, tokens_out: 1000, expect: { reserved_micros: 18750 } },
+    ...[
+      ["the cost of every kind of token in the first band", 0, [1000, 100, 200, 30], 667],
+      ["the last minute of the first band", 989, [1000, 0, 0, 0], 540],
+      ["the first minute of the second band", 990, [1000, 0, 0, 0], 270],
+      ["the last minute of the day", 1439, [0, 1000, 0, 0], 70],
+      ["a cost that is rounded up once, after the sum", 1000, [1, 1, 1, 0], 1],
+      ["a cost of nothing", 5, [0, 0, 0, 0], 0],
+    ].map(([name, minute, [input, cache_read, cache_write, output], cost_micros]) => ({ name, rules: ["LOCK-62"], tariff, minute, by_kind: { cache_read, cache_write, input, output }, expect: { cost_micros } })),
     { name: "nothing used", rules: ["LOCK-62"], tariff, tokens_in: 0, tokens_out: 0, expect: { reserved_micros: 0 } },
     ...[
       ["a later format of a tariff", ["format"], "mandate/tariff/2.0", "unsupported_format"],
