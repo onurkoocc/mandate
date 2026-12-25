@@ -7,8 +7,10 @@ use crate::guard::Guard;
 pub(super) struct Tree {
     #[cfg(unix)]
     adapter: std::process::Child,
+    /// The first process of the group, until the group is ended. Its number is
+    /// the group's, and is free for others once it is waited for.
     #[cfg(unix)]
-    guard: std::process::Child,
+    guard: Option<std::process::Child>,
     #[cfg(windows)]
     adapter: Box<dyn process_wrap::std::ChildWrapper>,
 }
@@ -30,7 +32,10 @@ impl Tree {
             .map_err(io::Error::other)
             .and_then(|group| spawn(command.process_group(group)));
         match adapter {
-            Ok(adapter) => Ok(Tree { adapter, guard }),
+            Ok(adapter) => Ok(Tree {
+                adapter,
+                guard: Some(guard),
+            }),
             Err(error) => {
                 let _ = guard.kill();
                 let _ = guard.wait();
@@ -45,13 +50,16 @@ impl Tree {
 
     pub(super) fn end(&mut self) {
         use nix::sys::signal::{Signal, killpg};
-        if let Ok(group) = i32::try_from(self.guard.id()) {
+        let Some(mut guard) = self.guard.take() else {
+            return;
+        };
+        if let Ok(group) = i32::try_from(guard.id()) {
             let _ = killpg(nix::unistd::Pid::from_raw(group), Signal::SIGKILL);
         }
         let _ = self.adapter.kill();
-        let _ = self.guard.kill();
+        let _ = guard.kill();
         let _ = self.adapter.wait();
-        let _ = self.guard.wait();
+        let _ = guard.wait();
     }
 }
 
