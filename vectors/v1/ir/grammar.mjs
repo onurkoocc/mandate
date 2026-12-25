@@ -146,7 +146,7 @@ export function accepts(tokens, start = "program") {
         if (!known.has(key)) known.set(key, go(RULES[x], at, head));
         return known.get(key);
       }
-      if (!t || (head && x === '"{"') || (x === "CONST" && tokens[at + 1]?.v === "(")) return new Set();
+      if (!t || (head && x === '"{"') || (x === "CONST" && tokens[at + 1]?.v === "(") || (x === "Name" && ["None", "Some"].includes(t.v) && tokens[at + 1]?.v === "{")) return new Set();
       const fits = x.startsWith('"') ? t.k !== "text" && t.v === x.slice(1, -1) : TOKENS[x](t);
       return new Set(fits ? [at + 1] : []);
     }

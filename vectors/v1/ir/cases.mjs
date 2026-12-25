@@ -606,6 +606,7 @@ const texts = {
     V("a bracket on a new line after a constant", ["IR-117"], "  let x = LIMIT\n  (1 + 2)", { refused: "syntax" }),
     V("a record in the head of an if", ["IR-117"], "  let x = if { a: 1 }.a == 1 { 1 } else { 2 }", { refused: "syntax" }),
     V("a record in parentheses in the head of an if", ["IR-117"], "  let x = if ({ a: 1 }).a == 1 { 1 } else { 2 }"),
+    V("a record of None", ["IR-117"], "  let x = [None { a: 1 }]", { refused: "syntax" }),
     V("a stop whose reason is a name", ["IR-117"], "  let x = if LIMIT == 1 { 1 } else { stop day }", { refused: "syntax" }),
     V("an expression in a text over two lines", ["IR-112"], '  let x = "{1 +\n 2}"', { refused: "syntax" }),
     V("a comment in a text", ["IR-117"], '  let x = "{1 // one}"', { refused: "syntax" }),

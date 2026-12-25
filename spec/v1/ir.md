@@ -216,9 +216,8 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
   a filter, a key, an order or a contract chose: they tell of the data that
   decided them.
 - **IR-53** (vector). `budget` MUST have `time_minutes`, refused as
-  `missing_field`; `tokens` and `spend`
-  exactly when a model is called; `asks` exactly when a person is asked or
-  approves by criterion. Refused as `budget_missing` or `budget_unused`. Each is
+  `missing_field`; `tokens` and `spend` exactly when a model is called; `asks`
+  exactly when a person is asked or approves by criterion. Refused as `budget_missing` or `budget_unused`. Each is
   more than zero, `spend` too. Refused as `wrong_shape`.
 - **IR-54** (vector). `asks` MUST NOT be below the sum of every `max` of
   `ask_each`, one for each `ask`, and one for each human criterion of each
@@ -695,6 +694,7 @@ Where more than one reading fits, these hold:
   stands in parentheses.
 - A `(` after a name or a `CONST` belongs to it. Only a function takes one, so
   after a `CONST` it is `syntax`. `date(` and `month(` start a literal.
+- `Some` and `None` never stand before the `{` of a record.
 - A capital name before a point is an enum, unless a constant has that name.
 - A `step` that is an `expr` is a `verify` or a call that writes a file; any
   other is refused as `dropped_value` (IR-60) before what follows it is read.
