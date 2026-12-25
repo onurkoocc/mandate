@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D12a",
   "title": "Parameters that do not fit the schema of the manifest are refused before anything is sent.",
-  "rules": ["LOCK-43"],
+  "rules": [],
   "defects": [12],
   "old": [
     {
@@ -12,9 +12,7 @@
     }
   ],
   "adapters": {
-    "adapters.csv.write_new_csv": {
-      "input_schema": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 3 } } }
-    }
+    "adapters.csv.write_new_csv": { "input_schema": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 3 } } } }
   },
   "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "failed" } }],
   "expect": {

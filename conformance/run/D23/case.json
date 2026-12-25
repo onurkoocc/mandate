@@ -33,12 +33,33 @@
     "runs": {
       "a": {
         "state": "succeeded",
-        "result": "69.75 TRY 300.00 TRY -30.25 TRY 3.3 2.42 true true",
+        "result": {
+          "minus": { "$currency": "TRY", "$money": "69.75" },
+          "times": { "$currency": "TRY", "$money": "300" },
+          "less": { "$currency": "TRY", "$money": "-30.25" },
+          "sum": { "$dec": "3.3" },
+          "product": { "$dec": "2.42" },
+          "exact": true,
+          "scale": true
+        },
         "journal": [
           "run_accepted",
           "package_approved",
           "run_running",
-          { "type": "run_succeeded", "data": { "result": "69.75 TRY 300.00 TRY -30.25 TRY 3.3 2.42 true true" } }
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": {
+                "minus": { "$currency": "TRY", "$money": "69.75" },
+                "times": { "$currency": "TRY", "$money": "300" },
+                "less": { "$currency": "TRY", "$money": "-30.25" },
+                "sum": { "$dec": "3.3" },
+                "product": { "$dec": "2.42" },
+                "exact": true,
+                "scale": true
+              }
+            }
+          }
         ]
       },
       "b": {
@@ -48,7 +69,10 @@
           "run_accepted",
           "package_approved",
           "run_running",
-          { "type": "run_succeeded", "data": { "result": { "$currency": "TRY", "$money": "9007199254740.97" } } }
+          {
+            "type": "run_succeeded",
+            "data": { "result": { "$currency": "TRY", "$money": "9007199254740.97" } }
+          }
         ]
       }
     }

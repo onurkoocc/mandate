@@ -1,11 +1,11 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mandate_ir::{Map, Value, canonicalize};
 
 use crate::case::Case;
 use crate::keys::{Key, ORIGIN, RP_ID, hex, sha};
-use crate::run;
+use crate::run::{self, Verifier};
 use crate::runtime::Runtime;
 
 const START: &str = "2027-01-15T08:00:00.000Z";
@@ -95,6 +95,14 @@ pub(crate) struct State {
     pub(crate) sent: Vec<(Value, Option<Value>, String)>,
     pub(crate) cards: BTreeMap<usize, String>,
     pub(crate) approved: Vec<String>,
+    pub(crate) pending: bool,
+    pub(crate) died_sending: bool,
+    pub(crate) drawn: BTreeSet<String>,
+    pub(crate) nonces: BTreeSet<String>,
+    pub(crate) keys: BTreeMap<(String, String), String>,
+    sending: bool,
+    taken: BTreeSet<String>,
+    interrupted: BTreeMap<usize, u32>,
     asked: BTreeMap<String, u32>,
     seen: BTreeMap<usize, u32>,
     draws: u32,
@@ -104,6 +112,7 @@ pub(crate) struct State {
 pub struct World<'a> {
     pub(crate) case: &'a Case,
     pub(crate) runtime: &'a dyn Runtime,
+    pub(crate) verifier: Option<Verifier>,
     pub(crate) state: RefCell<State>,
 }
 
@@ -175,11 +184,17 @@ pub(crate) fn span(text: &str) -> i64 {
 }
 
 impl<'a> World<'a> {
-    pub(crate) fn new(case: &'a Case, runtime: &'a dyn Runtime, die_at: Option<u32>) -> World<'a> {
+    pub(crate) fn new(
+        case: &'a Case,
+        runtime: &'a dyn Runtime,
+        verifier: Option<Verifier>,
+        die_at: Option<u32>,
+    ) -> World<'a> {
         let clock = case.get("clock").and_then(Value::as_str).unwrap_or(START);
         World {
             case,
             runtime,
+            verifier,
             state: RefCell::new(State {
                 now: milliseconds(clock).unwrap_or_default(),
                 worker: 1,
@@ -190,7 +205,8 @@ impl<'a> World<'a> {
     }
 
     /// The case: its `inputs`, `adapters`, `assurance`, `answer_within`,
-    /// `sees`, `signed_by` and `tariff` say how the runtime is set up.
+    /// `sees`, `signed_by`, `secrets` and `tariff` say how the runtime is set
+    /// up.
     #[must_use]
     pub fn case(&self) -> &Case {
         self.case
@@ -207,7 +223,45 @@ impl<'a> World<'a> {
     pub fn draw(&self) -> String {
         let mut state = self.state.borrow_mut();
         state.draws = state.draws.saturating_add(1);
-        hex(&sha(format!("made-up draw {}", state.draws).as_bytes()))
+        let draw = hex(&sha(format!("made-up draw {}", state.draws).as_bytes()));
+        state.drawn.insert(draw.clone());
+        draw
+    }
+
+    /// The value in an entry of this computer's safe.
+    #[must_use]
+    pub fn secret(&self, entry: &str) -> Option<String> {
+        let (_, value) = self.entries().into_iter().find(|(name, _)| name == entry)?;
+        self.state.borrow_mut().taken.insert(entry.to_owned());
+        Some(value)
+    }
+
+    /// The path that an output folder is bound to.
+    #[must_use]
+    pub fn folder(&self, output: &str) -> String {
+        self.state.borrow_mut().taken.insert(output.to_owned());
+        let folders = self.case.get("folders");
+        let given = folders.and_then(|folders| text(folders, output));
+        given.map_or_else(|| format!("/made-up/{output}"), str::to_owned)
+    }
+
+    fn entries(&self) -> Vec<(String, String)> {
+        let adapters = self.case.get("secrets").and_then(Value::as_object);
+        let secrets = adapters.into_iter().flat_map(Map::iter);
+        secrets
+            .filter_map(|(_, secrets)| secrets.as_object())
+            .flat_map(Map::iter)
+            .filter_map(|(_, one)| Some((text(one, "entry")?.into(), text(one, "value")?.into())))
+            .collect()
+    }
+
+    /// A secret or a folder of the case that the runtime did not ask for.
+    pub(crate) fn not_taken(&self) -> Option<String> {
+        let folders = self.case.get("folders").and_then(Value::as_object);
+        let folders = folders.into_iter().flat_map(Map::keys).map(str::to_owned);
+        let entries = self.entries().into_iter().map(|(entry, _)| entry);
+        let taken = &self.state.borrow().taken;
+        folders.chain(entries).find(|name| !taken.contains(name))
     }
 
     /// The origin and the relying party id of the local app.
@@ -238,18 +292,83 @@ impl<'a> World<'a> {
             Moment::BeforeCommit => "before_commit",
             Moment::AfterCommit => "after_commit",
         };
-        self.lives(at, "event", events)
+        if moment == Moment::AfterCommit {
+            let mut state = self.state.borrow_mut();
+            for event in events {
+                match *event {
+                    "action_committed" => state.sending = true,
+                    "action_confirmed" | "action_rejected" | "action_not_sent"
+                    | "action_reconciled" => state.sending = false,
+                    _ => {}
+                }
+            }
+        }
+        let lives = self.lives(at, "event", events);
+        if lives && moment == Moment::AfterCommit {
+            self.interrupt(events);
+        }
+        lives
+    }
+
+    fn interrupt(&self, events: &[&str]) {
+        for (n, entry) in self.case.list("interrupt").iter().enumerate() {
+            if !text(entry, "after_commit").is_some_and(|name| events.contains(&name)) {
+                continue;
+            }
+            let seen = {
+                let mut state = self.state.borrow_mut();
+                let seen = state.interrupted.entry(n).or_default();
+                *seen = seen.saturating_add(1);
+                i64::from(*seen)
+            };
+            let nth = entry.get("nth").and_then(Value::as_i64).unwrap_or(1);
+            if let Some(steps) = entry.get("meanwhile").filter(|_| nth == seen) {
+                run::meanwhile(self, steps);
+            }
+        }
+    }
+
+    /// Looks at the key that another system would get for a write, JNL-14.
+    fn look_at_key(&self, operation: &str, params: &Value, key: Option<&str>) {
+        let write = self
+            .asks_about(operation)
+            .unwrap_or_else(|| operation.to_owned());
+        let (member, key) = match (self.differs(&write, "key"), key) {
+            (None, None) => return,
+            (None, Some(_)) => {
+                return self.problem(format!("{operation} has no business key and got a key"));
+            }
+            (Some(_), None) => return self.problem(format!("{operation} got no key")),
+            (Some(member), Some(key)) => (member, key),
+        };
+        let digits = key.strip_prefix("hmac-sha256:").unwrap_or_default();
+        let is_digit = |c: char| c.is_ascii_digit() || ('a'..='f').contains(&c);
+        if digits.len() != 64 || !digits.chars().all(is_digit) {
+            return self.problem(format!("{operation} got a key that is no keyed value"));
+        }
+        let business = text(params, &member).unwrap_or_default().to_owned();
+        let mut state = self.state.borrow_mut();
+        let one = (write, business);
+        let known = state.keys.get(&one).map(String::as_str);
+        let shared = state.keys.iter().any(|(o, k)| *o != one && k == key);
+        if shared || known.is_some_and(|known| known != key) {
+            let problem = format!("{operation} got a key that does not stand for its business key");
+            state.problems.push(problem);
+        }
+        state.keys.insert(one, key.to_owned());
     }
 
     /// Calls an operation, such as `adapters.csv.write_new_csv`, with its
     /// parameters. A read has `{"input": name}`, a reconciliation has the
     /// parameters of the write it asks about, and a write has what the
-    /// manifest says.
+    /// manifest says. `key` is the keyed value of JNL-14 for an operation
+    /// with a business key, and for its reconciliation.
     #[must_use]
-    pub fn call(&self, operation: &str, params: &Value) -> Called {
+    pub fn call(&self, operation: &str, params: &Value, key: Option<&str>) -> Called {
         if !self.lives("before_call", "call", &[operation]) {
             return Called::Die;
         }
+        self.look_at_key(operation, params, key);
         let nth = count(&mut self.state.borrow_mut().asked, operation);
         let entry = self.case.list("script").iter().find(|entry| {
             let at = entry.get("nth").and_then(Value::as_i64);
@@ -361,6 +480,7 @@ impl<'a> World<'a> {
             }
         }
         state.dead = dies;
+        state.died_sending = state.died_sending || (dies && state.sending);
         !dies
     }
 

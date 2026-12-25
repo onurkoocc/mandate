@@ -1,0 +1,20 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.text.{read_text_folder}
+use std.table.{infer_each}
+
+role owner "Owner"
+input notes: Folder "Notes"
+type Got = { no: Text, n: Int }
+
+workflow Case() -> Int
+  owner owner
+  caps [fs.read(notes), model.infer(max_class: confidential)]
+  budget { time: 5m, tokens: 100k, spend: 1.00 USD }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none")
+  let r = infer_each(d.rows, as: Got, give: x => x.text, prompt: "Read it.")
+  ignore(r.failed, "counted")
+  len(r.done)
+}

@@ -6,15 +6,25 @@
   "rules": ["DEC-22", "JNL-73"],
   "defects": [21],
   "old": [
-    { "source": "runtime/src/decisions.ts:68-71", "shows": "the decision names its key and not how the key is kept" }
+    {
+      "source": "runtime/src/decisions.ts:68-71",
+      "shows": "the decision names its key and not how the key is kept"
+    }
   ],
   "steps": [
     { "do": "start", "run": "a", "expect": { "state": "waiting" } },
-    { "do": "decide", "run": "a", "by": "ana", "kind": "answer", "value": true, "expect": { "state": "succeeded" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "expect": { "state": "succeeded" }
+    },
     {
       "do": "verify",
       "run": "a",
-      "expect": { "report": "verified", "shows": ["software"], "never": ["authenticator: 1", "hardware"] }
+      "expect": { "report": "verified", "protection": { "authenticator": 0, "software": 2 }, "never": ["hardware"] }
     }
   ],
   "expect": {

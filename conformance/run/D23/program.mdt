@@ -2,11 +2,12 @@ mandate @ 1.0
 module test.case @ 1.0
 
 role owner "Owner"
+type Got = { minus: Money<TRY>, times: Money<TRY>, less: Money<TRY>, sum: Dec, product: Dec, exact: Bool, scale: Bool }
 
-workflow Case(a: Money<TRY>, b: Money<TRY>, x: Dec, y: Dec) -> Text
+workflow Case(a: Money<TRY>, b: Money<TRY>, x: Dec, y: Dec) -> Got
   owner owner
   caps []
   budget { time: 5m }
 {
-  "{a - b} {a * 3} {-b} {x + y} {x * y} {0.1 + 0.2 == 0.3} {10.50 == 10.5}"
+  Got { minus: a - b, times: a * 3, less: -b, sum: x + y, product: x * y, exact: 0.1 + 0.2 == 0.3, scale: 10.50 == 10.5 }
 }

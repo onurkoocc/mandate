@@ -100,9 +100,34 @@ impl Export {
     pub(crate) fn rests_for_a_person(&self) -> bool {
         self.state() == "attention_required"
             && self.events.iter().any(|event| {
-                let retry = event.get("data").map(|data| text(data, "retry"));
-                text(event, "type") == "action_prepared" && retry == Some("non_retryable")
+                let data = event.get("data").unwrap_or(&Value::Null);
+                text(event, "type") == "action_prepared"
+                    && text(data, "retry") == "non_retryable"
+                    && self.has_open_visit(text(data, "command"))
             })
+    }
+
+    fn has_open_visit(&self, command: &str) -> bool {
+        let mut open: Vec<String> = Vec::new();
+        for event in &self.events {
+            let data = event.get("data").unwrap_or(&Value::Null);
+            if text(data, "command") != command {
+                continue;
+            }
+            let visit = data.get("visit").map(canonicalize).unwrap_or_default();
+            match text(event, "type") {
+                "action_committed" => open.push(visit),
+                "action_not_sent" => open.retain(|one| *one != visit),
+                "action_confirmed" | "action_rejected" => open.clear(),
+                "action_reconciled"
+                    if text(data, "answer") != "unknown" || text(data, "source") == "person" =>
+                {
+                    open.clear();
+                }
+                _ => {}
+            }
+        }
+        !open.is_empty()
     }
 
     /// Whether `actual`, a part of an event, is what `expected` says of it.

@@ -6,6 +6,9 @@
   "rules": ["IR-23"],
   "defects": [7],
   "old": [{ "probe": "D07: " }],
-  "steps": [{ "do": "check", "expect": { "refused": "cycle" } }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "cycle" } },
+    { "do": "start", "run": "a", "program": "ir", "expect": { "refused": "cycle" } }
+  ],
   "expect": { "nothing": true }
 }

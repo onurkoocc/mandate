@@ -6,6 +6,9 @@
   "rules": ["IR-21"],
   "defects": [8],
   "old": [{ "probe": "D08: " }],
-  "steps": [{ "do": "check", "expect": { "refused": "name_taken" } }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "name_taken" } },
+    { "do": "start", "run": "a", "program": "ir", "input": { "n": 1 }, "expect": { "refused": "name_taken" } }
+  ],
   "expect": { "nothing": true }
 }

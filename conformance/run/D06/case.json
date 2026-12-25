@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D06",
   "title": "A write with a blank business key is refused before it is sent, and two such runs do not share a receipt.",
-  "rules": ["JNL-13"],
+  "rules": [],
   "defects": [6],
   "old": [
     {

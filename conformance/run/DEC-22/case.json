@@ -19,7 +19,7 @@
     {
       "do": "verify",
       "run": "a",
-      "expect": { "report": "verified", "shows": ["authenticator"], "never": ["hardware"] }
+      "expect": { "report": "verified", "protection": { "authenticator": 2, "software": 0 }, "never": ["hardware"] }
     }
   ],
   "expect": {

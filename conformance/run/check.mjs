@@ -266,13 +266,14 @@ class Witness {
   }
 }
 
-const allSteps = (c) => [...c.steps, ...[...(c.script ?? []), ...(c.model ?? []), ...c.steps].flatMap((b) => b.meanwhile ?? [])];
+const allSteps = (c) => [...c.steps, ...[...(c.script ?? []), ...(c.model ?? []), ...(c.interrupt ?? []), ...c.steps].flatMap((b) => b.meanwhile ?? [])];
 const OF_VALUE = new Set(["result", "payload", "receipt", "request", "params", "subject"]);
 
 function programs(c, dir, say) {
   const out = {};
+  const steps = allSteps(c);
   for (const [name, file] of [["main", "program.mdt"], ["other", "other.mdt"], ["ir", "program.ir.json"]]) {
-    const used = allSteps(c).some((s) => (s.program ?? (["check", "print", "start", "approve_package"].includes(s.do) ? "main" : null)) === name);
+    const used = steps.some((s) => (s.program ?? (["check", "print", "start", "approve_package"].includes(s.do) ? "main" : null)) === name);
     if (existsSync(dir + file) !== used && name !== "main") { say(`${file} is ${used ? "missing" : "used by no step"}`); continue; }
     if (!existsSync(dir + file)) { if (name === "main") say(`${file} is missing`); continue; }
     let reason = null;
@@ -284,6 +285,7 @@ function programs(c, dir, say) {
     }
     const refusals = allSteps(c).filter((s) => (s.program ?? "main") === name && s.expect?.refused && ["check", "start"].includes(s.do)).map((s) => s.expect.refused);
     if (reason && !refusals.includes(reason)) say(`${file} is refused as ${reason}, which no step expects`);
+    if (reason && reason !== "syntax" && name === "main" && !existsSync(`${dir}program.ir.json`)) say(`${file} is refused as ${reason} and has no twin in IR`);
   }
   return out;
 }
@@ -304,6 +306,11 @@ function checkCase(id) {
   }
   for (const r of c.rules) if (!Object.hasOwn(MARK, r)) say(`no rule ${r}`);
   for (const f of readdirSync(dir)) if (!["case.json", "program.mdt", "other.mdt", "program.ir.json"].includes(f)) say(`${f} is a file no case has`);
+  for (const e of [...(c.crash ?? []).map((x) => x.event), ...(c.interrupt ?? []).map((x) => x.after_commit)]) if (e && !Object.hasOwn(journalSchema.$defs, `data_${e}`)) say(`journal.md has no event ${e}`);
+  const names = allSteps(c).map((s) => s.expect?.refused);
+  for (const r of Object.values(c.expect.runs ?? {})) for (const e of r.journal) names.push(e.data?.reason, e.data?.fault);
+  const own = (c.script ?? []).map((s) => s.fault);
+  for (const n of new Set(names)) if (n && !own.includes(n) && !NAMES.has(n)) say(`neither spec/v1/ nor README.md names ${n}`);
   const p = programs(c, dir, say);
   const starts = new Map(allSteps(c).filter((s) => s.do === "start" && (!s.expect?.refused || Object.hasOwn(c.expect.runs ?? {}, s.run))).map((s) => [s.run, s]));
   const ran = Object.entries(c.expect.runs ?? {});
@@ -325,7 +332,11 @@ function checkCase(id) {
       for (const e of r.journal) w.tell(e);
       const report = w.verify();
       if (report.result !== "verified") { const at = w.events[report.seq - 1]?.event; say(`run ${name}: a journal like this is ${report.result}: ${report.reason} at ${report.seq} ${at?.type ?? ""}`); }
-      else if (report.state !== r.state) say(`run ${name}: the journal ends in ${report.state}, not ${r.state}`);
+      for (const s of c.steps) if (s.do === "verify" && s.run === name && s.expect.protection) {
+        const told = Object.values(s.expect.protection).reduce((a, b) => a + b, 0);
+        if (told !== w.decisions.length) say(`run ${name}: ${told} decisions are reported and ${w.decisions.length} are made`);
+      }
+      if (report.result === "verified" && report.state !== r.state) say(`run ${name}: the journal ends in ${report.state}, not ${r.state}`);
       if (process.argv.includes("--write-sample") && id === "D01" && name === "above") writeFileSync(`${root}crates/mandate-conformance/tests/data/above.ndjson`, w.bytes());
       const end = r.journal.map((e) => e.type ?? e).find((t) => END.includes(t));
       if (r.state === "succeeded" && !("result" in r)) say(`run ${name} succeeds with no expected result`);
@@ -335,6 +346,9 @@ function checkCase(id) {
   }
   return { c, problems, runs: ran.length };
 }
+
+const NAMES = new Set();
+for (const page of ["spec/v1/canonical.md", "spec/v1/decision.md", "spec/v1/ir.md", "spec/v1/journal.md", "spec/v1/lock.md", "conformance/run/README.md"]) for (const m of read(root + page).matchAll(/`([a-z_]+)`/g)) NAMES.add(m[1]);
 
 const MARK = {};
 for (const page of ["canonical", "decision", "ir", "journal", "lock"]) for (const m of read(`${root}spec/v1/${page}.md`).matchAll(/\*\*([A-Z]+-[0-9]+)\*\*(?: \((vector|case)\))?/g)) MARK[m[1]] ??= m[2] ?? "vector";

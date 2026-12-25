@@ -40,6 +40,16 @@ pub(crate) fn base64url(bytes: &[u8]) -> String {
     text
 }
 
+/// The digest of a document, CAN-40.
+pub(crate) fn digest(document: &Value) -> String {
+    let format = document
+        .get("format")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let message = format!("{format}\n{}", canonicalize(document));
+    format!("sha256:{}", hex(&sha(message.as_bytes())))
+}
+
 /// The key of a made-up person.
 pub(crate) struct Key {
     pair: KeyPair,

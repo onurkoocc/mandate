@@ -1,0 +1,23 @@
+{
+  "defs": {
+    "A": {
+      "fields": [{ "name": "next", "type": { "args": [{ "name": "A" }], "name": "List" } }],
+      "kind": "record"
+    },
+    "Case": {
+      "body": { "result": { "op": "bool", "value": true }, "steps": [] },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [],
+      "returns": { "name": "Bool" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

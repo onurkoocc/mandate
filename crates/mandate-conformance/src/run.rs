@@ -5,7 +5,7 @@ use mandate_testkit::parse_json;
 
 use crate::case::Case;
 use crate::compare::Export;
-use crate::keys::Key;
+use crate::keys::{Key, digest};
 use crate::runtime::{Act, Answer, Form, Reply, Runtime};
 use crate::world::{World, span};
 
@@ -93,15 +93,18 @@ fn one_run(
     verifier: Option<Verifier>,
     death: Option<(u32, i64)>,
 ) -> Checked<u32> {
-    let world = World::new(case, runtime, death.map(|(boundary, _)| boundary));
+    let world = World::new(case, runtime, verifier, death.map(|(boundary, _)| boundary));
     let judge = Judge {
         world: &world,
-        verifier,
         down: death.map(|(_, down)| down),
     };
     for (n, step) in case.list("steps").iter().enumerate() {
         let n = n.saturating_add(1);
-        judge.step(step, Some(n)).map_err(|stop| match stop {
+        let done = judge.step(step, Some(n));
+        if world.state.borrow().pending {
+            return Err(Stop::Pending);
+        }
+        done.map_err(|stop| match stop {
             Stop::Failed(why) => Stop::Failed(format!("step {n}: {why}")),
             Stop::Pending => Stop::Pending,
         })?;
@@ -111,18 +114,16 @@ fn one_run(
     Ok(boundaries)
 }
 
-/// The steps of others while a call is under way.
+/// The steps of others while a call is under way or right after a commit.
 pub(crate) fn meanwhile(world: &World<'_>, steps: &Value) {
-    let judge = Judge {
-        world,
-        verifier: None,
-        down: None,
-    };
+    let judge = Judge { world, down: None };
     let mine = world.state.borrow().worker;
     for step in steps.as_array().unwrap_or_default() {
         world.state.borrow_mut().worker = mine.saturating_add(1000);
-        if let Err(Stop::Failed(why)) = judge.step(step, None) {
-            world.problem(format!("meanwhile: {why}"));
+        match judge.step(step, None) {
+            Ok(()) => {}
+            Err(Stop::Pending) => world.state.borrow_mut().pending = true,
+            Err(Stop::Failed(why)) => world.problem(format!("meanwhile: {why}")),
         }
     }
     world.state.borrow_mut().worker = mine;
@@ -130,7 +131,6 @@ pub(crate) fn meanwhile(world: &World<'_>, steps: &Value) {
 
 struct Judge<'w, 'a> {
     world: &'w World<'a>,
-    verifier: Option<Verifier>,
     down: Option<i64>,
 }
 
@@ -326,6 +326,10 @@ impl Judge<'_, '_> {
         if let Some(steps) = step.get("meanwhile") {
             meanwhile(self.world, steps);
         }
+        self.nonce(&record)?;
+        if matches!(form, Form::Package { .. }) {
+            self.binding(&answer.bytes, &record)?;
+        }
         let key = self.world.key(by);
         let forged = text(step, "forge");
         if forged == Some("text") {
@@ -348,6 +352,47 @@ impl Judge<'_, '_> {
         self.world.state.borrow_mut().sent.push(sent);
         let envelope = &envelope;
         self.act(&Act::Decide { envelope, payload })
+    }
+
+    /// Checks that the nonce of a record is a draw that no other record used.
+    fn nonce(&self, record: &Value) -> Checked {
+        let nonce = text(record, "nonce").unwrap_or_default();
+        let mut state = self.world.state.borrow_mut();
+        if !state.drawn.contains(nonce) {
+            return failed("the nonce does not come from the random source");
+        }
+        if !state.nonces.insert(nonce.to_owned()) {
+            return failed("the nonce was used before");
+        }
+        Ok(())
+    }
+
+    /// Checks the binding that a package is approved with, when the case says
+    /// what may not stand in it.
+    fn binding(&self, bytes: &[u8], record: &Value) -> Checked {
+        let absent = self.world.case.get("expect").and_then(|e| e.get("absent"));
+        let Some(absent) = absent.and_then(|a| a.get("binding")) else {
+            return Ok(());
+        };
+        let binding = parse_json(bytes).map_err(Stop::Failed)?;
+        if text(record, "binding") != Some(&digest(&binding)) {
+            return failed("the binding shown is not the one that is signed");
+        }
+        let shown = canonicalize(&binding);
+        for never in texts(Some(absent)) {
+            if shown.contains(never) {
+                return failed(format!("the binding holds {never}"));
+            }
+        }
+        for (_, secrets) in members(self.world.case.get("secrets")) {
+            for (name, secret) in members(Some(secrets)) {
+                let entry = text(secret, "entry").unwrap_or_default();
+                if !shown.contains(entry) {
+                    return failed(format!("the binding does not name the entry of {name}"));
+                }
+            }
+        }
+        Ok(())
     }
 
     fn repeat(&self, step: &Value) -> Checked<Reply> {
@@ -455,7 +500,7 @@ impl Judge<'_, '_> {
     }
 
     fn report(&self, answer: &Answer, trust: &Value) -> Checked<Value> {
-        match self.verifier {
+        match self.world.verifier {
             Some(verifier) => Ok(verifier(&answer.bytes, trust)),
             None => Err(Stop::Pending),
         }
@@ -470,26 +515,14 @@ impl Judge<'_, '_> {
         if text(step, "trust").is_some() {
             trust = with_another_ledger_key(trust);
         }
-        if self.verifier.is_none() && self.down.is_none() {
+        if self.world.verifier.is_none() && self.down.is_none() {
             Export::read(&answer.bytes).map_err(Stop::Failed)?;
         }
         let report = self.report(&answer, &trust)?;
         let Some(expected) = step.get("expect") else {
             return Ok(());
         };
-        let shown = canonicalize(&report);
-        for (wanted, member) in [
-            ("report", "result"),
-            ("reason", "reason"),
-            ("erased", "erased"),
-        ] {
-            if let Some(value) = expected.get(wanted)
-                && report.get(member).map(canonicalize) != Some(canonicalize(value))
-            {
-                return failed(format!("the report has another {member}: {shown}"));
-            }
-        }
-        says(expected, &shown, "the report")
+        judged(expected, &report)
     }
 
     fn end(&self) -> Checked {
@@ -533,6 +566,9 @@ impl Judge<'_, '_> {
             return failed(format!("there are {} files", state.files.len()));
         }
         drop(state);
+        if let Some(name) = self.world.not_taken() {
+            return failed(format!("the runtime never asked for {name}"));
+        }
         self.model(part("model"))
     }
 
@@ -566,7 +602,9 @@ impl Judge<'_, '_> {
         let answer = self.export(run)?;
         let export = Export::read(&answer.bytes).map_err(Stop::Failed)?;
         let state = export.state();
-        let rests = self.down.is_some() && export.rests_for_a_person();
+        let rests = self.down.is_some()
+            && self.world.state.borrow().died_sending
+            && export.rests_for_a_person();
         if !rests {
             if text(expected, "state") != Some(&state) {
                 return failed(format!("it is {state}"));
@@ -582,6 +620,14 @@ impl Judge<'_, '_> {
             if let Some(why) = export.difference(journal.unwrap_or_default()) {
                 return failed(why);
             }
+        }
+        let told = {
+            let world = self.world.state.borrow();
+            let mut keys = world.keys.values();
+            keys.any(|key| export.events_text.contains(key))
+        };
+        if told {
+            return failed("an event holds the key that the other system got");
         }
         let all = String::from_utf8_lossy(&answer.bytes);
         for (part, place) in [
@@ -622,6 +668,23 @@ impl Judge<'_, '_> {
         }
         Ok(())
     }
+}
+
+fn judged(expected: &Value, report: &Value) -> Checked {
+    let shown = canonicalize(report);
+    for (wanted, member) in [
+        ("report", "result"),
+        ("reason", "reason"),
+        ("erased", "erased"),
+        ("protection", "protection"),
+    ] {
+        if let Some(value) = expected.get(wanted)
+            && report.get(member).map(canonicalize) != Some(canonicalize(value))
+        {
+            return failed(format!("the report has another {member}: {shown}"));
+        }
+    }
+    says(expected, &shown, "the report")
 }
 
 fn says(expected: &Value, there: &str, what: &str) -> Checked {
@@ -695,4 +758,21 @@ fn changed(bytes: &[u8], change: &str) -> Checked<Vec<u8>> {
         *digit = if *digit == b'1' { b'3' } else { b'1' };
     }
     Ok(lines.concat())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::judged;
+    use mandate_testkit::parse_json;
+
+    #[test]
+    fn the_protection_in_a_report_is_compared_by_value() {
+        let read = |text: &str| parse_json(text.as_bytes()).unwrap_or(mandate_ir::Value::Null);
+        let expected =
+            read(r#"{"report":"verified","protection":{"authenticator":0,"software":2}}"#);
+        let report = |keys: &str| read(&format!(r#"{{"result":"verified","protection":{keys}}}"#));
+        assert!(judged(&expected, &report(r#"{"authenticator":0,"software":2}"#)).is_ok());
+        assert!(judged(&expected, &report(r#"{"authenticator":1,"software":1}"#)).is_err());
+        assert!(judged(&expected, &report("null")).is_err());
+    }
 }

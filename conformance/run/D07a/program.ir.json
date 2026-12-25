@@ -1,0 +1,21 @@
+{
+  "defs": {
+    "A": { "kind": "const", "type": { "name": "Int" }, "value": { "name": "B", "op": "name" } },
+    "B": { "kind": "const", "type": { "name": "Int" }, "value": { "name": "A", "op": "name" } },
+    "Case": {
+      "body": { "result": { "name": "A", "op": "name" }, "steps": [] },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [],
+      "returns": { "name": "Int" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

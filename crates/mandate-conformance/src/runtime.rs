@@ -9,6 +9,10 @@ use crate::world::World;
 /// else. When the world orders a process to die, `act` returns
 /// [`Reply::Died`], and all that the process had not stored must be gone: its
 /// number is never used again.
+///
+/// During a call, and during the [`World::commit`] that follows a commit, the
+/// world may ask the runtime to act through another worker before it returns.
+/// So a runtime holds no lock and no transaction there.
 pub trait Runtime {
     /// Does one thing and answers.
     fn act(&self, worker: u32, act: &Act<'_>, world: &World<'_>) -> Reply;
@@ -23,7 +27,8 @@ pub enum Act<'a> {
     /// what a signature does not cover.
     Print(&'a Source),
     /// Make the decision that a person would sign. The answer's `value` is
-    /// the record without a signature, and its `text` is the card.
+    /// the record without a signature, and its `text` is the card. For a
+    /// package its `bytes` are the binding, whose digest the record holds.
     Prepare {
         /// The person, by the name the case gives.
         by: &'a str,

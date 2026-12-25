@@ -1,0 +1,28 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": { "args": [{ "name": "n", "op": "name" }], "fn": "write_new_csv", "op": "call" },
+        "steps": []
+      },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "n", "type": { "name": "Int" } }],
+      "returns": { "name": "Int" }
+    },
+    "owner": { "kind": "role", "label": "Owner" },
+    "write_new_csv": {
+      "body": { "result": { "name": "n", "op": "name" }, "steps": [] },
+      "kind": "fn",
+      "params": [{ "name": "n", "type": { "name": "Int" } }],
+      "returns": { "name": "Int" }
+    }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

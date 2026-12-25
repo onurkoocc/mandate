@@ -6,6 +6,15 @@
   "rules": ["IR-90"],
   "defects": [5],
   "old": [{ "probe": "D05: the named arguments" }],
-  "steps": [{ "do": "check", "expect": { "refused": "argument_count" } }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "argument_count" } },
+    {
+      "do": "start",
+      "run": "a",
+      "program": "ir",
+      "input": { "n": 1 },
+      "expect": { "refused": "argument_count" }
+    }
+  ],
   "expect": { "nothing": true }
 }

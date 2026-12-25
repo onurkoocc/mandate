@@ -2,15 +2,16 @@
   "$schema": "../case.schema.json",
   "format": "mandate/run-case/1.0",
   "id": "D14",
-  "title": "A run that died before its send does not send after a halt.",
+  "title": "A write that may be repeated is not sent again when the halt came after its first send.",
   "rules": ["JNL-36"],
   "defects": [14],
   "old": [
     {
       "source": "runtime/src/interp.ts:2716-2748",
-      "shows": "the halt is not asked again on the way from the reconciliation to the send"
+      "shows": "a write without a claim goes from the recovery to the send, and nobody asks about the halt again"
     }
   ],
+  "adapters": { "adapters.csv.write_new_csv": { "retry": "idempotent", "key": "name" } },
   "crash": [{ "at": "after_commit", "event": "action_committed" }],
   "steps": [
     { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "died": true } },
@@ -26,12 +27,16 @@
           "run_accepted",
           "package_approved",
           "run_running",
-          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "idempotent" } },
           { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
           { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
           { "type": "cancel_requested", "data": { "by": "halt" } },
           { "type": "action_unknown", "data": { "command": "$w", "visit": 1 } },
-          { "type": "wait_opened", "data": { "command": "$r", "kind": "reconcile", "role": "owner", "action": "$w" } },
+          {
+            "type": "wait_opened",
+            "data": { "command": "$r", "kind": "reconcile", "role": "owner", "action": "$w" }
+          },
           { "type": "run_attention_required", "data": { "reason": "open_actions" } }
         ]
       }
