@@ -544,7 +544,10 @@ Every read returns `.rows` and `.rejected`.
 - **IR-116** (case). Printing an IR as text and reading it back MUST give the
   same P. Every node has a spelling, and the grammar has no spelling without a
   node. Only a program whose text would be over 1 MiB (IR-111) has no text form.
-- **IR-117** (vector). Text outside the grammar is refused as `syntax`.
+- **IR-117** (vector). Text outside the grammar is refused as `syntax`, a whole
+  number above CAN-6 as `number_range`, and a definition, a name in the `use`
+  lists of one library, a limit or a named argument that is written twice as
+  `duplicate_name`.
 
 ```text
 program    = "mandate" "@" "1.0" "module" path "@" version { definition }

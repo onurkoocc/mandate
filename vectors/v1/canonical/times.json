@@ -10,6 +10,7 @@
   {"name":"2026-12-31T23:59:60.000Z","rules":["CAN-29"],"time":"2026-12-31T23:59:60.000Z","refused":"time"},
   {"name":"2026-02-30T10:00:00.000Z","rules":["CAN-29"],"time":"2026-02-30T10:00:00.000Z","refused":"time"},
   {"name":"2026-12-25 10:00:00.000Z","rules":["CAN-29"],"time":"2026-12-25 10:00:00.000Z","refused":"time"},
-  {"name":"2026-12-25T10:00:00.000z","rules":["CAN-29"],"time":"2026-12-25T10:00:00.000z","refused":"time"}
+  {"name":"2026-12-25T10:00:00.000z","rules":["CAN-29"],"time":"2026-12-25T10:00:00.000z","refused":"time"},
+  {"name":"now","rules":["CAN-29"],"time":"now","refused":"time"}
  ]
 }

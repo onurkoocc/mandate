@@ -73,6 +73,8 @@
   {"name":"a Receipt without its size","rules":["CAN-20"],"value":{"$receipt":{"digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","file":"a.csv","output":"reports"}},"refused":"tag_shape"},
   {"name":"a Receipt of less than nothing","rules":["CAN-20"],"value":{"$receipt":{"bytes":-1,"digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","file":"a.csv","output":"reports"}},"refused":"tag_shape"},
   {"name":"a Receipt of an output that is no name","rules":["CAN-20"],"value":{"$receipt":{"bytes":1,"digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","file":"a.csv","output":"Reports 1"}},"refused":"tag_shape"},
+  {"name":"a Receipt without a digest of its file","rules":["CAN-20","CAN-42"],"value":{"$receipt":{"bytes":1,"digest":"made-up","file":"a.csv","output":"reports"}},"refused":"digest"},
+  {"name":"a Receipt with another member","rules":["CAN-20"],"value":{"$receipt":{"bytes":1,"digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","file":"a.csv","output":"reports","path":"made-up"}},"refused":"tag_shape"},
   {"name":"a row that is a list","rules":["CAN-28"],"value":{"$row":[1],"$source":[{"input":"slips","name":"01.txt"}]},"refused":"tag_shape"},
   {"name":"a row that is a tagged value","rules":["CAN-28"],"value":{"$row":{"$dec":"1"},"$source":[{"input":"slips","name":"01.txt"}]},"refused":"tag_shape"},
   {"name":"model output marked twice","rules":["CAN-28"],"value":{"$inferred":{"$inferred":1}},"refused":"tag_shape"}

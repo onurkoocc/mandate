@@ -90,6 +90,124 @@ const HOOK = [
   no("the kept budget member parallel", ["IR-12"], change([...W, "budget", "parallel"], 4), "unsupported_feature"),
   no("the kept definition member export", ["IR-12"], change(["defs", "twice", "export"], true), "unsupported_feature"),
 ];
+const NODES = [
+  { op: "bool", value: true }, int(1), { op: "dec", value: "0.5" }, { op: "money", amount: "1", currency: "TRY" }, text("a"), { op: "date", value: "2026-12-31" },
+  { op: "month", value: "2026-12" }, { op: "currency", code: "TRY" }, { op: "none" }, { op: "some", value: int(1) }, { op: "enum", type: "Kind", value: "a" }, name("LIMIT"),
+  { op: "template", parts: [int(1)] }, { op: "list", items: [] }, { op: "record", fields: [{ name: "a", value: int(1) }] }, { op: "field", name: "a", of: int(1) },
+  { op: "unary", fn: "-", value: int(1) }, { op: "binary", fn: "+", left: int(1), right: int(1) }, { op: "if", cond: int(1), then: result(int(1)), else: result(int(1)) },
+  { op: "switch", on: int(1), arms: [{ case: "a", value: int(1) }] }, { op: "stop", reason: text("x") }, { op: "verify", value: int(1), against: "Good", args: [int(1)] },
+  call("abs", [int(1)]),
+];
+const ARMS = (...arms) => ({ op: "switch", on: int(1), arms });
+const FIELDS = (...fields) => ({ op: "record", fields });
+const ADDED = [...W, "body", "steps", 4];
+const human = (over) => ({ name: "ok", label: "Fine", by: { method: "human", role: "clerk", ...over } });
+const more = { note: 1 };
+const twice = change([...W, "caps"], [...small().defs.Small.caps, { cap: "model.infer", max_class: "confidential" }, { cap: "model.infer", max_class: "public" }]);
+const shapes = [
+  ...NODES.map((e) => [`an unknown member in ${e.op}`, inConst({ ...e, ...more }), "unknown_field"]),
+  ...[
+    ["let", { do: "let", name: "w", value: int(1) }], ["verify", { do: "verify", value: { op: "verify", value: int(1), against: "Good", args: [int(1)] } }],
+    ["ignore", { do: "ignore", reason: "x", value: int(1) }], ["stop_if", { do: "stop_if", cond: int(1), reason: text("x") }],
+    ["write", { do: "write", value: small().defs.Small.body.result }],
+  ].map(([n, s]) => [`an unknown member in the step ${n}`, change(ADDED, { ...s, ...more }), "unknown_field"]),
+  ...[
+    ["a use", ["uses", 0]], ["a type", [...ROW, 0, "type"]], ["a parameter", [...W, "params", 0]], ["a field", [...ROW, 0]], ["a value of an enum", ["defs", "Kind", "values", 0]],
+    ["a criterion", ["defs", "Good", "accept", 0]], ["a static test", ["defs", "Good", "accept", 0, "by"]], ["a body", [...W, "body"]], ["a capability", [...W, "caps", 0]],
+    ["a function value", [...STEPS, 1, "value", "named", "by"]], ["a type given as an argument", [...STEPS, 0, "value", "named", "as"]], ["an input given as an argument", [...STEPS, 0, "value", "args", 0]],
+  ].map(([n, path]) => [`an unknown member in ${n}`, change([...path, "note"], 1), "unknown_field"]),
+  ["an unknown member in a human criterion", change(["defs", "Good", "accept", 0], human(more)), "unknown_field"],
+  ["an unknown member in a model's capability", change([...W, "caps", 2], { cap: "model.infer", max_class: "public", ...more }), "unknown_field"],
+  ["an unknown member in a rounding mode", inConst(call("round", [int(1), int(2), { op: "rounding", mode: "down", ...more }])), "unknown_field"],
+  ["an unknown member in a field of a record", inConst(FIELDS({ name: "a", value: int(1), ...more })), "unknown_field"],
+  ["an unknown member in a spread", inConst(FIELDS({ spread: int(1), ...more })), "unknown_field"],
+  ["an unknown member in an arm", inConst(ARMS({ case: "a", value: int(1), ...more })), "unknown_field"],
+  ["a program that is a number", 1],
+  ["features that are no list", change(["features"], {})],
+  ["a module that is no path", change(["module"], "Office")],
+  ["a version of one number", change(["version"], "1")],
+  ["definitions that are a list", change(["defs"], [])],
+  ["uses that are no list", change(["uses"], {})],
+  ["a use from something that is no path", change(["uses", 0, "from"], "csv")],
+  ["a use of nothing", change(["uses", 0, "names"], [])],
+  ["a use of something that is no name", change(["uses", 0, "names"], ["read csv"])],
+  ["a type that is a text", type("Int")],
+  ["a type whose name is no name", type({ name: "int" })],
+  ["arguments of a type that are no list", type({ name: "List", args: {} })],
+  ["an expression that is a number", inConst(1)],
+  ["an expression without its op", inConst({ value: 1 }), "missing_field"],
+  ["a Bool that is a number", inConst({ op: "bool", value: 1 })],
+  ["an Int that is a text", inConst(int("1"))],
+  ["a text that is a number", inConst(text(1))],
+  ["an enum value that is no name", inConst({ op: "enum", type: "Kind", value: "A" })],
+  ["an enum value whose type is no name", inConst({ op: "enum", type: "kind", value: "a" })],
+  ["a value whose name is no name", inConst(name("a b"))],
+  ["a template without parts", inConst({ op: "template", parts: [] })],
+  ["a list whose items are no list", inConst({ op: "list", items: {} })],
+  ["a record without fields", inConst(FIELDS())],
+  ["a record whose type is no name", inConst({ op: "record", type: "row", fields: [{ name: "no", value: int(1) }] })],
+  ["a field of a record that is no name", inConst(FIELDS({ name: "A", value: int(1) }))],
+  ["a field taken by something that is no name", inConst({ op: "field", name: "A", of: int(1) })],
+  ["an unknown sign before a value", inConst({ op: "unary", fn: "+", value: int(1) })],
+  ["a switch without arms", inConst(ARMS())],
+  ["a case that is no name", inConst(ARMS({ case: "Other", value: int(1) }))],
+  ["an unknown rounding mode", inConst(call("round", [int(1), int(2), { op: "rounding", mode: "up" }]))],
+  ["a call whose function is no name", inConst(call("Sum", []))],
+  ["a call whose arguments are no list", inConst({ op: "call", fn: "abs", args: {} })],
+  ["a call with an empty list of named arguments", inConst(call("abs", [int(1)], {}))],
+  ["a stop whose reason is a number", change(ADDED, { do: "stop_if", cond: int(1), reason: int(1) })],
+  ["a verify against something that is no name", inConst({ op: "verify", value: int(1), against: "good", args: [int(1)] })],
+  ["a verify whose arguments are no list", inConst({ op: "verify", value: int(1), against: "Good", args: {} })],
+  ["a step verify that holds another expression", change(ADDED, { do: "verify", value: int(1) })],
+  ["a step write that holds another expression", change(ADDED, { do: "write", value: int(1) })],
+  ["steps that are no list", change([...W, "body", "steps"], {})],
+  ["a step that is a number", change(ADDED, 1), "missing_field"],
+  ["a definition that is a number", change(["defs", "x"], 1)],
+  ["a definition without its kind", change(["defs", "x"], {}), "missing_field"],
+  ["a record type without fields", change(["defs", "Row", "fields"], [])],
+  ["a field that is a text", change([...ROW, 0], "no")],
+  ["parameters that are no list", change([...W, "params"], {})],
+  ["a contract without parameters", change(["defs", "Good", "params"], [])],
+  ["a parameter that is a text", change([...W, "params", 0], "day")],
+  ["an empty label of a role", change(["defs", "clerk", "label"], "")],
+  ["an empty label of a field", change([...ROW, 0, "label"], "")],
+  ["an empty label of a criterion", change(["defs", "Good", "accept", 0, "label"], "")],
+  ["an empty label of a currency column", (() => {
+    const p = change([...ROW, 1, "type"], { name: "Money" });
+    p.defs.Row.fields[1].currency_label = "";
+    return p;
+  })()],
+  ["an input that is a table", change(["defs", "list", "type"], "Table")],
+  ["an output that is a file", change(["defs", "out", "type"], "File")],
+  ["a criterion without its method", change(["defs", "Good", "accept", 0, "by"], {}), "missing_field"],
+  ["a criterion of someone who is no name", change(["defs", "Good", "accept", 0], human({ role: "The boss" }))],
+  ["an owner who is no name", change([...W, "owner"], "The boss")],
+  ["caps that are no list", change([...W, "caps"], {})],
+  ["a capability without its name", change([...W, "caps", 0], {}), "missing_field"],
+  ["a capability of a place that is no name", change([...W, "caps", 0, "place"], "The list")],
+  ["a limit of no minutes", change([...W, "budget", "time_minutes"], 0)],
+  ["a limit of money with another member", change([...W, "budget", "spend"], { amount: "1", currency: "TRY", ...more }), "unknown_field"],
+  ["a limit of no money", change([...W, "budget", "spend"], { amount: "0", currency: "TRY" })],
+];
+const edited = (text, edit) => {
+  const p = readProgramText(text);
+  edit(p.defs.Small.body);
+  return p;
+};
+const checked = (edit) => edited(
+  SMALL.replace("{unique}", "{check, unique}").replace("  ignore(u.rep", '  let k = check(u.kept, Good)\n  ignore(k.accepted, "a")\n  ignore(k.open, "b")\n  ignore(u.rep'),
+  (body) => edit(body.steps.find((s) => s.name === "k").value.args));
+const book = (edit) => edited(
+  SMALL.replace("{read_csv, write_new_csv}", "{read_csv}\nuse adapters.excel.{sheet, write_new_workbook}").replace('write_new_csv(out, "a-{day}.csv", u.kept)', 'write_new_workbook(out, "a.xlsx", [sheet("A", u.kept)])'),
+  (body) => edit(body.result.args));
+const paired = (edit) => edited(
+  SMALL.replace("{unique}", "{match_exact, unique}").replace("  ignore(u.rep", `  let m = match_exact(t.rows, t.rows, left_key: l => l.no, right_key: l => l.no, many: left)
+${["matched", "only_left", "only_right", "ambiguous"].map((k) => `  ignore(m.${k}, "a")\n`).join("")}  ignore(u.rep`),
+  (body) => edit(body.steps.find((s) => s.name === "m").value.named));
+const asked = (edit) => edited(
+  SMALL.replace("{unique}", "{ask_each, unique}").replace("time: 5m", "time: 5m, asks: 5")
+    .replace("  ignore(u.rep", () => '  let a = ask_each(u.kept, role: clerk, question: r => "?", answer: Kind, max: 5)\n  ignore(a, "a")\n  ignore(u.rep'),
+  (body) => edit(body.steps.find((s) => s.name === "a").value.named));
 const moved = (() => {
   const p = small();
   p.uses.reverse();
@@ -102,9 +220,9 @@ const many = (() => {
 })();
 const programs = {
   file: "ir/programs.json",
-  about: "IR documents. A valid one has its program digest and the digest of each definition.",
+  about: "IR documents. A valid one has its program digest and the digest of each definition. `padding` is a number of spaces after the document.",
   run: (x) => {
-    const p = readProgram(Buffer.from(c.write(x.program), "utf8"));
+    const p = readProgram(Buffer.from(c.write(x.program) + " ".repeat(x.padding ?? 0), "utf8"));
     return {
       digest: programDigest(p),
       definitions: Object.fromEntries(Object.keys(p.defs).sort(c.compareUtf16).map((n) => [n, definitionDigest(p, n)])),
@@ -125,11 +243,59 @@ const programs = {
     no("an unknown method", ["IR-1"], change(["defs", "Good", "accept", 0, "by"], { method: "review" }), "unknown_method"),
     no("an unknown capability", ["IR-1"], change([...W, "caps", 0], { cap: "exec" }), "unknown_capability"),
     no("a division sign", ["IR-1"], inConst({ op: "binary", fn: "/", left: int(1), right: int(2) }), "wrong_shape"),
+    ...shapes.map(([n, program, refused = "wrong_shape"]) => no(n, ["IR-1"], program, refused)),
+    no("a member written twice in a record", ["IR-40"], inConst(FIELDS({ name: "a", value: int(1) }, { name: "a", value: int(2) })), "duplicate_item"),
+    no("two capabilities of a model", ["IR-3"], twice, "duplicate_item"),
+    no("a feature that is not named", ["IR-10"], change(["defs", "Good", "accept", 1], human()), "feature_missing"),
+    no("a call of something that is no function", ["IR-22"], inConst(call("clerk", [])), "unknown_function"),
+    no("an enum value of a record", ["IR-22"], inConst({ op: "enum", type: "Row", value: "a" }), "unknown_type"),
+    no("a record value of an enum", ["IR-22"], inConst({ op: "record", type: "Kind", fields: [{ name: "a", value: int(1) }] }), "unknown_type"),
+    no("a verify against a type", ["IR-22"], inConst({ op: "verify", value: int(1), against: "Row", args: [int(1)] }), "unresolved_name"),
+    no("a verify with one value too many", ["IR-90"], inConst({ op: "verify", value: int(1), against: "Good", args: [int(1), int(2)] }), "contract_parameters"),
+    no("a human criterion of something that is no role", ["IR-22"], change(["defs", "Good", "accept", 0], human({ role: "list" })), "unresolved_name"),
+    no("a capability to read an output", ["IR-22"], change([...W, "caps", 0, "place"], "out"), "unresolved_name"),
+    no("a parameter by the name of a definition", ["IR-21"], change([...W, "params", 0, "name"], "twice"), "name_taken"),
+    no("a case that binds a name already taken", ["IR-21"], inConst(ARMS({ case: "Some", bind: "twice", value: int(1) }, { case: "None", value: int(1) })), "name_taken"),
+    no("a parameter of an unknown type", ["IR-22"], change([...W, "params", 0, "type"], { name: "Day" }), "unknown_type"),
+    no("a fn that returns an unknown type", ["IR-22"], change(["defs", "twice", "returns"], { name: "Day" }), "unknown_type"),
+    no("a workflow that returns an unknown type", ["IR-22"], change([...W, "returns"], { name: "Day" }), "unknown_type"),
+    no("a file read as rows of an unknown type", ["IR-22"], change([...STEPS, 0, "value", "named", "as", "type"], { name: "Day" }), "unknown_type"),
+    no("a record type with an argument", ["IR-30"], type({ name: "Row", args: [{ name: "Int" }] }), "type_arguments"),
+    no("an Int with a currency", ["IR-30"], type({ name: "Int", currency: "TRY" }), "type_arguments"),
+    no("an amount in a currency that does not exist", ["IR-70"], type({ name: "Money", currency: "ABC" }), "currency"),
+    no("a currency that does not exist", ["IR-70"], inConst({ op: "currency", code: "ABC" }), "currency"),
+    no("a negative amount", ["IR-70"], inConst({ op: "money", amount: "-1", currency: "TRY" }), "negative_literal"),
+    no("a case Some without a name", ["IR-72"], inConst(ARMS({ case: "Some", value: int(1) }, { case: "None", value: int(1) })), "switch_cases"),
+    no("a case of an enum with a name", ["IR-72"], inConst(ARMS({ case: "a", bind: "v", value: int(1) })), "switch_cases"),
+    no("a template with an empty text", ["IR-71"], inConst({ op: "template", parts: ["", int(1)] }), "template_form"),
+    no("a bell in a template", ["IR-5"], inConst({ op: "template", parts: ["a\u0007", int(1)] }), "text_control"),
+    no("an unknown named argument of a built-in function", ["IR-90"], inConst(call("abs", [int(1)], { n: int(1) })), "unknown_argument"),
+    no("a named argument missing", ["IR-90"], change([...STEPS, 1, "value", "named"], undefined), "argument_count"),
+    no("too many arguments of a fn", ["IR-90"], inConst(call("twice", [int(1), int(2)])), "argument_count"),
+    no("no argument of a fn", ["IR-90"], inConst(call("twice", [])), "argument_count"),
+    no("a value where a function value belongs", ["IR-91"], change([...STEPS, 1, "value", "named", "by"], int(1)), "wrong_argument"),
+    no("a function value of two parameters", ["IR-91"], change([...STEPS, 1, "value", "named", "by", "params"], ["r", "s"]), "wrong_argument"),
+    no("a text where an input belongs", ["IR-91"], change([...STEPS, 0, "value", "args", 0], text("list")), "wrong_argument"),
+    no("a value where a contract belongs", ["IR-91"], checked((x) => (x[1] = int(1))), "wrong_argument"),
+    no("an unknown member in a contract given as an argument", ["IR-1"], checked((x) => (x[1].note = 1)), "unknown_field"),
+    no("a contract given by something that is no name", ["IR-1"], checked((x) => (x[1].name = "good")), "wrong_shape"),
+    no("a type where a contract belongs", ["IR-22"], checked((x) => (x[1].name = "Row")), "unresolved_name"),
+    no("a value where the sheets belong", ["IR-91"], book((x) => (x[2] = int(1))), "wrong_argument"),
+    no("an unknown member in the list of sheets", ["IR-1"], book((x) => (x[2].note = 1)), "unknown_field"),
+    no("a workbook without a sheet", ["IR-1"], book((x) => (x[2].items = [])), "wrong_shape"),
+    no("a value among the sheets", ["IR-91"], book((x) => x[2].items.push(int(1))), "wrong_argument"),
+    no("a sheet outside a workbook", ["IR-91"], book((x) => (x[1] = x[2].items[0])), "wrong_place"),
+    ...[
+      ["a value where the side belongs", (x) => (x.many = int(1)), "wrong_argument"], ["an unknown member in the side", (x) => (x.many.note = 1), "unknown_field"],
+      ["another side than left", (x) => (x.many.side = "right"), "wrong_shape"],
+    ].map(([n, edit, refused]) => no(n, [refused === "wrong_argument" ? "IR-91" : "IR-1"], paired(edit), refused)),
+    no("no question asked at all", ["IR-91"], asked((x) => (x.max = int(0))), "wrong_argument"),
     no("features out of order", ["IR-3"], change(["features"], ["infer", "ask"]), "not_sorted"),
     no("a feature twice", ["IR-3"], change(["features"], ["ask", "ask"]), "duplicate_item"),
     no("uses out of order", ["IR-3"], moved, "not_sorted"),
     no("names of a use out of order", ["IR-3"], change(["uses", 0, "names"], ["write_new_csv", "read_csv"]), "not_sorted"),
     no("caps out of order", ["IR-3"], change([...W, "caps"], [...small().defs.Small.caps].reverse()), "not_sorted"),
+    { name: "a document over 1 MiB", rules: ["IR-4"], program: small(), padding: 1048576, refused: "size" },
     no("257 definitions", ["IR-4"], many, "too_many_definitions"),
     no("a character that turns the direction of writing", ["IR-5"], change(["defs", "clerk", "label"], "Cl\u202eerk"), "text_control"),
     no("a zero-width space", ["IR-5"], inConst(text("a\u200bb")), "text_control"),
@@ -331,6 +497,50 @@ const texts = {
     V("a constant by the name of a field called const", ["IR-117"], "  let w = { const: 1 }\n  let x = w.const\n  let y = Kind.a"),
     V("a value that is dropped", ["IR-60"], "  twice(2)", { refused: "dropped_value" }),
     V("an if without else that does not stop", ["IR-117"], "  if LIMIT == 1 { 2 }", { refused: "syntax" }),
+    ...[
+      ["the sign after mandate", "mandate @ 1.0", "mandate 1.0"], ["the word module", "module office", "office"], ["the sign before the version", "small @ 1.0", "small 1.0"],
+      ["the point before the names of a use", "std.table.{", "std.table{"], ["the colon of an input", "list: File", "list File"], ["the sign of a type", "type Row =", "type Row"],
+      ["the colon of a constant", "LIMIT: Int", "LIMIT Int"], ["the sign of a constant", "Int = 5", "Int 5"], ["the opening brace of a contract", "Good(r: Row) {", "Good(r: Row)"],
+      ["the arrow of a fn", "-> Int {", "Int {"], ["the opening bracket of the parameters", "twice(n", "twice n"], ["the colon of a parameter", "(n: Int)", "(n Int)"],
+      ["the closing sign of a currency", "Money<TRY>", "Money<TRY"], ["the opening brace of an enum", "enum {", "enum"], ["the opening brace of a record", "= { no", "= no"],
+      ["the colon of a field", "sum: Money", "sum Money"], ["the word accept", "accept no", "no"], ["the word by", "number\" by", "number\""],
+      ["the arrow of the workflow", "-> Receipt", "Receipt"], ["the word caps", "caps [", "["], ["the opening bracket of the caps", "caps [", "caps "],
+      ["the opening bracket of a capability", "fs.read(list)", "fs.read list)"], ["the closing bracket of a capability", "fs.read(list)", "fs.read(list"], ["the word budget", "budget {", "{"],
+      ["the opening brace of the budget", "budget {", "budget"], ["the colon of a limit", "time: 5m", "time 5m"], ["the opening brace of a body", "Int { n * 2 }", "Int n * 2 }"],
+      ["the sign of a let", "let t =", "let t"], ["the opening bracket of an ignore", "ignore(t", "ignore t"], ["the comma of an ignore", "t.rejected,", "t.rejected"],
+      ["the closing bracket of an ignore", 'expected")', 'expected"'], ["a comma between names", "read_csv, write", "read_csv write"], ["the result", "{ n * 2 }", "{ }"],
+    ].map(([n, a, b]) => swap(`without ${n}`, ["IR-117"], a, b, { refused: "syntax" })),
+    ...[
+      ["the opening bracket of a criterion that a person meets", "human.approve role: clerk)"], ["the closing bracket of a criterion that a person meets", "human.approve(role: clerk"],
+      ["the point after human", "human approve(role: clerk)"],
+    ].map(([n, by]) => swap(`without ${n}`, ["IR-117"], "static len(r.no) > 0", by, { refused: "syntax" })),
+    ...[
+      ["the word max_class", "model.infer(: public)"], ["the colon after max_class", "model.infer(max_class public)"],
+    ].map(([n, cap]) => swap(`without ${n}`, ["IR-117"], "[fs.read", `[${cap}, fs.read`, { refused: "syntax" })),
+    ...[
+      ["a number that starts with a zero", "01"], ["a number with two points", "1.2.3"], ["a number that ends in a letter", "5x"], ["a record without a colon", "{ a 1 }"],
+      ["a bracket that stays open", "(1 + 2"], ["an if without else as a value", "if LIMIT == 1 { 2 }"], ["a switch without its opening brace", "switch LIMIT 1 => 2 }"],
+      ["a case whose name stays open", "switch LIMIT { Some(v => 1, None => 2 }"], ["a case without its arrow", "switch LIMIT { Some(v) 1, None => 2 }"], ["a verify without against", "verify 1 Good(1)"],
+      ["a verify without its opening bracket", "verify 1 against Good 1)"], ["a date that stays open", 'date("2026-12-31"'], ["Some without its opening bracket", "Some 1)"], ["Some that stays open", "Some(1"],
+    ].map(([n, e]) => V(n, ["IR-117"], `  let x = ${e}`, { refused: "syntax" })),
+    V("a keyword as the name of a let", ["IR-117"], "  let in = 1", { refused: "syntax" }),
+    V("a number as the name of a field", ["IR-117"], "  let x = { 1: 2 }", { refused: "syntax" }),
+    swap("an if without else as the result", ["IR-117"], "{ n * 2 }", '{ if n == 1 { stop "one" } }', { refused: "syntax" }),
+    { name: "a word that starts no definition", rules: ["IR-117"], text: `${SMALL}later`, refused: "syntax" },
+    { name: "a brace in a text that stays open to the end", rules: ["IR-113"], text: `${SMALL}role chief "{1`, refused: "syntax" },
+    ...[["time: 5s"], ["time: 0m"], ["time: 5m, tokens: 5m"], ["time: 5m, asks: 1.5"]].map(([to]) => swap(`the limits ${to}`, ["IR-117"], "time: 5m", to, { refused: "syntax" })),
+    swap("an unknown limit", ["IR-1"], "time: 5m", "time: 5m, rows: 5", { refused: "unknown_field" }),
+    swap("the kept limit parallel", ["IR-12"], "time: 5m", "time: 5m, parallel: 5", { refused: "unsupported_feature" }),
+    swap("the kept method reread in the text", ["IR-12"], "static len(r.no) > 0", "reread", { refused: "unsupported_feature" }),
+    V("a number above the greatest Int", ["IR-117"], "  let x = 9007199254740992", { refused: "number_range" }),
+    swap("more minutes than a number holds", ["IR-117"], "time: 5m", "time: 9007199254740992m", { refused: "number_range" }),
+    swap("more tokens than a number holds", ["IR-117"], "time: 5m", "time: 5m, tokens: 9007199254740992", { refused: "number_range" }),
+    swap("a definition twice", ["IR-117"], 'role clerk "Clerk"', 'role clerk "Clerk"\nrole clerk "Chief"', { refused: "duplicate_name" }),
+    swap("a name twice in the use lists", ["IR-117"], "{unique}", "{unique, unique}", { refused: "duplicate_name" }),
+    swap("a limit twice", ["IR-117"], "time: 5m", "time: 5m, time: 6m", { refused: "duplicate_name" }),
+    V("a named argument twice", ["IR-117"], "  let x = twice(n: 1, n: 2)", { refused: "duplicate_name" }),
+    swap("a use of a function that does not exist", ["IR-24"], "{unique}", "{unique, nothing}", { refused: "unknown_import" }),
+    V("a set that does not exist", ["IR-22"], "  let x = u.lost", { refused: "unknown_set" }),
     V("a division", ["IR-117"], "  let x = 4 / 2", { refused: "syntax" }),
     V("a chain of comparisons", ["IR-117"], "  let x = 1 < 2 < 3", { refused: "syntax" }),
     V("a loop", ["IR-117"], "  for r in t.rows { r }", { refused: "dropped_value" }),

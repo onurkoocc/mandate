@@ -74,7 +74,10 @@ fn every_program_vector() {
     let mut different = Vec::new();
     let cases = items(member(&vectors, "cases"));
     for case in cases {
-        let program = member(case, "program").unwrap().to_canonical();
+        let mut program = member(case, "program").unwrap().to_canonical();
+        if let Some(Json::Number(padding)) = member(case, "padding") {
+            program.push_str(&" ".repeat(padding.parse().unwrap()));
+        }
         let result = from_ir(program.as_bytes());
         if reason(&result) != text(member(case, "refused")) {
             different.push((text(member(case, "name")), result));
