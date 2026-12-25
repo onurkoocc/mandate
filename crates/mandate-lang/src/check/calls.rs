@@ -96,7 +96,7 @@ impl<'a> Values<'a> {
                 inside
             }
             ("or_else", [o, other]) => {
-                let (inside, _) = self.option(name, o);
+                let (inside, class) = self.option(name, o);
                 let val = if inside.ty == Ty::Unknown {
                     self.expr(other, want)
                 } else {
@@ -107,7 +107,7 @@ impl<'a> Values<'a> {
                 } else {
                     inside.ty
                 };
-                Val::new(ty, inside.flow.join(&val.flow))
+                Val::new(ty, inside.flow.join(&val.flow).under(false, class))
             }
             _ => match simple(name) {
                 Some((params, returns)) => {
@@ -126,29 +126,31 @@ impl<'a> Values<'a> {
         match (name, args) {
             ("filter", [t, f]) => {
                 let (table, row) = self.table(t);
-                self.test(f, row);
-                table
+                let class = self.test(f, row).class;
+                chosen(table, class)
             }
             ("any" | "all", [t, f]) => {
                 let (table, row) = self.table(t);
+                let class = self.opened(t.at, &table);
                 let flow = self.test(f, row);
-                Val::new(Ty::Bool, flow.under(false, table.flow.class))
+                Val::new(Ty::Bool, flow.under(false, class))
             }
             ("select", [t, f]) => {
-                let (_, row) = self.table(t);
+                let (table, row) = self.table(t);
                 let class = row.flow.all().class;
                 let made = self.apply(f, vec![row]);
-                made_rows(made, class)
+                made_rows(made, class, &table.flow)
             }
             ("sort", [t, keys @ ..]) => {
                 let (table, row) = self.table(t);
+                let mut class = Class::Public;
                 for key in keys {
                     let key = match &key.kind {
                         ExprKind::Call { args, .. } => args.first().unwrap_or(key),
                         _ => key,
                     };
                     let val = self.apply(key, vec![row.clone()]);
-                    self.accepted(key.at, &val);
+                    class = class.max(self.accepted(key.at, &val).class);
                     if !(val.ty.has_order() || matches!(val.ty, Ty::Text | Ty::Bool | Ty::Enum(_)))
                     {
                         let message = format!(
@@ -158,26 +160,30 @@ impl<'a> Values<'a> {
                         self.refuse("type_error", key.at, message);
                     }
                 }
-                table
+                chosen(table, class)
             }
             ("group", [t]) => {
                 let (table, row) = self.table(t);
                 let class = row.flow.all().class;
                 let key = self.key(named.get("by"), row);
+                let table = chosen(table, key.flow.all().class);
+                let flow = table.flow.clone();
                 let made = match named.get("as") {
                     Some(make) => self.apply(make, vec![key, table]),
                     None => Val::unknown(),
                 };
-                made_rows(made, class)
+                made_rows(made, class, &flow)
             }
             ("unique", [t]) => {
                 let (table, row) = self.table(t);
-                self.key(named.get("by"), row);
+                let class = self.key(named.get("by"), row).flow.all().class;
+                let table = chosen(table, class);
                 sets([("kept", table.clone()), ("repeated", table)])
             }
             ("sum", [t, f]) => self.sum(at, t, f),
             ("min" | "max", [t, f]) => {
-                let (_, row) = self.table(t);
+                let (table, row) = self.table(t);
+                let class = self.opened(t.at, &table);
                 let val = self.apply(f, vec![row]);
                 let flow = self.accepted(f.at, &val);
                 if !val.ty.has_order() {
@@ -188,28 +194,36 @@ impl<'a> Values<'a> {
                     self.refuse("type_error", f.at, message);
                     return Val::unknown();
                 }
-                Val::new(val.ty.option(), flow.around())
+                Val::new(val.ty.option(), flow.around().under(false, class))
             }
             ("first", [t]) => {
-                let (_, row) = self.table(t);
-                Val::new(row.ty.option(), row.flow.around())
+                let (table, row) = self.table(t);
+                let flow = row.flow.around().under(table.flow.raw, table.flow.class);
+                Val::new(row.ty.option(), flow)
             }
             ("match_exact", [l, r]) => self.match_exact(at, l, r, named),
             ("check", [t, contract]) => {
                 let (table, row) = self.table(t);
+                self.opened(t.at, &table);
+                let mut class = Class::Public;
                 if let ExprKind::Contract(name) = &contract.kind {
                     self.contract_takes(contract.at, name, &[&row]);
+                    class = self.result(name, vec![row.flow.released()]).class;
                 }
                 let open = record([("row", row.clone()), ("unmet", Val::plain(Ty::Text.list()))]);
                 let open = Val::new(Ty::Open(Rc::new(row.ty)), open.flow);
                 let accepted = Val::new(table.ty, table.flow.released());
-                sets([("accepted", accepted), ("open", rows(open))])
+                sets([
+                    ("accepted", chosen(accepted, class)),
+                    ("open", chosen(rows(open), class)),
+                ])
             }
             ("ask_each", [t]) => {
-                let (_, row) = self.table(t);
-                let class = row.flow.all().class;
+                let (table, row) = self.table(t);
+                let mut class = self.opened(t.at, &table);
                 if let Some(question) = named.get("question") {
                     let val = self.apply(question, vec![row.clone()]);
+                    class = class.max(val.flow.all().class);
                     self.is_text(question.at, &val);
                 }
                 let answer = self.written_type(named.get("answer"));
@@ -379,9 +393,10 @@ impl<'a> Values<'a> {
     }
 
     fn sum(&mut self, at: At, t: &'a Expr, f: &'a Expr) -> Val<'a> {
-        let (_, row) = self.table(t);
+        let (table, row) = self.table(t);
+        let class = self.opened(t.at, &table);
         let val = self.apply(f, vec![row]);
-        let flow = self.accepted(result_at(f), &val);
+        let flow = self.accepted(result_at(f), &val).under(false, class);
         let of = match &val.ty {
             Ty::Int => SumOf::Int,
             Ty::Dec => SumOf::Dec,
@@ -422,8 +437,12 @@ impl<'a> Values<'a> {
     fn match_exact(&mut self, at: At, l: &'a Expr, r: &'a Expr, named: Named<'a>) -> Val<'a> {
         let (left_table, left) = self.table(l);
         let (right_table, right) = self.table(r);
+        let class = self.opened(l.at, &left_table);
+        let class = class.max(self.opened(r.at, &right_table));
         let a = self.key(named.get("left_key"), left.clone());
         let b = self.key(named.get("right_key"), right.clone());
+        let keys = a.flow.join(&b.flow).all().class;
+        let mut class = class.max(keys);
         if !a.ty.compares(&b.ty) {
             let message = format!(
                 "Both keys are of one type, and these are {} and {}.",
@@ -435,7 +454,8 @@ impl<'a> Values<'a> {
             && let ExprKind::Contract(name) = &accept.kind
         {
             self.contract_takes(accept.at, name, &[&left, &right]);
-            self.result(name, vec![left.flow.clone(), right.flow.clone()]);
+            let accept = self.result(name, vec![left.flow.clone(), right.flow.clone()]);
+            class = class.max(accept.class);
         }
         let pair = record([("left", left.clone()), ("right", right.clone())]);
         let pair = Val::new(
@@ -450,15 +470,16 @@ impl<'a> Values<'a> {
         ]);
         let open = Val::new(Ty::Ambiguous(Rc::new((left.ty, right.ty, a.ty))), open.flow);
         sets([
-            ("matched", rows(pair)),
-            ("only_left", left_table),
-            ("only_right", right_table),
-            ("ambiguous", rows(open)),
+            ("matched", chosen(rows(pair), class)),
+            ("only_left", chosen(left_table, class)),
+            ("only_right", chosen(right_table, class)),
+            ("ambiguous", chosen(rows(open), class)),
         ])
     }
 
     fn infer_each(&mut self, t: &'a Expr, named: Named<'a>) -> Val<'a> {
-        let (_, row) = self.table(t);
+        let (table, row) = self.table(t);
+        self.opened(t.at, &table);
         let mut class = Class::Public;
         if let Some(give) = named.get("give") {
             let val = self.apply(give, vec![row.clone()]);
@@ -635,10 +656,18 @@ fn rows(row: Val<'_>) -> Val<'_> {
     Val::new(row.ty.list(), row.flow.around())
 }
 
-/// Rows made from others keep the origin of those, which has their class.
-fn made_rows(made: Val<'_>, class: Class) -> Val<'_> {
+/// Rows made from others keep the origin of those, which has their class, and
+/// their number is what the other table's was.
+fn made_rows<'a>(made: Val<'a>, class: Class, table: &Flow<'a>) -> Val<'a> {
     let flow = made.flow.with_source(class);
-    rows(Val::new(made.ty, flow))
+    let made = rows(Val::new(made.ty, flow));
+    Val::new(made.ty, made.flow.under(table.raw, table.class))
+}
+
+/// Rows that were chosen, ordered or divided by data of this class: which
+/// ones are there tells of that data.
+fn chosen(table: Val<'_>, class: Class) -> Val<'_> {
+    Val::new(table.ty, table.flow.under(false, class))
 }
 
 /// The functions whose arguments and result are of one type each.

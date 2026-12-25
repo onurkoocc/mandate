@@ -16,6 +16,7 @@ use crate::ir::{
     Arm, At, BinaryOp, Body, CapabilityKind, Class, DefinitionKind, Expr, ExprKind, Method, Param,
     Part, Program, RecordItem, StepKind, UnaryOp,
 };
+use crate::refusal::{MAX_REFUSALS, add, listed};
 
 /// After so many looked-at expressions the arguments of a call count as one,
 /// so that a program cannot make the check take forever.
@@ -70,6 +71,9 @@ pub fn check(program: &Program) -> Result<Checked, Vec<Refusal>> {
     };
     let mut refusals = Vec::new();
     for (name, definition) in super::in_order(program) {
+        if refusals.len() == MAX_REFUSALS {
+            break;
+        }
         let flows = match &definition.kind {
             DefinitionKind::Record { fields } => vec![Flow::plain(); fields.len()],
             DefinitionKind::Contract { params, .. } | DefinitionKind::Fn { params, .. } => {
@@ -114,7 +118,7 @@ impl<'a> Values<'a> {
                 for refusal in self.refusals.drain(..) {
                     let known = |r: &Refusal| r.reason == refusal.reason && r.at.0 == refusal.at.0;
                     if !refusals.iter().any(known) {
-                        refusals.push(refusal);
+                        add(refusals, refusal);
                     }
                 }
                 self.results.insert(unit, result);
@@ -161,11 +165,13 @@ impl<'a> Values<'a> {
             }
             DefinitionKind::Contract { params, accept } => {
                 self.params(params, flows);
+                let mut flow = Flow::plain();
                 for criterion in accept {
                     if let Method::Static { test } = &criterion.by {
-                        self.condition(test);
+                        flow = flow.join(&self.condition(test));
                     }
                 }
+                return flow;
             }
             DefinitionKind::Fn {
                 params,
@@ -220,12 +226,12 @@ impl<'a> Values<'a> {
     }
 
     pub fn refuse(&mut self, reason: &'static str, at: At, message: impl Into<String>) {
-        self.refusals.push(Refusal::new(reason, at, message));
+        add(&mut self.refusals, Refusal::new(reason, at, message));
     }
 
     fn refuse_name(&mut self, reason: &'static str, at: At, name: &str, message: String) {
-        self.refusals
-            .push(Refusal::new(reason, at, message).naming(name));
+        let refusal = Refusal::new(reason, at, message).naming(name);
+        add(&mut self.refusals, refusal);
     }
 
     pub fn mismatch(&mut self, at: At, expected: &Ty<'a>, found: &Ty<'a>) {
@@ -571,7 +577,7 @@ impl<'a> Values<'a> {
                 self.refuse(
                     "switch_cases",
                     arm.at,
-                    format!("`{name}` is an enum; its cases are {}.", values.join(", ")),
+                    format!("`{name}` is an enum; its cases are {}.", listed(values)),
                 );
                 return;
             }
@@ -579,7 +585,7 @@ impl<'a> Values<'a> {
                 let message = format!(
                     "`{name}` has no value `{}`; it has {}.",
                     arm.case,
-                    values.join(", ")
+                    listed(values)
                 );
                 let full = format!("{name}.{}", arm.case);
                 self.refuse_name("unknown_enum_value", arm.at, &full, message);
@@ -591,7 +597,7 @@ impl<'a> Values<'a> {
             .copied()
             .collect();
         if !missing.is_empty() {
-            let missing = missing.join(", ");
+            let missing = listed(&missing);
             let message = format!("Add a case for each value of `{name}`; missing: {missing}.");
             self.refuse_name("switch_cases", at, &missing, message);
         }
@@ -632,20 +638,28 @@ impl<'a> Values<'a> {
             return Val::new(Ty::Source, Flow::new(false, val.flow.all().class));
         }
         let all: Vec<&str> = fields.iter().map(|(field, _)| *field).collect();
-        let message = format!(
-            "{} has no field `{name}`; it has {}.",
-            val.ty,
-            all.join(", ")
-        );
+        let message = format!("{} has no field `{name}`; it has {}.", val.ty, listed(&all));
         self.refuse_name("unknown_record_field", at, name, message);
         Val::unknown()
     }
 
     /// The fields that a spread gives, or `None` when they are not known.
-    fn spread(&mut self, e: &'a Expr) -> Option<Vec<(&'a str, Val<'a>)>> {
+    /// `seen` counts the spreads of each record type in one record: a third of
+    /// one type gives nothing that the second did not.
+    fn spread(
+        &mut self,
+        e: &'a Expr,
+        seen: &mut BTreeSet<(&'a str, bool)>,
+    ) -> Option<Vec<(&'a str, Val<'a>)>> {
         let val = self.expr(e, None);
         if val.ty == Ty::Unknown {
             return None;
+        }
+        if let Ty::Record(name) = val.ty
+            && !seen.insert((name, false))
+            && !seen.insert((name, true))
+        {
+            return Some(Vec::new());
         }
         let Some(fields) = val.ty.fields(self.program) else {
             let message = format!(
@@ -666,8 +680,11 @@ impl<'a> Values<'a> {
     fn typed_record(&mut self, at: At, name: &'a str, items: &'a [RecordItem]) -> Val<'a> {
         let ty = Ty::Record(name);
         let fields = ty.fields(self.program).unwrap_or_default();
+        let all_written: BTreeSet<&str> = items.iter().filter_map(written_name).collect();
         let mut written: BTreeMap<&str, Flow<'a>> = BTreeMap::new();
-        let mut copied: BTreeMap<&str, Vec<(At, Val<'a>)>> = BTreeMap::new();
+        let mut copied: BTreeMap<&str, (At, Val<'a>)> = BTreeMap::new();
+        let mut twice = BTreeSet::new();
+        let mut spread_types = BTreeSet::new();
         let mut known = true;
         for item in items {
             match item {
@@ -678,10 +695,15 @@ impl<'a> Values<'a> {
                     };
                     written.insert(name, val.flow);
                 }
-                RecordItem::Spread(e) => match self.spread(e) {
+                RecordItem::Spread(e) => match self.spread(e, &mut spread_types) {
                     Some(given) => {
                         for (name, val) in given {
-                            copied.entry(name).or_default().push((e.at, val));
+                            if all_written.contains(name) || twice.contains(name) {
+                                continue;
+                            }
+                            if copied.insert(name, (e.at, val)).is_some() {
+                                twice.insert(name);
+                            }
                         }
                     }
                     None => known = false,
@@ -694,29 +716,29 @@ impl<'a> Values<'a> {
                 flows.push(flow);
                 continue;
             }
-            let given = copied.remove(field).unwrap_or_default();
-            flows.push(match given.as_slice() {
-                [(spread, val)] => {
+            if twice.contains(field) {
+                let message =
+                    format!("Two spreads give the field `{field}`; write it out yourself.");
+                self.refuse_name("duplicate_record_field", at, field, message);
+                flows.push(Flow::plain());
+                continue;
+            }
+            flows.push(match copied.remove(field) {
+                Some((spread, val)) => {
                     if !takes(ty, &val.ty) {
                         let message = format!(
                             "The field `{field}` of `{name}` is {ty}, and the copied one is {}; write it out.",
                             val.ty
                         );
-                        self.refuse_name("type_error", *spread, field, message);
+                        self.refuse_name("type_error", spread, field, message);
                     }
-                    val.flow.clone()
+                    val.flow
                 }
-                [] => {
+                None => {
                     if known {
                         let message = format!("Give `{name}` its field `{field}` of type {ty}.");
                         self.refuse_name("missing_record_field", at, field, message);
                     }
-                    Flow::plain()
-                }
-                _ => {
-                    let message =
-                        format!("Two spreads give the field `{field}`; write it out yourself.");
-                    self.refuse_name("duplicate_record_field", at, field, message);
                     Flow::plain()
                 }
             });
@@ -736,6 +758,7 @@ impl<'a> Values<'a> {
         let mut fields: Vec<(&'a str, Val<'a>)> = Vec::new();
         let mut places: BTreeMap<&str, (usize, bool)> = BTreeMap::new();
         let mut twice = BTreeSet::new();
+        let mut spread_types = BTreeSet::new();
         for item in items {
             let (given, is_written) = match item {
                 RecordItem::Field { at, name, value } => {
@@ -747,7 +770,7 @@ impl<'a> Values<'a> {
                     (vec![(name.as_str(), val)], true)
                 }
                 RecordItem::Spread(e) => {
-                    let Some(given) = self.spread(e) else {
+                    let Some(given) = self.spread(e, &mut spread_types) else {
                         return Val::unknown();
                     };
                     (given, false)
@@ -852,6 +875,13 @@ impl<'a> Values<'a> {
             }
         }
         result.unwrap_or(Val::unknown())
+    }
+}
+
+fn written_name(item: &RecordItem) -> Option<&str> {
+    match item {
+        RecordItem::Field { name, .. } => Some(name),
+        RecordItem::Spread(_) => None,
     }
 }
 
