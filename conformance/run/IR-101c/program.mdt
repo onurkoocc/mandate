@@ -1,0 +1,15 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+contract Under(most: Text, no: Text) {
+  accept other "It is another number" by static no != most
+}
+
+workflow Case(no: Text, most: Text) -> Text
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  verify no against Under(most, no)
+}

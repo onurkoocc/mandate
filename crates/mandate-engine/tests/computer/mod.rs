@@ -11,6 +11,7 @@ use mandate_engine::{
     Adapters, Asked, Call, Called, Engine, Error, Form, Found, Model, Outside, Places, Settings,
 };
 use mandate_lang::canonical::digest;
+use mandate_lang::ir::Class;
 use mandate_lang::lock::{Assurance, Library, Package, Pin, Portable, Retest, join, open_file};
 use mandate_ledger::{Host, Ledger, base64url, raw_digest};
 use mandate_runtime::Json;
@@ -74,6 +75,18 @@ pub fn manifest(time_ms: i64) -> Json {
         "output_schema":{{"type":"object"}},"time_ms":{time_ms},"output_bytes":1048576}}}}}}"#,
         targets.join(",")
     ))
+}
+
+/// The same adapter, whose write is repeated under the name of its file.
+pub fn keyed() -> Json {
+    let plain = manifest(60_000).to_canonical();
+    let write = r#""effect":"write","input_schema":{"type":"object"},"key":null"#;
+    assert!(plain.contains(write), "{plain}");
+    let schema = r#"{"properties":{"name":{"type":"string"}},"type":"object"}"#;
+    let named = format!(r#""effect":"write","input_schema":{schema},"key":"name""#);
+    let named = plain.replace(write, &named);
+    let named = named.replace("non_retryable", "idempotent");
+    Json::read(named.as_bytes()).unwrap()
 }
 
 pub fn package() -> Package {
@@ -166,6 +179,8 @@ pub struct Computer {
     /// What the adapter says to its next calls; a write is done when nothing
     /// is left.
     pub said: RefCell<VecDeque<Called>>,
+    /// What the roles may see, other than all but the restricted.
+    pub sees: RefCell<BTreeMap<String, Class>>,
     /// What happens during the next call.
     pub during: RefCell<Option<During>>,
 }
@@ -185,6 +200,7 @@ impl Computer {
             host: KeyPair::from_seed(Seed::new([9; 32])),
             manifest: manifest(60_000),
             said: RefCell::default(),
+            sees: RefCell::default(),
             during: RefCell::default(),
         }
     }
@@ -204,7 +220,7 @@ impl Computer {
             keys: keys.iter().map(|key| key.known()).collect(),
             origin: None,
             answer_within: None,
-            sees: BTreeMap::new(),
+            sees: self.sees.borrow().clone(),
             assurance: None,
             retention_days,
             worker: worker.to_owned(),

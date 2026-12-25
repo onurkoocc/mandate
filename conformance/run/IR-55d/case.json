@@ -1,0 +1,131 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-55d",
+  "title": "A run with prices stops at its limit in money, asks its owner, and holds the prices.",
+  "rules": [
+    "IR-55",
+    "LOCK-63"
+  ],
+  "inputs": {
+    "notes": {
+      "texts": {
+        "a.txt": "1",
+        "b.txt": "2"
+      }
+    }
+  },
+  "model": [
+    {
+      "raw": "{\"no\":\"1\",\"n\":1}",
+      "tokens": 8000
+    },
+    {
+      "raw": "{\"no\":\"2\",\"n\":2}",
+      "tokens": 8000
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "expect": {
+        "state": "waiting"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "raise_limits",
+      "limits": {
+        "asks": 1,
+        "seconds": 300,
+        "spend": {
+          "USD": "1"
+        },
+        "tokens": 100000
+      },
+      "card": {
+        "shows": [
+          "0.008",
+          "USD"
+        ]
+      },
+      "expect": {
+        "state": "succeeded"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 2,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "tariff_recorded",
+          "run_running",
+          {
+            "type": "budget_exceeded",
+            "data": {
+              "episode": 1,
+              "dimension": "spend",
+              "currency": "USD"
+            }
+          },
+          {
+            "type": "wait_opened",
+            "data": {
+              "command": "$b",
+              "kind": "budget",
+              "role": "owner"
+            }
+          },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": {
+              "command": "$b",
+              "kind": "raise_limits",
+              "terms": {
+                "limits": {
+                  "asks": 1,
+                  "seconds": 300,
+                  "spend": {
+                    "USD": "1"
+                  },
+                  "tokens": 100000
+                }
+              }
+            }
+          },
+          {
+            "type": "limits_raised",
+            "data": {
+              "to": {
+                "asks": 1,
+                "seconds": 300,
+                "spend": {
+                  "USD": "1"
+                },
+                "tokens": 100000
+              }
+            }
+          },
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": 2
+            }
+          }
+        ]
+      }
+    },
+    "model": {
+      "calls": 2
+    }
+  }
+}

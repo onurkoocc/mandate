@@ -190,7 +190,7 @@ impl Wire {
 }
 
 /// Takes in `bytes`, which follow the unfinished line in `held`.
-fn messages<T>(
+pub(super) fn messages<T>(
     held: &mut Vec<u8>,
     mut bytes: &[u8],
     answer: impl Fn(Json) -> Result<Option<T>, &'static str>,

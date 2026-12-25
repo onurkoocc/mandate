@@ -115,7 +115,7 @@ A **slot** is `{"commit","of","class"}`. `commit` is a commitment under CAN-43,
 ⚓ marks an event that is anchored. `command` is the id of the step. Amounts are
 `{"tokens","steps","asks","seconds","spend":{"USD":"0.5"}}`, each optional,
 with decimal text (CAN-22, CAN-23). In limits an absent member means that there
-is no limit. `seconds` counts only the time in the state `running` (IR-56). `?`
+is no limit. `seconds` is the time that IR-56 of [`ir.md`](ir.md) counts. `?`
 marks a member that may be `null`.
 
 ### State of the run
@@ -136,6 +136,10 @@ marks a member that may be `null`.
 | `cancel_requested` | `by`: `person` or `halt` | nothing more is sent |
 
 `mode` is `test`, `dry_run`, `supervised` or `live`. `trigger` is `manual`.
+`lease_acquired.reason` is `start` for the first worker and `resume` when the
+worker before let go. It is `worker_gone` when that worker is known to have ended,
+such as one from before the computer was started again, and `takeover` when it was
+only silent for too long.
 `assurance` holds the three settings in force (LOCK-14). The
 manifest holds the files and folders of the run. A card is
 `{"locale","template","text":⟨card⟩,"hidden"}`, where `hidden` counts the
@@ -289,6 +293,9 @@ result.
 - **JNL-29** (vector). `limits_raised.from` are the limits in force. `to` has the
   same members and currencies, so a raise neither adds a limit nor takes one
   away, and none is lower. Refused as `limits_mismatch`.
+- **JNL-91** (vector). `budget_exceeded` with the dimension `seconds` stands only
+  where the time counted by IR-56, up to this event, has reached the limit in
+  force. Refused as `limits_mismatch`.
 - **JNL-30** (vector). A `static` criterion names no decision. A
   `human.approve` criterion names the decision on the question whose `about`
   equals the record's `command`, `contract`, `contract_digest`, `criterion` and
@@ -518,7 +525,7 @@ It reads the export and a trust document, and nothing else:
 | 6 Payloads | JNL-10, JNL-15, JNL-63, JNL-64; each `present` value gives its commitment, each `data` its digest; an erased one is really absent | above, `payload_mismatch`, `payload_after_erase`, `erasure_mismatch` |
 | 7 Evidence | JNL-45, JNL-46, JNL-48 | above |
 | 8 Decisions | each `id` is the digest of its record | `decision_mismatch` |
-| 9 Replay | JNL-20 to JNL-38, JNL-48 for `about`, JNL-52, JNL-66, JNL-80 to JNL-84, every step of `decision.md` but DEC-64 | above |
+| 9 Replay | JNL-20 to JNL-38, JNL-48 for `about`, JNL-52, JNL-66, JNL-80 to JNL-84, JNL-91, every step of `decision.md` but DEC-64 | above |
 
 - **JNL-72** (vector). The result is one of: `verified` (exit code 0); `broken`
   (1); `unreadable`, when step 1 cannot read the file, and `unsupported`, for an

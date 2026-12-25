@@ -1,0 +1,16 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{write_new_csv}
+
+role owner "Owner"
+output out: Folder "Results"
+type Row = { no: Text }
+
+workflow Case(no: Text) -> Bool
+  owner owner
+  caps [fs.write_new(out)]
+  budget { time: 11m }
+{
+  write_new_csv(out, "{no}.csv", [Row { no: no }])
+  true
+}

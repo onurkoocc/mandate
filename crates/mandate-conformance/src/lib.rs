@@ -18,4 +18,4 @@ mod world;
 pub use case::{Case, Source};
 pub use run::{Outcome, Verifier, run_case};
 pub use runtime::{Act, Answer, Form, NotImplemented, Reply, Runtime};
-pub use world::{Called, Member, Modelled, Moment, World};
+pub use world::{Called, Member, Modelled, Moment, Revision, World};

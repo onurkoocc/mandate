@@ -15,11 +15,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use mandate_engine::{Called, Deed, Form};
-use mandate_lang::lock::Library;
+use mandate_lang::ir::Class;
+use mandate_lang::lock::{Library, Package};
 
 use computer::{
-    Computer, DAY, Key, PROGRAM, approve, binding, count, journal, manifest, package, package_of,
-    refused, start, text,
+    Computer, DAY, Key, PROGRAM, approve, binding, count, journal, keyed, manifest, package,
+    package_of, refused, start, text,
 };
 
 #[test]
@@ -113,6 +114,118 @@ fn what_is_kept_too_long_is_erased_and_the_replay_says_so() {
     assert_eq!(journal(&mut engine, &run).len(), events.len());
     drop(engine);
     computer.engine(&[&key], Some(2));
+}
+
+/// Two runs of it write one file in common and one of their own.
+fn sharing(computer: &mut Computer) -> Package {
+    computer.manifest = keyed();
+    let own = "  write_new_csv(out, \"{no}.csv\", [Row { no: no }])\n";
+    let both = format!("  write_new_csv(out, \"all.csv\", [Row {{ no: \"all\" }}])\n{own}");
+    package_of(&PROGRAM.replace(own, &both), &computer.manifest, &[])
+}
+
+#[test]
+fn a_value_that_two_runs_cite_is_kept_until_it_is_due_in_both() {
+    let (mut computer, key) = (Computer::new("shared"), Key::new(1));
+    let package = sharing(&mut computer);
+    let binding = binding(&package, &[&key]);
+    let mut engine = computer.engine(&[&key], Some(2));
+    approve(&mut engine, &package, &binding, "live", &key);
+    let (first, _) = start(&mut engine, &package, &binding, "live", "A-1").unwrap();
+    computer.now.set(computer.now.get() + DAY);
+    let (second, _) = start(&mut engine, &package, &binding, "live", "A-2").unwrap();
+    assert_eq!(count(&journal(&mut engine, &second), "operation_reused"), 1);
+    assert_eq!(computer.writes.borrow().len(), 3);
+    computer.now.set(computer.now.get() + DAY);
+    engine.tick().unwrap();
+    assert!(count(&journal(&mut engine, &first), "payload_erased") > 0);
+    assert_eq!(count(&journal(&mut engine, &second), "payload_erased"), 0);
+    assert!(engine.replay(&second, None).unwrap().complete);
+    computer.now.set(computer.now.get() + DAY);
+    engine.tick().unwrap();
+    assert!(count(&journal(&mut engine, &second), "payload_erased") > 0);
+    assert!(!engine.replay(&second, None).unwrap().complete);
+}
+
+#[test]
+fn a_value_that_an_open_run_cites_waits_for_its_end() {
+    let (mut computer, key) = (Computer::new("waits"), Key::new(1));
+    let package = sharing(&mut computer);
+    let binding = binding(&package, &[&key]);
+    let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &binding, "live", &key);
+    let (first, _) = start(&mut engine, &package, &binding, "live", "A-1").unwrap();
+    let (second, state) = start(&mut engine, &package, &binding, "supervised", "A-2").unwrap();
+    assert_eq!(state, "waiting");
+    assert_eq!(count(&journal(&mut engine, &second), "operation_reused"), 1);
+    let form = Form::Erasure {
+        run: &first,
+        purpose: "receipt",
+    };
+    let prepared = engine.prepare("ana", &form).unwrap();
+    assert!(prepared.card.contains(&second), "{}", prepared.card);
+    engine.decide(&key.sign(&prepared.record), None).unwrap();
+    assert_eq!(count(&journal(&mut engine, &first), "payload_erased"), 1);
+    assert_eq!(count(&journal(&mut engine, &second), "payload_erased"), 0);
+    assert_eq!(refused(engine.prepare("ana", &form)), "nothing_to_erase");
+    assert_eq!(engine.cancel(&second).unwrap().state, "cancelled");
+    let prepared = engine.prepare("ana", &form).unwrap();
+    engine.decide(&key.sign(&prepared.record), None).unwrap();
+    assert_eq!(count(&journal(&mut engine, &first), "payload_erased"), 2);
+    assert_eq!(count(&journal(&mut engine, &second), "payload_erased"), 1);
+}
+
+#[test]
+fn an_approval_holds_for_the_binding_that_it_names() {
+    let (computer, key, package) = (Computer::new("bound"), Key::new(1), package());
+    let approved = binding(&package, &[&key]);
+    let other = binding(&package, &[&key, &Key::new(2)]);
+    let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &other, "supervised", &key);
+    approve(&mut engine, &package, &approved, "live", &key);
+    let started = start(&mut engine, &package, &other, "live", "A-1");
+    assert_eq!(refused(started), "package_not_approved");
+    assert!(start(&mut engine, &package, &approved, "live", "A-1").is_ok());
+}
+
+#[test]
+fn a_question_is_not_shown_to_a_role_that_may_no_longer_see_it() {
+    let program = PROGRAM
+        .replace("{write_new_csv}", "{read_csv, write_new_csv}")
+        .replace(
+            "output out",
+            "input rows: File \"Rows\" class confidential\noutput out",
+        )
+        .replace("caps [", "caps [fs.read(rows), ")
+        .replace(
+            "{\n  write",
+            "{\n  let r = read_csv(rows, as: Row)\n  ignore(r.rejected, \"none\")\n  write",
+        )
+        .replace("[Row { no: no }]", "r.rows");
+    let (computer, key) = (Computer::new("sees"), Key::new(1));
+    let rows = r#"{"columns":["no"],"file":"rows.csv","rows":[{"no":"A-1"}]}"#;
+    let read = Called::Done(rows.as_bytes().to_vec());
+    computer.said.borrow_mut().push_back(read);
+    let package = package_of(&program, &computer.manifest, &[]);
+    let binding = binding(&package, &[&key]);
+    let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &binding, "supervised", &key);
+    let (run, state) = start(&mut engine, &package, &binding, "supervised", "A-1").unwrap();
+    assert_eq!(state, "waiting");
+    drop(engine);
+    let form = Form::Question {
+        run: &run,
+        nth: 1,
+        deed: Deed::Approve,
+    };
+    let public = [("owner".to_owned(), Class::Internal)];
+    computer.sees.borrow_mut().extend(public);
+    let mut engine = computer.engine(&[&key], None);
+    assert_eq!(refused(engine.prepare("ana", &form)), "not_visible_to_role");
+    drop(engine);
+    computer.sees.borrow_mut().clear();
+    let mut engine = computer.engine(&[&key], None);
+    assert!(engine.prepare("ana", &form).is_ok());
 }
 
 #[test]

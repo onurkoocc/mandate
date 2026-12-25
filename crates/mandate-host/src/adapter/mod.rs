@@ -484,6 +484,29 @@ fn reply(message: Json, id: &Json) -> Result<Option<Reply>, &'static str> {
     }
 }
 
+/// The result that answers the request `id` in the lines of an adapter, which
+/// come in pieces, read as a [`Server`] reads them; `null` is an error of the
+/// adapter. It is a door for the fuzz tests of `mandate-proof`.
+///
+/// # Errors
+///
+/// `adapter_protocol`.
+#[doc(hidden)]
+pub fn answer_in<'b>(
+    pieces: impl IntoIterator<Item = &'b [u8]>,
+    id: u32,
+) -> Result<Option<Json>, &'static str> {
+    let id = Json::Number(id.to_string());
+    let (mut held, mut found) = (Vec::new(), None);
+    for piece in pieces {
+        wire::messages(&mut held, piece, |message| reply(message, &id), &mut found)?;
+    }
+    Ok(found.map(|reply| match reply {
+        Reply::Result(result) => Json::Object(result),
+        Reply::Error => Json::Null,
+    }))
+}
+
 /// The fault of a typed refusal, and `None` for anything that is not exactly
 /// one.
 fn not_applied(content: &Json) -> Option<String> {

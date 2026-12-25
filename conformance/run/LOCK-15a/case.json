@@ -1,0 +1,117 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-15a",
+  "title": "Neither a test, a dry run nor the runs of another package count as supervised runs of this one.",
+  "rules": [
+    "LOCK-15"
+  ],
+  "approved": "live",
+  "assurance": {
+    "supervised_runs": 1
+  },
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "mode": "test",
+      "expect": {
+        "state": "succeeded"
+      }
+    },
+    {
+      "do": "start",
+      "run": "b",
+      "mode": "dry_run",
+      "expect": {
+        "state": "succeeded"
+      }
+    },
+    {
+      "do": "start",
+      "run": "c",
+      "program": "other",
+      "mode": "supervised",
+      "expect": {
+        "state": "succeeded"
+      }
+    },
+    {
+      "do": "start",
+      "run": "d",
+      "program": "other",
+      "expect": {
+        "state": "succeeded"
+      }
+    },
+    {
+      "do": "start",
+      "run": "e",
+      "expect": {
+        "refused": "supervised_runs_missing"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": true
+            }
+          }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": true
+            }
+          }
+        ]
+      },
+      "c": {
+        "state": "succeeded",
+        "result": false,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": false
+            }
+          }
+        ]
+      },
+      "d": {
+        "state": "succeeded",
+        "result": false,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": false
+            }
+          }
+        ]
+      }
+    }
+  }
+}

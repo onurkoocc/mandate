@@ -433,6 +433,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mandate-proof"
+version = "1.0.0"
+dependencies = [
+ "ed25519-compact",
+ "mandate-card",
+ "mandate-engine",
+ "mandate-files",
+ "mandate-host",
+ "mandate-lang",
+ "mandate-ledger",
+ "mandate-runtime",
+ "verify-journal",
+]
+
+[[package]]
 name = "mandate-runtime"
 version = "1.0.0"
 dependencies = [

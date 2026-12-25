@@ -202,10 +202,16 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 - **IR-54** (vector). `asks` MUST NOT be below the sum of every `max` of
   `ask_each`, one for each `ask`, and one for each human criterion of each
   `verify`. Refused as `asks_too_low`.
-- **IR-56** (case). `time_minutes` counts the time in which the run works, not
-  the time in which it waits for a person: the clock runs while the state of the
-  run is `running` ([`journal.md`](journal.md)). How long a question stays open
-  is its own deadline.
+- **IR-56** (case). `time_minutes` counts the time in which a worker drives the
+  run, as the events of [`journal.md`](journal.md) show it: from one event to the
+  next, at most 10 minutes each time, and only from an event after which the run
+  is `running`. The time before a `lease_acquired` with the reason `worker_gone`
+  does not count, since nothing shows how long that worker still lived; but it
+  counts from the fourth such event on after the last `run_running`, so that a
+  worker that dies again and again reaches the limit. So neither a wait for a
+  person nor a computer that was switched off uses up the limit, and one call or
+  one sleep of the computer counts as 10 minutes at most. How long a question
+  stays open is its own deadline.
 - **IR-55** (case). A run that reaches a limit stops with the limit's name
   before the step that would pass it. A question about a budget counts against
   `asks` too.

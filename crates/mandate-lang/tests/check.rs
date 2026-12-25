@@ -497,6 +497,20 @@ fn what_a_model_wrote() {
 }
 
 #[test]
+fn a_reading_on_either_side_of_a_choice_is_still_a_reading() {
+    let read = "must(first(r.done), \"none\").value.n";
+    for (one, other) in [("3", read), (read, "3")] {
+        let source = model(&format!(
+            " let v = if len(d.rows) > 1 {{ {one} }} else {{ {other} }}\n if v > 1 {{ 1 }} else {{ 2 }}"
+        ));
+        refused(&source, "not_accepted", "v > 1");
+    }
+    accepted(&model(
+        " ignore(r.done, \"a\")\n let v = if len(d.rows) > 1 { 3 } else { 4 }\n if v > 1 { 1 } else { 2 }",
+    ));
+}
+
+#[test]
 fn a_person_releases_the_row() {
     let ask = |then: &str| {
         model(&format!(
@@ -832,6 +846,10 @@ fn what_restricted_rows_tell() {
         ),
         (format!(" let f = filter(rows, q => {pick})\n"), names),
         (format!(" let f = sort(rows, q => {pick})\n"), names),
+        (
+            format!(" let f = group(rows, by: q => {{ a: {pick} }}, as: (k, g) => {{ no: \"a\" }})\n"),
+            names,
+        ),
         (
             format!(" let f = group(rows, by: q => {pick}, as: (k, g) => {{ no: \"a\" }})\n"),
             names,

@@ -11,7 +11,7 @@ type Got = { no: Text, n: Int }
 workflow Case() -> Int
   owner owner
   caps [fs.read(notes), model.infer(max_class: confidential)]
-  budget { time: 2h, tokens: 100k, spend: 1.00 USD, asks: 1 }
+  budget { time: 5m, tokens: 100k, spend: 1.00 USD, asks: 1 }
 {
   let d = read_text_folder(notes)
   ignore(d.rejected, "none")

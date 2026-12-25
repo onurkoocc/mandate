@@ -1,0 +1,56 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-56a",
+  "title": "A service that no longer names the revision of its model stops a run that was approved for one.",
+  "rules": [
+    "LOCK-56"
+  ],
+  "inputs": {
+    "notes": {
+      "texts": {
+        "a.txt": "1",
+        "b.txt": "2"
+      }
+    }
+  },
+  "model": [
+    {
+      "raw": "{\"no\":\"1\",\"n\":1}"
+    },
+    {
+      "raw": "{\"no\":\"2\",\"n\":2}",
+      "revision": null
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "expect": {
+        "state": "failed"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "run_failed",
+            "data": {
+              "fault": "model_changed"
+            }
+          }
+        ]
+      }
+    },
+    "model": {
+      "calls": 2
+    }
+  }
+}

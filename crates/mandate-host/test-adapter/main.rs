@@ -184,8 +184,20 @@ mod adapter {
         };
         let how = string(&input, "do");
         match how.as_str() {
-            "refuse" => {
-                let refusal = object([("status", text("not_applied")), ("fault", text("closed"))]);
+            "refuse" | "refuse_unknown" | "refuse_and_more" | "refuse_in_words" => {
+                let (status, fault) = match how.as_str() {
+                    "refuse_unknown" => ("unknown", "closed"),
+                    "refuse_in_words" => ("not_applied", "It is closed"),
+                    _ => ("not_applied", "closed"),
+                };
+                let mut refusal = members(Some(&object([
+                    ("status", text(status)),
+                    ("fault", text(fault)),
+                ])));
+                if how == "refuse_and_more" {
+                    refusal.insert("line".to_owned(), text("1"));
+                }
+                let refusal = Json::Object(refusal);
                 return say(&answer(id, "result", result(refusal, true)));
             }
             "error_before" => return say(&error("-32602")),

@@ -1,0 +1,25 @@
+mandate @ 1.0
+module test.twin @ 1.0
+use adapters.text.{read_text_folder}
+use std.table.{check, infer_each, select}
+
+role owner "Owner"
+input notes: Folder "Notes"
+type Got = { sure: Dec }
+contract Sure(r: Reading<Document, Got>) {
+  accept sure "It is between 0 and 1" by static r.value.sure >= 0 and r.value.sure <= 1
+}
+
+workflow Twin() -> List<Dec>
+  owner owner
+  caps [fs.read(notes), model.infer(max_class: confidential)]
+  budget { time: 30d, tokens: 100k, spend: 1.00 USD }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none")
+  let r = infer_each(d.rows, as: Got, give: x => x.text, prompt: "How sure?")
+  ignore(r.failed, "none")
+  let c = check(r.done, Sure)
+  ignore(c.open, "none")
+  select(c.accepted, x => x.value.sure)
+}

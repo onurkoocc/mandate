@@ -299,7 +299,7 @@ const texts = {
     ...[
       ["a path to the folder above", "../a.csv"], ["a path from a drive", "C:/a.csv"], ["a path with a backslash", "b\\\\a.csv"],
       ["no name", ""], ["an ending alone", ".csv"], ["another ending", "a.exe"], ["the ending in capitals", "a.CSV"], ["a space at the start", " a.csv"],
-      ["a device of Windows", "Nul.csv"], ["129 characters", `${"a".repeat(125)}.csv`],
+      ["a device of Windows", "Nul.csv"], ["a device of Windows and a space", "con .csv"], ["a port of Windows and spaces", "COM1  .v1.csv"], ["129 characters", `${"a".repeat(125)}.csv`],
       ["a path before a value", "../{day}.csv"], ["another ending after a value", "{day}.exe"],
     ].map(([n, to]) => swap(`a file name: ${n}`, ["IR-66"], '"a-{day}.csv"', `"${to}"`, { refused: "file_name" })),
     ...[

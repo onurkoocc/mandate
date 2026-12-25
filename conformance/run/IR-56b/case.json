@@ -1,0 +1,85 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-56b",
+  "title": "A worker that slept for three hours and went on has worked ten minutes of them.",
+  "rules": [
+    "IR-56"
+  ],
+  "interrupt": [
+    {
+      "after_commit": "run_running",
+      "meanwhile": [
+        {
+          "do": "advance",
+          "by": "3h"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": {
+        "no": "A-1"
+      },
+      "expect": {
+        "state": "succeeded"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "action_prepared",
+            "data": {
+              "command": "$w"
+            },
+            "later": "3h"
+          },
+          {
+            "type": "action_authorized",
+            "data": {
+              "command": "$w",
+              "by": "policy"
+            }
+          },
+          {
+            "type": "action_committed",
+            "data": {
+              "command": "$w",
+              "visit": 1
+            }
+          },
+          {
+            "type": "action_confirmed",
+            "data": {
+              "command": "$w",
+              "visit": 1
+            }
+          },
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": true
+            }
+          }
+        ]
+      }
+    },
+    "world": {
+      "adapters.csv.write_new_csv": {
+        "calls": 1,
+        "applied": 1
+      }
+    }
+  }
+}

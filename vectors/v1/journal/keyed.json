@@ -3,6 +3,9 @@
  "words": "made-up ledger value",
  "values": [
   {
+   "rules": [
+    "JNL-13"
+   ],
    "statement": {
     "format": "mandate/operation/1.0",
     "destination": "made-up",
@@ -12,6 +15,9 @@
    "result": "hmac-sha256:dc5e34ada66846fec017137bf3cc232dc458ca5b344015504e8d941fed8e4d5d"
   },
   {
+   "rules": [
+    "JNL-14"
+   ],
    "statement": {
     "format": "mandate/idempotency/1.0",
     "destination": "made-up",

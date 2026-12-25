@@ -41,6 +41,8 @@ const EXCLUDED: &[&str] = &[
     "mandate-ledger",
     // The host is what opens the files of a run and starts its adapters.
     "mandate-host",
+    // The proofs are tests alone: there is no library to check.
+    "mandate-proof",
 ];
 
 /// The files under a crate's `src/` that are not library code: the `main.rs`

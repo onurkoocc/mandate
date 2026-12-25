@@ -1,0 +1,121 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-93",
+  "title": "A question takes an answer of its own type and no other.",
+  "rules": [
+    "IR-93"
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "expect": {
+        "state": "waiting"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": "open",
+      "expect": {
+        "refused": "wrong_answer"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "expect": {
+        "refused": "wrong_answer"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": 1,
+      "expect": {
+        "refused": "wrong_answer"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": {
+        "$enum": "State.gone"
+      },
+      "expect": {
+        "refused": "wrong_answer"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": {
+        "$enum": "Other.open"
+      },
+      "expect": {
+        "refused": "wrong_answer"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": {
+        "$enum": "State.open"
+      },
+      "expect": {
+        "state": "succeeded"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "wait_opened",
+            "data": {
+              "command": "$q",
+              "kind": "answer"
+            }
+          },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": {
+              "command": "$q",
+              "payload": {
+                "$enum": "State.open"
+              }
+            }
+          },
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": true
+            }
+          }
+        ]
+      }
+    }
+  }
+}

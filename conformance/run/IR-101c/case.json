@@ -1,0 +1,51 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-101c",
+  "title": "What verify gives is the value that was verified, wherever it stands in the contract.",
+  "rules": [
+    "IR-101"
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": {
+        "no": "A-1",
+        "most": "A-9"
+      },
+      "expect": {
+        "state": "succeeded"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": "A-1",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": {
+              "contract": "Under",
+              "criterion": "other",
+              "passed": true,
+              "command": "$v",
+              "subject": { "most": "A-9", "no": "A-1" }
+            }
+          },
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": "A-1"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -146,6 +146,7 @@ class Witness {
   }
   on_run_succeeded(d) { this.emit("run_succeeded", { result: this.slot("result", d.result ?? null), outputs: [] }); }
   on_run_failed(d) { this.emit("run_failed", { fault: d.fault, command: d.command ?? null, detail: d.detail === undefined ? null : this.slot("detail", d.detail) }); }
+  on_tariff_recorded() { this.emit("tariff_recorded", { tariff: this.slot("tariff", { made: "up" }) }); }
   on_cancel_requested(d) { this.emit("cancel_requested", { by: d.by ?? "person" }); }
   on_budget_exceeded(d) { this.emit("budget_exceeded", { currency: null, ...d }); }
   on_command_dispatched(d) {

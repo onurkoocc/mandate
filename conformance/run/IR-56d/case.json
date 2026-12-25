@@ -1,0 +1,80 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-56d",
+  "title": "The time in which a worker was silent and alive is spent when another one takes its run.",
+  "rules": [
+    "IR-56"
+  ],
+  "inputs": {
+    "list": {
+      "file": "list.csv",
+      "rows": [
+        {
+          "no": "A-1"
+        }
+      ]
+    }
+  },
+  "script": [
+    {
+      "on": "adapters.csv.read_csv",
+      "nth": 1,
+      "do": "apply",
+      "meanwhile": [
+        {
+          "do": "advance",
+          "by": "11m"
+        },
+        {
+          "do": "resume",
+          "run": "a",
+          "worker": "another",
+          "expect": {
+            "state": "failed"
+          }
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "expect": {
+        "refused": "stale_lease"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "budget_exceeded",
+            "later": "11m",
+            "data": {
+              "episode": 1,
+              "dimension": "seconds"
+            }
+          },
+          {
+            "type": "run_failed",
+            "data": {
+              "fault": "seconds"
+            }
+          }
+        ]
+      }
+    },
+    "world": {
+      "adapters.csv.read_csv": {
+        "calls": 1
+      }
+    }
+  }
+}

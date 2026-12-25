@@ -30,6 +30,9 @@
   {
    "name": "erase-after-new-binding",
    "why": "The owner lost the key of the run and approved a binding with a new one.",
+   "rules": [
+    "DEC-64"
+   ],
    "kind": "erase",
    "role": "owner",
    "binding": null,
@@ -58,6 +61,9 @@
   {
    "name": "erase-under-old-binding",
    "why": "No later binding was approved.",
+   "rules": [
+    "DEC-64"
+   ],
    "kind": "erase",
    "role": "owner",
    "binding": null,
@@ -78,6 +84,9 @@
   {
    "name": "erase-of-dry-run",
    "why": "The package was never approved, so the binding of the run counts.",
+   "rules": [
+    "DEC-64"
+   ],
    "kind": "erase",
    "role": "owner",
    "binding": null,
@@ -93,6 +102,9 @@
   {
    "name": "reconcile-after-new-binding",
    "why": "An open send is settled with the new key. The record still names the binding of the run.",
+   "rules": [
+    "DEC-64"
+   ],
    "kind": "reconcile",
    "role": "owner",
    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
@@ -121,6 +133,9 @@
   {
    "name": "approve-after-new-binding",
    "why": "Any other question of the run keeps its binding.",
+   "rules": [
+    "DEC-64"
+   ],
    "kind": "approve",
    "role": "owner",
    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
@@ -149,6 +164,9 @@
   {
    "name": "package-under-new-binding",
    "why": "A package approval is checked with the binding that it names.",
+   "rules": [
+    "DEC-64"
+   ],
    "kind": "approve_package",
    "role": "owner",
    "binding": "sha256:99c2b3b6fff43d98037a42caea12fe0971757d10c083e13a64b05515fed2bcce",

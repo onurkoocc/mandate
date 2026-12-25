@@ -87,6 +87,9 @@ pub(crate) struct Replay<'a> {
     leased: bool,
     stopped: bool,
     limits: &'a Value,
+    worked: i64,
+    deaths: u32,
+    last: i64,
     commands: BTreeMap<&'a str, Vec<Attempt<'a>>>,
     maps: BTreeMap<&'a str, (i64, bool)>,
     waits: BTreeMap<&'a str, Wait<'a>>,
@@ -98,6 +101,10 @@ pub(crate) struct Replay<'a> {
     pub(crate) notes: usize,
 }
 
+/// The most that one silence counts as work (IR-56).
+const SILENCE: i64 = 600_000;
+/// How many deaths of a worker in a row cost no time (IR-56).
+const DEATHS: u32 = 3;
 const ENDS: [&str; 3] = ["succeeded", "failed", "cancelled"];
 const ASIDE: [&str; 15] = [
     "card_shown",
@@ -163,6 +170,9 @@ pub(crate) fn replay<'a>(export: &'a Export, trust: &'a Trust) -> Step<Replay<'a
         leased: false,
         stopped: false,
         limits: export.accepted().at(1)?.get("limits"),
+        worked: 0,
+        deaths: 0,
+        last: 0,
         commands: BTreeMap::new(),
         maps: BTreeMap::new(),
         waits: BTreeMap::new(),
@@ -202,6 +212,7 @@ impl<'a> Replay<'a> {
 
     fn step(&mut self) -> Check {
         let kind = self.event.get("type").str();
+        self.count_time(kind);
         if kind.starts_with("x_") {
             self.notes = self.notes.saturating_add(1);
             return must(!self.state.is_empty(), "run_order");
@@ -237,6 +248,11 @@ impl<'a> Replay<'a> {
             "charge_possible" => self.charge_possible(),
             "charge_settled" => self.charge_settled(),
             "map_started" | "map_ended" => self.map(kind == "map_started"),
+            "budget_exceeded" => {
+                let limit = self.limits.get("seconds").num().saturating_mul(1000);
+                let reached = self.data("dimension").str() != "seconds" || self.worked >= limit;
+                must(reached, "limits_mismatch")
+            }
             "limits_raised" => self.limits_raised(),
             "wait_opened" => self.wait_opened(),
             "card_shown" => {
@@ -263,6 +279,21 @@ impl<'a> Replay<'a> {
             _ if kind.starts_with("operation_") => self.operation(kind),
             _ => Ok(()),
         }
+    }
+
+    fn count_time(&mut self, kind: &str) {
+        let now = millis(self.at()).unwrap_or(self.last);
+        let died = kind == "lease_acquired" && self.data("reason").str() == "worker_gone";
+        match (self.state, kind) {
+            ("running", _) if died => self.deaths = self.deaths.saturating_add(1),
+            (_, "run_running") => self.deaths = 0,
+            _ => {}
+        }
+        if self.state == "running" && (!died || self.deaths > DEATHS) {
+            let silent = now.saturating_sub(self.last).clamp(0, SILENCE);
+            self.worked = self.worked.saturating_add(silent);
+        }
+        self.last = now;
     }
 
     fn enter(&mut self, state: &'a str) -> Check {
