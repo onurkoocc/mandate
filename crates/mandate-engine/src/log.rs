@@ -19,6 +19,9 @@ pub(crate) const SHARES: &str = "x_request_share";
 pub(crate) const PAUSE: &str = "x_model_wait";
 /// `{"command","attempt","reason"}`: why nobody is asked again.
 pub(crate) const REFUSED: &str = "x_model_refused";
+/// `{"command","attempt","reason"}`: why nobody is asked again although the
+/// request left. Unlike a refusal it holds for the next worker too.
+pub(crate) const HELD: &str = "x_model_held";
 /// `{"command","attempt","bytes_out","bytes_in","proxy","private_root",
 /// "detail"}`: what left this computer, with the address and the digest of the
 /// body in the slot.
@@ -58,6 +61,8 @@ pub(crate) struct Log {
     pub(crate) pauses: BTreeMap<String, Pause>,
     /// Why this drive cannot ask again, by command.
     pub(crate) refused: BTreeMap<String, String>,
+    /// Why a command is not sent again until a person is asked.
+    pub(crate) held: BTreeMap<String, String>,
     /// How often this drive sent a command, by command.
     pub(crate) sent: BTreeMap<String, i64>,
     /// How often this drive got no use of a send, by command and event. What a
@@ -131,6 +136,7 @@ impl Log {
             shares: BTreeMap::new(),
             pauses: BTreeMap::new(),
             refused: BTreeMap::new(),
+            held: BTreeMap::new(),
             sent: BTreeMap::new(),
             failed: BTreeMap::new(),
         }
@@ -194,7 +200,12 @@ impl Log {
                 let reason = text(data, "reason").to_owned();
                 self.refused.insert(command(), reason);
             }
+            HELD => {
+                let reason = text(data, "reason").to_owned();
+                self.held.insert(command(), reason);
+            }
             "run_attention_required" => {
+                self.held.clear();
                 text(data, "reason").clone_into(&mut self.attention);
                 self.failed.clear();
                 self.pauses.clear();

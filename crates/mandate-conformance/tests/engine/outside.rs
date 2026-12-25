@@ -141,6 +141,7 @@ impl Model for Around<'_> {
             world::Modelled::Throttled(after) => Asked::Throttled(after),
             world::Modelled::NotSent => Asked::NotSent,
             world::Modelled::Refused(fault) => Asked::Refused(fault),
+            world::Modelled::Held(fault) => Asked::Held(fault),
             world::Modelled::Lost => Asked::Lost,
             world::Modelled::Die => Asked::Stopped,
         }

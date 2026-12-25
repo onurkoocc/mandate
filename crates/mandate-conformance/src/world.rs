@@ -73,6 +73,9 @@ pub enum Modelled {
     NotSent,
     /// The request is refused, by this name, and nothing was spent.
     Refused(String),
+    /// The request left and may have cost something; by this name it must not
+    /// be sent again before a person has looked.
+    Held(String),
     /// No answer came.
     Lost,
     /// The process has to die now.
@@ -505,6 +508,7 @@ impl<'a> World<'a> {
             Some("refused") => {
                 Modelled::Refused(text(entry, "fault").unwrap_or_default().to_owned())
             }
+            Some("held") => Modelled::Held(text(entry, "fault").unwrap_or_default().to_owned()),
             Some(_) => Modelled::Lost,
             None => Modelled::Text {
                 raw: text(entry, "raw").unwrap_or_default().to_owned(),

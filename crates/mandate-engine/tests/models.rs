@@ -721,3 +721,230 @@ fn a_process_that_keeps_dying_does_not_ask_without_end() {
     assert_eq!(last_reason(&events), "model_unavailable");
     is_whole(&mut engine, &run);
 }
+
+fn paid(fault: &str, revision: Option<&str>, tokens: Option<Tokens>) -> Asked {
+    Asked::Text {
+        raw: br#"{"no":"A-1"}"#.to_vec(),
+        tokens,
+        revision: revision.map(str::to_owned),
+        fault: Some(fault.to_owned()),
+    }
+}
+
+#[test]
+fn a_request_that_left_and_must_not_be_repeated_waits_for_a_person() {
+    let (computer, key) = (Computer::new("held"), Key::new(1));
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    for (said, reason) in [
+        ("model_redirected", "model_redirected"),
+        ("model_failed", "model_failed"),
+        ("made-up words of a service", "model_failed"),
+    ] {
+        computer.asked.borrow_mut().clear();
+        let held = Asked::Held(said.to_owned());
+        computer.answers.borrow_mut().push_back(held);
+        let input = rows(&["A-1", "B-1"]);
+        let begun = engine.start(&package, &binding, &tariffs, "test", &input);
+        let begun = begun.unwrap();
+        assert_eq!(begun.state, "attention_required", "{said}");
+        assert_eq!(computer.asked.borrow().len(), 1);
+        assert!(computer.waits.borrow().is_empty());
+        let events = journal(&mut engine, &begun.run);
+        assert_eq!(last_reason(&events), reason);
+        assert_eq!(count(&events, "command_throttled"), 0);
+        assert_eq!(count(&events, "charge_settled"), 0);
+        let sent = of(&events, "command_dispatched");
+        let lost = of(&events, "charge_possible");
+        assert_eq!(lost.len(), 1);
+        assert_eq!(get(lost[0], "reserved"), get(sent[0], "reserved"));
+        is_whole(&mut engine, &begun.run);
+
+        let answers = [read(10, 5), read(10, 5), read(10, 5), read(10, 5)];
+        computer.answers.borrow_mut().extend(answers);
+        assert_eq!(engine.resume(&begun.run).unwrap().state, "succeeded");
+        assert_eq!(computer.asked.borrow().len(), 5);
+        is_whole(&mut engine, &begun.run);
+    }
+}
+
+#[test]
+fn a_process_that_dies_after_such_a_request_does_not_repeat_it() {
+    let (computer, key) = (Computer::new("held-dead"), Key::new(1));
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    let held = Asked::Held("model_redirected".to_owned());
+    computer.answers.borrow_mut().extend([held, read(10, 5)]);
+    computer.dies_after.set(Some("charge_possible"));
+    let begun = engine.start(&package, &binding, &tariffs, "test", &rows(&["A-1"]));
+    assert_eq!(refused(begun), "stopped");
+    let run = engine.runs().unwrap()[0].run.clone();
+    assert_eq!(engine.resume(&run).unwrap().state, "attention_required");
+    assert_eq!(computer.asked.borrow().len(), 1);
+    let events = journal(&mut engine, &run);
+    assert_eq!(last_reason(&events), "model_redirected");
+    is_whole(&mut engine, &run);
+    assert_eq!(engine.resume(&run).unwrap().state, "succeeded");
+    assert_eq!(computer.asked.borrow().len(), 2);
+    is_whole(&mut engine, &run);
+}
+
+#[test]
+fn a_model_that_is_another_one_or_elsewhere_is_paid_once_and_waits_for_a_person() {
+    let (computer, key) = (Computer::new("another"), Key::new(1));
+    let package = package(&computer);
+    let plain = model("small", "null", "null");
+    let fixed = plain.replace("\"revision\":null", "\"revision\":\"one\"");
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    let tokens = Some(Tokens {
+        input: 10,
+        output: 5,
+        ..Tokens::default()
+    });
+    for (model, fault, tokens) in [
+        (&plain, "model_changed", tokens),
+        (&plain, "model_changed", None),
+        (&plain, "model_not_local", tokens),
+        (&fixed, "model_not_local", tokens),
+    ] {
+        computer.asked.borrow_mut().clear();
+        let binding = bound(&package, &key, model, None);
+        let answers = [paid(fault, None, tokens)];
+        computer.answers.borrow_mut().extend(answers);
+        let input = rows(&["A-1", "B-1"]);
+        let begun = engine.start(&package, &binding, &tariffs, "test", &input);
+        let begun = begun.unwrap();
+        assert_eq!(begun.state, "attention_required", "{fault}");
+        assert_eq!(computer.asked.borrow().len(), 1);
+        let events = journal(&mut engine, &begun.run);
+        assert_eq!(last_reason(&events), fault);
+        assert_eq!(count(&events, "charge_possible"), 1);
+        assert_eq!(count(&events, "command_completed"), 0);
+        let known = of(&events, "charge_settled");
+        assert_eq!(known.len(), usize::from(tokens.is_some()));
+        for one in known {
+            let cost = json(r#"{"spend":{"USD":"0.000015"},"tokens":15}"#);
+            assert_eq!(get(one, "cost"), &cost);
+        }
+        is_whole(&mut engine, &begun.run);
+
+        let mut right = read(10, 5);
+        if let Asked::Text { revision, .. } = &mut right {
+            *revision = Some("one".to_owned());
+        }
+        let answers = vec![right; 4];
+        computer.answers.borrow_mut().extend(answers);
+        assert_eq!(engine.resume(&begun.run).unwrap().state, "succeeded");
+        assert_eq!(computer.asked.borrow().len(), 5);
+        is_whole(&mut engine, &begun.run);
+    }
+}
+
+#[test]
+fn another_revision_than_the_approved_one_ends_the_run_before_the_next_row() {
+    let (computer, key) = (Computer::new("revision"), Key::new(1));
+    let package = package(&computer);
+    let one = model("small", "null", "null");
+    let one = one.replace("\"revision\":null", "\"revision\":\"one\"");
+    let binding = bound(&package, &key, &one, None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    let tokens = Some(Tokens {
+        input: 10,
+        output: 5,
+        ..Tokens::default()
+    });
+    for revision in [None, Some("two")] {
+        computer.asked.borrow_mut().clear();
+        let answers = [paid("model_changed", revision, tokens)];
+        computer.answers.borrow_mut().extend(answers);
+        let input = rows(&["A-1", "B-1"]);
+        let begun = engine.start(&package, &binding, &tariffs, "test", &input);
+        let begun = begun.unwrap();
+        assert_eq!(begun.state, "failed");
+        assert_eq!(computer.asked.borrow().len(), 1);
+        let events = journal(&mut engine, &begun.run);
+        assert_eq!(text(of(&events, "run_failed")[0], "fault"), "model_changed");
+        let cost = get(of(&events, "command_completed")[0], "cost");
+        assert_eq!(cost, &json(r#"{"spend":{"USD":"0.000015"},"tokens":15}"#));
+        is_whole(&mut engine, &begun.run);
+    }
+}
+
+/// Every name that the network gate and the vault give to a request that did
+/// not leave, as their sources write them.
+fn names_of_the_gate_and_the_vault() -> std::collections::BTreeSet<String> {
+    let own = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut names = std::collections::BTreeSet::new();
+    let mut take = |folder: &str, starts: &[&str]| {
+        for entry in std::fs::read_dir(own.join(folder)).unwrap() {
+            let code = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            let code: String = code.split_whitespace().collect::<Vec<_>>().join(" ");
+            for start in starts {
+                for rest in code.split(start).skip(1) {
+                    names.insert(rest.split('"').next().unwrap().to_owned());
+                }
+            }
+        }
+    };
+    let gate = [
+        "refused(\"",
+        "not_sent(\"",
+        "Kind::NotSent, \"",
+        "refusal = Some(\"",
+    ];
+    take("../mandate-net/src", &gate);
+    take("../mandate-vault/src", &["=> \"vault"]);
+    let whole = names.into_iter().map(|name| match name.strip_prefix('_') {
+        Some(rest) => format!("vault_{rest}"),
+        None => name,
+    });
+    whole.collect()
+}
+
+#[test]
+fn a_person_sees_each_name_of_the_gate_and_the_vault() {
+    let names = names_of_the_gate_and_the_vault();
+    for name in [
+        "address_private",
+        "name_unresolved",
+        "tls_certificate",
+        "tls_private_root",
+        "unreachable",
+        "vault_denied",
+        "vault_twice",
+    ] {
+        assert!(names.contains(name), "the search misses {name}");
+    }
+    let (computer, key) = (Computer::new("names"), Key::new(1));
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    let mut other = Vec::new();
+    for name in &names {
+        let answer = Asked::Refused(name.clone());
+        computer.answers.borrow_mut().push_back(answer);
+        let begun = engine.start(&package, &binding, &tariffs, "test", &rows(&["A-1"]));
+        let begun = begun.unwrap();
+        let events = journal(&mut engine, &begun.run);
+        assert_eq!(count(&events, "command_throttled"), 1, "{name}");
+        let is_ours = matches!(name.as_str(), "model_request" | "request_too_large");
+        let said = if is_ours {
+            assert_eq!(begun.state, "failed", "{name}");
+            text(of(&events, "run_failed")[0], "fault")
+        } else {
+            assert_eq!(begun.state, "attention_required", "{name}");
+            last_reason(&events)
+        };
+        if said != name {
+            other.push(format!("{name} is told as {said}"));
+        }
+    }
+    assert!(other.is_empty(), "{other:#?}");
+}
