@@ -1,0 +1,36 @@
+[package]
+name = "mandate-host"
+description = "The outside of Mandate 1.0: the gate that files pass and the host that runs adapters over MCP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mandate-guard"
+path = "src/bin/guard.rs"
+test = false
+
+# The adapter of the tests. No release holds it.
+[[bin]]
+name = "mandate-test-adapter"
+path = "test-adapter/main.rs"
+test = false
+
+# The crate is empty on WebAssembly: it is files and processes.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mandate-lang = { path = "../mandate-lang" }
+mandate-runtime = { path = "../mandate-runtime" }
+sha2 = { version = "=0.11.1", default-features = false }
+
+# The calls that end a whole group of processes need `unsafe`, which the
+# workspace forbids; these crates hold it.
+[target.'cfg(unix)'.dependencies]
+nix = { version = "=0.32.0", default-features = false, features = ["process", "signal"] }
+
+[target.'cfg(windows)'.dependencies]
+process-wrap = { version = "=11.1.0", default-features = false, features = ["std", "creation-flags", "job-object", "kill-on-drop"] }
+
+[lints]
+workspace = true

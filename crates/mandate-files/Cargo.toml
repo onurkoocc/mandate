@@ -1,0 +1,14 @@
+[package]
+name = "mandate-files"
+description = "The core readers and writers of Mandate 1.0: CSV, Excel, Turkish e-invoices and text files, from bytes to tables and back, without touching a file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mandate-runtime = { path = "../mandate-runtime" }
+
+[lints]
+workspace = true

@@ -1,0 +1,32 @@
+{
+  "echo": {
+    "effect": "read_only", "retry": "read_only", "key": null, "reconcile": null, "touches": [],
+    "input_schema": {"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"},"do":{"type":"string"}}},
+    "output_schema": {"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"type":"string"}}},
+    "time_ms": 10000, "output_bytes": 65536
+  },
+  "find": {
+    "effect": "read_only", "retry": "read_only", "key": null, "reconcile": null, "touches": [],
+    "input_schema": {"type":"object","additionalProperties":false,"required":["no"],"properties":{"no":{"type":"string"},"do":{"type":"string"}}},
+    "output_schema": {"type":"object","additionalProperties":false,"required":["answer"],"properties":{"answer":{"enum":["applied","not_applied","unknown"]},"receipt":{"type":"object"}}},
+    "time_ms": 10000, "output_bytes": 4096
+  },
+  "put": {
+    "effect": "write", "retry": "idempotent", "key": "no", "reconcile": null, "touches": [],
+    "input_schema": {"type":"object","additionalProperties":false,"required":["amount","no"],"properties":{"amount":{"type":"string"},"no":{"type":"string"},"do":{"type":"string"}}},
+    "output_schema": {"type":"object","additionalProperties":false,"required":["line"],"properties":{"line":{"type":"integer","minimum":1}}},
+    "time_ms": 3000, "output_bytes": 4096
+  },
+  "book": {
+    "effect": "write", "retry": "reconcilable", "key": "no", "reconcile": "find", "touches": [],
+    "input_schema": {"type":"object","additionalProperties":false,"required":["amount","no"],"properties":{"amount":{"type":"string"},"no":{"type":"string"},"do":{"type":"string"}}},
+    "output_schema": {"type":"object","additionalProperties":false,"required":["line"],"properties":{"line":{"type":"integer","minimum":1}}},
+    "time_ms": 3000, "output_bytes": 4096
+  },
+  "pay": {
+    "effect": "irreversible", "retry": "non_retryable", "key": null, "reconcile": null, "touches": [],
+    "input_schema": {"type":"object","additionalProperties":false,"required":["amount"],"properties":{"amount":{"type":"string"},"pad":{"type":"string"},"do":{"type":"string"}}},
+    "output_schema": {"type":"object","additionalProperties":false,"required":["line"],"properties":{"line":{"type":"integer","minimum":1}}},
+    "time_ms": 3000, "output_bytes": 4096
+  }
+}
