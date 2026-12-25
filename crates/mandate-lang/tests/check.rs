@@ -10,15 +10,12 @@
 )]
 
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use mandate_lang::{Refusal, check, read_ir, read_text};
 use mandate_runtime::Json;
-
-fn repository() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
+use mandate_testkit::path;
 
 fn file(path: &Path) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -72,7 +69,7 @@ fn both(source: &str) -> Result<(), Vec<Refusal>> {
 
 #[test]
 fn every_program_vector() {
-    let vectors = file(&repository().join("vectors/v1/ir/programs.json"));
+    let vectors = file(&path("vectors/v1/ir/programs.json"));
     let vectors = Json::read(&vectors).unwrap();
     let mut different = Vec::new();
     let cases = items(member(&vectors, "cases"));
@@ -89,7 +86,7 @@ fn every_program_vector() {
 
 #[test]
 fn every_text_vector() {
-    let vectors = file(&repository().join("vectors/v1/ir/texts.json"));
+    let vectors = file(&path("vectors/v1/ir/texts.json"));
     let vectors = Json::read(&vectors).unwrap();
     let mut different = Vec::new();
     for case in items(member(&vectors, "cases")) {
@@ -106,7 +103,7 @@ fn every_text_vector() {
 
 #[test]
 fn every_program_of_the_run_cases() {
-    let root = repository().join("conformance/run");
+    let root = path("conformance/run");
     let mut different = Vec::new();
     let mut count = 0;
     for entry in std::fs::read_dir(root).unwrap() {
