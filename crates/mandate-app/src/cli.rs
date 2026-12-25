@@ -350,19 +350,27 @@ fn fmt(args: &Args) -> Result<Done, Fail> {
     let path = Path::new(args.word(0));
     let source = load(path)?;
     let text = source.words()?;
+    let printed = mandate_lang::print(&source.program()?);
+    let comments = mandate_lang::comments(&text).unwrap_or_default();
     if !args.has("write") {
-        let printed = mandate_card::printed(&text).unwrap_or_default();
-        let json = object([("text", word(&printed))]);
+        let json = object([
+            ("comments", number(comments.len())),
+            ("text", word(&printed)),
+        ]);
+        if !comments.is_empty() && !args.has("json") {
+            eprintln!(
+                "The usual form has no place for the {} comments of the file; they are left out.",
+                comments.len()
+            );
+        }
         return Ok(Done::new(printed, json));
     }
-    let comments = mandate_lang::comments(&text).unwrap_or_default();
     if !comments.is_empty() {
         return Err(Fail::new(
             "comments",
             "The file has comments, and the usual form keeps none in its place. Print it without --write and copy what you want.",
         ));
     }
-    let printed = mandate_lang::print(&source.program()?);
     let whole = if source.is_locked() {
         mandate_lang::lock::join(&printed, &source.package()?.portable)
     } else {
@@ -736,6 +744,17 @@ fn approve(args: &Args) -> Result<Done, Fail> {
     ))
 }
 
+/// A text of a run without anything that a terminal would obey.
+fn harmless(text: &str) -> String {
+    let one = |c: char| match c {
+        c if c.is_control() || mandate_lang::is_unseen(c) => {
+            format!("[U+{:04X}]", u32::from(c))
+        }
+        c => c.to_string(),
+    };
+    text.chars().map(one).collect()
+}
+
 /// How a run stands, in words and as an exit code.
 fn told(seen: &Seen, notes: &[String]) -> Done {
     let mut told = format!("Run {} is {}.\n", seen.run, seen.state.replace('_', " "));
@@ -748,13 +767,13 @@ fn told(seen: &Seen, notes: &[String]) -> Done {
         );
     }
     if let Some(detail) = &seen.detail {
-        let _ = writeln!(told, "It said: {detail}");
+        let _ = writeln!(told, "It said: {}", harmless(detail));
     }
     for (output, file) in &seen.files {
-        let _ = writeln!(told, "Written: {file} ({output})");
+        let _ = writeln!(told, "Written: {} ({})", harmless(file), harmless(output));
     }
     for note in notes {
-        let _ = writeln!(told, "Note: {note}");
+        let _ = writeln!(told, "Note: {}", harmless(note));
     }
     if let Some(needs) = seen.needs() {
         let _ = writeln!(told, "{needs}");

@@ -211,7 +211,16 @@ impl Host for System {
 /// lock of its file.
 pub(crate) struct Worker {
     pub(crate) name: String,
+    home: Home,
     _held: File,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        if !self.home.place("inputs").join(&self.name).exists() {
+            self.home.forget(&self.name);
+        }
+    }
 }
 
 /// What is bound to one version of a program.
@@ -316,7 +325,11 @@ impl Home {
         let failed = |e: std::io::Error| Fail::storage(path.display(), &e);
         let file = File::open(&path).map_err(failed)?;
         file.lock().map_err(failed)?;
-        Ok(Worker { name, _held: file })
+        Ok(Worker {
+            name,
+            home: self.clone(),
+            _held: file,
+        })
     }
 
     /// Whether the process of a worker has ended.
@@ -327,22 +340,20 @@ impl Home {
         }
     }
 
-    /// Removes the copies of inputs that no run needs, of workers that are
-    /// gone. `needed` are the folders that a run names.
-    pub(crate) fn sweep(&self, needed: &dyn Fn(&str) -> bool) -> Result<(), Fail> {
+    /// The workers that are gone and have left something.
+    pub(crate) fn gone(&self) -> Result<Vec<String>, Fail> {
         let _held = self.hold()?;
-        for entry in fs::read_dir(self.place("workers"))
-            .into_iter()
+        let entries = fs::read_dir(self.place("workers")).into_iter().flatten();
+        let names = entries
             .flatten()
-            .flatten()
-        {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if self.is_gone(&name) && !needed(&name) {
-                let _ = fs::remove_dir_all(self.place("inputs").join(&name));
-                let _ = fs::remove_file(entry.path());
-            }
-        }
-        Ok(())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned());
+        Ok(names.filter(|name| self.is_gone(name)).collect())
+    }
+
+    /// Removes what a worker that is gone has left: its copies of inputs.
+    pub(crate) fn forget(&self, worker: &str) {
+        let _ = fs::remove_dir_all(self.place("inputs").join(worker));
+        let _ = fs::remove_file(self.place("workers").join(worker));
     }
 
     /// The key records of the members, by name.

@@ -491,6 +491,7 @@ impl Session {
 
     /// Removes the copies of inputs that no unfinished run names.
     pub(crate) fn sweep(&self) -> Result<(), Fail> {
+        let gone = self.home.gone()?;
         let needed = self.engine(&[], |engine| {
             engine.look(|tx| {
                 let mut needed = BTreeSet::new();
@@ -512,7 +513,10 @@ impl Session {
                 Ok(needed)
             })
         })?;
-        self.home.sweep(&|worker| needed.contains(worker))
+        for worker in gone.iter().filter(|worker| !needed.contains(*worker)) {
+            self.home.forget(worker);
+        }
+        Ok(())
     }
 }
 

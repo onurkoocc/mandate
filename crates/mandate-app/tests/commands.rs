@@ -97,6 +97,62 @@ fn the_example_runs_as_it_is_and_only_its_owner_can_read_the_data() {
 }
 
 #[test]
+fn the_example_goes_live_after_a_supervised_run_and_replaces_no_file() {
+    let desk = Desk::new();
+    desk.ok(&["new", "try"]);
+    desk.ok(&["key", "new", "me"]);
+    let program = "try/match-invoices.mdt";
+    desk.ok(&[
+        "bind",
+        program,
+        "--role",
+        "accounting=me",
+        "--in",
+        "invoices=try/invoices",
+        "--in",
+        "payments=try/payments.xlsx",
+        "--out",
+        "results=try/results",
+    ]);
+    let run = |mode: &str, month: &str| {
+        let month = format!("month={month}");
+        desk.json(&["run", program, "--mode", mode, "--set", &month])
+    };
+    assert_eq!(run("dry_run", "2026-07").0, 0);
+    let (code, screen) = desk.person(&["approve", program, "--mode", "live"], &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+    let (code, refused) = run("live", "2026-07");
+    assert_eq!((code, error(&refused)), (3, "supervised_runs_missing"));
+
+    let (code, rests) = run("supervised", "2026-07");
+    assert_eq!(code, 4, "{}", rests.to_canonical());
+    let id = text(&rests, "run");
+    let (code, screen) = desk.person(&["decide", id], &["no"]);
+    assert_eq!(code, 5, "{screen}");
+    assert_eq!(
+        std::fs::read_dir(desk.path("try/results")).unwrap().count(),
+        0
+    );
+    let (_, rests) = run("supervised", "2026-07");
+    let (code, screen) = desk.person(&["decide", text(&rests, "run")], &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+    assert!(screen.contains("invoices-2026-07.xlsx"), "{screen}");
+
+    let (code, live) = run("live", "2026-08");
+    assert_eq!(code, 0, "{}", live.to_canonical());
+    assert_eq!(
+        text(&list(&live, "files")[0], "file"),
+        "invoices-2026-08.xlsx"
+    );
+    let file = desk.path("try/results/invoices-2026-08.xlsx");
+    let before = std::fs::read(&file).unwrap();
+    let (code, taken) = run("live", "2026-08");
+    assert_eq!(code, 5, "{}", taken.to_canonical());
+    assert_eq!(text(&taken, "reason"), "output_exists");
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+}
+
+#[test]
 fn a_program_is_looked_at_printed_and_locked() {
     let desk = Desk::new();
     desk.write("a.mdt", include_str!("../src/example/match-invoices.mdt"));
