@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::rc::Rc;
 
+use mandate_card::Sight;
 use mandate_lang::check::{Checked, Shape};
 use mandate_lang::ir::{
     Arm, At, BinaryOp, Body, Class, DefinitionKind, Expr, ExprKind, Part, Program, RecordItem,
@@ -123,7 +124,8 @@ pub(super) struct Evidence {
 /// A row that a contract accepted and no person decided.
 pub(super) struct Accepted {
     pub(super) value: Value,
-    pub(super) origins: BTreeSet<Origin>,
+    /// Its canonical text.
+    pub(super) text: String,
     pub(super) shape: Shape,
     pub(super) class: Class,
 }
@@ -197,9 +199,14 @@ impl<'p> Eval<'p> {
                 Returned::Value(value, class)
             }
         };
-        let mut undecided = Vec::new();
+        let mut undecided: Vec<(Sight, Class)> = Vec::new();
+        let mut places = BTreeMap::new();
         for row in std::mem::take(&mut self.undecided) {
-            undecided.push((self.sight(&row.value, &row.shape)?, row.class));
+            let place = *places.entry(row.text).or_insert(undecided.len());
+            match undecided.get_mut(place) {
+                Some((_, class)) => *class = row.class.max(*class),
+                None => undecided.push((self.sight(&row.value, &row.shape)?, row.class)),
+            }
         }
         Ok(Ended {
             writes: std::mem::take(&mut self.writes),

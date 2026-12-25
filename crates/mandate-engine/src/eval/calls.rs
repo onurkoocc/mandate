@@ -132,15 +132,18 @@ fn origins_of(value: &Value) -> BTreeSet<Origin> {
     out
 }
 
-fn holds(value: &Value, part: &Value) -> bool {
-    value == part
-        || match value {
-            Value::Inferred(value) | Value::Option(Some(value)) => holds(value, part),
-            Value::List(items) => items.iter().any(|item| holds(item, part)),
-            Value::Record(fields) => fields.iter().any(|(_, value)| holds(value, part)),
-            Value::Row(row) => row.fields.iter().any(|(_, value)| holds(value, part)),
-            _ => false,
-        }
+/// Every record that a value is or holds, as canonical text.
+fn records(value: &Value, out: &mut BTreeSet<String>) {
+    if let Value::Record(_) | Value::Row(_) = value {
+        out.insert(value.to_canonical());
+    }
+    match value {
+        Value::Inferred(value) | Value::Option(Some(value)) => records(value, out),
+        Value::List(items) => items.iter().for_each(|item| records(item, out)),
+        Value::Record(fields) => fields.iter().for_each(|(_, value)| records(value, out)),
+        Value::Row(row) => row.fields.iter().for_each(|(_, value)| records(value, out)),
+        _ => {}
+    }
 }
 
 impl<'p> Eval<'p> {
@@ -373,7 +376,12 @@ impl<'p> Eval<'p> {
             (param, Seg::Name(name.as_str()), e)
         });
         for (param, seg, e) in positional.chain(by_name) {
-            let param = param.ok_or_else(|| Halt::named("unknown_argument"))?;
+            let param = param.ok_or_else(|| {
+                Halt::named(match seg {
+                    Seg::Nth(_) => "argument_count",
+                    Seg::Name(_) => "unknown_argument",
+                })
+            })?;
             let shape = self.shape(&param.ty);
             let value = self.sub(seg, e)?;
             if out.iter().any(|(name, _)| *name == param.name) {
@@ -462,7 +470,7 @@ impl<'p> Eval<'p> {
                     first
                 }
             }
-            ("match_exact", [l, r]) => self.match_exact(l, r, by_name)?,
+            ("match_exact", [l, r]) => self.match_exact(at, l, r, by_name)?,
             ("check", [t, contract]) => self.check(at, t, contract)?,
             ("ask_each", [t]) => self.ask_each(at, t, by_name)?,
             ("infer_each", [t]) => self.infer_each(at, t, by_name)?,
@@ -563,7 +571,7 @@ impl<'p> Eval<'p> {
         self.criteria(params, accept, values)
     }
 
-    fn match_exact(&mut self, l: &'p Expr, r: &'p Expr, by_name: Named<'p>) -> Out<Value> {
+    fn match_exact(&mut self, at: At, l: &'p Expr, r: &'p Expr, by_name: Named<'p>) -> Out<Value> {
         let left = self.table(0, l)?;
         let right = self.table(1, r)?;
         let (left_key, right_key) = (named(by_name, "left_key")?, named(by_name, "right_key")?);
@@ -593,8 +601,9 @@ impl<'p> Eval<'p> {
             many,
         )?;
         if accept.is_some() {
+            let place = self.place(at)?;
             for pair in &sets.matched {
-                self.accept(pair.clone(), Shape::Any, Class::Restricted);
+                self.accept(pair.clone(), place.row.clone(), place.class);
             }
         }
         record([
@@ -623,26 +632,27 @@ impl<'p> Eval<'p> {
         }
     }
 
-    /// Notes a row that a contract accepted. One that it holds is no longer
-    /// told of by itself.
+    /// Notes a row that a contract accepted.
     fn accept(&mut self, value: Value, shape: Shape, class: Class) {
-        self.decided(&value);
-        let origins = origins_of(&value);
         self.undecided.push(Accepted {
+            text: value.to_canonical(),
             value,
-            origins,
             shape,
             class,
         });
     }
 
-    /// Forgets the accepted rows that a person or a wider row now covers.
-    fn decided(&mut self, value: &Value) {
-        let seen = origins_of(value);
-        self.undecided.retain(|row| {
-            let covered = !row.origins.is_empty() && row.origins.is_subset(&seen);
-            !covered && !holds(value, &row.value)
-        });
+    /// Forgets the accepted rows that a person has now decided: those that
+    /// they were shown in full.
+    fn decided(&mut self, values: &[Value]) {
+        if self.undecided.is_empty() {
+            return;
+        }
+        let mut seen = BTreeSet::new();
+        for value in values {
+            records(&released(value.clone()), &mut seen);
+        }
+        self.undecided.retain(|row| !seen.contains(&row.text));
     }
 
     fn check(&mut self, at: At, t: &'p Expr, contract: &'p Expr) -> Out<Value> {
@@ -772,7 +782,7 @@ impl<'p> Eval<'p> {
         }
         let result = released(result);
         if asked {
-            self.decided(&subject);
+            self.decided(std::slice::from_ref(&subject));
         } else {
             let shape = place
                 .and_then(|i| params.get(i))
@@ -897,9 +907,9 @@ impl<'p> Eval<'p> {
             return Ok(Value::List(Vec::new()));
         }
         let answers = self.put(asks, &shape)?;
+        self.decided(rows);
         let mut out = Vec::new();
         for (row, answer) in rows.iter().zip(answers) {
-            self.decided(row);
             let sources = row.sources();
             let row = released(row.clone());
             out.push(record([("answer", answer), ("row", row)])?.with_sources(sources));
