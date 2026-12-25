@@ -1,0 +1,61 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-76a",
+  "title": "The name of a workbook and the names of its sheets are questions of their own.",
+  "rules": ["IR-76"],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": "Book",
+      "card": { "shows": ["Which file?"] },
+      "expect": { "state": "waiting" }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": "Rest",
+      "card": { "shows": ["Which sheet?"] },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$first", "kind": "answer", "role": "owner" } },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": { "command": "$first", "kind": "answer", "payload": "Book" }
+          },
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$second", "kind": "answer", "role": "owner" } },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": { "command": "$second", "kind": "answer", "payload": "Rest" }
+          },
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "world": { "adapters.excel.write_new_workbook": { "calls": 1, "applied": 1 } }
+  }
+}

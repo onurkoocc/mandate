@@ -52,9 +52,14 @@ impl From<Fault> for Halt {
 
 pub(super) type Out<T> = Result<T, Halt>;
 
-/// A step from a place in the program to one inside it.
+/// A step from a place in the program to one inside it. No two places of a
+/// program may give one path, so a word of the engine has a mark that no name
+/// of a program can have.
 #[derive(Clone, Copy)]
 pub(super) enum Seg<'p> {
+    /// A word of the engine.
+    Fixed(&'static str),
+    /// A name of the program.
     Name(&'p str),
     Nth(usize),
 }
@@ -62,6 +67,7 @@ pub(super) enum Seg<'p> {
 impl fmt::Display for Seg<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Seg::Fixed(word) => write!(f, ".{word}"),
             Seg::Name(name) => f.write_str(name),
             Seg::Nth(n) => write!(f, "{n}"),
         }
@@ -219,7 +225,7 @@ impl<'p> Eval<'p> {
     fn outer(&mut self, body: &'p Body) -> Out<Returned> {
         let mark = self.names.len();
         self.steps(body)?;
-        self.path.push(Seg::Name("result"));
+        self.path.push(Seg::Fixed("result"));
         let result = self.outer_result(&body.result);
         self.path.pop();
         self.names.truncate(mark);
@@ -238,13 +244,13 @@ impl<'p> Eval<'p> {
                 then,
                 otherwise,
             } => {
-                let holds = self.inside(Seg::Name("if"), |eval| eval.condition(cond))?;
+                let holds = self.inside(Seg::Fixed("if"), |eval| eval.condition(cond))?;
                 let (seg, body) = if holds {
                     ("then", then)
                 } else {
                     ("else", otherwise)
                 };
-                self.inside(Seg::Name(seg), |eval| eval.outer(body))
+                self.inside(Seg::Fixed(seg), |eval| eval.outer(body))
             }
             ExprKind::Switch { on, arms } => {
                 self.arm(on, arms, |eval, arm| eval.outer_result(&arm.value))
@@ -339,7 +345,7 @@ impl<'p> Eval<'p> {
                 }
                 StepKind::Write { value } => self.write(value)?,
                 StepKind::StopIf { cond, reason } => {
-                    if self.inside(Seg::Name("if"), |eval| eval.condition(cond))? {
+                    if self.inside(Seg::Fixed("if"), |eval| eval.condition(cond))? {
                         return Err(self.stopped(reason)?);
                     }
                 }
@@ -352,14 +358,14 @@ impl<'p> Eval<'p> {
     pub(super) fn body(&mut self, body: &'p Body) -> Out<Value> {
         let mark = self.names.len();
         self.steps(body)?;
-        let result = self.sub(Seg::Name("result"), &body.result);
+        let result = self.sub(Seg::Fixed("result"), &body.result);
         self.names.truncate(mark);
         result
     }
 
     /// The stop that the program asks for, with its reason.
     pub(super) fn stopped(&mut self, reason: &'p Expr) -> Out<Halt> {
-        let text = self.inside(Seg::Name("reason"), |eval| eval.text(reason))?;
+        let text = self.inside(Seg::Fixed("reason"), |eval| eval.text(reason))?;
         Ok(self.stopped_with(text, reason.at))
     }
 
@@ -440,7 +446,7 @@ impl<'p> Eval<'p> {
             ExprKind::Currency(code) => Value::Currency(Currency::parse(code)?),
             ExprKind::None => Value::Option(None),
             ExprKind::Some(value) => {
-                Value::Option(Some(Box::new(self.sub(Seg::Name("some"), value)?)))
+                Value::Option(Some(Box::new(self.sub(Seg::Fixed("some"), value)?)))
             }
             ExprKind::Enum { ty, value } => Value::Enum(Enum::new(ty, value)?),
             ExprKind::Name(_) | ExprKind::Field { .. } => self.held(e)?.take()?,
@@ -469,10 +475,10 @@ impl<'p> Eval<'p> {
                 then,
                 otherwise,
             } => {
-                if self.inside(Seg::Name("if"), |eval| eval.condition(cond))? {
-                    self.inside(Seg::Name("then"), |eval| eval.body(then))?
+                if self.inside(Seg::Fixed("if"), |eval| eval.condition(cond))? {
+                    self.inside(Seg::Fixed("then"), |eval| eval.body(then))?
                 } else {
-                    self.inside(Seg::Name("else"), |eval| eval.body(otherwise))?
+                    self.inside(Seg::Fixed("else"), |eval| eval.body(otherwise))?
                 }
             }
             ExprKind::Switch { on, arms } => {
@@ -562,7 +568,7 @@ impl<'p> Eval<'p> {
         arms: &'p [Arm],
         walk: impl FnOnce(&mut Self, &'p Arm) -> Out<T>,
     ) -> Out<T> {
-        let on = self.sub_held(Seg::Name("on"), on)?;
+        let on = self.sub_held(Seg::Fixed("on"), on)?;
         let (case, inside) = match on.get()? {
             Value::Option(None) => ("None", None),
             Value::Option(Some(value)) => ("Some", Some(Rc::new((**value).clone()))),

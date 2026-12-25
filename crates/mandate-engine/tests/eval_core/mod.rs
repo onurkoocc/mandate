@@ -33,6 +33,8 @@ pub struct Script {
     pub files: BTreeMap<String, String>,
     pub model: VecDeque<String>,
     pub answers: VecDeque<Value>,
+    /// Answers a question by itself, in place of the list.
+    pub answers_by: Option<fn(&Ask) -> Value>,
     pub refuse: bool,
     pub log: Vec<String>,
     pub given: Vec<String>,
@@ -97,6 +99,9 @@ impl Core for Script {
                 ask.command, ask.role, ask.question
             ));
             self.asks.push(ask.clone());
+        }
+        if let Some(answer) = self.answers_by {
+            return Ok(asks.iter().map(answer).collect());
         }
         let answers = asks.iter().map(|_| self.answers.pop_front());
         Ok(answers.collect::<Option<_>>().expect("an answer"))

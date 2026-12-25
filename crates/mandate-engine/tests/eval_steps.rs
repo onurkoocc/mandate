@@ -5,6 +5,7 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
     missing_docs,
     reason = "a test fails by a panic"
 )]
@@ -14,6 +15,7 @@ mod eval_core;
 use eval_core::{Script, compiled, file, gives, result, run_of, unchecked};
 use mandate_card::Sight;
 use mandate_engine::seam::Ended;
+use mandate_runtime::Value;
 
 const HEAD: &str = "mandate @ 1.0\nmodule test.case @ 1.0\n";
 
@@ -413,7 +415,7 @@ fn a_write_has_columns_rows_and_the_evidence_that_it_rests_on() {
         panic!("{:?}", ended.writes);
     };
     assert_eq!(small.command, "/3");
-    assert_eq!(big.command, "/result");
+    assert_eq!(big.command, "/.result");
     assert_eq!(
         small.params.to_canonical(),
         "{\"columns\":[{\"name\":\"no\",\"type\":\"text\"},{\"name\":\"from\",\"type\":\"text\"},{\"name\":\"day\",\"type\":\"date\"}],\
@@ -485,8 +487,8 @@ fn a_command_has_the_place_of_its_call_in_the_program() {
         [
             "ask /a owner: a",
             "ask /1 owner: b",
-            "ask /2/if owner: c",
-            "ask /result/then/result/1 owner: d 5",
+            "ask /2/.if owner: c",
+            "ask /.result/.then/.result/1 owner: d 5",
         ]
     );
     assert_eq!(run("1", "true").0, "stopped: end");
@@ -602,4 +604,126 @@ fn a_large_table_is_done_in_time() {
     let spent = start.elapsed();
     assert!(spent < std::time::Duration::from_secs(60), "{spent:?}");
     println!("10000 rows: {spent:?}");
+}
+
+const PLACES: &str = "role owner \"Owner\"
+output out: Folder \"Results\"
+type Power = enum { on, off, result }
+type Row = { no: Text }
+type Two = { a: Int, b: Int }
+contract Seen(n: Int, m: Int) {
+  accept fine \"It is fine\" by static n + m > 0
+  accept seen \"The owner agrees\" by human.approve(role: owner)
+}
+
+workflow Case() -> Receipt
+  owner owner
+  caps [fs.write_new(out)]
+  budget { time: 5m, asks: 99 }
+{
+  let result = INT
+  let core = ask_each([Row { no: TEXT }], role: owner, question: r => \"each\", answer: Int, max: 1)
+  let on = switch POWER { on => INT, off => INT + INT, result => 2 * INT }
+  let some = switch Some(INT) { Some(x) => x + INT, None => 0 }
+  let reason = Two { a: INT, b: INT }
+  let question = if BOOL { INT } else {
+    let inner = INT
+    INT + inner
+  }
+  let listed = [INT, INT]
+  let seen = verify result against Seen(result, INT)
+  if HALT { stop \"{TEXT}\" }
+  ignore(INT, \"not used\")
+  write_new_csv(out, \"{TEXT}{TEXT}.csv\", [Row { no: TEXT }, Row { no: \"{on + some + question + seen}\" }])
+  if BOOL {
+    ignore(INT, \"not used\")
+    write_new_csv(out, \"{TEXT}.csv\", [Row { no: \"{len(core) + len(listed) + reason.a}\" }])
+  } else {
+    write_new_workbook(out, \"{TEXT}.xlsx\", [
+      sheet(\"1{TEXT}\", [Row { no: TEXT }]),
+      sheet(\"2{TEXT}\", [Row { no: TEXT }]),
+      sheet(\"3{TEXT}\", [Row { no: TEXT }]),
+    ])
+  }
+}
+";
+
+/// The program with a question of its own at each word.
+fn with_questions(source: &str) -> (String, usize) {
+    let types = [
+        ("INT", "Int"),
+        ("TEXT", "Text"),
+        ("BOOL", "Bool"),
+        ("POWER", "Power"),
+        ("HALT", "Bool"),
+    ];
+    let (mut out, mut rest, mut n) = (String::new(), source, 0);
+    while let Some((at, word, ty)) = types
+        .iter()
+        .filter_map(|(word, ty)| Some((rest.find(word)?, *word, *ty)))
+        .min()
+    {
+        n += 1;
+        out.push_str(&rest[..at]);
+        out.push_str(&format!(
+            "ask(role: owner, question: \"{word} {n}\", answer: {ty})"
+        ));
+        rest = &rest[at + word.len()..];
+    }
+    out.push_str(rest);
+    (out, n)
+}
+
+#[test]
+fn no_two_places_of_a_program_have_one_command() {
+    fn answered(ask: &mandate_engine::seam::Ask, yes: &str, power: &str) -> Value {
+        use mandate_card::AnswerForm;
+        let json = match &ask.answer {
+            AnswerForm::Bool => ask.question.starts_with(yes).to_string(),
+            AnswerForm::Enum { .. } => format!("{{\"$enum\":\"Power.{power}\"}}"),
+            AnswerForm::Text => "\"a\"".to_owned(),
+            _ => "1".to_owned(),
+        };
+        Value::from_json(&eval_core::json(&json)).unwrap()
+    }
+    let (body, questions) = with_questions(PLACES);
+    let source = format!(
+        "{HEAD}use adapters.csv.{{write_new_csv}}\nuse adapters.excel.{{sheet, write_new_workbook}}\nuse std.table.{{ask_each}}\n{body}"
+    );
+    let program = compiled(&source);
+    let mut places = std::collections::BTreeMap::new();
+    let ways: [fn(&mandate_engine::seam::Ask) -> Value; 5] = [
+        |ask| answered(ask, "none", "on"),
+        |ask| answered(ask, "none", "off"),
+        |ask| answered(ask, "HALT", "result"),
+        |ask| answered(ask, "BOOL", "result"),
+        |ask| answered(ask, "BOOL", "off"),
+    ];
+    for way in ways {
+        let mut core = Script {
+            answers_by: Some(way),
+            ..Script::default()
+        };
+        let ended = run_of(&program, "{}", &mut core);
+        let mut once = std::collections::BTreeSet::new();
+        let asks = core.asks.iter().map(|a| (&a.command, a.question.clone()));
+        let approvals = core
+            .approvals
+            .iter()
+            .map(|a| (&a.command, "seen".to_owned()));
+        let ended = ended.into_iter().flat_map(|ended| ended.writes);
+        let writes: Vec<_> = ended.map(|w| (w.command, w.operation)).collect();
+        let writes = writes
+            .iter()
+            .map(|(command, name)| (command, format!("{name} {command}")));
+        for (command, what) in asks.chain(approvals).chain(writes) {
+            assert!(!command.starts_with("/.core/"), "{command}");
+            assert!(once.insert(command.clone()), "{command} twice");
+            let known = places
+                .entry(command.clone())
+                .or_insert_with(|| what.clone());
+            assert_eq!(*known, what, "{command}");
+        }
+    }
+    assert!(places.len() > questions / 2, "{places:?}");
 }

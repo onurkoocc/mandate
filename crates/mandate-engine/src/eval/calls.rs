@@ -379,7 +379,7 @@ impl<'p> Eval<'p> {
             let param = param.ok_or_else(|| {
                 Halt::named(match seg {
                     Seg::Nth(_) => "argument_count",
-                    Seg::Name(_) => "unknown_argument",
+                    Seg::Fixed(_) | Seg::Name(_) => "unknown_argument",
                 })
             })?;
             let shape = self.shape(&param.ty);
@@ -857,7 +857,7 @@ impl<'p> Eval<'p> {
     fn ask(&mut self, at: At, by_name: Named<'p>) -> Out<Value> {
         let (answer, shape) = self.answer(named(by_name, "answer")?)?;
         let question = named(by_name, "question")?;
-        let question = self.inside(Seg::Name("question"), |eval| eval.text(question))?;
+        let question = self.inside(Seg::Fixed("question"), |eval| eval.text(question))?;
         let ask = Ask {
             command: self.command(),
             role: name_of(named(by_name, "role")?)?.to_owned(),
@@ -1032,6 +1032,11 @@ impl<'p> Eval<'p> {
         }
     }
 
+    /// Walks inside the sheet with this place in the list of a workbook.
+    fn of_sheet<T>(&mut self, i: usize, walk: impl FnOnce(&mut Self) -> Out<T>) -> Out<T> {
+        self.inside(Seg::Nth(2), |eval| eval.inside(Seg::Nth(i), walk))
+    }
+
     /// Puts a write down. It is sent when the body has ended (IR-65).
     pub(super) fn write(&mut self, e: &'p Expr) -> Out<()> {
         let ExprKind::Call { name, args, .. } = &e.kind else {
@@ -1077,7 +1082,7 @@ impl<'p> Eval<'p> {
                 let [title, table] = args.as_slice() else {
                     return Err(Halt::named("argument_count"));
                 };
-                let title = self.arg_text(i, title)?;
+                let title = self.of_sheet(i, |eval| eval.arg_text(0, title))?;
                 if mandate_lang::check::sheet_problem(&title).is_some()
                     || !taken.insert(title.to_lowercase())
                 {
@@ -1085,7 +1090,7 @@ impl<'p> Eval<'p> {
                 }
                 let place = self.place(part.at)?;
                 class = class.max(place.class);
-                let rows = self.table(i, table)?;
+                let rows = self.of_sheet(i, |eval| eval.table(1, table))?;
                 let mut sheet = self.sheet(rows.counted()?, &place.row)?;
                 let name = Json::Text(title.clone());
                 sheet.members.insert("name".to_owned(), name);
