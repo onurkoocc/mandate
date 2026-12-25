@@ -249,6 +249,36 @@ fn every_journal_vector_gets_its_answer() {
     differences.none(200);
 }
 
+#[test]
+fn a_line_that_is_not_canonical_json_is_unreadable() {
+    let export = String::from_utf8(full()).expect("text");
+    for (from, to, reason) in [
+        (
+            "\"counts\":{",
+            "\"counts\":{\"anchors\":1.5,",
+            "not_canonical",
+        ),
+        (
+            "\"counts\":{",
+            "\"counts\":{\"anchors\":-0,",
+            "not_canonical",
+        ),
+        (
+            "\"counts\":{",
+            "\"counts\":{\"\\ud800\":1,",
+            "not_canonical",
+        ),
+        ("\"counts\":{", "\"counts\":{\"events\":1,", "not_canonical"),
+        ("{", "\u{feff}{", "syntax"),
+        ("{", "[", "syntax"),
+    ] {
+        let report = verify(export.replacen(from, to, 1).as_bytes(), &trust());
+        assert_eq!(report.get("result").str(), "unreadable", "{to}");
+        assert_eq!(report.get("reason").str(), reason, "{to}");
+        assert_eq!(report.get("line").int(), Some(1), "{to}");
+    }
+}
+
 fn full() -> Vec<u8> {
     bytes("journal/full.ndjson")
 }

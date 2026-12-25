@@ -634,7 +634,8 @@ impl<'a> Replay<'a> {
         let action = self.live_action()?;
         let open = action.open_visits();
         if matches!(kind, "action_cancelled" | "action_would_apply") {
-            let fits = open == 0 && (kind == "action_cancelled" || rehearsal);
+            let applies = rehearsal && !action.declined;
+            let fits = open == 0 && (kind == "action_cancelled" || applies);
             must(fits, "action_order")?;
             action.done = true;
             return Ok(());

@@ -23,7 +23,6 @@ impl<'a> Program<'a> {
             more.is_none()
                 && *name == accepted.get("workflow").str()
                 && workflow.get("owner") == accepted.get("owner")
-                && self.has_role(accepted.get("owner").str())
         });
         let budget = workflow.map(|(_, workflow)| workflow.get("budget"));
         must(budget.is_some(), "workflow_mismatch")?;

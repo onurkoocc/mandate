@@ -127,7 +127,10 @@ fn line(raw: &[u8]) -> Check<Value> {
     must(raw.len() <= LINE_BYTES, "too_large")?;
     let text = raw.strip_suffix(b"\n").ok_or(fault("bad_line_end"))?;
     let value = read(text).map_err(|found| match found.reason {
-        "duplicate_name" => fault("not_canonical"),
+        "duplicate_name" | "lone_surrogate" | "number_form" | "number_range" => {
+            fault("not_canonical")
+        }
+        "byte_order_mark" => fault("syntax"),
         _ => found,
     })?;
     must(value.to_string().as_bytes() == text, "not_canonical")?;
@@ -466,28 +469,26 @@ impl Export {
 
     pub(crate) fn payloads(&self) -> Step {
         let mut slots = Slots(BTreeMap::new());
-        let mut erased: BTreeMap<&str, i64> = BTreeMap::new();
         for (event, _) in self.events() {
             let seq = event.get("seq").num();
-            let data = event.get("data");
-            if event.get("type").str() == "payload_erased" {
-                let commits = data.get("commits").items();
-                let sorted = commits.is_sorted_by(|a, b| a.str() < b.str());
-                let earlier = commits.iter().any(|c| slots.0.contains_key(c.str()));
-                must(sorted && earlier, "erasure_mismatch").at(seq)?;
-                slots.cite(data, Some(seq)).at(seq)?;
-                let own = commits.iter().any(|commit| {
-                    let cited = slots.0.get(commit.str());
-                    cited.is_some_and(|cited| cited.seq == Some(seq))
-                });
-                must(!own, "erasure_mismatch").at(seq)?;
-                erased.extend(commits.iter().map(|commit| (commit.str(), seq)));
-            } else {
-                slots.cite(data, Some(seq)).at(seq)?;
-            }
+            slots.cite(event.get("data"), Some(seq)).at(seq)?;
         }
         for line in self.of("evidence") {
             slots.cite(line.value.get("record"), None).on(line)?;
+        }
+        let mut erased: BTreeMap<&str, i64> = BTreeMap::new();
+        for (event, _) in self.events() {
+            if event.get("type").str() != "payload_erased" {
+                continue;
+            }
+            let seq = event.get("seq").num();
+            let commits = event.get("data").get("commits").items();
+            let sorted = commits.is_sorted_by(|a, b| a.str() < b.str());
+            let cited = || commits.iter().filter_map(|c| slots.0.get(c.str()));
+            let later = cited().any(|cited| cited.seq >= Some(seq));
+            let fits = sorted && cited().next().is_some() && !later;
+            must(fits, "erasure_mismatch").at(seq)?;
+            erased.extend(commits.iter().map(|commit| (commit.str(), seq)));
         }
         let mut found = BTreeSet::new();
         for line in self.of("payload") {
