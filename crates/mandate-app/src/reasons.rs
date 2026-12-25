@@ -992,6 +992,7 @@ const RULES: &[&str] = &[
     "cleared",
     "command_order",
     "cost_mismatch",
+    "data_version",
     "decision_mismatch",
     "decision_missing",
     "decision_reused",

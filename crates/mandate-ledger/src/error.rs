@@ -8,7 +8,8 @@ use rusqlite::ErrorCode;
 pub enum Error {
     /// A rule forbids it. The name is the reason that `spec/v1/` gives.
     Refused(String),
-    /// Another process held the ledger for longer than the wait.
+    /// Another process held the ledger for longer than the wait, and none
+    /// stored anything in that time.
     Busy,
     /// The disk is full.
     DiskFull,
