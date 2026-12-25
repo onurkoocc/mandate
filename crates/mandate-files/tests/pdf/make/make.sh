@@ -20,7 +20,7 @@ page covered '' "$dot"
 page gradient 'background:linear-gradient(90deg,#113,#336);color:#fff' ''
 page cut 'height:0;overflow:hidden' ''
 
-for one in plain white clear covered gradient cut; do
+for one in plain white clear covered gradient cut baseline outlines; do
   try "chromium-$one" chromium --headless --no-sandbox --disable-gpu --allow-file-access-from-files --no-pdf-header-footer --print-to-pdf="$out/chromium-$one.pdf" "file://$work/$one.html"
 done
 for one in plain white covered; do

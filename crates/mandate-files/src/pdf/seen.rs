@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use super::file::unsupported;
 use super::paint::{Ink, Tint};
+use super::signs::{self, Stroke};
 use crate::FileFault;
 
 pub(crate) type Point = (f64, f64);
@@ -31,13 +32,28 @@ const PLACES: [Point; 5] = [
     (0.25, 0.5),
     (0.75, 0.5),
 ];
+/// The same in a point or a comma, and in a dash.
+const IN_POINT: [Point; 5] = [
+    (0.5, 0.05),
+    (0.35, 0.03),
+    (0.65, 0.03),
+    (0.35, 0.09),
+    (0.65, 0.09),
+];
+const IN_DASH: [Point; 5] = [
+    (0.5, 0.27),
+    (0.25, 0.25),
+    (0.75, 0.25),
+    (0.25, 0.3),
+    (0.75, 0.3),
+];
 /// So many of the places decide.
 const MOST_PLACES: usize = 3;
 
 /// Whether a shape stands beside a letter as the next letter would: as high as
 /// one, on the same line and close to it.
 fn is_beside([left, bottom, right, top]: Frame, letter: &Letter) -> bool {
-    let [(x, y), (ax, ay), (ux, uy)] = *letter;
+    let [(x, y), (ax, ay), (ux, uy)] = [letter.at, letter.along, letter.up];
     let (width, size) = (ax.hypot(ay), ux.hypot(uy));
     let corners = [(left, bottom), (right, bottom), (right, top), (left, top)];
     let turned = corners.map(|(cx, cy)| {
@@ -60,16 +76,16 @@ fn within(frame: Frame, (x, y): Point) -> bool {
     (left..=right).contains(&x) && (bottom..=top).contains(&y)
 }
 
-fn common(a: Frame, b: Frame) -> Frame {
+pub(crate) fn common(a: Frame, b: Frame) -> Frame {
     let ([a, b, c, d], [p, q, r, s]) = (a, b);
     [a.max(p), b.max(q), c.min(r), d.min(s)]
 }
 
-fn is_empty([left, bottom, right, top]: Frame) -> bool {
+pub(crate) fn is_empty([left, bottom, right, top]: Frame) -> bool {
     !(left < right && bottom < top)
 }
 
-fn around(points: impl Iterator<Item = Point>) -> Frame {
+pub(crate) fn around(points: impl Iterator<Item = Point>) -> Frame {
     let nothing = [
         f64::INFINITY,
         f64::INFINITY,
@@ -330,10 +346,64 @@ struct Area {
     clip: Rc<Clip>,
     /// None for a picture, whose colours are not read.
     paint: Option<Paint>,
+    /// The letter that this is the drawing of.
+    owner: Option<usize>,
 }
 
-/// Where a letter starts, its direction with its width, and its upright.
-pub(crate) type Letter = [Point; 3];
+impl Area {
+    /// The parts of a drawing that may be letters.
+    fn strokes(&self) -> Vec<Stroke> {
+        match &self.shape {
+            Shape::Box(frame) => vec![Stroke {
+                frame: *frame,
+                is_bar: true,
+            }],
+            Shape::Rings(rings, rule) => {
+                let bar = |ring: &Vec<Point>| {
+                    *rule == Rule::Any
+                        && matches!(Shape::of(vec![ring.clone()], Rule::NonZero), Shape::Box(_))
+                };
+                let strokes = rings.iter().map(|ring| Stroke {
+                    frame: around(ring.iter().copied()),
+                    is_bar: bar(ring),
+                });
+                strokes.collect()
+            }
+        }
+    }
+}
+
+/// Which part of its line a letter fills.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mark {
+    Digit,
+    Point,
+    Dash,
+    Other,
+}
+
+impl Mark {
+    pub(crate) fn of(letters: &str) -> Mark {
+        let mut all = letters.trim().chars();
+        match (all.next(), all.next()) {
+            (Some('0'..='9'), None) => Mark::Digit,
+            (Some('.' | ','), None) => Mark::Point,
+            (Some('-' | '\u{2010}'..='\u{2015}' | '\u{2212}'), None) => Mark::Dash,
+            _ => Mark::Other,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Letter {
+    pub at: Point,
+    /// Its direction, as long as it is wide.
+    pub along: Point,
+    /// Its upright, as long as the text is high.
+    pub up: Point,
+    pub mark: Mark,
+    pub number: usize,
+}
 
 /// The letters of one step.
 struct Shown {
@@ -347,6 +417,8 @@ struct Shown {
 /// Everything that is painted on a page.
 #[derive(Default)]
 pub(crate) struct Scene {
+    /// The letter whose drawing is painted now.
+    pub owner: Option<usize>,
     areas: Vec<Area>,
     shown: Vec<Shown>,
     points: usize,
@@ -359,6 +431,8 @@ pub(crate) struct Pictures {
     pub is_over: bool,
     /// Text stands on a picture.
     pub is_below: bool,
+    /// A row of drawings may be letters.
+    pub is_drawn: bool,
 }
 
 enum Sight {
@@ -367,7 +441,7 @@ enum Sight {
     Seen(Pictures),
 }
 
-fn too_much() -> FileFault {
+pub(crate) fn too_much() -> FileFault {
     FileFault::too_large("the PDF draws too much to be compared with its text")
 }
 
@@ -391,24 +465,39 @@ impl Scene {
             shape,
             clip: Rc::clone(clip),
             paint,
+            owner: self.owner,
         });
         Ok(())
     }
 
-    pub(crate) fn show(&mut self, letters: Vec<Letter>, clip: &Rc<Clip>, paints: Vec<Paint>) {
+    /// How many areas were painted so far.
+    pub(crate) fn count(&self) -> usize {
+        self.areas.len()
+    }
+
+    /// Letters that stand over the first `order` areas.
+    pub(crate) fn show(
+        &mut self,
+        order: usize,
+        letters: Vec<Letter>,
+        clip: &Rc<Clip>,
+        paints: Vec<Paint>,
+    ) {
         self.shown.push(Shown {
-            order: self.areas.len(),
+            order,
             paints,
             clip: Rc::clone(clip),
             letters,
         });
     }
 
-    /// Refuses the page when a letter is not seen. `left` is how much may
-    /// still be compared.
+    /// Refuses the page when a letter is not seen or is a drawing. `upright`
+    /// is the direction of its text in quarters of a circle, `left` is how
+    /// much may still be compared.
     pub(crate) fn judge(
         &self,
         [_, bottom, _, top]: Frame,
+        upright: u8,
         left: &mut usize,
     ) -> Result<Pictures, FileFault> {
         let height = (top - bottom) / 64.0;
@@ -427,7 +516,8 @@ impl Scene {
         for shown in &self.shown {
             let points = shown.letters.iter().flat_map(places);
             let [left_end, from, right_end, to] = around(points);
-            let size = shown.letters.iter().map(|[_, _, up]| up.0.hypot(up.1));
+            let size = shown.letters.iter();
+            let size = size.map(|letter| letter.up.0.hypot(letter.up.1));
             let size = size.fold(0.0, f64::max);
             let (from, to) = (from - size, to + size);
             let frame = [left_end - size, from, right_end + size, to];
@@ -451,6 +541,16 @@ impl Scene {
                 found.is_below |= pictures.is_below;
             }
         }
+        let is_seen = |paint: &Paint| paint.alpha > FAINT;
+        let drawings: Vec<(Frame, Vec<Stroke>)> = self
+            .areas
+            .iter()
+            .filter(|area| area.owner.is_none() && area.paint.as_ref().is_some_and(is_seen))
+            .map(|area| (area.frame, area.strokes()))
+            .collect();
+        let letters = self.shown.iter().flat_map(|shown| &shown.letters);
+        let letters: Vec<&Letter> = letters.collect();
+        found.is_drawn = signs::find(&drawings, &letters, upright, left)?;
         Ok(found)
     }
 
@@ -469,13 +569,14 @@ impl Scene {
             .filter_map(|at| self.areas.get(*at))
         {
             let is_sign = area.paint.is_some()
+                && area.owner.is_none()
                 && matches!(area.shape, Shape::Rings(_, rule) if rule != Rule::Any);
             if is_sign && is_beside(area.frame, letter) {
-                return Err(FileFault::new("pdf_letters", "a letter is a drawing"));
+                return Err(signs::drawn());
             }
         }
         for point in places(letter) {
-            match self.sight(point, shown, below, above, left)? {
+            match self.sight(point, letter.number, shown, below, above, left)? {
                 Sight::Hidden => hidden = hidden.saturating_add(1),
                 Sight::Unsure => unsure = unsure.saturating_add(1),
                 Sight::Seen(pictures) => {
@@ -495,20 +596,23 @@ impl Scene {
         Ok(Pictures {
             is_over: over >= MOST_PLACES,
             is_below: under >= MOST_PLACES,
+            is_drawn: false,
         })
     }
 
-    /// The areas of `near` that hold the point.
+    /// The areas of `near` that hold the point, without the drawing of the
+    /// letter itself.
     fn holding(
         &self,
         point: Point,
+        own: usize,
         near: &[usize],
         left: &mut usize,
     ) -> Result<Vec<&Area>, FileFault> {
         let mut out = Vec::new();
         *left = left.checked_sub(near.len()).ok_or_else(too_much)?;
         for area in near.iter().filter_map(|at| self.areas.get(*at)) {
-            if within(area.frame, point) {
+            if area.owner != Some(own) && within(area.frame, point) {
                 let clips = area.clip.shapes.iter();
                 let cost = clips.fold(area.shape.points(), |all, shape| {
                     all.saturating_add(shape.points())
@@ -525,6 +629,7 @@ impl Scene {
     fn sight(
         &self,
         point: Point,
+        own: usize,
         shown: &Shown,
         below: &[usize],
         above: &[usize],
@@ -537,7 +642,7 @@ impl Scene {
             return Ok(Sight::Hidden);
         }
         let (mut ground, mut pictures) = (Tint::WHITE, Pictures::default());
-        for area in self.holding(point, below, left)? {
+        for area in self.holding(point, own, below, left)? {
             match &area.paint {
                 Some(paint) => {
                     ground = paint.over(ground);
@@ -549,7 +654,7 @@ impl Scene {
                 }
             }
         }
-        let above = self.holding(point, above, left)?;
+        let above = self.holding(point, own, above, left)?;
         let mut best = Sight::Hidden;
         for paint in &shown.paints {
             let (mut with, mut without) = (paint.over(ground), ground);
@@ -579,8 +684,13 @@ impl Scene {
 }
 
 fn places(letter: &Letter) -> impl Iterator<Item = Point> {
-    let [(x, y), (ax, ay), (ux, uy)] = *letter;
-    PLACES
+    let [(x, y), (ax, ay), (ux, uy)] = [letter.at, letter.along, letter.up];
+    let places = match letter.mark {
+        Mark::Point => &IN_POINT,
+        Mark::Dash => &IN_DASH,
+        Mark::Digit | Mark::Other => &PLACES,
+    };
+    places
         .iter()
         .map(move |(along, up)| (x + ax * along + ux * up, y + ay * along + uy * up))
 }

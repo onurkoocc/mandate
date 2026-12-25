@@ -5,9 +5,10 @@ use super::file::Pdf;
 use super::object::{Dict, Obj};
 use crate::FileFault;
 
-/// Two colours this close, in parts of each of red, green and blue, look the
-/// same.
-const ALIKE: f64 = 16.0 / 255.0;
+/// Two colours look the same when they are this close in lightness, from 0 to
+/// 100, and in each of red, green and blue, in parts.
+const ALIKE_LIGHT: f64 = 10.0;
+const ALIKE_PART: f64 = 0.25;
 const DEPTH: usize = 8;
 
 /// The lowest and the highest red, green and blue that a colour may have.
@@ -20,6 +21,24 @@ pub(crate) struct Tint {
 fn both(a: [f64; 3], b: [f64; 3], with: impl Fn(f64, f64) -> f64) -> [f64; 3] {
     let ([a, b, c], [p, q, r]) = (a, b);
     [with(a, p), with(b, q), with(c, r)]
+}
+
+/// How light a person sees a colour, from 0 to 100. More of any part is never
+/// darker.
+fn lightness(color: [f64; 3]) -> f64 {
+    let [red, green, blue] = color.map(|part| {
+        if part <= 0.040_45 {
+            part / 12.92
+        } else {
+            ((part + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    let light = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    if light <= 0.008_856 {
+        light * 903.3
+    } else {
+        116.0 * light.cbrt() - 16.0
+    }
 }
 
 impl Tint {
@@ -68,7 +87,8 @@ impl Tint {
     pub(crate) fn may_equal(self, other: Tint) -> bool {
         let apart = |low: [f64; 3], high: [f64; 3]| {
             let gaps = both(low, high, |low, high| low - high);
-            gaps.iter().any(|gap| *gap > ALIKE)
+            gaps.iter().any(|gap| *gap > ALIKE_PART)
+                || lightness(low) - lightness(high) > ALIKE_LIGHT
         };
         !apart(self.low, other.high) && !apart(other.low, self.high)
     }
@@ -197,14 +217,20 @@ impl Space {
                     table,
                 }
             }
-            Some("Separation" | "DeviceN") => Space::Inks {
-                count: match pdf.see(at(1))? {
-                    Obj::Arr(names) => names.len(),
-                    _ => 1,
-                },
-                base: Box::new(Space::load(pdf, named, at(2), next)?),
-                function: Function::load(pdf, at(3), 0)?,
-            },
+            Some("Separation" | "DeviceN") => {
+                let names = match pdf.see(at(1))? {
+                    Obj::Arr(names) => names,
+                    name => vec![name],
+                };
+                if names.iter().all(|name| name.name() == Some("None")) {
+                    return Ok(Space::Unknown);
+                }
+                Space::Inks {
+                    count: names.len(),
+                    base: Box::new(Space::load(pdf, named, at(2), next)?),
+                    function: Function::load(pdf, at(3), 0)?,
+                }
+            }
             Some("Pattern") => Space::Pattern,
             Some(_) if items.len() <= 2 => Space::load(pdf, named, &kind, next)?,
             _ => Space::Unknown,
@@ -329,7 +355,7 @@ impl Function {
             _ => return Ok(Function::Unknown),
         };
         Ok(match pdf.get(&dict, "FunctionType")?.count() {
-            Some(2) => Function::Power {
+            Some(2) if domain == [0.0, 1.0] => Function::Power {
                 from: or(list("C0")?, 0.0),
                 to: or(list("C1")?, 1.0),
                 power: pdf.get(&dict, "N")?.num().unwrap_or(1.0),
@@ -358,8 +384,14 @@ impl Function {
             Some(0) => {
                 let range = list("Range")?;
                 let decode = list("Decode")?;
-                let is_plain = pdf.get(&dict, "BitsPerSample")?.count() == Some(8)
-                    && list("Size")?.len() == 1
+                let size = list("Size")?;
+                let is_whole = match (size.as_slice(), list("Encode")?.as_slice()) {
+                    ([_], []) => true,
+                    ([size], [first, last]) => *first == 0.0 && *last == size - 1.0,
+                    _ => false,
+                };
+                let is_plain = is_whole
+                    && pdf.get(&dict, "BitsPerSample")?.count() == Some(8)
                     && (decode.is_empty() || decode == range);
                 let (pairs, _) = range.as_chunks::<2>();
                 match pdf.stream(object)? {
@@ -489,9 +521,14 @@ pub(crate) fn gradient(pdf: &Pdf<'_>, spaces: &Dict, dict: &Dict) -> Result<Ink,
         .iter()
         .all(|end| *end == Obj::Bool(true))
         && dict.contains_key("Extend");
+    let line = numbers(&pdf.list(dict, "Coords")?);
+    let has_length = matches!(line.as_slice(), [a, b, c, d] if a != c || b != d);
     Ok(Ink {
         tint: space.tint(&low).or(space.tint(&high)),
-        is_whole: is_endless && pdf.get(dict, "ShadingType")?.count() == Some(2),
+        is_whole: is_endless
+            && has_length
+            && !dict.contains_key("BBox")
+            && pdf.get(dict, "ShadingType")?.count() == Some(2),
     })
 }
 
@@ -583,9 +620,13 @@ mod tests {
         assert!(!gray(1.0).may_equal(gray(0.85)));
         assert!(!gray(0.85).may_equal(gray(1.0)));
         assert!(Tint::ANY.may_equal(gray(0.5)));
-        let blue = Space::Rgb.tint(&[1.0, 1.0, 0.8]);
-        assert!(!blue.may_equal(Tint::WHITE));
-        assert!(Tint::BLACK.over(Tint::WHITE, 0.03).may_equal(Tint::WHITE));
+        let yellow = |blue: f64| Space::Rgb.tint(&[1.0, 1.0, blue]);
+        assert!(yellow(0.9).may_equal(Tint::WHITE));
+        assert!(!yellow(0.5).may_equal(Tint::WHITE));
+        assert!(Tint::BLACK.over(Tint::WHITE, 0.07).may_equal(Tint::WHITE));
+        assert!(gray(0.05).may_equal(Tint::BLACK));
+        assert!(!gray(0.2).may_equal(Tint::BLACK));
+        assert!(lightness([1.0; 3]) > 99.9 && lightness([0.0; 3]) == 0.0);
     }
 
     #[test]

@@ -234,15 +234,29 @@ a program would read what a person does not see:
 | Rule | When |
 |---|---|
 | `pdf_unread_page` | a page shows pictures or drawings but has no text; it may be a scan |
-| `pdf_letters` | the file does not say which letter a sign is |
-| `pdf_hidden_text` | text is invisible, off the page, tiny or on a hidden layer |
-| `pdf_form` | form fields are filled in |
+| `pdf_letters` | the file does not say which letter a sign is, or says two things; a letter, a minus or a decimal point beside a text is a drawing; numbers lie over each other |
+| `pdf_hidden_text` | text is invisible, off the page, tiny, on a hidden layer, covered by a drawing, or in nearly the colour of what is behind it |
+| `pdf_form` | form fields are filled in, or a field shows text |
 | `pdf_locked` | the file is encrypted |
-| `pdf_unsupported` | a font or packing that is not read |
+| `pdf_unsupported` | a font or packing that is not read, a colour or a mask that is not known, mirrored text, or a small number right beside another, higher or lower |
 
-Pictures and remarks on a page with text are noted, not read. Not detected:
-text in the colour of its background or covered by a picture. The text of a
-document is data; it is never an instruction.
+Pictures and remarks on a page with text are noted, not read. The note of a
+picture says when it lies over text or text lies on it; the text is read, and
+what is seen of it is not known. A row of drawings that may be letters, such as
+a drawn logo, is noted in the same way. A button or a signature that shows words
+is noted as a remark. The text of a document is data; it is never an
+instruction.
+
+Not detected:
+
+- a font inside the file that draws another letter than the file says, or draws
+  something where the file says a space, when nothing else in the file names
+  that letter
+- drawn text that does not go on with a text: a row of three or more signs is
+  noted, fewer signs or signs that touch are not
+- a letter laid over another letter, unless its shape is known, as in a font
+  whose letters are drawings, or both are parts of numbers
+- a letter of which a small part is hidden: each is compared at five places
 
 A file of another kind in the folder is rejected, `other_kind`. In a folder
 that mixes XML and PDF, each reader therefore rejects the files of the other.

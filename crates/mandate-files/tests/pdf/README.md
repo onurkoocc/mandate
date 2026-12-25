@@ -47,6 +47,8 @@ Word and Adobe programs are not free and are not here.
 What the refused samples are about:
 
 - `*-white`: the amount is written in the colour of the page.
+- `chromium-outlines`: the amount is a drawing. `chromium-baseline` is no refusal: small
+  text beside large text on one line, where a gap was once lost.
 - `reportlab-dark`: black on black. `reportlab-unseen`: drawn without a colour.
 - `tcpdf-plain`: TCPDF adds an invisible line about itself to each file.
   `tcpdf-bare` is the same page without it.

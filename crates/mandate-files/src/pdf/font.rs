@@ -1,7 +1,8 @@
 //! From the codes of a font to letters and widths. A code without a known
 //! letter stays unknown; it is never replaced.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use super::file::{Pdf, broken, unsupported};
 use super::object::{Dict, Lexer, Obj};
@@ -10,10 +11,26 @@ use crate::FileFault;
 pub(crate) struct Font {
     wide: bool,
     letters: BTreeMap<u32, String>,
+    /// Codes that the encoding and the table of letters read differently.
+    unclear: BTreeSet<u32>,
     widths: BTreeMap<u32, f64>,
     other_width: Option<f64>,
-    /// What the drawings of the letters do, for a font of drawings.
-    drawn: Option<BTreeMap<u32, Drawn>>,
+    /// The drawings of the letters, for a font of drawings.
+    signs: Option<BTreeMap<u32, Rc<Sign>>>,
+    /// From the units of those drawings to parts of the font size.
+    pub matrix: [f64; 6],
+    /// What those drawings name.
+    pub resources: Dict,
+}
+
+const USUAL: [f64; 6] = [0.001, 0.0, 0.0, 0.001, 0.0, 0.0];
+
+/// A letter that is a drawing.
+pub(crate) struct Sign {
+    pub drawn: Drawn,
+    pub steps: Vec<u8>,
+    /// It uses the resources of its font.
+    pub is_named: bool,
 }
 
 /// What a letter puts on the page.
@@ -27,7 +44,7 @@ pub(crate) enum Drawn {
 }
 
 pub(crate) struct Glyph {
-    pub drawn: Drawn,
+    pub sign: Option<Rc<Sign>>,
     pub letters: String,
     /// In parts of the font size.
     pub width: f64,
@@ -248,9 +265,12 @@ impl Font {
         Ok(Font {
             wide: true,
             letters,
+            unclear: BTreeSet::new(),
             widths: widths.into_iter().map(|(c, w)| (c, w / 1000.0)).collect(),
             other_width: Some(pdf.get(font, "DW")?.num().unwrap_or(1000.0) / 1000.0),
-            drawn: None,
+            signs: None,
+            matrix: USUAL,
+            resources: Dict::new(),
         })
     }
 
@@ -264,11 +284,27 @@ impl Font {
         let name = name.name().unwrap_or_default();
         let descriptor = pdf.dict(dict, "FontDescriptor")?;
         let mut letters = coded(pdf, dict, descriptor.is_none(), kind, name)?;
-        letters.extend(to_unicode.unwrap_or_default());
-        let scale = match pdf.list(dict, "FontMatrix")?.first().and_then(Obj::num) {
-            Some(scale) if kind == "Type3" => scale,
-            _ => 0.001,
-        };
+        let mut unclear = BTreeSet::new();
+        for (code, letter) in to_unicode.unwrap_or_default() {
+            let named = letters.get(&code);
+            if kind != "Type3" && named.is_some_and(|named| !is_same(named, &letter)) {
+                unclear.insert(code);
+            }
+            letters.insert(code, letter);
+        }
+        let mut matrix = USUAL;
+        if kind == "Type3" {
+            let own = pdf.list(dict, "FontMatrix")?;
+            let own: Vec<f64> = own.iter().filter_map(Obj::num).collect();
+            if let [a, b, c, d, e, f] = own.as_slice() {
+                matrix = [*a, *b, *c, *d, *e, *f];
+            }
+            let [a, b, _, d, _, _] = matrix;
+            if a <= 0.0 || b != 0.0 || d == 0.0 {
+                return Err(unsupported("a font of drawings that are turned"));
+            }
+        }
+        let [scale, ..] = matrix;
         let first = pdf.get(dict, "FirstChar")?.count().unwrap_or(0);
         let first = u32::try_from(first).unwrap_or(0);
         let mut widths: BTreeMap<u32, f64> = BTreeMap::new();
@@ -299,12 +335,15 @@ impl Font {
         Ok(Font {
             wide: false,
             letters,
+            unclear,
             widths,
             other_width,
-            drawn: match kind {
+            signs: match kind {
                 "Type3" => Some(drawings(pdf, dict)?),
                 _ => None,
             },
+            matrix,
+            resources: pdf.dict(dict, "Resources")?.unwrap_or_default(),
         })
     }
 
@@ -325,14 +364,22 @@ impl Font {
             .into_iter()
             .map(|code| {
                 let letters = self.letters.get(&code).filter(|text| is_known(text));
+                let letters = letters.filter(|_| !self.unclear.contains(&code));
                 let letters = letters.ok_or_else(|| FileFault::new("pdf_letters", ""))?;
                 let width = self.widths.get(&code).copied().or(self.other_width);
+                if width.is_none_or(|width| width > 0.0) && letters.chars().all(is_unseen) {
+                    return Err(FileFault::new("pdf_letters", ""));
+                }
                 Ok(Glyph {
-                    drawn: match &self.drawn {
-                        Some(drawn) => *drawn.get(&code).unwrap_or(&Drawn::Nothing),
-                        None => Drawn::Shape,
-                    },
-                    letters: letters.clone(),
+                    sign: self.signs.as_ref().map(|signs| {
+                        let sign = signs.get(&code).map(Rc::clone);
+                        sign.unwrap_or_else(|| Rc::new(Sign::NOTHING))
+                    }),
+                    letters: letters
+                        .chars()
+                        .filter(|letter| !is_unseen(*letter))
+                        .map(|letter| if letter == '\u{ad}' { '-' } else { letter })
+                        .collect(),
                     width: width.ok_or_else(|| unsupported("a letter comes without its width"))?,
                     is_space_code: !self.wide && code == 32,
                 })
@@ -342,10 +389,11 @@ impl Font {
 }
 
 /// What each letter of a font of drawings does.
-fn drawings(pdf: &Pdf<'_>, dict: &Dict) -> Result<BTreeMap<u32, Drawn>, FileFault> {
+fn drawings(pdf: &Pdf<'_>, dict: &Dict) -> Result<BTreeMap<u32, Rc<Sign>>, FileFault> {
     let steps = pdf.dict(dict, "CharProcs")?.unwrap_or_default();
     let encoding = pdf.dict(dict, "Encoding")?.unwrap_or_default();
-    let mut known: BTreeMap<String, Drawn> = BTreeMap::new();
+    let nothing = Rc::new(Sign::NOTHING);
+    let mut known: BTreeMap<String, Rc<Sign>> = BTreeMap::new();
     let mut out = BTreeMap::new();
     let mut code = 0_u32;
     for item in pdf.list(&encoding, "Differences")? {
@@ -356,43 +404,93 @@ fn drawings(pdf: &Pdf<'_>, dict: &Dict) -> Result<BTreeMap<u32, Drawn>, FileFaul
                 .unwrap_or(0);
             continue;
         };
-        let drawn = match (known.get(&name), steps.get(&name)) {
-            (Some(drawn), _) => *drawn,
+        let sign = match (known.get(&name), steps.get(&name)) {
+            (Some(sign), _) => Rc::clone(sign),
             (None, Some(steps)) => match pdf.stream(steps)? {
-                Some(stream) => drawing(&pdf.unpack(&stream)?),
-                None => Drawn::Nothing,
+                Some(stream) => Rc::new(drawing(pdf.unpack(&stream)?)),
+                None => Rc::clone(&nothing),
             },
-            (None, None) => Drawn::Nothing,
+            (None, None) => Rc::clone(&nothing),
         };
-        known.insert(name, drawn);
-        out.insert(code, drawn);
+        known.insert(name, Rc::clone(&sign));
+        out.insert(code, sign);
         code = code.saturating_add(1);
     }
     Ok(out)
 }
 
-fn drawing(steps: &[u8]) -> Drawn {
+impl Sign {
+    const NOTHING: Sign = Sign {
+        drawn: Drawn::Nothing,
+        steps: Vec::new(),
+        is_named: false,
+    };
+}
+
+fn drawing(steps: Vec<u8>) -> Sign {
     const PAINT: &[&str] = &[
         "S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "sh", "Do", "BI", "Tj", "TJ", "'", "\"",
     ];
     const COLOR: &[&str] = &["g", "rg", "k", "cs", "G", "RG", "K", "CS", "sh", "Do", "BI"];
-    let (mut has_colors, mut is_own) = (false, false);
-    let mut lexer = Lexer::new(steps, 0);
+    const NAMED: &[&str] = &["gs", "Do", "cs", "CS", "scn", "SCN", "sh", "BDC", "Tf"];
+    let (mut has_colors, mut is_own, mut is_named) = (false, false, false);
+    let mut drawn = Drawn::Nothing;
+    let mut lexer = Lexer::new(&steps, 0);
     while let Some(object) = lexer.next() {
         let Obj::Op(op) = &object else {
             continue;
         };
         is_own |= op == "d0";
         has_colors |= COLOR.contains(&op.as_str());
-        if PAINT.contains(&op.as_str()) {
-            return if is_own && has_colors {
+        is_named |= NAMED.contains(&op.as_str());
+        if PAINT.contains(&op.as_str()) && drawn != Drawn::InOwnColors {
+            drawn = if is_own && has_colors {
                 Drawn::InOwnColors
             } else {
                 Drawn::Shape
             };
         }
     }
-    Drawn::Nothing
+    Sign {
+        drawn,
+        steps,
+        is_named,
+    }
+}
+
+/// Characters that take no place on a page.
+fn is_unseen(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
+    )
+}
+
+/// Whether two texts look the same, though they may be other characters.
+fn is_same(a: &str, b: &str) -> bool {
+    let plain = |text: &str| {
+        let mut out = String::new();
+        for letter in text.chars() {
+            match letter {
+                'ﬁ' => out.push_str("fi"),
+                'ﬂ' => out.push_str("fl"),
+                '\u{a0}' => out.push(' '),
+                '\u{ad}' | '\u{2010}' | '\u{2011}' | '\u{2212}' => out.push('-'),
+                '’' => out.push('\''),
+                '‘' => out.push('`'),
+                '\u{3bc}' => out.push('\u{b5}'),
+                '\u{2219}' | '\u{2022}' => out.push('·'),
+                'ˉ' => out.push('¯'),
+                'Ș' => out.push('Ş'),
+                'ș' => out.push('ş'),
+                '\u{2126}' => out.push('\u{3a9}'),
+                '\u{2206}' => out.push('\u{394}'),
+                letter => out.push(letter),
+            }
+        }
+        out
+    };
+    plain(a) == plain(b)
 }
 
 /// Text that says which letters it is: no private and no replaced character.

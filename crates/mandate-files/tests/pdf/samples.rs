@@ -10,18 +10,22 @@ const SUM: &str = "Genel Toplam: 1.234,56 TL";
 enum Wanted {
     /// The whole text, and what is noted about its picture.
     All(&'static str),
+    /// Another page with this whole text.
+    Other(&'static str),
     /// The file does not hold the last line at all.
     NoSum,
     Refused(&'static str),
 }
-use Wanted::{All, NoSum, Refused};
+use Wanted::{All, NoSum, Other, Refused};
 
 const SAMPLES: &[(&str, Wanted)] = &[
     ("cairo-plain", All("")),
+    ("chromium-baseline", Other("Toplam Adet 2 450,00 TL")),
     ("chromium-clear", NoSum),
     ("chromium-covered", All("under")),
     ("chromium-cut", NoSum),
     ("chromium-gradient", All("")),
+    ("chromium-outlines", Refused("pdf_letters")),
     ("chromium-plain", All("")),
     ("chromium-white", Refused("pdf_hidden_text")),
     ("cups-text", Refused("pdf_letters")),
@@ -86,6 +90,7 @@ fn every_sample_is_read_as_it_looks_or_refused_by_name() {
                 Ok(format!("{HEAD} {ROWS} {SUM}")),
                 vec![format!("a.pdf › 1 (text {how} a picture)")],
             ),
+            Other(text) => (Ok((*text).to_owned()), vec![]),
             NoSum => (Ok(format!("{HEAD} {ROWS}")), vec![]),
             Refused(rule) => (Err((*rule).to_owned()), vec![]),
         };

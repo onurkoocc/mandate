@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::file::{Pdf, broken, unsupported};
-use super::font::{Drawn, Font};
+use super::font::{Drawn, Font, Glyph};
 use super::layout::Piece;
 use super::object::{Dict, Lexer, Obj};
 use super::paint::{Ink, Pattern, Space, Tint, gradient, pattern};
 use super::seen::{
-    Blend, Clip, EVERYWHERE, Frame, Letter, Paint, Path, Pictures, Point, Rule, Scene, Shape,
+    Blend, Clip, EVERYWHERE, Frame, Letter, Mark, Paint, Path, Pictures, Point, Rule, Scene, Shape,
 };
 use crate::FileFault;
 
@@ -62,6 +62,12 @@ impl Matrix {
         let corners = [(left, bottom), (right, bottom), (right, top), (left, top)];
         let ring = corners.map(|corner| self.point(corner)).to_vec();
         Shape::of(vec![ring], Rule::NonZero)
+    }
+
+    /// Whether it shows things as a mirror does.
+    fn is_mirror(self) -> bool {
+        let Matrix([a, b, c, d, _, _]) = self;
+        a * d - b * c < 0.0
     }
 
     /// How much longer lines become, on the average of all directions.
@@ -219,7 +225,9 @@ pub(crate) struct Page<'p, 'a> {
     fonts: &'p mut BTreeMap<u32, Rc<Font>>,
     steps: &'p mut usize,
     /// Left, bottom, right, top of what is shown.
-    pub shown: [f64; 4],
+    shown: Frame,
+    /// Text smaller than this is not seen as text.
+    least: f64,
     pub pieces: Vec<Piece>,
     pub pictures: usize,
     pub drawings: usize,
@@ -227,10 +235,15 @@ pub(crate) struct Page<'p, 'a> {
     /// The rule by which the path cuts out what comes after it.
     cut: Option<Rule>,
     scene: Scene,
+    /// How many letters were shown.
+    letters: usize,
 }
 
+/// Steps that a letter counts for when its drawing names resources.
+const NAMED_LETTER: usize = 100;
+
 const KNOWN: &[&str] = &[
-    "j", "M", "ri", "i", "MP", "DP", "BMC", "BDC", "EMC", "BX", "EX", "d0", "d1",
+    "j", "M", "ri", "i", "MP", "DP", "BMC", "EMC", "BX", "EX", "d0",
 ];
 const PATH: &[&str] = &["m", "l", "c", "v", "y", "h", "re"];
 const PAINT: &[&str] = &["S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n"];
@@ -243,30 +256,49 @@ impl<'p, 'a> Page<'p, 'a> {
         pdf: &'p Pdf<'a>,
         fonts: &'p mut BTreeMap<u32, Rc<Font>>,
         steps: &'p mut usize,
-        shown: [f64; 4],
+        shown: Frame,
+        unit: f64,
     ) -> Page<'p, 'a> {
         Page {
             pdf,
             fonts,
             steps,
             shown,
+            least: 2.0 / unit,
             pieces: Vec::new(),
             pictures: 0,
             drawings: 0,
             path: Path::default(),
             cut: None,
             scene: Scene::default(),
+            letters: 0,
         }
     }
 
     pub(crate) fn whole(&mut self, steps: &[u8], resources: &Dict) -> Result<(), FileFault> {
-        self.draw(steps, resources, State::new(Matrix::ONE), 0)
+        let mut state = State::new(Matrix::ONE);
+        state.clip = Rc::new(state.clip.within(Shape::Box(self.shown))?);
+        self.draw(steps, resources, state, 0)
     }
 
-    /// Refuses the page when a person does not see a part of its text. `left`
-    /// is how much may still be compared.
-    pub(crate) fn judge(&self, left: &mut usize) -> Result<Pictures, FileFault> {
-        self.scene.judge(self.shown, left)
+    /// Refuses the page when a person does not see a part of its text, or sees
+    /// more of it. `upright` is the direction of its text in quarters of a
+    /// circle, `left` is how much may still be compared.
+    pub(crate) fn judge(&self, upright: u8, left: &mut usize) -> Result<Pictures, FileFault> {
+        self.scene.judge(self.shown, upright, left)
+    }
+
+    /// Refuses what stands on a layer that its members hide. All layers of the
+    /// file are shown when a page is read.
+    fn layer(&self, layer: &Obj) -> Result<(), FileFault> {
+        let Obj::Dict(layer) = self.pdf.see(layer)? else {
+            return Ok(());
+        };
+        let when = self.pdf.get(&layer, "P")?;
+        if matches!(when.name(), Some("AllOff" | "AnyOff")) || layer.contains_key("VE") {
+            return Err(FileFault::new("pdf_hidden_text", ""));
+        }
+        Ok(())
     }
 
     fn font(&mut self, resources: &Dict, name: &str) -> Result<Rc<Font>, FileFault> {
@@ -304,6 +336,7 @@ impl<'p, 'a> Page<'p, 'a> {
         let (mut line, mut text) = (Matrix::ONE, Matrix::ONE);
         let mut lexer = Lexer::new(steps, 0);
         let mut held: Vec<Obj> = Vec::new();
+        let mut has_one_color = false;
         while !lexer.at_end() {
             let object = lexer.next().ok_or_else(|| broken("a drawing step"))?;
             let Obj::Op(op) = &object else {
@@ -435,11 +468,23 @@ impl<'p, 'a> Page<'p, 'a> {
                     let paint = Some(state.paint(&pen));
                     self.scene.add(Shape::Box(EVERYWHERE), &state.clip, paint)?;
                 }
+                "BDC" => match (held.first().and_then(Obj::name), held.get(1)) {
+                    (Some("OC"), Some(Obj::Name(name))) => {
+                        let layers = self.pdf.dict(resources, "Properties")?;
+                        if let Some(layer) = layers.as_ref().and_then(|all| all.get(name)) {
+                            self.layer(layer)?;
+                        }
+                    }
+                    (Some("OC"), Some(layer)) => self.layer(layer)?,
+                    _ => {}
+                },
+                "d1" => has_one_color = true,
                 op if PATH.contains(&op) => {
                     let numbers: Vec<f64> = held.iter().filter_map(Obj::num).collect();
                     self.trace(op, &numbers, state.place)?.ok_or_else(bad)?;
                 }
                 op if PAINT.contains(&op) => self.paint(op, &mut state)?,
+                op if has_one_color && COLOR.contains(&op) => {}
                 op if COLOR.contains(&op) => self.color(op, &held, &mut state, &mut named)?,
                 op if KNOWN.contains(&op) => {}
                 _ => return Err(bad()),
@@ -555,7 +600,13 @@ impl<'p, 'a> Page<'p, 'a> {
 
     fn picture(&mut self, state: &State) -> Result<(), FileFault> {
         let square = state.place.area([0.0, 0.0, 1.0, 1.0]);
-        self.scene.add(square, &state.clip, None)
+        let paint = self.scene.owner.map(|_| {
+            state.paint(&Pen {
+                ink: Ink::unknown(),
+                ..state.fill.clone()
+            })
+        });
+        self.scene.add(square, &state.clip, paint)
     }
 
     fn form(
@@ -569,6 +620,9 @@ impl<'p, 'a> Page<'p, 'a> {
         let forms = self.pdf.dict(resources, "XObject")?.ok_or_else(missing)?;
         let form = forms.get(name).ok_or_else(missing)?;
         let stream = self.pdf.stream(form)?.ok_or_else(missing)?;
+        if let Some(layer) = stream.dict.get("OC") {
+            self.layer(layer)?;
+        }
         match self.pdf.get(&stream.dict, "Subtype")?.name() {
             Some("Image") => {
                 self.pictures = self.pictures.saturating_add(1);
@@ -611,7 +665,50 @@ impl<'p, 'a> Page<'p, 'a> {
         }
     }
 
+    /// Paints what a letter covers when that is known: a letter that is a
+    /// drawing of its own, or a block. Says whether something was painted.
+    fn cover(
+        &mut self,
+        glyph: &Glyph,
+        font: &Font,
+        whole: Matrix,
+        paints: &[Paint],
+        state: &State,
+    ) -> Result<bool, FileFault> {
+        let before = self.scene.count();
+        self.scene.owner = Some(self.letters);
+        if let Some(sign) = &glyph.sign {
+            let cost = if sign.is_named { NAMED_LETTER } else { 1 };
+            *self.steps = self
+                .steps
+                .checked_sub(cost)
+                .ok_or_else(|| FileFault::too_large("the PDF has too many drawing steps"))?;
+            let mut inner = state.clone();
+            inner.place = Matrix(font.matrix).then(whole);
+            let counts = (self.pictures, self.drawings);
+            let empty = Dict::new();
+            let resources = if sign.is_named {
+                &font.resources
+            } else {
+                &empty
+            };
+            self.draw(&sign.steps, resources, inner, 8)?;
+            (self.pictures, self.drawings) = counts;
+        } else if glyph.letters.chars().any(is_block) {
+            for paint in paints {
+                let block = whole.area([0.0, -0.2, glyph.width, 0.8]);
+                self.scene.add(block, &state.clip, Some(*paint))?;
+            }
+        }
+        self.scene.owner = None;
+        Ok(self.scene.count() > before)
+    }
+
     fn show(&mut self, items: &[Obj], state: &State, text: &mut Matrix) -> Result<(), FileFault> {
+        if self.scene.owner.is_some() {
+            return Err(unsupported("letters that are drawn with other letters"));
+        }
+        let order = self.scene.count();
         let mut piece: Option<Piece> = None;
         let mut letters: Vec<Letter> = Vec::new();
         let mut paints = Vec::new();
@@ -660,44 +757,67 @@ impl<'p, 'a> Page<'p, 'a> {
                 } else {
                     state.letter_gap / state.size
                 };
-                let width = glyph.width + spread;
+                let width = glyph.width + if spread > 1.0 { 0.0 } else { spread.max(0.0) };
+                let is_seen = self.cover(&glyph, font, whole, &paints, state)?;
+                let is_blank = glyph.letters.trim().is_empty();
+                if is_blank && glyph.sign.is_some() && is_seen {
+                    return Err(FileFault::new("pdf_letters", "a space that is a drawing"));
+                }
                 let placed = Piece::new(&glyph.letters, (x, y), (a, b), (c, d), width);
-                if !glyph.letters.trim().is_empty() {
-                    if a.hypot(b) < 1.0
-                        || glyph.drawn == Drawn::Nothing
-                        || !self.is_visible(&placed, state.mode)
+                if !is_blank {
+                    let drawn = glyph.sign.as_ref().map(|sign| sign.drawn);
+                    let least = if drawn.is_some() {
+                        self.least / 2.0
+                    } else {
+                        self.least
+                    };
+                    if a.hypot(b) < self.least / 2.0
+                        || placed.size < least
+                        || (drawn.is_some() && !is_seen)
+                        || drawn == Some(Drawn::Nothing)
+                        || matches!(state.mode, 3 | 7)
                     {
                         return Err(FileFault::new("pdf_hidden_text", ""));
                     }
-                    if glyph.drawn == Drawn::InOwnColors {
+                    let own = Matrix(font.matrix).then(whole);
+                    if own.is_mirror() {
+                        return Err(unsupported("text as in a mirror"));
+                    }
+                    if drawn == Some(Drawn::InOwnColors) {
                         paints = vec![state.paint(&Pen {
                             ink: Ink::whole(Tint::ANY),
                             ..state.fill.clone()
                         })];
                     }
                     let width = glyph.width.max(0.2);
-                    letters.push([(x, y), (a * width, b * width), (c, d)]);
+                    let up = if whole.is_mirror() { (-c, -d) } else { (c, d) };
+                    letters.push(Letter {
+                        at: (x, y),
+                        along: (a * width, b * width),
+                        up,
+                        mark: Mark::of(&glyph.letters),
+                        number: self.letters,
+                    });
                 }
+                self.letters = self.letters.saturating_add(1);
                 match &mut piece {
-                    Some(piece) => piece.add(placed),
-                    None => piece = Some(placed),
+                    Some(piece) if piece.goes_on(&placed) => piece.add(placed),
+                    _ => self.pieces.extend(piece.replace(placed)),
                 }
             }
         }
         self.pieces.extend(piece);
-        self.scene.show(letters, &state.clip, paints);
+        self.scene.show(order, letters, &state.clip, paints);
         Ok(())
     }
+}
 
-    fn is_visible(&self, piece: &Piece, mode: usize) -> bool {
-        let [left, bottom, right, top] = self.shown;
-        let (x, y) = piece.start;
-        mode != 3
-            && mode != 7
-            && piece.size >= 1.0
-            && (left - 1.0..=right + 1.0).contains(&x)
-            && (bottom - 1.0..=top + 1.0).contains(&y)
-    }
+/// A letter that fills its whole place.
+fn is_block(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{2580}'..='\u{2590}' | '\u{2594}'..='\u{259f}' | '\u{25a0}' | '\u{25ac}' | '\u{25ae}' | '\u{25fc}' | '\u{2b1b}'
+    )
 }
 
 /// Goes past a picture that stands among the drawing steps.

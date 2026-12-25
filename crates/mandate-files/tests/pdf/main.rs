@@ -11,6 +11,7 @@
 
 mod damaged;
 mod drawn;
+mod misread;
 mod samples;
 mod seen;
 
@@ -40,6 +41,17 @@ fn read(bytes: &[u8]) -> (Result<String, String>, Vec<String>) {
         text,
         pictures.flat_map(|note| note.places.clone()).collect(),
     )
+}
+
+/// How often remarks on a page are noted.
+fn remarks(bytes: &[u8]) -> usize {
+    let file = FolderFile {
+        name: "a.pdf",
+        bytes,
+    };
+    let read = read_text_folder([file], "docs", &Limits::default()).unwrap();
+    let notes = read.notes().iter();
+    notes.filter(|note| note.kind == NoteKind::Remark).count()
 }
 
 fn rule(bytes: &[u8]) -> Result<String, String> {

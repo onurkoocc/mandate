@@ -4,6 +4,16 @@
 /// its resources, `objects` are further objects, from number 7 on. Number 6 is
 /// the picture `I`.
 pub fn page(steps: &str, resources: &str, objects: &[&str]) -> Vec<u8> {
+    page_with(steps, resources, objects, &[])
+}
+
+/// The same with parts of its objects replaced; each part has to be there.
+pub fn page_with(
+    steps: &str,
+    resources: &str,
+    objects: &[&str],
+    changes: &[(&str, &str)],
+) -> Vec<u8> {
     let content = stream("", steps);
     let mut all = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -20,6 +30,12 @@ pub fn page(steps: &str, resources: &str, objects: &[&str]) -> Vec<u8> {
         ),
     ];
     all.extend(objects.iter().map(|&object| object.to_owned()));
+    for (from, to) in changes {
+        assert!(all.iter().any(|object| object.contains(from)), "{from}");
+        for object in &mut all {
+            *object = object.replace(from, to);
+        }
+    }
     let mut out = String::from("%PDF-1.4\n");
     let mut places = Vec::new();
     for (number, object) in (1..).zip(&all) {
