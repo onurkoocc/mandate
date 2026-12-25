@@ -79,6 +79,11 @@ impl Key {
         format!("sha256:{}", hex(&sha(&self.spki())))
     }
 
+    /// The public key and the signature over some bytes.
+    pub(crate) fn sign(&self, bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        (self.spki(), self.pair.sk.sign(bytes, None).to_vec())
+    }
+
     /// The envelope of `record`. Another `turn` gives another signature that
     /// is as valid.
     pub(crate) fn envelope(&self, record: &Value, turn: u8) -> Value {

@@ -7,8 +7,9 @@ from outside and judged only by what it answers, what it calls and the export of
 its journal.
 
 `node conformance/run/check.mjs` checks the cases themselves. It needs no
-runtime. `crates/mandate-conformance` runs them. While no runtime implements its
-trait, every case is pending, which is never counted as passed.
+runtime. `crates/mandate-conformance` runs them on `crates/mandate-engine`. A case
+that needs something the runtime cannot do yet is pending, which is never counted
+as passed.
 
 ## A case
 

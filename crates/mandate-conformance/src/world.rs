@@ -279,6 +279,20 @@ impl<'a> World<'a> {
         people.iter().map(|(id, p)| member(id, Some(p))).collect()
     }
 
+    /// How long a question may wait, in milliseconds.
+    #[must_use]
+    pub fn answer_within(&self) -> Option<i64> {
+        let within = self.case.get("answer_within").and_then(Value::as_str);
+        within.map(span)
+    }
+
+    /// The signature of a person over these bytes, as the preparer of a
+    /// package, with their public key as SPKI.
+    #[must_use]
+    pub fn signature(&self, person: &str, bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        self.key(person).sign(bytes)
+    }
+
     pub(crate) fn key(&self, person: &str) -> Key {
         let entry = self.case.get("people").and_then(|p| p.get(person));
         key(person, entry)

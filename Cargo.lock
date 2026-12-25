@@ -311,9 +311,15 @@ name = "mandate-conformance"
 version = "1.0.0"
 dependencies = [
  "ed25519-compact",
+ "mandate-card",
+ "mandate-engine",
  "mandate-ir",
+ "mandate-lang",
+ "mandate-ledger",
+ "mandate-runtime",
  "mandate-testkit",
  "sha2",
+ "verify-journal",
 ]
 
 [[package]]
