@@ -32,7 +32,10 @@ A defect that lets one of these happen:
   one it was signed for;
 - a change to an exported journal is not found by `verify-journal`;
 - a tool of the MCP server signs, approves or answers, or shows data of a run;
-- a secret is printed, stored or given to another program than its adapter;
+- a secret is printed, stored outside the key store of the system, or given to
+  another program than its adapter;
+- a ledger is made without encryption when nobody asked for `ledger new --plain`,
+  or its key or a value of a run can be read in the file of an encrypted ledger;
 - a file of input makes a reader crash, hang, reach outside its folder or lose
   a row without saying so.
 

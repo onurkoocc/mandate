@@ -56,7 +56,18 @@ whether to trust it.
 - **The newest events can be cut off** together with their signatures, and the
   shorter run verifies.
 - **Times come from the computer's clock.**
-- **The values are not encrypted.** Who can read the data folder can read them.
+- **The values are encrypted in the ledger, and only there.** The events are
+  not, nor are the copies of the inputs of open runs, recorded answers, the
+  paths in the bindings, the key files and an export.
+- **There is no copy of the key of the ledger.** When the key store loses it,
+  the values are lost and the events stay.
+- **Without a key store the ledger is not encrypted**, after a person said so
+  with `ledger new --plain`. macOS and a Linux without a desktop have none.
+- **The key store does not protect from a program of your own account.** It
+  can ask for the same entries.
+- **A key store that asks before each access does not work.** KeePassXC does
+  so unless that question is switched off; it has not been tried with a real
+  one.
 - **A business key can be guessed after an erasure** by someone who has the
   ledger with its secret.
 
@@ -80,6 +91,20 @@ whether to trust it.
 
 [`docs/adapters-1.0.md`](adapters-1.0.md) says what each reader refuses or
 leaves out.
+
+## The network
+
+These hold for the settings of [`docs/cli-1.0.md`](cli-1.0.md); this release
+makes no live call yet.
+
+- **A certificate that was revoked is not noticed.**
+- **Behind a proxy the addresses of a host are not checked**, since the proxy
+  finds them.
+- **A proxy that wants a password is not supported**, nor one that only a
+  script knows.
+- **`private_hosts` does not open every address.** 100.64.0.0/10, this
+  computer, the link and the metadata services of clouds stay refused.
+- **No real proxy, and no device that opens TLS, has been tried.**
 
 ## The files of a release
 

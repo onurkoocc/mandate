@@ -14,6 +14,7 @@ commands. `mandate help` lists the commands.
 |---|---|
 | Find problems | `check PROGRAM` |
 | Lock it to the readers and writers of this computer | `adapter pin PROGRAM` |
+| Make the ledger, once and only where there is no key store | `ledger new --plain` |
 | Make the key of a member, once | `key new NAME` |
 | Name the people, files and folders | `bind PROGRAM --role ROLE=MEMBER --in NAME=PATH --out NAME=PATH` |
 | Read the card and sign it | `approve PROGRAM --mode supervised` |
@@ -137,11 +138,50 @@ the file, so other answers need another approval.
 
 ## Secrets
 
-Only an installed adapter can ask for one. `bind --secret
-ADAPTER.NAME=env:VARIABLE` or `=file:PATH` says where its value is. Only that
-place is stored. The value is read when the adapter starts, given to it alone
-and never printed. A file that other accounts can read is refused, and the
-refusal says what to type to change that.
+Only an installed adapter can ask for one. `bind --secret ADAPTER.NAME=PLACE`
+says where its value is, and only that place is stored:
+
+| Place | The value is |
+|---|---|
+| `vault:NAME` | in the key store of this computer, where `secret set NAME` put it |
+| `env:VARIABLE` | in a variable of the environment |
+| `file:PATH` | in a file that only your account can read |
+
+`secret set NAME` asks for the value in an interactive terminal and does not
+show it. The value is one line; it is no argument, since other programs can see
+those. It replaces the value that was there, and it is read back before the
+command says that it is stored. To remove one, use the program of your system
+that shows the key store; the entry is called `mandate/secret/NAME`.
+
+The value is read when the adapter starts, given to it alone and never printed.
+A file that other accounts can read is refused, and the refusal says what to
+type to change that.
+
+## The key store
+
+| System | Key store |
+|---|---|
+| Windows | Credential Manager, for this computer alone |
+| Linux | the Secret Service of the desktop, such as GNOME Keyring; its default collection |
+| macOS | none yet |
+
+Nothing else is taken in its place. When it does not give what is needed, the
+command stops with one of these names, and `explain` tells what to do:
+
+| Name | Meaning |
+|---|---|
+| `vault_unavailable` | there is none, or it does not answer |
+| `vault_locked` | it is locked; a command in a terminal opens its window |
+| `vault_entry_locked` | it asks before it gives this entry |
+| `vault_denied` | it refused, or somebody said no in its window |
+| `vault_bus_refused` | `DBUS_SESSION_BUS_ADDRESS` is not one Unix socket |
+| `vault_twice` | it holds the entry more than once |
+| `vault_name`, `vault_value` | it cannot hold this name or this value |
+| `secret_not_kept`, `payload_key_not_kept` | it took a value and did not give it back |
+
+The key store protects from other accounts, from a copy of the disk and from
+whoever finds a backup. It does not protect from a program that runs under your
+account.
 
 ## Adapters
 
@@ -176,7 +216,30 @@ is one ledger for each account. If it is lost while its key is there, no
 command makes an empty one in its place: a new one would not know which files
 were written. Back up the whole folder while nothing runs.
 
-`settings.json` in it is optional:
+### The ledger is encrypted
+
+The first command that needs the ledger makes it. What the runs read, asked,
+answered and wrote is encrypted in it. The key is in the key store of this
+computer, as `mandate/ledger/ID`, and nowhere else: Mandate makes no copy of
+it. The events, the programs and the bindings in the ledger stay readable, and
+so do the other files of the data folder: `inputs/`, `answers/`, `bindings/`,
+`ledger.key` and the keys of the members.
+
+- **A backup** of the data folder can be read again only while the key store
+  still has the key. Back up the key store too, in the way of your system.
+- **When the key is lost**, every command says `payload_key_lost`. `status`
+  still shows the runs, and `export` writes a file that verifies and says of
+  every value that it is withheld. Nothing new can be written, and nothing
+  counts as erased.
+- **Where there is no key store**, no ledger is made. `ledger new --plain`
+  makes one that is not encrypted: whoever can read the data folder can read
+  what is in it. That cannot be changed later.
+
+An export is not encrypted, so that its reader can check it.
+
+### Settings
+
+`settings.json` in the data folder is optional:
 
 | Member | Meaning |
 |---|---|
@@ -184,6 +247,29 @@ were written. Back up the whole folder while nothing runs.
 | `retention_days` | how long the values of an ended run are kept; without it, always |
 | `assurance` | `{"retest", "sample_rows", "supervised_runs"}`, the least protection for every program; a program can only be stricter |
 | `language` | `en` or `tr`: the words that readers and writers add to files |
+| `network` | how a request to a model leaves this computer; see below |
+
+A wrong setting stops every command that needs the ledger, as `settings`.
+
+`network` has these members, all optional:
+
+| Member | Meaning |
+|---|---|
+| `proxy` | `"http://HOST:PORT"`, a proxy that takes `CONNECT`, without a password; or `"script"` when this computer knows its proxy only from a script (PAC, WPAD), and then nothing is sent, as `proxy_unsupported` |
+| `roots` | `[{"digest": "sha256:...", "certificate": "PATH"}]`: certificates that are trusted beside the public ones. The digest is the SHA-256 of the certificate in DER. `certificate` is the whole path of its file, in DER or PEM, for a server that does not send it |
+| `private_hosts` | the names of hosts that may have an address of your company's own network |
+| `limits` | `reach_seconds` (usually 20) and `answer_seconds` (600), from 1 to 3600; `request_bytes` (1048576) and `answer_bytes` (8388608), from 1024 to 67108864 |
+
+```json
+{"network": {"proxy": "http://proxy.example:8080",
+             "private_hosts": ["models.example"],
+             "limits": {"answer_seconds": 300}}}
+```
+
+A proxy in the environment, such as `HTTPS_PROXY`, is not used. A root of your
+company means that a device of the company may read what is sent. This release
+sends nothing yet: the settings are read and checked, and count from the first
+live call to a model.
 
 `adapter pin` locks a new program with 1 supervised run, no check of
 sample rows and `stop` when the model changes, or stricter when `assurance`
@@ -205,7 +291,7 @@ file, the sheet and the columns, or the folder.
 | 3 | refused, or left by the person; nothing was done |
 | 4 | the run is not over: it waits for a person, or was left for one |
 | 5 | the run has ended as failed or cancelled |
-| 6 | the ledger, a file or the system failed |
+| 6 | the ledger, the key store, a file or the system failed |
 | 7 | a replay came to something else than the journal |
 
 `status` and `waits` end with 0 however the runs stand.
