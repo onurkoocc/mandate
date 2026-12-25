@@ -1,9 +1,27 @@
-//! The network gate of Mandate 1.0. No other crate names `std::net` or depends
-//! on the HTTP and TLS crates. One dependency elsewhere could connect: the D-Bus
-//! client of `mandate-vault`, which must be given a Unix socket only. This crate
-//! passes no name of its dependencies on. It is empty so far.
+//! The network gate of Mandate 1.0: the only place of the product that opens a
+//! connection. [`gate::Gate::send`] is the only way out, and it wants a
+//! [`permission::Permission`], which no code outside this crate can make.
+//!
+//! No other crate names `std::net` or depends on the HTTP and TLS crates. One
+//! dependency elsewhere could connect: the D-Bus client of `mandate-vault`,
+//! which must be given a Unix socket only. This crate passes no name of its
+//! dependencies on, and none of their values.
+//!
+//! What it does not do: it does not see what an adapter that a person
+//! installed sends, nor where a program of this computer passes on what it is
+//! given. It does not learn that a certificate was revoked. Behind a proxy the
+//! proxy resolves the name, so the addresses of the name are not checked.
 
-use rustls as _;
-use sha2 as _;
-use ureq as _;
-use webpki_roots as _;
+mod addresses;
+mod endpoint;
+pub mod gate;
+pub mod outcome;
+pub mod permission;
+mod reach;
+mod roots;
+pub mod settings;
+mod wire;
+
+#[cfg(test)]
+#[path = "../tests/gate/mod.rs"]
+mod tests;
