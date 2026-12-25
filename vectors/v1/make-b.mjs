@@ -1401,6 +1401,22 @@ function journalCases() {
   fails("would-apply-twice", "A dry run would apply one action twice.", "action_order", (x) => { raw(x); would(x); would(x); }, dry);
   fails("would-apply-declined", "A dry run would apply an action that a person declined.", "action_order", (x) => { raw(x); x.open("/a/authorize", "approve", "Gönderilsin mi?", { action: "/a" }); x.pause(["/a/authorize"]); x.decide("/a/authorize", "decline", "rs256"); x.ev("run_running"); would(x); }, dry);
   fails("would-apply-live", "A live run says only that it would apply.", "action_order", (x) => { raw(x); would(x); });
+  const unsent = (x) => x.ev("action_not_sent", { command: "/a", visit: 1 });
+  const refusal = (x) => x.ev("action_rejected", { command: "/a", visit: 1, fault: "made_up", detail: null });
+  fails("prepared-after-cancel", "A cancelled action is prepared again.", "action_order", (x) => { raw(x); cancel(x); raw(x); });
+  fails("allowed-after-receipt", "An action that has its receipt is authorized.", "action_order", (x) => { prepared(x); send(x); receipt(x, 1); allow(x); });
+  fails("sent-after-cancel", "A cancelled action is sent.", "action_order", (x) => { prepared(x); cancel(x); send(x); });
+  fails("sent-after-refusal", "An action that was refused is sent again.", "action_order", (x) => { prepared(x); send(x); refusal(x); send(x, 2); });
+  fails("cancelled-after-receipt", "An action that has its receipt is cancelled.", "action_order", (x) => { prepared(x); send(x); receipt(x, 1); cancel(x); });
+  fails("cancelled-after-refusal", "An action that was refused is cancelled.", "action_order", (x) => { prepared(x); send(x); refusal(x); cancel(x); });
+  fails("receipt-unprepared", "A receipt names an action that nobody prepared.", "action_order", (x) => receipt(x, 1));
+  fails("receipt-after-unsent", "A visit that was not sent has a receipt.", "action_order", (x) => { prepared(x); send(x); unsent(x); receipt(x, 1); });
+  fails("found-after-receipt", "An action that has its receipt is settled again.", "action_order", (x) => { prepared(x); send(x); receipt(x, 1); found(x); });
+  fails("would-apply-after-cancel", "A dry run would apply a cancelled action.", "action_order", (x) => { raw(x); cancel(x); would(x); }, dry);
+  fails("cancelled-after-would-apply", "An action that a dry run would apply is cancelled.", "action_order", (x) => { raw(x); would(x); cancel(x); }, dry);
+  const between = (name, why, steps) => ok(name, why, simple(name, (x) => { prepared(x); send(x); unsent(x); steps(x); x.ev("run_succeeded", { result: x.slot("result", null), outputs: [] }); }), { state: "succeeded" });
+  between("cancelled-after-unsent", "An action whose send never left is cancelled.", cancel);
+  between("sent-after-unsent", "An action whose send never left is sent again.", (x) => { send(x, 2); receipt(x, 2); });
   fails("held-by-itself", "The owner of an operation holds it.", "claim_order", (x) => { claimed(x); x.ev("operation_held", { command: "/a", operation: k, ...other, reason: "owner_active" }); });
 
   const gone = (name, why, reason, data, options = {}, wait = 31 * DAY) => {
@@ -1676,6 +1692,7 @@ const EXPORTS_OF = {
   "JNL-81": "supervised supervised-by-policy",
   "JNL-84": "approval-covers-resend earlier-authorization-holds",
   "JNL-33": "visit-skipped same-key-resend blind-resend late-answer sent-after-receipt sent-unprepared confirmed-twice receipt-of-other-visit refused-other-visit unknown-other-visit unsent-other-visit",
+  "JNL-92": "prepared-twice prepared-after-cancel allowed-unprepared allowed-after-cancel allowed-after-receipt sent-unprepared sent-after-cancel sent-after-receipt sent-after-refusal cancelled-unprepared cancelled-twice cancelled-after-send cancelled-after-receipt cancelled-after-refusal cancelled-after-would-apply cancelled-after-unsent sent-after-unsent would-apply-unprepared would-apply-twice would-apply-after-cancel would-apply-declined would-apply-live receipt-unprepared receipt-after-unsent confirmed-twice found-without-visit found-after-receipt",
   "JNL-34": "refused-after-unknown not-sent-keeps-unknown unknown-then-not-sent",
   "JNL-83": "found-without-visit receipt-of-a-person applied-without-receipt adapter-says-applied outcome-never-known hard",
   "JNL-36": "send-after-stop infer-after-stop dry-run-sends dry-run-calls-model",

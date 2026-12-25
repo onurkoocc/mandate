@@ -937,7 +937,8 @@
    "file": "confirmed-twice.ndjson",
    "why": "One send is confirmed twice.",
    "rules": [
-    "JNL-33"
+    "JNL-33",
+    "JNL-92"
    ],
    "expect": {
     "result": "broken",
@@ -2258,7 +2259,9 @@
   {
    "file": "prepared-twice.ndjson",
    "why": "One action is prepared twice.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2268,7 +2271,9 @@
   {
    "file": "allowed-unprepared.ndjson",
    "why": "An action is authorized that nobody prepared.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2278,7 +2283,9 @@
   {
    "file": "allowed-after-cancel.ndjson",
    "why": "A cancelled action is authorized.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2325,7 +2332,8 @@
    "file": "sent-unprepared.ndjson",
    "why": "An action is sent that nobody prepared.",
    "rules": [
-    "JNL-33"
+    "JNL-33",
+    "JNL-92"
    ],
    "expect": {
     "result": "broken",
@@ -2337,7 +2345,8 @@
    "file": "sent-after-receipt.ndjson",
    "why": "An action that has its receipt is sent again.",
    "rules": [
-    "JNL-33"
+    "JNL-33",
+    "JNL-92"
    ],
    "expect": {
     "result": "broken",
@@ -2445,6 +2454,7 @@
    "file": "found-without-visit.ndjson",
    "why": "An action that was not sent is settled.",
    "rules": [
+    "JNL-92",
     "JNL-83"
    ],
    "expect": {
@@ -2468,7 +2478,9 @@
   {
    "file": "cancelled-unprepared.ndjson",
    "why": "An action is cancelled that nobody prepared.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2478,7 +2490,9 @@
   {
    "file": "cancelled-twice.ndjson",
    "why": "An action is cancelled twice.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2488,7 +2502,9 @@
   {
    "file": "cancelled-after-send.ndjson",
    "why": "An action is cancelled while a send has no answer.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2498,7 +2514,9 @@
   {
    "file": "would-apply-unprepared.ndjson",
    "why": "A dry run would apply an action that nobody prepared.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2508,7 +2526,9 @@
   {
    "file": "would-apply-twice.ndjson",
    "why": "A dry run would apply one action twice.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2518,7 +2538,9 @@
   {
    "file": "would-apply-declined.ndjson",
    "why": "A dry run would apply an action that a person declined.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
@@ -2528,11 +2550,167 @@
   {
    "file": "would-apply-live.ndjson",
    "why": "A live run says only that it would apply.",
-   "rules": [],
+   "rules": [
+    "JNL-92"
+   ],
    "expect": {
     "result": "broken",
     "reason": "action_order",
     "seq": 7
+   }
+  },
+  {
+   "file": "prepared-after-cancel.ndjson",
+   "why": "A cancelled action is prepared again.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 8
+   }
+  },
+  {
+   "file": "allowed-after-receipt.ndjson",
+   "why": "An action that has its receipt is authorized.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "sent-after-cancel.ndjson",
+   "why": "A cancelled action is sent.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 9
+   }
+  },
+  {
+   "file": "sent-after-refusal.ndjson",
+   "why": "An action that was refused is sent again.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "cancelled-after-receipt.ndjson",
+   "why": "An action that has its receipt is cancelled.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "cancelled-after-refusal.ndjson",
+   "why": "An action that was refused is cancelled.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "receipt-unprepared.ndjson",
+   "why": "A receipt names an action that nobody prepared.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 6
+   }
+  },
+  {
+   "file": "receipt-after-unsent.ndjson",
+   "why": "A visit that was not sent has a receipt.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "found-after-receipt.ndjson",
+   "why": "An action that has its receipt is settled again.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 10
+   }
+  },
+  {
+   "file": "would-apply-after-cancel.ndjson",
+   "why": "A dry run would apply a cancelled action.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 7
+   }
+  },
+  {
+   "file": "cancelled-after-would-apply.ndjson",
+   "why": "An action that a dry run would apply is cancelled.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "action_order",
+    "seq": 7
+   }
+  },
+  {
+   "file": "cancelled-after-unsent.ndjson",
+   "why": "An action whose send never left is cancelled.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "succeeded"
+   }
+  },
+  {
+   "file": "sent-after-unsent.ndjson",
+   "why": "An action whose send never left is sent again.",
+   "rules": [
+    "JNL-92"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "succeeded"
    }
   },
   {

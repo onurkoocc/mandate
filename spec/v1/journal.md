@@ -330,6 +330,14 @@ result.
   open: a refusal of the second send says nothing about the first. After
   `action_not_sent` an earlier visit stays open, and a visit that was
   `action_unknown` never becomes `action_not_sent`. Refused as `action_order`.
+- **JNL-92** (vector). An action is prepared once, before any other event about
+  it. Until it is done it is prepared, with or without an open visit. Only then
+  it is authorized, sent, cancelled or said to be applied in a dry run, and the
+  last two need that no visit is open; `action_would_apply` stands only in `test`
+  and `dry_run`, after no `decline`. An event that settles a visit names an open
+  one. `action_confirmed`, `action_rejected`, `action_cancelled`,
+  `action_would_apply` and the answers of JNL-83 that say so make it done, and
+  no event about its state follows. Refused as `action_order`.
 - **JNL-83** (vector). `action_reconciled` needs an open visit. `applied`: the
   action is done; `receipt` is set exactly when the adapter says so, because a
   person has none. `not_applied`: all open visits are settled and the action is
@@ -525,7 +533,7 @@ It reads the export and a trust document, and nothing else:
 | 6 Payloads | JNL-10, JNL-15, JNL-63, JNL-64; each `present` value gives its commitment, each `data` its digest; an erased one is really absent | above, `payload_mismatch`, `payload_after_erase`, `erasure_mismatch` |
 | 7 Evidence | JNL-45, JNL-46, JNL-48 | above |
 | 8 Decisions | each `id` is the digest of its record | `decision_mismatch` |
-| 9 Replay | JNL-20 to JNL-38, JNL-48 for `about`, JNL-52, JNL-66, JNL-80 to JNL-84, JNL-91, every step of `decision.md` but DEC-64 | above |
+| 9 Replay | JNL-20 to JNL-38, JNL-48 for `about`, JNL-52, JNL-66, JNL-80 to JNL-84, JNL-91, JNL-92, every step of `decision.md` but DEC-64 | above |
 
 - **JNL-72** (vector). The result is one of: `verified` (exit code 0); `broken`
   (1); `unreadable`, when step 1 cannot read the file, and `unsupported`, for an
