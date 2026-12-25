@@ -591,7 +591,9 @@ Every read returns `.rows` and `.rejected`.
   `duplicate_name`. Where the grammar has a name, a `path`, a `version` or one of
   the words in quotes for a type or a class, another word or number is
   `wrong_shape`, and so is an empty list where the schema wants an item. After
-  `caps` another word is `unknown_capability`.
+  `caps` another word is `unknown_capability`. A sign that is missing or too much
+  can turn a right word into a wrong one; such a text has more than one fault and
+  either name is right.
 - **IR-119** (vector). The words kept for later phases (IR-11) are refused in the
   text too, as `unsupported_feature`: a definition that starts with a kind of the
   table or with `pub` or `export`, `escalate` after a role, `reread` after `by`,
