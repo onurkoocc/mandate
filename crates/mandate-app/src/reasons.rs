@@ -152,11 +152,11 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "egress_class",
-        "The data is more confidential than this model may get. Nothing was sent. Bind a model that may get it.",
+        "The settings of this computer let no data of this class go to this model. Nothing was sent. `model_classes` in settings.json says what may go where; a person changes it, or binds another model.",
     ),
     (
         "egress_not_approved",
-        "The model is not on this computer, and nobody approved that data goes to it from this package with this binding. Nothing was sent. Approve the package, then start again.",
+        "Data could leave this computer for the model, and nobody approved that for this package with this binding. Nothing was sent. Approve the package in a terminal, then start again.",
     ),
     (
         "egress_path",
@@ -333,7 +333,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_missing",
-        "The service does not know the model that the binding names, or Mandate cannot reach such a service yet. Mend it there and go on with `resume`, or bind another model.",
+        "The service does not know the model that the binding names, or this release does not know the service. Mend it there and go on with `resume`, or bind another model.",
     ),
     (
         "model_not_local",
@@ -342,6 +342,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "model_not_qualified",
         "This model was not tried for this kind of work, or it did badly. Bind another one.",
+    ),
+    (
+        "model_outside",
+        "A tool of a model never asks a live model, and this program is bound to one. Name a file of recorded answers for a test. A person starts the program in a terminal.",
     ),
     (
         "model_redirected",
@@ -361,11 +365,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_unavailable",
-        "The model gave no answer. With recorded answers this means that a row has none: add it to the file, bind it and start again. For any other model, try `resume` later.",
-    ),
-    (
-        "models_by_step",
-        "The binding names a model for one step, which the card of an approval cannot show yet. Take `models_by_step` out of the binding.",
+        "The model gave no answer that can be used. With recorded answers this means that a row has none: add it to the file, bind it and start again. For any other model, try `resume` later.",
     ),
     (
         "money_scale",
@@ -401,7 +401,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "no_model",
-        "The program asks a model and none is bound. Name a file of recorded answers with `--answers`.",
+        "The program asks a model and none is bound. Bind one with `--model`, or name a file of recorded answers with `--answers`.",
     ),
     (
         "no_permission",
@@ -425,7 +425,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "no_tariff",
-        "The program has a limit in money and the binding has no prices in that currency. Bind the program again.",
+        "The program has a limit in money, and there is no price of its model in that currency. Bind the program again.",
     ),
     (
         "no_terminal",
@@ -566,6 +566,14 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The PDF uses something that is not read. Print it to a new PDF.",
     ),
     (
+        "price_currency",
+        "The prices of the model are in dollars, and Mandate works out only a limit in USD or TRY. Give the budget of the program one of them.",
+    ),
+    (
+        "price_missing",
+        "This release has no price of this model at this address, so the limit in money cannot be kept. Bind another model.",
+    ),
+    (
         "proxy_auth_required",
         "The proxy wants a password, which Mandate does not send. Nothing was sent. Use a proxy without one, then go on with `resume`.",
     ),
@@ -580,6 +588,18 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "proxy_unsupported",
         "This computer reaches the network through a proxy of a kind that Mandate cannot use. Nothing was sent. Set another proxy, then go on with `resume`.",
+    ),
+    (
+        "rate_file",
+        "The file is no bulletin of the Turkish central bank with a rate for the dollar. Save today.xml of the bank, or write the rate: rate LIRA --day DAY --from WHERE.",
+    ),
+    (
+        "rate_missing",
+        "The limit in TRY needs the lira for a dollar. Give it with: rate LIRA --day DAY --from WHERE.",
+    ),
+    (
+        "rate_old",
+        "The lira for a dollar that you gave is more than seven days old, or of a later day. Give a new one with: rate LIRA --day DAY --from WHERE.",
     ),
     (
         "recorded_answers",
@@ -704,7 +724,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "tls_private_root",
-        "The certificate of the service rests on a root that somebody added to this computer. Nothing was sent. Ask who looks after the computer whether that is right.",
+        "The certificate of the service rests on a root that is on no public list. Nothing was sent. The note says which. Ask who runs your network whether it is right, and put it into settings.json only then.",
     ),
     (
         "tls_refused",
@@ -724,7 +744,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "two_tariffs",
-        "There are two price lists for one model. Bind the program again.",
+        "One model is bound at two addresses with two prices, so its cost cannot be counted. Bind it at one address.",
     ),
     (
         "unknown_input",

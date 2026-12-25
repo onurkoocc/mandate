@@ -707,6 +707,7 @@ dependencies = [
  "mandate-host",
  "mandate-lang",
  "mandate-ledger",
+ "mandate-models",
  "mandate-net",
  "mandate-runtime",
  "mandate-vault",

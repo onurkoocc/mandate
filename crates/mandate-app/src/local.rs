@@ -1,13 +1,16 @@
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Permit, Places, Tokens};
+use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Permit, Places, Sent, Tokens};
 use mandate_host::adapter::{self, Outcome, Pin, Reconciled, Server};
 use mandate_host::files::{Frozen, Limits, OutputFolder, Store, Unwritten};
 use mandate_host::guard::Guard;
 use mandate_lang::adapter::Adapter;
 use mandate_lang::canonical::{Digest, digest, raw_digest};
+use mandate_models::{Models, Profile, Runs};
+use mandate_net::errand::Listing;
+use mandate_net::gate::Gate;
 use mandate_runtime::Json;
 
 use crate::core;
@@ -28,6 +31,10 @@ pub(crate) struct Local {
     notes: RefCell<Vec<String>>,
     /// Why the last secret had no value.
     trouble: RefCell<Option<Fail>>,
+    /// The way to a model, which is made when one is asked for.
+    models: OnceCell<Models>,
+    /// Whether nothing here may ask a model.
+    is_closed: Cell<bool>,
 }
 
 /// An adapter that a person has installed.
@@ -58,11 +65,47 @@ impl Local {
             paths: RefCell::default(),
             notes: RefCell::default(),
             trouble: RefCell::default(),
+            models: OnceCell::new(),
+            is_closed: Cell::default(),
         })
     }
 
     pub(crate) fn take_notes(&self) -> Vec<String> {
         self.notes.take()
+    }
+
+    fn note(&self, note: String) {
+        let mut notes = self.notes.borrow_mut();
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
+
+    pub(crate) fn note_all(&self, notes: Vec<String>) {
+        notes.into_iter().for_each(|note| self.note(note));
+    }
+
+    /// Keeps this process from ever asking a model.
+    pub(crate) fn close(&self) {
+        self.is_closed.set(true);
+    }
+
+    fn models(&self) -> Result<&Models, Fail> {
+        if self.is_closed.get() {
+            return Err(Fail::named("model_outside"));
+        }
+        if self.models.get().is_none() {
+            let gate = Gate::new(self.home.network()?).map_err(|_| Fail::named("settings"))?;
+            let _ = self.models.set(Models::new(gate));
+        }
+        self.models.get().ok_or_else(|| Fail::named("settings"))
+    }
+
+    /// The digest that the Ollama of this computer has for a model.
+    pub(crate) fn revision(&self, endpoint: &str, model: &str) -> Result<String, Asked> {
+        let none = || Asked::Refused("model_unavailable".to_owned());
+        let listing = Listing::of(endpoint).ok_or_else(none)?;
+        self.models().map_err(|_| none())?.digest(&listing, model)
     }
 
     fn value(&self, entry: &str) -> Option<String> {
@@ -381,11 +424,15 @@ impl Adapters for Local {
 /// The provider of a model whose answers were recorded.
 pub(crate) const RECORDED: &str = "recorded";
 
-impl Model for Local {
-    fn infer(&self, request: &Json, binding: &Json, _: Option<&str>, _: &Permit) -> Asked {
-        if text(binding, "provider") != RECORDED {
-            return Asked::Refused("model_missing".to_owned());
-        }
+fn is_ollama(provider: &str) -> bool {
+    Profile::named(provider).is_some_and(|profile| profile.runs == Runs::Ollama)
+}
+
+/// The tokens that a request with recorded answers counts beside its texts.
+const RECORDED_SHARE: i64 = 500;
+
+impl Local {
+    fn recorded(&self, request: &Json, binding: &Json) -> Asked {
         let revision = text(binding, "revision");
         let answers = self.home.answers(revision).unwrap_or(Json::Null);
         let fits = |one: &&Json| {
@@ -394,8 +441,7 @@ impl Model for Local {
                 && (prompt == &Json::Null || prompt == get(request, "prompt"))
         };
         let Some(one) = list(&answers, "answers").iter().find(fits) else {
-            let told = "The recorded answers have none for one of the rows.";
-            self.notes.borrow_mut().push(told.to_owned());
+            self.note("The recorded answers have none for one of the rows.".to_owned());
             return Asked::Refused("model_unavailable".to_owned());
         };
         let raw = match get(one, "answer") {
@@ -408,6 +454,55 @@ impl Model for Local {
             revision: Some(revision.to_owned()),
             fault: None,
         }
+    }
+}
+
+impl Model for Local {
+    fn infer(
+        &self,
+        request: &Json,
+        binding: &Json,
+        secret: Option<&str>,
+        permit: &Permit,
+    ) -> Asked {
+        let provider = text(binding, "provider");
+        if provider == RECORDED {
+            return self.recorded(request, binding);
+        }
+        let is_let = || self.home.lets(provider, permit.max_class());
+        if !is_ollama(provider) && !is_let().unwrap_or(false) {
+            return Asked::Refused("egress_class".to_owned());
+        }
+        let Ok(models) = self.models() else {
+            return Asked::Refused("model_unavailable".to_owned());
+        };
+        let asked = models.infer(request, binding, secret, permit);
+        if let Some(root) = models.offered_root() {
+            self.note(format!(
+                "The certificate of the service rests on the root {root}, which is on no public list. Whoever holds its key can read what is sent. If your company opens its connections, ask who runs its network whether this is its root. When it is, add {{\"digest\": \"{root}\"}} to roots of network in settings.json."
+            ));
+        }
+        asked
+    }
+
+    fn share(&self, binding: &Json) -> i64 {
+        let profile = Profile::named(text(binding, "provider"));
+        profile.map_or(RECORDED_SHARE, |profile| profile.share)
+    }
+
+    fn stays(&self, binding: &Json) -> bool {
+        let provider = text(binding, "provider");
+        provider == RECORDED || is_ollama(provider)
+    }
+
+    fn sent(&self) -> Option<Sent> {
+        let sent = self.models.get()?.sent()?;
+        if sent.private_root {
+            self.note(
+                "The connection rests on a root of settings.json. Whoever holds its key can read what is sent and what comes back.".to_owned(),
+            );
+        }
+        Some(sent)
     }
 
     fn wait(&self, ms: i64) -> bool {

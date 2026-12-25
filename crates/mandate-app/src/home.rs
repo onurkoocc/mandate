@@ -6,8 +6,11 @@ use std::path::{Path, PathBuf};
 use ed25519_compact::{KeyPair, Seed};
 use mandate_engine::Settings;
 use mandate_lang::canonical::raw_digest;
+use mandate_lang::ir::Class;
 use mandate_lang::lock::Assurance;
 use mandate_ledger::{BUSY_WAIT, Error, Host, Key as PayloadKey, Ledger};
+use mandate_models::{Profile, Runs};
+use mandate_net::settings::Settings as Network;
 use mandate_runtime::Json;
 use mandate_vault::Fault;
 
@@ -218,6 +221,41 @@ fn without_store(fail: Fail) -> Fail {
         message: told,
         ..fail
     }
+}
+
+fn wrong(what: &str) -> Fail {
+    Fail::new(
+        "settings",
+        format!("In settings.json, {what}. See docs/cli-1.0.md."),
+    )
+}
+
+/// The highest class that may go to each provider. One that is not named gets
+/// nothing.
+fn classes(json: &Json) -> Result<BTreeMap<String, Class>, String> {
+    if !matches!(json, Json::Object(_) | Json::Null) {
+        return Err("model_classes is no object".to_owned());
+    }
+    let one = |(provider, class): (&str, &Json)| {
+        let profile = Profile::named(provider);
+        if profile.is_none_or(|profile| profile.runs == Runs::Ollama) {
+            return Err(format!(
+                "model_classes names {provider:?}, which is no provider that needs it"
+            ));
+        }
+        let class = match as_text(class) {
+            Some("public") => Class::Public,
+            Some("internal") => Class::Internal,
+            Some("confidential") => Class::Confidential,
+            _ => {
+                return Err(format!(
+                    "the class of {provider} is none of public, internal and confidential"
+                ));
+            }
+        };
+        Ok((provider.to_owned(), class))
+    };
+    members(json).map(one).collect()
 }
 
 /// The private folder of this account.
@@ -616,6 +654,12 @@ impl Home {
         put(&path, Json::Object(all).to_canonical().as_bytes())
     }
 
+    /// Where the value of an entry is found, and never the value.
+    pub(crate) fn secret_place(&self, entry: &str) -> Result<String, Fail> {
+        let all = load(&self.place("secrets.json"))?.unwrap_or(Json::Null);
+        Ok(text(&all, entry).to_owned())
+    }
+
     /// The value in an entry of the safe. It is given to nobody but the
     /// engine and the adapter that the binding names. A refusal says what is
     /// wrong with the place, and never the value.
@@ -698,19 +742,41 @@ impl Home {
         (found.as_str() == digest).then_some(answers)
     }
 
+    fn own_settings(&self) -> Result<Json, Fail> {
+        Ok(load(&self.place("settings.json"))?.unwrap_or(Json::Null))
+    }
+
+    /// How the network is reached.
+    pub(crate) fn network(&self) -> Result<Network, Fail> {
+        let own = self.own_settings()?;
+        network::read(get(&own, "network")).map_err(|what| wrong(&what))
+    }
+
+    /// Whether data up to a class may go to a provider.
+    pub(crate) fn lets(&self, provider: &str, class: Class) -> Result<bool, Fail> {
+        let own = self.own_settings()?;
+        let classes = classes(get(&own, "model_classes")).map_err(|what| wrong(&what))?;
+        Ok(classes.get(provider).is_some_and(|most| class <= *most))
+    }
+
+    /// The lira for a dollar that a person gave last.
+    pub(crate) fn rate(&self) -> Result<Option<Json>, Fail> {
+        load(&self.place("rate.json"))
+    }
+
+    pub(crate) fn save_rate(&self, rate: &Json) -> Result<(), Fail> {
+        let _held = self.hold()?;
+        put(&self.place("rate.json"), rate.to_canonical().as_bytes())
+    }
+
     /// The settings of this computer, from `settings.json`.
     pub(crate) fn settings(&self, worker: &str) -> Result<Settings, Fail> {
-        let own = load(&self.place("settings.json"))?.unwrap_or(Json::Null);
-        let wrong = |what: &str| {
-            Fail::new(
-                "settings",
-                format!("In settings.json, {what}. See docs/cli-1.0.md."),
-            )
-        };
+        let own = self.own_settings()?;
         let known = [
             "answer_within_hours",
             "assurance",
             "language",
+            "model_classes",
             "network",
             "retention_days",
         ];
@@ -725,6 +791,7 @@ impl Home {
                 .ok_or_else(|| wrong(&format!("{name} is no whole number from 1 to 36500"))),
         };
         network::read(get(&own, "network")).map_err(|what| wrong(&what))?;
+        classes(get(&own, "model_classes")).map_err(|what| wrong(&what))?;
         let assurance = match get(&own, "assurance") {
             Json::Null => None,
             json => Some(Assurance::read(json).map_err(|_| wrong("assurance has another shape"))?),

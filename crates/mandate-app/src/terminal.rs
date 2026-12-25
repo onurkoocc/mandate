@@ -184,6 +184,13 @@ fn choose(choices: &[(&str, &str)]) -> Result<usize, Fail> {
     found.ok_or_else(left)
 }
 
+/// Shows where data would go, and lets a person agree to it.
+pub(crate) fn agree(told: &str) -> Result<(), Fail> {
+    person()?;
+    show(told)?;
+    choose(&[("yes", "bind the program to it; an approval has to follow")]).map(|_| ())
+}
+
 impl Session {
     /// The member who decides: the named one, or the only one who can.
     fn member(&self, named: Option<&str>, holders: &[String]) -> Result<String, Fail> {

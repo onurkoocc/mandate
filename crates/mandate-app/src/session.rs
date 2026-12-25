@@ -15,13 +15,14 @@ use crate::keys::Opened;
 use crate::local::{Local, RECORDED};
 use crate::program::{places, roles, workflow};
 use crate::say::{Fail, sentence};
+use crate::target::is_live;
 
 /// One process over the ledger of this account.
 pub(crate) struct Session {
     pub(crate) home: Home,
     pub(crate) local: Local,
-    system: System,
-    opened: Opened,
+    pub(crate) system: System,
+    pub(crate) opened: Opened,
     worker: Worker,
 }
 
@@ -619,7 +620,7 @@ impl Session {
         let Some(answers) = answers else {
             return Err(Fail::new(
                 "no_model",
-                "The program asks a model. This release gives it recorded answers only: name their file with --answers.",
+                "The program asks a model and none is bound. In a terminal, bind one with --model PROVIDER/MODEL. For a trial, name a file of recorded answers with --answers.",
             ));
         };
         let digest = self.home.keep_answers(answers)?;
@@ -705,6 +706,13 @@ impl Session {
                 ));
             }
         };
+        self.lets(package, &bound.binding)?;
+        let mut tariffs: Vec<Json> = bound.tariff.iter().cloned().collect();
+        if is_live(&bound.binding) {
+            let prices = self.prices(package, &bound.binding)?;
+            tariffs.extend(prices.tariffs);
+            self.local.note_all(prices.notes);
+        }
         let paths = self.paths(order, &bound)?;
         self.local.set_paths(paths);
         let all: Vec<String> = if is_test {
@@ -713,13 +721,7 @@ impl Session {
             Vec::new()
         };
         let started = self.engine(&all, |engine| {
-            engine.start(
-                package,
-                &bound.binding,
-                bound.tariff.as_slice(),
-                order.mode,
-                order.input,
-            )
+            engine.start(package, &bound.binding, &tariffs, order.mode, order.input)
         })?;
         self.seen(&started.run)
     }

@@ -16,6 +16,7 @@ mod reasons;
 mod rights;
 mod say;
 mod session;
+mod target;
 mod terminal;
 mod why;
 

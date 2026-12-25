@@ -105,7 +105,7 @@ const TOOLS: [Tool; 7] = [
     },
     Tool {
         name: "test",
-        about: "Runs a saved program in the mode test with sample files and recorded answers, and gives the state it came to and the reason of a stop, but no data. No live model is called and no output file is written. The built-in readers only read the samples; an adapter that a person has installed really runs, and a program whose installed adapter has a secret or a destination is refused as adapter_outside. The state waiting means that nothing went wrong up to a question, of the program or about rows that a model read; a person answers it in their terminal.",
+        about: "Runs a saved program in the mode test with sample files and recorded answers, and gives the state it came to and the reason of a stop, but no data. No live model is ever called: a program that is bound to one is refused as model_outside unless answers are named. No output file is written. The built-in readers only read the samples; an adapter that a person has installed really runs, and a program whose installed adapter has a secret or a destination is refused as adapter_outside. The state waiting means that nothing went wrong up to a question, of the program or about rows that a model read; a person answers it in their terminal.",
         changes: true,
         takes: &[
             FILE,
@@ -124,7 +124,7 @@ const TOOLS: [Tool; 7] = [
     },
     Tool {
         name: "start",
-        about: "Starts a saved program that a person has already approved, with the folders and the model that the person bound. It is refused otherwise.",
+        about: "Starts a saved program that a person has already approved, with the folders that the person bound. It is refused otherwise, and as model_outside when the program is bound to a live model: a person starts that one in a terminal.",
         changes: true,
         takes: &[
             FILE,

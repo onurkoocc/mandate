@@ -2,6 +2,7 @@
 
 #[cfg(windows)]
 mod screen;
+pub mod service;
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -59,6 +60,8 @@ pub struct Desk {
     pub env: Vec<(String, String)>,
     /// Whether the commands reach the key store of the system.
     has_keys: bool,
+    /// Whether the commands can make a connection.
+    is_online: bool,
 }
 
 impl Drop for Desk {
@@ -207,6 +210,13 @@ impl Desk {
         desk
     }
 
+    /// With a network, for the made-up services of this computer.
+    pub fn online() -> Desk {
+        let mut desk = Desk::new();
+        desk.is_online = true;
+        desk
+    }
+
     /// The entry of the key store that holds the key of the ledger.
     pub fn ledger_entry(&self) -> Option<String> {
         let ledger = self.folder.join("home/ledger.db");
@@ -228,6 +238,7 @@ impl Desk {
             folder,
             env: Vec::new(),
             has_keys: false,
+            is_online: false,
         }
     }
 
@@ -271,7 +282,7 @@ impl Desk {
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = if self.has_keys {
+        let mut command = if self.has_keys || self.is_online {
             Command::new(PROGRAM)
         } else {
             offline(PROGRAM)
@@ -454,6 +465,27 @@ impl Desk {
             screen,
         )
     }
+}
+
+/// What the server of a folder answers to one call of a model.
+pub fn tool(desk: &Desk, folder: &str, tool: &str, arguments: &str) -> String {
+    use std::io::Write as _;
+    let start = r#"{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"made-up","version":"1"}}}"#;
+    let call = format!(
+        r#"{{"id":2,"jsonrpc":"2.0","method":"tools/call","params":{{"arguments":{arguments},"name":"{tool}"}}}}"#
+    );
+    let mut server = desk
+        .command(&["mcp", folder])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = server.stdin.take().unwrap();
+    writeln!(input, "{start}\n{call}").unwrap();
+    drop(input);
+    let said = String::from_utf8(server.wait_with_output().unwrap().stdout).unwrap();
+    let answer = said.lines().find(|line| line.contains("\"id\":2,"));
+    answer.unwrap().to_owned()
 }
 
 pub fn invoice(number: &str, net: &str, vat: &str, total: &str) -> String {

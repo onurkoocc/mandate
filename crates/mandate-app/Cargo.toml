@@ -19,6 +19,7 @@ mandate-files = { path = "../mandate-files" }
 mandate-host = { path = "../mandate-host" }
 mandate-lang = { path = "../mandate-lang" }
 mandate-ledger = { path = "../mandate-ledger" }
+mandate-models = { path = "../mandate-models" }
 mandate-net = { path = "../mandate-net" }
 mandate-runtime = { path = "../mandate-runtime" }
 mandate-vault = { path = "../mandate-vault" }

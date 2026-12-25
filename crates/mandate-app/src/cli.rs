@@ -1,20 +1,23 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use mandate_engine::Adapters as _;
 use mandate_lang::Position;
 use mandate_lang::binding::{Binding, Needs};
-use mandate_runtime::Json;
+use mandate_models::tariff::Rate;
+use mandate_runtime::{Date, Dec, Json};
 
 use crate::home::{Bound, Home};
-use crate::json::{get, number, object, text, word, words};
+use crate::json::{as_text, get, members, number, object, text, word, words};
+use crate::keys::Opened;
 use crate::local::Local;
 use crate::mcp::Server;
 use crate::program::{self, load, parameters, places, roles};
 use crate::say::{Fail, code, explained, harmless, harmless_name, problem};
 use crate::session::{Order, Paths, Planned, Seen, Session, absolute, read_answers};
-use crate::terminal::{PURPOSES, Placed, places_told, unseen};
+use crate::target::{Chosen, Wanted, is_live, models, rate_json};
+use crate::terminal::{PURPOSES, Placed, agree, places_told, unseen};
 use crate::why::{Which, why};
 use crate::{desk, example};
 
@@ -40,7 +43,13 @@ Get ready
   adapter verify [PROGRAM]    compare the adapters here with their manifests and the lock
   adapter list                list the adapters of this computer
   bind PROGRAM --role ROLE=MEMBER [--in NAME=PATH] [--out NAME=PATH]
-       [--answers FILE] [--secret ADAPTER.NAME=vault:NAME|env:VARIABLE|file:PATH]
+       [--secret ADAPTER.NAME=vault:NAME|env:VARIABLE|file:PATH]
+       [--model [STEP=]PROVIDER/MODEL] [--endpoint [STEP=]ADDRESS] [--country [STEP=]CC]
+       [--effort [STEP=]EFFORT] [--max-output [STEP=]TOKENS]
+       [--secret model.PROVIDER=vault:NAME|env:VARIABLE|file:PATH] | [--answers FILE]
+       name who decides, the places, and the model that a program asks
+  rate LIRA --day DAY --from WHERE   the lira for a dollar, for a limit in TRY
+  rate FILE                   the same from a saved bulletin of the central bank
   card PROGRAM [--mode supervised|live] [--as MEMBER]   show what an approval would allow
   approve PROGRAM [--mode supervised|live] [--as MEMBER]   read the card and sign it
 
@@ -181,6 +190,22 @@ impl Args {
         }
     }
 
+    /// What an option says for each step. The empty name stands for every step
+    /// that is not named.
+    fn steps(&self, option: &str) -> Result<BTreeMap<String, String>, Fail> {
+        let is_name = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+        let mut steps = BTreeMap::new();
+        for one in self.options.get(option).into_iter().flatten() {
+            let named = one.split_once('=');
+            let named = named.filter(|(step, _)| !step.is_empty() && step.bytes().all(is_name));
+            let (step, value) = named.unwrap_or(("", one));
+            if steps.insert(step.to_owned(), value.to_owned()).is_some() {
+                return Err(Fail::usage(format!("Give --{option} once for each step.")));
+            }
+        }
+        Ok(steps)
+    }
+
     /// Files and folders of `--in` and `--out`, as whole paths.
     fn paths(&self) -> Result<Paths, Fail> {
         let mut paths = Paths::new();
@@ -257,6 +282,7 @@ fn command(given: &[String]) -> Result<Done, Fail> {
         "secret" => secret(&args),
         "adapter" => adapter(&args),
         "bind" => bind(&args),
+        "rate" => rate(&args),
         "card" => card(&args),
         "approve" => approve(&args),
         "run" => start(&args),
@@ -653,12 +679,137 @@ fn adapter(args: &Args) -> Result<Done, Fail> {
     }
 }
 
+fn rate(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["day", "from"], 1, 1)?;
+    let given = args.word(0);
+    let (day, from) = (args.one("day")?, args.one("from")?);
+    let rate = if let Ok(lira) = Dec::from_outside(given) {
+        let rate = day
+            .and_then(|day| Date::parse(day).ok())
+            .zip(from.map(harmless_name))
+            .and_then(|(day, from)| Rate::by_hand(lira, day, &from));
+        rate.ok_or_else(|| {
+            Fail::usage(
+                "Write: rate LIRA --day 2026-12-25 --from WHERE. The rate is above 0, and WHERE says where you have it from.",
+            )
+        })?
+    } else {
+        if day.is_some() || from.is_some() {
+            return Err(Fail::usage(
+                "A bulletin says its own day and number. Write: rate FILE",
+            ));
+        }
+        let file = std::fs::read(given).map_err(|e| Fail::storage(given, &e))?;
+        Rate::from_bulletin(&file).ok_or_else(|| Fail::named("rate_file"))?
+    };
+    let json = rate_json(&rate);
+    Home::open()?.save_rate(&json)?;
+    let told = format!(
+        "1 USD = {} TRY, {} of {}. New runs count a limit in TRY with it, and with 5% more, for seven days.\n",
+        rate.lira(),
+        rate.from(),
+        rate.day()
+    );
+    Ok(Done::new(told, json))
+}
+
+/// Where a secret is found, as a person wrote it.
+fn kept_at<'g>(
+    given: &'g BTreeMap<String, String>,
+    entry: &str,
+) -> Result<Option<&'g String>, Fail> {
+    let is_place = |from: &&String| {
+        let is_of = |kind| from.starts_with(kind);
+        ["env:", "file:", "vault:"].into_iter().any(is_of)
+    };
+    let from = given.get(entry).filter(is_place);
+    if let Some(name) = from.and_then(|from| from.strip_prefix("vault:")) {
+        crate::keys::of_secret(name)?;
+    }
+    Ok(from)
+}
+
+/// The models that the options name. Where data would go to one, a person at
+/// the terminal reads where and agrees.
+fn chosen(
+    args: &Args,
+    session: &Session,
+    package: &mandate_lang::lock::Package,
+    given: &BTreeMap<String, String>,
+) -> Result<Option<Chosen>, Fail> {
+    let wanted = Wanted {
+        models: args.steps("model")?,
+        endpoints: args.steps("endpoint")?,
+        efforts: args.steps("effort")?,
+        lengths: args.steps("max-output")?,
+        countries: args.steps("country")?,
+    };
+    let has_secret = |entry: &str| given.contains_key(entry);
+    if args.has("answers") && args.has("model") {
+        return Err(Fail::usage(
+            "Name a model with --model, or recorded answers with --answers, and not both.",
+        ));
+    }
+    let Some(chosen) = wanted.choose(session, package, &has_secret)? else {
+        return Ok(None);
+    };
+    for entry in &chosen.entries {
+        if kept_at(given, entry)?.is_none() {
+            return Err(Fail::usage(format!(
+                "Write --secret {entry}=vault:NAME, --secret {entry}=env:VARIABLE or --secret {entry}=file:PATH"
+            )));
+        }
+    }
+    let mut asked = Json::Object(
+        [
+            ("model".to_owned(), chosen.usual.clone()),
+            (
+                "models_by_step".to_owned(),
+                Json::Object(chosen.by_step.clone()),
+            ),
+        ]
+        .into(),
+    );
+    if chosen.by_step.is_empty()
+        && let Json::Object(all) = &mut asked
+    {
+        all.remove("models_by_step");
+    }
+    match session.prices(package, &asked) {
+        Err(fail) if !fail.reason.starts_with("rate_") => return Err(fail),
+        _ => {}
+    }
+    if !chosen.told.is_empty() {
+        let old = session.old_prices(&asked)?;
+        let old = old.map_or(String::new(), |old| format!("{old}\n"));
+        agree(&format!("{}{old}\n", chosen.told))?;
+    }
+    Ok(Some(chosen))
+}
+
 fn bind(args: &Args) -> Result<Done, Fail> {
-    args.takes(&["role", "in", "out", "answers", "secret"], 1, 1)?;
+    args.takes(
+        &[
+            "role",
+            "in",
+            "out",
+            "answers",
+            "secret",
+            "model",
+            "endpoint",
+            "effort",
+            "max-output",
+            "country",
+        ],
+        1,
+        1,
+    )?;
     let session = Session::open()?;
     let home = &session.home;
     let package = load(Path::new(args.word(0)))?.package()?;
     let digest = package.package_digest.as_str().to_owned();
+    let given = args.pairs("secret")?;
+    let chosen = chosen(args, &session, &package, &given)?;
     let known = roles(&package.program);
     let members = home.members()?;
     let mut holders: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -697,52 +848,61 @@ fn bind(args: &Args) -> Result<Done, Fail> {
         .filter_map(|manifest| mandate_lang::adapter::Adapter::read(&manifest).ok())
         .collect();
     let mut secrets: BTreeMap<String, BTreeMap<String, Json>> = BTreeMap::new();
-    let given = args.pairs("secret")?;
+    let of_models = chosen.as_ref().map_or(&[][..], |chosen| &chosen.entries);
     for adapter in &adapters {
         for name in &adapter.secrets {
             let entry = format!("{}.{name}", adapter.name);
-            let from = given.get(&entry);
-            let is_place = |from: &&String| {
-                let is_of = |kind| from.starts_with(kind);
-                ["env:", "file:", "vault:"].into_iter().any(is_of)
-            };
-            let Some(from) = from.filter(is_place) else {
+            let Some(from) = kept_at(&given, &entry)? else {
                 return Err(Fail::usage(format!(
                     "Say where the secret {name} is found: --secret {entry}=vault:NAME after secret set NAME, --secret {entry}=env:VARIABLE or --secret {entry}=file:PATH"
                 )));
             };
-            if let Some(name) = from.strip_prefix("vault:") {
-                crate::keys::of_secret(name)?;
-            }
             home.save_secret(&entry, from)?;
             let of = secrets.entry(adapter.name.clone()).or_default();
             of.insert(name.clone(), word(entry));
         }
     }
     if let Some(entry) = given.keys().find(|entry| {
-        !adapters.iter().any(|a| {
-            a.secrets
-                .iter()
-                .any(|n| **entry == format!("{}.{n}", a.name))
-        })
+        !of_models.contains(entry)
+            && !adapters.iter().any(|a| {
+                a.secrets
+                    .iter()
+                    .any(|n| **entry == format!("{}.{n}", a.name))
+            })
     }) {
         return Err(Fail::usage(format!(
-            "No adapter of the program asks for {entry}."
+            "No adapter of the program asks for {entry}, and no model that you name does."
         )));
+    }
+    for entry in of_models {
+        if let Some(from) = kept_at(&given, entry)? {
+            home.save_secret(entry, from)?;
+        }
     }
     let secrets = secrets.into_iter();
     let secrets = secrets.map(|(name, all)| (name, Json::Object(all)));
     let answers = args
         .one("answers")?
         .map(|path| read_answers(Path::new(path)));
-    let (model, tariff) = session.model(&package, answers.transpose()?.as_ref())?;
-    let binding = object([
+    let (model, tariff, by_step) = match chosen {
+        Some(chosen) => (chosen.usual, None, chosen.by_step),
+        None => {
+            let (model, tariff) = session.model(&package, answers.transpose()?.as_ref())?;
+            (model, tariff, BTreeMap::new())
+        }
+    };
+    let mut binding = object([
         ("format", word("mandate/binding/1.0")),
         ("package", word(&digest)),
         ("model", model),
         ("roles", holders),
         ("secrets", Json::Object(secrets.collect())),
     ]);
+    if let Json::Object(all) = &mut binding
+        && !by_step.is_empty()
+    {
+        all.insert("models_by_step".to_owned(), Json::Object(by_step));
+    }
     Binding::read(&binding, &Needs::of(&package, &adapters))
         .map_err(|refusal| Fail::new(refusal.reason, refusal.message))?;
     let spots = places(&package.program);
@@ -767,6 +927,26 @@ fn bind(args: &Args) -> Result<Done, Fail> {
         let path = bound.paths.get(&spot.name);
         let path = path.map_or("to be named at each start", String::as_str);
         let _ = writeln!(told, "  {} ({}): {path}", spot.name, spot.label);
+    }
+    for model in models(&bound.binding) {
+        let _ = writeln!(
+            told,
+            "  model: {} from {}",
+            harmless_name(text(model, "model")),
+            text(model, "provider")
+        );
+    }
+    if is_live(&bound.binding) {
+        match session.prices(&package, &bound.binding) {
+            Err(fail) => {
+                let _ = writeln!(told, "Before a run: {}", fail.message);
+            }
+            Ok(prices) => {
+                for note in prices.notes {
+                    let _ = writeln!(told, "Note: {note}");
+                }
+            }
+        }
     }
     Ok(Done::new(
         told,
@@ -794,6 +974,38 @@ fn placed(package: &mandate_lang::lock::Package, bound: &Bound) -> Vec<Placed> {
     spots.map(one).collect()
 }
 
+/// What a person should know beside a card and does not sign: the places, where
+/// the secrets are, how old the prices are, and a ledger that is not encrypted.
+fn beside(
+    session: &Session,
+    package: &mandate_lang::lock::Package,
+    bound: &Bound,
+) -> Result<String, Fail> {
+    let mut told = places_told(&placed(package, bound));
+    let of_models = models(&bound.binding).into_iter();
+    let of_models = of_models.map(|model| get(model, "secret"));
+    let of_adapters = members(get(&bound.binding, "secrets"));
+    let of_adapters = of_adapters.flat_map(|(_, all)| members(all).map(|(_, entry)| entry));
+    let entries = of_models.chain(of_adapters).filter_map(as_text);
+    for entry in entries.collect::<BTreeSet<_>>() {
+        let place = session.home.secret_place(entry)?;
+        let _ = writeln!(
+            told,
+            "The secret {} is read from {}.",
+            harmless_name(entry),
+            harmless_name(&place)
+        );
+    }
+    if let Some(old) = session.old_prices(&bound.binding)? {
+        let _ = writeln!(told, "{old}");
+    }
+    if matches!(session.opened, Opened::Plain) {
+        told.push_str("The ledger of this computer is not encrypted. What a run reads and what a model answers stands in it for everyone who can read the data folder.\n");
+    }
+    told.push('\n');
+    Ok(told)
+}
+
 fn card(args: &Args) -> Result<Done, Fail> {
     args.takes(&["mode", "as"], 1, 1)?;
     let mode = args.mode("supervised", &["supervised", "live"])?;
@@ -812,7 +1024,8 @@ fn card(args: &Args) -> Result<Done, Fail> {
         ("mode", word(mode)),
         ("places", Json::List(paths.collect())),
     ]);
-    Ok(Done::new(format!("{card}\n{}", places_told(&places)), json))
+    let beside = beside(&session, &package, &bound)?;
+    Ok(Done::new(format!("{card}\n{beside}"), json))
 }
 
 fn approve(args: &Args) -> Result<Done, Fail> {
@@ -820,8 +1033,8 @@ fn approve(args: &Args) -> Result<Done, Fail> {
     let mode = args.mode("supervised", &["supervised", "live"])?;
     let session = Session::open()?;
     let (package, bound) = bound_program(&session, args.word(0))?;
-    let places = places_told(&placed(&package, &bound));
-    let member = session.approve(&package, &bound.binding, mode, args.one("as")?, &places)?;
+    let beside = beside(&session, &package, &bound)?;
+    let member = session.approve(&package, &bound.binding, mode, args.one("as")?, &beside)?;
     Ok(Done::new(
         format!("Approved by {member} for the mode {mode}.\n"),
         object([
