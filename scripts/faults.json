@@ -37,7 +37,6 @@
   {"id":"E36","rule":"DEC-57","file":"crates/mandate-engine/src/engine.rs","from":"        if known {\n","to":"        if known && run.is_empty() {\n"},
   {"id":"E37","rule":"LOCK-63","file":"crates/mandate-engine/src/start.rs","from":"tariff: order.tariff.filter(|_| is_priced).cloned(),","to":"tariff: order.tariff.filter(|_| is_priced && order.mode.is_empty()).cloned(),"},
   {"id":"E38","rule":"IR-55 asks","file":"crates/mandate-engine/src/drive.rs","from":"look.log.asks().saturating_add(new) > limit","to":"look.log.asks().saturating_add(new) > limit.saturating_add(1)"},
-  {"id":"E39","rule":"JNL-90","file":"crates/mandate-engine/src/drive.rs","from":"let reason = if log.by_halt { \"halted\" } else { \"cancelled\" };","to":"let reason = \"cancelled\";","unseen":"no drive that finds a halt has such a question open, so the word is never written"},
   {"id":"E40","rule":"DEC-65/limits","file":"crates/mandate-engine/src/decide.rs","from":"(\"to\", get(get(record, \"terms\"), \"limits\").clone()),","to":"(\"to\", limits.clone()),"},
   {"id":"E41","rule":"IR-100","file":"crates/mandate-engine/src/eval/walk.rs","from":"Value::Inferred(_) => Err(Fault::NotAccepted),\n        _ => Err(Fault::TypeError),","to":"Value::Inferred(value) => truth(value),\n        _ => Err(Fault::TypeError),"},
   {"id":"E42","rule":"DEC-64","file":"crates/mandate-engine/src/keys.rs","from":"must(bound, \"key_not_bound\")?;","to":"let _ = bound;"},

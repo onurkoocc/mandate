@@ -1,6 +1,7 @@
 {
   "quiet": ["lease_acquired", "lease_revoked", "tariff_recorded", "command_dispatched", "command_completed", "map_started", "map_ended", "card_shown"],
   "elsewhere": {
+    "IR-118": "a rule about a reader of e-invoices: the adapters of the cases read none",
     "JNL-75": "a rule about the source of the verifier: its manifest names no crate of the compiler or the runtime"
   },
   "tests": {
@@ -9,6 +10,7 @@
       { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "data_above_the_class_of_the_program_reaches_no_model_without_a_check" },
       { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "a_file_has_the_highest_class_of_what_is_in_it" }
     ],
+    "IR-118": { "file": "crates/mandate-files/tests/files.rs", "test": "the_remarks_of_an_invoice_and_its_account_are_fields" },
     "JNL-35": { "file": "crates/mandate-host/tests/adapter.rs", "test": "only_the_typed_answer_proves_that_nothing_was_done" },
     "JNL-50": [
       { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "an_erasure_leaves_no_old_byte_in_the_files" },

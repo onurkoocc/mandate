@@ -1,0 +1,21 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{read_csv}
+use std.table.{ask_each, filter, select}
+
+role owner "Owner"
+input claims: File "Claims"
+type Claim = { no: Text }
+
+workflow Case() -> Int
+  owner owner
+  caps [fs.read(claims)]
+  budget { time: 5m, asks: 1 }
+{
+  let c = read_csv(claims, as: Claim)
+  ignore(c.rejected, "none")
+  let others = filter(c.rows, x => x.no == "C-2")
+  let t = select(filter(c.rows, x => x.no == "C-1"), x => { no: x.no, others: others })
+  let a = ask_each(t, role: owner, question: x => "Pay {x.no}?", answer: Bool, max: 1)
+  len(filter(a, x => x.answer))
+}

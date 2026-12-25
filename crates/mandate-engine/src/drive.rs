@@ -561,7 +561,6 @@ impl Drive<'_, '_, '_> {
                     steps.push(event("action_cancelled", [("command", command)]));
                 }
             }
-            let reason = if log.by_halt { "halted" } else { "cancelled" };
             for command in log.open_waits() {
                 let wait = log.run.waits().get(command);
                 let action = wait.and_then(|wait| as_text(get(&wait.data, "action")));
@@ -569,7 +568,7 @@ impl Drive<'_, '_, '_> {
                 let stays = wait.is_some_and(|wait| text(&wait.data, "kind") == "reconcile")
                     && action.is_some_and(|action| !action.open.is_empty());
                 if !stays {
-                    steps.push(close(command, reason));
+                    steps.push(close(command, "cancelled"));
                 }
             }
             steps.extend(charges(look));

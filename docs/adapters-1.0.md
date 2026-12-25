@@ -168,9 +168,11 @@ difference is `written_differs`.
 | `invoice_no`, `issue_date` | `cbc:ID`, `cbc:IssueDate` |
 | `kind` | `cbc:InvoiceTypeCode`; the types of refund give `refund`, an unknown type is refused |
 | `seller_vkn`, `seller_name` | the only VKN or TCKN and the name of `cac:AccountingSupplierParty`, also in a refund |
+| `iban` | `cbc:ID` of `cac:PayeeFinancialAccount` in `cac:PaymentMeans`, without white space; `None` when the invoice names no account |
 | `net` | `cbc:TaxExclusiveAmount` |
 | `vat` | the sum of the taxes with code 0015 |
 | `total` | `cbc:PayableAmount`: what is to be paid, after withholding and prepayment |
+| `remarks` | every `cbc:Note`, `cbc:PaymentNote` and `cbc:InstructionNote`, those of the lines too, each on its own line; `None` when there is none |
 
 - `total` differs from the total with taxes when VAT is withheld, for
   example. Such invoices are noted, `payable_differs`.
@@ -184,8 +186,13 @@ difference is `written_differs`.
 - An invoice in another currency than `currency:` is rejected,
   `currency_differs`. So are negative amounts, a field missing or given twice,
   and a file that is not an invoice.
-- The remarks of an invoice (`cbc:Note`) and the account to pay to are no
-  fields of an `EInvoice`. An invoice with a remark is noted, `remark`.
+- The account is given as it is written; whether it is an IBAN is for
+  `valid_iban` to say. An invoice that names several accounts gives them all,
+  with a comma between them. Such a text is equal to no account, so a
+  comparison with it does not hold.
+- An invoice with a remark is noted, `remark`. A remark can change what the
+  invoice asks for. A program that decides about invoices looks at the field.
+  What a remark says is data and never an instruction.
 - **The signature is not checked**, nor the tax number's check digits.
 
 ## Text of documents
@@ -224,6 +231,19 @@ of four. That a number is valid does not mean that it was given to someone.
 `above_header`, `formula`, `hidden_row`, `hidden_column`, `hidden_sheet`,
 `merged_cells`, `picture`, `remark`, `payable_differs`, `tax_not_named`. Each
 has a count and its first twenty places.
+
+A person gets them at two places, and a program at none. The result of a run
+names for each read how many rows were read, the first five that were not, with
+the reason, and every note; so does `status RUN` for as long as the values of the
+run are kept. A question that shows a row, also a sample or a file to approve,
+says under `Noted by the reader` what was noted about the places the row came
+from. A question about a file that was already sent does not say it: it shows what
+was sent, which holds no places.
+
+An adapter of your own notes in the same way: `notes` in the answer to a read,
+a list of `note`, a name in small letters, `count` and `places`. `rows`, such as
+`[[7, 9]]` for the rows 7 to 9, or `files`, a list of names, says what the note
+is about; without both it is about every row of the read.
 
 ## Limits
 

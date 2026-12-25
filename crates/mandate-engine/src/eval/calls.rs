@@ -15,6 +15,7 @@ use mandate_runtime::{
 };
 
 use super::line::{Given, Need};
+use super::noted::Noted;
 use super::types::{enum_values, inferred, is_marked, released};
 use super::walk::{Accepted, Eval, Evidence, Halt, Held, Out, Seg, truth};
 use super::{answers, files};
@@ -1032,7 +1033,14 @@ impl<'p> Eval<'p> {
             },
         };
         match self.line()?.ask(need)? {
-            Given::Value(value @ Value::Record(_)) if !is_marked(&value) => Ok(value),
+            Given::Value(value @ Value::Record(_)) if is_marked(&value) => {
+                Err(Halt::named("internal"))
+            }
+            Given::Value(Value::Record(read)) => {
+                let (read, noted) = Noted::take(input, sheet, read);
+                self.noted.extend(noted);
+                Ok(Value::Record(read))
+            }
             _ => Err(Halt::named("internal")),
         }
     }

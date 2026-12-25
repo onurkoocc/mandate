@@ -110,9 +110,10 @@ fn a_budget_and_a_choice_come_back_from_what_is_stored() {
         question(&other, &setting(None), Kept::Software, LOCALE),
         None
     );
-    let stored = Request::Retest {
-        approved: "a".to_owned(),
-        found: "b".to_owned(),
+    let stored = Request::Ask {
+        question: "Which one?".to_owned(),
+        shown: vec![],
+        answer: AnswerForm::Bool,
     };
     assert_eq!(
         question(&stored.to_json(), &setting(None), Kept::Software, "xx"),
@@ -155,10 +156,23 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
     golden("package", &live.text, include_str!("package.txt"));
     let supervised = card("supervised", &manifests).unwrap().text;
     assert!(supervised.contains("an approval by Owner for each file it writes, up to 1\n"));
+    let auto = Json::read(whole.to_canonical().replace("stop", "auto").as_bytes()).unwrap();
+    let auto = package(
+        &auto,
+        &program,
+        &binding,
+        &manifests,
+        "live",
+        Kept::Software,
+        LOCALE,
+    );
+    let auto = auto.unwrap().text;
+    assert!(auto.contains("allows a later release to run the saved tests again"));
+    assert!(!live.text.contains("later release"));
     assert_eq!(card("live", &[]), None);
     assert_eq!(card("test", &manifests), None);
     assert_eq!(
-        live.template, "sha256:7fb8530d54dc72d3b58bcb24c8333975ca21abbd0468d038cfb5db4d351b6fc2",
+        live.template, "sha256:2ad08c2357a899d8fdf7e0bf51262e2e8fffd2faba957bc8d1ffa8a41aefd6ff",
         "a card that reads otherwise needs another LAYOUT or other words, and this digest"
     );
 }

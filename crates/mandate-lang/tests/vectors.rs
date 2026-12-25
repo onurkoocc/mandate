@@ -47,6 +47,14 @@ impl Case {
             _ => None,
         }
     }
+    /// The text with as many spaces after it as `padding` says.
+    fn padded(&self, mut text: String) -> Vec<u8> {
+        if self.0.contains_key("padding") {
+            let spaces = usize::try_from(self.number("padding")).unwrap();
+            text.push_str(&" ".repeat(spaces));
+        }
+        text.into_bytes()
+    }
     fn text(&self, name: &str) -> String {
         self.maybe(name)
             .unwrap_or_else(|| panic!("no text {name} in {}", self.name()))
@@ -176,7 +184,7 @@ fn signatures() {
 fn programs() {
     for case in cases("ir/programs") {
         let bytes = case.get("program").to_canonical();
-        let got = compile_ir(bytes.as_bytes());
+        let got = compile_ir(&case.padded(bytes.clone()));
         if let (Ok((program, _)), None) = (&got, case.maybe("refused")) {
             assert_eq!(to_json(program).to_canonical(), bytes);
             assert_eq!(program_digest(program).as_str(), case.text("digest"));
@@ -297,8 +305,7 @@ fn expects(program: &std::path::Path, reason: &str) {
 fn files_and_sources() {
     let loaded = [Library::std_table()];
     for case in cases("lock/files") {
-        let bytes = case.bytes("text");
-        let got = open_file(&bytes, &loaded);
+        let got = open_file(&case.padded(case.text("text")), &loaded);
         if let Ok(package) = &got {
             assert_eq!(package.program_digest.as_str(), case.text("program_digest"));
             assert_eq!(package.package_digest.as_str(), case.text("package_digest"));

@@ -77,10 +77,10 @@ A quoted label is the column name in the file or the cell of an enum; without on
 
 | Function | Result |
 |---|---|
-| `portion(m, a, b, mode)` | `m × a ÷ b`, rounded to the smallest unit. Modes: `half_up`, `half_even`, `down`. |
+| `portion(m, a, b, mode)` | `m × a ÷ b`, rounded to the smallest unit. `half_up` goes from the middle away from zero, `half_even` to the even digit, and `down` always towards zero, so -2.5 becomes -3, -2 and -2. |
 | `ratio(a, b, digits, mode)` `round(d, digits, mode)` | a `Dec`: `a ÷ b` of two amounts or two numbers; `d` rounded |
 | `convert(m, rate, TRY, mode)` `currency(m)` `abs(x)` | `m × rate` in the named currency; its currency; the absolute value |
-| `div(a, b)` `mod(a, b)` | whole division rounded down, and the rest |
+| `div(a, b)` `mod(a, b)` | whole division, rounded towards minus infinity, and the rest: `div(-7, 2)` is -4 |
 | `add_days(d, n)` `add_months(d, n)` `days_between(a, b)` | a date; a date, at most the last day of the month; `b − a` |
 | `month_of(d)` `first_day(m)` `last_day(m)` `workdays(a, b, holidays)` | both ends count; weekends and the listed dates do not |
 | `trim` `upper` `lower` `lower_en` `normalize` `digits` | `upper` and `lower` are Turkish, `lower_en` is for codes and e-mail; `normalize` trims, makes white space single and lowers |
@@ -161,9 +161,9 @@ workflow Claims(month: Month, late: Bool) -> Receipt
 | Function | Rule |
 |---|---|
 | `read_sheet(input, "Sheet", as: T)` in `adapters.excel`, `read_csv(input, as: T)` in `adapters.csv` | `.rows` and `.rejected` `{source, reason, raw}`. Reads `1.234,56`, `31.12.2026` and `2026-12`. A cell that does not fit, is empty without `Option`, or breaks `where` rejects its row. |
-| `read_efatura(folder, currency: TRY)` in `adapters.efatura` | rows of `EInvoice`: `invoice_no`, `kind` (`InvoiceKind.sale`, `InvoiceKind.refund`), `issue_date`, `seller_vkn`, `seller_name`, `net`, `vat`, `total`. The amounts of a refund are positive. |
+| `read_efatura(folder, currency: TRY)` in `adapters.efatura` | rows of `EInvoice`: `invoice_no`, `kind` (`InvoiceKind.sale`, `InvoiceKind.refund`), `issue_date`, `seller_vkn`, `seller_name`, `iban: Option<Text>`, `net`, `vat`, `total`, `remarks: Option<Text>`. The amounts of a refund are positive. A remark can change what the invoice asks for: use it. |
 | `read_text_folder(folder)` in `adapters.text` | rows of `Document`: `name`, `text`, from `.txt` and digital PDF |
-| `write_new_workbook(folder, "a.xlsx", [sheet("Name", t)])` in `adapters.excel`, `write_new_csv(folder, "a.csv", t)` in `adapters.csv` | always a new file: a name that is taken gets `-v2`. The columns are the labels of the row type; a record inside a row cannot be written. All files are written together at the end. |
+| `write_new_workbook(folder, "a.xlsx", [sheet("Name", t)])` in `adapters.excel`, `write_new_csv(folder, "a.csv", t)` in `adapters.csv` | always a new file: when the name is taken, nothing is replaced and the run ends as `output_exists`, so put a name in the input, such as the month. The columns are the labels of the row type; a record inside a row cannot be written. All files are written together at the end. |
 | `valid_vkn(t)` `valid_tckn(t)` `valid_iban(t)` in `adapters.tr_checks` | are the check digits right? |
 
 `caps` names exactly what the body uses: `fs.read(input)`, `fs.write_new(output)`, `model.infer(max_class: …)`. `budget` always has `time` (`30m`, `2h`, `1d`), has `tokens` and `spend` when a model is called, and `asks` when a person is asked; `asks` is at least the sum of every `max`, one for each `ask` and one for each `human.approve` of a `verify`. Classes are `public < internal < confidential < restricted`; without one an input is `confidential`. Data above `max_class` never reaches the model, and `restricted` never does.

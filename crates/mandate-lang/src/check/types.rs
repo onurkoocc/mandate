@@ -199,9 +199,11 @@ impl<'a> Ty<'a> {
                 ("issue_date", Ty::Date),
                 ("seller_vkn", Ty::Text),
                 ("seller_name", Ty::Text),
+                ("iban", Ty::Text.option()),
                 ("net", Ty::Money(Some(*c))),
                 ("vat", Ty::Money(Some(*c))),
                 ("total", Ty::Money(Some(*c))),
+                ("remarks", Ty::Text.option()),
             ],
             _ => return None,
         })

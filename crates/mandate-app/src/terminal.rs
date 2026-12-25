@@ -472,7 +472,7 @@ fn say(request: &Request) -> Result<Said, Fail> {
             0 => Said::Approve,
             _ => Said::Decline,
         },
-        Request::Sample { .. } | Request::Retest { .. } => Said::Answer(Json::Bool(yes_no()? == 0)),
+        Request::Sample { .. } => Said::Answer(Json::Bool(yes_no()? == 0)),
         Request::Reconcile { .. } => {
             let answers = ["applied", "not_applied", "unknown"];
             let at = choose(&[

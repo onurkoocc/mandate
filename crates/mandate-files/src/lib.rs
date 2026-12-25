@@ -29,7 +29,7 @@ pub use csv::{check_csv, read_csv, write_csv};
 pub use efatura::read_efatura;
 pub use fault::FileFault;
 pub use limits::Limits;
-pub use notes::{Note, NoteKind};
+pub use notes::{About, Note, NoteKind};
 pub use out::{Sheet, Written, columns_of_rejected};
 pub use read::{FolderFile, Line, Read};
 pub use reason::{Language, Reason};

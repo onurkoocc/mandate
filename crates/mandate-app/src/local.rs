@@ -1,6 +1,5 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Places};
@@ -18,9 +17,6 @@ use crate::say::Fail;
 
 /// The argument that makes this program the guard of an adapter.
 pub const GUARD: &str = "guard-of-an-adapter";
-
-/// How many unreadable rows a note names.
-const MOST_TOLD: usize = 5;
 
 /// This computer as the engine sees it.
 pub(crate) struct Local {
@@ -250,26 +246,7 @@ impl Local {
             self.home.language(),
         );
         match read {
-            Ok(answer) => {
-                let input = text(call.params, "input");
-                let count = |name: &str| list(&answer.json, name).len();
-                let texts = members(get(&answer.json, "texts")).count();
-                let good = count("rows").saturating_add(texts);
-                let mut read = format!("{good} rows read, {} unreadable", count("rejected"));
-                for one in list(&answer.json, "rejected").iter().take(MOST_TOLD) {
-                    let row = int(one, "row").map_or(String::new(), |n| format!(" row {n}"));
-                    let _ = write!(
-                        read,
-                        "; {}{row}: {}",
-                        text(one, "file"),
-                        text(one, "reason")
-                    );
-                }
-                let notes = std::iter::once(&read).chain(&answer.notes);
-                let notes = notes.map(|note| format!("{input}: {note}"));
-                self.notes.borrow_mut().extend(notes);
-                Called::Done(answer.json.to_canonical().into_bytes())
-            }
+            Ok(answer) => Called::Done(answer.to_canonical().into_bytes()),
             Err(refusal) => refusal.called(),
         }
     }

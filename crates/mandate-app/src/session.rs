@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use mandate_engine::{Engine, Error, Outside, Report};
@@ -6,10 +7,10 @@ use mandate_host::files::OutputFolder;
 use mandate_lang::ir::Feature;
 use mandate_lang::lock::Package;
 use mandate_ledger::{Ledger, Tx};
-use mandate_runtime::{Dec, Json};
+use mandate_runtime::{Dec, Json, Origin, Value};
 
 use crate::home::{Bound, Home, System, Worker};
-use crate::json::{NULL, as_text, get, list, members, number, object, text, word};
+use crate::json::{NULL, as_text, get, int, list, members, number, object, text, word};
 use crate::local::{Local, RECORDED};
 use crate::program::{places, roles, workflow};
 use crate::say::{Fail, sentence};
@@ -41,6 +42,9 @@ pub(crate) struct Seen {
     pub(crate) files: Vec<(String, String)>,
     /// What a `test` or `dry_run` would have written.
     pub(crate) planned: Vec<Planned>,
+    /// What came of each read: how much was read, what was not and why, and
+    /// what the reader noted. It may hold data of the run.
+    pub(crate) notes: Vec<String>,
 }
 
 /// A file that was not written, because the mode writes none.
@@ -117,6 +121,60 @@ fn planned(params: &Json) -> Planned {
     }
 }
 
+/// How many unreadable rows are named.
+const MOST_TOLD: usize = 5;
+
+fn place(value: Option<&Value>) -> String {
+    let Some(Value::Source(sources)) = value else {
+        return String::new();
+    };
+    let one = |origin: &Origin| match origin.row() {
+        Some(row) => format!("{} row {row}", origin.name()),
+        None => origin.name().to_owned(),
+    };
+    let all: Vec<String> = sources.origins().iter().map(one).collect();
+    all.join(", ")
+}
+
+/// What a person should know of the read of an input, from its stored result.
+fn read_told(input: &str, result: &Json) -> Vec<String> {
+    let count = |name: &str| list(result, name).len();
+    let mut read = format!(
+        "{input}: {} rows read, {} unreadable",
+        count("rows"),
+        count("rejected")
+    );
+    for one in list(result, "rejected").iter().take(MOST_TOLD) {
+        let row = match Value::from_json(one) {
+            Ok(Value::Row(row)) => row.fields,
+            Ok(Value::Record(fields)) => fields,
+            _ => continue,
+        };
+        let reason = match row.get("reason") {
+            Some(Value::Text(reason)) => reason.as_str(),
+            _ => "",
+        };
+        let _ = write!(read, "; {}: {reason}", place(row.get("source")));
+    }
+    if count("rejected") > MOST_TOLD {
+        read.push_str("; and more");
+    }
+    let mut out = vec![read];
+    for note in list(result, "notes") {
+        let places = list(note, "places").iter().filter_map(as_text);
+        let places: Vec<&str> = places.filter(|place| !place.is_empty()).collect();
+        let name = mandate_card::noted(text(note, "note"));
+        out.push(if places.is_empty() {
+            format!("{input}: {name}")
+        } else {
+            let more = int(note, "count").is_some_and(|n| n > places.len() as i64);
+            let more = if more { ", and more" } else { "" };
+            format!("{input}: {name}: {}{more}", places.join(", "))
+        });
+    }
+    out
+}
+
 fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
     let events = tx.events(run, 0)?;
     let known = tx.run(run)?;
@@ -149,7 +207,8 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
     let (_, program) = tx.package(&out.package)?;
     let at = tx.at().to_owned();
     let mut detail = None;
-    let mut reads = BTreeSet::new();
+    let mut reads = BTreeMap::new();
+    let mut done = Vec::new();
     let mut said = BTreeMap::new();
     for (event, _) in &events {
         let data = get(event, "data");
@@ -169,9 +228,15 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
                 });
             }
             "command_dispatched" if text(data, "kind") == "adapter" => {
-                reads.insert(text(data, "command").to_owned());
+                let request = text(get(data, "request"), "commit").to_owned();
+                reads.insert(text(data, "command").to_owned(), request);
             }
-            "command_completed" if reads.contains(text(data, "command")) => {
+            "command_completed" if reads.contains_key(text(data, "command")) => {
+                if text(data, "outcome") == "succeeded" {
+                    let request = reads.get(text(data, "command")).cloned();
+                    let result = text(get(data, "result"), "commit").to_owned();
+                    done.push((request.unwrap_or_default(), result));
+                }
                 said.insert(
                     text(data, "command").to_owned(),
                     get(data, "result").clone(),
@@ -209,6 +274,12 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
             Json::Text(text) => text,
             json => json.to_canonical(),
         });
+    }
+    for (request, result) in done {
+        if let (Some(request), Some(result)) = (tx.payload(&request)?, tx.payload(&result)?) {
+            let input = text(&request.value, "input");
+            out.notes.extend(read_told(input, &result.value));
+        }
     }
     for params in would {
         if let Some(params) = tx.payload(&params)? {

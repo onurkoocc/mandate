@@ -1,0 +1,19 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{read_csv}
+use std.table.{ask_each, filter}
+
+role owner "Owner"
+input claims: File "Claims"
+type Claim = { no: Text }
+
+workflow Case() -> Int
+  owner owner
+  caps [fs.read(claims)]
+  budget { time: 5m, asks: 2 }
+{
+  let c = read_csv(claims, as: Claim)
+  ignore(c.rejected, "none")
+  let a = ask_each(c.rows, role: owner, question: x => "Pay {x.no}?", answer: Bool, max: 2)
+  len(filter(a, x => x.answer))
+}

@@ -23,7 +23,6 @@ pub(crate) struct Log {
     pub(crate) answers: BTreeMap<String, String>,
     pub(crate) expired: BTreeSet<String>,
     pub(crate) episodes: i64,
-    pub(crate) by_halt: bool,
     /// When the run ended, in milliseconds since 1970.
     pub(crate) ended: i64,
     pub(crate) attention: String,
@@ -87,7 +86,6 @@ impl Log {
             answers: BTreeMap::new(),
             expired: BTreeSet::new(),
             episodes: 0,
-            by_halt: false,
             ended: 0,
             attention: String::new(),
             cited: BTreeMap::new(),
@@ -134,7 +132,6 @@ impl Log {
                     .retain(|_, one| !matches!(one.how, How::Held));
             }
             "tariff_recorded" => self.tariff = commit("tariff"),
-            "cancel_requested" => self.by_halt = text(data, "by") == "halt",
             "run_attention_required" => text(data, "reason").clone_into(&mut self.attention),
             "budget_exceeded" => self.episodes = int(data, "episode"),
             "command_dispatched" => {

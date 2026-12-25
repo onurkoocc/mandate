@@ -62,7 +62,8 @@ fn is_doubtful(invoice: &Invoice) -> bool {
 
 fn agree(month: &Month, invoice: &Invoice, payment: &Payment) -> bool {
     let sign = if invoice.refund { -1 } else { 1 };
-    let account = Some(&month.sellers[invoice.seller].iban);
+    let usual = &month.sellers[invoice.seller].iban;
+    let account = Some(invoice.account.as_ref().unwrap_or(usual));
     is_seller(month, invoice, payment)
         && payment.amount == sign * invoice.total
         && payment.currency == "TRY"

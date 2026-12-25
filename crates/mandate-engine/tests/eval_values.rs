@@ -129,6 +129,9 @@ fn functions_give_what_the_vectors_say() {
                 Json::Text(mode) if ["down", "half_even", "half_up"].contains(&mode.as_str()) => {
                     call.push(mode.clone());
                 }
+                arg if arg.to_canonical().starts_with("{\"$currency\":\"USD\"}") => {
+                    call.push("USD".to_owned());
+                }
                 arg => {
                     let value = Value::from_json(arg).unwrap();
                     params.push(format!("a{i}: {}", type_of(&value)));
@@ -141,7 +144,9 @@ fn functions_give_what_the_vectors_say() {
             "round" | "ratio" => "Dec",
             "add_days" | "add_months" => "Date",
             "slice" => "Text",
-            "workdays" => "Int",
+            "portion" => "Money<TRY>",
+            "convert" => "Money<USD>",
+            "div" | "mod" | "workdays" => "Int",
             "mentions" => "Bool",
             other => panic!("{other}"),
         };
@@ -153,7 +158,7 @@ fn functions_give_what_the_vectors_say() {
         assert_eq!(found, wanted.unwrap(), "{case:?}");
         seen += 1;
     }
-    assert_eq!(seen, 79);
+    assert_eq!(seen, 114);
 }
 
 #[test]

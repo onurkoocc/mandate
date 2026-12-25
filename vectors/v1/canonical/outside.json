@@ -21,6 +21,8 @@
   {"name":"a very small exponent","rules":["CAN-31"],"as":"Dec","input":"1e-999999999999","refused":"decimal_scale"},
   {"name":"5.0 as Int","rules":["CAN-32"],"as":"Int","input":"5.0","canonical":"5"},
   {"name":"5.5 as Int","rules":["CAN-32"],"as":"Int","input":"5.5","refused":"not_whole"},
+  {"name":"a very large exponent as Int","rules":["CAN-32"],"as":"Int","input":"1e999999999999","refused":"number_range"},
+  {"name":"a very small exponent as Int","rules":["CAN-32"],"as":"Int","input":"1e-999999999999","refused":"not_whole"},
   {"name":"2^53 as Int","rules":["CAN-32"],"as":"Int","input":"9007199254740992","refused":"number_range"},
   {"name":"an outside object that poses as a tagged value","rules":["CAN-33"],"as":"Dec","input":"{\"a\":{\"$dec\":\"1\"}}","refused":"reserved_name"},
   {"name":"the same, escaped","rules":["CAN-33"],"as":"Dec","input":"{\"\\u0024some\":1}","refused":"reserved_name"}

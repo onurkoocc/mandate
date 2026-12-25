@@ -8,6 +8,10 @@
   {"name":"another purpose gives another digest","rules":["CAN-43"],"input":"{\"format\":\"mandate/commitment/1.0\",\"of\":\"payload\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":\"made-up\"}","digest":"sha256:b1fcee4a18de36af06744374c6e139afc48ce6c56be8cd9b522cddeb816424fc"},
   {"name":"a member the format does not define","rules":["CAN-8"],"input":"{\"format\":\"mandate/commitment/1.0\",\"note\":\"x\",\"of\":\"answer\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":1}","refused":"unknown_field"},
   {"name":"a member missing","rules":["CAN-8"],"input":"{\"format\":\"mandate/commitment/1.0\",\"of\":\"answer\",\"value\":1}","refused":"missing_field"},
+  {"name":"a document that is a list","rules":["CAN-8"],"input":"[]","refused":"wrong_shape"},
+  {"name":"a document without its format","rules":["CAN-9"],"input":"{\"of\":\"answer\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":1}","refused":"missing_field"},
+  {"name":"a purpose that is no name","rules":["CAN-8"],"input":"{\"format\":\"mandate/commitment/1.0\",\"of\":\"An answer\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":1}","refused":"wrong_shape"},
+  {"name":"a salt of 31 bytes","rules":["CAN-8"],"input":"{\"format\":\"mandate/commitment/1.0\",\"of\":\"answer\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":1}","refused":"wrong_shape"},
   {"name":"a later format","rules":["CAN-9"],"input":"{\"format\":\"mandate/commitment/2.0\",\"of\":\"answer\",\"salt\":\"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\",\"value\":1}","refused":"unsupported_format"}
  ]
 }

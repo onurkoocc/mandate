@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mandate_engine::Called;
 use mandate_files::{
-    CellKind, Column, FileFault, FolderFile, Language, Limits, Read, Sheet, check_csv,
+    About, CellKind, Column, FileFault, FolderFile, Language, Limits, Read, Sheet, check_csv,
     check_workbook, read_csv, read_efatura, read_sheet, read_text_folder, write_csv,
     write_workbook,
 };
@@ -190,13 +190,6 @@ fn kind(operation: &str, bytes: &[u8], refusal: Refusal) -> Refusal {
     }
 }
 
-/// What a read gives: the answer for the engine and what a person should know
-/// about the files.
-pub(crate) struct Answer {
-    pub(crate) json: Json,
-    pub(crate) notes: Vec<String>,
-}
-
 fn column(at: usize, one: &Json) -> Option<Column> {
     let kind = match text(one, "kind") {
         "bool" => CellKind::Bool,
@@ -255,16 +248,31 @@ fn put(cells: &mut BTreeMap<String, Json>, column: &Column, value: &Value) {
     cells.insert(column.label.clone(), json);
 }
 
-fn notes(read: &Read) -> Vec<String> {
+/// The notes of the reader, as the engine takes them.
+fn notes(read: &Read) -> Json {
+    let texts = |all: &[String]| words(all.iter().map(String::as_str));
     let one = |note: &mandate_files::Note| {
-        format!(
-            "{} ({} times: {})",
-            note.kind.name().replace('_', " "),
-            note.count,
-            note.places.join(", ")
-        )
+        let mut members = BTreeMap::from([
+            ("note".to_owned(), word(note.kind.name())),
+            ("count".to_owned(), number(note.count)),
+            ("places".to_owned(), texts(&note.places)),
+        ]);
+        match &note.about {
+            About::All => {}
+            About::Rows(rows) => {
+                let run = |(first, last): &(usize, usize)| {
+                    Json::List(vec![number(*first), number(*last)])
+                };
+                let rows = Json::List(rows.iter().map(run).collect());
+                members.insert("rows".to_owned(), rows);
+            }
+            About::Files(files) => {
+                members.insert("files".to_owned(), texts(files));
+            }
+        }
+        Json::Object(members)
     };
-    read.notes().iter().map(one).collect()
+    Json::List(read.notes().iter().map(one).collect())
 }
 
 fn rejected(read: &Read, language: Language) -> Json {
@@ -320,6 +328,7 @@ fn table(file: &str, columns: &[Column], read: &Read, language: Language) -> Jso
         ("rows", Json::List(rows)),
         ("numbers", Json::List(numbers)),
         ("rejected", rejected(read, language)),
+        ("notes", notes(read)),
     ])
 }
 
@@ -329,6 +338,10 @@ fn invoices(read: &Read, language: Language) -> Json {
         let file = line.sources.origins().first()?.name();
         let plain = |name: &str| match fields.get(name) {
             Some(Value::Text(text)) => word(text),
+            Some(Value::Option(Some(text))) => match &**text {
+                Value::Text(text) => word(text),
+                _ => Json::Null,
+            },
             Some(Value::Date(day)) => word(day.to_string()),
             Some(Value::Enum(one)) => word(one.name()),
             Some(Value::Money(money)) => word(money.amount().to_string()),
@@ -340,9 +353,11 @@ fn invoices(read: &Read, language: Language) -> Json {
             "issue_date",
             "seller_vkn",
             "seller_name",
+            "iban",
             "net",
             "vat",
             "total",
+            "remarks",
         ];
         let mut cells: BTreeMap<String, Json> = names
             .into_iter()
@@ -358,6 +373,7 @@ fn invoices(read: &Read, language: Language) -> Json {
     object([
         ("rows", Json::List(rows.collect())),
         ("rejected", rejected(read, language)),
+        ("notes", notes(read)),
     ])
 }
 
@@ -372,6 +388,7 @@ fn documents(read: &Read, language: Language) -> Json {
     object([
         ("texts", Json::Object(texts.collect())),
         ("rejected", rejected(read, language)),
+        ("notes", notes(read)),
     ])
 }
 
@@ -383,7 +400,7 @@ pub(crate) fn read(
     store: &Store,
     files: &[Frozen],
     language: Language,
-) -> Result<Answer, Refusal> {
+) -> Result<Json, Refusal> {
     let input = text(params, "input");
     let limits = Limits::default();
     let bytes = |frozen: &Frozen| store.read(frozen).map_err(|why| refused(&why));
@@ -410,33 +427,26 @@ pub(crate) fn read(
             format!("input {input}, file {}, sheet \"{sheet}\"", file.name)
         };
         let read = read.map_err(|why| kind(operation, &bytes, fault(&why)).within(&place))?;
-        return Ok(Answer {
-            json: table(&file.name, &columns, &read, language),
-            notes: notes(&read),
-        });
+        return Ok(table(&file.name, &columns, &read, language));
     }
     let all: Vec<Vec<u8>> = files.iter().map(bytes).collect::<Result<_, _>>()?;
     let folder = files.iter().zip(&all).map(|(file, bytes)| FolderFile {
         name: &file.name,
         bytes,
     });
-    let (json, read) = match operation {
+    Ok(match operation {
         "read_efatura" => {
             let currency = Currency::parse(text(params, "currency")).map_err(|_| invalid())?;
             let read = read_efatura(folder, input, currency, &limits);
             let read = read.map_err(|why| fault(&why).within(&format!("input {input}")))?;
-            (invoices(&read, language), read)
+            invoices(&read, language)
         }
         "read_text_folder" => {
             let read = read_text_folder(folder, input, &limits);
             let read = read.map_err(|why| fault(&why).within(&format!("input {input}")))?;
-            (documents(&read, language), read)
+            documents(&read, language)
         }
         _ => return Err(Refusal::new("not_allowed", operation)),
-    };
-    Ok(Answer {
-        json,
-        notes: notes(&read),
     })
 }
 

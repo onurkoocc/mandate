@@ -134,7 +134,7 @@ fn what_an_adapter_answers_is_a_value_or_refused() {
         ),
         (
             "invoices",
-            r#"{"rows":[{"file":"i.xml","invoice_no":"I1","kind":"refund","issue_date":"2026-12-01","seller_vkn":"1234567890","seller_name":"S","currency":"TRY","net":"1","vat":"0.2","total":"1.2"},{"file":"j.xml"}]}"#,
+            r#"{"rows":[{"file":"i.xml","invoice_no":"I1","kind":"refund","issue_date":"2026-12-01","seller_vkn":"1234567890","seller_name":"S","iban":null,"remarks":"Made up.","currency":"TRY","net":"1","vat":"0.2","total":"1.2"},{"file":"j.xml"}]}"#,
         ),
     ]);
     let input = r#"{"budget":null,"today":{"$date":"2026-12-25"}}"#;

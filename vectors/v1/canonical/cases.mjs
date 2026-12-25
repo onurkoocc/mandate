@@ -25,6 +25,11 @@ const read = {
     { name: "a leading plus", rules: ["CAN-2"], input: "+1", refused: "syntax" },
     { name: "a raw tab in a string", rules: ["CAN-2"], input: '"a\tb"', refused: "syntax" },
     { name: "a no-break space outside a string", rules: ["CAN-2"], input: "\u00a01", refused: "syntax" },
+    ...[
+      ["a text that does not end", '"a'], ["an escape that JSON does not know", '"\\q"'], ["an escape of three digits", '"\\u12g4"'], ["a name without quotes", "{a:1}"], ["a name without its first quote", '{xa":1}'],
+      ["a comma for a colon", '{"a",1}'], ["another sign between members", '{"a":1;"b":2}'], ["another sign between items", "[1;2]"],
+      ["a name without its value", '{"a" 1}'], ["two members without a comma", '{"a":1 "b":2}'], ["two items without a comma", "[1 2]"],
+    ].map(([name, input]) => ({ name, rules: ["CAN-2"], input, refused: "syntax" })),
     { name: "one name twice", rules: ["CAN-3"], input: '{"a":1,"a":1}', refused: "duplicate_name" },
     { name: "one name twice, once escaped", rules: ["CAN-3"], input: '{"a":1,"\\u0061":2}', refused: "duplicate_name" },
     { name: "__proto__ is a name like any other", rules: ["CAN-3"], input: '{"__proto__":1,"a":2}', expect: { canonical: '{"__proto__":1,"a":2}' } },
@@ -121,7 +126,7 @@ const values = {
     { name: "a currency that does not exist", rules: ["CAN-25"], value: { $currency: "ABC" }, refused: "currency" },
     { name: "a metal is not a currency", rules: ["CAN-25"], value: { $money: "1", $currency: "XAU" }, refused: "currency" },
     { name: "a currency in lower case", rules: ["CAN-25"], value: { $currency: "try" }, refused: "currency" },
-    ...["2026-02-29", "1900-02-29", "2026-04-31", "2026-13-01", "2026-00-10", "2026-01-00", "0000-01-01", "2026-1-1", "31.12.2026", "2026-12-31Z"].map((t) => ({
+    ...["2026-02-29", "1900-02-29", "2026-04-31", "2028-04-31", "2026-13-01", "2026-00-10", "2026-01-00", "0000-01-01", "2026-1-1", "31.12.2026", "2026-12-31Z"].map((t) => ({
       name: `date ${t}`, rules: ["CAN-26"], value: { $date: t }, refused: "date",
     })),
     ...["2026-13", "2026-00", "2026-1", "0000-01"].map((t) => ({
@@ -137,6 +142,10 @@ const values = {
     { name: "a Receipt without its size", rules: ["CAN-20"], value: { $receipt: { digest: `sha256:${zeros}`, file: "a.csv", output: "reports" } }, refused: "tag_shape" },
     { name: "a Receipt of less than nothing", rules: ["CAN-20"], value: { $receipt: { bytes: -1, digest: `sha256:${zeros}`, file: "a.csv", output: "reports" } }, refused: "tag_shape" },
     { name: "a Receipt of an output that is no name", rules: ["CAN-20"], value: { $receipt: { bytes: 1, digest: `sha256:${zeros}`, file: "a.csv", output: "Reports 1" } }, refused: "tag_shape" },
+    { name: "a Receipt without a digest of its file", rules: ["CAN-20", "CAN-42"], value: { $receipt: { bytes: 1, digest: "made-up", file: "a.csv", output: "reports" } }, refused: "digest" },
+    { name: "a Receipt of a file without a name", rules: ["CAN-20"], value: { $receipt: { bytes: 1, digest: `sha256:${zeros}`, file: "", output: "reports" } }, refused: "tag_shape" },
+    { name: "a Receipt whose size is a text", rules: ["CAN-20"], value: { $receipt: { bytes: "1", digest: `sha256:${zeros}`, file: "a.csv", output: "reports" } }, refused: "tag_shape" },
+    { name: "a Receipt with another member", rules: ["CAN-20"], value: { $receipt: { bytes: 1, digest: `sha256:${zeros}`, file: "a.csv", output: "reports", path: "made-up" } }, refused: "tag_shape" },
     { name: "a row that is a list", rules: ["CAN-28"], value: { $row: [1], $source: [origin] }, refused: "tag_shape" },
     { name: "a row that is a tagged value", rules: ["CAN-28"], value: { $row: { $dec: "1" }, $source: [origin] }, refused: "tag_shape" },
     { name: "model output marked twice", rules: ["CAN-28"], value: { $inferred: { $inferred: 1 } }, refused: "tag_shape" },
@@ -149,7 +158,7 @@ const times = {
   run: (x) => (c.time(x.time), {}),
   cases: [
     { name: "UTC with milliseconds", rules: ["CAN-29"], time: "2026-12-25T10:00:00.000Z" },
-    ...["2026-12-25T10:00:00Z", "2026-12-25T10:00:00.000+03:00", "2026-12-25T24:00:00.000Z", "2026-12-31T23:59:60.000Z", "2026-02-30T10:00:00.000Z", "2026-12-25 10:00:00.000Z", "2026-12-25T10:00:00.000z"].map((t) => ({
+    ...["2026-12-25T10:00:00Z", "2026-12-25T10:00:00.000+03:00", "2026-12-25T24:00:00.000Z", "2026-12-31T23:59:60.000Z", "2026-02-30T10:00:00.000Z", "2026-12-25 10:00:00.000Z", "2026-12-25T10:00:00.000z", "now"].map((t) => ({
       name: t, rules: ["CAN-29"], time: t, refused: "time",
     })),
   ],
@@ -174,6 +183,8 @@ const outside = {
     { name: "a very small exponent", rules: ["CAN-31"], as: "Dec", input: "1e-999999999999", refused: "decimal_scale" },
     { name: "5.0 as Int", rules: ["CAN-32"], as: "Int", input: "5.0", expect: { canonical: "5" } },
     { name: "5.5 as Int", rules: ["CAN-32"], as: "Int", input: "5.5", refused: "not_whole" },
+    { name: "a very large exponent as Int", rules: ["CAN-32"], as: "Int", input: "1e999999999999", refused: "number_range" },
+    { name: "a very small exponent as Int", rules: ["CAN-32"], as: "Int", input: "1e-999999999999", refused: "not_whole" },
     { name: "2^53 as Int", rules: ["CAN-32"], as: "Int", input: "9007199254740992", refused: "number_range" },
     { name: "an outside object that poses as a tagged value", rules: ["CAN-33"], as: "Dec", input: '{"a":{"$dec":"1"}}', refused: "reserved_name" },
     { name: "the same, escaped", rules: ["CAN-33"], as: "Dec", input: '{"\\u0024some":1}', refused: "reserved_name" },
@@ -194,6 +205,10 @@ const commitments = {
     { name: "another purpose gives another digest", rules: ["CAN-43"], input: `{"format":"mandate/commitment/1.0","of":"payload","salt":"${"0f".repeat(32)}","value":"made-up"}` },
     { name: "a member the format does not define", rules: ["CAN-8"], input: `{"format":"mandate/commitment/1.0","note":"x","of":"answer","salt":"${"0f".repeat(32)}","value":1}`, refused: "unknown_field" },
     { name: "a member missing", rules: ["CAN-8"], input: '{"format":"mandate/commitment/1.0","of":"answer","value":1}', refused: "missing_field" },
+    { name: "a document that is a list", rules: ["CAN-8"], input: "[]", refused: "wrong_shape" },
+    { name: "a document without its format", rules: ["CAN-9"], input: `{"of":"answer","salt":"${"0f".repeat(32)}","value":1}`, refused: "missing_field" },
+    { name: "a purpose that is no name", rules: ["CAN-8"], input: `{"format":"mandate/commitment/1.0","of":"An answer","salt":"${"0f".repeat(32)}","value":1}`, refused: "wrong_shape" },
+    { name: "a salt of 31 bytes", rules: ["CAN-8"], input: `{"format":"mandate/commitment/1.0","of":"answer","salt":"${"0f".repeat(31)}","value":1}`, refused: "wrong_shape" },
     { name: "a later format", rules: ["CAN-9"], input: `{"format":"mandate/commitment/2.0","of":"answer","salt":"${"0f".repeat(32)}","value":1}`, refused: "unsupported_format" },
   ],
 };
@@ -284,6 +299,7 @@ const signatures = {
     { name: "valid only in the form with the cofactor", rules: ["CAN-55"], ...crafted(ours, encode(add(seven, [0n, 2n ** 255n - 20n])), 7n, own), refused: "signature_invalid" },
     { name: "the same signature without the added point", rules: ["CAN-55"], ...crafted(ours, encode(seven), 7n, own) },
     { name: "a key without its SPKI header", rules: ["CAN-53"], public_key: Buffer.from(signer.publicKey, "base64url").subarray(12).toString("base64url"), statement, signature: good, refused: "signature_invalid" },
+    { name: "a signature of 63 bytes", rules: ["CAN-53"], public_key: signer.publicKey, statement, signature: Buffer.from(good, "base64url").subarray(0, 63).toString("base64url"), refused: "signature_invalid" },
     { name: "padding", rules: ["CAN-51"], public_key: signer.publicKey, statement, signature: `${good}==`, refused: "base64url" },
     { name: "the plain base64 alphabet", rules: ["CAN-51"], public_key: signer.publicKey, statement, signature: `+${good.slice(1)}`, refused: "base64url" },
     { name: "an unused bit that is set", rules: ["CAN-51"], public_key: signer.publicKey, statement, signature: good.slice(0, -1) + { A: "B", Q: "R", g: "h", w: "x" }[good.at(-1)], refused: "base64url" },

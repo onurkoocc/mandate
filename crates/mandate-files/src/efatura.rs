@@ -2,7 +2,7 @@ use mandate_runtime::{Currency, Date, Dec, Enum, Money, Origin, Record, Sources,
 
 use crate::reason::cut;
 use crate::xml::{Event, Reader, local, text};
-use crate::{FileFault, FolderFile, Limits, Line, NoteKind, Read, Reason};
+use crate::{About, FileFault, FolderFile, Limits, Line, NoteKind, Read, Reason};
 
 const UBL: &str = "urn:oasis:names:specification:ubl:schema:xsd:";
 const SALES: &[&str] = &[
@@ -270,6 +270,38 @@ struct Invoice {
     notes: Vec<NoteKind>,
 }
 
+const REMARKS: &[&str] = &["cbc:Note", "cbc:PaymentNote", "cbc:InstructionNote"];
+
+fn remarks_of(node: &Node, found: &mut Vec<String>) {
+    let text = node.text.trim();
+    if REMARKS.contains(&node.name.as_str()) && !text.is_empty() {
+        found.push(text.to_owned());
+    }
+    for child in &node.children {
+        remarks_of(child, found);
+    }
+}
+
+fn accounts(root: &Node) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for means in root.all("cac:PaymentMeans") {
+        for account in means.all("cac:PayeeFinancialAccount") {
+            for id in account.all("cbc:ID") {
+                let id: String = id.text.split_whitespace().collect();
+                if !id.is_empty() && !found.contains(&id) {
+                    found.push(id);
+                }
+            }
+        }
+    }
+    found
+}
+
+fn option(texts: &[String], between: &str) -> Value {
+    let whole = (!texts.is_empty()).then(|| Box::new(Value::Text(texts.join(between))));
+    Value::Option(whole)
+}
+
 fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
     let given = root.text("cbc:DocumentCurrencyCode")?;
     if given != currency.code() {
@@ -321,7 +353,9 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
     if !taxes.named {
         notes.push(NoteKind::TaxNotNamed);
     }
-    if root.all("cbc:Note").next().is_some() {
+    let mut remarks = Vec::new();
+    remarks_of(root, &mut remarks);
+    if !remarks.is_empty() {
         notes.push(NoteKind::Remark);
     }
     let kind = Enum::new("InvoiceKind", kind).map_err(|_| missing("cbc:InvoiceTypeCode"))?;
@@ -331,9 +365,11 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
         ("issue_date", Value::Date(date)),
         ("seller_vkn", Value::Text(seller_vkn)),
         ("seller_name", Value::Text(seller_name)),
+        ("iban", option(&accounts(root), ", ")),
         ("net", amounts.money("cbc:TaxExclusiveAmount", net)?),
         ("vat", amounts.money("cac:TaxTotal", taxes.vat)?),
         ("total", amounts.money("cbc:PayableAmount", total)?),
+        ("remarks", option(&remarks, "\n")),
     ];
     let fields = fields.map(|(name, value)| (name.to_owned(), value));
     let fields = Record::new(fields).map_err(|_| missing("cbc:ID"))?;
@@ -462,7 +498,7 @@ pub fn read_efatura<'a>(
         let row = match found {
             Ok(invoice) => {
                 for note in invoice.notes {
-                    read.note(note, file.name);
+                    read.note(note, file.name, About::Files(vec![file.name.to_owned()]));
                 }
                 Ok(invoice.fields)
             }

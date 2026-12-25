@@ -57,8 +57,8 @@ mandate @ 1.0
 | `signatures` | signatures of those who prepared the file |
 
 - **LOCK-10** (vector). The shape is closed, as in CAN-8. A name of a later
-  phase is refused as `unsupported_feature`: `shadow` and `question_rate` in
-  `assurance`, `models_by_step` in a binding.
+  phase is refused as `unsupported_feature`: `shadow`, `question_rate`
+  and the value `ask` of `retest` in `assurance`, `models_by_step` in a binding.
 - **LOCK-11** (vector). `libraries` and `adapters` MUST pin exactly what the
   program's `uses` name, and what those libraries require in turn. A name that
   starts with `adapters.` is an adapter, any other a library. Refused as
@@ -73,7 +73,7 @@ mandate @ 1.0
 |---|---|---|
 | `supervised_runs` | how many first runs show every result to a person before writing | higher |
 | `sample_rows` | how many rows decided without a person are shown for a check in each run, 0 to 1000 | higher |
-| `retest` | when the model changes: `auto` runs the saved tests again, `stop` asks | `stop` |
+| `retest` | when the model changes: `stop` ends the run; `auto` allows a later release to run the saved tests again first, and in 1.0 it ends the run, too | `stop` |
 
 - **LOCK-13** (vector). The three settings are always written. They are part of
   K, so loosening one needs a new approval.
@@ -81,10 +81,9 @@ mandate @ 1.0
   where it is stricter. The effective value is the strictest of the three. It
   is worked out when the run starts and recorded as `assurance` in the event
   `run_accepted`; it changes neither K nor B.
-- **LOCK-16** (case). The check of `sample_rows` and the question of `retest`
-  `stop` are questions of kind `answer` to the program's owner, and the answer is
-  `true` or `false`. After `false` the run writes nothing more and does not
-  succeed.
+- **LOCK-16** (case). The check of `sample_rows` is a question of kind `answer`
+  to the program's owner, and the answer is `true` or `false`. After `false` the
+  run writes nothing and does not succeed.
 - **LOCK-17** (case). The check of `sample_rows` is asked when the body has
   ended and before the run writes anything (IR-65). It shows rows that a
   contract accepted and no person decided, as many as the setting says or all of
@@ -125,8 +124,8 @@ module's name to its P, and `intrinsics` lists functions that the language
 itself carries out.
 
 - **LOCK-30** (vector). The digest of a library is the digest of this document.
-  A loaded library whose digest is not the pinned one is refused as
-  `library_mismatch` with its name.
+  A library whose digest or version is not the pinned one, or that the reader
+  does not have, is refused as `library_mismatch` with its name.
 - **LOCK-31** (vector). Only `std.table` has `intrinsics`: the functions that
   [`ir.md`](ir.md) lists for it, sorted. Refused as `intrinsics`. So a change
   of its meaning is a change of its digest.
@@ -148,7 +147,10 @@ output. Its manifest is a document, and the package pins the digest of it.
 | `secrets` | names of the secrets it needs |
 | `isolation` | `defined` |
 
-- **LOCK-40** (vector). Every member MUST be present. An empty list says "none".
+- **LOCK-40** (vector). Every member MUST be present, refused as `missing_field`.
+  An empty list says "none". `secrets` is sorted, and `destinations` by the
+  canonical text of each, both without repeats. Refused as `not_sorted` or
+  `duplicate_item`.
 - **LOCK-41** (vector). `targets` maps `<system>-<machine>` (`windows-x86_64`,
   `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`) to the raw
   digest and size of the program's file. Adding a system changes the manifest,
@@ -168,8 +170,9 @@ output. Its manifest is a document, and the package pins the digest of it.
   manifest exactly for `reconcilable`. Otherwise both are `null`. Refused as
   `operation`.
 - **LOCK-45** (vector). `touches` lists, sorted, what kinds of place the
-  operation is given: `input`, `output`. A `read_only` operation MUST NOT touch
-  an output. Refused as `operation`.
+  operation is given: `input`, `output`. Another order is refused as
+  `not_sorted`, a repeat as `duplicate_item`. A `read_only` operation MUST NOT
+  touch an output. Refused as `operation`.
 - **LOCK-46** (case). A schema holds only integers. Amounts, decimals and dates
   travel as text, in the forms of CAN-22 to CAN-26.
 
@@ -194,7 +197,7 @@ output. Its manifest is a document, and the package pins the digest of it.
 - **LOCK-56** (case). `revision` is the most exact name that the service gives of
   what answers: the digest of the weights, or else the model name that its
   answers carry. It is read when the binding is made and compared with each
-  answer; another one stops the run as `model_changed`, and `retest` applies.
+  answer; another one ends the run as `model_changed`, whatever `retest` says.
   `null` says that the service gives none. Then a change behind the same name is
   not noticed, and the card says so.
 - **LOCK-52** (vector). `roles` MUST name exactly the roles of the program, each

@@ -24,7 +24,7 @@ softer check than one written as text.
   the schema does not define is `unknown_field`, a missing one
   `missing_field`, an unknown node `unknown_kind`, `unknown_op`,
   `unknown_step`, `unknown_method` or `unknown_capability`, and any other
-  difference `wrong_shape`.
+  difference `wrong_shape` (CAN-8).
 - **IR-2** (vector). The program digest P is the digest of the whole document
   (CAN-40). The digest of one definition is that of
   `{"format":"mandate/definition/1.0","definition":…,"name":…}`.
@@ -102,7 +102,8 @@ other meaning may take them.
   earlier `let` or a constant (`unresolved_name`), a type to a built-in type
   or a record or enum of the program (`unknown_type`), an enum value to its
   enum (`unknown_enum_value`), a call to a function (`unknown_function`), a
-  field of a typed record to the record (`unknown_record_field`).
+  field of a typed record to the record (`unknown_record_field`), a field of a
+  name that stands for sets (IR-62) to one of them (`unknown_set`).
 - **IR-23** (vector). Definitions MUST NOT refer to themselves, directly or
   through others: no recursive type, constant or function. Refused as `cycle`.
   With no loop in the language, every run ends.
@@ -128,13 +129,13 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 | `SourceRef` | where a row came from, `r.source` |
 | `Receipt` | a written file |
 | `Pair<L, R>` | `left: L`, `right: R` |
-| `Ambiguous<L, R>` | `key`, `left: Table<L>`, `right: Table<R>`, `unmet: List<Text>` |
+| `Ambiguous<L, R>` | `key`, the value that `left_key` gives, `left: Table<L>`, `right: Table<R>`, `unmet: List<Text>` |
 | `Reading<R, T>` | `row: R`, `value: T`, the value not yet accepted |
 | `Open<T>` | `row: T`, `unmet: List<Text>` |
 | `Answered<T, A>` | `row: T`, `answer: A` |
 | `Rejected` | `source: SourceRef`, `reason: Text`, `raw: Text` |
 | `Document` | `name: Text`, `text: Text` |
-| `EInvoice<C>` | `invoice_no`, `kind: InvoiceKind`, `issue_date: Date`, `seller_vkn`, `seller_name`, and `net`, `vat`, `total: Money<C>` |
+| `EInvoice<C>` | `invoice_no: Text`, `kind: InvoiceKind`, `issue_date: Date`, `seller_vkn: Text`, `seller_name: Text`, `iban: Option<Text>`, `net: Money<C>`, `vat: Money<C>`, `total: Money<C>`, `remarks: Option<Text>`; see IR-118 |
 | `InvoiceKind` | enum `sale`, `refund` |
 
 - **IR-30** (vector). A type MUST have the arguments the table gives it.
@@ -145,6 +146,22 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
   type `SourceRef`. Refused as `reserved_field`. The same holds for a record
   without a type. So `r.source` always is an origin: the field if the row's type
   has one, else the origin that the row itself carries.
+- **IR-118** (case). The fields of an `EInvoice` say what the invoice says, and
+  a reader never chooses between two answers:
+  - `seller_vkn` and `seller_name` are the tax number and the name of the party
+    that the invoice names as its supplier, also in a refund;
+  - `iban` is the account to pay to, as it is written but without white space,
+    and `None` when the invoice names none. Several different accounts are all
+    in it, in their order and with `, ` between them. Such a text is equal to
+    no account, so a comparison with one does not hold;
+  - `net` is the amount before tax, `vat` the VAT alone, and `total` what is to
+    be paid, after withholding and prepayment;
+  - `remarks` holds every remark of the invoice, of how it is paid and of its
+    lines, in their order, without white space at both ends of each and with a
+    line feed between them. It is `None` when there is none.
+
+  Which element of an e-invoice each field is read from, the page of the adapter
+  says.
 
 ## Definitions
 
@@ -156,7 +173,7 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 | `record` | `fields`: `name`, `type`, optional `label`, `currency_label`, `where` |
 | `enum` | `values`: `name`, optional `label` |
 | `const` | `type`, `value` |
-| `contract` | `params`, `accept`: `name`, `label`, `by` |
+| `contract` | `params`, at least one, `accept`: `name`, `label`, `by` |
 | `fn` | `params`, `returns`, `body` |
 | `workflow` | `params`, `returns`, `owner`, `caps`, `budget`, `body` |
 
@@ -166,8 +183,9 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
   (`redundant_label`).
 - **IR-41** (vector). `currency_label` stands only on a plain `Money`. Refused
   as `currency_label`.
-- **IR-42** (vector). A workflow MUST have an `owner`, and the owner MUST be a
-  role of the program. The owner approves the program before it runs.
+- **IR-42** (vector). A workflow MUST have an `owner`, refused as `missing_field`,
+  and the owner MUST be a role of the program, refused as `unresolved_name`. The
+  owner approves the program before it runs.
 - **IR-43** (vector). `class` is always written in the IR: `public`,
   `internal`, `confidential` or `restricted`. The text may leave out
   `confidential`.
@@ -188,17 +206,19 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 - **IR-50** (vector). `caps` MUST hold exactly what the body uses: `fs.read`
   for each input read, `fs.write_new` for each output written, one
   `model.infer` if a model is called. Refused as `capability_missing` or
-  `capability_unused`.
+  `capability_unused`, and a second `model.infer`, whatever its class, as
+  `duplicate_item`.
 - **IR-51** (vector). `max_class` MUST be `public`, `internal` or
-  `confidential`.
+  `confidential`. Refused as `wrong_shape`.
 - **IR-52** (case). Data of a class above `max_class` MUST NOT reach a model,
   and `restricted` data never does. A value made from several has the highest
   class of them. The same holds for how many rows a table has, and for which rows
   a filter, a key, an order or a contract chose: they tell of the data that
   decided them.
-- **IR-53** (vector). `budget` MUST have `time_minutes`; `tokens` and `spend`
-  exactly when a model is called; `asks` exactly when a person is asked or
-  approves by criterion. Refused as `budget_missing` or `budget_unused`.
+- **IR-53** (vector). `budget` MUST have `time_minutes`, refused as
+  `missing_field`; `tokens` and `spend` exactly when a model is called; `asks`
+  exactly when a person is asked or approves by criterion. Refused as `budget_missing` or `budget_unused`. Each is
+  more than zero, `spend` too. Refused as `wrong_shape`.
 - **IR-54** (vector). `asks` MUST NOT be below the sum of every `max` of
   `ask_each`, one for each `ask`, and one for each human criterion of each
   `verify`. Refused as `asks_too_low`.
@@ -366,7 +386,7 @@ Only as an argument: `lambda` (`params`, `body`), `type`, `contract`,
   where a value belongs.
 
 In the tables `f` is a function value of one parameter, `mode` a rounding
-mode, `"…"` a constant text and `T` a type. Optional arguments have a `?`.
+mode of IR-109, `"…"` a constant text and `T` a type. Optional arguments have a `?`.
 
 Built in:
 
@@ -377,7 +397,7 @@ Built in:
 | `round(d, digits, mode)` | `Dec` with that many digits |
 | `convert(m, rate, CUR, mode)` | `m × rate` in `CUR`, rounded to its smallest unit |
 | `currency(m)` `abs(x)` | the currency; the absolute value of an `Int`, `Dec` or `Money` |
-| `div(a, b)` `mod(a, b)` | `Int` division rounded down, and what is left: `a == div(a, b) * b + mod(a, b)` |
+| `div(a, b)` `mod(a, b)` | `Int` division, rounded towards minus infinity (`div(-7, 2)` is -4), and what is left: `a == div(a, b) * b + mod(a, b)` |
 | `add_days(d, n)` `days_between(a, b)` | a `Date`; `b − a` in days |
 | `month_of(d)` `first_day(m)` `last_day(m)` `add_months(d, n)` | `add_months` gives the last day of the month when the day does not exist |
 | `workdays(a, b, holidays)` | days from `a` to `b`, both counted, without Saturday, Sunday and the listed days |
@@ -414,6 +434,15 @@ Adapters:
 
 Every read returns `.rows` and `.rejected`.
 
+- **IR-108** (case). What a reader noticed and did not refuse, such as a hidden
+  row or a remark, is a note of the read. No value of the program holds it, and
+  it is stored with the result of the read. A question that shows a row says
+  what was noted about the places the row came from, also about a row that
+  stands inside another one. A place is named once: a row that has all the places
+  of the rows inside it, such as a grouped one, speaks for them. A question of
+  kind `reconcile` says nothing of it: it shows the write that was sent, whose
+  rows hold no origin.
+
 - **IR-92** (vector). `accept` takes a contract of two parameters, `check` a
   contract of one, and neither may have a human criterion. Refused as
   `contract_parameters` or `human_criterion`. `verify` gives as many arguments
@@ -428,6 +457,23 @@ Every read returns `.rows` and `.rejected`.
 - **IR-93** (vector). An answer is an enum of the program, `Bool`, `Money<C>`,
   `Date`, `Int` or `Text`. Refused as `answer_type`. There is no default
   answer.
+- **IR-109** (vector). There are three rounding modes. A result that lies between
+  two neighbours with the digits asked for becomes
+  - with `down` the neighbour nearer to zero;
+  - with `half_even` the nearer neighbour, and from the middle the one whose last
+    digit is even;
+  - with `half_up` the nearer neighbour, and from the middle the one farther from
+    zero.
+
+  | Value, without digits | `down` | `half_even` | `half_up` |
+  |---|---|---|---|
+  | 2.5 | 2 | 2 | 3 |
+  | -2.5 | -2 | -2 | -3 |
+  | -1.5 | -1 | -2 | -2 |
+  | -1.4 | -1 | -1 | -1 |
+
+  So a refund rounds like the sale it takes back. `portion`, `ratio` and
+  `convert` round once, from the exact result.
 - **IR-85** (vector). The `digits` of `round` and `ratio` are 0 to 18. Any other
   number stops the run as `decimal_scale`.
 - **IR-86** (vector). A result of `add_days` or `add_months` before 0001-01-01 or
@@ -539,39 +585,124 @@ Every read returns `.rows` and `.rejected`.
 - **IR-116** (case). Printing an IR as text and reading it back MUST give the
   same P. Every node has a spelling, and the grammar has no spelling without a
   node. Only a program whose text would be over 1 MiB (IR-111) has no text form.
-- **IR-117** (vector). Text outside the grammar is refused as `syntax`.
+- **IR-117** (vector). Text outside the grammar is refused as `syntax`, a whole
+  number above CAN-6 as `number_range`, and a definition, a name in the `use`
+  lists of one library, a limit or a named argument that is written twice as
+  `duplicate_name`. Where the grammar has a name, a `path`, a `version` or one of
+  the words in quotes for a type or a class, another word or number is
+  `wrong_shape`, and so is an empty list where the schema wants an item. After
+  `caps` another word is `unknown_capability`. A sign that is missing or too much
+  can turn a right word into a wrong one; such a text has more than one fault and
+  either name is right.
+- **IR-119** (vector). The words kept for later phases (IR-11) are refused in the
+  text too, as `unsupported_feature`: a definition that starts with a kind of the
+  table or with `pub` or `export`, `escalate` after a role, `reread` after `by`,
+  and the limit `parallel`.
+
+### Words and signs
+
+A text is read from left to right into the longest words, numbers and signs that
+fit. Between them may stand spaces, tabs, line ends and comments. A comment
+starts with `//` outside a text literal and goes to the end of its line. There is
+no other comment. Letters, digits and signs are ASCII; everything else stands in
+a text literal or a comment.
+
+| In the grammar | Is written |
+|---|---|
+| `name` | a name with a small first letter (IR-20) that is no keyword |
+| `member` | the same, and here a keyword is a name too |
+| `Name` | a name with a capital first letter (IR-20) |
+| `CONST` | a `Name` of capitals, digits and `_` alone |
+| `CUR` | a code of `currencies.json` |
+| `path` | two or more parts with `.` between them, each a small letter and then small letters, digits and `_` |
+| `count` | `0`, or digits that do not start with `0` |
+| `number` | a `count`, and after a `.` one or more digits if it has a fraction |
+| `version` | two or three `count` with `.` between them |
+| `span` | a `count` that is not 0 and directly after it `m`, `h` or `d`: minutes, hours or days of 24 hours |
+| `amount` | a `count` that is not 0, and directly after it `k` if it means thousands |
+| `text` | a text literal (IR-112) without an expression in it |
+| `template` | a text literal with one `expr` or more, each between `{` and `}` (IR-113) |
+
+The signs are `...` `=>` `->` `==` `!=` `<=` `>=` `<` `>` `=` `+` `-` `*` `(` `)` `{`
+`}` `[` `]` `,` `.` `:` `@`. A sign or word in quotes stands for itself. `[ x ]` may
+be left out, `{ x }` stands any number of times, `|` separates choices, and
+`list(x)` is `[ x { "," x } [ "," ] ]`: a comma may follow the last item.
+
+### Grammar
 
 ```text
-program    = "mandate" "@" "1.0" "module" path "@" version { definition }
-definition = "use" path "." "{" names "}"
-           | "role" name text
-           | "input" name ":" ( "File" | "Folder" ) text [ "class" name ]
+program    = "mandate" "@" "1.0" "module" path "@" version { use | definition }
+use        = "use" path "." "{" list(member) "}"
+definition = "role" name text
+           | "input" name ":" ( "File" | "Folder" ) text [ "class" class ]
            | "output" name ":" "Folder" text
-           | "type" Name "=" "{" fields "}" | "type" Name "=" "enum" "{" values "}"
-           | "const" name ":" type "=" expr
+           | "type" Name "=" "{" list(field) "}"
+           | "type" Name "=" "enum" "{" list(value) "}"
+           | "const" ( name | CONST ) ":" type "=" expr
            | "contract" Name params "{" { criterion } "}"
            | "fn" name params "->" type body
-           | "workflow" Name params "->" type "owner" name "caps" "[" caps "]"
-             "budget" "{" limits "}" body
-field      = name ":" type [ text ] [ "currency" text ] [ "where" expr ]
-value      = name [ text ]
-criterion  = "accept" name text "by" ( "static" expr | "human" "." "approve" "(" "role" ":" name ")" )
-params     = "(" [ name ":" type { "," name ":" type } ] ")"
-type       = Name [ "<" ( CUR | type { "," type } ) ">" ]
-cap        = ( "fs.read" | "fs.write_new" ) "(" name ")" | "model.infer" "(" "max_class" ":" name ")"
-limit      = "time" ":" count ( "m" | "h" | "d" ) | "tokens" ":" count [ "k" ]
-           | "spend" ":" number CUR | "asks" ":" count
+           | "workflow" Name params "->" type "owner" name "caps" "[" list(cap) "]"
+             "budget" "{" list(limit) "}" body
+class      = "public" | "internal" | "confidential" | "restricted"
+field      = member ":" type [ text ] [ "currency" text ] [ "where" expr ]
+value      = member [ text ]
+criterion  = "accept" member text "by" "static" expr
+           | "accept" member text "by" "human" "." "approve" "(" "role" ":" name [ "," ] ")"
+params     = "(" list(param) ")"
+param      = name ":" type
+type       = Name [ "<" CUR ">" | "<" list(type) ">" ]
+cap        = "fs" "." ( "read" | "write_new" ) "(" name [ "," ] ")"
+           | "model" "." "infer" "(" "max_class" ":" class [ "," ] ")"
+limit      = "time" ":" span | "tokens" ":" amount | "asks" ":" amount
+           | "spend" ":" number CUR
 body       = "{" { step } expr "}"
-step       = "let" name "=" expr | verify | write
-           | "ignore" "(" expr "," text ")" | "if" expr "{" "stop" expr "}"
-expr       = or | name "=>" expr | "(" names ")" "=>" expr
-or         = and { "or" and }          and = not { "and" not }
-not        = "not" not | compare       compare = sum [ op sum ]
+step       = "let" name "=" expr
+           | "ignore" "(" expr "," text [ "," ] ")"
+           | "if" expr "{" stop "}"
+           | expr
+stop       = "stop" ( text | template ) | "(" stop ")"
+expr       = ( name | "(" list(name) ")" ) "=>" expr | or
+or         = and { "or" and }
+and        = not { "and" not }
+not        = "not" not | compare
+compare    = sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" | "in" ) sum ]
 sum        = product { ( "+" | "-" ) product }
-product    = minus { "*" minus }       minus = "-" minus | postfix
-postfix    = primary { "." name }
+product    = minus { "*" minus }
+minus      = "-" minus | postfix
+postfix    = primary { "." member }
+primary    = "true" | "false" | "None" | "Some" "(" expr ")"
+           | number [ CUR ] | CUR | text | template
+           | "date" "(" text ")" | "month" "(" text ")"
+           | "down" | "half_even" | "half_up"
+           | name [ "(" arguments ")" ] | CONST
+           | Name "." member | [ Name ] "{" list(item) "}"
+           | "[" list(expr) "]" | "(" expr ")"
+           | if | "switch" expr "{" list(arm) "}"
+           | "stop" ( text | template )
+           | "verify" expr "against" Name "(" list(expr) ")"
+if         = "if" expr body "else" ( body | if )
+arm        = ( member | "Some" | "None" ) [ "(" name ")" ] "=>" expr
+item       = member ":" expr | "..." expr
+arguments  = list(given) | given { "," given } "," list(member ":" given)
+           | list(member ":" given)
+given      = expr | type | "left"
 ```
 
-An expression is read as far as it goes: a new line does not end it. In the
-head of `if` and `switch` a `{` opens the block, so a record there stands in
-parentheses. A capital name before a point is an enum, unless it is a constant.
+Where more than one reading fits, these hold:
+
+- An expression is read as far as it goes: a new line does not end it. So a `-`
+  at the start of a line goes on with the line before.
+- In the head of `if` and `switch` a `{` opens the block, so a record there
+  stands in parentheses.
+- A `(` after a name or a `CONST` belongs to it. Only a function takes one, so
+  after a `CONST` it is `syntax`. `date(` and `month(` start a literal.
+- `Some` and `None` never stand before the `{` of a record.
+- A capital name before a point is an enum, unless a constant has that name.
+- A `step` that is an `expr` is a `verify` or a call that writes a file; any
+  other is refused as `dropped_value` (IR-60) before what follows it is read.
+- A `given` is an `expr`, but where the tables of functions have a type, a
+  contract or `many`, it is a `type`, the `Name` of the contract or `left`.
+- A `number` with a point is a `Dec`, one without is an `Int`, and one before a
+  `CUR` is the amount of a `Money`.
+- Parentheses have no node, so they do not count for IR-7. More than 60 of the
+  form `"(" expr ")"` open at one place are refused as `depth`.

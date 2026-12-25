@@ -3,7 +3,7 @@ use mandate_runtime::{Record, Value};
 use crate::bytes::decode;
 use crate::efatura::{name_ends_with, origin};
 use crate::pdf::{self, Found};
-use crate::{FileFault, FolderFile, Limits, Line, NoteKind, Read, Reason};
+use crate::{About, FileFault, FolderFile, Limits, Line, NoteKind, Read, Reason};
 
 fn text_of(file: FolderFile<'_>, limits: &Limits) -> Result<Found, FileFault> {
     if file.bytes.len() > limits.file {
@@ -43,10 +43,18 @@ pub fn read_text_folder<'a>(
         let row = match text_of(file, limits) {
             Ok(found) => {
                 for page in found.pictures {
-                    read.note(NoteKind::Picture, format!("{} › {page}", file.name));
+                    read.note(
+                        NoteKind::Picture,
+                        format!("{} › {page}", file.name),
+                        About::Files(vec![file.name.to_owned()]),
+                    );
                 }
                 for page in found.remarks {
-                    read.note(NoteKind::Remark, format!("{} › {page}", file.name));
+                    read.note(
+                        NoteKind::Remark,
+                        format!("{} › {page}", file.name),
+                        About::Files(vec![file.name.to_owned()]),
+                    );
                 }
                 let fields = [
                     ("name".to_owned(), Value::Text(file.name.to_owned())),

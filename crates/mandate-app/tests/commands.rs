@@ -148,6 +148,28 @@ fn a_file_that_does_not_fit_is_named_with_what_it_lacks() {
 }
 
 #[test]
+fn what_a_reader_noted_stands_in_the_result_of_a_run_and_in_its_status() {
+    let desk = Desk::new();
+    desk.ok(&["new", "try"]);
+    let folder = std::fs::read_dir(desk.path("try/invoices")).unwrap();
+    let file = folder.map(|one| one.unwrap().path()).next().unwrap();
+    let day = "  <cbc:IssueDate>";
+    let invoice = std::fs::read_to_string(&file).unwrap();
+    let noted = invoice.replacen(day, &format!("  <cbc:Note>Made up.</cbc:Note>\n{day}"), 1);
+    assert_ne!(invoice, noted);
+    std::fs::write(&file, noted).unwrap();
+    let place = file.file_name().unwrap().to_str().unwrap();
+    let told = format!("invoices: there are remarks: {place}");
+    let done = desk.ok(&TEST_RUN);
+    let again = desk.ok(&["status", text(&done, "run")]);
+    for one in [&done, &again] {
+        let notes = list(one, "notes");
+        let has = |note: &Json| note == &Json::Text(told.clone());
+        assert!(notes.iter().any(has), "{notes:?}");
+    }
+}
+
+#[test]
 fn a_trial_shows_the_file_and_what_it_could_not_read() {
     let desk = Desk::new();
     desk.ok(&["new", "try"]);
@@ -164,7 +186,7 @@ fn a_trial_shows_the_file_and_what_it_could_not_read() {
     let (code, said) = desk.says(&args);
     assert_eq!(code, 0, "{said}");
     assert!(
-        said.contains("invoices: 0 rows read, 3 unreadable"),
+        said.contains("invoices: 0 rows read, 3 unreadable; 0.txt: "),
         "{said}"
     );
     assert!(said.contains("  Unreadable: 3 rows"), "{said}");
