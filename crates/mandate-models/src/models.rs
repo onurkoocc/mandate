@@ -10,7 +10,7 @@ use mandate_net::permission::{Class, Permission};
 use mandate_runtime::Json;
 
 use crate::ask::{Question, ask};
-use crate::exam::{QuestionSet, Set, binding_of, question};
+use crate::exam::{QuestionSet, Set, question};
 use crate::fields::text;
 use crate::local;
 use crate::profile::Profile;
@@ -55,7 +55,7 @@ impl Models {
         secret: Option<&str>,
     ) -> Asked {
         self.left.replace(None);
-        let Some(request) = question::<S>(number) else {
+        let Some((request, binding)) = question::<S>(number, errand.target()) else {
             return Asked::Refused("model_request".to_owned());
         };
         let listing = errand.listing();
@@ -70,7 +70,7 @@ impl Models {
         };
         let question = Question {
             request: &request,
-            binding: &binding_of(errand.target()),
+            binding: &binding,
             secret,
             class: Class::Public,
         };
