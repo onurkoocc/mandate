@@ -15,6 +15,7 @@ mod rights;
 mod say;
 mod session;
 mod terminal;
+mod why;
 
 pub use cli::run;
 pub use local::GUARD;

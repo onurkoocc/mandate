@@ -1092,6 +1092,42 @@ fn a_tax_withheld_only_on_the_lines_is_not_read_as_none() {
 }
 
 #[test]
+fn a_waived_tax_is_not_part_of_the_total() {
+    let waived = |sequence: &str| {
+        let part = format!(
+            r#"<a:TaxSubtotal><b:TaxAmount currencyID="TRY">18.00</b:TaxAmount><b:CalculationSequenceNumeric>{sequence}</b:CalculationSequenceNumeric><a:TaxCategory><a:TaxScheme><b:TaxTypeCode>0015</b:TaxTypeCode></a:TaxScheme></a:TaxCategory></a:TaxSubtotal></a:TaxTotal>"#
+        );
+        INVOICE.replacen("</a:TaxTotal>", &part, 1)
+    };
+    let read = invoices(&[
+        ("a.xml", waived("-1")),
+        ("b.xml", waived("-1.0")),
+        ("c.xml", waived("1")),
+        ("d.xml", waived("-1").replacen(">23.00", ">41.00", 1)),
+        ("e.xml", waived("x")),
+    ]);
+    let found = seen(&read);
+    let twenty = r#""vat":{"$currency":"TRY","$money":"20"}"#;
+    assert!(found[0].contains(twenty), "{}", found[0]);
+    assert!(found[1].contains(twenty), "{}", found[1]);
+    assert_eq!(found[2], "totals_differ cac:TaxTotal");
+    assert_eq!(found[3], "totals_differ cac:TaxTotal");
+    assert_eq!(found[4], "number_form cbc:CalculationSequenceNumeric");
+}
+
+#[test]
+fn a_tax_total_may_leave_out_what_is_withheld() {
+    let less = |whole: &str| INVOICE.replacen(">23.00", &format!(">{whole}"), 1);
+    let read = invoices(&[("a.xml", less("19.00")), ("b.xml", less("18.00"))]);
+    let found = seen(&read);
+    let twenty =
+        r#""vat":{"$currency":"TRY","$money":"20"},"withheld":{"$currency":"TRY","$money":"4"}"#;
+    assert!(found[0].contains(twenty), "{}", found[0]);
+    assert!(found[0].contains(r#""$money":"119""#), "{}", found[0]);
+    assert_eq!(found[1], "totals_differ cac:TaxTotal");
+}
+
+#[test]
 fn an_invoice_that_does_not_agree_with_itself_is_rejected() {
     let changed = |from: &str, to: &str| {
         assert!(INVOICE.contains(from), "{from}");
