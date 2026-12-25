@@ -7,12 +7,12 @@ use mandate_lang::check::Checked;
 use mandate_lang::ir::{self, CapabilityKind, DefinitionKind, Program};
 use mandate_lang::tariff::Tariff;
 use mandate_ledger::{Amounts, Class, Error as Refused, Purpose, State, Tx, raw_digest, time_text};
-use mandate_runtime::{Dec, Fault as Broken, Int, Json, Value};
+use mandate_runtime::{Dec, Int, Json, Value};
 
 use crate::eval;
 use crate::journal::{Journal, Look, Part, Plan, Planned, Step, halt};
 use crate::json::{NULL, as_int, as_text, get, int, number, object, optional, text, word};
-use crate::log::{Did, HELD, LEAVE, PAUSE, REFUSED, SENT};
+use crate::log::{Did, HELD, PAUSE, REFUSED, SENT};
 use crate::seam::{Approval, Ask, Core, Fault, Halted, Infer, Proof, Read, Stop, Verdict, Why};
 use crate::{Asked, Call, Called, Error, Outside, Permit, Sent, Settings, Tokens};
 
@@ -165,14 +165,6 @@ pub(crate) fn installed(outside: &Outside<'_>, name: &str, pin: &str) -> Result<
     let manifest = manifest.filter(|manifest| mandate_ledger::digest(manifest) == pin);
     let manifest = manifest.ok_or_else(|| "adapter_mismatch".to_owned())?;
     let adapter = Adapter::read(&manifest).map_err(|refusal| refusal.reason.to_owned())?;
-    let known = adapter.operations.keys().all(|operation| {
-        let operation = get(get(&manifest, "operations"), operation);
-        crate::schema::is_known(get(operation, "input_schema"))
-            && crate::schema::is_known(get(operation, "output_schema"))
-    });
-    if !known {
-        return Err("adapter_schema".to_owned());
-    }
     Ok(Installed {
         manifest,
         digest: pin.to_owned(),
@@ -423,16 +415,23 @@ fn close(command: &str, reason: &str) -> Step {
 }
 
 /// Why an attempt to ask a model brought nothing.
-enum Nothing {
+enum Nothing<'p> {
     /// It may have cost something.
     Lost,
-    /// The same, and it is not sent again before a person has looked. The cost
-    /// is there when the service said it.
-    Held(String, Option<Json>),
+    /// The same, and it is not sent again before a person has looked. The
+    /// tokens are there when the service said them.
+    Held(String, Used<'p>),
     /// Nothing was spent.
     Busy(Option<i64>),
     NotSent(String),
     Refused(String),
+}
+
+/// The tokens of an answer and the prices that they are paid at.
+#[derive(Clone, Copy)]
+struct Used<'p> {
+    tokens: Option<Tokens>,
+    prices: Option<&'p Tariff>,
 }
 
 /// What left this computer for a request, as a note.
@@ -911,7 +910,8 @@ impl Drive<'_, '_, '_> {
         }
     }
 
-    /// Writes the answer to a command. What the ledger cannot keep is a
+    /// Writes the answer to a command, which costs nothing when no model was
+    /// asked. What the ledger cannot keep is a
     /// failure that it can (JNL-12).
     fn complete(
         &mut self,
@@ -919,13 +919,17 @@ impl Drive<'_, '_, '_> {
         of: Class,
         answer: Result<Json, String>,
         raw: Option<&str>,
-        cost: &Json,
+        used: Option<Used<'_>>,
         sent: Option<&Sent>,
     ) -> Result<(), Stop> {
         let mut answer = answer;
         loop {
             let written = self.journal.commit(false, &mut |look| {
                 let attempt = attempt_of(look, command);
+                let cost = used.map_or_else(
+                    || object([]),
+                    |used| cost(used, look.now).unwrap_or(Json::Null),
+                );
                 let (outcome, fault, result) = match &answer {
                     Ok(value) => ("succeeded", Json::Null, Some(value.clone())),
                     Err(fault) => ("failed", word(fault), raw.map(word)),
@@ -941,7 +945,7 @@ impl Drive<'_, '_, '_> {
                         ("outcome", Part::Json(word(outcome))),
                         ("fault", Part::Json(fault)),
                         ("result", result),
-                        ("cost", Part::Json(cost.clone())),
+                        ("cost", Part::Json(cost)),
                     ],
                 );
                 let sent = sent.map(|sent| sent_note(command, attempt, of, sent));
@@ -1020,25 +1024,15 @@ impl Drive<'_, '_, '_> {
     }
 
     /// The leave to send one request to a model, or `None` when data may
-    /// leave this computer for it and no approval counts for it now. The journal names each
-    /// approval that data leaves on.
+    /// leave this computer for it and no approval counts for it now (LOCK-25).
+    /// The journal names each approval that data leaves on (JNL-93).
     fn permit(&mut self, model: &Json) -> Result<Option<Permit>, Stop> {
         let kit = Rc::clone(&self.kit);
         let accepted = &kit.accepted;
         if leaves(model, self.outside) {
             let settings = self.settings;
-            let found = self.journal.read(|tx| {
-                crate::start::leave(tx, accepted, settings).map_err(crate::engine::stored)
-            })?;
-            let Some((id, mode)) = found else {
+            if !self.journal.may_leave(accepted, settings)? {
                 return Ok(None);
-            };
-            if self.journal.log.leave.as_ref() != Some(&id) {
-                self.journal.commit(false, &mut |_| {
-                    let decision = ("decision", Part::Json(word(&id)));
-                    let mode = ("mode", Part::Json(word(&mode)));
-                    Ok(Plan::of(vec![event(LEAVE, [decision, mode])]))
-                })?;
             }
         }
         Ok(Some(Permit {
@@ -1183,18 +1177,27 @@ impl Drive<'_, '_, '_> {
                 return self.nothing(command, of, &Nothing::Refused(reason), left);
             }
             Asked::Held(reason) => {
-                return self.nothing(command, of, &Nothing::Held(reason, None), left);
+                let held = Nothing::Held(
+                    reason,
+                    Used {
+                        tokens: None,
+                        prices: None,
+                    },
+                );
+                return self.nothing(command, of, &held, left);
             }
             Asked::Lost => return self.nothing(command, of, &Nothing::Lost, left),
             Asked::Stopped => return halt(Why::Error(Box::new(Error::Stopped))),
         };
-        let now = self.outside.host.now();
-        let cost = tokens.and_then(|tokens| cost(&tokens, service.prices.as_ref(), now));
+        let used = Used {
+            tokens,
+            prices: service.prices.as_ref(),
+        };
         let approved = as_text(get(model, "revision"));
         let changed = approved.is_some() && revision.as_deref() != approved;
         let is_remote = fault.as_deref() == Some(NOT_LOCAL);
         if is_remote || (!changed && fault.as_deref() == Some(CHANGED)) {
-            let held = Nothing::Held(fault.unwrap_or_default(), cost);
+            let held = Nothing::Held(fault.unwrap_or_default(), used);
             return self.nothing(command, of, &held, left);
         }
         let answer = if changed {
@@ -1207,8 +1210,7 @@ impl Drive<'_, '_, '_> {
                 .map_err(|fault| name_or(&fault, "wrong_answer"))
         };
         let digest = raw_digest(&raw);
-        let cost = cost.unwrap_or(Json::Null);
-        self.complete(command, of, answer, Some(&digest), &cost, left)
+        self.complete(command, of, answer, Some(&digest), Some(used), left)
     }
 
     /// Writes that an attempt brought nothing, and why. When asking again may
@@ -1217,7 +1219,7 @@ impl Drive<'_, '_, '_> {
         &mut self,
         command: &str,
         of: Class,
-        why: &Nothing,
+        why: &Nothing<'_>,
         sent: Option<&Sent>,
     ) -> Result<(), Stop> {
         let (name, after) = match why {
@@ -1251,9 +1253,9 @@ impl Drive<'_, '_, '_> {
             } else {
                 vec![event("command_throttled", start())]
             };
-            if let Nothing::Held(_, cost) = why {
-                if let Some(cost) = cost {
-                    let cost = ("cost", Part::Json(cost.clone()));
+            if let Nothing::Held(_, used) = why {
+                if let Some(cost) = cost(*used, look.now) {
+                    let cost = ("cost", Part::Json(cost));
                     let settled = start().into_iter().chain([cost]).collect();
                     steps.push(Step::Event("charge_settled", settled));
                 }
@@ -1421,44 +1423,36 @@ fn sent(asked: &Json, model: &Json, step: &str) -> Json {
     Json::Object(request)
 }
 
-/// What an answer costs at the prices of this minute, each kind of token at
-/// its own. A count that no service can mean, or that no event can hold, is as
-/// good as none.
-fn cost(tokens: &Tokens, prices: Option<&Tariff>, now: i64) -> Option<Json> {
+/// What an answer costs at the prices of the minute in which it is written down,
+/// each kind of token at its own (LOCK-62, JNL-94). A count that no service can
+/// mean, or that no event can hold, is as good as none.
+fn cost(used: Used<'_>, now: i64) -> Option<Json> {
+    let tokens = used.tokens?;
     let kinds = [
-        tokens.input,
-        tokens.cache_read,
-        tokens.cache_write,
-        tokens.output,
+        ("input", tokens.input),
+        ("cache_read", tokens.cache_read),
+        ("cache_write", tokens.cache_write),
+        ("output", tokens.output),
     ];
     let mut all = 0_i64;
-    for kind in kinds {
-        all = all.checked_add(kind).filter(|_| kind >= 0)?;
+    for (_, n) in kinds {
+        all = all.checked_add(n).filter(|_| n >= 0)?;
     }
     let _ = Int::new(all)?;
-    let Some(prices) = prices else {
-        return Some(object([("tokens", number(all))]));
+    let by_kind = object(kinds.map(|(name, n)| (name, number(n))));
+    let Some(prices) = used.prices else {
+        return Some(object([("by_kind", by_kind), ("tokens", number(all))]));
     };
     let minute = now.div_euclid(60_000).rem_euclid(1440);
-    let minute = u64::try_from(minute).ok()?;
-    let mut bands = prices.bands.iter();
-    let band = bands.find(|band| band.from <= minute && minute < band.to)?;
-    let each = [band.input, band.cache_read, band.cache_write, band.output];
-    let millionths = whole(&kinds, &each).ok()?;
-    let spend = Dec::new(millionths, MILLIONTHS).ok()?;
+    let [a, b, c, d] = kinds.map(|(_, n)| Int::new(n));
+    let millionths = prices.cost(minute, [a?, b?, c?, d?]).ok()?;
+    let spend = Dec::new(i128::from(millionths), MILLIONTHS).ok()?;
     let spend = object([(prices.currency.code(), Json::Text(spend.to_string()))]);
-    Some(object([("spend", spend), ("tokens", number(all))]))
-}
-
-/// The sum of the tokens at their prices, rounded up once.
-fn whole(tokens: &[i64], prices: &[Dec]) -> Result<i128, Broken> {
-    let mut sum = Dec::ZERO;
-    for (n, price) in tokens.iter().zip(prices) {
-        sum = sum.plus(price.times(Dec::new(i128::from(*n), 0)?)?)?;
-    }
-    let unit = 10_i128.checked_pow(sum.scale()).ok_or(Broken::Overflow)?;
-    let up = sum.coefficient().checked_add(unit.saturating_sub(1));
-    up.and_then(|n| n.checked_div(unit)).ok_or(Broken::Overflow)
+    Some(object([
+        ("by_kind", by_kind),
+        ("spend", spend),
+        ("tokens", number(all)),
+    ]))
 }
 
 /// The most that a call can cost (LOCK-62).
@@ -1505,8 +1499,7 @@ impl Core for Drive<'_, '_, '_> {
                 Ok(value) => (Ok(value), None),
                 Err((fault, said)) => (Err(fault), said),
             };
-            let free = object([]);
-            self.complete(read.command, of, answer, said.as_deref(), &free, None)?;
+            self.complete(read.command, of, answer, said.as_deref(), None, None)?;
         }
     }
 

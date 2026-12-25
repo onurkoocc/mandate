@@ -267,6 +267,7 @@ pub(crate) fn opens(ready: &Ready, outside: &Outside<'_>) -> Result<(), Error> {
     Ok(())
 }
 
+/// A decision, its card, its origin and the mode that it was signed for.
 type Approved = (String, Json, Json, String);
 
 /// Whether a run in this mode writes.
@@ -314,19 +315,38 @@ fn approval(
     refuse("package_not_approved")
 }
 
-/// The approval on which data of a run may leave now, and its mode: the one
-/// that a start would find.
+/// Writes the approval that a run stands on, or on which its data leaves. It
+/// was judged in this transaction.
+pub(crate) fn name_approval(
+    tx: &mut Tx<'_>,
+    run: &str,
+    kind: &str,
+    (id, card, origin, mode): Approved,
+) -> Result<(), mandate_ledger::Error> {
+    tx.use_decision(&id, |_| Ok(()))?;
+    let data = object([
+        ("decision", word(&id)),
+        ("mode", word(&mode)),
+        ("card", card),
+        ("origin", origin),
+    ]);
+    tx.append(run, kind, data)?;
+    Ok(())
+}
+
+/// The approval on which data of a run may leave now: the one that a start
+/// would find.
 pub(crate) fn leave(
     tx: &mut Tx<'_>,
     accepted: &Json,
     settings: &Settings,
-) -> Result<Option<(String, String)>, Error> {
+) -> Result<Option<Approved>, Error> {
     let Json::Object(accepted) = accepted else {
         return Ok(None);
     };
     let mode = accepted.get("mode").and_then(as_text).unwrap_or_default();
     match approval(tx, accepted, settings, !writes(mode)) {
-        Ok((id, _, _, approved)) => Ok(Some((id, approved))),
+        Ok(found) => Ok(Some(found)),
         Err(Error::Refused(_)) => Ok(None),
         Err(error) => Err(error),
     }
@@ -407,24 +427,13 @@ pub(crate) fn accept(
     accepted.insert("manifest".to_owned(), manifest.json());
     let run = tx.accept(&ready.document, &ready.program, Json::Object(accepted))?;
     let mode = accepted_mode(ready);
-    if let Some((id, _, _, approved)) = approval.as_ref().filter(|_| !writes(mode)) {
-        let data = object([("decision", word(id)), ("mode", word(approved))]);
-        tx.append(&run, crate::log::LEAVE, data)?;
-    }
-    if let Some((id, card, origin, mode)) = approval.filter(|_| writes(mode)) {
-        let holders = {
-            let envelope = tx.envelope(&id)?;
-            keys::holders(binding, text(get(&envelope, "record"), "role"))
-        };
-        let at = tx.at().to_owned();
-        tx.use_decision(&id, |envelope| judge(envelope, settings, &holders, &at))?;
-        let data = object([
-            ("decision", word(&id)),
-            ("mode", word(&mode)),
-            ("card", card),
-            ("origin", origin),
-        ]);
-        tx.append(&run, "package_approved", data)?;
+    let kind = if writes(mode) {
+        "package_approved"
+    } else {
+        "egress_approved"
+    };
+    if let Some(approval) = approval {
+        name_approval(tx, &run, kind, approval)?;
     }
     for tariff in &ready.tariffs {
         let tariff = tx.keep(Purpose::Tariff, Class::Internal, tariff)?;

@@ -753,6 +753,7 @@ dependencies = [
  "mandate-testkit",
  "p256",
  "sha2",
+ "verify-journal",
 ]
 
 [[package]]

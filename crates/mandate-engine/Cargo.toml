@@ -22,6 +22,7 @@ sha2 = { version = "=0.11.1", default-features = false }
 # tests.
 [dev-dependencies]
 mandate-testkit = { path = "../mandate-testkit" }
+verify-journal = { path = "../verify-journal" }
 ed25519-compact = { version = "=2.6.0", default-features = false }
 
 [lints]

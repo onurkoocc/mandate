@@ -25,7 +25,7 @@
               "command": "$1",
               "outcome": "failed",
               "fault": "model_refused",
-              "cost": { "spend": { "USD": "0.0007" }, "tokens": 700 }
+              "cost": { "by_kind": { "cache_read": 0, "cache_write": 0, "input": 700, "output": 0 }, "spend": { "USD": "0.0007" }, "tokens": 700 }
             }
           },
           { "type": "command_dispatched", "data": { "command": "$2", "kind": "infer" } },

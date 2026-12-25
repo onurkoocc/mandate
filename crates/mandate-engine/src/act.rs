@@ -267,7 +267,7 @@ impl Drive<'_, '_, '_> {
     fn sample(&mut self, kit: &Kit, ended: &Ended) -> Result<(), Stop> {
         let rows = int(get(&kit.accepted, "assurance"), "sample_rows");
         let rows = usize::try_from(rows).unwrap_or(usize::MAX);
-        if ended.writes.is_empty() || rows == 0 || ended.undecided.is_empty() {
+        if rows == 0 || ended.undecided.is_empty() {
             return Ok(());
         }
         let command = format!("{CORE}sample");

@@ -85,6 +85,12 @@
               "command": "$1",
               "attempt": 1,
               "cost": {
+                "by_kind": {
+                  "cache_read": 0,
+                  "cache_write": 0,
+                  "input": 10,
+                  "output": 0
+                },
                 "spend": {
                   "USD": "0.00001"
                 },

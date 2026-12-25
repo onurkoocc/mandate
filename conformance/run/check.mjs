@@ -16,7 +16,7 @@ const journalSchema = json(`${root}spec/v1/journal.schema.json`);
 const index = json(`${here}rules.json`);
 
 const QUIET = ["lease_acquired", "lease_revoked", "tariff_recorded", "command_dispatched", "command_completed", "map_started", "map_ended", "card_shown"];
-const ANCHORED = "run_accepted run_running run_waiting run_attention_required run_succeeded run_failed run_cancelled package_approved decision_received action_committed payload_erased".split(" ");
+const ANCHORED = "run_accepted run_running run_waiting run_attention_required run_succeeded run_failed run_cancelled package_approved egress_approved decision_received action_committed payload_erased".split(" ");
 const END = ["run_succeeded", "run_failed", "run_cancelled"];
 const UNIT = { ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000 };
 const span = (t) => Number.parseInt(t, 10) * UNIT[t.replace(/^[0-9]+/, "")];
@@ -123,13 +123,19 @@ class Witness {
     return this.emit(type, this.slots(type, d));
   }
   on_run_accepted(d) {
-    this.emit("run_accepted", { features: [], package: this.package, binding: this.binding, workflow: this.workflow, owner: this.owner, mode: this.mode, trigger: "manual", assurance: this.assurance, limits: this.limits, retention_days: null, ...d, input: this.slot("input", this.input), manifest: this.slot("manifest", { made: "up" }) });
+    this.emit("run_accepted", { features: [], package: this.package, binding: this.binding, workflow: this.workflow, owner: this.owner, mode: this.mode, trigger: "manual", assurance: this.assurance, limits: this.limits, retention_days: null, ...d, input: this.slot("input", this.input), manifest: this.slot("manifest", { paths: {} }) });
   }
   on_package_approved(d) {
     const card = this.card();
     const mode = d.mode ?? (this.c.approved || this.mode);
     const decision = this.sign({ kind: "approve_package", subject: this.package, terms: { mode } }, card);
     this.emit("package_approved", { decision, mode, card, origin: null });
+  }
+  on_egress_approved(d) {
+    const card = this.card();
+    const mode = d.mode ?? (this.c.approved || this.mode);
+    const decision = this.sign({ kind: "approve_package", subject: this.package, terms: { mode } }, card);
+    this.emit("egress_approved", { decision, mode, card, origin: null });
   }
   on_run_running() {
     if (!this.fence) this.on_lease_acquired({ reason: "start" });
@@ -146,20 +152,23 @@ class Witness {
   }
   on_run_succeeded(d) { this.emit("run_succeeded", { result: this.slot("result", d.result ?? null), outputs: [] }); }
   on_run_failed(d) { this.emit("run_failed", { fault: d.fault, command: d.command ?? null, detail: d.detail === undefined ? null : this.slot("detail", d.detail) }); }
-  on_tariff_recorded() { this.emit("tariff_recorded", { tariff: this.slot("tariff", { made: "up" }) }); }
+  on_tariff_recorded() { this.priced = true; this.emit("tariff_recorded", { tariff: this.slot("tariff", { format: "mandate/tariff/1.0", provider: "made_up", model: "made-up-small", currency: "USD", source: { kind: "table", ref: "made-up" }, as_of: "2026-01-01T00:00:00.000Z", bands: [{ from: 0, to: 1440, input: "1", output: "1", cache_read: "1", cache_write: "1" }] }) }); }
   on_cancel_requested(d) { this.emit("cancel_requested", { by: d.by ?? "person" }); }
   on_budget_exceeded(d) { this.emit("budget_exceeded", { currency: null, ...d }); }
   on_command_dispatched(d) {
     const c = this.commands.get(d.command) ?? { attempt: 0 };
     c.attempt += 1;
     if (d.attempt && d.attempt !== c.attempt) throw new Error(`attempt ${d.attempt} should be ${c.attempt}`);
-    c.reserved = d.kind === "infer" ? { tokens: 1 } : {};
+    c.kind = d.kind;
+    const asks = d.kind === "infer";
+    if (asks && !this.priced) this.on_tariff_recorded();
+    c.reserved = asks ? { tokens: 1 } : {};
     this.commands.set(d.command, c);
-    this.emit("command_dispatched", { command: d.command, attempt: c.attempt, kind: d.kind, request: this.slot("request", {}), reserved: c.reserved });
+    this.emit("command_dispatched", { command: d.command, attempt: c.attempt, kind: d.kind, request: this.slot("request", asks ? { provider: "made_up", model: "made-up-small" } : {}), reserved: c.reserved });
   }
   on_command_completed(d) {
     const failed = d.outcome === "failed";
-    this.emit("command_completed", { command: d.command, attempt: this.commands.get(d.command).attempt, outcome: d.outcome, fault: failed ? d.fault : null, result: failed ? null : this.slot("result", d.result ?? null), cost: {} });
+    this.emit("command_completed", { command: d.command, attempt: this.commands.get(d.command).attempt, outcome: d.outcome, fault: failed ? d.fault : null, result: failed ? null : this.slot("result", d.result ?? null), cost: d.cost ?? (this.commands.get(d.command).kind === "infer" ? null : {}) });
   }
   on_command_throttled(d) { this.emit("command_throttled", { command: d.command, attempt: this.commands.get(d.command).attempt }); }
   on_charge_possible(d) { const c = this.commands.get(d.command); this.emit("charge_possible", { command: d.command, attempt: c.attempt, reserved: c.reserved }); }

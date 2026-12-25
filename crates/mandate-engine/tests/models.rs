@@ -21,6 +21,9 @@ use computer::{
     package_of, refused, text,
 };
 
+/// What the answer of `read(10, 5)` costs at a price of 1 for each kind.
+const SMALL: &str = r#"{"by_kind":{"cache_read":0,"cache_write":0,"input":10,"output":5},
+    "spend":{"USD":"0.000015"},"tokens":15}"#;
 const OUT: &str = r#"{"company":"Made Up Ltd","country":"US"}"#;
 
 /// Reads each row, and reads it again when there are two.
@@ -111,6 +114,13 @@ fn of<'e>(events: &'e [Json], kind: &str) -> Vec<&'e Json> {
 
 fn is_whole(engine: &mut Engine<'_>, run: &str) {
     assert!(engine.replay(run, None).unwrap().complete);
+    let trust = engine.trust();
+    if get(&trust, "member_keys") == &Json::List(Vec::new()) {
+        return;
+    }
+    let trust = verify_journal::read(trust.to_canonical().as_bytes()).unwrap();
+    let report = verify_journal::verify(&engine.export(run).unwrap(), &trust);
+    assert_eq!(verify_journal::exit_code(&report), 0, "{report}");
 }
 
 /// The requests in the journal: step, model.
@@ -235,8 +245,9 @@ fn a_model_that_may_hand_the_question_on_needs_the_approval_of_one_elsewhere() {
     let begun = begun.unwrap();
     assert_eq!(begun.state, "succeeded");
     let events = journal(&mut engine, &begun.run);
-    assert_eq!(count(&events, "x_egress"), 1);
+    assert_eq!(count(&events, "egress_approved"), 1);
     assert!(computer.asked.borrow()[0].2.decision.is_some());
+    is_whole(&mut engine, &begun.run);
 }
 
 #[test]
@@ -263,7 +274,7 @@ fn data_leaves_only_with_an_approval_of_this_package_and_binding() {
     approve(&mut engine, &package, &away, "supervised", &key);
     let begun = engine.start(&package, &away, &tariffs, "live", &input);
     assert_eq!(refused(begun), "package_not_approved");
-    for (binding, notes) in [(&away, 1), (&here, 0)] {
+    for (binding, named) in [(&away, 1), (&here, 0)] {
         computer.asked.borrow_mut().clear();
         computer.answers.borrow_mut().push_back(read(10, 5));
         let begun = engine.start(&package, binding, &tariffs, "test", &input);
@@ -271,8 +282,13 @@ fn data_leaves_only_with_an_approval_of_this_package_and_binding() {
         assert_eq!(begun.state, "succeeded");
         let events = journal(&mut engine, &begun.run);
         assert_eq!(count(&events, "package_approved"), 0);
-        let leave = of(&events, "x_egress");
-        assert_eq!(leave.len(), notes);
+        let leave = of(&events, "egress_approved");
+        assert_eq!(leave.len(), named);
+        for data in &leave {
+            assert_eq!(text(data, "mode"), "supervised");
+            assert_eq!(get(data, "origin"), &Json::Null);
+            assert_ne!(get(data, "card"), &Json::Null);
+        }
         let asked = computer.asked.borrow();
         let (_, sent_to, permit) = &asked[0];
         let decision = leave.first().map(|data| text(data, "decision"));
@@ -438,7 +454,41 @@ fn each_kind_of_token_costs_its_own_price() {
     let begun = begun.unwrap();
     let events = journal(&mut engine, &begun.run);
     let cost = get(of(&events, "command_completed")[0], "cost");
-    assert_eq!(cost, &json(r#"{"spend":{"USD":"0.001501"},"tokens":1311}"#));
+    assert_eq!(
+        cost,
+        &json(
+            r#"{"by_kind":{"cache_read":1001,"cache_write":200,"input":100,"output":10},"spend":{"USD":"0.001501"},"tokens":1311}"#
+        )
+    );
+    is_whole(&mut engine, &begun.run);
+}
+
+/// Another price in the second half of the day, and an answer that is written
+/// down after it began.
+#[test]
+fn a_call_costs_the_price_of_the_minute_in_which_it_is_recorded() {
+    let (computer, key) = (Computer::new("bands"), Key::new(1));
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariff = tariff("small", ["1", "1", "1", "1"]).to_canonical();
+    let (start, band) = tariff.split_once("\"bands\":[").unwrap();
+    let (band, end) = band.split_once(']').unwrap();
+    let early = band.replace("1440", "481");
+    let late = band
+        .replace("\"from\":0", "\"from\":481")
+        .replace("\"1\"", "\"2\"");
+    let tariff = json(&format!("{start}\"bands\":[{early},{late}]{end}"));
+    computer.answers.borrow_mut().push_back(read(10, 5));
+    *computer.during_request.borrow_mut() = Some(Box::new(|computer: &Computer| {
+        computer.now.set(computer.now.get() + 60_000);
+    }));
+    let mut engine = computer.engine(&[&key], None);
+    let begun = engine.start(&package, &binding, &[tariff], "test", &rows(&["A-1"]));
+    let begun = begun.unwrap();
+    let events = journal(&mut engine, &begun.run);
+    let cost = get(of(&events, "command_completed")[0], "cost");
+    assert_eq!(text(get(cost, "spend"), "USD"), "0.00003");
+    is_whole(&mut engine, &begun.run);
 }
 
 #[test]
@@ -553,7 +603,7 @@ fn ends_before_it_goes_on(name: &str, mode: &str, key: &Key, expires: Json, late
     approve(&mut engine, &package, &away, "live", &key);
     assert_eq!(engine.resume(&run).unwrap().state, "succeeded");
     let events = journal(&mut engine, &run);
-    let leave = of(&events, "x_egress");
+    let leave = of(&events, "egress_approved");
     let named = text(leave.last().unwrap(), "decision");
     let asked = computer.asked.borrow();
     assert_eq!(asked.len(), 2);
@@ -859,7 +909,7 @@ fn a_model_that_is_another_one_or_elsewhere_is_paid_once_and_waits_for_a_person(
         let known = of(&events, "charge_settled");
         assert_eq!(known.len(), usize::from(tokens.is_some()));
         for one in known {
-            let cost = json(r#"{"spend":{"USD":"0.000015"},"tokens":15}"#);
+            let cost = json(SMALL);
             assert_eq!(get(one, "cost"), &cost);
         }
         is_whole(&mut engine, &begun.run);
@@ -902,7 +952,7 @@ fn another_revision_than_the_approved_one_ends_the_run_before_the_next_row() {
         let events = journal(&mut engine, &begun.run);
         assert_eq!(text(of(&events, "run_failed")[0], "fault"), "model_changed");
         let cost = get(of(&events, "command_completed")[0], "cost");
-        assert_eq!(cost, &json(r#"{"spend":{"USD":"0.000015"},"tokens":15}"#));
+        assert_eq!(cost, &json(SMALL));
         is_whole(&mut engine, &begun.run);
     }
 }
