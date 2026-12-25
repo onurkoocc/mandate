@@ -1,0 +1,15 @@
+[package]
+name = "mandate-card"
+description = "The texts a person sees in Mandate 1.0: the cards of questions, packages and erasures, made from what is stored"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mandate-runtime = { path = "../mandate-runtime" }
+sha2 = { version = "=0.11.1", default-features = false }
+
+[lints]
+workspace = true
