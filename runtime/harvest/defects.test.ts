@@ -78,6 +78,17 @@ describe("the runtime of d5804dd3 shows the defect", () => {
   it("D09: a type that holds itself is accepted", () => {
     expect(check(flow("n: Int", "Int", "n", "type A = List<A>\n"), "mdt", {}).ok).toBe(true);
   });
+  it("D14: a permission and an evidence record are written for whoever asks, with no word about a lease, also after the end", async () => {
+    const src = flow("n: Int", "Int", "n");
+    const w = await world(src, { decisions: { keys: new TrustedKeys() }, lock: { modules: {} } as never, tools: [] });
+    const run = await w.rt.startRun({ pkg: w.pkg, workflow: "Probe", input: { n: 1 }, runId: "p" });
+    expect(run.state).toBe("succeeded");
+    await w.rt.journal.authorize("p", { id: "late", actionDigest: "made-up", decidedBy: "policy" });
+    expect((await w.rt.journal.events("p")).at(-1)!.type).toBe("action_authorized");
+    const record = { format: "mandate/evidence/0.1", evidence_id: "late", run: "p", package: "made-up", contract: "Small", contract_hash: "made-up", criterion: "small", method: "static", passed: true, subject: null, producer: null, artifacts: [], detail: null, at: 0 };
+    await w.rt.journal.recordEvidence("p", { record: record as never, key_id: "made-up", signature: "made-up" });
+    expect((await w.rt.journal.evidence("p")).map((e) => e.evidence_id)).toEqual(["late"]);
+  });
   it("D23: money minus money is nothing, and a sum of two Dec is their texts", async () => {
     expect(await resultOf(flow("a: Money, b: Money", "Money", "a - b"), { a: TRY(100_000_000), b: TRY(30_250_000) })).toBe(null);
     expect(await resultOf(flow("a: Dec, b: Dec", "Dec", "a + b"), { a: "1.10", b: "2.20" })).toBe("1.102.20");
