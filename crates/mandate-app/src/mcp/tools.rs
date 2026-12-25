@@ -105,20 +105,20 @@ const TOOLS: [Tool; 7] = [
     },
     Tool {
         name: "test",
-        about: "Runs a saved program in the mode test with sample files and recorded answers. No live model is called and nothing real is written.",
+        about: "Runs a saved program in the mode test with sample files and recorded answers, and gives the state it came to and the reason of a stop, but no data. No live model is called and no file is written. The state waiting means that nothing went wrong up to a question, of the program or about rows that a model read; a person answers it in their terminal.",
         changes: true,
         takes: &[
             FILE,
             may(
                 "samples",
                 Kind::Texts,
-                "For each input of the program the path of a sample file or folder inside the folder of this server.",
+                "For every input of the program the path of a sample file or folder inside the folder of this server.",
             ),
             PARAMETERS,
             may(
                 "answers",
                 Kind::Text,
-                "The path of the file with the recorded answers, inside the folder of this server.",
+                "For a program that calls a model, the path of a file inside the folder of this server: {\"format\":\"mandate/recorded/1.0\",\"answers\":[{\"give\":\"the text of one row\",\"answer\":{\"code\":\"A-1\"}}]}.",
             ),
         ],
     },
@@ -308,6 +308,7 @@ impl Server<'_> {
             }
             "save" => self.save(needed("name"), needed("program")),
             "test" => {
+                let (file, program, parameters) = self.order(needed("file"), arguments)?;
                 let mut samples = BTreeMap::new();
                 if let Some(Json::Object(all)) = member(arguments, "samples") {
                     for (name, path) in all {
@@ -316,8 +317,8 @@ impl Server<'_> {
                         }
                     }
                 }
+                samples_fit(&program, &samples)?;
                 let answers = given("answers").map(|path| save::inside(&self.folder, path));
-                let (file, parameters) = self.order(needed("file"), arguments)?;
                 let test = Test {
                     file,
                     samples,
@@ -327,7 +328,7 @@ impl Server<'_> {
                 self.desk.test(&test)
             }
             "start" => {
-                let (file, parameters) = self.order(needed("file"), arguments)?;
+                let (file, _, parameters) = self.order(needed("file"), arguments)?;
                 let start = Start {
                     file,
                     mode: given("mode").unwrap_or("supervised").to_owned(),
@@ -360,7 +361,7 @@ impl Server<'_> {
         save::inside(&self.folder, file)
     }
 
-    fn order(&self, file: &str, arguments: &Json) -> Result<(PathBuf, Json), Refused> {
+    fn order(&self, file: &str, arguments: &Json) -> Result<(PathBuf, Program, Json), Refused> {
         let path = self.program(file)?;
         let bytes = save::read(&path)?;
         let program = lock::split(&bytes).map_or(&bytes[..], |parts| parts.program);
@@ -372,7 +373,8 @@ impl Server<'_> {
         };
         let nothing = Json::Null;
         let given = member(arguments, "parameters").unwrap_or(&nothing);
-        Ok((path, parameters(&reading.program, given)?))
+        let parameters = parameters(&reading.program, given)?;
+        Ok((path, reading.program, parameters))
     }
 
     fn save(&mut self, name: &str, program: &str) -> Result<Json, Refused> {
@@ -433,6 +435,24 @@ impl Server<'_> {
             }
             sleep(left.min(LOOK_AGAIN));
         }
+    }
+}
+
+fn samples_fit(program: &Program, samples: &BTreeMap<String, PathBuf>) -> Result<(), Refused> {
+    let refuse = |message: String| Err(Refused::new("samples", message));
+    let is_input = |name: &String| {
+        let known = program.defs.get(name);
+        known.is_some_and(|one| matches!(one.kind, DefinitionKind::Input { .. }))
+    };
+    if let Some(name) = samples.keys().find(|name| !is_input(name)) {
+        return refuse(format!("The program has no input {name:?}."));
+    }
+    let mut inputs = program.defs.keys().filter(|name| is_input(name));
+    match inputs.find(|name| !samples.contains_key(*name)) {
+        Some(name) => refuse(format!(
+            "Give a sample for the input {name:?}; a test never reads the real files."
+        )),
+        None => Ok(()),
     }
 }
 

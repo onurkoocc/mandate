@@ -467,6 +467,14 @@ fn a_path_stays_in_the_folder_and_off_hidden_files() {
         reason(&test(&mut desk, &folder, "samples/no.csv")),
         "missing_file"
     );
+    let parameters = object([
+        ("day", word("2026-12-31")),
+        ("limit", Json::Null),
+        ("rate", word("1")),
+    ]);
+    let none = object([("file", word("small.mdt")), ("parameters", parameters)]);
+    let answer = call(&mut desk, &folder, "test", none);
+    assert_eq!(reason(&answer), "samples");
     assert!(desk.tests.is_empty());
     let answer = test(&mut desk, &folder, "samples/list.csv");
     assert_eq!(said(done(&answer), "state"), "succeeded");
