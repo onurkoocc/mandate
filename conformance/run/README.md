@@ -53,6 +53,9 @@ For a defect, `old` says how the old behaviour is red:
 | `crash` | the process dies there, once each; `before_commit` loses that event |
 | `sweep` | see below |
 
+The `revision` of a model's answer is the approved one when it is absent, and `null`
+when the service names none.
+
 A `script` entry: `apply`; `refuse` with a typed `fault`; `not_sent`, with proof
 that nothing left, which is not counted as a call; `lost_before` and `lost_after`,
 no answer, and the write did not or did happen; `error_before` and `error_after`,
@@ -119,9 +122,10 @@ expected order that the journal rules forbid is found here. It also checks each
 case against the schema, reads each program with the reference reader, and wants
 every defect 1 to 25 and every rule marked "case" in a case, or in `rules.json`
 with the reason why it is proved elsewhere. `node scripts/rules.mjs` then writes
-`spec/v1/proofs.md`, the list of what proves each rule, and wants a proof for each
+`spec/v1/proofs.md`, the list of what names each rule, and wants a proof for each
 reason that a rule refuses with; `tests` in `rules.json` names the Rust tests
-among them. A name of a refusal, a fault or a reason
+among them. `node scripts/faults.mjs --run`, by hand, breaks rules one by one in a
+copy and wants a test to fail. A name of a refusal, a fault or a reason
 must stand in `spec/v1/` or on this page.
 
 ## Limits
@@ -141,7 +145,8 @@ These cases fix them; the runtime follows, or the case is changed with a reason.
 - an adapter is refused: `adapter_schema`, a schema that LOCK-46 forbids;
 - a start is refused: `missing_input`, `unknown_input`, `wrong_input`,
   `refinement_failed`, `supervised_runs_missing`;
-- a step is refused: `run_ended`, `run_is_driven`, `stale_lease`, `not_reconcilable`;
+- a step is refused: `run_ended`, `run_is_driven`, `stale_lease`, `not_reconcilable`,
+  `wrong_answer`;
 - a run fails: `refinement_failed`, `stopped`, `contract_unmet`,
   `operation_conflict`, `declined`, `too_many_questions`, `tokens`, `asks`,
   `answer_expired`;

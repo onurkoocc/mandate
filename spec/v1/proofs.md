@@ -1,11 +1,13 @@
 # What proves each rule
 
 Written by `node scripts/rules.mjs --write`; do not edit. Each rule of these
-pages stands with the vectors, cases and tests that fail when it is broken.
+pages stands with the vectors, cases and tests that name it, and each reason with
+one that expects it. `scripts/faults.mjs` breaks rules one by one and shows, for
+the faults in its list, that a test fails.
 
 ## canonical.md
 
-| Rule | Mark | Refused as | Fails when it is broken |
+| Rule | Mark | Refused as | Named by |
 |---|---|---|---|
 | CAN-1 | vector | `invalid_utf8`, `byte_order_mark` | `canonical/read.json`: invalid UTF-8, a surrogate written in UTF-8, an overlong form, a byte order mark |
 | CAN-2 | vector | `syntax` | `canonical/read.json`: white space and member order go, no value, two values, a trailing comma, a comment, a leading zero, a leading plus, a raw tab in a string, a no-break space outside a string |
@@ -48,7 +50,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 
 ## ir.md
 
-| Rule | Mark | Refused as | Fails when it is broken |
+| Rule | Mark | Refused as | Named by |
 |---|---|---|---|
 | IR-1 | vector |  | `ir/programs.json`: an unknown member, an unknown member deep inside, a missing member, an optional member written as null, an unknown kind, an unknown expression, an unknown step, an unknown method, an unknown capability, a division sign |
 | IR-2 | vector |  | `ir/programs.json`: a small program; `ir/texts.json`: the freight program, a program with every other construct |
@@ -77,18 +79,18 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | IR-46 | case |  | case IR-46 |
 | IR-50 | vector | `capability_missing` | `ir/programs.json`: a small program, a read without its capability, a capability that nothing uses |
 | IR-51 | vector |  | `ir/programs.json`: a model for restricted data |
-| IR-52 | case |  | case IR-52; case IR-52a |
+| IR-52 | case |  | case IR-52; case IR-52a; `crates/mandate-engine/tests/eval_steps.rs`: data_above_the_class_of_the_program_reaches_no_model_without_a_check, a_file_has_the_highest_class_of_what_is_in_it |
 | IR-53 | vector | `budget_missing`, `budget_unused` | `ir/programs.json`: no time limit, tokens without a model; `ir/texts.json`: five questions, questions without a limit |
 | IR-54 | vector | `asks_too_low` | `ir/texts.json`: a program with every other construct, a limit below the questions, a criterion that asks counts too |
-| IR-56 | case |  | case IR-55a; case IR-56; case IR-56a; case IR-56b; case IR-56c |
-| IR-55 | case |  | case D20; case IR-55; case IR-55a; case IR-55b; case IR-55c |
+| IR-56 | case |  | case IR-55a; case IR-56; case IR-56a; case IR-56b; case IR-56c; case IR-56d; case IR-56e |
+| IR-55 | case |  | case D20; case IR-55; case IR-55a; case IR-55b; case IR-55c; case IR-55d |
 | IR-60 | vector | `dropped_value` | `ir/texts.json`: a value that is dropped |
 | IR-61 | vector | `wrong_place` | `ir/programs.json`: a write inside a let |
 | IR-62 | vector |  | `ir/programs.json`: a set that nothing uses, a result with sets used whole, a set taken from a call without a name; `ir/texts.json`: a set under another name that nothing reads, a value made from a set that nothing reads, a value made from a set that is ignored |
 | IR-63 | vector |  | `ir/programs.json`: an ignore without a reason; `ir/texts.json`: ignore of a table made from a set, an ignore whose reason is computed |
 | IR-64 | vector | `wrong_place` | `ir/programs.json`: a stop inside a sum |
 | IR-65 | case |  | case IR-65 |
-| IR-66 | vector | `file_name` | `ir/texts.json`: a file name: a path to the folder above, a file name: a path from a drive, a file name: a path with a backslash, a file name: no name, a file name: an ending alone, a file name: another ending, a file name: the ending in capitals, a file name: a space at the start, a file name: a device of Windows, a file name: 129 characters, a file name: a path before a value, a file name: another ending after a value, a file name: 128 characters, a file name: a value alone, a file name: an ending made in part, a file name: words and points |
+| IR-66 | vector | `file_name` | `ir/texts.json`: a file name: a path to the folder above, a file name: a path from a drive, a file name: a path with a backslash, a file name: no name, a file name: an ending alone, a file name: another ending, a file name: the ending in capitals, a file name: a space at the start, a file name: a device of Windows, a file name: a device of Windows and a space, a file name: a port of Windows and spaces, a file name: 129 characters, a file name: a path before a value, a file name: another ending after a value, a file name: 128 characters, a file name: a value alone, a file name: an ending made in part, a file name: words and points |
 | IR-67 | vector | `sheet_name` | `ir/texts.json`: a sheet name: one name in two cases, a sheet name: 32 characters, a sheet name: no name, a sheet name: a bracket, a sheet name: a quote at the end, a sheet name: the name Excel keeps, a sheet name: 31 characters and another |
 | IR-70 | vector | `negative_literal` | `ir/programs.json`: a negative Int, a negative Dec, a Dec with a zero at the end, an amount finer than its currency, a day that does not exist |
 | IR-71 | vector | `template_form` | `ir/programs.json`: a template of one text, a template with two texts side by side |
@@ -108,7 +110,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | IR-92 | vector |  | `ir/texts.json`: a program with every other construct, a contract of two in check, a human criterion in check |
 | IR-99 | vector | `verify_value` | `ir/texts.json`: the verified value is an argument, the verified value is the second argument, a value that the contract never sees, an equal value that is written in another way |
 | IR-107 | vector | `untested_value` | `ir/texts.json`: a contract that tests nothing, in check, a contract that tests nothing, in verify, a contract that tests another parameter, a contract that a person tests |
-| IR-93 | vector | `answer_type` | `ir/texts.json`: a program with every other construct, a record as an answer |
+| IR-93 | vector | `answer_type` | `ir/texts.json`: a program with every other construct, a record as an answer; case IR-93 |
 | IR-85 | vector |  | `ir/functions.json`: no digit, eighteen digits, round to fewer than no digits, round to nineteen digits, a ratio with fewer than no digits, a ratio with nineteen digits |
 | IR-86 | vector |  | `ir/functions.json`: the last day, a day after the last one, the first day, a day before the first one, the last month, a month after the last one, a month before the first one |
 | IR-87 | vector |  | `ir/functions.json`: a part, characters are counted, not bytes, equal bounds, an end past the text, a start past the text, an empty text, a negative start, a negative end, a start after the end, a start after the end, both past the text |
@@ -122,7 +124,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | IR-89 | case |  | case IR-89 |
 | IR-98 | case |  | case IR-98 |
 | IR-100 | case |  | case IR-100; case IR-100a |
-| IR-101 | case |  | case IR-101; case IR-101a; case IR-101b |
+| IR-101 | case |  | case IR-101; case IR-101a; case IR-101b; case IR-101c |
 | IR-102 | case |  | case D16; case IR-102 |
 | IR-103 | case |  | case D19; case D19a; case IR-101b; case IR-103 |
 | IR-104 | case |  | case IR-104 |
@@ -137,7 +139,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 
 ## lock.md
 
-| Rule | Mark | Refused as | Fails when it is broken |
+| Rule | Mark | Refused as | Named by |
 |---|---|---|---|
 | LOCK-1 | vector |  | `lock/files.json`: a file without signatures, a file with no program |
 | LOCK-2 | vector | `not_canonical`, `trailer` | `lock/files.json`: a file without signatures, no line end at the end, CRLF line ends, the line without an object, text after the object, two portable parts, two line ends at the end, an object that is not canonical |
@@ -152,11 +154,11 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | LOCK-14 | vector |  | `lock/settings.json`: the strictest of each, looser settings change nothing |
 | LOCK-16 | case |  | case LOCK-16 |
 | LOCK-17 | case |  | case LOCK-16; case LOCK-17 |
-| LOCK-15 | case |  | case LOCK-15 |
+| LOCK-15 | case |  | case LOCK-15; case LOCK-15a |
 | LOCK-20 | vector |  | `lock/files.json`: a file without signatures, one signature, two signatures and an earlier version; `lock/packages.json`: the package of files.json |
 | LOCK-21 | vector |  | `lock/packages.json`: another program, another library, another version of a library, another adapter, another version of an adapter, fewer supervised runs, fewer rows shown, tests run again without asking |
 | LOCK-22 | vector |  | `lock/files.json`: a comment in the program, two signatures and an earlier version |
-| LOCK-23 | case |  | case JNL-54; case LOCK-23 |
+| LOCK-23 | case |  | case JNL-54; case LOCK-23; `crates/mandate-engine/tests/runs.rs`: an_approval_holds_for_the_binding_that_it_names |
 | LOCK-24 | case |  | case LOCK-24 |
 | LOCK-30 | vector |  | `lock/files.json`: a loaded library that is not the pinned one; `lock/libraries.json`: std.table, a library that requires another, a requirement without a digest |
 | LOCK-31 | vector | `intrinsics` | `lock/libraries.json`: std.table, std.table without one of its functions, another library with functions of the language |
@@ -170,7 +172,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | LOCK-46 | case |  | case LOCK-46 |
 | LOCK-50 | vector |  | `lock/bindings.json`: no model, another holder of the role, a model on this computer, another model, other weights under the same name; `lock/separate.json`: a new model changes only B |
 | LOCK-51 | vector | `binding` | `lock/bindings.json`: a model on this computer, another model, other weights under the same name, a model elsewhere, a model missing, a model that does not say its revision, a model that nothing needs, http to another computer, a user name in the address, a model elsewhere that does not say where |
-| LOCK-56 | case |  | case D18b; case LOCK-56 |
+| LOCK-56 | case |  | case D18b; case LOCK-56; case LOCK-56a |
 | LOCK-52 | vector | `binding` | `lock/bindings.json`: no model, a role with a capital inside, a role without a holder, a role the program does not have |
 | LOCK-53 | vector | `binding` | `lock/bindings.json`: the secret of an adapter, a secret missing |
 | LOCK-54 | case |  | case LOCK-24 |
@@ -178,7 +180,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | LOCK-60 | vector | `tariff` | `lock/tariffs.json`: two bands, the highest price counts, a gap between bands, bands that overlap, a day that ends early, a negative price, a price with a zero at the end, a price without its source |
 | LOCK-61 | vector |  | `lock/separate.json`: a model and its tariff, a new tariff changes only T |
 | LOCK-62 | vector |  | `lock/tariffs.json`: two bands, the highest price counts, rounded up once, after the sum, a sum that a double would round up, writing to the cache costs more than input, nothing used |
-| LOCK-63 | case |  | case LOCK-63 |
+| LOCK-63 | case |  | case IR-55d; case LOCK-63 |
 | LOCK-70 | vector |  | `lock/files.json`: one signature, the program changed after signing, an adapter changed after signing, a protection loosened after signing, the earlier version changed after signing, the time changed after signing, the key changed after signing |
 | LOCK-71 | vector |  | `lock/files.json`: a signature of another scheme, the kept scheme webauthn |
 | LOCK-72 | vector | `duplicate_item`, `not_sorted` | `lock/files.json`: two signatures and an earlier version, one key twice, signatures out of order |
@@ -188,7 +190,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 
 ## decision.md
 
-| Rule | Mark | Refused as | Fails when it is broken |
+| Rule | Mark | Refused as | Named by |
 |---|---|---|---|
 | DEC-1 | vector |  | `decision/cases.json`: ed25519, webauthn-es256 |
 | DEC-2 | vector | `unsupported_feature` | `decision/cases.json`: unknown-feature |
@@ -246,7 +248,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 
 ## journal.md
 
-| Rule | Mark | Refused as | Fails when it is broken |
+| Rule | Mark | Refused as | Named by |
 |---|---|---|---|
 | JNL-1 | vector |  | `journal/index.json`: changed-hash, changed-and-chained |
 | JNL-2 | vector | `seq_gap`, `prev_mismatch` | `journal/index.json`: changed-hash, reordered, reordered-and-numbered, dropped-event, dropped-evidence-and-event |
@@ -273,7 +275,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | JNL-27 | vector |  | `journal/index.json`: reconcile-of-earlier-send, reconcile-after-unsent-visit, allowed-by-other-decision, found-with-decision |
 | JNL-28 | vector | `terms_mismatch` | `journal/index.json`: other-mode, limits-beyond-decision, contradicted-person |
 | JNL-29 | vector | `limits_mismatch` | `journal/index.json`: hard, limits-from-other, limit-dropped, limits-from-lower |
-| JNL-91 | vector | `limits_mismatch` | `journal/index.json`: time-used-up, time-not-used-up, asleep-counts-once, asleep-counted-whole, dead-worker-counted, wait-counted |
+| JNL-91 | vector | `limits_mismatch` | `journal/index.json`: time-used-up, time-not-used-up, asleep-counts-once, asleep-counted-whole, dead-worker-counted, silent-worker-counts, fourth-death-counts, three-deaths-counted, deaths-before-a-wait, wait-counted |
 | JNL-30 | vector |  | `journal/index.json`: approval-for-other-criterion, approval-for-other-subject, declined-criterion-and-sent, declined-criterion-and-success, static-with-decision; case IR-101b |
 | JNL-31 | vector | `evidence_missing` | `journal/index.json`: unproved-action, evidence-after-send |
 | JNL-32 | vector | `authorization_missing` | `journal/index.json`: late-send, irreversible-by-policy, policy-with-decision, policy-without-end, sent-unauthorized; case D13; case JNL-32 |
@@ -283,7 +285,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | JNL-33 | vector | `action_order` | `journal/index.json`: blind-resend, same-key-resend, confirmed-twice, late-answer, sent-unprepared, sent-after-receipt, visit-skipped, receipt-of-other-visit, unsent-other-visit, refused-other-visit, unknown-other-visit; case JNL-7b |
 | JNL-34 | vector | `action_order` | `journal/index.json`: refused-after-unknown, not-sent-keeps-unknown, unknown-then-not-sent; case D11; case D25a |
 | JNL-83 | vector | `action_order` | `journal/index.json`: hard, receipt-of-a-person, outcome-never-known, adapter-says-applied, applied-without-receipt, found-without-visit; case D10; case D10a; case D13b |
-| JNL-35 | case |  | case D09c; case D12; case D25; case D25b; case D25c; case JNL-32; case JNL-35; case JNL-36c |
+| JNL-35 | case |  | case D09c; case D12; case D25; case D25b; case D25c; case JNL-32; case JNL-35; case JNL-36c; `crates/mandate-host/tests/adapter.rs`: only_the_typed_answer_proves_that_nothing_was_done |
 | JNL-36 | vector |  | `journal/index.json`: dry-run-sends, send-after-stop, infer-after-stop, dry-run-calls-model; case D11a; case D14; case D14b; case D18a; case JNL-36; case JNL-36a; case JNL-36b; case JNL-36c |
 | JNL-37 | vector | `action_order`, `open_action_at_end` | `journal/index.json`: open-action-at-end, unknown-as-success, prepared-at-end, attention-for-other; case D11a; case JNL-36 |
 | JNL-82 | vector | `open_command_at_end` | `journal/index.json`: lost-charge-at-end, possible-charge-at-end, open-read-at-end, open-read-at-success, open-map-at-success; case D18a; case D18b |
@@ -300,7 +302,7 @@ pages stands with the vectors, cases and tests that fail when it is broken.
 | JNL-46 | vector | `evidence_missing`, `evidence_mismatch` | `journal/index.json`: dropped-evidence, extra-evidence, evidence-line-twice, evidence-named-twice, evidence-of-other-ledger, evidence-of-other-run, evidence-of-other-package, evidence-of-later, evidence-of-other-command; case D14a |
 | JNL-48 | vector | `contract_mismatch` | `journal/index.json`: capital-inside, other-contract, question-for-other-role |
 | JNL-47 | case |  | case IR-101; case IR-103 |
-| JNL-50 | case |  | case JNL-50; `crates/mandate-ledger/tests/ledger.rs`: an_erasure_leaves_no_old_byte_in_the_files |
+| JNL-50 | case |  | case JNL-50; `crates/mandate-ledger/tests/ledger.rs`: an_erasure_leaves_no_old_byte_in_the_files; `crates/mandate-engine/tests/runs.rs`: a_value_that_two_runs_cite_is_kept_until_it_is_due_in_both, a_value_that_an_open_run_cites_waits_for_its_end |
 | JNL-54 | case |  | case JNL-54 |
 | JNL-51 | vector | `run_order` | `journal/index.json`: erased-in-no-order, erased-before-end, erased-of-another, erased-own-card |
 | JNL-52 | vector | `erasure_unauthorized` | `journal/index.json`: erased, erased-by-retention, erased-more, retention-early, erased-without-decision, erased-without-card, retention-with-decision, retention-with-card, retention-with-origin, retention-without-days |

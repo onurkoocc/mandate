@@ -1,11 +1,12 @@
-// The rules of spec/v1/ and what fails when one of them is broken.
+// The rules of spec/v1/ and what is there to prove each.
 //
 //   node scripts/rules.mjs            compare spec/v1/proofs.md and check it
 //   node scripts/rules.mjs --write    write it again
 //
 // A rule needs a vector or a case that names it, and each reason that the rule
-// refuses with has to be the answer that one of them expects. So a vector that
-// only names a rule proves nothing here.
+// refuses with has to be the answer that one of them expects. For a rule without
+// a reason this shows only that something names it: that a test fails when a rule
+// is broken is shown by scripts/faults.mjs, for the faults in its list.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -68,20 +69,20 @@ for (const id of readdirSync(`${root}conformance/run`).filter((n) => existsSync(
   const c = json(`conformance/run/${id}/case.json`);
   for (const rule of c.rules ?? []) prove(rule, `conformance/run/${id}`, id, texts([c.expect, c.steps, c.interrupt]));
 }
-for (const [id, { file, test, shows }] of Object.entries(known.tests)) {
+for (const [id, { file, test, shows }] of Object.entries(known.tests).flatMap(([id, tests]) => [tests].flat().map((one) => [id, one]))) {
   if (!read(file).includes(`fn ${test}(`)) problems.push(`${file} has no test ${test}`);
   prove(id, file, test, shows ?? []);
 }
 
 for (const [id, rule] of rules) {
   const proofs = rule.proofs.filter((p) => p.where.startsWith("vectors/") === (rule.mark === "vector"));
-  if (proofs.length === 0 && !Object.hasOwn(known.tests, id)) problems.push(`${id} (${rule.mark}) has nothing that fails when it is broken`);
+  if (proofs.length === 0 && !Object.hasOwn(known.tests, id)) problems.push(`${id} (${rule.mark}) has nothing that proves it`);
   for (const reason of rule.reasons) if (!rule.shown.has(reason)) problems.push(`${id} refuses as ${reason}, and nothing that names it expects that`);
 }
 
-const lines = ["# What proves each rule", "", "Written by `node scripts/rules.mjs --write`; do not edit. Each rule of these", "pages stands with the vectors, cases and tests that fail when it is broken.", ""];
+const lines = ["# What proves each rule", "", "Written by `node scripts/rules.mjs --write`; do not edit. Each rule of these", "pages stands with the vectors, cases and tests that name it, and each reason with", "one that expects it. `scripts/faults.mjs` breaks rules one by one and shows, for", "the faults in its list, that a test fails.", ""];
 for (const page of PAGES) {
-  lines.push(`## ${page}.md`, "", "| Rule | Mark | Refused as | Fails when it is broken |", "|---|---|---|---|");
+  lines.push(`## ${page}.md`, "", "| Rule | Mark | Refused as | Named by |", "|---|---|---|---|");
   for (const [id, rule] of rules) {
     if (rule.page !== page) continue;
     const by = new Map();

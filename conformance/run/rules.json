@@ -5,7 +5,17 @@
   },
   "tests": {
     "JNL-11": { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "an_erasure_leaves_no_old_byte_in_the_files" },
-    "JNL-50": { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "an_erasure_leaves_no_old_byte_in_the_files" },
+    "IR-52": [
+      { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "data_above_the_class_of_the_program_reaches_no_model_without_a_check" },
+      { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "a_file_has_the_highest_class_of_what_is_in_it" }
+    ],
+    "JNL-35": { "file": "crates/mandate-host/tests/adapter.rs", "test": "only_the_typed_answer_proves_that_nothing_was_done" },
+    "JNL-50": [
+      { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "an_erasure_leaves_no_old_byte_in_the_files" },
+      { "file": "crates/mandate-engine/tests/runs.rs", "test": "a_value_that_two_runs_cite_is_kept_until_it_is_due_in_both" },
+      { "file": "crates/mandate-engine/tests/runs.rs", "test": "a_value_that_an_open_run_cites_waits_for_its_end" }
+    ],
+    "LOCK-23": { "file": "crates/mandate-engine/tests/runs.rs", "test": "an_approval_holds_for_the_binding_that_it_names" },
     "JNL-60": { "file": "crates/verify-journal/tests/journal.rs", "test": "a_line_over_16_mib_is_unreadable", "shows": ["too_large"] },
     "JNL-75": { "file": "crates/verify-journal/tests/journal.rs", "test": "the_verifier_shares_no_code_with_the_compiler_or_the_runtime" }
   }
