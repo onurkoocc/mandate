@@ -20,7 +20,8 @@ whether to trust it.
 
 ## What is not there yet
 
-- **No live call to a model.** `infer_each` runs with recorded answers.
+- **No model has been tried for a kind of work.** A model can be bound and
+  asked, and nothing says how well it reads.
 - **No window.** Everything is done in a terminal. `approve`, `decide` and
   `erase` need an interactive one.
 - **No scheduler.** `mandate tick` closes questions, goes on with runs and
@@ -92,10 +93,35 @@ whether to trust it.
 [`docs/adapters-1.0.md`](adapters-1.0.md) says what each reader refuses or
 leaves out.
 
+## Models
+
+[`docs/cli-1.0.md`](cli-1.0.md) says what has to be there before data leaves.
+
+- **No real service has been asked.** The tests use made-up services. The
+  first call to a real one may be refused or read wrong.
+- **What is known of a service is what its public pages said on one day**: the
+  country, the training, the keeping and the prices. Nothing holds the service
+  to it, and Mandate does not check in which other countries the data is
+  worked on. A country that you give with `--country` is your word.
+- **Most services do not name the exact version that answers.** Then a change
+  behind the name is not noticed. The card says so.
+- **A program at the address of Ollama is taken for Ollama.** What it says
+  about a model is believed. Another program of your account can stand there.
+- **It cannot be seen whether LM Studio hands a question on** to another
+  computer, so it is treated like a service outside.
+- **A limit in money is kept with the prices of the release**, and in `TRY` also
+  with the rate that you gave. The bill of the service alone counts. A request
+  without an answer may have cost something; it is counted as if it had.
+- **The class of data is what the program says.** Nothing reads a document to
+  find out how confidential it is.
+- **`cancel` does not cut off a request that is under way.** The run ends when
+  the answer comes or its time is over, `answer_seconds` in the settings.
+- **What was sent stays sent.** An approval that ends keeps only the later
+  requests back.
+
 ## The network
 
-These hold for the settings of [`docs/cli-1.0.md`](cli-1.0.md); this release
-makes no live call yet.
+These hold for the settings of [`docs/cli-1.0.md`](cli-1.0.md).
 
 - **A certificate that was revoked is not noticed.**
 - **Behind a proxy the addresses of a host are not checked**, since the proxy

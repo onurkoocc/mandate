@@ -3,10 +3,13 @@
 One program does everything on one computer: it checks and locks a program,
 binds it to folders and people, shows its card, takes the signature of a
 person, runs it, goes on after a crash and exports what happened. It has no
-server and calls no model in this release.
+server. It asks a model only when a program has a step for one, and only the
+model that a person bound.
 
 `mandate new FOLDER` makes an example with a README that runs in five
-commands. `mandate help` lists the commands.
+commands. `new --pattern NAME FOLDER` makes a program to start from, with
+made-up files; `NAME` is `invoice-payment`, `two-tables` or `question-list`.
+`mandate help` lists the commands.
 
 ## From a file to a result
 
@@ -20,10 +23,20 @@ commands. `mandate help` lists the commands.
 | Read the card and sign it | `approve PROGRAM --mode supervised` |
 | Run it | `run PROGRAM --mode supervised --set NAME=VALUE` |
 | Answer what it asks | `waits`, then `decide RUN` |
+| Ask where a row comes from | `why RUN --row N` |
 | Hand over the proof | `export RUN --out FILE --trust FILE` |
 
 A changed program is another package: it is locked, bound and approved again.
 `--in` and `--out` of `run` count for that run only.
+
+### Why a row is there
+
+`why RUN --row N` says of one row of a written file which rows of which input
+it comes from, which rules it was held to, what people said about it and what
+was not read. `N` is the number of the row in the spreadsheet, where the names
+of the columns are row 1. `--file NAME` and `--sheet NAME` choose when the run
+wrote more than one. It works in every mode, calls nothing and shows data of
+the run, so no tool of a model has it.
 
 ### Modes
 
@@ -31,6 +44,7 @@ A changed program is another package: it is locked, bound and approved again.
 |---|---|---|
 | `test`, the usual one | nothing but the inputs; no lock, binding or key | no |
 | `dry_run` | a binding | no |
+| `test` and `dry_run` with a model that data may leave this computer for | besides, an approval of this program with this binding, for any mode | no |
 | `supervised` | a binding and an approval; a person approves each file | yes |
 | `live` | an approval for `live`, and as many supervised runs that succeeded as the lock asks for, usually 1 | yes |
 
@@ -44,6 +58,9 @@ that you have installed yourself really runs in every mode, with its secret:
 `supervised` or `live` starts it only when the approval is there. The `test`
 of a model refuses a program whose installed adapter has a secret or a
 destination.
+
+A `test` of a program that is bound to a model asks that model, also without
+`--answers`; with `--answers FILE` it asks none.
 
 In a `test` every member of this computer may answer every question.
 
@@ -121,9 +138,88 @@ scheduler of your system call it, for example every ten minutes.
 
 ## The model
 
-This release makes no live call. A program with `infer_each` runs with
-recorded answers, in a `test` with `run --answers FILE` and otherwise with
-`bind --answers FILE`:
+A program with `infer_each` needs a model, or a file with recorded answers. A
+person binds it:
+
+```
+mandate secret set claude
+mandate bind notes.mdt --role owner=me --in notes=notes --out results=results \
+  --model anthropic/claude-haiku-5-5 --secret model.anthropic=vault:claude
+```
+
+| Option of `bind` | Meaning |
+|---|---|
+| `--model PROVIDER/MODEL` | the providers are `anthropic`, `openai`, `gemini`, `kimi`, `deepseek`, `qwen`, `muse`, and on this computer `ollama` and `lmstudio` |
+| `--endpoint ADDRESS` | the address, which is also the region. It is needed where a provider has more than one; the refusal lists them |
+| `--country CC` | where the data is kept, as your contract says. It is needed, and taken, only where the pages of the provider do not say |
+| `--effort EFFORT` | how hard the model works; without it, the usual effort of the service |
+| `--max-output TOKENS` | the most tokens of one answer, usually 4096 |
+| `--secret model.PROVIDER=PLACE` | where the key is; see [Secrets](#secrets) |
+
+Each but the last also takes `STEP=` before the value, for one step of the
+program: `--model again=ollama/small:1`. `STEP` is the name that `let` gives
+to the `infer_each`. The step has all of its own: the usual address, effort and
+length are not taken over. At least one step has to be left to `--model`
+without a name.
+
+### What has to be there before data leaves
+
+1. **The settings let the class go there.** A program says up to which class it
+   gives data to a model, such as `model.infer(max_class: confidential)`.
+   `model_classes` in `settings.json` says up to which class each provider may
+   get data. Nothing is allowed until a person writes it. It is looked at when
+   the program is bound, when a run starts and before each request.
+2. **A person read where the data goes.** `bind` shows the company, the
+   country, the address and what the pages of the service say about training
+   and keeping, in a terminal, and asks for a `yes` with a number.
+3. **A person signed the card.** It shows each step's model, address, company,
+   country, effort, length and the name of its secret. Without an approval of
+   exactly this program with exactly this binding nothing is sent in any mode,
+   not even to count tokens: `egress_not_approved`. Another model, address or
+   program needs another approval. A new price does not.
+
+A run that is refused by the service or the network waits as
+`attention_required` and names the reason; `resume` goes on after it is mended.
+`cancel RUN` in another terminal also ends a run that waits for a busy service.
+
+### Models on this computer
+
+- **Ollama.** `--model ollama/NAME` asks the Ollama at
+  `http://localhost:11434/v1`, or at the port in `--endpoint`. `bind` reads the
+  digest of the model there and binds it; another digest is another model. No
+  setting and no approval is needed for `test` and `dry_run`, because before and
+  after each answer the list of Ollama has to say that the model is here. A
+  model that Ollama hands on to its cloud is refused, as `model_not_local`.
+- **LM Studio.** Nobody can see from outside whether it runs the model here or
+  hands the question to another computer. So it needs all that a service
+  outside needs: the class, the person and the approval. An Ollama that is bound
+  under this name is refused.
+
+### What it costs
+
+The limit `spend` of a program is kept with the prices of a table that is part
+of the release. A run writes the prices that it counts with into its journal
+and keeps them to its end. When the table is more than 45 days old, `bind`,
+`card`, `approve` and `run` say so.
+
+The prices are in dollars. For a limit in `TRY` give the lira for one dollar,
+at most seven days old:
+
+```
+mandate rate 43.10 --day 2026-12-25 --from "TCMB 2026/245"
+mandate rate today.xml
+```
+
+The second form reads a bulletin of the Turkish central bank that you saved;
+Mandate does not fetch it. 5% are added for the rate of the day on which you
+pay. The limit is an estimate: the service sends its bill in dollars, and it
+alone counts. For another currency than `USD` and `TRY` a run with a service
+outside does not start.
+
+### Recorded answers
+
+`run --answers FILE` in a `test`, and `bind --answers FILE` otherwise, ask no
+model:
 
 ```json
 {"format": "mandate/recorded/1.0",
@@ -133,13 +229,15 @@ recorded answers, in a `test` with `run --answers FILE` and otherwise with
 `give` is exactly what the program gives for a row. `answer` is what the model
 says, a JSON value or its text; `prompt` may be added when one text is asked
 about in two ways. A row without an answer stops the run as
-`model_unavailable`. The card names the provider `recorded` and the digest of
-the file, so other answers need another approval.
+`model_unavailable`. The card says that the answers come from a file and shows
+its digest, so other answers need another approval.
 
 ## Secrets
 
-Only an installed adapter can ask for one. `bind --secret ADAPTER.NAME=PLACE`
-says where its value is, and only that place is stored:
+An installed adapter can ask for one, and a model needs its key.
+`bind --secret ADAPTER.NAME=PLACE` and `bind --secret model.PROVIDER=PLACE` say
+where the value is, and only that place is stored. It counts for every program
+that is bound to the same adapter or provider:
 
 | Place | The value is |
 |---|---|
@@ -153,7 +251,9 @@ those. It replaces the value that was there, and it is read back before the
 command says that it is stored. To remove one, use the program of your system
 that shows the key store; the entry is called `mandate/secret/NAME`.
 
-The value is read when the adapter starts, given to it alone and never printed.
+The value is read when the adapter starts, or before a request to the model,
+given to that one alone and never printed. It stands in no ledger and in no
+export.
 A file that other accounts can read is refused, and the refusal says what to
 type to change that.
 
@@ -247,6 +347,7 @@ An export is not encrypted, so that its reader can check it.
 | `retention_days` | how long the values of an ended run are kept; without it, always |
 | `assurance` | `{"retest", "sample_rows", "supervised_runs"}`, the least protection for every program; a program can only be stricter |
 | `language` | `en` or `tr`: the words that readers and writers add to files |
+| `model_classes` | up to which class of data each provider may get: `public`, `internal` or `confidential`. A provider that is not named gets nothing |
 | `network` | how a request to a model leaves this computer; see below |
 
 A wrong setting stops every command that needs the ledger, as `settings`.
@@ -261,15 +362,16 @@ A wrong setting stops every command that needs the ledger, as `settings`.
 | `limits` | `reach_seconds` (usually 20) and `answer_seconds` (600), from 1 to 3600; `request_bytes` (1048576) and `answer_bytes` (8388608), from 1024 to 67108864 |
 
 ```json
-{"network": {"proxy": "http://proxy.example:8080",
+{"model_classes": {"anthropic": "internal", "lmstudio": "confidential"},
+ "network": {"proxy": "http://proxy.example:8080",
              "private_hosts": ["models.example"],
              "limits": {"answer_seconds": 300}}}
 ```
 
 A proxy in the environment, such as `HTTPS_PROXY`, is not used. A root of your
-company means that a device of the company may read what is sent. This release
-sends nothing yet: the settings are read and checked, and count from the first
-live call to a model.
+company means that a device of the company may read what is sent, and a run
+over one says so. When a service shows a root that is not trusted, the run
+stops as `tls_private_root` before anything is sent, and names its digest.
 
 `adapter pin` locks a new program with 1 supervised run, no check of
 sample rows and `stop` when the model changes, or stricter when `assurance`
@@ -300,6 +402,8 @@ file, the sheet and the columns, or the folder.
 
 `mandate mcp FOLDER` is an MCP server over standard input and output. A model
 can write, check, save and test programs in that folder and start one that is
-approved, with the files that a person has bound. It sees the state of runs
+approved, with the files that a person has bound. It never reaches a live model:
+a program that is bound to one is refused as `model_outside`, but for a test with
+recorded answers. It sees the state of runs
 and never their data, and learns no name of a bound file or folder: a refusal
 gives it the reason and a fixed sentence. See [authoring-1.0.md](authoring-1.0.md).
