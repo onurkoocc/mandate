@@ -120,20 +120,23 @@ T = digest(tariff)
   K, and the old approval no longer holds.
 - **LOCK-22** (vector). The same content MUST give the same K, whoever signed it
   and whatever version came before.
-- **LOCK-23** (case). A decision carries K and B in separate members. A run in the
-  mode `supervised` or `live` starts only on a valid approval of its K and its B
-  that covers the mode; one for `live` covers `supervised`, too. Refused as
-  `package_not_approved`. A run in the mode `test` or `dry_run` starts without
-  one, but for LOCK-25.
+- **LOCK-23** (case). A decision carries K and B in separate members. A run in
+  the mode `supervised` or `live` starts only on a valid approval of its K and
+  its B that covers the mode; one for `live` covers `supervised`, too. Refused
+  as `package_not_approved`. A run in the mode `test` or `dry_run` starts
+  without one, but for LOCK-25. In every mode LOCK-25 is judged first.
 - **LOCK-25** (case). Data leaves the computer for a model that has a
-  `destination`, and for one of which the runtime cannot tell that it answers on
-  this computer. A run whose binding names such a model needs a valid approval of
-  its K and its B in all four modes: in `supervised` and `live` one that covers
-  the mode, in `test` and `dry_run` one for either. Without it the run does not
-  start, refused as `egress_not_approved`. The runtime MUST look for the approval
-  again before each request to such a model. When none counts any more, the
-  request is not sent and the run needs attention as `egress_not_approved`. The
-  journal names each approval on which data leaves (JNL-93).
+  `destination`, and for one of which the runtime cannot tell that it answers
+  on this computer. A run whose binding names such a model needs a valid
+  approval of its K and its B in all four modes. When there is none, for either
+  mode, the run does not start, refused as `egress_not_approved`. In `test` and
+  `dry_run` one for either mode is enough. In `supervised` and `live` it must
+  cover the mode: when one is there and does not, the run is refused as
+  `package_not_approved` (LOCK-23). The runtime MUST look for the approval
+  again before each request to such a model. When none counts any more, or none
+  covers the mode of a `supervised` or `live` run, the request is not sent and
+  the run needs attention as `egress_not_approved`. The journal names each
+  approval on which data leaves (JNL-93).
 - **LOCK-24** (case). No path, person's name or secret may stand in a portable
   part. A path stands in neither B nor K; it belongs to the run.
 
@@ -274,21 +277,23 @@ million tokens: `input`, `output`, `cache_read`, `cache_write`.
   the highest `output` in any band. After it the call **costs**
   `ceil(n_input × input + n_cache_read × cache_read + n_cache_write × cache_write + n_output × output)`:
   the count that the service gives for each kind of token, at the price of that
-  kind in one band. It is the band of the UTC minute of the event that records the
-  cost.
+  kind in one band. It is the band of the UTC minute in which the call was sent,
+  also when its cost becomes known later. This is what Mandate works out from its
+  own tariff, not the bill of the service, which may differ.
 - **LOCK-63** (case). A run with a model and a `spend` limit MUST NOT start
   without a tariff for that model in the currency of the limit
   (`no_tariff`). The same holds for each model of `models_by_step`. Each tariff
   that it uses is recorded in its journal, one for each model.
 - **LOCK-64** (case). The request of a call to a model, which its
   `command_dispatched` commits to, is
-  `{"give","model","prompt","provider","schema","step"}`: what the
-  model is asked (`give`, `prompt` and `schema`), the `provider` and the `model`
-  that the binding names for this step, and the name of the step (LOCK-57). The
-  last three are for the reader of the journal, not for the model. So a reader
-  finds for each call the one tariff with the same `provider` and `model`. The
-  `cost` of the call holds the four counts of LOCK-62 (JNL-94), so the reader
-  computes it again.
+  `{"give","model","prompt","provider","schema","step"}`: what the model is
+  asked (`give`, `prompt` and `schema`), the `provider` and the `model` that
+  the binding names for this step, and the name of the step (LOCK-57). These
+  three are texts and not empty, and there is no other member. They
+  are for the reader of the journal, not for the model. So a reader finds for
+  each call the one tariff with the same `provider` and `model`. The `cost` of
+  the call holds the four counts of LOCK-62 (JNL-94), so the reader computes it
+  again.
 
 ## Signature of the preparer
 

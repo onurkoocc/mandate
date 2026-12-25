@@ -43,7 +43,7 @@ const ELSEWHERE: [&str; 30] = [
 /// Exports whose fault is in the first event or in a line of a payload, a
 /// decision, the package or the header, which this test does not replay. The
 /// amount of a cost follows from the tariff and the request, which are payloads.
-const NOT_IN_EVENTS: [&str; 27] = [
+const NOT_IN_EVENTS: [&str; 29] = [
     "begins-running.ndjson",
     "card-not-text.ndjson",
     "changed-decision-id.ndjson",
@@ -52,20 +52,22 @@ const NOT_IN_EVENTS: [&str; 27] = [
     "changed-salt.ndjson",
     "cost-by-two-tariffs.ndjson",
     "cost-finer-than-millionths.ndjson",
-    "cost-in-other-currency.ndjson",
-    "cost-in-two-currencies.ndjson",
     "cost-of-other-amount.ndjson",
     "cost-of-other-band.ndjson",
     "cost-of-other-model.ndjson",
     "cost-of-other-provider.ndjson",
-    "cost-outside-the-bands.ndjson",
-    "cost-without-spend.ndjson",
     "late-cost-of-other-amount.ndjson",
     "manifest-of-other-form.ndjson",
     "other-binding.ndjson",
     "other-package-shape.ndjson",
+    "request-of-empty-model.ndjson",
+    "request-of-nothing.ndjson",
+    "request-with-more.ndjson",
+    "request-without-model.ndjson",
     "tariff-of-other-form.ndjson",
     "tariff-out-of-range.ndjson",
+    "tariff-with-gap.ndjson",
+    "tariff-with-overlap.ndjson",
     "unknown-export-feature.ndjson",
     "value-with-bytes.ndjson",
     "withheld-as-other-purpose.ndjson",

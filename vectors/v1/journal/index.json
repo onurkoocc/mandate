@@ -1517,11 +1517,13 @@
    "file": "possible-charge-at-end.ndjson",
    "why": "The same with the possible charge written down.",
    "rules": [
-    "JNL-82"
+    "JNL-82",
+    "JNL-73"
    ],
    "expect": {
     "result": "verified",
-    "state": "failed"
+    "state": "failed",
+    "unknown_costs": 1
    }
   },
   {
@@ -1934,7 +1936,32 @@
    ],
    "expect": {
     "result": "verified",
+    "state": "running",
+    "unknown_costs": 0,
+    "unchecked_costs": 0
+   }
+  },
+  {
+   "file": "cost-over-two-bands.ndjson",
+   "why": "The call is sent in the last second of the first band and answered in the second band. It costs what the first says.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "verified",
     "state": "running"
+   }
+  },
+  {
+   "file": "late-cost-in-band-of-call.ndjson",
+   "why": "The cost becomes known an hour later, in the second band. It is that of the band in which the call was sent.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running",
+    "unknown_costs": 0
    }
   },
   {
@@ -1949,26 +1976,18 @@
    }
   },
   {
-   "file": "cost-without-tariff.ndjson",
-   "why": "A run without a tariff for the model says what was used and no amount.",
-   "rules": [
-    "JNL-94"
-   ],
-   "expect": {
-    "result": "verified",
-    "state": "running"
-   }
-  },
-  {
    "file": "cost-of-withheld-request.ndjson",
    "why": "The request is withheld, so the amount cannot be computed again and only the sum of the tokens is checked.",
    "rules": [
-    "JNL-94"
+    "JNL-94",
+    "JNL-73"
    ],
    "expect": {
     "result": "verified",
     "state": "running",
-    "payloads_withheld": 1
+    "payloads_withheld": 1,
+    "unknown_costs": 0,
+    "unchecked_costs": 1
    }
   },
   {
@@ -2116,8 +2135,20 @@
    }
   },
   {
-   "file": "cost-outside-the-bands.ndjson",
-   "why": "No band of the tariff holds the minute.",
+   "file": "cost-without-tariff.ndjson",
+   "why": "A run calls a model and no tariff was recorded, although its limit is in money.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "cost-by-late-tariff.ndjson",
+   "why": "The tariff is recorded only after the model was asked.",
    "rules": [
     "JNL-94"
    ],
@@ -2125,6 +2156,102 @@
     "result": "broken",
     "reason": "cost_mismatch",
     "seq": 6
+   }
+  },
+  {
+   "file": "cost-in-currency-of-no-limit.ndjson",
+   "why": "The tariff and the amount are in euros and the limit is in dollars.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "cost-withheld-without-spend.ndjson",
+   "why": "The request is withheld, and the cost names no amount.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "request-without-model.ndjson",
+   "why": "A model is asked and the request does not say which one.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "request-of-nothing.ndjson",
+   "why": "A model is asked and its request is null.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "request-with-more.ndjson",
+   "why": "The request of a model has a member that the page does not name.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "request-of-empty-model.ndjson",
+   "why": "The request of a model names it with an empty text.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "spend-of-a-read.ndjson",
+   "why": "A step that asks no model says that it cost money.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "tokens-of-a-read.ndjson",
+   "why": "A step that asks no model says that it used tokens.",
+   "rules": [
+    "JNL-94"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "cost_mismatch",
+    "seq": 7
    }
   },
   {
@@ -2154,6 +2281,30 @@
   {
    "file": "tariff-of-other-form.ndjson",
    "why": "The value under a tariff is no tariff.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 2
+   }
+  },
+  {
+   "file": "tariff-with-gap.ndjson",
+   "why": "The bands of a tariff leave out a part of the day.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 2
+   }
+  },
+  {
+   "file": "tariff-with-overlap.ndjson",
+   "why": "Two bands of a tariff hold the same minutes, the first for nothing.",
    "rules": [
     "JNL-10"
    ],

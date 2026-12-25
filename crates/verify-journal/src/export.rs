@@ -583,10 +583,17 @@ impl Export {
     }
 }
 
+/// Whether a value is a tariff whose bands cover the day once (LOCK-60).
 fn is_tariff(value: &Value) -> bool {
-    let bands = value.get("bands").items().iter();
-    let mut prices = bands.flat_map(|band| KINDS_OF_TOKENS.map(|kind| band.get(kind).str()));
-    schemas().lock("Tariff", value).is_ok() && prices.all(in_range)
+    let bands = value.get("bands").items();
+    let mut prices = bands
+        .iter()
+        .flat_map(|band| KINDS_OF_TOKENS.map(|kind| band.get(kind).str()));
+    let end = bands.iter().try_fold(0, |start, band| {
+        let (from, to) = (band.get("from").num(), band.get("to").num());
+        (from == start && from < to).then_some(to)
+    });
+    schemas().lock("Tariff", value).is_ok() && prices.all(in_range) && end == Some(1440)
 }
 
 fn payload(line: &Value, erased: bool) -> Check {

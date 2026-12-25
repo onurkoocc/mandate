@@ -21,7 +21,10 @@ enum Call {
 struct Attempt<'a> {
     call: Call,
     kind: &'a str,
-    request: &'a str,
+    request: Option<&'a Value>,
+    at: &'a str,
+    /// How many tariffs stood in the journal before it.
+    tariffs: usize,
     reserved: &'a Value,
     cost_open: bool,
 }
@@ -104,6 +107,7 @@ pub(crate) struct Replay<'a> {
     operations: BTreeMap<&'a str, Operation<'a>>,
     pub(crate) unknown_outcomes: usize,
     pub(crate) notes: usize,
+    pub(crate) unchecked_costs: usize,
 }
 
 /// The most that one silence counts as work (IR-56).
@@ -194,6 +198,7 @@ pub(crate) fn replay<'a>(export: &'a Export, trust: &'a Trust) -> Step<Replay<'a
         operations: BTreeMap::new(),
         unknown_outcomes: 0,
         notes: 0,
+        unchecked_costs: 0,
     };
     for (event, hash) in export.events() {
         run.event = event;
@@ -269,7 +274,7 @@ impl<'a> Replay<'a> {
             }
             "command_dispatched" => self.command_dispatched(),
             "command_completed" => self.command_completed(),
-            "command_throttled" => self.answer(Call::Throttled, false).map(|_| ()),
+            "command_throttled" => self.answer(Call::Throttled, false).map(drop),
             "charge_possible" => self.charge_possible(),
             "charge_settled" => self.charge_settled(),
             "map_started" | "map_ended" => self.map(kind == "map_started"),
@@ -430,35 +435,44 @@ impl<'a> Replay<'a> {
         must(covers, "egress_not_approved")
     }
 
-    /// Whether the cost that the event names can be that of this attempt (JNL-94).
-    fn costs(&self, kind: &str, request: &str) -> Check {
+    /// Whether the cost that the event names can be that of its attempt (JNL-94).
+    fn costs(&mut self) -> Check {
         let cost = self.data("cost");
-        let by_kind = cost.get("by_kind");
+        let at = usize::try_from(self.data("attempt").num()).unwrap_or_default();
+        let attempts = self.commands.get(self.command());
+        let attempt = attempts.and_then(|all| all.get(at.checked_sub(1)?));
+        let attempt = attempt.ok_or(fault("command_order"))?;
+        let (by_kind, spend) = (cost.get("by_kind"), cost.get("spend"));
+        if attempt.kind != "infer" {
+            let bare = by_kind.is_null() && spend.is_null() && cost.get("tokens").is_null();
+            return must(bare, "cost_mismatch");
+        }
         if cost.is_null() {
             return Ok(());
-        }
-        if kind != "infer" {
-            return must(by_kind.is_null(), "cost_mismatch");
         }
         let counts = KINDS_OF_TOKENS.map(|kind| by_kind.get(kind).num());
         let sum = counts.iter().try_fold(0_i64, |sum, n| sum.checked_add(*n));
         let whole = !by_kind.is_null() && cost.get("tokens").int() == sum;
-        must(whole, "cost_mismatch")?;
-        let request = self.values.get(request);
-        let tariffs: Option<Vec<_>> = self.tariffs.iter().copied().collect();
-        let (Some(request), Some(tariffs)) = (request, tariffs) else {
+        let limit = self.limits.get("spend");
+        let mut currencies = spend.members().map(|(currency, _)| currency);
+        let limited = currencies
+            .next()
+            .is_some_and(|one| !limit.get(one).is_null());
+        let one = limited && currencies.next().is_none();
+        must(whole && one && attempt.tariffs > 0, "cost_mismatch")?;
+        let tariffs = self.tariffs.iter().take(attempt.tariffs).copied();
+        let tariffs: Option<Vec<_>> = tariffs.collect();
+        let (Some(request), Some(tariffs)) = (attempt.request, tariffs) else {
+            self.unchecked_costs = self.unchecked_costs.saturating_add(1);
             return Ok(());
         };
         let own = |tariff: &&&Value| {
-            ["model", "provider"]
-                .iter()
-                .all(|name| tariff.get(name) == request.get(name))
+            let mut names = ["model", "provider"].iter();
+            names.all(|name| tariff.get(name) == request.get(name))
         };
         let own: Vec<_> = tariffs.iter().filter(own).collect();
-        let spend = cost.get("spend");
         let fits = match own.as_slice() {
-            [] => spend.is_null(),
-            [tariff] => is_price(tariff, &counts, spend, self.at()),
+            [tariff] => is_price(tariff, &counts, spend, attempt.at),
             _ => false,
         };
         must(fits, "cost_mismatch")
@@ -483,7 +497,10 @@ impl<'a> Replay<'a> {
         must(!self.stopped, "send_after_stop")?;
         let reserved = self.data("reserved");
         let (kind, request) = (self.data("kind").str(), self.data("request"));
-        let request = request.get("commit").str();
+        let request = self.values.get(request.get("commit").str()).copied();
+        let formed = kind != "infer" || request.is_none_or(is_asking);
+        must(formed, "payload_mismatch")?;
+        let (at, tariffs) = (self.at(), self.tariffs.len());
         let attempt = self.data("attempt").clone();
         let attempts = self.commands.entry(self.command()).or_default();
         let free = attempts.last().is_none_or(|last| match last.call {
@@ -497,13 +514,15 @@ impl<'a> Replay<'a> {
             call: Call::Sent,
             kind,
             request,
+            at,
+            tariffs,
             reserved,
             cost_open: false,
         });
         Ok(())
     }
 
-    fn answer(&mut self, call: Call, cost_open: bool) -> Check<(&'a str, &'a str)> {
+    fn answer(&mut self, call: Call, cost_open: bool) -> Check {
         let attempt = self.data("attempt");
         let attempts = self.commands.get_mut(self.command());
         let last = attempts.filter(|all| *attempt == Value::from(all.len()));
@@ -512,7 +531,7 @@ impl<'a> Replay<'a> {
         let sent = sent.ok_or(fault("command_order"))?;
         sent.call = call;
         sent.cost_open = cost_open;
-        Ok((sent.kind, sent.request))
+        Ok(())
     }
 
     fn command_completed(&mut self) -> Check {
@@ -523,8 +542,8 @@ impl<'a> Replay<'a> {
             !fault.is_null()
         };
         must(fits, "command_order")?;
-        let (kind, request) = self.answer(Call::Answered, self.data("cost").is_null())?;
-        self.costs(kind, request)
+        self.answer(Call::Answered, self.data("cost").is_null())?;
+        self.costs()
     }
 
     fn charge_possible(&mut self) -> Check {
@@ -542,8 +561,15 @@ impl<'a> Replay<'a> {
         let open = attempt.filter(|attempt| attempt.cost_open);
         let open = open.ok_or(fault("command_order"))?;
         open.cost_open = false;
-        let (kind, request) = (open.kind, open.request);
-        self.costs(kind, request)
+        self.costs()
+    }
+
+    /// The calls that may have cost something that the journal does not say.
+    pub(crate) fn unknown_costs(&self) -> usize {
+        let unknown = self.commands.values().flatten().filter(|attempt| {
+            attempt.cost_open || attempt.kind == "infer" && attempt.call == Call::Sent
+        });
+        unknown.count()
     }
 
     fn map(&mut self, starts: bool) -> Check {
@@ -913,6 +939,20 @@ impl<'a> Replay<'a> {
         let past = due.is_some_and(|due| millis(self.at()).is_some_and(|at| at >= due));
         must(bare && past, "erasure_unauthorized")
     }
+}
+
+/// Whether a request is one to a model: what it is asked, and which step asks
+/// which model (LOCK-64).
+fn is_asking(request: &Value) -> bool {
+    let names = request.members().map(|(name, _)| name);
+    let mut filled = ["model", "provider", "step"].iter();
+    names.eq(["give", "model", "prompt", "provider", "schema", "step"])
+        && filled.all(|name| {
+            request
+                .get(name)
+                .text()
+                .is_some_and(|text| !text.is_empty())
+        })
 }
 
 fn set(list: &Value) -> BTreeSet<&str> {

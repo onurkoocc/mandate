@@ -164,7 +164,7 @@ class Witness {
     if (asks && !this.priced) this.on_tariff_recorded();
     c.reserved = asks ? { tokens: 1 } : {};
     this.commands.set(d.command, c);
-    this.emit("command_dispatched", { command: d.command, attempt: c.attempt, kind: d.kind, request: this.slot("request", asks ? { provider: "made_up", model: "made-up-small" } : {}), reserved: c.reserved });
+    this.emit("command_dispatched", { command: d.command, attempt: c.attempt, kind: d.kind, request: this.slot("request", asks ? { give: {}, prompt: "made-up", schema: {}, step: "one", provider: "made_up", model: "made-up-small" } : {}), reserved: c.reserved });
   }
   on_command_completed(d) {
     const failed = d.outcome === "failed";

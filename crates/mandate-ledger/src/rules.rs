@@ -196,6 +196,8 @@ struct Command {
     attempt: i64,
     reserved: Json,
     unknown_costs: BTreeSet<i64>,
+    /// The last attempt that was sent before a tariff was recorded.
+    unpriced: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -239,6 +241,8 @@ pub struct Run {
     roles: BTreeSet<String>,
     contracts: BTreeMap<String, Json>,
     limits: Json,
+    /// Whether a tariff was recorded.
+    priced: bool,
     approved: BTreeSet<String>,
     fence: i64,
     leased: bool,
@@ -295,19 +299,32 @@ struct Asked<'a> {
     card: &'a Json,
 }
 
-/// Whether a cost names the tokens of each kind when a model was asked, and
-/// their sum (JNL-94). What they cost follows from payloads, which a reader of
-/// an export checks.
-fn fits_cost(asks: bool, cost: &Json) -> bool {
-    let by_kind = get(cost, "by_kind");
-    if !asks || is_null(cost) {
-        return is_null(by_kind);
+/// Whether a cost names the tokens of each kind when a model was asked, their
+/// sum and an amount in the currency of the limit, and no token and no money
+/// when none was (JNL-94). What the tokens cost follows from payloads, which a
+/// reader of an export checks.
+fn fits_cost(command: &Command, attempt: i64, cost: &Json, limits: &Json) -> bool {
+    if is_null(cost) {
+        return true;
+    }
+    let (by_kind, spend) = (get(cost, "by_kind"), get(cost, "spend"));
+    if !command.asks {
+        return is_null(by_kind) && is_null(spend) && is_null(get(cost, "tokens"));
     }
     let mut sum = Some(0_i64);
     for (_, n) in members(by_kind) {
         sum = sum.and_then(|sum| sum.checked_add(crate::bytes::as_int(n)?));
     }
-    !is_null(by_kind) && sum == crate::bytes::as_int(get(cost, "tokens"))
+    let limit = get(limits, "spend");
+    let mut currencies = members(spend);
+    let limited = currencies
+        .next()
+        .is_some_and(|(currency, _)| !is_null(get(limit, currency)));
+    !is_null(by_kind)
+        && sum == crate::bytes::as_int(get(cost, "tokens"))
+        && limited
+        && currencies.next().is_none()
+        && attempt > command.unpriced
 }
 
 /// Whether the members of a record fit its kind (DEC-3).
@@ -384,6 +401,7 @@ impl Run {
             roles: BTreeSet::new(),
             contracts: BTreeMap::new(),
             limits: Json::Null,
+            priced: false,
             approved: BTreeSet::new(),
             fence: 0,
             leased: false,
@@ -651,6 +669,10 @@ impl Run {
                 let signed = self.approval(&next)?;
                 let covers = !self.sends() || signed == self.mode() || signed == "live";
                 need(covers, "egress_not_approved")
+            }
+            "tariff_recorded" => {
+                self.priced = true;
+                Ok(())
             }
             "lease_acquired" => {
                 need(int(data, "fence") > self.fence, "lease_order")?;
@@ -966,7 +988,10 @@ impl Run {
                 };
                 need(current && fits, order)?;
                 command.state = if well { "succeeded" } else { "failed" };
-                need(fits_cost(command.asks, cost), "cost_mismatch")?;
+                need(
+                    fits_cost(command, attempt, cost, &self.limits),
+                    "cost_mismatch",
+                )?;
                 if is_null(cost) {
                     command.unknown_costs.insert(attempt);
                     self.hold(&key, "unknown");
@@ -990,7 +1015,10 @@ impl Run {
             }
             _ => {
                 need(command.unknown_costs.remove(&attempt), order)?;
-                need(fits_cost(command.asks, cost), "cost_mismatch")?;
+                need(
+                    fits_cost(command, attempt, cost, &self.limits),
+                    "cost_mismatch",
+                )?;
                 self.settle(&key, cost)
             }
         }
@@ -1013,6 +1041,8 @@ impl Run {
             return Err(over);
         }
         let unknown_costs = old.map(|c| c.unknown_costs.clone()).unwrap_or_default();
+        let before = old.map_or(0, |c| c.unpriced);
+        let unpriced = if self.priced { before } else { key.1 };
         self.commands.insert(
             next.command.to_owned(),
             Command {
@@ -1021,6 +1051,7 @@ impl Run {
                 attempt: key.1,
                 reserved: reserved.clone(),
                 unknown_costs,
+                unpriced,
             },
         );
         let held = Reservation {

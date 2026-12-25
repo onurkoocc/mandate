@@ -32,11 +32,23 @@ or reorder an anchored event without a verifier saying so. Limits:
 - `withheld` and `erased` payloads are counted, not judged. What a person set (a
   mode, limits, the outcome of a send) stands in the signed record in the clear
   and is always judged. Without the request of a call or a tariff of the run the
-  amount of its cost is not computed again (JNL-94).
+  amount of its cost is not computed again (JNL-94). The report counts these
+  costs.
+- What a call used is only the word of the runtime. A verifier checks that the
+  counts of tokens add up and what they cost by the recorded tariff. It cannot
+  see whether the service gave these counts or charged this amount, whether the
+  tariff was right, or whether a request to a model was written down as a step
+  of another `kind`. A cost that stays `null` is counted in the report. A cost
+  above its `reserved` or above the limit is not refused, because a service can
+  count more tokens than were reserved.
+- A verifier does not say whether the `step` of a request is one of the program,
+  nor which requests to a model were sent to another computer.
 - The binding stays home. Whether it named the key of a decision for its role
-  (DEC-64), whether it named a model to which data leaves the computer, so that an
-  `egress_approved` is missing (LOCK-25), and how many supervised runs came
-  before (LOCK-15), an export cannot show.
+  (DEC-64), and how many supervised runs came before (LOCK-15), an export cannot
+  show. Nor can it show whether it named a model to which data leaves the
+  computer (LOCK-25). So a verifier does not report that an `egress_approved` is
+  missing or comes after a request, or that a request was sent after the last
+  approval that the journal names had ended.
 - A verifier does not run the program. Whether the check of `sample_rows` was
   asked when it had to be, and whether it showed the right rows (LOCK-17,
   LOCK-18), it does not say.
@@ -88,13 +100,15 @@ A **slot** is `{"commit","of","class"}`. `commit` is a commitment under CAN-43,
 - **JNL-10** (vector). The purposes are `input`, `manifest`, `tariff`, `card`,
   `decision_payload`, `request`, `result`, `detail`, `params`, `receipt`,
   `file` and `subject`. The value under `file` is the raw digest of the file's
-  bytes and under `card` it is a text; a present value of another form is refused
-  as `payload_mismatch`. So is one under `tariff` that has not the shape of a
-  tariff of [`lock.md`](lock.md) with decimals of CAN-22, and one under `manifest`
-  that is not `{"paths":{name: path}}`, the place on this computer of each input
-  and output of the program. Elsewhere it is a value of the language (CAN-20 to
-  CAN-28). A verifier checks that such a value gives its commitment, not that a
-  runtime wrote a good value of the language.
+  bytes and under `card` it is a text; a present value of another form is
+  refused as `payload_mismatch`. So is one under `tariff` that has not the
+  shape of a tariff of [`lock.md`](lock.md) with decimals of CAN-22 and the
+  bands of LOCK-60, one under `request` in an `infer` step that is not the
+  request of LOCK-64, and one under `manifest` that is not
+  `{"paths":{name: path}}`, the place on this computer of each input and output
+  of the program. Elsewhere it is a value of the language (CAN-20 to CAN-28). A
+  verifier checks that such a value gives its commitment, not that a runtime
+  wrote a good value of the language.
 - **JNL-15** (vector). A payload value and the program MUST NOT be deeper than 60
   (CAN-7). Refused as `depth`. The same commitment always has the same purpose
   and class. Refused as `payload_mismatch`.
@@ -175,7 +189,7 @@ fields that the role may not see.
 
 `kind` is `adapter`, `infer`, `file`, `clock` or `random`. The request of `infer`
 names the step, the provider and the model (LOCK-64 of [`lock.md`](lock.md)).
-The `cost` of an `infer` step also has
+The `cost` of an `infer` step has `tokens`, `spend` and
 `"by_kind":{"cache_read","cache_write","input","output"}`, the tokens of each kind
 (JNL-94).
 
@@ -308,16 +322,18 @@ result.
   Refused as
   `package_not_approved`, or as `terms_mismatch` when the event names another
   mode than the person signed.
-- **JNL-93** (vector). `egress_approved` names an approval on which data leaves the
-  computer for a model (LOCK-25). The runtime writes it before the first request
-  that rests on this approval, unless the last `package_approved` or
-  `egress_approved` names the same one. Its decision is an `approve_package` of the
-  run's package and binding and passes every step of `decision.md` at the time of
-  the event, with the card and the origin of the event. `mode` is the mode that the
-  person signed, or it is refused as `terms_mismatch`. In a run in the mode
-  `supervised` or `live` it covers that mode, or it is refused as
-  `egress_not_approved`. It uses the decision up in no way: the same approval may
-  start the run and be named again. It does not stand for a `package_approved`.
+- **JNL-93** (vector). `egress_approved` names an approval on which data leaves
+  the computer for a model (LOCK-25). The runtime writes it before the first
+  request that rests on this approval, unless the last `package_approved` or
+  `egress_approved` names the same one. Its decision is an `approve_package` of
+  the run's package and binding and passes every step of `decision.md` at the
+  time of the event, with the card and the origin of the event. `mode` is the
+  mode that the person signed, or it is refused as `terms_mismatch`. In a run
+  in the mode `supervised` or `live` it covers that mode, or it is refused as
+  `egress_not_approved`. It uses the decision up in no way: the same approval
+  may start the run and be named again. It does not stand for a
+  `package_approved`. When the event is written, and that no approval is named
+  twice in a row, binds only the runtime: a verifier does not judge it.
 - **JNL-23** (vector). `fence` grows with every `lease_acquired`. `run_running`
   and `action_committed` need a lease, and the latter its current fence.
   Refused as `lease_order`.
@@ -331,14 +347,16 @@ result.
   A map starts and ends once, with no more results than items.
   Refused as `command_order`.
 - **JNL-94** (vector). The known `cost` of an `infer` attempt, in its
-  `command_completed` or its `charge_settled`, has `by_kind` and `tokens`, and
-  `tokens` is the sum of the four. The cost of no other step has `by_kind`. When the
-  request of the attempt and every tariff recorded before are `present`, a verifier
-  computes the amount again: `spend` holds only the currency of the one tariff
-  whose `provider` and `model` are those of the request, with the cost of LOCK-62 in
-  the band of the UTC minute of the event's `at`. Without such a tariff there is no
-  `spend`. Refused as `cost_mismatch`, also when two tariffs fit or no band holds
-  the minute.
+  `command_completed` or its `charge_settled`, has `by_kind`, `tokens` and
+  `spend`. `tokens` is the sum of the four kinds. `spend` holds one currency,
+  that of the `spend` limit of the run. At least one `tariff_recorded` stands
+  before the attempt's `command_dispatched` (LOCK-63). When the request of the
+  attempt and every tariff recorded before it are `present`, a verifier
+  computes the amount again: exactly one of these tariffs has the `provider`
+  and the `model` of the request, it is in the currency of `spend`, and the
+  amount is the cost of LOCK-62 in the band of the UTC minute in which the
+  attempt was sent, the `at` of its `command_dispatched`. The cost of every
+  other step has no `by_kind`, `tokens` or `spend`. Refused as `cost_mismatch`.
 - **JNL-25** (vector). A question is opened once and ends once. `role` is a role
   of the exported program, and for `budget` its owner, who approved the limits.
   `action` names an action with an open visit for `reconcile`, a known action or `null` for
@@ -445,9 +463,9 @@ result.
   have ended. Refused as `claim_missing`, `claim_order`.
 - **JNL-39** (case). A replay calls no adapter and no model. It reads from the
   journal what came from outside: times, salts, answers, and what the runtime
-  wrote into notes of its own, such as how long it waited before it asked a model
-  again. It makes every other event again and compares each event hash. It stops at the first difference as
-  `replay_diverged` with its `seq`.
+  wrote into notes of its own, such as how long it waited before it asked a
+  model again. It makes every other event again and compares each event hash.
+  It stops at the first difference as `replay_diverged` with its `seq`.
 - **JNL-85** (case). A business key that is an empty text, or white space alone,
   names nothing. The run fails as `empty_key` before the operation is claimed or
   the action prepared.
@@ -619,8 +637,11 @@ It reads the export and a trust document, and nothing else:
   an end, the events, the last anchored `seq` and the events after it, payloads
   present, erased, withheld and given as digest only, decisions by the
   protection of their keys, evidence, outcomes that a person called unknown,
-  received decisions that no event used, and notes. An `answer`, and a `decline` that is
-  not about a criterion, need no such event and are not counted there.
+  received decisions that no event used, calls that may have cost something
+  that the journal does not say, costs of a model that could not be computed
+  again because a payload is not `present`, and notes. An `answer`, and a
+  `decline` that is not about a criterion, need no such event and are not
+  counted there.
 - **JNL-74** (vector). An export of format 0.1 is refused as
   `unsupported_format`: its first line is not a JSON object whose `line` is
   `header`, and its first 4096 bytes hold `mandate/journal-export/`. The verifier

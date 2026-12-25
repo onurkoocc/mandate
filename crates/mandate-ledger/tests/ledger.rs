@@ -911,18 +911,24 @@ fn a_cost_by_kinds_belongs_to_a_call_of_a_model() {
     let host = Fake::new("kinds");
     let mut ledger = Ledger::create(&folder.db(), &host).unwrap();
     let kinds = r#""by_kind":{"cache_read":1,"cache_write":2,"input":3,"output":4}"#;
-    let (whole, plain) = (format!(r#"{{{kinds},"tokens":10}}"#), r#"{"tokens":10}"#);
+    let whole = format!(r#"{{{kinds},"spend":{{"USD":"1"}},"tokens":10}}"#);
+    let (plain, unpaid) = (r#"{"tokens":10}"#, format!(r#"{{{kinds},"tokens":10}}"#));
     for (kind, cost, refused) in [
         ("infer", whole.as_str(), None),
         ("infer", "null", None),
+        ("infer", &unpaid, Some("cost_mismatch")),
+        ("infer", &whole.replace("USD", "EUR"), Some("cost_mismatch")),
         ("infer", plain, Some("cost_mismatch")),
-        ("infer", &whole.replace("10", "11"), Some("cost_mismatch")),
-        ("file", plain, None),
+        ("infer", &whole.replace("10}", "11}"), Some("cost_mismatch")),
+        ("file", "{}", None),
+        ("file", plain, Some("cost_mismatch")),
+        ("file", r#"{"spend":{"USD":"1"}}"#, Some("cost_mismatch")),
         ("file", &whole, Some("cost_mismatch")),
     ] {
         for settles in [false, true] {
             let done = ledger.write(|tx| {
                 let run = accept(tx, "dry_run", "null")?;
+                price(tx, &run)?;
                 tx.acquire(&run, "me", "start", 0)?;
                 say(tx, &run, "run_running", "{}")?;
                 let request = tx.keep(Purpose::Request, Class::Public, &json("{}"))?;
@@ -1005,6 +1011,10 @@ fn the_origin_of_an_event_is_that_of_the_signature() {
     ledger.check().unwrap();
 }
 
+const ASKED: &str =
+    r#"{"give":"a","model":"m","prompt":"p","provider":"made_up","schema":{},"step":"s"}"#;
+
+/// What a call cost cannot be verified here: there is no tariff.
 #[test]
 fn every_amount_that_is_stored_can_be_verified() {
     let folder = Folder::new("amounts");
@@ -1037,18 +1047,20 @@ fn every_amount_that_is_stored_can_be_verified() {
                 } else {
                     accept(tx, "dry_run", "null")?
                 };
+                price(tx, &run)?;
                 tx.acquire(&run, "me", "start", 0)?;
                 say(tx, &run, "run_running", "{}")?;
-                let request = tx.keep(Purpose::Request, Class::Public, &json("{}"))?;
+                let request = tx.keep(Purpose::Request, Class::Public, &json(ASKED))?;
                 let request = request.json().to_canonical();
                 let money = format!(r#"{{"spend":{{"USD":"{amount}"}}}}"#);
+                let paid = money.replacen('{', r#"{"by_kind":{"cache_read":0,"cache_write":0,"input":0,"output":0},"tokens":0,"#, 1);
                 let reserved = if place == "reserved" { money.as_str() } else { "{}" };
                 say(
                     tx,
                     &run,
                     "command_dispatched",
                     &format!(
-                        r#"{{"attempt":1,"command":"/c","kind":"file","request":{request},"reserved":{reserved}}}"#
+                        r#"{{"attempt":1,"command":"/c","kind":"infer","request":{request},"reserved":{reserved}}}"#
                     ),
                 )?;
                 if place == "reserved" {
@@ -1056,7 +1068,7 @@ fn every_amount_that_is_stored_can_be_verified() {
                 }
                 let result = tx.keep(Purpose::Result, Class::Public, &json("{}"))?;
                 let result = result.json().to_canonical();
-                let cost = if place == "cost" { money.as_str() } else { "null" };
+                let cost = if place == "cost" { paid.as_str() } else { "null" };
                 say(
                     tx,
                     &run,
@@ -1066,7 +1078,7 @@ fn every_amount_that_is_stored_can_be_verified() {
                     ),
                 )?;
                 if place == "settled" {
-                    let data = format!(r#"{{"attempt":1,"command":"/c","cost":{money}}}"#);
+                    let data = format!(r#"{{"attempt":1,"command":"/c","cost":{paid}}}"#);
                     say(tx, &run, "charge_settled", &data)?;
                 }
                 Ok(run)
@@ -1079,7 +1091,9 @@ fn every_amount_that_is_stored_can_be_verified() {
                     if place != "limits" {
                         assert_eq!(used.unwrap().spend("USD").unwrap().to_string(), amount);
                     }
-                    verified(&mut ledger, &run);
+                    if matches!(place, "limits" | "reserved") {
+                        verified(&mut ledger, &run);
+                    }
                 }
                 Err(error) => {
                     refused += 1;

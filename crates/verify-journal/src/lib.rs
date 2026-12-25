@@ -145,6 +145,8 @@ fn report(export: &Export, trust: &Trust, run: &Replay) -> Value {
         ("evidence", Value::from(export.of("evidence").count())),
         ("unknown_outcomes", Value::from(run.unknown_outcomes)),
         ("unused_decisions", Value::from(run.unused_decisions())),
+        ("unknown_costs", Value::from(run.unknown_costs())),
+        ("unchecked_costs", Value::from(run.unchecked_costs)),
         ("notes", Value::from(run.notes)),
     ])
 }

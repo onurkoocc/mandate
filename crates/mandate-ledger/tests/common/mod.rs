@@ -296,6 +296,12 @@ pub fn envelope(tx: &Tx<'_>, ledger: &str, one: &Signed<'_>) -> Json {
 /// 400 tokens of input at this price are 0.002 USD.
 const TARIFF: &str = r#"{"as_of":"2026-11-01T00:00:00.000Z","bands":[{"cache_read":"0","cache_write":"0","from":0,"input":"5","output":"0","to":1440}],"currency":"USD","format":"mandate/tariff/1.0","model":"made-up","provider":"made_up","source":{"kind":"table","ref":"made-up"}}"#;
 
+pub fn price(tx: &mut Tx<'_>, run: &str) -> Result<String, Error> {
+    let tariff = tx.keep(Purpose::Tariff, Class::Internal, &json(TARIFF))?;
+    let data = format!(r#"{{"tariff":{}}}"#, tariff.json().to_canonical());
+    tx.append(run, "tariff_recorded", json(&data))
+}
+
 pub fn approve(tx: &mut Tx<'_>, ledger: &str, run: &str, mode: &str) -> Result<String, Error> {
     let card = card(tx, "Kargo fişlerini eşleştirir. CARDMARK")?;
     let (document, _) = package();
@@ -412,9 +418,7 @@ pub fn drive(
     if !ledger.read(|tx| has(tx, run, "package_approved", ""))? {
         ledger.write(|tx| {
             approve(tx, &id, run, "live")?;
-            let tariff = tx.keep(Purpose::Tariff, Class::Internal, &json(TARIFF))?;
-            let data = format!(r#"{{"tariff":{}}}"#, tariff.json().to_canonical());
-            tx.append(run, "tariff_recorded", json(&data))
+            price(tx, run)
         })?;
     }
     let state = ledger.read(|tx| Ok(tx.run(run)?.state()))?;
@@ -532,7 +536,7 @@ fn step(tx: &mut Tx<'_>, ledger: &str, run: &str, fence: i64) -> Result<Next, Er
         let request = slot(
             tx,
             Purpose::Request,
-            r#"{"model":"made-up","provider":"made_up","text":"REQUESTMARK"}"#,
+            r#"{"give":"REQUESTMARK","model":"made-up","prompt":"made-up","provider":"made_up","schema":{},"step":"one"}"#,
         )?;
         let attempt = attempts + 1;
         let data = format!(
