@@ -63,7 +63,7 @@ fn reason(result: &Result<(), Vec<Refusal>>) -> Option<&'static str> {
 fn both(source: &str) -> Result<(), Vec<Refusal>> {
     let written = from_text(source.as_bytes());
     if let Ok(reading) = read_text(source.as_bytes()) {
-        let ir = mandate_lang::write::to_json(&reading.program).to_canonical();
+        let ir = mandate_lang::to_json(&reading.program).to_canonical();
         let read = from_ir(ir.as_bytes());
         assert_eq!(reason(&written), reason(&read), "text and IR of\n{source}");
     }
@@ -578,6 +578,15 @@ fn a_sum_says_what_it_adds() {
     let sums = check(&program).unwrap().sums;
     let place = u32::try_from(source.find("sum(t").unwrap()).unwrap();
     assert_eq!(sums.keys().copied().collect::<Vec<_>>(), [place]);
+}
+
+#[test]
+fn a_contract_without_a_parameter() {
+    let source = pure("n: Int", "Int", "n").replace(
+        "fn big",
+        "contract None1() { accept a \"A\" by static true }\nfn big",
+    );
+    refused(&source, "wrong_shape", "contract None1");
 }
 
 #[test]

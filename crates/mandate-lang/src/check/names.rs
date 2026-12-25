@@ -179,7 +179,14 @@ impl<'a> Names<'a> {
                 self.ty(ty);
                 self.expr(value, PURE);
             }
-            DefinitionKind::Contract { params, accept } => self.contract(params, accept),
+            DefinitionKind::Contract { params, accept } => {
+                if params.is_empty() {
+                    let message =
+                        format!("Give `{name}` a parameter; it is what the contract tests.");
+                    self.refuse("wrong_shape", at, name, message);
+                }
+                self.contract(params, accept);
+            }
             DefinitionKind::Fn {
                 params,
                 returns,
