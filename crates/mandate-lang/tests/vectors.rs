@@ -445,10 +445,19 @@ fn settings_bindings_and_tariffs() {
         let got = Tariff::read(case.get("tariff"));
         if let Ok(tariff) = &got {
             assert_eq!(tariff.digest.as_str(), case.text("digest"));
-            let tokens = |name| Int::new(case.number(name)).unwrap();
-            let reserved = tariff.reserve(tokens("tokens_in"), tokens("tokens_out"));
-            let expected = u64::try_from(case.number("reserved_micros")).unwrap();
-            assert_eq!(reserved, Ok(expected), "{}", case.name());
+            let micros = |name| u64::try_from(case.number(name)).unwrap();
+            if !case.0.contains_key("by_kind") {
+                let tokens = |name| Int::new(case.number(name)).unwrap();
+                let reserved = tariff.reserve(tokens("tokens_in"), tokens("tokens_out"));
+                assert_eq!(reserved, Ok(micros("reserved_micros")), "{}", case.name());
+                case.holds(got.map(|_| ()).map_err(|r| r.reason));
+                continue;
+            }
+            let kinds = Case::new(case.get("by_kind"));
+            let count = |name| Int::new(kinds.number(name)).unwrap();
+            let used = ["input", "cache_read", "cache_write", "output"].map(count);
+            let cost = tariff.cost(case.number("minute"), used);
+            assert_eq!(cost, Ok(micros("cost_micros")), "{}", case.name());
         }
         case.holds(got.map(|_| ()).map_err(|r| r.reason));
     }

@@ -183,9 +183,16 @@ impl Host {
         safe: &dyn Fn(&str) -> Option<String>,
     ) -> Result<Server, Refused> {
         let refused = |reason| Refused::new(reason, &pin.name);
-        let manifest = Json::read(manifest)
-            .ok()
-            .and_then(|json| Adapter::read(&json).ok())
+        let mismatch = |_| refused("adapter_mismatch");
+        let manifest = Json::read(manifest).map_err(mismatch)?;
+        let manifest = Adapter::read(&manifest).map_err(|refusal| {
+            refused(if refusal.reason == "adapter_schema" {
+                "adapter_schema"
+            } else {
+                "adapter_mismatch"
+            })
+        })?;
+        let manifest = Some(manifest)
             .filter(|m| m.digest == pin.manifest && m.name == pin.name && m.version == pin.version)
             .ok_or_else(|| refused("adapter_mismatch"))?;
         let schemas = schemas(&manifest).ok_or_else(|| refused("adapter_schema"))?;

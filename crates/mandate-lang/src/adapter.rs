@@ -1,4 +1,4 @@
-//! The manifest of an adapter (LOCK-40 to LOCK-45).
+//! The manifest of an adapter (LOCK-40 to LOCK-46).
 
 use std::collections::BTreeMap;
 
@@ -7,10 +7,11 @@ use mandate_runtime::Json;
 use crate::canonical::{Digest, digest, digest_of};
 use crate::ir::At;
 use crate::lock::{is_adapter, keyed, version};
-use crate::node::{MAX_INT, Node, Result, sorted};
+use crate::node::{MAX_INT, Node, Result, Value, sorted};
 use crate::{Refusal, names};
 
 const ADAPTER: &str = "mandate/adapter/1.0";
+const TYPES: [&str; 6] = ["array", "boolean", "integer", "null", "object", "string"];
 const TARGETS: [&str; 5] = [
     "linux-aarch64",
     "linux-x86_64",
@@ -273,6 +274,7 @@ fn operation(node: &Node) -> Result<Operation> {
     let schema = |name| {
         let schema = node.need(name)?;
         schema.members()?;
+        check_schema(schema)?;
         Ok::<_, Refusal>(schema.to_json())
     };
     Ok(Operation {
@@ -296,6 +298,43 @@ fn operation(node: &Node) -> Result<Operation> {
         time_ms: node.need("time_ms")?.count(1, MAX_INT)?,
         output_bytes: node.need("output_bytes")?.count(1, MAX_INT)?,
     })
+}
+
+/// Holds a schema and those inside it to the words of LOCK-46.
+fn check_schema(schema: &Node) -> Result<()> {
+    let wrong = |at: At, message: &str| Refusal::new("adapter_schema", at, message);
+    let Value::Object(members) = &schema.value else {
+        return Err(wrong(schema.at, "Write an object as a schema."));
+    };
+    for (word, node) in members {
+        let is_int = |least: i64| node.int(least, MAX_INT).is_ok();
+        let fits = match (word.as_str(), &node.value) {
+            ("type", Value::Text(name)) => TYPES.contains(&name.as_str()),
+            ("properties", Value::Object(all)) => {
+                all.values().try_for_each(check_schema)?;
+                true
+            }
+            ("items", _) => {
+                check_schema(node)?;
+                true
+            }
+            ("required", Value::List(names)) => {
+                names.iter().all(|one| matches!(one.value, Value::Text(_)))
+            }
+            ("enum", Value::List(values)) => !values.is_empty(),
+            ("const", _) => !members.contains_key("enum"),
+            ("additionalProperties", Value::Bool(_)) => true,
+            ("minimum" | "maximum", _) => is_int(-MAX_INT),
+            ("minLength" | "maxLength" | "minItems" | "maxItems", _) => is_int(0),
+            ("title" | "description", Value::Text(_)) => true,
+            _ => false,
+        };
+        if !fits {
+            let message = "Use only the words of LOCK-46 with the values that it lists.";
+            return Err(wrong(node.at, message).naming(word));
+        }
+    }
+    Ok(())
 }
 
 fn has_property(schema: &Json, name: &str) -> bool {
