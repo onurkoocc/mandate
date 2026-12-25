@@ -114,7 +114,7 @@ pub(crate) fn isolation(node: &Node) -> Result<()> {
         return Err(Refusal::new(
             "unavailable_isolation",
             isolation.at,
-            "Release 1.0.0 cannot isolate a program; it has only `defined`.",
+            "This version cannot isolate a program; it has only `defined`.",
         )
         .naming("isolated"));
     }

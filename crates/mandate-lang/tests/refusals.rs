@@ -57,7 +57,7 @@ fn a_text_is_refused_at_its_line_and_character() {
 }
 
 #[test]
-fn an_older_text_is_told_the_release() {
+fn an_older_text_is_told_which_release_reads_it() {
     for text in [
         "",
         "component a.b { }",
@@ -68,7 +68,9 @@ fn an_older_text_is_told_the_release() {
     ] {
         let got = problem(text);
         assert_eq!(got.reason, "unsupported_language", "{text}");
-        assert!(got.message.contains("release 1.0.0"), "{}", got.message);
+        for part in ["his version reads", "elease 1.0.0", "0.1 to 0.7"] {
+            assert!(got.message.contains(part), "{}", got.message);
+        }
     }
     assert_eq!(problem("mandate @ 0.8").name.as_deref(), Some("0.8"));
 }

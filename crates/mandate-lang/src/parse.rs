@@ -68,13 +68,13 @@ fn header(source: &str) -> Result<()> {
         Some(version) => Err(Refusal::new(
             "unsupported_language",
             offset,
-            format!("This file is written in language `{}`, but release 1.0.0 reads only `mandate @ 1.0` and converts no other version; write the program again in 1.0.", shown(version)),
+            format!("This file is written in language `{}`, but this version reads only `mandate @ 1.0` and converts no other language; write the program again in 1.0, or use release 1.0.0, which reads 0.1 to 0.7.", shown(version)),
         )
         .naming(version)),
         None => Err(Refusal::new(
             "unsupported_language",
             offset,
-            "Start the file with the line `mandate @ 1.0`; release 1.0.0 reads no text without it, and no older version.",
+            "Start the file with the line `mandate @ 1.0`; this version reads no text without it. Release 1.0.0 reads the languages 0.1 to 0.7.",
         )),
     }
 }

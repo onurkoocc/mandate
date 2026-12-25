@@ -217,7 +217,7 @@ impl Node {
                 let refusal = Refusal::new(
                     "unsupported_format",
                     node.at,
-                    format!("Release 1.0.0 reads only the format `{expected}` here."),
+                    format!("This version reads only the format `{expected}` here."),
                 );
                 Err(match other {
                     Value::Text(text) => refusal.naming(text),
@@ -232,7 +232,7 @@ pub(crate) fn unsupported_feature(feature: &str, at: At) -> Refusal {
     Refusal::new(
         "unsupported_feature",
         at,
-        format!("Remove this: it needs `{feature}`, which release 1.0.0 does not have."),
+        format!("Remove this: it needs `{feature}`, which this version does not have."),
     )
     .naming(feature)
 }
