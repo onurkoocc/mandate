@@ -3,7 +3,7 @@
 //! and the clerk's key.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use ed25519_compact::{KeyPair, Seed};
@@ -315,6 +315,7 @@ impl<'f> Office<'f> {
             sees: BTreeMap::new(),
             assurance: None,
             retention_days: None,
+            uncounted: BTreeSet::new(),
             worker: "one".to_owned(),
         };
         let outside = Outside {

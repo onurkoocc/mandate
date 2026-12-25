@@ -1,7 +1,7 @@
 //! What adapters and models answer, and an engine that waits for a decision.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use ed25519_compact::{KeyPair, Seed};
@@ -246,6 +246,7 @@ impl Desk {
             sees: BTreeMap::new(),
             assurance: None,
             retention_days: None,
+            uncounted: BTreeSet::new(),
             worker: "one".to_owned(),
         };
         let ledger = Ledger::create(&self.folder.join("ledger.db"), self).unwrap();

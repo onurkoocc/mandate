@@ -276,8 +276,9 @@ fn writes(mode: &str) -> bool {
 }
 
 /// The approval that a new run stands on: the newest that covers it, whose
-/// key still counts and whose card is there (JNL-54). For the data that goes
-/// to a model an approval of `any` mode is enough.
+/// key still counts and whose card is there (JNL-54). For the data that a run
+/// which writes nothing gives to a model an approval of `any` mode is enough,
+/// also one that lets no run write any more.
 fn approval(
     tx: &mut Tx<'_>,
     accepted: &BTreeMap<String, Json>,
@@ -287,6 +288,9 @@ fn approval(
     let member = |name: &str| accepted.get(name).and_then(as_text).unwrap_or_default();
     let (package, binding, mode) = (member("package"), member("binding"), member("mode"));
     for id in tx.approvals(package)? {
+        if !any && settings.uncounted.contains(&id) {
+            continue;
+        }
         let envelope = tx.envelope(&id)?;
         let record = get(&envelope, "record");
         let approved = text(get(record, "terms"), "mode").to_owned();

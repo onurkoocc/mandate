@@ -3,7 +3,7 @@
 #![allow(dead_code, reason = "not every test asks for everything")]
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 
 use ed25519_compact::{KeyPair, Seed};
@@ -214,6 +214,8 @@ pub struct Computer {
     /// What the roles may see, other than all but the restricted.
     pub sees: RefCell<BTreeMap<String, Class>>,
     pub assurance: Option<Assurance>,
+    /// The approvals that let no run write any more.
+    pub uncounted: RefCell<BTreeSet<String>>,
     /// What happens during the next call.
     pub during: RefCell<Option<During>>,
 }
@@ -257,6 +259,7 @@ impl Computer {
             opens_in: Cell::default(),
             sees: RefCell::default(),
             assurance: None,
+            uncounted: RefCell::default(),
             during: RefCell::default(),
         }
     }
@@ -279,6 +282,7 @@ impl Computer {
             sees: self.sees.borrow().clone(),
             assurance: self.assurance,
             retention_days,
+            uncounted: self.uncounted.borrow().clone(),
             worker: worker.to_owned(),
         };
         let outside = Outside {

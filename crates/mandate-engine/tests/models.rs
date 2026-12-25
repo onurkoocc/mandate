@@ -633,6 +633,50 @@ fn nothing_leaves_after_the_key_of_the_approval_is_taken_away() {
     ends_before_it_goes_on("key-gone", "supervised", &key, Json::Null, &[]);
 }
 
+/// The newest approval ends while a run waits, and an older one without an end
+/// is of no worth for writing.
+#[test]
+fn an_approval_that_counts_no_longer_does_not_take_the_place_of_one_that_ended() {
+    for (mode, end_state) in [("supervised", "waiting"), ("live", "succeeded")] {
+        let (computer, key) = (Computer::new(&format!("uncounted-{mode}")), Key::new(1));
+        let package = package(&computer);
+        let away = bound(&package, &key, &model("small", OUT, "null"), None);
+        let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+        let input = rows(&["A-1"]);
+        let mut engine = computer.engine(&[&key], None);
+        approve(&mut engine, &package, &away, "live", &key);
+        let old = engine.look(|tx| tx.approvals(package.package_digest.as_str()));
+        computer.uncounted.borrow_mut().extend(old.unwrap());
+        let mut engine = computer.engine(&[&key], None);
+        let begun = engine.start(&package, &away, &tariffs, mode, &input);
+        assert_eq!(refused(begun), "package_not_approved");
+        let end = Json::Text("2027-01-16T09:00:00.000Z".to_owned());
+        approve_until(&mut engine, &package, &away, "live", &key, end);
+        let busy = Asked::Throttled(Some(3_600_000));
+        computer.answers.borrow_mut().push_back(busy);
+        let begun = engine.start(&package, &away, &tariffs, mode, &input);
+        let run = begun.unwrap().run;
+        assert_eq!(last_reason(&journal(&mut engine, &run)), "model_busy");
+
+        computer.now.set(computer.now.get() + 40 * DAY);
+        computer.answers.borrow_mut().push_back(read(10, 5));
+        assert_eq!(engine.resume(&run).unwrap().state, "attention_required");
+        assert_eq!(computer.asked.borrow().len(), 1);
+        let events = journal(&mut engine, &run);
+        assert_eq!(last_reason(&events), "egress_not_approved");
+
+        let tried = engine.start(&package, &away, &tariffs, "test", &input);
+        assert_eq!(tried.unwrap().state, "succeeded");
+        assert_eq!(computer.asked.borrow().len(), 2);
+
+        computer.answers.borrow_mut().push_back(read(10, 5));
+        approve(&mut engine, &package, &away, "live", &key);
+        assert_eq!(engine.resume(&run).unwrap().state, end_state);
+        assert_eq!(computer.asked.borrow().len(), 3);
+        is_whole(&mut engine, &run);
+    }
+}
+
 #[test]
 fn an_approval_that_ends_between_two_rows_lets_no_other_row_leave() {
     let (computer, key) = (Computer::new("between"), Key::new(1));

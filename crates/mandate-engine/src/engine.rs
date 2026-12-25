@@ -29,6 +29,10 @@ pub struct Settings {
     pub assurance: Option<Assurance>,
     /// How many days the payloads of a run are kept.
     pub retention_days: Option<i64>,
+    /// The decisions that let no run write any more, though they were signed
+    /// rightly. For the data that a `test` or a `dry_run` gives to a model they
+    /// still count.
+    pub uncounted: BTreeSet<String>,
     /// The name of this worker, new for each process.
     pub worker: String,
 }
