@@ -261,7 +261,7 @@ fn is_local(address: &str) -> Option<bool> {
         return None;
     }
     let fits = match host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
-        Some(inner) => inner.parse::<std::net::Ipv6Addr>().is_ok(),
+        Some(inner) => inner.parse::<core::net::Ipv6Addr>().is_ok(),
         None => {
             !host.is_empty()
                 && host
