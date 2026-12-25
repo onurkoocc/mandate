@@ -289,6 +289,13 @@ fn only_the_typed_answer_proves_that_nothing_was_done() {
         pay(&mut server, "refuse"),
         Outcome::NotApplied("closed".to_owned())
     );
+    for how in ["refuse_unknown", "refuse_and_more", "refuse_in_words"] {
+        assert_eq!(
+            pay(&mut server, how),
+            Outcome::Unknown("adapter_error"),
+            "{how}"
+        );
+    }
     assert_eq!(setup.lines(), 0);
     assert_eq!(
         pay(&mut server, "error_before"),

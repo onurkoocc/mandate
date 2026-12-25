@@ -17,7 +17,9 @@ It has one operation of each retry class:
 `operations.json` is the member `operations` of its manifest and what it answers to
 `tools/list`. The name of the record's folder is its secret `RECORD_FOLDER`.
 
-The optional input `do` makes it misbehave: `refuse` answers the typed refusal;
+The optional input `do` makes it misbehave: `refuse` answers the typed refusal,
+and `refuse_unknown`, `refuse_and_more` and `refuse_in_words` one that is not exactly
+that: another status, a member more, a fault that is no name;
 `error_before` and `error_after` answer an error of the protocol, before or after the
 write; `die_before` and `die_after` end the program; `silent` never answers; `flood`
 answers without end; `chatter` sends notifications without end; `garbage` writes a line that is no JSON; `fraction` answers a number

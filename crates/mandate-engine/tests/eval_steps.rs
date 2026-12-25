@@ -15,6 +15,7 @@ mod eval_core;
 use eval_core::{Script, compiled, file, gives, result, run_of, unchecked};
 use mandate_card::Sight;
 use mandate_engine::seam::Ended;
+use mandate_lang::ir::Class;
 use mandate_runtime::Value;
 
 const HEAD: &str = "mandate @ 1.0\nmodule test.case @ 1.0\n";
@@ -347,6 +348,31 @@ fn a_run_refuses_unaccepted_output_that_no_check_has_refused() {
     }
 }
 
+#[test]
+fn a_yes_of_the_model_decides_nothing_before_it_is_accepted() {
+    let raw = |body: &str| {
+        let source = notes(
+            "use std.table.{filter, first}\n",
+            "",
+            "Int",
+            &format!("  ignore(r.failed, \"none\")\n  {body}"),
+        )
+        .replace("kind: Kind }", "kind: Kind, sure: Bool }");
+        let mut core = Script::default()
+            .file("notes", "{\"texts\":{\"a.txt\":\"No A-1\"}}")
+            .model(&[r#"{"no":"A-1","n":2,"fee":null,"rate":1,"kind":"other","sure":true}"#]);
+        run_of(&unchecked(&source), "{}", &mut core).map(|e| result(&e))
+    };
+    assert_eq!(raw("len(r.done)"), Ok("1".to_owned()));
+    for body in [
+        "if must(first(r.done), \"none\").value.sure { 1 } else { 2 }",
+        "len(filter(r.done, x => x.value.sure))",
+        "if not must(first(r.done), \"none\").value.sure { 1 } else { 2 }",
+    ] {
+        assert_eq!(raw(body), Err("not_accepted".to_owned()), "{body}");
+    }
+}
+
 const PEOPLE: &str = "role owner \"Owner\"
 role clerk \"Clerk\"
 type Row = { no: Text \"No\", fee: Money<TRY> \"Fee\" }
@@ -439,6 +465,47 @@ fn a_write_has_columns_rows_and_the_evidence_that_it_rests_on() {
         "{big_params}"
     );
     assert_eq!(big.shown.len(), 2);
+}
+
+#[test]
+fn a_file_has_the_highest_class_of_what_is_in_it() {
+    let write = |sheets: &str| {
+        let source = claims(
+            "use adapters.excel.{sheet, write_new_workbook}\nuse std.table.{select}\n",
+            ", fs.write_new(out)",
+            "",
+            "Receipt",
+            &format!(
+                "  ignore(c.rejected, \"none\")\n  write_new_workbook(out, \"a.xlsx\", [{sheets}])"
+            ),
+        )
+        .replace("class internal", "class restricted");
+        let mut core = Script::default().file("claims", FILE);
+        run_of(&compiled(&source), "{}", &mut core).unwrap().writes[0].class
+    };
+    let (open, closed) = (
+        "sheet(\"Open\", [{ n: 1 }])",
+        "sheet(\"Closed\", select(c.rows, x => { no: x.no }))",
+    );
+    let one = "sheet(\"One\", [{ n: len(c.rows) }])";
+    assert_eq!(write(one), Class::Restricted);
+    assert_eq!(write(&format!("{open}, {closed}")), Class::Restricted);
+    assert_eq!(write(&format!("{closed}, {open}")), Class::Restricted);
+}
+
+#[test]
+fn data_above_the_class_of_the_program_reaches_no_model_without_a_check() {
+    let source = notes("", "", "Int", "  len(r.done)");
+    let mut core = answered();
+    assert_eq!(
+        run_of(&unchecked(&source), "{}", &mut core).map(|e| result(&e)),
+        Ok("3".to_owned())
+    );
+    let source = source.replace("max_class: confidential", "max_class: internal");
+    let mut core = answered();
+    let found = run_of(&unchecked(&source), "{}", &mut core).map(|e| result(&e));
+    assert_eq!(found, Err("class_above_max".to_owned()));
+    assert!(core.given.is_empty());
 }
 
 #[test]

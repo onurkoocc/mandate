@@ -791,6 +791,7 @@ fn an_invoice_that_does_not_agree_with_itself_is_rejected() {
         (changed(">119.00", ">123.00"), "totals_differ"),
         (changed(">4.00", ">-4.00"), "amount_negative"),
         (changed(">10.00", ">11.00"), "totals_differ"),
+        (changed(">20.00", ">19.00"), "totals_differ"),
         (changed("Code>TRY", "Code>USD"), "currency_differs"),
         (
             changed("currencyID=\"TRY\">60", "currencyID=\"USD\">60"),
