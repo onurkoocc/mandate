@@ -475,7 +475,32 @@ impl<'a> Tx<'a> {
         run.apply(event, hash, named).map_err(Error::refused)
     }
 
-    pub(crate) fn package(&self, id: &str) -> Result<(Json, Json), Error> {
+    /// A run with no event yet, for [`Tx::follow_event`].
+    #[must_use]
+    pub fn unwritten(&self, id: &str) -> Run {
+        Run::new(&self.identity.id, id)
+    }
+
+    /// Holds a run that was read as far as the event before to the next one,
+    /// with every rule, and takes it. Nothing is written.
+    ///
+    /// # Errors
+    ///
+    /// The reason of the first rule that the event breaks.
+    pub fn follow_event(&self, run: &mut Run, event: &Json, hash: &str) -> Result<(), Error> {
+        let prev = as_text(get(event, "prev"));
+        if digest(event) != hash || prev != run.head.as_deref() {
+            return refuse("hash_mismatch");
+        }
+        self.judge(run, event, hash)
+    }
+
+    /// The document of a package that a run was made of, and its program.
+    ///
+    /// # Errors
+    ///
+    /// `package_mismatch`.
+    pub fn package(&self, id: &str) -> Result<(Json, Json), Error> {
         let find = "SELECT document, program FROM package WHERE digest = ?1";
         let row = self.conn.query_row(find, [id], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
@@ -530,6 +555,37 @@ impl<'a> Tx<'a> {
         } else {
             refuse("evidence_mismatch")
         }
+    }
+
+    /// An evidence record.
+    ///
+    /// # Errors
+    ///
+    /// `evidence_missing`, or `evidence_mismatch` when it was changed.
+    pub fn evidence(&self, id: &str) -> Result<Json, Error> {
+        Ok(self.record_of(id)?.0)
+    }
+
+    /// Whether everything over this ledger is halted.
+    ///
+    /// # Errors
+    ///
+    /// Those of the storage.
+    pub fn is_halted(&self) -> Result<bool, Error> {
+        let find = "SELECT halted FROM ledger";
+        Ok(self.conn.query_row(find, [], |row| row.get(0))?)
+    }
+
+    /// Halts everything over this ledger, or ends the halt.
+    ///
+    /// # Errors
+    ///
+    /// Those of the storage.
+    pub fn halt(&mut self, halted: bool) -> Result<(), Error> {
+        self.change(|tx| {
+            tx.conn.execute("UPDATE ledger SET halted = ?1", [halted])?;
+            Ok(())
+        })
     }
 
     pub(crate) fn sign(&self, statement: &Json) -> Result<[u8; 64], Error> {
@@ -740,6 +796,75 @@ impl<'a> Tx<'a> {
         self.change(|tx| tx.keep_payload(Purpose::File, class, &value, data))
     }
 
+    /// Keeps a value before an event cites it: the card or the answer of a
+    /// decision that is not signed yet. `about` says what the decision will
+    /// do. [`Tx::withdraw`] takes away what nothing came of.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Tx::keep`].
+    pub fn offer(
+        &mut self,
+        of: Purpose,
+        class: Class,
+        value: &Json,
+        run: Option<&str>,
+        about: &Json,
+    ) -> Result<Slot, Error> {
+        self.change(|tx| {
+            let slot = tx.keep_payload(of, class, value, None)?;
+            tx.conn.execute(
+                "INSERT INTO offer (digest, run, about) VALUES (?1, ?2, ?3)",
+                (&slot.commit, run, about.to_canonical()),
+            )?;
+            tx.kept.remove(&slot.commit);
+            Ok(slot)
+        })
+    }
+
+    /// What was said with an offer.
+    ///
+    /// # Errors
+    ///
+    /// Those of the storage.
+    pub fn offered(&self, commit: &str) -> Result<Option<Json>, Error> {
+        let find = "SELECT about FROM offer WHERE digest = ?1";
+        let row = self
+            .conn
+            .query_row(find, [commit], |row| row.get::<_, String>(0));
+        row.optional()?.map(|about| document(&about)).transpose()
+    }
+
+    /// Takes away the offers of a run that no event cites, value and all.
+    ///
+    /// # Errors
+    ///
+    /// Those of the storage.
+    pub fn withdraw(&mut self, run: &str) -> Result<(), Error> {
+        self.change(|tx| {
+            let mut find = tx.conn.prepare("SELECT digest FROM offer WHERE run = ?1")?;
+            let rows = find.query_map([run], |row| row.get(0))?;
+            let offers: Vec<String> = rows.collect::<Result<_, _>>()?;
+            let mut gone = 0_usize;
+            for commit in offers {
+                tx.conn
+                    .execute("DELETE FROM offer WHERE digest = ?1", [&commit])?;
+                let deleted = tx.conn.execute(
+                    "DELETE FROM payload WHERE digest = ?1
+                         AND NOT EXISTS (SELECT 1 FROM citation WHERE digest = ?1)",
+                    [&commit],
+                )?;
+                gone = gone.saturating_add(deleted);
+            }
+            if gone > 0 {
+                tx.conn
+                    .execute("UPDATE ledger SET erasures = erasures + 1", [])?;
+                tx.stored.erased = true;
+            }
+            Ok(())
+        })
+    }
+
     fn keep_payload(
         &mut self,
         of: Purpose,
@@ -835,6 +960,44 @@ impl<'a> Tx<'a> {
             tx.checked.insert(id.to_owned());
             Ok(())
         })
+    }
+
+    /// Records that a package is approved, before any run of it is, by a
+    /// decision that [`Tx::keep_decision`] kept in this transaction.
+    ///
+    /// # Errors
+    ///
+    /// `decision_unchecked`, or `wrong_kind`.
+    pub fn approve(&mut self, decision: &str) -> Result<(), Error> {
+        self.change(|tx| {
+            if !tx.checked.contains(decision) {
+                return refuse("decision_unchecked");
+            }
+            let envelope = tx.envelope(decision)?;
+            let record = get(&envelope, "record");
+            if text(record, "kind") != "approve_package" {
+                return refuse("wrong_kind");
+            }
+            tx.conn.execute(
+                "INSERT INTO approval (package, binding, decision) VALUES (?1, ?2, ?3)
+                 ON CONFLICT DO NOTHING",
+                (text(record, "package"), text(record, "binding"), decision),
+            )?;
+            tx.kept.remove(decision);
+            Ok(())
+        })
+    }
+
+    /// The ids of the decisions that approve a package, the latest first.
+    ///
+    /// # Errors
+    ///
+    /// Those of the storage.
+    pub fn approvals(&self, package: &str) -> Result<Vec<String>, Error> {
+        let find = "SELECT decision FROM approval WHERE package = ?1 ORDER BY id DESC";
+        let mut find = self.conn.prepare(find)?;
+        let rows = find.query_map([package], |row| row.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Keeps a binding and gives its digest.

@@ -234,7 +234,9 @@ pub fn time_text(ms: i64) -> Result<String, Error> {
     ))
 }
 
-pub(crate) fn time_ms(time: &str) -> Option<i64> {
+/// The milliseconds since 1970 of a time in a document.
+#[must_use]
+pub fn time_ms(time: &str) -> Option<i64> {
     let part = |from: usize, to: usize| time.get(from..to)?.parse::<i64>().ok();
     let date = Date::parse(time.get(..10)?).ok()?;
     let days = mandate_runtime::days_between(epoch().ok()?, date).get();

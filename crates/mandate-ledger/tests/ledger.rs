@@ -1106,3 +1106,85 @@ fn a_new_ledger_is_made_by_many_at_once() {
         assert!(ids.windows(2).all(|pair| pair[0] == pair[1]), "{ids:?}");
     }
 }
+
+#[test]
+fn a_halt_is_seen_by_every_process() {
+    let folder = Folder::new("halt");
+    let host = Fake::new("halt");
+    let mut ledger = Ledger::create(&folder.db(), &host).unwrap();
+    let mut other = Ledger::open(&folder.db(), &host).unwrap();
+    assert_eq!(other.read(|tx| tx.is_halted()), Ok(false));
+    ledger.write(|tx| tx.halt(true)).unwrap();
+    assert_eq!(other.read(|tx| tx.is_halted()), Ok(true));
+    other.write(|tx| tx.halt(false)).unwrap();
+    assert_eq!(ledger.read(|tx| tx.is_halted()), Ok(false));
+}
+
+#[test]
+fn an_offer_that_nothing_came_of_is_withdrawn() {
+    let folder = Folder::new("offer");
+    let host = Fake::new("offer");
+    let (mut ledger, run) = finished(&folder.db(), &host);
+    let about = json(r#"{"command":"/a"}"#);
+    let value = json(r#""OFFERMARK""#);
+    let of = Purpose::DecisionPayload;
+    let slot = ledger
+        .write(|tx| tx.offer(of, Class::Internal, &value, Some(&run), &about))
+        .unwrap();
+    assert_eq!(ledger.read(|tx| tx.offered(&slot.commit)), Ok(Some(about)));
+    assert_eq!(
+        ledger.read(|tx| tx.is_value(&slot.commit, &value)),
+        Ok(Some(true))
+    );
+    ledger.check().unwrap();
+    ledger.write(|tx| tx.withdraw(&run)).unwrap();
+    assert_eq!(ledger.read(|tx| tx.offered(&slot.commit)), Ok(None));
+    let gone = ledger.read(|tx| tx.payload(&slot.commit));
+    assert_eq!(reason(gone), "payload_missing");
+    assert!(marks(folder.path(), b"OFFERMARK").is_empty());
+    ledger.check().unwrap();
+}
+
+#[test]
+fn a_package_is_approved_before_any_run_of_it() {
+    let folder = Folder::new("approve-first");
+    let host = Fake::new("approve-first");
+    let mut ledger = Ledger::create(&folder.db(), &host).unwrap();
+    let name = ledger.id().to_owned();
+    let (document, _) = package();
+    let id = ledger
+        .write(|tx| {
+            let words = json(r#""CARDMARK""#);
+            let slot = tx.offer(Purpose::Card, Class::Internal, &words, None, &json("{}"))?;
+            let card = json(&format!(
+                r#"{{"hidden":0,"locale":"tr-TR","template":"{}","text":{}}}"#,
+                raw_digest(b"template"),
+                slot.json().to_canonical()
+            ));
+            let one = Signed {
+                kind: "approve_package",
+                role: "owner",
+                subject: &digest(&document),
+                terms: r#"{"mode":"live"}"#,
+                payload: None,
+                expires: None,
+                question: None,
+                card: &card,
+            };
+            let signed = envelope(tx, &name, &one);
+            let id = tx.keep_decision(&signed, |_| Ok(()))?;
+            tx.approve(&id)?;
+            Ok(id)
+        })
+        .unwrap();
+    let package = digest(&document);
+    assert_eq!(
+        ledger.read(|tx| tx.approvals(&package)),
+        Ok(vec![id.clone()])
+    );
+    let bound = ledger.read(|tx| tx.approved_binding(&package)).unwrap();
+    assert_eq!(bound, Some(digest(&binding())));
+    let unchecked = ledger.write(|tx| tx.approve(&id));
+    assert_eq!(reason(unchecked), "decision_unchecked");
+    ledger.check().unwrap();
+}
