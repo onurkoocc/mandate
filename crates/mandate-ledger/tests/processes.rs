@@ -135,14 +135,25 @@ fn drive_many(kind: Kind, db: &Path, host: &Fake) -> Result<(), Error> {
     }
 }
 
+/// Asks again as long as the ledger is busy: on a slow disk no other process may
+/// have stored anything during a whole wait.
+fn patient<T>(mut work: impl FnMut() -> Result<T, Error>) -> Result<T, Error> {
+    loop {
+        match work() {
+            Err(Error::Busy) => {}
+            done => return done,
+        }
+    }
+}
+
 fn race(kind: Kind, db: &Path, host: &Fake) -> Result<(), Error> {
     let me = std::process::id().to_string();
-    let mut ledger = kind.enter(db, host)?;
+    let mut ledger = patient(|| kind.enter(db, host))?;
     for _ in 0..4 {
-        ledger.write(|tx| accept(tx, "dry_run", "null"))?;
+        patient(|| ledger.write(|tx| accept(tx, "dry_run", "null")))?;
     }
-    for info in ledger.read(|tx| tx.runs(Some(State::Accepted)))? {
-        match ledger.write(|tx| tx.acquire(&info.run, &me, "start", 600_000)) {
+    for info in patient(|| ledger.read(|tx| tx.runs(Some(State::Accepted))))? {
+        match patient(|| ledger.write(|tx| tx.acquire(&info.run, &me, "start", 600_000))) {
             Ok(1) => say(&format!("lease {}", info.run)),
             Ok(fence) => say(&format!("wrong fence {fence}")),
             Err(Error::Refused(reason)) if reason == "run_is_driven" => {}
@@ -150,19 +161,21 @@ fn race(kind: Kind, db: &Path, host: &Fake) -> Result<(), Error> {
         }
     }
     for n in 0..20 {
-        let claimed = ledger.write(|tx| {
-            let run = accept(tx, "dry_run", "null")?;
-            tx.acquire(&run, &me, "start", 0)?;
-            tx.append(&run, "run_running", json("{}"))?;
-            let key = tx.operation("made-up", "fs.write_new", &n.to_string());
-            if tx.owner(&key)?.is_some() {
-                return Ok(false);
-            }
-            let params = tx.keep(Purpose::Params, Class::Public, &json("{}"))?;
-            let params = params.json().to_canonical();
-            let data = format!(r#"{{"command":"/w","operation":"{key}","params":{params}}}"#);
-            tx.append(&run, "operation_claimed", json(&data))?;
-            Ok(true)
+        let claimed = patient(|| {
+            ledger.write(|tx| {
+                let run = accept(tx, "dry_run", "null")?;
+                tx.acquire(&run, &me, "start", 0)?;
+                tx.append(&run, "run_running", json("{}"))?;
+                let key = tx.operation("made-up", "fs.write_new", &n.to_string());
+                if tx.owner(&key)?.is_some() {
+                    return Ok(false);
+                }
+                let params = tx.keep(Purpose::Params, Class::Public, &json("{}"))?;
+                let params = params.json().to_canonical();
+                let data = format!(r#"{{"command":"/w","operation":"{key}","params":{params}}}"#);
+                tx.append(&run, "operation_claimed", json(&data))?;
+                Ok(true)
+            })
         })?;
         if claimed {
             say(&format!("claim {n}"));
