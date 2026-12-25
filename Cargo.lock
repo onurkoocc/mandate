@@ -118,6 +118,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mandate-runtime"
+version = "1.0.0"
+dependencies = [
+ "mandate-testkit",
+]
+
+[[package]]
 name = "mandate-syntax"
 version = "1.0.0"
 dependencies = [

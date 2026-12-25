@@ -1,0 +1,14 @@
+[package]
+name = "mandate-runtime"
+description = "The values of Mandate 1.0 and the functions on them: exact numbers, money, dates, text and tables that keep the origin of every row"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+mandate-testkit = { path = "../mandate-testkit" }
+
+[lints]
+workspace = true
