@@ -477,7 +477,7 @@ fn a_key_with_a_space_is_refused_before_the_service_is_asked() {
 #[test]
 fn a_refusal_gives_the_whole_file_that_lets_a_class_go() {
     let desk = desk();
-    let file = desk.folder.join("home/settings.json");
+    let file = desk.folder.join("home").join("settings.json");
     set(&desk, r#"{"retention_days":30}"#);
     let refused = desk.ends(3, &outside(OUTSIDE));
     let told = message(&refused);
