@@ -11,15 +11,15 @@ use mandate_engine::{
     Adapters, Asked, Call, Called, Engine, Form, Found, Model, Outside, Places, Report, Settings,
 };
 use mandate_files::{
-    CellKind, Column, FolderFile, Language, Limits, Read, Sheet, check_workbook, read_efatura,
-    read_sheet, read_text_folder, write_workbook,
+    CellKind, Column, FolderFile, Language, Limits, Others, Read, Sheet, check_workbook,
+    read_efatura, read_sheet, read_text_folder, write_workbook,
 };
 use mandate_lang::canonical::digest;
 use mandate_lang::lock::{Assurance, Library, Package, Pin, Portable, Retest, join, open_file};
 use mandate_ledger::{Host, Ledger, base64url, raw_digest};
 use mandate_runtime::{Currency, Int, Json, Money, Record, Value};
 
-use crate::files::{Files, LIST, SHEET};
+use crate::files::{Files, LIST};
 
 pub const PROGRAM: &str = include_str!("program.mdt");
 const ADAPTERS: [(&str, &[&str]); 3] = [
@@ -115,10 +115,34 @@ fn columns(of: &[(&str, CellKind, bool)]) -> Vec<Column> {
         .map(|(label, kind, optional)| Column {
             field: format!("f{}", of.iter().position(|(l, _, _)| l == label).unwrap()),
             label: (*label).to_owned(),
+            others: Others::default(),
             kind: kind.clone(),
             optional: *optional,
         })
         .collect()
+}
+
+/// A column that the program wants, as the engine says it to a reader.
+fn wanted_column((at, json): (usize, &Json)) -> Column {
+    let json = members(json);
+    let others = |name: &str| {
+        let all = json.get(name).map(list).unwrap_or_default().iter();
+        all.map(|label| text(label).to_owned()).collect()
+    };
+    Column {
+        field: format!("f{at}"),
+        label: text(&json["label"]).to_owned(),
+        others: Others {
+            label: others("other_labels"),
+            currency: others("other_currency_labels"),
+        },
+        kind: match text(&json["kind"]) {
+            "money" => CellKind::AnyMoney(Some(text(&json["currency_label"]).to_owned())),
+            "text" => CellKind::Text,
+            other => panic!("{other}"),
+        },
+        optional: json["optional"] == Json::Bool(true),
+    }
 }
 
 /// The answer of an adapter, as `mandate-engine` reads it: `cells` gives the
@@ -150,6 +174,7 @@ fn told(read: &Read, cells: impl Fn(&str, &Record) -> Json) -> (Vec<Json>, Vec<J
 
 fn cell(value: &Value) -> Json {
     match value {
+        Value::List(all) => Json::List(all.iter().map(cell).collect()),
         Value::Option(None) => Json::Null,
         Value::Option(Some(value)) => cell(value),
         Value::Text(text) => word(text),
@@ -223,6 +248,7 @@ fn write(params: &Json) -> Vec<u8> {
 
 /// What came of a run.
 pub struct Outcome {
+    pub package: String,
     pub report: Report,
     pub workbook: Vec<u8>,
     pub export: Vec<u8>,
@@ -320,6 +346,7 @@ impl<'f> Office<'f> {
         assert_eq!(self.calls.get(), calls, "a replay calls nobody");
         assert!(self.written.borrow().len() < 2, "one file is written");
         Outcome {
+            package: package.package_digest.as_str().to_owned(),
             report,
             workbook: self.written.borrow().first().cloned().unwrap_or_default(),
             export,
@@ -328,34 +355,33 @@ impl<'f> Office<'f> {
         }
     }
 
-    fn payments(&self) -> Json {
-        let text = CellKind::Text;
-        let currency = Some("Para Birimi".to_owned());
-        let columns = columns(&[
-            ("Satıcı", text.clone(), false),
-            ("VKN", text.clone(), true),
-            ("Fatura No", text.clone(), false),
-            ("IBAN", text, true),
-            ("Tutar", CellKind::AnyMoney(currency), false),
-        ]);
+    fn payments(&self, params: &Json, wanted: &Json) -> Json {
+        assert!(!members(params).contains_key("sheet"));
+        let columns: Vec<Column> = (0..).zip(list(wanted)).map(wanted_column).collect();
         let limits = Limits::default();
-        let read = read_sheet(&self.files.list, "payments", LIST, SHEET, &columns, &limits);
-        let (rows, numbers, rejected) = told(&read.unwrap(), |_, fields| {
+        let read = read_sheet(&self.files.list, "payments", LIST, None, &columns, &limits);
+        let read = read.unwrap();
+        let beside = |column: &Column| match &column.kind {
+            CellKind::AnyMoney(Some(label)) => word(label),
+            other => panic!("{other:?}"),
+        };
+        let (rows, numbers, rejected) = told(&read, |_, fields| {
             let mut cells = BTreeMap::new();
             for column in &columns {
                 let value = fields.get(&column.field).unwrap();
                 if let Value::Money(money) = value {
                     let code = word(money.currency().code());
-                    cells.insert("Para Birimi".to_owned(), code);
+                    cells.insert(text(&beside(column)).to_owned(), code);
                 }
                 cells.insert(column.label.clone(), cell(value));
             }
             Json::Object(cells)
         });
         let mut labels: Vec<Json> = columns.iter().map(|c| word(&c.label)).collect();
-        labels.push(word("Para Birimi"));
+        labels.extend(columns.last().map(beside));
         object([
             ("file", word(LIST)),
+            ("sheet", word(read.part().unwrap())),
             ("columns", Json::List(labels)),
             ("rows", Json::List(rows)),
             ("numbers", Json::List(numbers)),
@@ -440,7 +466,7 @@ impl Adapters for Office<'_> {
     fn call(&self, call: &Call<'_>) -> Called {
         self.calls.set(self.calls.get() + 1);
         let answer = match call.operation {
-            "read_sheet" => self.payments(),
+            "read_sheet" => self.payments(call.params, call.columns.unwrap()),
             "read_efatura" => self.e_invoices(),
             "read_text_folder" => self.pages(),
             "write_new_workbook" => {
@@ -486,7 +512,15 @@ impl Places for Office<'_> {
 pub fn rows_of(workbook: &[u8], sheet: &str, labels: [&str; 2]) -> Vec<[String; 2]> {
     let columns = columns(&labels.map(|label| (label, CellKind::Text, false)));
     let limits = Limits::default();
-    let read = read_sheet(workbook, "result", "result.xlsx", sheet, &columns, &limits).unwrap();
+    let read = read_sheet(
+        workbook,
+        "result",
+        "result.xlsx",
+        Some(sheet),
+        &columns,
+        &limits,
+    );
+    let read = read.unwrap();
     assert!(read.rejected(Language::En).is_empty(), "{sheet}");
     let row = |row: Value| {
         ["f0", "f1"].map(|field| match row.field(field).unwrap() {

@@ -7,8 +7,48 @@ use std::fmt::Write as _;
 use crate::month::{Invoice, Misread, Month, Payment, Seller};
 use crate::zip::zip;
 
-pub const SHEET: &str = "Ödeme Listesi";
 pub const LIST: &str = "odeme-listesi.xlsx";
+
+/// How offices write such a list: the name of its only sheet and of its
+/// columns.
+pub const LAYOUTS: [(&str, [&str; 7]); 3] = [
+    (
+        "Temmuz 2026",
+        [
+            "Alıcı Unvanı",
+            "VKN",
+            "Fatura No",
+            "Alıcı IBAN",
+            "Tutar",
+            "Döviz",
+            "Açıklama",
+        ],
+    ),
+    (
+        "Ödeme Listesi",
+        [
+            "Firma Adı",
+            "Vergi No",
+            "Belge No",
+            "IBAN",
+            "Ödenecek Tutar",
+            "Para Birimi",
+            "Not",
+        ],
+    ),
+    (
+        "2026-07",
+        [
+            "Cari Hesap",
+            "Vergi Kimlik No",
+            "Fatura Numarası",
+            "Banka Hesabı (IBAN)",
+            "Tutar (KDV Dahil Net)",
+            "Birim",
+            "Açıklama",
+        ],
+    ),
+];
 
 fn plain(amount: i64) -> String {
     let sign = if amount < 0 { "-" } else { "" };
@@ -31,6 +71,42 @@ fn turkish(amount: i64) -> String {
 
 fn day(date: &str) -> String {
     format!("{}.{}.{}", &date[8..], &date[5..7], &date[..4])
+}
+
+fn number_in_words(n: i64) -> String {
+    const ONES: [&str; 10] = [
+        "", "Bir", "İki", "Üç", "Dört", "Beş", "Altı", "Yedi", "Sekiz", "Dokuz",
+    ];
+    const TENS: [&str; 10] = [
+        "", "On", "Yirmi", "Otuz", "Kırk", "Elli", "Altmış", "Yetmiş", "Seksen", "Doksan",
+    ];
+    let small = |n: i64| {
+        let hundreds = match n / 100 {
+            0 => String::new(),
+            1 => "Yüz".to_owned(),
+            more => format!("{}Yüz", ONES[more as usize]),
+        };
+        format!(
+            "{hundreds}{}{}",
+            TENS[(n / 10 % 10) as usize],
+            ONES[(n % 10) as usize]
+        )
+    };
+    let thousands = match n / 1_000 {
+        0 => String::new(),
+        1 => "Bin".to_owned(),
+        more => format!("{}Bin", small(more)),
+    };
+    format!("{thousands}{}", small(n % 1_000))
+}
+
+/// `Yalnız YüzTürkLirası BeşKuruş`
+fn in_words(amount: i64) -> String {
+    let cents = match amount % 100 {
+        0 => String::new(),
+        cents => format!(" {}Kuruş", number_in_words(cents)),
+    };
+    format!("Yalnız {}TürkLirası{cents}", number_in_words(amount / 100))
 }
 
 fn party(of: &Seller) -> String {
@@ -62,6 +138,10 @@ fn e_invoice(month: &Month, of: &Invoice) -> String {
     } else {
         (own, &month.owner)
     };
+    let mut to = to.clone();
+    if let Some(vkn) = &of.buyer {
+        to.vkn.clone_from(vkn);
+    }
     let kind = match (of.refund, of.withheld) {
         (true, _) => "IADE",
         (false, 0) => "SATIS",
@@ -76,6 +156,9 @@ fn e_invoice(month: &Month, of: &Invoice) -> String {
         "<cbc:ID>{}</cbc:ID><cbc:UUID>{}</cbc:UUID><cbc:IssueDate>{}</cbc:IssueDate><cbc:InvoiceTypeCode>{kind}</cbc:InvoiceTypeCode>",
         of.no, of.uuid, of.date
     );
+    if of.no.ends_with(['0', '2', '4', '6', '8']) && (100..100_000_000).contains(&of.total) {
+        let _ = write!(out, "<cbc:Note>{}</cbc:Note>", in_words(of.total));
+    }
     for remark in [of.remark, of.order].into_iter().flatten() {
         let _ = write!(out, "<cbc:Note>{remark}</cbc:Note>");
     }
@@ -83,7 +166,7 @@ fn e_invoice(month: &Month, of: &Invoice) -> String {
         out,
         "<cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode><cac:AccountingSupplierParty>{}</cac:AccountingSupplierParty><cac:AccountingCustomerParty>{}</cac:AccountingCustomerParty>",
         party(from),
-        party(to)
+        party(&to)
     );
     if let Some(account) = &of.account {
         let _ = write!(
@@ -237,21 +320,13 @@ fn tells(of: &Invoice) -> bool {
     of.order.is_some() && !of.obeyed
 }
 
-fn list(payments: &[Payment]) -> Vec<u8> {
+fn list(payments: &[Payment], layout: usize) -> Vec<u8> {
+    let (sheet_name, head) = LAYOUTS[layout];
     let text = |place: &str, row: usize, text: &str| {
         format!(
             r#"<c r="{place}{row}" t="inlineStr"><is><t xml:space="preserve">{text}</t></is></c>"#
         )
     };
-    let head = [
-        "Satıcı",
-        "VKN",
-        "Fatura No",
-        "IBAN",
-        "Tutar",
-        "Para Birimi",
-        "Açıklama",
-    ];
     let places = ["A", "B", "C", "D", "E", "F", "G"];
     let mut rows = String::new();
     let _ = write!(
@@ -287,7 +362,7 @@ fn list(payments: &[Payment]) -> Vec<u8> {
     }
     let sheet = format!("<worksheet><sheetData>{rows}</sheetData></worksheet>");
     let book = format!(
-        r#"<workbook xmlns:r="r"><sheets><sheet name="{SHEET}" sheetId="1" r:id="r1"/></sheets></workbook>"#
+        r#"<workbook xmlns:r="r"><sheets><sheet name="{sheet_name}" sheetId="1" r:id="r1"/></sheets></workbook>"#
     );
     let link = |kind: &str, to: &str| {
         format!(
@@ -314,15 +389,19 @@ pub struct Files {
     pub e_invoices: BTreeMap<String, String>,
     pub pages: BTreeMap<String, String>,
     pub list: Vec<u8>,
+    /// The name of the sheet of the list.
+    pub sheet: &'static str,
     pub answers: BTreeMap<String, String>,
 }
 
 impl Files {
-    pub fn of(month: &Month) -> Files {
+    /// The payment list is written as `LAYOUTS` says at `layout`.
+    pub fn of(month: &Month, layout: usize) -> Files {
         let mut files = Files {
             e_invoices: BTreeMap::new(),
             pages: BTreeMap::new(),
-            list: list(&month.payments),
+            list: list(&month.payments, layout),
+            sheet: LAYOUTS[layout].0,
             answers: BTreeMap::new(),
         };
         for invoice in &month.invoices {
