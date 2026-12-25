@@ -37,6 +37,18 @@ pub fn print(program: &Program) -> String {
     out
 }
 
+/// The text of one expression, on one line.
+#[must_use]
+pub fn print_expr(e: &Expr) -> String {
+    expr(e, false, None)
+}
+
+/// The text of a type.
+#[must_use]
+pub fn print_type(ty: &Type) -> String {
+    type_text(ty)
+}
+
 fn rank(kind: &DefinitionKind) -> u8 {
     match kind {
         DefinitionKind::Role { .. } => 0,

@@ -16,7 +16,11 @@ pub(crate) fn refused(text: &str) -> Option<(usize, char)> {
         .find(|(_, c)| *c != '\t' && *c != '\n' && is_unseen(*c))
 }
 
-pub(crate) fn is_unseen(c: char) -> bool {
+/// Whether a reader does not see `c`, or it changes the direction or the lines
+/// of writing (IR-5). Tab and line feed are among them; a program may hold
+/// those two.
+#[must_use]
+pub fn is_unseen(c: char) -> bool {
     c.is_control() || is_hidden(c)
 }
 

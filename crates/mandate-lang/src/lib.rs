@@ -26,10 +26,12 @@ pub mod signature;
 pub mod tariff;
 mod write;
 
+pub use characters::is_unseen;
 pub use check::{Checked, check};
+pub use lex::comments;
 pub use parse::{Reading, read_text};
 pub use place::{Position, Problem};
-pub use print::print;
+pub use print::{print, print_expr, print_type};
 pub use read::read_ir;
 pub use refusal::Refusal;
 pub use write::{definition_digest, expr as expr_json, program_digest, to_json};
