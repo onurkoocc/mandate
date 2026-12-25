@@ -104,3 +104,5 @@ What you sign
   Package sha256:588060eb51ab65e66b3e4f11c02f24e0a87b352a138ee2e58b810646e940a599
   Settings of this computer sha256:ad9aeb1e5f0955e0eb0870040ade55d6e665c7c88bc2ec251dc754cdad6a5c3b
 An approval cannot be taken back. It holds until its end date, if it has one, or until your key ends.
+
+Protection of your key: software. The key is a file on this computer, and any program that runs under your account can sign with it.

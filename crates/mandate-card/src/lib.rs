@@ -59,17 +59,23 @@ pub struct Setting<'a> {
     pub deadline: Option<&'a str>,
 }
 
+/// How the key is kept that signs a card (DEC-62).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// `software`: a file.
+    Software,
+    /// `authenticator`: a browser, a device or a password manager.
+    Authenticator,
+}
+
 /// The card of an open question, from its stored request. `None` when the
 /// request or the language is not known.
 #[must_use]
-pub fn question(request: &Json, setting: &Setting<'_>, locale: &str) -> Option<Card> {
+pub fn question(request: &Json, setting: &Setting<'_>, kept: Kept, locale: &str) -> Option<Card> {
     let words = words_of(locale)?;
     let request = Request::read(request)?;
-    Some(made(
-        locale,
-        words,
-        question::text(&request, setting, words),
-    ))
+    let text = question::text(&request, setting, words);
+    Some(made(locale, words, text, kept))
 }
 
 /// The card on which the owner approves a package and a binding in a mode:
@@ -82,6 +88,7 @@ pub fn package(
     binding: &Json,
     manifests: &[Json],
     mode: &str,
+    kept: Kept,
     locale: &str,
 ) -> Option<Card> {
     let words = words_of(locale)?;
@@ -92,12 +99,12 @@ pub fn package(
         manifests,
         mode,
     };
-    Some(made(locale, words, package::card(&given, words)?))
+    Some(made(locale, words, package::card(&given, words)?, kept))
 }
 
 /// The card on which the owner erases payloads.
 #[must_use]
-pub fn erasure(erasure: &Erasure<'_>, locale: &str) -> Option<Card> {
+pub fn erasure(erasure: &Erasure<'_>, kept: Kept, locale: &str) -> Option<Card> {
     let words = words_of(locale)?;
     let mut out = Lines::new(words);
     out.put(0, words.erase_title, &[erasure.owner]);
@@ -119,14 +126,20 @@ pub fn erasure(erasure: &Erasure<'_>, locale: &str) -> Option<Card> {
     for word in [words.erase_copies, words.erase_key, words.erase_chain] {
         out.put(1, word, &[]);
     }
-    Some(made(locale, words, out.finish()))
+    Some(made(locale, words, out.finish(), kept))
 }
 
 fn words_of(locale: &str) -> Option<&'static Words> {
     (locale == LOCALE).then_some(&ENGLISH)
 }
 
-fn made(locale: &str, words: &Words, text: String) -> Card {
+fn made(locale: &str, words: &Words, mut text: String, kept: Kept) -> Card {
+    text.push('\n');
+    text.push_str(match kept {
+        Kept::Software => words.kept_software,
+        Kept::Authenticator => words.kept_authenticator,
+    });
+    text.push('\n');
     Card {
         locale: locale.to_owned(),
         template: words.digest(locale).as_str().to_owned(),

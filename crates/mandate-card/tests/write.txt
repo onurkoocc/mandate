@@ -22,3 +22,5 @@ Approve: this file is written, once.
 Decline: it is not written.
 
 This question has no deadline.
+
+Protection of your key: software. The key is a file on this computer, and any program that runs under your account can sign with it.

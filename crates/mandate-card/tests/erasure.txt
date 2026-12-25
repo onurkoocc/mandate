@@ -13,3 +13,5 @@ What stays:
   Copies that left this ledger: exports, backups and the files themselves.
   The key of each write. Without it the same write could be made twice. Whoever has this ledger can still guess what it stands for, such as the number of an invoice, and test the guess.
   The list of what happened, without these values.
+
+Protection of your key: authenticator. Your browser, your device or a password manager keeps it.

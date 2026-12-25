@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use mandate_card::{Card, Erasure, Request, Setting};
+use mandate_card::{Card, Erasure, Kept, Request, Setting};
 use mandate_ledger::{Class, Evidence, Grant, Purpose, Slot, Tx};
 use mandate_runtime::{Json, Value};
 
@@ -32,11 +32,15 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 impl By<'_> {
-    fn key(&self, draft: &Draft<'_>, at: &str) -> Result<String, Error> {
+    fn key(&self, role: &str, holders: &[String], at: &str) -> Result<(String, Kept), Error> {
         let keys = &self.settings.keys;
-        let key = keys::key_for(keys, self.member, draft.role, Some(&draft.holders), at);
+        let key = keys::key_for(keys, self.member, role, Some(holders), at);
         let key = key.map_err(Error::Refused)?;
-        Ok(text(key, "key").to_owned())
+        let kept = match text(key, "protection") {
+            "software" => Kept::Software,
+            _ => Kept::Authenticator,
+        };
+        Ok((text(key, "key").to_owned(), kept))
     }
 
     fn record(&self, draft: Draft<'_>, key: &str, card: &Json, at: &str) -> Json {
@@ -125,13 +129,14 @@ pub(crate) fn prepare_package(
         role: one.owner,
         holders: keys::holders(one.binding, one.owner),
     };
-    let key = by.key(&draft, &at)?;
+    let (key, kept) = by.key(draft.role, &draft.holders, &at)?;
     let card = mandate_card::package(
         &one.document,
         &one.program,
         one.binding,
         &one.manifests,
         one.mode,
+        kept,
         &settings.locale,
     );
     let Some(card) = card else {
@@ -283,11 +288,13 @@ pub(crate) fn prepare_question(
         workflow: text(accepted, "workflow"),
         deadline: as_text(get(&wait.data, "deadline")),
     };
-    let card = mandate_card::question(&request.value, &setting, &settings.locale);
+    let at = tx.at().to_owned();
+    let holders = holders_of(tx, accepted, role, kind == "reconcile")?;
+    let (key, kept) = by.key(role, &holders, &at)?;
+    let card = mandate_card::question(&request.value, &setting, kept, &settings.locale);
     let Some(card) = card else {
         return refuse("no_card");
     };
-    let at = tx.at().to_owned();
     let mut draft = Draft {
         kind,
         terms,
@@ -300,9 +307,8 @@ pub(crate) fn prepare_question(
         payload: Json::Null,
         expires: get(&wait.data, "deadline").clone(),
         role,
-        holders: holders_of(tx, accepted, role, kind == "reconcile")?,
+        holders,
     };
-    let key = by.key(&draft, &at)?;
     if let Deed::Answer(answer) = said {
         if !Request::read(&request.value).is_some_and(|request| takes(&request, answer)) {
             return refuse("wrong_answer");
@@ -366,6 +372,9 @@ pub(crate) fn prepare_erasure(
     let (_, program) = tx.package(text(accepted, "package"))?;
     let (runs, waiting): (Vec<String>, Vec<String>) =
         (runs.into_iter().collect(), waiting.into_iter().collect());
+    let at = tx.at().to_owned();
+    let holders = holders_of(tx, accepted, owner, true)?;
+    let (key, kept) = by.key(owner, &holders, &at)?;
     let card = mandate_card::erasure(
         &Erasure {
             owner: &role_label(&program, owner),
@@ -373,6 +382,7 @@ pub(crate) fn prepare_erasure(
             runs: &runs,
             waiting: &waiting,
         },
+        kept,
         &settings.locale,
     );
     let Some(card) = card else {
@@ -396,10 +406,8 @@ pub(crate) fn prepare_erasure(
         payload: Json::Null,
         expires: Json::Null,
         role: owner,
-        holders: holders_of(tx, accepted, owner, true)?,
+        holders,
     };
-    let at = tx.at().to_owned();
-    let key = by.key(&draft, &at)?;
     let about = BTreeMap::from([("commits".to_owned(), commits)]);
     offer(tx, by, draft, &key, &card, about)
 }

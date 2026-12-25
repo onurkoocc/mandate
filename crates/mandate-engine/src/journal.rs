@@ -1,3 +1,4 @@
+use mandate_card::Kept;
 use mandate_ledger::{Class, Error as Refused, Evidence, Ledger, Payload, Purpose, Tx, time_ms};
 use mandate_runtime::Json;
 
@@ -558,9 +559,12 @@ fn is_same_card(tx: &Tx<'_>, log: &Log, event: &Json) -> Result<bool, Refused> {
         workflow: text(log.run.accepted(), "workflow"),
         deadline: as_text(get(&wait.data, "deadline")),
     };
-    let made = mandate_card::question(&request.value, &setting, text(card, "locale"));
-    Ok(made.is_some_and(|made| {
-        made.template == text(card, "template") && as_text(&shown.value) == Some(&made.text)
+    Ok([Kept::Software, Kept::Authenticator].iter().any(|kept| {
+        let locale = text(card, "locale");
+        let made = mandate_card::question(&request.value, &setting, *kept, locale);
+        made.is_some_and(|made| {
+            made.template == text(card, "template") && as_text(&shown.value) == Some(&made.text)
+        })
     }))
 }
 

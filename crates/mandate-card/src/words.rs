@@ -191,6 +191,9 @@ words! {
     of_subject: "what was checked",
 
     not_signed: "not signed: {0}",
+
+    kept_software: "Protection of your key: software. The key is a file on this computer, and any program that runs under your account can sign with it.",
+    kept_authenticator: "Protection of your key: authenticator. Your browser, your device or a password manager keeps it.",
 }
 
 impl Words {
