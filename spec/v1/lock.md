@@ -58,7 +58,7 @@ mandate @ 1.0
 
 - **LOCK-10** (vector). The shape is closed, as in CAN-8. A name of a later
   phase is refused as `unsupported_feature`: `shadow`, `question_rate`
-  and the value `ask` of `retest` in `assurance`, `models_by_step` in a binding.
+  and the value `ask` of `retest` in `assurance`.
 - **LOCK-11** (vector). `libraries` and `adapters` MUST pin exactly what the
   program's `uses` name, and what those libraries require in turn. A name that
   starts with `adapters.` is an adapter, any other a library. Refused as
@@ -87,9 +87,17 @@ mandate @ 1.0
 - **LOCK-17** (case). The check of `sample_rows` is asked when the body has
   ended and before the run writes anything (IR-65). It shows rows that a
   contract accepted and no person decided, as many as the setting says or all of
-  them when there are fewer. A run without such a row does not ask. The question
+  them when there are fewer. LOCK-18 says which. A run without such a row does not ask. The question
   is not the program's, so it does not count against `asks`. After `false` the
   run fails as `sample_refused`.
+- **LOCK-18** (vector). The rows of the check are spread over the run and are not
+  known before it starts. The rows that a contract accepted and no person
+  decided have the places 0, 1, 2 and so on, in the order of the run. The rank
+  of a place is the digest of
+  `{"format":"mandate/sample/1.0","row":place,"run":run}`, where `run` is the
+  `run` of the journal. The rows with the lowest ranks are shown, in the
+  order of the run. So a replay shows the same rows, and a stricter setting shows
+  more rows and never others.
 - **LOCK-15** (case). While fewer than `supervised_runs` runs of a package have
   succeeded in the mode `supervised` on this computer, the runtime MUST NOT
   start it in the mode `live`. One export cannot show this count.
@@ -182,6 +190,7 @@ output. Its manifest is a document, and the package pins the digest of it.
 |---|---|
 | `package` | K |
 | `model` | `null`, or `provider`, `endpoint`, `model`, `revision`, `effort`, `max_output_tokens`, `secret`, `destination` |
+| `models_by_step` | may be left out: step → a model like `model`, for that step alone |
 | `roles` | role → key ids of those who hold it |
 | `secrets` | adapter → its secret's name → the name of the entry in this computer's safe |
 
@@ -194,12 +203,18 @@ output. Its manifest is a document, and the package pins the digest of it.
   fragment. `revision`, `effort` and `secret` may be `null`.
   `destination` is `null` for a model on this computer and otherwise names the
   company and the country the data goes to.
+- **LOCK-57** (vector). A step that calls a model has the name that its `let`
+  gives it. `models_by_step` MUST name at least one step of the program, each by
+  a name that no other such step has, and it MUST leave at least one to `model`.
+  Refused as `binding`. Each model in it keeps the rules of `model`. The
+  `max_class` of the capability `model.infer` holds for every one of them.
 - **LOCK-56** (case). `revision` is the most exact name that the service gives of
   what answers: the digest of the weights, or else the model name that its
-  answers carry. It is read when the binding is made and compared with each
-  answer; another one ends the run as `model_changed`, whatever `retest` says.
-  `null` says that the service gives none. Then a change behind the same name is
-  not noticed, and the card says so.
+  answers carry. The service may give it in its answers or in its own list of
+  models. It is read when the binding is made and compared with what the
+  service says at each answer; another one ends the run as `model_changed`,
+  whatever `retest` says. `null` says that the service gives none. Then a change
+  behind the same name is not noticed, and the card says so.
 - **LOCK-52** (vector). `roles` MUST name exactly the roles of the program, each
   with at least one key id (CAN-52), sorted. Refused as `binding`.
 - **LOCK-53** (vector). `secrets` MUST name exactly the adapters that need
@@ -227,7 +242,8 @@ million tokens: `input`, `output`, `cache_read`, `cache_write`.
   currency, worked out exactly and rounded up once.
 - **LOCK-63** (case). A run with a model and a `spend` limit MUST NOT start
   without a tariff for that model in the currency of the limit
-  (`no_tariff`). The tariff it uses is recorded in its journal.
+  (`no_tariff`). The same holds for each model of `models_by_step`. Each tariff
+  that it uses is recorded in its journal, one for each model.
 
 ## Signature of the preparer
 

@@ -55,8 +55,8 @@ workflow Small(day: Date) -> Receipt
 `;
 const small = () => readProgramText(SMALL);
 const at = (p, path) => path.reduce((o, k) => (o === undefined ? undefined : o[k]), p);
-const change = (path, value) => {
-  const p = small();
+const change = (path, value) => inside(small(), path, value);
+const inside = (p, path, value) => {
   const o = at(p, path.slice(0, -1));
   const k = path.at(-1);
   if (value === undefined) Array.isArray(o) ? o.splice(k, 1) : delete o[k];
@@ -72,6 +72,12 @@ const name = (n) => ({ op: "name", name: n });
 const call = (fn, args, named) => ({ op: "call", fn, args, ...(named ? { named } : {}) });
 const text = (value) => ({ op: "text", value });
 const result = (e) => ({ steps: [], result: e });
+const anyMoney = (over) => Object.entries({ type: { name: "Money" }, currency_label: "Unit", ...over })
+  .reduce((p, [k, v]) => inside(p, [...ROW, 1, k], v), small());
+const unnamed = () => [
+  [["uses"], [{ from: "adapters.csv", names: ["write_new_csv"] }, { from: "adapters.excel", names: ["read_sheet"] }, { from: "std.table", names: ["unique"] }]],
+  [[...STEPS, 0, "value", "fn"], "read_sheet"],
+].reduce((p, [path, value]) => inside(p, path, value), small());
 const inConst = (value) => change(["defs", "LIMIT", "value"], value);
 const no = (n, rules, program, refused) => ({ name: n, rules, program, refused });
 const type = (t) => change(["defs", "LIMIT", "type"], t);
@@ -389,6 +395,30 @@ const programs = {
     no("two columns with one label", ["IR-40"], change([...ROW, 1, "label"], "No"), "duplicate_label"),
     no("a label equal to the name", ["IR-40"], change([...ROW, 1, "label"], "sum"), "redundant_label"),
     no("a currency column for one currency", ["IR-41"], change([...ROW, 1, "currency_label"], "Unit"), "currency_label"),
+    ...[
+      ["one other name", ["Number"]],
+      ["two other names", ["Number", "Reference"]],
+      ["its own name as another name", ["no"]],
+    ].map(([n, value]) => ({ name: `a column with ${n}`, rules: ["IR-120"], program: change([...ROW, 0, "other_labels"], value) })),
+    { name: "a column whose first name is that of the field", rules: ["IR-120"], program: change([...ROW, 1, "other_labels"], ["Amount"]) },
+    { name: "a currency column with another name", rules: ["IR-120"], program: anyMoney({ other_currency_labels: ["Currency"] }) },
+    no("no other name in the list", ["IR-120"], change([...ROW, 0, "other_labels"], []), "wrong_shape"),
+    no("other names that are no list", ["IR-120"], change([...ROW, 0, "other_labels"], "Number"), "wrong_shape"),
+    no("another name that is empty", ["IR-120"], change([...ROW, 0, "other_labels"], [""]), "wrong_shape"),
+    no("another name with a hidden sign", ["IR-120"], change([...ROW, 0, "other_labels"], ["Num\u200bber"]), "text_control"),
+    no("the first name again", ["IR-120"], change([...ROW, 0, "other_labels"], ["No"]), "duplicate_label"),
+    no("the name of the field again", ["IR-120"], change([...ROW, 1, "other_labels"], ["sum"]), "duplicate_label"),
+    no("another name twice", ["IR-120"], change([...ROW, 0, "other_labels"], ["Number", "Number"]), "duplicate_label"),
+    no("another name that is the name of another column", ["IR-120"], change([...ROW, 0, "other_labels"], ["sum"]), "duplicate_label"),
+    no("another name of two columns", ["IR-120"], inside(change([...ROW, 0, "other_labels"], ["Number"]), [...ROW, 1, "other_labels"], ["Number"]), "duplicate_label"),
+    no("another name that is the name of the currency column", ["IR-120"], anyMoney({ other_labels: ["Unit"] }), "duplicate_label"),
+    no("other names of no currency column", ["IR-120"], anyMoney({ currency_label: undefined, other_currency_labels: ["Currency"] }), "currency_label"),
+    no("other names of a currency column for one currency", ["IR-120"], change([...ROW, 1, "other_currency_labels"], ["Currency"]), "currency_label"),
+    no("no other name of the currency column in the list", ["IR-120"], anyMoney({ other_currency_labels: [] }), "wrong_shape"),
+    no("other names for the values of an enum", ["IR-120"], change(["defs", "Kind"], { kind: "enum", values: [{ name: "one", other_labels: ["One"] }] }), "unknown_field"),
+    { name: "a workbook whose sheet is not named", rules: ["IR-90"], program: unnamed() },
+    no("a sheet without a name and without a type", ["IR-90"], inside(unnamed(), [...STEPS, 0, "value", "named"], undefined), "argument_count"),
+    no("a sheet with two names", ["IR-90"], inside(unnamed(), [...STEPS, 0, "value", "args"], [name("list"), text("A"), text("B")]), "argument_count"),
     no("a field source that is no origin", ["IR-32"], change([...ROW, 0, "name"], "source"), "reserved_field"),
     no("no owner", ["IR-42"], change([...W, "owner"], undefined), "missing_field"),
     no("an owner that is no role", ["IR-42"], change([...W, "owner"], "list"), "unresolved_name"),
@@ -432,6 +462,7 @@ const swap = (n, rules, a, b, more = {}) => {
   if (!SMALL.includes(a)) throw new Error(`${n}: ${a} is not in the text`);
   return { name: n, rules, text: SMALL.replace(a, () => b), ...more };
 };
+const whole = { op: "binary", fn: "or", left: { op: "binary", fn: ">", left: call("len", [name("no")]), right: int(0) }, right: { op: "bool", value: true } };
 const same = { expect: { digest: programDigest(small()) } };
 const bytes = (s) => Buffer.from(s, "utf8");
 const TWO = "contract Two(a: Row, b: Row) { accept no \"Same\" by static a.no == b.no }\n";
@@ -470,6 +501,16 @@ const texts = {
     swap("definitions in another order", ["IR-114"], 'role clerk "Clerk"\ninput list: File "List"\n', 'input list: File "List" class confidential\nrole clerk "Clerk"\n', same),
     swap("caps in another order, a trailing comma", ["IR-114"], "[fs.read(list), fs.write_new(out)]", "[fs.write_new(out), fs.read(list),]", same),
     swap("a label equal to the name", ["IR-114"], "sum: Money<TRY>", 'sum: Money<TRY> "sum"', same),
+    swap("a column with other names", ["IR-120"], 'no: Text "No"', 'no: Text "No" or "Number" or "Reference"', { expect: { digest: programDigest(change([...ROW, 0, "other_labels"], ["Number", "Reference"])) } }),
+    swap("a column whose first name is that of the field", ["IR-120"], "sum: Money<TRY>", 'sum: Money<TRY> "sum" or "Amount"', { expect: { digest: programDigest(change([...ROW, 1, "other_labels"], ["Amount"])) } }),
+    swap("a currency column with another name and a limit", ["IR-120"], "sum: Money<TRY>", 'sum: Money "Amount" or "Total" currency "Unit" or "Currency" where len(no) > 0 or true', {
+      expect: { digest: programDigest(anyMoney({ label: "Amount", other_labels: ["Total"], other_currency_labels: ["Currency"], where: whole })) },
+    }),
+    swap("another name without a first one", ["IR-120"], 'no: Text "No"', 'no: Text or "No"', { refused: "syntax" }),
+    swap("an or without another name", ["IR-120"], 'no: Text "No"', 'no: Text "No" or', { refused: "syntax" }),
+    swap("another name that is no text", ["IR-120"], 'no: Text "No"', 'no: Text "No" or Number', { refused: "syntax" }),
+    swap("a value of an enum with another name", ["IR-120"], 'b "B"', 'b "B" or "C"', { refused: "syntax" }),
+    { name: "a workbook whose sheet is not named", rules: ["IR-90"], text: SMALL.replace("{read_csv, write_new_csv}", "{write_new_csv}\nuse adapters.excel.{read_sheet}").replace("read_csv(list", "read_sheet(list") },
     swap("an hour in minutes", ["IR-114"], "time: 5m", "time: 60m", { expect: { digest: programDigest(change([...W, "budget", "time_minutes"], 60)) } }),
     swap("the same hour", ["IR-114"], "time: 5m", "time: 1h", { expect: { digest: programDigest(change([...W, "budget", "time_minutes"], 60)) } }),
     swap("a use that is never called", ["IR-115"], "{unique}", "{unique, filter}", same),

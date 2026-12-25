@@ -135,7 +135,7 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 | `Answered<T, A>` | `row: T`, `answer: A` |
 | `Rejected` | `source: SourceRef`, `reason: Text`, `raw: Text` |
 | `Document` | `name: Text`, `text: Text` |
-| `EInvoice<C>` | `invoice_no: Text`, `kind: InvoiceKind`, `issue_date: Date`, `seller_vkn: Text`, `seller_name: Text`, `iban: Option<Text>`, `net: Money<C>`, `vat: Money<C>`, `total: Money<C>`, `remarks: Option<Text>`; see IR-118 |
+| `EInvoice<C>` | `invoice_no: Text`, `kind: InvoiceKind`, `issue_date: Date`, `seller_vkn: Text`, `seller_name: Text`, `iban: Option<Text>`, `buyer_vkn: Text`, `buyer_name: Text`, `ettn: Text`, `net: Money<C>`, `vat: Money<C>`, `withheld: Money<C>`, `total: Money<C>`, `remarks: List<Text>`; see IR-118 |
 | `InvoiceKind` | enum `sale`, `refund` |
 
 - **IR-30** (vector). A type MUST have the arguments the table gives it.
@@ -150,15 +150,21 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
   a reader never chooses between two answers:
   - `seller_vkn` and `seller_name` are the tax number and the name of the party
     that the invoice names as its supplier, also in a refund;
+  - `buyer_vkn` and `buyer_name` are those of the party that it names as its
+    customer, also in a refund;
+  - `ettn` is the number that no two e-invoices share, in small letters;
   - `iban` is the account to pay to, as it is written but without white space,
     and `None` when the invoice names none. Several different accounts are all
     in it, in their order and with `, ` between them. Such a text is equal to
     no account, so a comparison with one does not hold;
-  - `net` is the amount before tax, `vat` the VAT alone, and `total` what is to
-    be paid, after withholding and prepayment;
+  - `net` is the amount before tax, `vat` the VAT alone, `withheld` the tax that
+    the buyer pays to the state in place of the seller, zero when there is none,
+    and `total` what is to be paid, after withholding and prepayment;
   - `remarks` holds every remark of the invoice, of how it is paid and of its
-    lines, in their order, without white space at both ends of each and with a
-    line feed between them. It is `None` when there is none.
+    lines, in their order and without white space at both ends of each. The list
+    is empty when there is none. One remark is left out of it: one that is the
+    amount in words and nothing else, and the amount is exactly `total`. The
+    reader notes it (IR-108). The words that a remark starts with never decide.
 
   Which element of an e-invoice each field is read from, the page of the adapter
   says.
@@ -170,7 +176,7 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
 | `role` | `label` |
 | `input` | `type` `File` or `Folder`, `label`, `class` |
 | `output` | `type` `Folder`, `label` |
-| `record` | `fields`: `name`, `type`, optional `label`, `currency_label`, `where` |
+| `record` | `fields`: `name`, `type`, optional `label`, `other_labels`, `currency_label`, `other_currency_labels`, `where` |
 | `enum` | `values`: `name`, optional `label` |
 | `const` | `type`, `value` |
 | `contract` | `params`, at least one, `accept`: `name`, `label`, `by` |
@@ -183,6 +189,19 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
   (`redundant_label`).
 - **IR-41** (vector). `currency_label` stands only on a plain `Money`. Refused
   as `currency_label`.
+- **IR-120** (vector). A column may have more than one name: `other_labels` are
+  the other names of the column of the field, and `other_currency_labels` those
+  of its currency column. Each is a list that is not empty, in the order of the
+  text. Two names in a record MUST NOT be equal, whichever column they belong to
+  (`duplicate_label`). `other_currency_labels` stands only beside
+  `currency_label`. Refused as `currency_label`. In the text form the other
+  names follow the first one, each after `or`. The first name is always
+  written before them, also when it is that of the field.
+- **IR-121** (case). A reader takes the column that has one of these names. When
+  the file has two of the names of one column, the read is refused as
+  `column_twice`, and when it has none, as `column_missing`. A name that is not
+  in the program is never taken for another. What the program writes, and what a
+  person is shown, has the first name.
 - **IR-42** (vector). A workflow MUST have an `owner`, refused as `missing_field`,
   and the owner MUST be a role of the program, refused as `unresolved_name`. The
   owner approves the program before it runs.
@@ -426,13 +445,18 @@ Adapters:
 
 | Library | Functions |
 |---|---|
-| `adapters.excel` | `read_sheet(input, "…", as: T)`, `sheet(name, t)`, `write_new_workbook(output, name, [sheet(…), …])` |
+| `adapters.excel` | `read_sheet(input, "…"?, as: T)`, `sheet(name, t)`, `write_new_workbook(output, name, [sheet(…), …])` |
 | `adapters.csv` | `read_csv(input, as: T)`, `write_new_csv(output, name, t)` |
 | `adapters.efatura` | `read_efatura(input, currency: CUR)` |
 | `adapters.text` | `read_text_folder(input)` |
 | `adapters.tr_checks` | `valid_vkn(t)`, `valid_tckn(t)`, `valid_iban(t)` |
 
 Every read returns `.rows` and `.rejected`.
+
+- **IR-122** (case). `read_sheet` without the name of a sheet reads the only
+  sheet of the workbook. When the workbook has more than one, the read is refused
+  as `sheet_unclear`. Every sheet counts, also a hidden one and one that holds a
+  chart. The origin of a row has the name of the sheet that was read.
 
 - **IR-108** (case). What a reader noticed and did not refuse, such as a hidden
   row or a remark, is a note of the read. No value of the program holds it, and
@@ -644,7 +668,8 @@ definition = "role" name text
            | "workflow" Name params "->" type "owner" name "caps" "[" list(cap) "]"
              "budget" "{" list(limit) "}" body
 class      = "public" | "internal" | "confidential" | "restricted"
-field      = member ":" type [ text ] [ "currency" text ] [ "where" expr ]
+field      = member ":" type [ text { "or" text } ]
+             [ "currency" text { "or" text } ] [ "where" expr ]
 value      = member [ text ]
 criterion  = "accept" member text "by" "static" expr
            | "accept" member text "by" "human" "." "approve" "(" "role" ":" name [ "," ] ")"

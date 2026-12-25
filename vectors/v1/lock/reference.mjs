@@ -204,34 +204,41 @@ export function checkAdapter(d) {
   }
 }
 
+function checkModel(m) {
+  shape(m, ["destination", "effort", "endpoint", "max_output_tokens", "model", "provider", "revision", "secret"]);
+  if (m.revision !== null) filled(m.revision);
+  string(m.provider, /^[a-z][a-z0-9_]*$/);
+  filled(m.model);
+  if (m.effort !== null) filled(m.effort);
+  if (m.secret !== null) filled(m.secret);
+  integer(m.max_output_tokens, 1);
+  let u;
+  try {
+    u = new URL(string(m.endpoint));
+  } catch (e) {
+    if (e instanceof Refusal) throw e;
+    refuse("binding", "endpoint");
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  if (!(u.protocol === "https:" || (u.protocol === "http:" && local)) || u.username || u.password || /[?#]/.test(m.endpoint)) refuse("binding", "endpoint");
+  if (m.destination !== null) {
+    shape(m.destination, ["company", "country"]);
+    filled(m.destination.company);
+    string(m.destination.country, /^[A-Z]{2}$/);
+  }
+  if ((m.destination === null) !== local) refuse("binding", "destination");
+}
 export function checkBinding(d) {
   format(d, "binding");
-  shape(d, ["format", "model", "package", "roles", "secrets"], [], { models_by_step: "models_by_step" });
+  shape(d, ["format", "model", "package", "roles", "secrets"], ["models_by_step"]);
   checkDigest(d.package);
-  if (d.model !== null) {
-    const m = d.model;
-    shape(m, ["destination", "effort", "endpoint", "max_output_tokens", "model", "provider", "revision", "secret"]);
-    if (m.revision !== null) filled(m.revision);
-    string(m.provider, /^[a-z][a-z0-9_]*$/);
-    filled(m.model);
-    if (m.effort !== null) filled(m.effort);
-    if (m.secret !== null) filled(m.secret);
-    integer(m.max_output_tokens, 1);
-    let u;
-    try {
-      u = new URL(string(m.endpoint));
-    } catch (e) {
-      if (e instanceof Refusal) throw e;
-      refuse("binding", "endpoint");
+  if (d.model !== null) checkModel(d.model);
+  if (has(d, "models_by_step")) {
+    for (const n of map(d.models_by_step)) {
+      string(n, NAME);
+      checkModel(d.models_by_step[n]);
     }
-    const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
-    if (!(u.protocol === "https:" || (u.protocol === "http:" && local)) || u.username || u.password || /[?#]/.test(m.endpoint)) refuse("binding", "endpoint");
-    if (m.destination !== null) {
-      shape(m.destination, ["company", "country"]);
-      filled(m.destination.company);
-      string(m.destination.country, /^[A-Z]{2}$/);
-    }
-    if ((m.destination === null) !== local) refuse("binding", "destination");
+    if (map(d.models_by_step).length === 0) refuse("binding", "models_by_step");
   }
   for (const n of map(d.roles)) {
     string(n, NAME);
@@ -248,10 +255,38 @@ export function checkBinding(d) {
     }
   }
 }
+export function modelSteps(program) {
+  const out = [];
+  const walk = (x) => {
+    if (typeof x !== "object" || x === null) return;
+    if (x.do === "let" && x.value.op === "call" && x.value.fn === "infer_each") out.push(x.name);
+    if (Array.isArray(x.steps)) {
+      walk(x.steps);
+      return walk(x.result);
+    }
+    if (x.op === "if") return [x.cond, x.then, x.else].forEach(walk);
+    Object.values(x).forEach(walk);
+  };
+  for (const d of Object.values(program.defs)) if (d.kind === "workflow") walk(d.body);
+  return out;
+}
+export function sample(run, rows, most) {
+  const rank = (row) => digest({ format: "mandate/sample/1.0", row, run });
+  return Array.from({ length: rows }, (_, row) => [rank(row), row])
+    .sort((a, b) => compareUtf16(a[0], b[0]))
+    .slice(0, most)
+    .map((x) => x[1])
+    .sort((a, b) => a - b);
+}
 export function bind(program, K, adapters, d) {
   checkBinding(d);
   if (d.package !== K) refuse("binding_package");
   if ((d.model !== null) !== program.features.includes("infer")) refuse("binding", "model");
+  if (has(d, "models_by_step")) {
+    const steps = modelSteps(program);
+    const own = map(d.models_by_step);
+    if (own.some((n) => steps.filter((x) => x === n).length !== 1) || own.length === steps.length) refuse("binding", "models_by_step");
+  }
   const roles = Object.keys(program.defs).filter((n) => program.defs[n].kind === "role").sort(compareUtf16);
   if (write(roles) !== write(map(d.roles))) refuse("binding", "roles");
   const need = {};

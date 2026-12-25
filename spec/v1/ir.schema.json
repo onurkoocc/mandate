@@ -101,7 +101,9 @@
                   "name": { "$ref": "#/$defs/Name" },
                   "type": { "$ref": "#/$defs/Type" },
                   "label": { "$ref": "#/$defs/Label" },
+                  "other_labels": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Label" } },
                   "currency_label": { "$ref": "#/$defs/Label" },
+                  "other_currency_labels": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Label" } },
                   "where": { "$ref": "#/$defs/Expression" }
                 }
               }

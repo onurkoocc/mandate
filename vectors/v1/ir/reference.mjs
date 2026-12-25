@@ -81,7 +81,7 @@ const WRITE = { file: "write" };
 export const LIBRARIES = {
   "std.table": TABLE,
   "adapters.excel": {
-    read_sheet: f(["input", "text"], { named: { as: "type" }, ...READ }),
+    read_sheet: f(["input", "text"], { least: 1, named: { as: "type" }, ...READ }),
     sheet: f(["e", "e"]),
     write_new_workbook: f(["output", "e", "sheets"], WRITE),
   },
@@ -303,7 +303,7 @@ export function checkProgram(p) {
     if (["desc", "sheet"].includes(e.fn) && !inPlace) refuse("wrong_place", e.fn);
     if (cx.pure && (g.person || g.model || g.file)) refuse("not_pure", e.fn);
     if (g.file === "write" && !cx.workflow) refuse("wrong_place", e.fn);
-    if (g.rest ? args.length < g.args.length : args.length !== g.args.length) refuse("argument_count", e.fn);
+    if (args.length < (g.least ?? g.args.length) || (!g.rest && args.length > g.args.length)) refuse("argument_count", e.fn);
     for (const n of Object.keys(named)) if (!has(g.named, n) && !has(g.optional, n)) refuse("unknown_argument", n);
     for (const n of Object.keys(g.named)) if (!has(named, n)) refuse("argument_count", `${n} is missing`);
     args.forEach((x, i) => argument(g.args[i] ?? g.rest, x, scope, cx, e.fn));
@@ -587,7 +587,8 @@ export function checkProgram(p) {
         if (seen.has(x.name)) refuse("duplicate_item", x.name);
         seen.add(x.name);
         if (has(x, "label") && label(x.label) === x.name) refuse("redundant_label", x.name);
-        for (const l of [x.label ?? x.name, ...(has(x, "currency_label") ? [label(x.currency_label)] : [])]) {
+        const more = (k) => (has(x, k) ? array(x[k], 1).map(label) : []);
+        for (const l of [x.label ?? x.name, ...more("other_labels"), ...(has(x, "currency_label") ? [label(x.currency_label)] : []), ...more("other_currency_labels")]) {
           if (labels.has(l)) refuse("duplicate_label", l);
           labels.add(l);
         }
@@ -608,10 +609,11 @@ export function checkProgram(p) {
         break;
       case "record": {
         const fields = items(d.fields, (x) => {
-          shape(x, ["name", "type"], ["currency_label", "label", "where"]);
+          shape(x, ["name", "type"], ["currency_label", "label", "other_currency_labels", "other_labels", "where"]);
           type(x.type);
           if (x.name === "source" && x.type.name !== "SourceRef") refuse("reserved_field", "source");
           if (has(x, "currency_label") && !(x.type.name === "Money" && !has(x.type, "currency"))) refuse("currency_label", x.name);
+          if (has(x, "other_currency_labels") && !has(x, "currency_label")) refuse("currency_label", x.name);
         });
         for (const x of d.fields) if (has(x, "where")) expr(x.where, fields, { pure: true });
         break;

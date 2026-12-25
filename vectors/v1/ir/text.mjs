@@ -312,8 +312,17 @@ class Parser {
         const x = { name: this.field() };
         this.need(":");
         x.type = this.type();
-        this.label(x.name, x);
-        if (this.eat("currency")) x.currency_label = this.constant();
+        const others = (key) => {
+          while (this.eat("or")) (x[key] ??= []).push(this.constant());
+        };
+        if (this.c.k === "text") {
+          this.label(x.name, x);
+          others("other_labels");
+        }
+        if (this.eat("currency")) {
+          x.currency_label = this.constant();
+          others("other_currency_labels");
+        }
         if (this.eat("where")) x.where = this.expr();
         return x;
       }),

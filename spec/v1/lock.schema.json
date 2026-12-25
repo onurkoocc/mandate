@@ -242,6 +242,12 @@
         "format": { "const": "mandate/binding/1.0" },
         "package": { "$ref": "#/$defs/Digest" },
         "model": { "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/Model" } ] },
+        "models_by_step": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/Model" }
+        },
         "roles": {
           "type": "object",
           "propertyNames": { "pattern": "^[a-z][A-Za-z0-9_]{0,63}$" },

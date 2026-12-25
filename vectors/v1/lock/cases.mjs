@@ -324,6 +324,8 @@ const near = {
 const far = { ...near, endpoint: "https://api.example.com/v1", secret: "made-up", destination: { company: "Made-up Inc.", country: "US" } };
 const need = (over = {}) => ({ features: [], roles: ["clerk"], package: K, adapter_secrets: {}, ...over });
 const infer = need({ features: ["infer"] });
+const steps = (...names) => need({ features: ["infer"], steps: names });
+const byStep = (models_by_step, model = near) => ({ ...binding, model, models_by_step });
 const secret = need({ adapter_secrets: { "adapters.csv": ["API_KEY"] } });
 const ownB = distinct();
 const bindings = {
@@ -331,6 +333,7 @@ const bindings = {
   about: "Local bindings, against what the package needs. Every valid one has its own digest.",
   run: (x) => {
     const p = { features: x.needs.features, defs: Object.fromEntries(x.needs.roles.map((n) => [n, { kind: "role" }])) };
+    if (x.needs.steps) p.defs.Run = { kind: "workflow", body: { result: {}, steps: x.needs.steps.map((name) => ({ do: "let", name, value: { op: "call", fn: "infer_each", args: [] } })) } };
     const from = Object.entries(x.needs.adapter_secrets).map(([name, secrets]) => ({ name, secrets }));
     return { digest: l.bind(p, x.needs.package, from, x.binding) };
   },
@@ -378,7 +381,22 @@ const bindings = {
     no("a role without a holder", ["LOCK-52"], { needs: need(), binding: { ...binding, roles: {} } }, "binding"),
     no("a role the program does not have", ["LOCK-52"], { needs: need(), binding: { ...binding, roles: { clerk: [holder], chief: [holder] } } }, "binding"),
     no("a secret missing", ["LOCK-53"], { needs: secret, binding }, "binding"),
-    no("the kept member models_by_step", ["LOCK-10"], { needs: need(), binding: { ...binding, models_by_step: {} } }, "unsupported_feature"),
+    { name: "another model for one step", rules: ["LOCK-50", "LOCK-57"], needs: steps("read", "review"), binding: byStep({ review: far }) },
+    { name: "another model for the other step", rules: ["LOCK-50", "LOCK-57"], needs: steps("read", "review"), binding: byStep({ read: far }) },
+    { name: "other models for two steps of three", rules: ["LOCK-57"], needs: steps("read", "review", "sort"), binding: byStep({ read: far, sort: { ...near, model: "made-up-model-2" } }) },
+    { name: "a step beside two of one name", rules: ["LOCK-57"], needs: steps("read", "review", "review"), binding: byStep({ read: { ...far, model: "made-up-model-3" } }) },
+    no("no step in models_by_step", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep({}) }, "binding"),
+    no("models_by_step as null", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep(null) }, "wrong_shape"),
+    no("models_by_step as a list", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep([far]) }, "wrong_shape"),
+    no("a step that is no name", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep({ "The review": far }) }, "wrong_shape"),
+    no("a step without a model", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep({ review: null }) }, "wrong_shape"),
+    no("a step whose model has another member", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep({ review: { ...far, max_class: "public" } }) }, "unknown_field"),
+    no("a step whose model is elsewhere and does not say where", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep({ review: { ...far, destination: null } }) }, "binding"),
+    no("a step that the program does not have", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep({ look: far }) }, "binding"),
+    no("a step whose name two steps have", ["LOCK-57"], { needs: steps("read", "review", "review"), binding: byStep({ review: far }) }, "binding"),
+    no("no step left for the model of the binding", ["LOCK-57"], { needs: steps("read", "review"), binding: byStep({ read: far, review: far }) }, "binding"),
+    no("a model for a step and none for the rest", ["LOCK-51", "LOCK-57"], { needs: steps("read", "review"), binding: byStep({ review: far }, null) }, "binding"),
+    no("a model for a step of a program that calls none", ["LOCK-57"], { needs: need(), binding: byStep({ review: far }, null) }, "binding"),
     no("a path in a binding", ["LOCK-10"], { needs: need(), binding: { ...binding, inputs: { list: "made-up" } } }, "unknown_field"),
   ],
 };
@@ -439,6 +457,68 @@ const settings = {
   ],
 };
 
+const INFER = `mandate @ 1.0
+module office.steps @ 1.0
+use std.table.{infer_each}
+use adapters.text.{read_text_folder}
+role owner "Owner"
+input notes: Folder "Notes"
+type Got = { n: Int }
+workflow Run(more: Bool) -> Int
+  owner owner
+  caps [fs.read(notes), model.infer(max_class: public)]
+  budget { time: 5m, tokens: 1k, spend: 1.00 USD }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none expected")
+BODY
+}
+`;
+const asks = (name) => `  let ${name} = infer_each(d.rows, as: Got, give: x => x.text, prompt: "Read it.")
+  ignore(${name}.done, "made up")
+  ignore(${name}.failed, "made up")`;
+const inText = (name, rules, body, expect) => ({ name, rules, text: INFER.replace("BODY", body), expect: { steps: JSON.stringify(expect) } });
+const named = {
+  file: "lock/steps.json",
+  about: "The names of the steps that call a model, in the order of the text. `steps` is a JSON list as a text.",
+  run: (x) => ({ steps: JSON.stringify(l.modelSteps(readProgramText(x.text))) }),
+  cases: [
+    inText("one step", ["LOCK-57"], `${asks("read")}\n  1`, ["read"]),
+    inText("two steps, not in the order of their names", ["LOCK-57"], `${asks("second")}\n${asks("first")}\n  1`, ["second", "first"]),
+    inText("a step inside a branch", ["LOCK-57"], `${asks("read")}\n  if more {\n${asks("again")}\n  1\n  } else { 2 }`, ["read", "again"]),
+    inText("one name in two branches", ["LOCK-57"], `  if more {\n${asks("read")}\n  1\n  } else {\n${asks("read")}\n  2\n  }`, ["read", "read"]),
+  ],
+};
+
+const RUN = "00000000-0000-4000-8000-000000000001";
+const OTHER_RUN = "00000000-0000-4000-8000-000000000002";
+const S = (name, run, rows, sample_rows, more = {}) => ({ name, rules: ["LOCK-18"], run, rows, sample_rows, ...more });
+const sample = {
+  file: "lock/sample.json",
+  about: "Which of the `rows` rows that nobody decided a run shows for a check. `shown` is a JSON list of their places, as a text.",
+  run: (x) => ({ shown: JSON.stringify(l.sample(x.run, x.rows, x.sample_rows)) }),
+  cases: [
+    S("some of many rows", RUN, 300, 10),
+    S("as many rows in another run", OTHER_RUN, 300, 10),
+    S("one row more in the run", RUN, 301, 10),
+    S("one row more in the setting", RUN, 300, 11),
+    S("one of two rows", RUN, 2, 1),
+    S("one of two rows in another run", OTHER_RUN, 2, 1),
+    S("as many as there are", RUN, 5, 5, { expect: { shown: "[0,1,2,3,4]" } }),
+    S("fewer than the setting", RUN, 3, 10, { expect: { shown: "[0,1,2]" } }),
+    S("no row", RUN, 0, 10, { expect: { shown: "[]" } }),
+    S("a setting of none", RUN, 10, 0, { expect: { shown: "[]" } }),
+    S("the most that the setting allows", RUN, 1500, 1000),
+  ],
+};
+{
+  const shown = (n) => JSON.parse(sample.run(sample.cases[n]).shown);
+  const first = (list) => list.every((x, i) => x === i);
+  if ([0, 1, 3].some((n) => first(shown(n)) || shown(n).length !== sample.cases[n].sample_rows)) throw new Error("the sample is the first rows");
+  if (JSON.stringify(shown(0)) === JSON.stringify(shown(1))) throw new Error("two runs show the same rows");
+  if (!shown(0).every((x) => shown(3).includes(x))) throw new Error("a stricter setting shows other rows");
+}
+
 const separate = {
   file: "lock/separate.json",
   about: "K, B and T of one package with a model and a tariff.",
@@ -457,4 +537,4 @@ const separate = {
 
 export const page = "lock.md";
 export const schemas = ["lock.schema.json"];
-export const groups = [files, packages, sources, libraries, closure, adapters, bindings, tariffs, settings, separate];
+export const groups = [files, packages, sources, libraries, closure, adapters, bindings, named, tariffs, settings, sample, separate];
