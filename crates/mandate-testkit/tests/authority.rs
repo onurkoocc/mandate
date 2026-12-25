@@ -116,7 +116,7 @@ const DIRECT: &[(&str, &[&str])] = &[
 /// its `zbus` is built with TCP and with starting a process, and takes the
 /// address of the bus from the environment (`DBUS_SESSION_BUS_ADDRESS`). So
 /// `mandate-vault` has to refuse every address that is not `unix:` before it
-/// connects. It connects to nothing so far.
+/// connects, and it does.
 const CARRIERS: &[(&str, &[&str])] = &[
     ("aws-lc-rs", &["rustls", "rustls-webpki"]),
     ("rcgen", &["mandate-net"]),
