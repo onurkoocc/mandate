@@ -83,13 +83,13 @@ fn outcome(profile: &Profile, answer: &Answer) -> Outcome {
 /// said is passed on.
 pub(crate) fn read(profile: &Profile, answer: &Answer) -> Asked {
     let refused = |name: &str| Asked::Refused(name.to_owned());
+    let is_last = header(answer, "x-should-retry") == Some("false");
     match outcome(profile, answer) {
-        Outcome::Busy if header(answer, "x-should-retry") == Some("false") => {
-            refused("model_unavailable")
-        }
+        Outcome::Busy if is_last => refused("model_unavailable"),
         Outcome::Busy => Asked::Throttled(after(answer)),
         Outcome::Credit => refused("model_credit"),
         Outcome::Key => refused("model_key"),
+        Outcome::Lost if is_last => Asked::Held("model_failed".to_owned()),
         Outcome::Lost => Asked::Lost,
         Outcome::Missing => refused("model_missing"),
         Outcome::Request => refused("model_request"),

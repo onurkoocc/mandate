@@ -1,6 +1,7 @@
 //! The network gate of Mandate 1.0: the only place of the product that opens a
-//! connection. [`gate::Gate::send`] is the only way out, and it wants a
-//! [`permission::Permission`], which no code outside this crate can make.
+//! connection. The [`gate::Gate`] is the only way out. What a run asks goes with
+//! a [`permission::Permission`], which no code outside this crate can make. What
+//! no run asks is an [`errand`], which has no place for a document.
 //!
 //! No other crate names `std::net` or depends on the HTTP and TLS crates. One
 //! dependency elsewhere could connect: the D-Bus client of `mandate-vault`,
@@ -14,6 +15,7 @@
 
 mod addresses;
 mod endpoint;
+pub mod errand;
 pub mod gate;
 pub mod outcome;
 pub mod permission;

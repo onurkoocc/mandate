@@ -170,7 +170,14 @@ fn an_answer_that_did_not_come_is_lost() {
         assert_eq!(asked, Asked::Lost, "{provider}");
     }
     let stop = [("x-should-retry", "false")];
-    assert_eq!(answered("anthropic", 500, &stop, ""), Asked::Lost);
+    for (provider, ..) in BOUND {
+        for status in [500, 502, 504] {
+            let asked = answered(provider, status, &stop, "");
+            assert_eq!(asked, held("model_failed"), "{provider} {status}");
+        }
+        let again = [("x-should-retry", "true")];
+        assert_eq!(answered(provider, 500, &again, ""), Asked::Lost);
+    }
     for name in ["answer_late", "connection_lost"] {
         let service = Service::default().fails(Kind::Lost, name);
         let (asked, left) = service.ask(&request(), &bound("openai"), Some(KEY));
@@ -183,7 +190,7 @@ fn an_answer_that_did_not_come_is_lost() {
 fn an_address_that_redirects_is_not_asked_again() {
     let service = Service::default().fails(Kind::Lost, "model_redirected");
     let (asked, left) = service.ask(&request(), &bound("openai"), Some(KEY));
-    assert_eq!(asked, refused("model_redirected"));
+    assert_eq!(asked, held("model_redirected"));
     assert_eq!(left.unwrap().bytes_out, 700);
     for provider in ["ollama", "lmstudio"] {
         let service = Service::default().fails(Kind::Lost, "model_redirected");
@@ -194,21 +201,24 @@ fn an_address_that_redirects_is_not_asked_again() {
 }
 
 #[test]
-fn what_the_gate_refuses_has_a_name_of_the_engine() {
-    for (name, said) in [
-        ("tls_private_root", "tls_private_root"),
-        ("proxy_unsupported", "proxy_unsupported"),
-        ("egress_class", "egress_not_approved"),
-        ("egress_path", "egress_not_approved"),
-        ("request_too_large", "model_request"),
-        ("model_request", "model_request"),
-        ("proxy_auth_required", "model_unavailable"),
-        ("tls_certificate", "model_unavailable"),
-        ("address_private", "model_unavailable"),
+fn what_the_gate_refuses_keeps_its_name() {
+    for name in [
+        "address_private",
+        "egress_class",
+        "egress_path",
+        "endpoint",
+        "model_request",
+        "proxy_auth_required",
+        "proxy_refused",
+        "proxy_unsupported",
+        "request_too_large",
+        "tls_certificate",
+        "tls_private_root",
+        "tls_refused",
     ] {
         let service = Service::default().fails(Kind::Refused, name);
         let (asked, left) = service.ask(&request(), &bound("openai"), Some(KEY));
-        assert_eq!((asked, left), (refused(said), None), "{name}");
+        assert_eq!((asked, left), (refused(name), None));
     }
 }
 

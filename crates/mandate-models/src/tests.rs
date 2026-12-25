@@ -9,6 +9,7 @@
 mod answers;
 mod bodies;
 mod errors;
+mod exams;
 mod ollama;
 mod prices;
 mod profiles;
@@ -219,6 +220,10 @@ fn tokens(input: i64, cache_read: i64, cache_write: i64, output: i64) -> Option<
 
 fn lm_studio() -> Service {
     Service::default().says(200, &[], r#"{"error":"Unexpected endpoint"}"#)
+}
+
+fn held(name: &str) -> Asked {
+    Asked::Held(name.to_owned())
 }
 
 fn refused(name: &str) -> Asked {

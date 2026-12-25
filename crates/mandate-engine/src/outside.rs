@@ -126,7 +126,9 @@ pub enum Asked {
         revision: Option<String>,
         /// Why the text is no answer although it is paid for: `model_refused`,
         /// `model_cut_off`, `model_empty` or `model_schema`. Its row is put
-        /// aside and not asked about again.
+        /// aside and not asked about again. After `model_changed` and
+        /// `model_not_local` no other row is asked about before a person has
+        /// looked, because each would be paid for in vain.
         fault: Option<String>,
     },
     /// The service asks to wait, for so many milliseconds when it says how
@@ -138,6 +140,10 @@ pub enum Asked {
     /// until somebody mends what the name says. `model_request` ends the run,
     /// because then the request itself is wrong.
     Refused(String),
+    /// It left, it may have cost something, and it must not be sent again
+    /// before a person has looked, for the reason that the name says:
+    /// `model_redirected` or `model_failed`.
+    Held(String),
     /// No answer came. It may have cost something.
     Lost,
     /// The process has to stop now.
