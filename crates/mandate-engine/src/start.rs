@@ -176,6 +176,8 @@ pub(crate) struct Ready {
     shares: Vec<Json>,
     /// Whether a model of it is not on this computer.
     leaves: bool,
+    /// The entries of the safe that it needs.
+    entries: BTreeSet<String>,
 }
 
 /// Holds an order to every rule that needs no ledger.
@@ -197,13 +199,9 @@ pub(crate) fn ready(
     let adapters = adapters(package, outside)?;
     let binding = bound(package, order.binding, &adapters)?;
     let tariffs = prices(flow, &binding, order.tariffs)?;
-    let mut entries = binding.secrets.values().flat_map(BTreeMap::values);
-    let mut of_models = models(&binding).filter_map(|model| model.secret.as_ref());
-    if entries.any(|entry| outside.places.secret(entry).is_none())
-        || of_models.any(|entry| outside.places.secret(entry).is_none())
-    {
-        return refuse("missing_secret");
-    }
+    let entries = binding.secrets.values().flat_map(BTreeMap::values);
+    let of_models = models(&binding).filter_map(|model| model.secret.as_ref());
+    let entries = entries.chain(of_models).cloned().collect();
     let mut paths = BTreeMap::new();
     for (name, one) in package.program.defs.iter() {
         let places = matches!(
@@ -247,7 +245,18 @@ pub(crate) fn ready(
         tariffs,
         shares: shares(package, &binding, order.binding, outside),
         leaves: models(&binding).any(|model| model.destination.is_some()),
+        entries,
     })
+}
+
+/// Whether the safe has every entry that a run needs. It is asked only after
+/// [`allowed`].
+pub(crate) fn opens(ready: &Ready, outside: &Outside<'_>) -> Result<(), Error> {
+    let mut entries = ready.entries.iter();
+    if entries.any(|entry| outside.places.secret(entry).is_none()) {
+        return refuse("missing_secret");
+    }
+    Ok(())
 }
 
 type Approved = (String, Json, Json, String);
@@ -295,6 +304,24 @@ fn approval(
         }
     }
     refuse("package_not_approved")
+}
+
+/// The approval on which data of a run may leave now, and its mode: the one
+/// that a start would find.
+pub(crate) fn leave(
+    tx: &mut Tx<'_>,
+    accepted: &Json,
+    settings: &Settings,
+) -> Result<Option<(String, String)>, Error> {
+    let Json::Object(accepted) = accepted else {
+        return Ok(None);
+    };
+    let mode = accepted.get("mode").and_then(as_text).unwrap_or_default();
+    match approval(tx, accepted, settings, !writes(mode)) {
+        Ok((id, _, _, approved)) => Ok(Some((id, approved))),
+        Err(Error::Refused(_)) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// The steps of `decision.md` for one envelope on this computer.

@@ -8,8 +8,9 @@ use crate::json::{NULL, as_text, get, int, list, text};
 /// The notes of the engine (JNL-5). A replay reads from them what came from
 /// outside; to every other reader they only tell something.
 ///
-/// `{"decision","mode"}`: in a mode that writes nothing, the approval that lets
-/// data leave for a model that is not on this computer.
+/// `{"decision","mode"}`: the approval that lets data leave for a model that is
+/// not on this computer, in a mode that writes nothing, or in any mode when it
+/// is another one than before.
 pub(crate) const LEAVE: &str = "x_egress";
 /// `{"steps":[{"step","tokens"}]}`: what each request has beside its texts.
 pub(crate) const SHARES: &str = "x_request_share";
@@ -52,14 +53,23 @@ pub(crate) struct Log {
     pub(crate) leave: Option<String>,
     /// The tokens of a request beside its texts, by step.
     pub(crate) shares: BTreeMap<String, i64>,
-    /// What this drive was told to wait before it asks again, by command.
-    pub(crate) pauses: BTreeMap<String, i64>,
+    /// How long to wait before a command is sent again. It outlives the worker,
+    /// until a person is asked.
+    pub(crate) pauses: BTreeMap<String, Pause>,
     /// Why this drive cannot ask again, by command.
     pub(crate) refused: BTreeMap<String, String>,
     /// How often this drive sent a command, by command.
     pub(crate) sent: BTreeMap<String, i64>,
-    /// How often this drive got no use of a send, by command and event.
+    /// How often this drive got no use of a send, by command and event. What a
+    /// service threw back is counted until a person is asked.
     pub(crate) failed: BTreeMap<(String, String), i64>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Pause {
+    pub(crate) ms: i64,
+    /// When it is over, in milliseconds since 1970.
+    pub(crate) until: i64,
 }
 
 pub(crate) struct Command {
@@ -137,8 +147,9 @@ impl Log {
         let kind = text(event, "type");
         self.cite(data);
         let command = || text(data, "command").to_owned();
+        let at = time_ms(text(event, "at")).unwrap_or_default();
         if self.run.state().is_end() && kind.starts_with("run_") {
-            self.ended = time_ms(text(event, "at")).unwrap_or_default();
+            self.ended = at;
         }
         let commit = |name: &str| as_text(get(get(data, name), "commit")).map(str::to_owned);
         if matches!(kind, "action_committed") {
@@ -156,8 +167,8 @@ impl Log {
         match kind {
             "lease_acquired" => {
                 self.sent.clear();
-                self.failed.clear();
-                self.pauses.clear();
+                self.failed.retain(|(_, of), _| of == "command_throttled");
+                self.pauses.retain(|_, pause| pause.until > at);
                 self.refused.clear();
             }
             "run_running" => {
@@ -175,13 +186,19 @@ impl Log {
                     .collect();
             }
             PAUSE => {
-                self.pauses.insert(command(), int(data, "ms"));
+                let ms = int(data, "ms");
+                let until = at.saturating_add(ms);
+                self.pauses.insert(command(), Pause { ms, until });
             }
             REFUSED => {
                 let reason = text(data, "reason").to_owned();
                 self.refused.insert(command(), reason);
             }
-            "run_attention_required" => text(data, "reason").clone_into(&mut self.attention),
+            "run_attention_required" => {
+                text(data, "reason").clone_into(&mut self.attention);
+                self.failed.clear();
+                self.pauses.clear();
+            }
             "budget_exceeded" => self.episodes = int(data, "episode"),
             "command_dispatched" => {
                 let one = Command {
@@ -192,6 +209,7 @@ impl Log {
                     fault: String::new(),
                     result: None,
                 };
+                self.pauses.remove(text(data, "command"));
                 self.commands.insert(command(), one);
             }
             "command_completed" | "command_throttled" | "charge_possible" => {

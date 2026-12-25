@@ -166,7 +166,7 @@ fn silence(tx: &mut Tx<'_>, run: &str, outside: &Outside<'_>) -> Result<i64, Err
     Ok(times.fold(STALE, i64::max))
 }
 
-fn stored(error: Error) -> mandate_ledger::Error {
+pub(crate) fn stored(error: Error) -> mandate_ledger::Error {
     match error {
         Error::Ledger(error) => error,
         Error::Stopped => mandate_ledger::Error::Stopped,
@@ -424,6 +424,7 @@ impl<'a> Engine<'a> {
         let ready = crate::start::ready(&order, &self.outside, &self.settings)?;
         let settings = self.settings.clone();
         self.read(|tx| crate::start::allowed(tx, &ready, &settings))?;
+        crate::start::opens(&ready, &self.outside)?;
         for (name, digest) in &ready.adapters {
             let started = self.outside.adapters.ready(name, digest);
             started.map_err(Error::Refused)?;

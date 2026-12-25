@@ -12,7 +12,7 @@ use mandate_runtime::{Dec, Fault as Broken, Int, Json, Value};
 use crate::eval;
 use crate::journal::{Journal, Look, Part, Plan, Planned, Step, halt};
 use crate::json::{NULL, as_int, as_text, get, int, number, object, optional, text, word};
-use crate::log::{Did, PAUSE, REFUSED, SENT};
+use crate::log::{Did, LEAVE, PAUSE, REFUSED, SENT};
 use crate::seam::{Approval, Ask, Core, Fault, Halted, Infer, Proof, Read, Stop, Verdict, Why};
 use crate::{Asked, Call, Called, Error, Outside, Permit, Sent, Settings, Tokens};
 
@@ -980,25 +980,39 @@ impl Drive<'_, '_, '_> {
         Ok(None)
     }
 
-    /// The leave to send the rows of a step to its model. Without the approval
-    /// that a start needs for it the run goes no further.
-    fn permit(&self, command: &str, model: &Json) -> Result<Permit, Stop> {
-        let accepted = &self.kit.accepted;
-        let decision = self.journal.log.leave.clone();
-        if decision.is_none() && get(model, "destination") != &NULL {
-            return named("egress_not_approved", Some(command));
+    /// The leave to send one request to a model, or `None` when that is not on
+    /// this computer and no approval counts for it now. The journal names each
+    /// approval that data leaves on.
+    fn permit(&mut self, model: &Json) -> Result<Option<Permit>, Stop> {
+        let kit = Rc::clone(&self.kit);
+        let accepted = &kit.accepted;
+        if get(model, "destination") != &NULL {
+            let settings = self.settings;
+            let found = self.journal.read(|tx| {
+                crate::start::leave(tx, accepted, settings).map_err(crate::engine::stored)
+            })?;
+            let Some((id, mode)) = found else {
+                return Ok(None);
+            };
+            if self.journal.log.leave.as_ref() != Some(&id) {
+                self.journal.commit(false, &mut |_| {
+                    let decision = ("decision", Part::Json(word(&id)));
+                    let mode = ("mode", Part::Json(word(&mode)));
+                    Ok(Plan::of(vec![event(LEAVE, [decision, mode])]))
+                })?;
+            }
         }
-        Ok(Permit {
+        Ok(Some(Permit {
             package: text(accepted, "package").to_owned(),
             binding: text(accepted, "binding").to_owned(),
             endpoint: text(model, "endpoint").to_owned(),
-            max_class: self.kit.max_class(),
+            max_class: kit.max_class(),
             mode: text(accepted, "mode").to_owned(),
-            decision,
-        })
+            decision: self.journal.log.leave.clone(),
+        }))
     }
 
-    /// Why nobody asks again now, as the events since the last lease say.
+    /// Why nobody asks again now, as the journal says.
     fn gives_up(&self, command: &str) -> Option<&str> {
         let log = &self.journal.log;
         if let Some(reason) = log.refused.get(command) {
@@ -1007,7 +1021,7 @@ impl Drive<'_, '_, '_> {
         if log
             .pauses
             .get(command)
-            .is_some_and(|ms| *ms > LONGEST_PAUSE)
+            .is_some_and(|pause| pause.ms > LONGEST_PAUSE)
         {
             return Some("model_busy");
         }
@@ -1065,6 +1079,9 @@ impl Drive<'_, '_, '_> {
                 })?;
                 return halt(Why::Rest);
             }
+            if !self.journal.is_replay() {
+                self.wait(command)?;
+            }
             let most = int(model, "max_output_tokens");
             let reserved = amounts(given, most, service.prices.as_ref())?;
             self.dispatch(command, "infer", of, request, &reserved)?;
@@ -1089,6 +1106,10 @@ impl Drive<'_, '_, '_> {
     ) -> Result<(), Stop> {
         let of = class(infer.class);
         let model = &service.model;
+        let unapproved = Nothing::Refused("egress_not_approved".to_owned());
+        if self.permit(model)?.is_none() {
+            return self.nothing(command, of, &unapproved, None);
+        }
         let places = self.outside.places;
         let entry = as_text(get(model, "secret"));
         let secret = entry.and_then(|entry| places.secret(entry));
@@ -1096,8 +1117,11 @@ impl Drive<'_, '_, '_> {
             let refused = Nothing::Refused(places.no_secret(entry));
             return self.nothing(command, of, &refused, None);
         }
+        let Some(permit) = self.permit(model)? else {
+            return self.nothing(command, of, &unapproved, None);
+        };
         let asked = self.outside.model;
-        let answer = asked.infer(request, model, secret.as_deref(), &service.permit);
+        let answer = asked.infer(request, model, secret.as_deref(), &permit);
         let left = asked.sent();
         let left = left.as_ref();
         let (raw, tokens, revision, fault) = match answer {
@@ -1136,7 +1160,7 @@ impl Drive<'_, '_, '_> {
     }
 
     /// Writes that an attempt brought nothing, and why. When asking again may
-    /// bring something, the run waits first.
+    /// bring something, it says how long to wait first.
     fn nothing(
         &mut self,
         command: &str,
@@ -1183,11 +1207,7 @@ impl Drive<'_, '_, '_> {
             }
             steps.extend(sent.map(|sent| sent_note(command, attempt, of, sent)));
             Ok(Plan::of(steps))
-        })?;
-        match pause {
-            Some(ms) if ms <= LONGEST_PAUSE => self.wait(ms),
-            _ => Ok(()),
-        }
+        })
     }
 
     /// How long to wait before the next attempt, or `None` when this was the
@@ -1217,10 +1237,15 @@ impl Drive<'_, '_, '_> {
         Some(base.saturating_add(more))
     }
 
-    /// Lets time pass while nothing is under way. A cancel or a halt ends it,
-    /// and the lease stays fresh.
-    fn wait(&mut self, ms: i64) -> Result<(), Stop> {
-        let mut left = ms;
+    /// Lets pass what is left of the time that the journal says to wait before a
+    /// command is sent again. A cancel or a halt ends it, and the lease stays
+    /// fresh.
+    fn wait(&mut self, command: &str) -> Result<(), Stop> {
+        let Some(pause) = self.journal.log.pauses.get(command).copied() else {
+            return Ok(());
+        };
+        let now = self.outside.host.now();
+        let mut left = pause.until.saturating_sub(now).min(pause.ms);
         while left > 0 {
             let slice = left.min(LOOK);
             if !self.outside.model.wait(slice) {
@@ -1240,7 +1265,6 @@ struct Service {
     /// The tokens of a request beside its texts; `None` in a run of a version
     /// that did not count them.
     share: Option<i64>,
-    permit: Permit,
 }
 
 /// The question that a program asks.
@@ -1333,7 +1357,8 @@ fn sent(asked: &Json, model: &Json, step: &str) -> Json {
 }
 
 /// What an answer costs at the prices of this minute, each kind of token at
-/// its own.
+/// its own. A count that no service can mean, or that no event can hold, is as
+/// good as none.
 fn cost(tokens: &Tokens, prices: Option<&Tariff>, now: i64) -> Option<Json> {
     let kinds = [
         tokens.input,
@@ -1345,6 +1370,7 @@ fn cost(tokens: &Tokens, prices: Option<&Tariff>, now: i64) -> Option<Json> {
     for kind in kinds {
         all = all.checked_add(kind).filter(|_| kind >= 0)?;
     }
+    let _ = Int::new(all)?;
     let Some(prices) = prices else {
         return Some(object([("tokens", number(all))]));
     };
@@ -1427,7 +1453,6 @@ impl Core for Drive<'_, '_, '_> {
         let service = Service {
             prices: self.prices(&model)?,
             share,
-            permit: self.permit(command, &model)?,
             model,
         };
         if !self.journal.log.maps.contains_key(command) {

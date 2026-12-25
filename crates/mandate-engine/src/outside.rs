@@ -144,14 +144,23 @@ pub enum Asked {
     Stopped,
 }
 
-/// The leave to send the data of one run to the model of one step. Only the
-/// engine makes one. For a model that is not on this computer it stands on an
-/// approval of the same package with the same binding.
+/// The leave to send one request to the model of one step. Only the engine
+/// makes one, for each request anew. For a model that is not on this computer
+/// it stands on an approval of the same package with the same binding, which
+/// still counted when the leave was made.
 ///
 /// ```compile_fail
 /// let permit = mandate_engine::Permit { mode: "live".to_owned() };
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// It is good for one request, so there is no second one like it:
+///
+/// ```compile_fail,E0308
+/// fn again(permit: &mandate_engine::Permit) -> mandate_engine::Permit {
+///     permit.clone()
+/// }
+/// ```
+#[derive(Debug)]
 pub struct Permit {
     pub(crate) package: String,
     pub(crate) binding: String,

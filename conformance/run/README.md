@@ -161,7 +161,8 @@ These cases fix them; the runtime follows, or the case is changed with a reason.
   `answer_expired`, `model_request`, which says that the request itself is wrong;
 - a row of `infer_each` fails: `model_refused`;
 - a run needs a person: `model_key` and `model_credit`, which the service refuses,
-  `model_busy`, a wait of more than a minute, and `model_unavailable`;
+  `model_busy`, a wait of more than a minute, `model_unavailable`, and
+  `egress_not_approved`, when the approval for an outside model has ended since the start;
 - a question is closed: `cancelled`.
 
 Where the page of a rule does give a name, the case uses that one.

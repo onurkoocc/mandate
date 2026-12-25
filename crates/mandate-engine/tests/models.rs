@@ -17,7 +17,8 @@ use mandate_ledger::raw_digest;
 use mandate_runtime::Json;
 
 use computer::{
-    Computer, Key, PROGRAM, approve, binding, count, get, journal, json, package_of, refused, text,
+    Computer, DAY, Key, PROGRAM, approve, approve_until, binding, count, get, journal, json,
+    package_of, refused, text,
 };
 
 const OUT: &str = r#"{"company":"Made Up Ltd","country":"US"}"#;
@@ -251,13 +252,13 @@ fn data_leaves_only_with_an_approval_of_this_package_and_binding() {
         let asked = computer.asked.borrow();
         let (_, sent_to, permit) = &asked[0];
         let decision = leave.first().map(|data| text(data, "decision"));
-        assert_eq!(permit.decision(), decision);
-        assert_eq!(permit.mode(), "test");
-        assert_eq!(permit.max_class(), Class::Confidential);
-        assert_eq!(permit.endpoint(), text(sent_to, "endpoint"));
-        assert_eq!(permit.package(), package.package_digest.as_str());
+        assert_eq!(permit.decision.as_deref(), decision);
+        assert_eq!(permit.mode, "test");
+        assert_eq!(permit.max_class, Class::Confidential);
+        assert_eq!(permit.endpoint, text(sent_to, "endpoint"));
+        assert_eq!(permit.package, package.package_digest.as_str());
         let accepted = of(&events, "run_accepted");
-        assert_eq!(permit.binding(), text(accepted[0], "binding"));
+        assert_eq!(permit.binding, text(accepted[0], "binding"));
         drop(asked);
         is_whole(&mut engine, &begun.run);
     }
@@ -273,11 +274,7 @@ fn a_key_that_is_gone_makes_the_run_wait_and_fails_no_row() {
     let input = rows(&["A-1", "B-1"]);
     let begun = engine.start(&package, &binding, &tariffs, "test", &input);
     assert_eq!(refused(begun), "missing_secret");
-    let put = |computer: &Computer| {
-        let entry = ("models".to_owned(), "made-up".to_owned());
-        computer.secrets.borrow_mut().extend([entry]);
-    };
-    put(&computer);
+    put_secret(&computer);
     *computer.during_request.borrow_mut() = Some(Box::new(|computer: &Computer| {
         computer.secrets.borrow_mut().clear();
     }));
@@ -293,7 +290,7 @@ fn a_key_that_is_gone_makes_the_run_wait_and_fails_no_row() {
         assert_eq!(computer.asked.borrow().len(), 1);
         assert_eq!(engine.resume(&run).unwrap().state, "attention_required");
     }
-    put(&computer);
+    put_secret(&computer);
     assert_eq!(engine.resume(&run).unwrap().state, "succeeded");
     assert_eq!(computer.asked.borrow().len(), 4);
     let events = journal(&mut engine, &run);
@@ -473,4 +470,254 @@ fn a_note_says_what_left_and_keeps_the_address_apart() {
             .all(|e| !e.to_canonical().contains("models.example"))
     );
     is_whole(&mut engine, &begun.run);
+}
+
+fn put_secret(computer: &Computer) {
+    let entry = ("models".to_owned(), "made-up".to_owned());
+    computer.secrets.borrow_mut().extend([entry]);
+}
+
+fn last_reason(events: &[Json]) -> &str {
+    let asks = of(events, "run_attention_required");
+    text(asks.last().unwrap(), "reason")
+}
+
+/// A run whose first request has to wait an hour, and whose approval has ended
+/// when it goes on: nothing leaves until there is a new one.
+fn ends_before_it_goes_on(name: &str, mode: &str, key: &Key, expires: Json, later: &[&Key]) {
+    let computer = Computer::new(name);
+    let package = package(&computer);
+    let away = bound(&package, key, &model("small", OUT, "\"models\""), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    put_secret(&computer);
+    let mut engine = computer.engine(&[key], None);
+    approve_until(&mut engine, &package, &away, mode, key, expires);
+    let mode = if mode == "live" { "live" } else { "test" };
+    let busy = Asked::Throttled(Some(3_600_000));
+    computer.answers.borrow_mut().push_back(busy);
+    let input = rows(&["A-1"]);
+    let begun = engine.start(&package, &away, &tariffs, mode, &input);
+    let run = begun.unwrap().run;
+    assert_eq!(last_reason(&journal(&mut engine, &run)), "model_busy");
+
+    computer.now.set(computer.now.get() + 40 * DAY);
+    computer.answers.borrow_mut().push_back(read(10, 5));
+    let mut engine = computer.engine(later, None);
+    let begun = engine.start(&package, &away, &tariffs, mode, &input);
+    assert_eq!(refused(begun), "egress_not_approved");
+    let reads = computer.secret_reads.get();
+    for _ in 0..2 {
+        assert_eq!(engine.resume(&run).unwrap().state, "attention_required");
+    }
+    assert_eq!(computer.asked.borrow().len(), 1);
+    assert_eq!(computer.secret_reads.get(), reads);
+    let events = journal(&mut engine, &run);
+    assert_eq!(last_reason(&events), "egress_not_approved");
+    assert_eq!(count(&events, "charge_possible"), 0);
+    is_whole(&mut engine, &run);
+
+    let key = Key::new(1);
+    let mut engine = computer.engine(&[&key], None);
+    is_whole(&mut engine, &run);
+    approve(&mut engine, &package, &away, "live", &key);
+    assert_eq!(engine.resume(&run).unwrap().state, "succeeded");
+    let events = journal(&mut engine, &run);
+    let leave = of(&events, "x_egress");
+    let named = text(leave.last().unwrap(), "decision");
+    let asked = computer.asked.borrow();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[1].2.decision.as_deref(), Some(named));
+    assert_ne!(asked[0].2.decision, asked[1].2.decision);
+    drop(asked);
+    is_whole(&mut engine, &run);
+}
+
+#[test]
+fn nothing_leaves_after_the_approval_has_expired() {
+    let key = Key::new(1);
+    let end = Json::Text("2027-01-16T09:00:00.000Z".to_owned());
+    ends_before_it_goes_on("expired", "supervised", &key, end.clone(), &[&key]);
+    ends_before_it_goes_on("expired-writes", "live", &key, end, &[&key]);
+}
+
+#[test]
+fn nothing_leaves_after_the_key_of_the_approval_has_ended() {
+    let key = Key::until(1, "2027-01-15T09:00:00.000Z");
+    ends_before_it_goes_on("key-ended", "supervised", &key, Json::Null, &[&key]);
+}
+
+#[test]
+fn nothing_leaves_after_the_key_of_the_approval_is_taken_away() {
+    let key = Key::new(1);
+    ends_before_it_goes_on("key-gone", "supervised", &key, Json::Null, &[]);
+}
+
+#[test]
+fn an_approval_that_ends_between_two_rows_lets_no_other_row_leave() {
+    let (computer, key) = (Computer::new("between"), Key::new(1));
+    let package = package(&computer);
+    let away = bound(&package, &key, &model("small", OUT, "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    let end = Json::Text("2027-01-15T08:01:00.000Z".to_owned());
+    approve_until(&mut engine, &package, &away, "supervised", &key, end);
+    *computer.during_request.borrow_mut() = Some(Box::new(|computer: &Computer| {
+        computer.now.set(computer.now.get() + 61_000);
+    }));
+    for _ in 0..4 {
+        computer.answers.borrow_mut().push_back(read(10, 5));
+    }
+    let input = rows(&["A-1", "B-1"]);
+    let begun = engine.start(&package, &away, &tariffs, "test", &input);
+    let begun = begun.unwrap();
+    assert_eq!(begun.state, "attention_required");
+    assert_eq!(computer.asked.borrow().len(), 1);
+    let events = journal(&mut engine, &begun.run);
+    assert_eq!(last_reason(&events), "egress_not_approved");
+    is_whole(&mut engine, &begun.run);
+}
+
+#[test]
+fn an_approval_that_ends_while_the_safe_is_opened_lets_nothing_leave() {
+    let (computer, key) = (Computer::new("safe"), Key::new(1));
+    let package = package(&computer);
+    let away = bound(&package, &key, &model("small", OUT, "\"models\""), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    put_secret(&computer);
+    let mut engine = computer.engine(&[&key], None);
+    let end = Json::Text("2027-01-15T08:01:00.000Z".to_owned());
+    approve_until(&mut engine, &package, &away, "supervised", &key, end);
+    computer.opens_in.set(61_000);
+    let begun = engine.start(&package, &away, &tariffs, "test", &rows(&["A-1"]));
+    assert_eq!(refused(begun), "egress_not_approved");
+    computer.now.set(1_800_000_000_000);
+    computer.opens_in.set(31_000);
+    let begun = engine.start(&package, &away, &tariffs, "test", &rows(&["A-1"]));
+    let begun = begun.unwrap();
+    assert_eq!(begun.state, "attention_required");
+    assert!(computer.asked.borrow().is_empty());
+    is_whole(&mut engine, &begun.run);
+}
+
+#[test]
+fn no_secret_is_read_before_the_approval_is_found() {
+    let (computer, key) = (Computer::new("order"), Key::new(1));
+    let package = package(&computer);
+    let away = bound(&package, &key, &model("small", OUT, "\"models\""), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    let input = rows(&["A-1"]);
+    for mode in ["test", "dry_run", "supervised", "live"] {
+        let begun = engine.start(&package, &away, &tariffs, mode, &input);
+        assert_eq!(refused(begun), "egress_not_approved", "{mode}");
+    }
+    assert_eq!(computer.secret_reads.get(), 0);
+    approve(&mut engine, &package, &away, "live", &key);
+    let begun = engine.start(&package, &away, &tariffs, "test", &input);
+    assert_eq!(refused(begun), "missing_secret");
+    assert!(engine.runs().unwrap().is_empty());
+}
+
+#[test]
+fn a_count_that_no_event_can_hold_is_an_unknown_cost() {
+    let (computer, key) = (Computer::new("count"), Key::new(1));
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    for (input, is_known) in [
+        (9_007_199_254_740_986, true),
+        (9_007_199_254_740_987, false),
+        (9_007_199_254_740_993, false),
+        (i64::MAX, false),
+    ] {
+        computer.asked.borrow_mut().clear();
+        computer.answers.borrow_mut().push_back(read(input, 5));
+        let begun = engine.start(&package, &binding, &tariffs, "test", &rows(&["A-1"]));
+        let begun = begun.unwrap();
+        let state = if is_known { "failed" } else { "succeeded" };
+        assert_eq!(begun.state, state, "{input}");
+        assert_eq!(computer.asked.borrow().len(), 1);
+        let events = journal(&mut engine, &begun.run);
+        let cost = get(of(&events, "command_completed")[0], "cost");
+        assert_eq!(cost != &Json::Null, is_known, "{input}");
+        is_whole(&mut engine, &begun.run);
+    }
+}
+
+#[test]
+fn a_process_that_dies_in_a_wait_leaves_the_rest_of_it() {
+    let (computer, key) = (Computer::new("rest"), Key::new(1));
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    for (away, left) in [(0, 29_000), (9_000, 20_000), (60_000, 0)] {
+        let busy = Asked::Throttled(Some(30_000));
+        computer.answers.borrow_mut().extend([busy, read(10, 5)]);
+        computer.dies_in_wait.set(true);
+        let begun = engine.start(&package, &binding, &tariffs, "test", &rows(&["A-1"]));
+        assert_eq!(refused(begun), "stopped");
+        let run = engine.runs().unwrap().last().unwrap().run.clone();
+        computer.waits.borrow_mut().clear();
+        computer.now.set(computer.now.get() + away);
+        assert_eq!(engine.resume(&run).unwrap().state, "succeeded");
+        assert_eq!(computer.waits.borrow().iter().sum::<i64>(), left);
+        is_whole(&mut engine, &run);
+    }
+}
+
+#[test]
+fn a_process_that_dies_before_it_turns_to_a_person_does_so_after() {
+    let (computer, key) = (Computer::new("turn"), Key::new(1));
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    for (away, state) in [(60_000, "attention_required"), (90_000, "succeeded")] {
+        computer.asked.borrow_mut().clear();
+        let busy = Asked::Throttled(Some(90_000));
+        computer.answers.borrow_mut().extend([busy, read(10, 5)]);
+        computer.dies_after.set(Some("x_model_wait"));
+        let begun = engine.start(&package, &binding, &tariffs, "test", &rows(&["A-1"]));
+        assert_eq!(refused(begun), "stopped");
+        let run = engine.runs().unwrap().last().unwrap().run.clone();
+        computer.now.set(computer.now.get() + away);
+        assert_eq!(engine.resume(&run).unwrap().state, state);
+        if state == "attention_required" {
+            assert_eq!(last_reason(&journal(&mut engine, &run)), "model_busy");
+            assert_eq!(computer.asked.borrow().len(), 1);
+            assert_eq!(engine.resume(&run).unwrap().state, "succeeded");
+        }
+        is_whole(&mut engine, &run);
+    }
+}
+
+#[test]
+fn a_process_that_keeps_dying_does_not_ask_without_end() {
+    let (computer, key) = (Computer::new("dying"), Key::new(1));
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    let busy = vec![Asked::Throttled(None); 20];
+    computer.answers.borrow_mut().extend(busy);
+    computer.dies_after.set(Some("x_model_wait"));
+    let begun = engine.start(&package, &binding, &tariffs, "test", &rows(&["A-1"]));
+    assert_eq!(refused(begun), "stopped");
+    let run = engine.runs().unwrap()[0].run.clone();
+    let mut state = String::new();
+    for _ in 0..20 {
+        computer.dies_after.set(Some("x_model_wait"));
+        if let Ok(report) = engine.resume(&run) {
+            state = report.state;
+            break;
+        }
+    }
+    computer.dies_after.set(None);
+    assert_eq!(state, "attention_required");
+    assert_eq!(computer.asked.borrow().len(), 6);
+    let events = journal(&mut engine, &run);
+    assert_eq!(last_reason(&events), "model_unavailable");
+    is_whole(&mut engine, &run);
 }
