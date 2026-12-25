@@ -1,0 +1,28 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-24e",
+  "title": "A request that the service calls wrong ends the run at once and costs nothing.",
+  "rules": [],
+  "inputs": { "notes": { "texts": { "a.txt": "1", "b.txt": "2" } } },
+  "model": [{ "do": "refused", "fault": "model_request" }],
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "failed" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$read", "kind": "adapter" } },
+          { "type": "command_completed", "data": { "command": "$read", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "run_failed", "data": { "fault": "model_request", "command": "$1" } }
+        ]
+      }
+    },
+    "model": { "calls": 1 }
+  }
+}

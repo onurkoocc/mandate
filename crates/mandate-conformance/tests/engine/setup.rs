@@ -293,15 +293,22 @@ fn binding(world: &World<'_>, package: &Package) -> Json {
         let keys: BTreeSet<&str> = bound.map(|m| m.key.as_str()).collect();
         (role, Json::List(keys.into_iter().map(text).collect()))
     });
+    let (endpoint, destination) = match world.destination() {
+        None => ("http://localhost:1", Json::Null),
+        Some((company, country)) => (
+            "https://models.example",
+            object([("company", text(company)), ("country", text(country))]),
+        ),
+    };
     let model = object([
         ("provider", text("made_up")),
-        ("endpoint", text("http://localhost:1")),
+        ("endpoint", text(endpoint)),
         ("model", text("made-up-small")),
         ("revision", text(REVISION)),
         ("effort", Json::Null),
         ("max_output_tokens", number(2000)),
         ("secret", Json::Null),
-        ("destination", Json::Null),
+        ("destination", destination),
     ]);
     let asks = package.program.features.contains(&Feature::Infer);
     let secrets = members(world.case().get("secrets"))

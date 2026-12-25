@@ -1,0 +1,37 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-24b",
+  "title": "A wait of more than a minute is left to a person at once.",
+  "rules": [],
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [{ "do": "throttled", "after": "61s" }, { "raw": "{\"no\":\"1\",\"n\":1}" }],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "attention_required" } },
+    { "do": "tick" },
+    { "do": "resume", "run": "a", "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 1,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$read", "kind": "adapter" } },
+          { "type": "command_completed", "data": { "command": "$read", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_throttled", "data": { "command": "$1" } },
+          { "type": "run_attention_required", "data": { "reason": "model_busy" } },
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          { "type": "command_completed", "data": { "command": "$1", "outcome": "succeeded" } },
+          { "type": "run_succeeded", "data": { "result": 1 } }
+        ]
+      }
+    },
+    "model": { "calls": 2 }
+  }
+}

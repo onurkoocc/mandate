@@ -2,7 +2,7 @@
 
 use mandate_conformance as world;
 use mandate_conformance::World;
-use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Places};
+use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Permit, Places, Tokens};
 use mandate_ledger::{Host, Moment, raw_digest};
 use mandate_runtime::Json;
 
@@ -110,7 +110,7 @@ impl Adapters for Around<'_> {
 }
 
 impl Model for Around<'_> {
-    fn infer(&self, request: &Json, _: &Json, _: Option<&str>) -> Asked {
+    fn infer(&self, request: &Json, _: &Json, _: Option<&str>, _: &Permit) -> Asked {
         let Json::Object(members) = request else {
             return Asked::Lost;
         };
@@ -124,20 +124,31 @@ impl Model for Around<'_> {
                 raw,
                 tokens,
                 revision,
+                fault,
             } => Asked::Text {
                 raw: raw.into_bytes(),
-                tokens_in: Some(tokens),
-                tokens_out: Some(0),
+                tokens: Some(Tokens {
+                    input: tokens,
+                    ..Tokens::default()
+                }),
+                fault,
                 revision: match revision {
                     world::Revision::Approved => Some(REVISION.to_owned()),
                     world::Revision::Other(other) => Some(other),
                     world::Revision::Unnamed => None,
                 },
             },
-            world::Modelled::Throttled => Asked::Throttled,
+            world::Modelled::Throttled(after) => Asked::Throttled(after),
+            world::Modelled::NotSent => Asked::NotSent,
+            world::Modelled::Refused(fault) => Asked::Refused(fault),
             world::Modelled::Lost => Asked::Lost,
             world::Modelled::Die => Asked::Stopped,
         }
+    }
+
+    fn wait(&self, ms: i64) -> bool {
+        self.world.wait(ms);
+        true
     }
 }
 

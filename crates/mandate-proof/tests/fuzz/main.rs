@@ -14,6 +14,7 @@ mod documents;
 mod exact;
 mod files;
 mod harness;
+mod money;
 mod mutate;
 mod outside;
 #[allow(dead_code, reason = "the invoices use the rest")]

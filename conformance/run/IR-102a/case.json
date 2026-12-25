@@ -1,0 +1,39 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-102a",
+  "title": "A refusal of the model that was paid for puts its row aside and is not asked again.",
+  "rules": ["IR-102"],
+  "inputs": { "notes": { "texts": { "a.txt": "1", "b.txt": "2" } } },
+  "model": [{ "raw": "I cannot read this.", "fault": "model_refused", "tokens": 700 }, { "raw": "{\"no\":\"2\",\"n\":2}" }],
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 1,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$read", "kind": "adapter" } },
+          { "type": "command_completed", "data": { "command": "$read", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$1", "kind": "infer" } },
+          {
+            "type": "command_completed",
+            "data": {
+              "command": "$1",
+              "outcome": "failed",
+              "fault": "model_refused",
+              "cost": { "spend": { "USD": "0.0007" }, "tokens": 700 }
+            }
+          },
+          { "type": "command_dispatched", "data": { "command": "$2", "kind": "infer" } },
+          { "type": "command_completed", "data": { "command": "$2", "outcome": "succeeded" } },
+          { "type": "run_succeeded", "data": { "result": 1 } }
+        ]
+      }
+    },
+    "model": { "calls": 2 }
+  }
+}

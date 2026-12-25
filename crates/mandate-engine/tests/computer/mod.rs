@@ -8,12 +8,13 @@ use std::path::PathBuf;
 
 use ed25519_compact::{KeyPair, Seed};
 use mandate_engine::{
-    Adapters, Asked, Call, Called, Engine, Error, Form, Found, Model, Outside, Places, Settings,
+    Adapters, Asked, Call, Called, Engine, Error, Form, Found, Model, Outside, Permit, Places,
+    Sent, Settings,
 };
 use mandate_lang::canonical::digest;
 use mandate_lang::ir::Class;
 use mandate_lang::lock::{Assurance, Library, Package, Pin, Portable, Retest, join, open_file};
-use mandate_ledger::{Host, Ledger, base64url, raw_digest};
+use mandate_ledger::{Host, Ledger, Moment, base64url, raw_digest};
 use mandate_runtime::Json;
 
 pub const DAY: i64 = 24 * 60 * 60 * 1000;
@@ -122,11 +123,15 @@ pub fn package_of(program: &str, manifest: &Json, libraries: &[Library]) -> Pack
 }
 
 /// A key of the made-up owner.
-pub struct Key(KeyPair);
+pub struct Key(KeyPair, Option<&'static str>);
 
 impl Key {
     pub fn new(n: u8) -> Key {
-        Key(KeyPair::from_seed(Seed::new([n; 32])))
+        Key(KeyPair::from_seed(Seed::new([n; 32])), None)
+    }
+
+    pub fn until(n: u8, end: &'static str) -> Key {
+        Key(KeyPair::from_seed(Seed::new([n; 32])), Some(end))
     }
 
     pub fn der(&self) -> Vec<u8> {
@@ -141,9 +146,10 @@ impl Key {
     }
 
     pub fn known(&self) -> Json {
+        let until = self.1.map_or("null".to_owned(), |end| format!("\"{end}\""));
         json(&format!(
             r#"{{"alg":"ed25519","key":"{}","member":"ana","protection":"software",
-            "public_key":"{}","roles":["owner"],"rp_id":null,"until":null}}"#,
+            "public_key":"{}","roles":["owner"],"rp_id":null,"until":{until}}}"#,
             self.id(),
             base64url(&self.der())
         ))
@@ -182,11 +188,39 @@ pub struct Computer {
     /// What the model answers to its next calls; no answer comes when nothing
     /// is left.
     pub answers: RefCell<VecDeque<Asked>>,
+    /// Each request to a model: the request, the model and what the leave
+    /// says.
+    pub asked: RefCell<Vec<(Json, Json, Leave)>>,
+    /// What left for the next requests, as the gate says.
+    pub left: RefCell<VecDeque<Sent>>,
+    /// The waits, in milliseconds.
+    pub waits: RefCell<Vec<i64>>,
+    /// What happens during the next request to a model, and during the next wait.
+    pub during_request: RefCell<Option<During>>,
+    pub during_wait: RefCell<Option<During>>,
+    /// The process has to stop in the next wait, or after the next commit with
+    /// an event of this type.
+    pub dies_in_wait: Cell<bool>,
+    pub dies_after: Cell<Option<&'static str>>,
+    pub secrets: RefCell<BTreeMap<String, String>>,
+    /// How often an entry of the safe was read, and how long that takes.
+    pub secret_reads: Cell<usize>,
+    pub opens_in: Cell<i64>,
     /// What the roles may see, other than all but the restricted.
     pub sees: RefCell<BTreeMap<String, Class>>,
     pub assurance: Option<Assurance>,
     /// What happens during the next call.
     pub during: RefCell<Option<During>>,
+}
+
+/// What a [`Permit`] says.
+pub struct Leave {
+    pub package: String,
+    pub binding: String,
+    pub endpoint: String,
+    pub max_class: Class,
+    pub mode: String,
+    pub decision: Option<String>,
 }
 
 pub type During = Box<dyn FnOnce(&Computer)>;
@@ -205,6 +239,16 @@ impl Computer {
             manifest: manifest(60_000),
             said: RefCell::default(),
             answers: RefCell::default(),
+            asked: RefCell::default(),
+            left: RefCell::default(),
+            waits: RefCell::default(),
+            during_request: RefCell::default(),
+            during_wait: RefCell::default(),
+            dies_in_wait: Cell::default(),
+            dies_after: Cell::default(),
+            secrets: RefCell::default(),
+            secret_reads: Cell::default(),
+            opens_in: Cell::default(),
             sees: RefCell::default(),
             assurance: None,
             during: RefCell::default(),
@@ -265,6 +309,16 @@ impl Host for Computer {
     fn sign(&self, message: &[u8]) -> Option<[u8; 64]> {
         self.host.sk.sign(message, None)[..].try_into().ok()
     }
+
+    fn commit(&self, moment: Moment, events: &[&str]) -> bool {
+        let last = self.dies_after.get();
+        let dies = matches!(moment, Moment::AfterCommit)
+            && last.is_some_and(|last| events.contains(&last));
+        if dies {
+            self.dies_after.set(None);
+        }
+        !dies
+    }
 }
 
 impl Adapters for Computer {
@@ -295,14 +349,44 @@ impl Adapters for Computer {
 }
 
 impl Model for Computer {
-    fn infer(&self, _: &Json, _: &Json, _: Option<&str>) -> Asked {
+    fn infer(&self, request: &Json, model: &Json, _: Option<&str>, permit: &Permit) -> Asked {
+        let leave = Leave {
+            package: permit.package().to_owned(),
+            binding: permit.binding().to_owned(),
+            endpoint: permit.endpoint().to_owned(),
+            max_class: permit.max_class(),
+            mode: permit.mode().to_owned(),
+            decision: permit.decision().map(str::to_owned),
+        };
+        let asked = (request.clone(), model.clone(), leave);
+        self.asked.borrow_mut().push(asked);
+        let during = self.during_request.take();
+        if let Some(during) = during {
+            during(self);
+        }
         self.answers.borrow_mut().pop_front().unwrap_or(Asked::Lost)
+    }
+
+    fn wait(&self, ms: i64) -> bool {
+        self.waits.borrow_mut().push(ms);
+        self.now.set(self.now.get() + ms);
+        let during = self.during_wait.take();
+        if let Some(during) = during {
+            during(self);
+        }
+        !self.dies_in_wait.take()
+    }
+
+    fn sent(&self) -> Option<Sent> {
+        self.left.borrow_mut().pop_front()
     }
 }
 
 impl Places for Computer {
-    fn secret(&self, _: &str) -> Option<String> {
-        None
+    fn secret(&self, entry: &str) -> Option<String> {
+        self.secret_reads.set(self.secret_reads.get() + 1);
+        self.now.set(self.now.get() + self.opens_in.get());
+        self.secrets.borrow().get(entry).cloned()
     }
 
     fn path(&self, name: &str) -> Option<String> {
@@ -318,6 +402,17 @@ pub fn refused<T>(result: Result<T, Error>) -> String {
 }
 
 pub fn approve(engine: &mut Engine<'_>, package: &Package, binding: &Json, mode: &str, key: &Key) {
+    approve_until(engine, package, binding, mode, key, Json::Null);
+}
+
+pub fn approve_until(
+    engine: &mut Engine<'_>,
+    package: &Package,
+    binding: &Json,
+    mode: &str,
+    key: &Key,
+    expires: Json,
+) {
     let form = Form::Package {
         package,
         binding,
@@ -325,7 +420,12 @@ pub fn approve(engine: &mut Engine<'_>, package: &Package, binding: &Json, mode:
     };
     let prepared = engine.prepare("ana", &form).unwrap();
     assert!(!prepared.card.is_empty());
-    let report = engine.decide(&key.sign(&prepared.record), None).unwrap();
+    let mut record = prepared.record;
+    let Json::Object(members) = &mut record else {
+        panic!("{record:?}");
+    };
+    members.insert("expires".to_owned(), expires);
+    let report = engine.decide(&key.sign(&record), None).unwrap();
     assert!(report.is_none());
 }
 
@@ -338,7 +438,7 @@ pub fn start(
 ) -> Run {
     let input = json(&format!(r#"{{"no":"{no}"}}"#));
     engine
-        .start(package, binding, None, mode, &input)
+        .start(package, binding, &[], mode, &input)
         .map(|report| (report.run, report.state))
 }
 

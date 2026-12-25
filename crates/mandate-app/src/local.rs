@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Places};
+use mandate_engine::{Adapters, Asked, Call, Called, Found, Model, Permit, Places, Tokens};
 use mandate_host::adapter::{self, Outcome, Pin, Reconciled, Server};
 use mandate_host::files::{Frozen, Limits, OutputFolder, Store, Unwritten};
 use mandate_host::guard::Guard;
@@ -382,9 +382,9 @@ impl Adapters for Local {
 pub(crate) const RECORDED: &str = "recorded";
 
 impl Model for Local {
-    fn infer(&self, request: &Json, binding: &Json, _: Option<&str>) -> Asked {
+    fn infer(&self, request: &Json, binding: &Json, _: Option<&str>, _: &Permit) -> Asked {
         if text(binding, "provider") != RECORDED {
-            return Asked::Lost;
+            return Asked::Refused("model_missing".to_owned());
         }
         let revision = text(binding, "revision");
         let answers = self.home.answers(revision).unwrap_or(Json::Null);
@@ -396,7 +396,7 @@ impl Model for Local {
         let Some(one) = list(&answers, "answers").iter().find(fits) else {
             let told = "The recorded answers have none for one of the rows.";
             self.notes.borrow_mut().push(told.to_owned());
-            return Asked::Lost;
+            return Asked::Refused("model_unavailable".to_owned());
         };
         let raw = match get(one, "answer") {
             Json::Text(text) => text.clone(),
@@ -404,10 +404,16 @@ impl Model for Local {
         };
         Asked::Text {
             raw: raw.into_bytes(),
-            tokens_in: Some(0),
-            tokens_out: Some(0),
+            tokens: Some(Tokens::default()),
             revision: Some(revision.to_owned()),
+            fault: None,
         }
+    }
+
+    fn wait(&self, ms: i64) -> bool {
+        let ms = u64::try_from(ms).unwrap_or_default();
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+        true
     }
 }
 

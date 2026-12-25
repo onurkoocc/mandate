@@ -28,7 +28,7 @@
       { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "a_sheet_that_the_program_does_not_name_is_named_by_the_answer" }
     ],
     "LOCK-17": { "file": "crates/mandate-engine/tests/runs.rs", "test": "the_rows_to_check_are_spread_and_a_replay_shows_them_again" },
-    "LOCK-64": { "file": "crates/mandate-engine/tests/runs.rs", "test": "each_call_to_a_model_names_its_step_and_its_model" },
+    "LOCK-64": { "file": "crates/mandate-engine/tests/models.rs", "test": "each_step_asks_its_own_model_at_its_own_price" },
     "JNL-35": { "file": "crates/mandate-host/tests/adapter.rs", "test": "only_the_typed_answer_proves_that_nothing_was_done" },
     "JNL-50": [
       { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "an_erasure_leaves_no_old_byte_in_the_files" },

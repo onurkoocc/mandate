@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use mandate_lang::binding::{Binding, Needs};
+use mandate_lang::binding::{Binding, Model, Needs, model_steps};
 use mandate_lang::ir::{DefinitionKind, Workflow};
 use mandate_lang::lock::{Library, Package};
 use mandate_lang::tariff::Tariff;
@@ -75,13 +75,13 @@ pub(crate) fn bound(
     adapters: &BTreeMap<String, Installed>,
 ) -> Result<Binding, Error> {
     let adapters: Vec<_> = adapters.values().map(|one| one.adapter.clone()).collect();
-    let binding = Binding::read(binding, &Needs::of(package, &adapters))
-        .map_err(|refusal| Error::Refused(refusal.reason.to_owned()))?;
-    if binding.models_by_step.is_empty() {
-        Ok(binding)
-    } else {
-        refuse("models_by_step")
-    }
+    Binding::read(binding, &Needs::of(package, &adapters))
+        .map_err(|refusal| Error::Refused(refusal.reason.to_owned()))
+}
+
+/// Every model that a binding names.
+fn models(binding: &Binding) -> impl Iterator<Item = &Model> {
+    binding.model.iter().chain(binding.models_by_step.values())
 }
 
 pub(crate) fn workflow(package: &Package) -> Option<(&str, &Workflow)> {
@@ -112,29 +112,54 @@ fn limits(flow: &Workflow) -> Result<Json, Error> {
     Ok(Json::Object(limits))
 }
 
-fn prices(flow: &Workflow, binding: &Binding, tariff: Option<&Json>) -> Result<bool, Error> {
-    let Some(model) = &binding.model else {
-        return Ok(false);
-    };
-    let read = tariff.map(Tariff::read).transpose();
-    let read = read.map_err(|refusal| Error::Refused(refusal.reason.to_owned()))?;
-    let limit = flow.budget.spend.as_ref();
-    let fits = read.as_ref().is_some_and(|tariff| {
-        tariff.model == model.model
-            && tariff.provider == model.provider
-            && limit.is_none_or(|limit| limit.currency == tariff.currency.code())
-    });
-    if limit.is_some() && !fits {
-        return refuse("no_tariff");
+/// The tariffs that a run uses, one for each model (LOCK-63).
+fn prices(flow: &Workflow, binding: &Binding, tariffs: &[Json]) -> Result<Vec<Json>, Error> {
+    if binding.model.is_none() {
+        return Ok(Vec::new());
     }
-    Ok(fits)
+    let read = tariffs.iter().map(|json| Ok((json, Tariff::read(json)?)));
+    let read: Vec<_> = read
+        .collect::<Result<_, mandate_lang::Refusal>>()
+        .map_err(|refusal| Error::Refused(refusal.reason.to_owned()))?;
+    let limit = flow.budget.spend.as_ref();
+    let mut used: Vec<Json> = Vec::new();
+    for model in models(binding) {
+        let mut fits = read.iter().filter(|(_, tariff)| {
+            tariff.model == model.model
+                && tariff.provider == model.provider
+                && limit.is_none_or(|limit| limit.currency == tariff.currency.code())
+        });
+        let one = fits.next();
+        if fits.next().is_some() {
+            return refuse("two_tariffs");
+        }
+        match one {
+            Some((json, _)) if !used.contains(json) => used.push((*json).clone()),
+            None if limit.is_some() => return refuse("no_tariff"),
+            _ => {}
+        }
+    }
+    Ok(used)
+}
+
+/// What the requests of each step have beside their texts.
+fn shares(package: &Package, binding: &Binding, raw: &Json, outside: &Outside<'_>) -> Vec<Json> {
+    if binding.model.is_none() {
+        return Vec::new();
+    }
+    let steps: BTreeSet<String> = model_steps(&package.program).into_iter().collect();
+    let one = |step: String| {
+        let tokens = outside.model.share(crate::drive::model_of(raw, &step));
+        object([("step", word(&step)), ("tokens", number(tokens.max(0)))])
+    };
+    steps.into_iter().map(one).collect()
 }
 
 /// What a run is started from.
 pub(crate) struct Order<'o> {
     pub(crate) package: &'o Package,
     pub(crate) binding: &'o Json,
-    pub(crate) tariff: Option<&'o Json>,
+    pub(crate) tariffs: &'o [Json],
     pub(crate) mode: &'o str,
     pub(crate) input: &'o Json,
 }
@@ -147,7 +172,12 @@ pub(crate) struct Ready {
     accepted: BTreeMap<String, Json>,
     input: Json,
     paths: Json,
-    tariff: Option<Json>,
+    tariffs: Vec<Json>,
+    shares: Vec<Json>,
+    /// Whether a model of it is not on this computer.
+    leaves: bool,
+    /// The entries of the safe that it needs.
+    entries: BTreeSet<String>,
 }
 
 /// Holds an order to every rule that needs no ledger.
@@ -168,14 +198,10 @@ pub(crate) fn ready(
     libraries(get(&document, "libraries"))?;
     let adapters = adapters(package, outside)?;
     let binding = bound(package, order.binding, &adapters)?;
-    let is_priced = prices(flow, &binding, order.tariff)?;
-    let mut entries = binding.secrets.values().flat_map(BTreeMap::values);
-    let of_model = binding.model.as_ref().and_then(|m| m.secret.as_ref());
-    if entries.any(|entry| outside.places.secret(entry).is_none())
-        || of_model.is_some_and(|entry| outside.places.secret(entry).is_none())
-    {
-        return refuse("missing_secret");
-    }
+    let tariffs = prices(flow, &binding, order.tariffs)?;
+    let entries = binding.secrets.values().flat_map(BTreeMap::values);
+    let of_models = models(&binding).filter_map(|model| model.secret.as_ref());
+    let entries = entries.chain(of_models).cloned().collect();
     let mut paths = BTreeMap::new();
     for (name, one) in package.program.defs.iter() {
         let places = matches!(
@@ -216,17 +242,39 @@ pub(crate) fn ready(
             .into(),
         input,
         paths: object([("paths", Json::Object(paths))]),
-        tariff: order.tariff.filter(|_| is_priced).cloned(),
+        tariffs,
+        shares: shares(package, &binding, order.binding, outside),
+        leaves: models(&binding).any(|model| model.destination.is_some()),
+        entries,
     })
 }
 
+/// Whether the safe has every entry that a run needs. It is asked only after
+/// [`allowed`].
+pub(crate) fn opens(ready: &Ready, outside: &Outside<'_>) -> Result<(), Error> {
+    let mut entries = ready.entries.iter();
+    if entries.any(|entry| outside.places.secret(entry).is_none()) {
+        return refuse("missing_secret");
+    }
+    Ok(())
+}
+
+type Approved = (String, Json, Json, String);
+
+/// Whether a run in this mode writes.
+fn writes(mode: &str) -> bool {
+    matches!(mode, "supervised" | "live")
+}
+
 /// The approval that a new run stands on: the newest that covers it, whose
-/// key still counts and whose card is there (JNL-54).
+/// key still counts and whose card is there (JNL-54). For the data that goes
+/// to a model an approval of `any` mode is enough.
 fn approval(
     tx: &mut Tx<'_>,
     accepted: &BTreeMap<String, Json>,
     settings: &Settings,
-) -> Result<(String, Json, Json, String), Error> {
+    any: bool,
+) -> Result<Approved, Error> {
     let member = |name: &str| accepted.get(name).and_then(as_text).unwrap_or_default();
     let (package, binding, mode) = (member("package"), member("binding"), member("mode"));
     for id in tx.approvals(package)? {
@@ -234,6 +282,7 @@ fn approval(
         let record = get(&envelope, "record");
         let approved = text(get(record, "terms"), "mode").to_owned();
         let covers = approved == mode || approved == "live";
+        let covers = covers || any;
         let shown = text(get(record, "shown"), "text");
         let card = tx
             .offered(shown)?
@@ -257,6 +306,24 @@ fn approval(
     refuse("package_not_approved")
 }
 
+/// The approval on which data of a run may leave now, and its mode: the one
+/// that a start would find.
+pub(crate) fn leave(
+    tx: &mut Tx<'_>,
+    accepted: &Json,
+    settings: &Settings,
+) -> Result<Option<(String, String)>, Error> {
+    let Json::Object(accepted) = accepted else {
+        return Ok(None);
+    };
+    let mode = accepted.get("mode").and_then(as_text).unwrap_or_default();
+    match approval(tx, accepted, settings, !writes(mode)) {
+        Ok((id, _, _, approved)) => Ok(Some((id, approved))),
+        Err(Error::Refused(_)) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// The steps of `decision.md` for one envelope on this computer.
 pub(crate) fn judge(
     envelope: &Json,
@@ -273,23 +340,32 @@ pub(crate) fn judge(
     )
 }
 
-/// The approval that a start rests on, or none in `test` and `dry_run`.
-/// Until it is found no adapter starts and no secret leaves its place.
+/// The approval that a start rests on. `test` and `dry_run` need one only for
+/// a model that is not on this computer. Until it is found no adapter starts
+/// and no secret leaves its place.
 pub(crate) fn allowed(
     tx: &mut Tx<'_>,
     ready: &Ready,
     settings: &Settings,
-) -> Result<Option<(String, Json, Json, String)>, Error> {
+) -> Result<Option<Approved>, Error> {
     if tx.is_halted()? {
         return refuse("halted");
     }
     let accepted = &ready.accepted;
-    let mode = accepted.get("mode").and_then(as_text).unwrap_or_default();
+    let mode = accepted_mode(ready);
     let is_live = mode == "live";
-    let approval = if matches!(mode, "supervised" | "live") {
-        Some(approval(tx, accepted, settings)?)
+    let leave = if ready.leaves {
+        match approval(tx, accepted, settings, true) {
+            Err(Error::Refused(_)) => return refuse("egress_not_approved"),
+            found => Some(found?),
+        }
     } else {
         None
+    };
+    let approval = if writes(mode) {
+        Some(approval(tx, accepted, settings, false)?)
+    } else {
+        leave
     };
     if is_live {
         let wanted = accepted.get("assurance").unwrap_or(&NULL);
@@ -300,6 +376,11 @@ pub(crate) fn allowed(
         }
     }
     Ok(approval)
+}
+
+fn accepted_mode(ready: &Ready) -> &str {
+    let mode = ready.accepted.get("mode");
+    mode.and_then(as_text).unwrap_or_default()
 }
 
 /// Writes the first events of a run in one transaction, or nothing.
@@ -317,7 +398,12 @@ pub(crate) fn accept(
     accepted.insert("input".to_owned(), input.json());
     accepted.insert("manifest".to_owned(), manifest.json());
     let run = tx.accept(&ready.document, &ready.program, Json::Object(accepted))?;
-    if let Some((id, card, origin, mode)) = approval {
+    let mode = accepted_mode(ready);
+    if let Some((id, _, _, approved)) = approval.as_ref().filter(|_| !writes(mode)) {
+        let data = object([("decision", word(id)), ("mode", word(approved))]);
+        tx.append(&run, crate::log::LEAVE, data)?;
+    }
+    if let Some((id, card, origin, mode)) = approval.filter(|_| writes(mode)) {
         let holders = {
             let envelope = tx.envelope(&id)?;
             keys::holders(binding, text(get(&envelope, "record"), "role"))
@@ -332,10 +418,14 @@ pub(crate) fn accept(
         ]);
         tx.append(&run, "package_approved", data)?;
     }
-    if let Some(tariff) = &ready.tariff {
+    for tariff in &ready.tariffs {
         let tariff = tx.keep(Purpose::Tariff, Class::Internal, tariff)?;
         let data = object([("tariff", tariff.json())]);
         tx.append(&run, "tariff_recorded", data)?;
+    }
+    if !ready.shares.is_empty() {
+        let data = object([("steps", Json::List(ready.shares.clone()))]);
+        tx.append(&run, crate::log::SHARES, data)?;
     }
     Ok(run)
 }

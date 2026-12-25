@@ -646,7 +646,7 @@ impl Session {
             engine.start(
                 package,
                 &bound.binding,
-                bound.tariff.as_ref(),
+                bound.tariff.as_slice(),
                 order.mode,
                 order.input,
             )

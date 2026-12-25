@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use mandate_lang::ir::Class;
 use mandate_ledger::Host;
 use mandate_runtime::Json;
 
@@ -98,6 +99,20 @@ pub trait Adapters {
     fn find(&self, call: &Call<'_>) -> Found;
 }
 
+/// The tokens of one answer, by the four prices of a tariff. No token is
+/// counted twice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tokens {
+    /// Read, and neither from the cache nor into it.
+    pub input: i64,
+    /// Read from the cache.
+    pub cache_read: i64,
+    /// Read and written to the cache.
+    pub cache_write: i64,
+    /// Written.
+    pub output: i64,
+}
+
 /// What came of a request to a model.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asked {
@@ -105,32 +120,151 @@ pub enum Asked {
     Text {
         /// The bytes, as they came.
         raw: Vec<u8>,
-        /// The tokens it read, or `None` when the service does not say.
-        tokens_in: Option<i64>,
-        /// The tokens it wrote.
-        tokens_out: Option<i64>,
+        /// The tokens it is paid for, or `None` when the service does not say.
+        tokens: Option<Tokens>,
         /// The revision that answered, when the service names one.
         revision: Option<String>,
+        /// Why the text is no answer although it is paid for: `model_refused`,
+        /// `model_cut_off`, `model_empty` or `model_schema`. Its row is put
+        /// aside and not asked about again.
+        fault: Option<String>,
     },
-    /// The service asks to wait. Nothing was spent.
-    Throttled,
+    /// The service asks to wait, for so many milliseconds when it says how
+    /// long. Nothing was spent.
+    Throttled(Option<i64>),
+    /// The network was not reached, and not one byte of the request left.
+    NotSent,
+    /// It is refused, nothing was spent, and asking again brings nothing
+    /// until somebody mends what the name says. `model_request` ends the run,
+    /// because then the request itself is wrong.
+    Refused(String),
     /// No answer came. It may have cost something.
     Lost,
     /// The process has to stop now.
     Stopped,
 }
 
-/// The model that the binding names.
+/// The leave to send one request to the model of one step. Only the engine
+/// makes one, for each request anew. For a model that is not on this computer
+/// it stands on an approval of the same package with the same binding, which
+/// still counted when the leave was made.
+///
+/// ```compile_fail
+/// let permit = mandate_engine::Permit { mode: "live".to_owned() };
+/// ```
+///
+/// It is good for one request, so there is no second one like it:
+///
+/// ```compile_fail,E0308
+/// fn again(permit: &mandate_engine::Permit) -> mandate_engine::Permit {
+///     permit.clone()
+/// }
+/// ```
+#[derive(Debug)]
+pub struct Permit {
+    pub(crate) package: String,
+    pub(crate) binding: String,
+    pub(crate) endpoint: String,
+    pub(crate) max_class: Class,
+    pub(crate) mode: String,
+    pub(crate) decision: Option<String>,
+}
+
+impl Permit {
+    /// K.
+    #[must_use]
+    pub fn package(&self) -> &str {
+        &self.package
+    }
+
+    /// B.
+    #[must_use]
+    pub fn binding(&self) -> &str {
+        &self.binding
+    }
+
+    /// The only address that anything may go to.
+    #[must_use]
+    pub fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    /// The highest class of what may go there.
+    #[must_use]
+    pub fn max_class(&self) -> Class {
+        self.max_class
+    }
+
+    /// The mode of the run.
+    #[must_use]
+    pub fn mode(&self) -> &str {
+        &self.mode
+    }
+
+    /// The decision it stands on. A model on this computer needs none in
+    /// `test` and `dry_run`.
+    #[must_use]
+    pub fn decision(&self) -> Option<&str> {
+        self.decision.as_deref()
+    }
+}
+
+/// What left this computer for one request, as the gate of the network says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    /// The raw digest of the body.
+    pub body: String,
+    /// The address it went to.
+    pub address: String,
+    /// The bytes that left.
+    pub bytes_out: i64,
+    /// The bytes that came back.
+    pub bytes_in: i64,
+    /// Whether a proxy carried it.
+    pub proxy: bool,
+    /// Whether the certificate of the service rests on a root that a person
+    /// added.
+    pub private_root: bool,
+}
+
+/// The tokens of a request that no text of the program accounts for, when a
+/// model does not say how many there are.
+const SHARE: i64 = 500;
+
+/// The models that the binding names.
 pub trait Model {
     /// Asks about one row. `request` is `{"give","prompt","schema"}`, and
-    /// `binding` the `model` of the binding.
-    fn infer(&self, request: &Json, binding: &Json, secret: Option<&str>) -> Asked;
+    /// `binding` the model that the binding names for the step. It asks once
+    /// and never again by itself.
+    fn infer(&self, request: &Json, binding: &Json, secret: Option<&str>, permit: &Permit)
+    -> Asked;
+
+    /// Lets so many milliseconds pass. `false` when the process has to stop.
+    fn wait(&self, ms: i64) -> bool;
+
+    /// The most tokens that a request to this model has beside its prompt,
+    /// its schema and its row.
+    fn share(&self, binding: &Json) -> i64 {
+        let _ = binding;
+        SHARE
+    }
+
+    /// What left this computer for the last request, once.
+    fn sent(&self) -> Option<Sent> {
+        None
+    }
 }
 
 /// What this computer binds names to.
 pub trait Places {
     /// The value in an entry of the safe.
     fn secret(&self, entry: &str) -> Option<String>;
+
+    /// Why an entry has no value, for a person who can mend it.
+    fn no_secret(&self, entry: &str) -> String {
+        let _ = entry;
+        "missing_secret".to_owned()
+    }
 
     /// The path of an input or an output of the program for a new run.
     fn path(&self, name: &str) -> Option<String>;

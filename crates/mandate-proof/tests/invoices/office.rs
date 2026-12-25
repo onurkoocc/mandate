@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use ed25519_compact::{KeyPair, Seed};
 use mandate_engine::{
-    Adapters, Asked, Call, Called, Engine, Form, Found, Model, Outside, Places, Report, Settings,
+    Adapters, Asked, Call, Called, Engine, Form, Found, Model, Outside, Permit, Places, Report,
+    Settings, Tokens,
 };
 use mandate_files::{
     CellKind, Column, FolderFile, Language, Limits, Others, Read, Sheet, check_workbook,
@@ -337,7 +338,7 @@ impl<'f> Office<'f> {
         engine.decide(&envelope, None).unwrap();
         let input = Json::read(br#"{"month":{"$month":"2026-07"}}"#).unwrap();
         let report = engine
-            .start(&package, &binding, Some(&tariff), "live", &input)
+            .start(&package, &binding, &[tariff], "live", &input)
             .unwrap();
         let export = engine.export(&report.run).unwrap();
         let trust = engine.trust();
@@ -486,15 +487,23 @@ impl Adapters for Office<'_> {
 }
 
 impl Model for Office<'_> {
-    fn infer(&self, request: &Json, _: &Json, _: Option<&str>) -> Asked {
+    fn infer(&self, request: &Json, _: &Json, _: Option<&str>, _: &Permit) -> Asked {
         self.calls.set(self.calls.get() + 1);
         let answer = &self.files.answers[text(&members(request)["give"])];
         Asked::Text {
             raw: answer.clone().into_bytes(),
-            tokens_in: Some(500),
-            tokens_out: Some(200),
+            tokens: Some(Tokens {
+                input: 500,
+                output: 200,
+                ..Tokens::default()
+            }),
             revision: Some("made-up-small-1".to_owned()),
+            fault: None,
         }
+    }
+
+    fn wait(&self, _: i64) -> bool {
+        true
     }
 }
 
