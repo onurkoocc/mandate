@@ -98,12 +98,119 @@
     "rp_id": "localhost",
     "until": null
    }
+  ],
+  "trailing": [
+   {
+    "key": "sha256:dbad9c4133e0d1e839b18755a05e71636c214a390338817b5faa3a7c5fe217dc",
+    "member": "member_one",
+    "roles": [
+     "owner",
+     "accounting",
+     "mainBoss"
+    ],
+    "alg": "webauthn-es256",
+    "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2_P5hZzh8FlZS1frMvXgroyYL8knsD8hU0UTyuaX0ttEV9ZVRE0U-hRiT6RDFgCrisXn_GRS8jY0Gyp7HnQBjAA",
+    "protection": "authenticator",
+    "rp_id": "localhost",
+    "until": null
+   }
+  ],
+  "other_curve": [
+   {
+    "key": "sha256:29f8fe74f38c49d49810cec736a26732a30bff2e64827b709a1c63340d4f7181",
+    "member": "member_one",
+    "roles": [
+     "owner",
+     "accounting",
+     "mainBoss"
+    ],
+    "alg": "webauthn-es256",
+    "public_key": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEqofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f",
+    "protection": "authenticator",
+    "rp_id": "localhost",
+    "until": null
+   }
+  ],
+  "compressed": [
+   {
+    "key": "sha256:51d90f444c941786d5ced261f2c1e3441a767c5fd02aafd282b55b15206ed88f",
+    "member": "member_one",
+    "roles": [
+     "owner",
+     "accounting",
+     "mainBoss"
+    ],
+    "alg": "webauthn-es256",
+    "public_key": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgAC2_P5hZzh8FlZS1frMvXgroyYL8knsD8hU0UTyuaX0ts",
+    "protection": "authenticator",
+    "rp_id": "localhost",
+    "until": null
+   }
+  ],
+  "small_rsa": [
+   {
+    "key": "sha256:60e17a060800464ab007ed177787fee1b451655af4377ea631717161b6933fe4",
+    "member": "member_two",
+    "roles": [
+     "accounting"
+    ],
+    "alg": "webauthn-rs256",
+    "public_key": "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQD__________________________________________________________________________________________________________________________________________________________________________wIDAQAB",
+    "protection": "authenticator",
+    "rp_id": "localhost",
+    "until": null
+   }
+  ],
+  "exponent_three": [
+   {
+    "key": "sha256:7414594401806c9fb330057c2b9ba1ce81466c0373eeb9615775f05a960f63b3",
+    "member": "member_two",
+    "roles": [
+     "accounting"
+    ],
+    "alg": "webauthn-rs256",
+    "public_key": "MIIBIDANBgkqhkiG9w0BAQEFAAOCAQ0AMIIBCAKCAQEA_____________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________wIBAw",
+    "protection": "authenticator",
+    "rp_id": "localhost",
+    "until": null
+   }
+  ],
+  "wrong_protection": [
+   {
+    "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+    "member": "member_four",
+    "roles": [
+     "accounting"
+    ],
+    "alg": "ed25519",
+    "public_key": "MCowBQYDK2VwAyEAMOiLIeTqNp7I5b5eXJTSMTEYqJioElK8wTWIVhc8qlo",
+    "protection": "authenticator",
+    "rp_id": null,
+    "until": null
+   }
+  ],
+  "wrong_page": [
+   {
+    "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+    "member": "member_four",
+    "roles": [
+     "accounting"
+    ],
+    "alg": "ed25519",
+    "public_key": "MCowBQYDK2VwAyEAMOiLIeTqNp7I5b5eXJTSMTEYqJioElK8wTWIVhc8qlo",
+    "protection": "software",
+    "rp_id": "localhost",
+    "until": null
+   }
   ]
  },
  "cases": [
   {
    "name": "ed25519",
    "why": "Plain Ed25519 over the record.",
+   "rules": [
+    "DEC-1"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -169,6 +276,9 @@
   {
    "name": "webauthn-es256",
    "why": "An authenticator signs with ES256; S is low.",
+   "rules": [
+    "DEC-1"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -236,6 +346,9 @@
   {
    "name": "webauthn-es256-high-s",
    "why": "The same with a high S. Authenticators make these.",
+   "rules": [
+    "DEC-12"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -303,6 +416,9 @@
   {
    "name": "webauthn-rs256",
    "why": "An authenticator signs with RS256.",
+   "rules": [
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -370,6 +486,9 @@
   {
    "name": "webauthn-ed25519",
    "why": "An authenticator signs with Ed25519.",
+   "rules": [
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -437,6 +556,9 @@
   {
    "name": "browser-extra-member",
    "why": "The browser added a member to the client data.",
+   "rules": [
+    "DEC-13"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -504,6 +626,9 @@
   {
    "name": "extension-data",
    "why": "Extension data follows the counter.",
+   "rules": [
+    "DEC-40"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -571,6 +696,9 @@
   {
    "name": "backed-up-key",
    "why": "The key is marked as backed up.",
+   "rules": [
+    "DEC-43"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -638,6 +766,9 @@
   {
    "name": "counter-zero",
    "why": "The authenticator does not count.",
+   "rules": [
+    "DEC-59"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -705,6 +836,9 @@
   {
    "name": "decline",
    "why": "A person declines.",
+   "rules": [
+    "DEC-30"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -770,6 +904,10 @@
   {
    "name": "changed-card",
    "why": "The text on the card is another one.",
+   "rules": [
+    "DEC-10",
+    "DEC-37"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -837,6 +975,10 @@
   {
    "name": "changed-kind",
    "why": "Approve became decline.",
+   "rules": [
+    "DEC-10",
+    "DEC-37"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -904,6 +1046,9 @@
   {
    "name": "changed-record-plain",
    "why": "A changed record under a plain signature.",
+   "rules": [
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -969,6 +1114,10 @@
   {
    "name": "changed-challenge",
    "why": "The challenge was written again to fit a changed record.",
+   "rules": [
+    "DEC-10",
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1036,6 +1185,10 @@
   {
    "name": "changed-counter",
    "why": "One bit of the authenticator data.",
+   "rules": [
+    "DEC-11",
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1103,6 +1256,9 @@
   {
    "name": "changed-signature",
    "why": "One bit of the signature.",
+   "rules": [
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1170,6 +1326,10 @@
   {
    "name": "rewritten-client-data",
    "why": "The same client data with a space in it.",
+   "rules": [
+    "DEC-11",
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1237,6 +1397,9 @@
   {
    "name": "uv-missing",
    "why": "The person was not verified. The signature itself is valid.",
+   "rules": [
+    "DEC-43"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1304,6 +1467,9 @@
   {
    "name": "up-missing",
    "why": "The person was not present.",
+   "rules": [
+    "DEC-42"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1371,6 +1537,9 @@
   {
    "name": "uv-bit-set-later",
    "why": "The verified bit was set after signing.",
+   "rules": [
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1438,6 +1607,9 @@
   {
    "name": "wrong-port",
    "why": "Signed on another port of localhost.",
+   "rules": [
+    "DEC-38"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1505,6 +1677,9 @@
   {
    "name": "wrong-host",
    "why": "Signed on an address in place of the name.",
+   "rules": [
+    "DEC-38"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1572,6 +1747,9 @@
   {
    "name": "wrong-rp",
    "why": "The key belongs to another relying party.",
+   "rules": [
+    "DEC-41"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1639,6 +1817,9 @@
   {
    "name": "cross-origin",
    "why": "Signed inside a frame of another page.",
+   "rules": [
+    "DEC-39"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1706,6 +1887,9 @@
   {
    "name": "registration",
    "why": "Client data of a registration.",
+   "rules": [
+    "DEC-36"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1773,6 +1957,9 @@
   {
    "name": "repeated-client-member",
    "why": "The client data names its origin twice.",
+   "rules": [
+    "DEC-35"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1840,6 +2027,9 @@
   {
    "name": "short-authenticator-data",
    "why": "Fewer than 37 bytes.",
+   "rules": [
+    "DEC-40"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1907,6 +2097,9 @@
   {
    "name": "padded-base64",
    "why": "Padding after base64url.",
+   "rules": [
+    "DEC-30"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -1974,6 +2167,9 @@
   {
    "name": "loose-base64",
    "why": "Unused bits that are not zero.",
+   "rules": [
+    "DEC-56"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2039,6 +2235,9 @@
   {
    "name": "algorithm-swap",
    "why": "The envelope names another algorithm than the key's record.",
+   "rules": [
+    "DEC-34"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2104,6 +2303,9 @@
   {
    "name": "key-of-other-type",
    "why": "The key's record names an algorithm that its key does not have.",
+   "rules": [
+    "DEC-20"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2171,6 +2373,10 @@
   {
    "name": "changed-key-record",
    "why": "The key's record holds a key with another id.",
+   "rules": [
+    "DEC-20",
+    "DEC-34"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2238,6 +2444,9 @@
   {
    "name": "unknown-key",
    "why": "A key that is not on the list.",
+   "rules": [
+    "DEC-31"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2303,6 +2512,9 @@
   {
    "name": "borrowed-name",
    "why": "A known key signs under another member's name.",
+   "rules": [
+    "DEC-32"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2368,6 +2580,9 @@
   {
    "name": "role-not-held",
    "why": "The member does not hold the role.",
+   "rules": [
+    "DEC-33"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2433,6 +2648,10 @@
   {
    "name": "unknown-feature",
    "why": "The record needs a feature that is only reserved.",
+   "rules": [
+    "DEC-2",
+    "DEC-30"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2500,6 +2719,10 @@
   {
    "name": "unknown-member",
    "why": "The record holds a member that the format does not have.",
+   "rules": [
+    "DEC-3",
+    "DEC-30"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2564,8 +2787,146 @@
    }
   },
   {
+   "name": "missing-member",
+   "why": "The record lacks its nonce.",
+   "rules": [
+    "DEC-3"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "73GcJoOhR5l3USO97AJxPYgfQ4-SC_J2bYhCxnc9pWdH_x5Z20Fr-f3gj1KWs64hYIZw4yADMbH4KwtGvp3aAA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "missing_field"
+   }
+  },
+  {
+   "name": "bad-time",
+   "why": "30 February.",
+   "rules": [
+    "DEC-3"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-02-30T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "zjXDTr9Zi9QRsdNvmJ-RhdgB-moM2mosGQThNvWSvwQp1d1rszcC_bT5j0zeWnrZdxeH92lK17R0ww-uGkR_CQ"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "time"
+   }
+  },
+  {
    "name": "answer-without-payload",
    "why": "An answer that carries no answer.",
+   "rules": [
+    "DEC-3"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2630,6 +2991,9 @@
   {
    "name": "foreign-ledger",
    "why": "Signed for another ledger.",
+   "rules": [
+    "DEC-45"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2695,6 +3059,9 @@
   {
    "name": "wrong-package",
    "why": "Signed for another package.",
+   "rules": [
+    "DEC-48"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2760,6 +3127,9 @@
   {
    "name": "wrong-binding",
    "why": "Signed while another model was bound.",
+   "rules": [
+    "DEC-48"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2825,6 +3195,9 @@
   {
    "name": "wrong-run",
    "why": "Signed for another run.",
+   "rules": [
+    "DEC-48"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2890,6 +3263,9 @@
   {
    "name": "wrong-command",
    "why": "Signed for another question of the run.",
+   "rules": [
+    "DEC-48"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -2955,6 +3331,9 @@
   {
    "name": "stale-revision",
    "why": "Signed for an earlier state of the run.",
+   "rules": [
+    "DEC-49"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3020,6 +3399,9 @@
   {
    "name": "wrong-subject",
    "why": "Signed for another request.",
+   "rules": [
+    "DEC-50"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3085,6 +3467,9 @@
   {
    "name": "wrong-deadline",
    "why": "Signed with a later deadline than the one shown.",
+   "rules": [
+    "DEC-52"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3150,6 +3535,9 @@
   {
    "name": "wrong-card",
    "why": "Signed over another card.",
+   "rules": [
+    "DEC-53"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3215,6 +3603,9 @@
   {
    "name": "wrong-kind",
    "why": "An erasure in answer to an approval question.",
+   "rules": [
+    "DEC-46"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3280,6 +3671,9 @@
   {
    "name": "raised-limits",
    "why": "New limits stand in the record in the clear.",
+   "rules": [
+    "DEC-65"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3351,6 +3745,9 @@
   {
    "name": "reconciled",
    "why": "What became of a send, in the clear.",
+   "rules": [
+    "DEC-65"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3417,6 +3814,9 @@
   {
    "name": "terms-missing",
    "why": "New limits that the record does not name.",
+   "rules": [
+    "DEC-65"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3481,6 +3881,9 @@
   {
    "name": "terms-as-payload",
    "why": "New limits behind a commitment, where a reader cannot see them.",
+   "rules": [
+    "DEC-65"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3547,6 +3950,9 @@
   {
    "name": "terms-on-approval",
    "why": "An approval that carries terms.",
+   "rules": [
+    "DEC-65"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3614,6 +4020,9 @@
   {
    "name": "terms-of-other-kind",
    "why": "A reconcile answer that the format does not have.",
+   "rules": [
+    "DEC-65"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3680,6 +4089,9 @@
   {
    "name": "capital-inside",
    "why": "A role with a capital inside its name.",
+   "rules": [
+    "DEC-33"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3747,6 +4159,9 @@
   {
    "name": "bound-key",
    "why": "The binding lists the key under the role.",
+   "rules": [
+    "DEC-64"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3814,6 +4229,9 @@
   {
    "name": "key-not-bound",
    "why": "The key is on the list of the computer, but the approved binding does not name it for the role.",
+   "rules": [
+    "DEC-64"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3881,6 +4299,9 @@
   {
    "name": "key-ended",
    "why": "The time of the key has ended.",
+   "rules": [
+    "DEC-61"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -3946,6 +4367,9 @@
   {
    "name": "key-before-its-end",
    "why": "The same key before its end.",
+   "rules": [
+    "DEC-61"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -4011,6 +4435,9 @@
   {
    "name": "small-order-r",
    "why": "An Ed25519 signature whose R is a point of small order.",
+   "rules": [
+    "DEC-44"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -4076,6 +4503,9 @@
   {
    "name": "payload-mismatch",
    "why": "The answer is not the one signed.",
+   "rules": [
+    "DEC-51"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -4140,6 +4570,9 @@
   {
    "name": "other-role",
    "why": "The question was for another role.",
+   "rules": [
+    "DEC-47"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -4207,6 +4640,9 @@
   {
    "name": "expired",
    "why": "Received after the deadline.",
+   "rules": [
+    "DEC-55"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -4272,6 +4708,9 @@
   {
    "name": "at-deadline",
    "why": "Received in the last millisecond.",
+   "rules": [
+    "DEC-55"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -4337,6 +4776,9 @@
   {
    "name": "hidden-field",
    "why": "The card hid a field from the role.",
+   "rules": [
+    "DEC-54"
+   ],
    "envelope": {
     "record": {
      "format": "mandate/decision/1.0",
@@ -4397,6 +4839,560 @@
    "expect": {
     "result": "refused",
     "reason": "not_visible_to_role"
+   }
+  },
+  {
+   "name": "page-for-plain-key",
+   "why": "A decision under a key in a file names the page that it came from.",
+   "rules": [
+    "DEC-38"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "73GcJoOhR5l3USO97AJxPYgfQ4-SC_J2bYhCxnc9pWdH_x5Z20Fr-f3gj1KWs64hYIZw4yADMbH4KwtGvp3aAA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "known",
+   "expect": {
+    "result": "refused",
+    "reason": "origin_mismatch"
+   }
+  },
+  {
+   "name": "plain-key-as-authenticator",
+   "why": "The record of a key in a file calls it an authenticator.",
+   "rules": [
+    "DEC-21"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "73GcJoOhR5l3USO97AJxPYgfQ4-SC_J2bYhCxnc9pWdH_x5Z20Fr-f3gj1KWs64hYIZw4yADMbH4KwtGvp3aAA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "wrong_protection",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_key"
+   }
+  },
+  {
+   "name": "key-with-more-bytes",
+   "why": "One byte follows the key.",
+   "rules": [
+    "DEC-20"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:dbad9c4133e0d1e839b18755a05e71636c214a390338817b5faa3a7c5fe217dc",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIDQZfScEkZiRxaUYjG20wBqdSsh5GWOGffNEpdH2hD6tAiBhmIPCpJiTlH6CBW_EMySPcv6A2AFd8iQGKp37tK0q-A",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiN0lDTEFPSmlXMll0SU5CNjBPOWN3Q05KYVF3aEdHVlBfek5heEpNYnFoYyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "trailing",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_key"
+   }
+  },
+  {
+   "name": "key-with-short-point",
+   "why": "The point of the key is written in the short form.",
+   "rules": [
+    "DEC-20"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:51d90f444c941786d5ced261f2c1e3441a767c5fd02aafd282b55b15206ed88f",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEQCIHrgj8wARJnfdXOLjx8_DWNOkHnGFESVhuqX2d1GLQnfAiAjs7-issWlM5X48GNPp8zBc-EnW_Gu95km2sEkvyNcEg",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicDNZSFloeVE1VVFrOVZWaG44T21sM1BSTlVJeV9iQnJnemxsS3VBTnZBbyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "compressed",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_key"
+   }
+  },
+  {
+   "name": "key-on-other-curve",
+   "why": "The key is a point of P-384.",
+   "rules": [
+    "DEC-20"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_one",
+     "role": "accounting",
+     "key": "sha256:29f8fe74f38c49d49810cec736a26732a30bff2e64827b709a1c63340d4f7181",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-es256",
+     "sig": "MEUCIQDeZjTUN59eOrV0lc_ZrLGkplkq88iUWwbinVRJAI2ZygIgPqZjR1bX7eB3c0G1nSqMSndQw1L9hU_r54h_kRghGvk",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaXJhNUVubHN2cXJRYV9PenFaRGpvZUhxeHc3dGZOTXJ3Zm5NbnpnTkdpZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "other_curve",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_key"
+   }
+  },
+  {
+   "name": "key-of-1024-bits",
+   "why": "An RSA key of 1024 bits.",
+   "rules": [
+    "DEC-20"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_two",
+     "role": "accounting",
+     "key": "sha256:60e17a060800464ab007ed177787fee1b451655af4377ea631717161b6933fe4",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-rs256",
+     "sig": "licBoeKEB1evUof-kSpanBw-vJFiUAPCEzftDE7EWpA9r-DebNga60J5BLuDRi6oQD9tdjQgRacEqNQiufyHq1jzjKj0Mkookph0kTeuDE2lsoY9rNXDImY4cQf92FoJTghjyBBzYuwP2y4TLxORvu5cIZGJ3u4KFPcnL_5PjBKjfgzRv3iWG8B6yScQPICWR9RAv48rQbcWfqauQ8xk4bESH3C7yhqV42leSyPWzv3tWc_b7pDeQoFuObOhobMJ3TBp_lhAR6xxwFEepGznqtkWYz6CUJQZZBdqlP_6vZAPCFSn_8SSp7XWU9wFCGyfFEBXrUnh9xkMnxmh3UdEgg",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVTdVMVBFZEVnTE05NHdRdXdiYU9nblVjLWVtTVI5QmpxcFZmM19zN2NUcyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "small_rsa",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_key"
+   }
+  },
+  {
+   "name": "key-with-exponent-3",
+   "why": "An RSA key with the exponent 3.",
+   "rules": [
+    "DEC-20"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_two",
+     "role": "accounting",
+     "key": "sha256:7414594401806c9fb330057c2b9ba1ce81466c0373eeb9615775f05a960f63b3",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "webauthn-rs256",
+     "sig": "D1pK6MKAJpMPMCDB-2wAfMiWb3j0dhVch_dulW1f8Rxs8Buba44KQEFBnTeELfYltdFYkbaWJHRSRxMU_OKXiROi0BpUM4sHKFICancnZ67iyAQJPDPfma55kPi_3vZDBTWBMDwM8e8ZQstWfBXj6OTN884djbmVZLJ8fAc6twIY2syVGGsr5s3yr091YxAipSUShBSX3OL6Jnvbe3CVLd3fWMtOGIYq3h-zqnRjC91RnsCqIGvUmGJVOfm8ld7qHOLKYQMnQc68hshFLKnXn72E4N5AYeYIdG8YK9A7x9wBnLvA6n8FHJLDyRX_87IO8TzDbWLZzMO0Q6ZbJMQ9GA",
+     "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw",
+     "client_data_json": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRXpqRmVtdEE0OHhveXpzdFJmaWlvRGpBbmRpaDJsVE4xU19weFZyUlBuWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6NTYwOTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": "http://localhost:56091",
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "exponent_three",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_key"
+   }
+  },
+  {
+   "name": "plain-key-with-page",
+   "why": "The record of a key in a file names a relying party.",
+   "rules": [
+    "DEC-21"
+   ],
+   "envelope": {
+    "record": {
+     "format": "mandate/decision/1.0",
+     "features": [],
+     "kind": "approve",
+     "terms": null,
+     "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+     "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+     "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+     "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+     "revision": 3,
+     "command": "/write/authorize",
+     "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+     "payload": null,
+     "expires": "2026-12-01T10:00:00.000Z",
+     "shown": {
+      "locale": "tr-TR",
+      "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+      "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+     },
+     "member": "member_four",
+     "role": "accounting",
+     "key": "sha256:0d88640e2c8ecb5f9d2b73facdae9be55b61cdd4ceb624a83965e3d9ecbe8f59",
+     "nonce": "f6cc7397d3f31d5ff762c102f3a14b4e8d9bb7a42a654b6d6d3d48f9975a75e9",
+     "at": "2026-12-01T09:00:00.000Z"
+    },
+    "signature": {
+     "alg": "ed25519",
+     "sig": "73GcJoOhR5l3USO97AJxPYgfQ4-SC_J2bYhCxnc9pWdH_x5Z20Fr-f3gj1KWs64hYIZw4yADMbH4KwtGvp3aAA"
+    }
+   },
+   "context": {
+    "ledger": "ldg_c171cdffc119f934d362ef5a749c087c",
+    "package": "sha256:7bc9703ab12afae2952d6f8aff8e66a4a2ae6e0dd3e323aca98a71981080ff0b",
+    "binding": "sha256:1f47aa8b7c3a6de3e4beaf871f7640cd051b9afab4c508f5d14af3f478a9e6e7",
+    "run": "run_1b6f4384b3bf5f1076c90bdc7d1c101e",
+    "revision": 3,
+    "command": "/write/authorize",
+    "subject": "sha256:466bdf1ab4c3ad6d3d8b70764e3af9755014303d875444c072cfcf98a45d495b",
+    "payload": null,
+    "expires": "2026-12-01T10:00:00.000Z",
+    "kinds": [
+     "approve",
+     "decline"
+    ],
+    "role": "accounting",
+    "shown": {
+     "locale": "tr-TR",
+     "template": "sha256:43456c5b480bd0819f4f887e80d1407cf920fda33cc8f36b8dafa05a9538bbfa",
+     "text": "sha256:ef0b39ff0374405428fe18e9308f0c73c6ce2896b0c3e71ec575525297408600"
+    },
+    "hidden": 0,
+    "holders": null,
+    "origin": null,
+    "at": "2026-12-01T09:01:00.000Z"
+   },
+   "keys": "wrong_page",
+   "expect": {
+    "result": "refused",
+    "reason": "bad_key"
    }
   }
  ]

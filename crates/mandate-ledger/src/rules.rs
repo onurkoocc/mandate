@@ -1097,7 +1097,7 @@ impl Run {
             card,
         };
         let record = self.decide(next, &asked)?;
-        need(*revision == self.revision, "stale_revision")?;
+        need(*revision == self.revision, "shown_mismatch")?;
         if let Some(action) =
             as_text(get(&wait.data, "action")).and_then(|a| self.actions.get_mut(a))
         {

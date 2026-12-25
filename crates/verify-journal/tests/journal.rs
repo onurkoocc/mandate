@@ -85,6 +85,24 @@ fn a_line_that_is_not_canonical_json_is_unreadable() {
     }
 }
 
+#[test]
+fn a_line_over_16_mib_is_unreadable() {
+    let mut export = vec![b' '; 16 * 1024 * 1024 + 1];
+    export.push(b'\n');
+    let report = verify(&export, &trust());
+    assert_eq!(text(&report, "result"), "unreadable");
+    assert_eq!(text(&report, "reason"), "too_large");
+}
+
+#[test]
+fn the_verifier_shares_no_code_with_the_compiler_or_the_runtime() {
+    let manifest = include_str!("../Cargo.toml");
+    let (_, needs) = manifest.split_once("[dependencies]").expect("a table");
+    let (needs, _) = needs.split_once("[lints]").expect("a table");
+    assert!(needs.contains("sha2"));
+    assert!(!needs.contains("mandate") && !needs.contains("path"));
+}
+
 fn full() -> Vec<u8> {
     bytes("journal/full.ndjson")
 }

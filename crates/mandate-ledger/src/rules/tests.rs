@@ -40,16 +40,22 @@ const ELSEWHERE: [&str; 30] = [
     "user_not_verified",
 ];
 
-/// Exports whose fault is in a payload line, in the package document or in
-/// the header, which are not events.
-const NOT_IN_EVENTS: [&str; 7] = [
+/// Exports whose fault is in the first event or in a line of a payload, a
+/// decision, the package or the header, which this test does not replay.
+const NOT_IN_EVENTS: [&str; 13] = [
+    "begins-running.ndjson",
     "card-not-text.ndjson",
     "changed-decision-id.ndjson",
     "changed-file.ndjson",
     "changed-payload.ndjson",
     "changed-salt.ndjson",
+    "other-binding.ndjson",
     "other-package-shape.ndjson",
     "unknown-export-feature.ndjson",
+    "value-with-bytes.ndjson",
+    "withheld-as-other-purpose.ndjson",
+    "withheld-with-bytes.ndjson",
+    "withheld-with-value.ndjson",
 ];
 
 fn vectors() -> PathBuf {
