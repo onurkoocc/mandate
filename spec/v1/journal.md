@@ -164,7 +164,8 @@ fields that the role may not see.
 | `asks_exhausted` | `command`, `limit` | a question was not asked |
 | `violation` | `command`?, `code`, `detail`? ⟨detail⟩ | a rule was broken |
 
-`kind` is `adapter`, `infer`, `file`, `clock` or `random`.
+`kind` is `adapter`, `infer`, `file`, `clock` or `random`. The request of `infer`
+names the step, the provider and the model (LOCK-64 of [`lock.md`](lock.md)).
 
 ### Questions and evidence
 

@@ -244,6 +244,14 @@ million tokens: `input`, `output`, `cache_read`, `cache_write`.
   without a tariff for that model in the currency of the limit
   (`no_tariff`). The same holds for each model of `models_by_step`. Each tariff
   that it uses is recorded in its journal, one for each model.
+- **LOCK-64** (case). The request of a call to a model, which its
+  `command_dispatched` commits to, is
+  `{"give","model","prompt","provider","schema","step"}`: what the
+  model is asked (`give`, `prompt` and `schema`), the `provider` and the `model`
+  that the binding names for this step, and the name of the step (LOCK-57). The
+  last three are for the reader of the journal, not for the model. So a reader
+  finds for each call the one tariff with the same `provider` and `model`, and can
+  check LOCK-62.
 
 ## Signature of the preparer
 

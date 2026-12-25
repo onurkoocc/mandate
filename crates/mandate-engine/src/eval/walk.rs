@@ -146,6 +146,8 @@ pub(super) struct Eval<'p> {
     /// How many functions and function values the walk is in. They are pure.
     pure: usize,
     path: Vec<Seg<'p>>,
+    /// The name of the `let` that the walk is in.
+    pub(super) step: &'p str,
     constants: BTreeMap<&'p str, Rc<Value>>,
     pub(super) shapes: BTreeMap<usize, Rc<Shape>>,
     pub(super) records: BTreeMap<&'p str, Rc<Vec<Known<'p>>>>,
@@ -170,6 +172,7 @@ impl<'p> Eval<'p> {
             base: 0,
             pure: 0,
             path: Vec::new(),
+            step: "",
             constants: BTreeMap::new(),
             shapes: BTreeMap::new(),
             records: BTreeMap::new(),
@@ -335,7 +338,9 @@ impl<'p> Eval<'p> {
             self.path.push(seg);
             match &step.kind {
                 StepKind::Let { name, value } => {
+                    let outer = std::mem::replace(&mut self.step, name);
                     let held = self.held(value)?;
+                    self.step = outer;
                     let value = if held.fields.is_empty() {
                         held.root
                     } else {

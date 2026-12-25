@@ -13,13 +13,14 @@ mod computer;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use mandate_engine::{Called, Deed, Form};
+use mandate_engine::{Asked, Called, Deed, Form};
 use mandate_lang::ir::Class;
 use mandate_lang::lock::{Assurance, Library, Package, Retest, sample};
+use mandate_runtime::Json;
 
 use computer::{
-    Computer, DAY, Key, PROGRAM, approve, binding, count, journal, json, keyed, manifest, package,
-    package_of, refused, start, text,
+    Computer, DAY, Key, PROGRAM, approve, binding, count, get, journal, json, keyed, manifest,
+    package, package_of, refused, start, text,
 };
 
 #[test]
@@ -210,6 +211,94 @@ fn a_model_for_one_step_is_refused_by_its_name() {
     let input = json(r#"{"no":"A-1","rows":[]}"#);
     let begun = engine.start(&package, &json(&two), None, "test", &input);
     assert_eq!(refused(begun), "models_by_step");
+}
+
+#[test]
+fn each_call_to_a_model_names_its_step_and_its_model() {
+    let (computer, key) = (Computer::new("calls"), Key::new(1));
+    let program = PROGRAM
+        .replace("role owner", "use std.table.{infer_each}\nrole owner")
+        .replace("(no: Text)", "(rows: Table<Row>, no: Text)")
+        .replace(
+            "fs.write_new(out)",
+            "fs.write_new(out), model.infer(max_class: confidential)",
+        )
+        .replace("time: 5m", "time: 5m, tokens: 10k, spend: 1.00 USD")
+        .replace(
+            "  write_new_csv",
+            "  let read = infer_each(rows, as: Row, give: r => r.no, prompt: \"Read it.\")\n  \
+             ignore(read.done, \"looked at\")\n  ignore(read.failed, \"none\")\n  \
+             let many = if len(rows) > 1 {\n    \
+             let again = infer_each(rows, as: Row, give: r => r.no, prompt: \"Again.\")\n    \
+             ignore(again.done, \"looked at\")\n    ignore(again.failed, \"none\")\n    \
+             len(rows)\n  } else { 0 }\n  ignore(many, \"counted\")\n  write_new_csv",
+        );
+    let package = package_of(&program, &computer.manifest, &[Library::std_table()]);
+    let model = r#"{"destination":null,"effort":null,"endpoint":"http://localhost:1/v1",
+        "max_output_tokens":10,"model":"made-up","provider":"openai_compatible",
+        "revision":null,"secret":null}"#;
+    let plain = binding(&package, &[&key]).to_canonical();
+    let binding = json(&plain.replace("\"model\":null", &format!("\"model\":{model}")));
+    let tariff = json(
+        r#"{"format":"mandate/tariff/1.0","provider":"openai_compatible","model":"made-up",
+        "currency":"USD","source":{"kind":"table","ref":"made-up"},
+        "as_of":"2027-01-01T00:00:00.000Z","bands":[{"from":0,"to":1440,"input":"1",
+        "output":"1","cache_read":"1","cache_write":"1"}]}"#,
+    );
+    for _ in 0..4 {
+        computer.answers.borrow_mut().push_back(Asked::Text {
+            raw: br#"{"no":"A-1"}"#.to_vec(),
+            tokens_in: Some(10),
+            tokens_out: Some(5),
+            revision: None,
+        });
+    }
+    let mut engine = computer.engine(&[&key], None);
+    let input = json(r#"{"no":"A-1","rows":[{"no":"A-1"},{"no":"B-1"}]}"#);
+    let begun = engine
+        .start(&package, &binding, Some(&tariff), "test", &input)
+        .unwrap();
+    assert_eq!(begun.state, "succeeded");
+    let export = String::from_utf8(engine.export(&begun.run).unwrap()).unwrap();
+    let lines: Vec<_> = export
+        .lines()
+        .map(|line| Json::read(line.as_bytes()).unwrap())
+        .collect();
+    let of = |kind: &str| -> Vec<&Json> {
+        lines
+            .iter()
+            .filter(|line| text(line, "line") == kind)
+            .collect()
+    };
+    let payloads = of("payload");
+    let mut steps = Vec::new();
+    for line in of("event") {
+        let event = get(line, "event");
+        let data = get(event, "data");
+        if text(event, "type") != "command_dispatched" || text(data, "kind") != "infer" {
+            continue;
+        }
+        let commit = text(get(data, "request"), "commit");
+        let request = payloads
+            .iter()
+            .find(|line| text(line, "commit") == commit)
+            .unwrap();
+        let request = get(request, "value");
+        let Json::Object(members) = request else {
+            panic!("{request:?}");
+        };
+        let names: Vec<_> = members.keys().map(String::as_str).collect();
+        assert_eq!(
+            names,
+            ["give", "model", "prompt", "provider", "schema", "step"]
+        );
+        for name in ["provider", "model"] {
+            assert_eq!(text(request, name), text(&tariff, name));
+        }
+        steps.push(text(request, "step").to_owned());
+    }
+    assert_eq!(steps, ["read", "read", "again", "again"]);
+    assert!(engine.replay(&begun.run, None).unwrap().complete);
 }
 
 /// Two runs of it write one file in common and one of their own.

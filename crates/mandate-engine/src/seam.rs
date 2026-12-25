@@ -100,6 +100,8 @@ pub struct Read<'a> {
 pub struct Infer<'a> {
     /// The command of the whole; the core adds `/` and the number of the row.
     pub command: &'a str,
+    /// The name that `let` gives the step (LOCK-57).
+    pub step: &'a str,
     /// The fixed prompt.
     pub prompt: &'a str,
     /// The JSON schema of an answer.

@@ -944,6 +944,7 @@ impl<'p> Eval<'p> {
         if !given.is_empty() {
             let need = Need::Infer {
                 command: self.command(),
+                step: self.step.to_owned(),
                 prompt: prompt.to_owned(),
                 schema,
                 give: given,

@@ -870,10 +870,12 @@ impl Drive<'_, '_, '_> {
         &mut self,
         infer: &Infer<'_>,
         command: &str,
-        request: &Json,
+        asked: &Json,
         prices: Option<&Tariff>,
     ) -> Result<Result<Value, String>, Stop> {
         let of = class(infer.class);
+        let model = get(&self.kit.binding, "model").clone();
+        let request = &sent(asked, &model, infer.step);
         self.same_request(command, of, request)?;
         loop {
             self.journal.sync()?;
@@ -908,11 +910,10 @@ impl Drive<'_, '_, '_> {
                 })?;
                 return halt(Why::Rest);
             }
-            let model = get(&self.kit.binding, "model").clone();
-            let reserved = reserve(request, int(&model, "max_output_tokens"), prices)?;
+            let reserved = reserve(asked, int(&model, "max_output_tokens"), prices)?;
             self.dispatch(command, "infer", of, request, &reserved)?;
             if !self.journal.is_replay() {
-                self.ask_model(infer, command, request, &model, prices)?;
+                self.ask_model(infer, command, asked, &model, prices)?;
             }
         }
     }
@@ -1046,6 +1047,20 @@ fn reserve(request: &Json, most: i64, prices: Option<&Tariff>) -> Result<Json, S
     let bytes = i64::try_from(request.to_canonical().len()).unwrap_or(i64::MAX);
     let given = bytes.div_euclid(3).saturating_add(100);
     amounts(given, most, prices)
+}
+
+/// The request of a call as the journal keeps it: what the model is asked, and
+/// which step asks which model (LOCK-64).
+fn sent(asked: &Json, model: &Json, step: &str) -> Json {
+    let mut request = match asked {
+        Json::Object(asked) => asked.clone(),
+        _ => BTreeMap::new(),
+    };
+    for name in ["model", "provider"] {
+        request.insert(name.to_owned(), get(model, name).clone());
+    }
+    request.insert("step".to_owned(), word(step));
+    Json::Object(request)
 }
 
 fn cost(given: i64, made: i64, prices: Option<&Tariff>, now: i64) -> Option<Json> {
