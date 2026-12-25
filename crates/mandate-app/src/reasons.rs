@@ -235,8 +235,16 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "Another Mandate process keeps the ledger busy. Wait until it is done and try again.",
     ),
     (
+        "ledger_exists",
+        "There is a ledger in the data folder already, so no new one was made. Start again: Mandate opens the one that is there.",
+    ),
+    (
         "ledger_not_private",
         "Other accounts can read or write ledger.db in the data folder. Leave the folder and the file to your account alone, for example with `chmod 600`, or with `icacls` on Windows.",
+    ),
+    (
+        "ledger_not_sealed",
+        "The ledger in the data folder is not encrypted, and it should be. Put back the one of your backup.",
     ),
     (
         "ledger_read_only",
@@ -445,6 +453,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The run holds nothing of this purpose that can be erased now. It was erased before, was never there, or another open run still needs it.",
     ),
     (
+        "old_ledger",
+        "The ledger in the data folder was made by a trial version, and this version does not carry it over. Move the data folder away and start with a new one.",
+    ),
+    (
         "old_sqlite",
         "This build has a database library with a known fault. Install Mandate again.",
     ),
@@ -491,6 +503,18 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "payload_erased",
         "What this needs was erased. It cannot be brought back.",
+    ),
+    (
+        "payload_key_lost",
+        "The key that opens the content in the ledger is gone, or it is another one. Nothing was erased. Bring back the key store of this computer; until then the events can be read, and an export leaves the content out.",
+    ),
+    (
+        "payload_key_needed",
+        "The ledger is encrypted and was opened without its key. Use the version of Mandate that made it.",
+    ),
+    (
+        "payload_key_not_kept",
+        "The key store of this computer took the new key and did not give the same one back, so nothing was encrypted and no ledger was made. Set the key store to give Mandate its entries without a question, then try again.",
     ),
     (
         "pdf_form",

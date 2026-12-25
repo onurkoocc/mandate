@@ -14,8 +14,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ed25519_compact::{KeyPair, Noise, Seed};
 use mandate_ledger::{
-    Class, Error, Evidence, Grant, Host, Ledger, Moment, Purpose, Run, Slot, State, Tx, base64url,
-    digest, raw_digest,
+    Access, BUSY_WAIT, Class, Error, Evidence, Grant, Host, Key, Ledger, Moment, Purpose, Run,
+    Slot, State, Tx, base64url, digest, raw_digest,
 };
 use mandate_runtime::Json;
 use sha2::{Digest, Sha256};
@@ -590,6 +590,47 @@ fn step(tx: &mut Tx<'_>, ledger: &str, run: &str, fence: i64) -> Result<Next, Er
         "run_succeeded",
         &format!(r#"{{"outputs":[{output}],"result":{result}}}"#),
     )
+}
+
+/// The file that stands for the entry of a ledger in a key store.
+pub fn key_file(db: &Path, id: &str) -> PathBuf {
+    db.with_file_name(format!("{id}.key"))
+}
+
+pub fn kept(db: &Path, id: &str) -> Key {
+    Key::new(&std::fs::read(key_file(db, id)).unwrap()).unwrap()
+}
+
+/// Makes a sealed ledger or opens the one that is there, as a process does
+/// that may have died before or have others beside it.
+pub fn enter<'h>(db: &Path, host: &'h Fake) -> Result<Ledger<'h>, Error> {
+    loop {
+        match Ledger::standing(db) {
+            Ok(found) => {
+                assert!(found.sealed);
+                let key = kept(db, &found.id);
+                return Ledger::open_as(db, host, Access::Key(&key), BUSY_WAIT);
+            }
+            Err(Error::NoLedger) => {}
+            Err(error) => return Err(error),
+        }
+        let made = Ledger::create_sealed(db, host, |id, key| {
+            std::fs::write(key_file(db, id), key.expose()).unwrap();
+            Ok(kept(db, id))
+        });
+        match made {
+            Err(Error::LedgerExists) => {}
+            made => return made,
+        }
+    }
+}
+
+/// A sealed ledger with one run that has succeeded.
+pub fn finished_sealed<'h>(db: &Path, host: &'h Fake) -> (Ledger<'h>, String, Key) {
+    let mut ledger = enter(db, host).unwrap();
+    let run = drive(&mut ledger, |_| {}, |_| {}).unwrap();
+    let key = kept(db, ledger.id());
+    (ledger, run, key)
 }
 
 /// A ledger with one run that has succeeded.

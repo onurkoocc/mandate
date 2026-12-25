@@ -23,11 +23,24 @@ pub enum Error {
     NotPrivate,
     /// The key of the host is not the key of this ledger.
     ForeignKey,
+    /// The file is a ledger of a trial version, which is not carried over.
+    OldLedger,
+    /// There is a ledger at the path already, so no new key is made.
+    LedgerExists,
+    /// The payloads are sealed, and there is no key or not the one of this
+    /// ledger. They are not erased.
+    KeyLost,
+    /// The payloads are sealed, and the ledger was opened without a word about
+    /// a key.
+    KeyNeeded,
+    /// The payloads are not sealed, and the ledger was opened as if they were.
+    NotSealed,
     /// The SQLite in this build is older than [`crate::OLDEST_SQLITE`].
     OldSqlite,
     /// The path is on a network drive, or it cannot be told that it is not.
     NetworkDrive(String),
-    /// The random source or the signing key gave no answer.
+    /// The random source, the signing key or the store of the payload key gave
+    /// no answer or a wrong one.
     Host(&'static str),
     /// What is stored is damaged or was changed: in which run, at which event
     /// and by which reason.
@@ -62,6 +75,11 @@ impl Error {
             Error::NotALedger => "not_a_ledger",
             Error::NotPrivate => "ledger_not_private",
             Error::ForeignKey => "foreign_ledger_key",
+            Error::OldLedger => "old_ledger",
+            Error::LedgerExists => "ledger_exists",
+            Error::KeyLost => "payload_key_lost",
+            Error::KeyNeeded => "payload_key_needed",
+            Error::NotSealed => "ledger_not_sealed",
             Error::OldSqlite => "old_sqlite",
             Error::NetworkDrive(_) => "network_drive",
             Error::Host(what) => what,

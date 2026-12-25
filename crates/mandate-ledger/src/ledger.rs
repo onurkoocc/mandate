@@ -5,6 +5,7 @@ use std::time::Duration;
 use rusqlite::Connection;
 
 use crate::bytes::{base64url, spki, time_text};
+use crate::seal::{Access, Key, Seal};
 use crate::store::{self, Identity};
 use crate::tx::Tx;
 use crate::{Error, Host, Moment, Run};
@@ -17,12 +18,22 @@ pub const BUSY_WAIT: Duration = Duration::from_secs(20);
 /// several processes share, 3.51.3.
 pub const OLDEST_SQLITE: i32 = 3_051_003;
 
+/// What a file says of itself before it is opened. Opening it proves it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Standing {
+    /// The id of the ledger, under which the caller finds its key.
+    pub id: String,
+    /// Whether its payloads are sealed.
+    pub sealed: bool,
+}
+
 /// A ledger in one file, open in this process. Other processes may have it
 /// open at the same time.
 pub struct Ledger<'h> {
     pub(crate) conn: Connection,
     pub(crate) host: &'h dyn Host,
     pub(crate) identity: Identity,
+    seal: Seal,
     runs: BTreeMap<String, Run>,
     lost: bool,
 }
@@ -36,7 +47,21 @@ impl std::fmt::Debug for Ledger<'_> {
 }
 
 impl<'h> Ledger<'h> {
-    /// Opens the ledger at a path. The rows of the operations, leases and
+    /// Which ledger is at a path, and whether it needs a key.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoLedger`] when there is none, and [`Error::OldLedger`].
+    pub fn standing(path: &Path) -> Result<Standing, Error> {
+        let conn = store::connect(path, BUSY_WAIT)?;
+        if !store::is_made(&conn)? {
+            return Err(Error::NoLedger);
+        }
+        let (id, sealed) = store::standing(&conn)?;
+        Ok(Standing { id, sealed })
+    }
+
+    /// Opens a ledger that is not sealed. The rows of the operations, leases and
     /// reservations are not compared with the events here: a runtime calls
     /// [`Ledger::check`] when it starts.
     ///
@@ -45,6 +70,7 @@ impl<'h> Ledger<'h> {
     /// [`Error::NoLedger`] when there is none: a wrong path must not make a
     /// second ledger, which would not know what the first one sent.
     /// [`Error::NotPrivate`] when other accounts may use the file.
+    /// [`Error::KeyNeeded`] when the ledger is sealed.
     pub fn open(path: &Path, host: &'h dyn Host) -> Result<Ledger<'h>, Error> {
         Ledger::open_waiting(path, host, BUSY_WAIT)
     }
@@ -59,6 +85,22 @@ impl<'h> Ledger<'h> {
         host: &'h dyn Host,
         wait: Duration,
     ) -> Result<Ledger<'h>, Error> {
+        Ledger::open_as(path, host, Access::Plain, wait)
+    }
+
+    /// Opens a ledger of either kind.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Ledger::open`]. [`Error::KeyLost`] when the key is not the
+    /// one of this ledger, and [`Error::NotSealed`] when it has none: a plain
+    /// file never passes for a sealed one.
+    pub fn open_as(
+        path: &Path,
+        host: &'h dyn Host,
+        access: Access<'_>,
+        wait: Duration,
+    ) -> Result<Ledger<'h>, Error> {
         if rusqlite::version_number() < OLDEST_SQLITE {
             return Err(Error::OldSqlite);
         }
@@ -68,11 +110,12 @@ impl<'h> Ledger<'h> {
         }
         store::refuse_shared(path)?;
         store::write_ahead(&conn, wait)?;
-        let identity = store::identity(&conn, host)?;
+        let (identity, seal) = store::identity(&conn, host, access)?;
         let mut ledger = Ledger {
             conn,
             host,
             identity,
+            seal,
             runs: BTreeMap::new(),
             lost: false,
         };
@@ -82,7 +125,7 @@ impl<'h> Ledger<'h> {
         }
     }
 
-    /// Makes a ledger at a path, or opens the one that is there. Only the
+    /// Makes a ledger that is not sealed, or opens the one that is there. Only the
     /// account may read the new file; on Windows it has the permissions of
     /// its folder, so the folder has to be private.
     ///
@@ -91,18 +134,63 @@ impl<'h> Ledger<'h> {
     /// [`Error::NotALedger`] when another file is there, and
     /// [`Error::NotPrivate`] when other accounts may use the one that is.
     pub fn create(path: &Path, host: &'h dyn Host) -> Result<Ledger<'h>, Error> {
+        if let Some(conn) = Ledger::prepare(path)? {
+            let id = store::draw_id(host)?;
+            store::make_tables(&conn, host, &id, &Seal::Plain)?;
+        }
+        Ledger::open(path, host)
+    }
+
+    /// Makes a sealed ledger with a new key. `keep` gets the id of the ledger
+    /// and the key, stores the key under that id, reads it from the store
+    /// again and gives back what it read. Nothing is written until that is the
+    /// same key: some stores take a key and do not return it. When `keep`
+    /// fails, the name it gives is the reason.
+    ///
+    /// A key that was kept and is of no ledger afterwards, because another
+    /// process was first or this one died, is left to the caller.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::LedgerExists`] when there is a ledger at the path, of either
+    /// kind: its payloads never get another key. `payload_key_not_kept` when
+    /// `keep` gives back another key. Otherwise those of [`Ledger::create`].
+    pub fn create_sealed(
+        path: &Path,
+        host: &'h dyn Host,
+        keep: impl FnOnce(&str, &Key) -> Result<Key, &'static str>,
+    ) -> Result<Ledger<'h>, Error> {
+        let Some(conn) = Ledger::prepare(path)? else {
+            return Err(Error::LedgerExists);
+        };
+        let id = store::draw_id(host)?;
+        let drawn = Key::draw()?;
+        let kept = keep(&id, &drawn).map_err(Error::Host)?;
+        if kept.expose() != drawn.expose() {
+            return Err(Error::Host("payload_key_not_kept"));
+        }
+        let access = Access::Key(&kept);
+        if !store::make_tables(&conn, host, &id, &Seal::of(access))? {
+            return Err(Error::LedgerExists);
+        }
+        drop(conn);
+        Ledger::open_as(path, host, access, BUSY_WAIT)
+    }
+
+    /// A connection to a file that is to become a ledger, or `None` when it is
+    /// one.
+    fn prepare(path: &Path) -> Result<Option<Connection>, Error> {
         if rusqlite::version_number() < OLDEST_SQLITE {
             return Err(Error::OldSqlite);
         }
         store::make_file(path)?;
         let conn = store::connect(path, BUSY_WAIT)?;
-        if !store::is_made(&conn)? {
-            store::refuse_shared(path)?;
-            store::write_ahead(&conn, BUSY_WAIT)?;
-            store::make_tables(&conn, host)?;
+        if store::is_made(&conn)? {
+            return Ok(None);
         }
-        drop(conn);
-        Ledger::open(path, host)
+        store::refuse_shared(path)?;
+        store::write_ahead(&conn, BUSY_WAIT)?;
+        Ok(Some(conn))
     }
 
     /// The id of the ledger.
@@ -115,6 +203,12 @@ impl<'h> Ledger<'h> {
     #[must_use]
     pub fn key(&self) -> &str {
         &self.identity.key
+    }
+
+    /// Whether the payloads are sealed.
+    #[must_use]
+    pub fn is_sealed(&self) -> bool {
+        !matches!(self.seal, Seal::Plain)
     }
 
     /// The public key as a trust document has it, SPKI in base64url.
@@ -173,11 +267,14 @@ impl<'h> Ledger<'h> {
     ///
     /// The first error of a call in the closure, that of the closure, or
     /// that of the commit. After [`Error::Unanswered`] open the ledger again
-    /// and read what is stored.
+    /// and read what is stored. [`Error::KeyLost`] without the key.
     pub fn write<T>(
         &mut self,
         change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
+        if self.seal.is_lost() {
+            return Err(Error::KeyLost);
+        }
         let (at, now) = self.begin("BEGIN IMMEDIATE")?;
         let mut tx = Tx::new(self.parts(), at, now, true);
         let done = change(&mut tx).and_then(|done| tx.finish().map(|stored| (done, stored)));
@@ -260,6 +357,7 @@ impl<'h> Ledger<'h> {
             conn: &self.conn,
             host: self.host,
             identity: &self.identity,
+            seal: &self.seal,
             runs: &mut self.runs,
         }
     }
@@ -305,7 +403,9 @@ impl<'h> Ledger<'h> {
     ///
     /// # Errors
     ///
-    /// [`Error::Broken`] with the first fault.
+    /// [`Error::Broken`] with the first fault. [`Error::KeyLost`] when the
+    /// ledger was opened without its key and everything but the content of the
+    /// payloads was read and is whole.
     pub fn check(&mut self) -> Result<(), Error> {
         self.runs.clear();
         let found: String = self
@@ -322,5 +422,6 @@ pub(crate) struct Parts<'a> {
     pub(crate) conn: &'a Connection,
     pub(crate) host: &'a dyn Host,
     pub(crate) identity: &'a Identity,
+    pub(crate) seal: &'a Seal,
     pub(crate) runs: &'a mut BTreeMap<String, Run>,
 }
