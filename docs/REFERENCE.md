@@ -224,20 +224,26 @@ through `bridge/`, and the bridge itself: the launcher of the Node command
 runtime uses (`bridge/src/lang/`). The compiler, the command line's commands
 and the MCP server are Rust.
 
-`crates/verify-journal` verifies an exported run journal from the file and
-public keys alone, written from [`spec/journal.md`](../spec/journal.md) rather
-than from the runtime's own verifier: the export's reading rules and limits, the
-canonical form of runtime values (numbers as ECMAScript writes them), the
-event hashes, Ed25519 anchors and the package hashes (through `mandate-ir`).
-It prints the same report as `mandate journal verify --json`, byte for byte,
-and exits as it does (0 verified, 1 broken or unchained, 2 nothing checked).
-It runs every journal case (J01–J16), and CI also has it verify a fresh
-export of a real run of the runtime, and the same export with one
-event changed. Its one dependency beyond `sha2` is `ed25519-compact` (pure
-Rust, no dependencies of its own, no build script).
+`crates/verify-journal` verifies an export of the 1.0 journal from the file and
+a trust document alone, written from [`spec/v1/journal.md`](../spec/v1/journal.md)
+and the pages it builds on. It shares no code with the compiler or the
+runtime. It prints its report as one line of JSON and exits with 0
+(verified), 1 (broken) or 2 (nothing could be checked).
 
 ```sh
-cargo run -p verify-journal -- run.json --key cp.pub.pem
+cargo run -p verify-journal -- run.ndjson --trust trust.json
+```
+
+The runtime of this checkout still writes the 0.1 journal
+([`spec/journal.md`](../spec/journal.md)), which this command refuses as
+`unsupported_format`. The verifier of release 1.0.0 reads it. It prints the
+same report as `mandate journal verify --json`, byte for byte, and CI has it
+verify a fresh export of a real run and the same export with one event
+changed.
+
+```sh
+cargo install --locked --git https://github.com/onurkoocc/mandate --tag v1.0.0 --root v1 verify-journal
+v1/bin/verify-journal run.json --key cp.pub.pem
 ```
 
 The stored results in `vectors/` and the cases in `conformance/` hold the
@@ -272,8 +278,8 @@ command, and runs the generated Rego on a real OPA and the OpenTelemetry export
 against a real collector; the jobs `sandbox` and `sandbox-windows` run the
 sandbox tests on real hosts. The job `quickstart` packs the release tarball,
 installs it in a project outside the checkout, runs `examples/hello/run.sh`
-from the installed copy in a clean environment, and has `verify-journal`
-verify the run's export and refuse a copy whose result was changed.
+from the installed copy in a clean environment, and has the
+`verify-journal` of release 1.0.0 verify the run's export and refuse a copy whose result was changed.
 
 ## Using the compiler
 
@@ -742,9 +748,9 @@ signs an anchor at every state change. `mandate journal export` writes a
 run's journal with its manifest and package, `mandate journal key` the
 public keys, and `mandate journal verify` checks the export with those
 alone. J01–J16 are also cases in `conformance/` that any verifier can run;
-the Rust verifier, `crates/verify-journal`, runs every one of them
-(`crates/verify-journal/tests/conformance.rs`), so what each row says of a
-verifier holds for two implementations.
+the Rust verifier of release 1.0.0 runs every one of them
+(`crates/verify-journal/tests/conformance.rs` at the tag `v1.0.0`), so what
+each row says of a verifier holds for two implementations.
 It is evidence against someone who holds the database but not the key.
 
 `halt.test.ts` halts a tenant with a run in every state a run is in before
@@ -873,7 +879,7 @@ the secret, a request to another host is a violation the audit view shows
 `mandate journal key` give an export that verifies and, with one event
 changed in the database, is `chain_broken` at that event; it runs against a
 fake sandbox everywhere and in a real Bubblewrap sandbox in the `sandbox`
-job, which hands those exports to `verify-journal`. By hand, with the
+job, which hands those exports to the `verify-journal` of release 1.0.0. By hand, with the
 secret in the proxy's environment and a `mandate.runtime.json` that names
 the model, the `mxc` sandbox and `egress.admin` (`/run/mandate/egress.sock`):
 
@@ -882,7 +888,7 @@ MANDATE_EGRESS_GITHUB=<token> mandate egress serve --config fixtures/boundary/re
 mandate run fixtures/boundary/reach.mdt --lock fixtures/boundary/reach.lock.json --workflow Reach --input '{"task": "reach what you are granted"}' --run-id reach1
 mandate show reach1 --audit
 mandate journal export reach1 --out run.json ; mandate journal key --out cp.pub.pem
-cargo run -p verify-journal -- run.json --key cp.pub.pem
+v1/bin/verify-journal run.json --key cp.pub.pem
 ```
 
 The workflow `.github/workflows/boundary-live.yml` runs these steps on a

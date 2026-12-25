@@ -629,22 +629,22 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
       case "action_prepared":
         need(!a, "action_order");
         need(d.evidence.every((id) => proved.has(id)), "evidence_missing");
-        actions.set(d.command, { ...d, visits: 0, open: new Set(), auth: null, done: false, declined: false, settled: false, lost: new Set() });
+        actions.set(d.command, { ...d, visits: 0, open: new Set(), auths: [], done: false, declined: false, settled: false, lost: new Set() });
         break;
       case "action_authorized": {
         need(a && !a.done, "action_order");
         need(!a.declined, "action_declined");
         if (d.by === "policy") need(d.decision === null && d.expires !== null && !a.irreversible && accepted.mode !== "supervised", "authorization_missing");
         else spend(d.decision, (g) => g.record.kind === "approve" && g.wait.action === d.command && g.record.expires === d.expires, "authorization_missing");
-        a.auth = d;
+        a.auths.push(d);
         break;
       }
       case "action_committed":
         need(a && !a.done && d.visit === a.visits + 1, "action_order");
         need(!["test", "dry_run"].includes(accepted.mode), "mode_forbids_send");
         need(!a.declined, "action_declined");
-        need(a.auth, "authorization_missing");
-        need(a.auth.expires === null || e.at <= a.auth.expires, "authorization_expired");
+        need(a.auths.length > 0, "authorization_missing");
+        need(a.auths.some((x) => x.expires === null || e.at <= x.expires), "authorization_expired");
         need(leased && d.fence === fence, "lease_order");
         need(!stopping, "send_after_stop");
         need(!a.settled && (a.open.size === 0 || a.retry === "idempotent"), "resend_forbidden");
@@ -1222,6 +1222,7 @@ function journalCases() {
     x.ev("run_running");
     send(x); lost(x, 1); reconciled(x, "not_applied", settle(x, 1, "not_applied")); x.ev("run_running"); send(x, 2); receipt(x, 2);
   }), { state: "running" });
+  ok("earlier-authorization-holds", "A second authorization ends early; the first one still covers the send.", simple("earlier-authorization", (x) => { prepared(x); x.ev("action_authorized", { command: "/a", by: "policy", decision: null, expires: time(x.now + 5000) }); x.ev("action_committed", { command: "/a", visit: 1, fence: 1 }, { wait: 60000 }); }), { state: "running" });
   const nobodyKnows = (name, end) => simple(name, (x) => { prepared(x, { retry: "non_retryable" }); send(x); lost(x, 1); reconciled(x, "unknown", settle(x, 1, "unknown")); x.ev("run_running"); end(x); });
   const unknownEnd = nobodyKnows("unknown-end", (x) => x.ev("run_failed", { fault: "unknown_outcome", command: "/a", detail: null }));
   unknownEnd.erase([inputOf(unknownEnd)]);
