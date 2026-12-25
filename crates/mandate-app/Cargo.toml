@@ -33,7 +33,7 @@ verify-journal = { path = "../verify-journal" }
 
 # The pseudo terminal of the tests.
 [target.'cfg(unix)'.dev-dependencies]
-nix = { version = "=0.32.0", default-features = false, features = ["process", "signal", "term"] }
+nix = { version = "=0.32.0", default-features = false, features = ["fs", "process", "signal", "term"] }
 
 # The digest of the readers and writers that are built in.
 [build-dependencies]

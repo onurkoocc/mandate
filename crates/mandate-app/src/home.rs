@@ -1,0 +1,597 @@
+use std::collections::BTreeMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::{ErrorKind, Write as _};
+use std::path::{Path, PathBuf};
+
+use ed25519_compact::{KeyPair, Seed};
+use mandate_engine::Settings;
+use mandate_lang::canonical::raw_digest;
+use mandate_lang::lock::Assurance;
+use mandate_ledger::{Host, Ledger};
+use mandate_runtime::Json;
+
+use crate::json::{as_text, get, int, list, members, number, object, text, word};
+use crate::say::Fail;
+
+const SPKI: [u8; 12] = [
+    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+];
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+pub(crate) fn random<const N: usize>() -> Result<[u8; N], Fail> {
+    let mut bytes = [0; N];
+    getrandom::fill(&mut bytes).map_err(|_| Fail::named("no_random"))?;
+    Ok(bytes)
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+pub(crate) fn base64url(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let all = chunk.iter().chain([0, 0].iter()).take(3);
+        let word = all.fold(0_u32, |word, byte| (word << 8) | u32::from(*byte));
+        for shift in [18, 12, 6, 0]
+            .into_iter()
+            .take(chunk.len().saturating_add(1))
+        {
+            let at = usize::try_from((word >> shift) & 63).unwrap_or_default();
+            out.push(char::from(ALPHABET.get(at).copied().unwrap_or(b'A')));
+        }
+    }
+    out
+}
+
+/// Whether a text can be the name of a member or of an adapter's file here.
+pub(crate) fn is_plain_name(name: &str) -> bool {
+    let is_in = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_';
+    (1..=40).contains(&name.len()) && name.bytes().all(is_in) && !name.starts_with('-')
+}
+
+#[cfg(unix)]
+fn refuse_shared(path: &Path) -> Result<(), Fail> {
+    use std::os::unix::fs::MetadataExt as _;
+    let found = fs::metadata(path).map_err(|e| Fail::storage(path.display(), &e))?;
+    if found.mode() & 0o077 != 0 {
+        let told = format!(
+            "{} ({})",
+            crate::say::sentence("not_private"),
+            path.display()
+        );
+        return Err(Fail::new("not_private", told));
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn refuse_shared(_: &Path) -> Result<(), Fail> {
+    Ok(())
+}
+
+/// Leaves a new folder to its owner alone.
+#[cfg(windows)]
+fn close(folder: &Path) -> Result<(), Fail> {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    let tool = Path::new(&var("SystemRoot"))
+        .join("System32")
+        .join("icacls.exe");
+    let owner = format!("{}\\{}:(OI)(CI)F", var("USERDOMAIN"), var("USERNAME"));
+    let done = std::process::Command::new(tool)
+        .arg(folder)
+        .args(["/inheritance:r", "/grant:r", &owner])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    if done.is_ok_and(|status| status.success()) {
+        Ok(())
+    } else {
+        Err(Fail::named("not_private"))
+    }
+}
+
+#[cfg(not(windows))]
+#[allow(clippy::unnecessary_wraps)]
+fn close(_: &Path) -> Result<(), Fail> {
+    Ok(())
+}
+
+pub(crate) fn make_folder(folder: &Path) -> Result<(), Fail> {
+    if folder.is_dir() {
+        return refuse_shared(folder);
+    }
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    let made = builder.create(folder);
+    made.map_err(|e| Fail::storage(folder.display(), &e))?;
+    close(folder)
+}
+
+/// Puts a file in its place whole, readable for its owner alone.
+pub(crate) fn put(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
+    let failed = |e: std::io::Error| Fail::storage(path.display(), &e);
+    let part = path.with_extension(format!("part-{}", hex(&random::<8>()?)));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&part).map_err(failed)?;
+    let done = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let done = done.and_then(|()| fs::rename(&part, path));
+    if done.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    done.map_err(failed)
+}
+
+fn load(path: &Path) -> Result<Option<Json>, Fail> {
+    match fs::read(path) {
+        Ok(bytes) => {
+            let json = Json::read(&bytes);
+            let told = format!("{} is damaged.", path.display());
+            json.map(Some).map_err(|_| Fail::new("damaged", told))
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(Fail::storage(path.display(), &error)),
+    }
+}
+
+/// A private key that is a file.
+pub(crate) struct Key(KeyPair);
+
+impl Key {
+    fn of(seed: [u8; 32]) -> Key {
+        Key(KeyPair::from_seed(Seed::new(seed)))
+    }
+
+    fn read(path: &Path) -> Result<Option<Key>, Fail> {
+        match fs::read(path) {
+            Ok(bytes) => {
+                refuse_shared(path)?;
+                let text = String::from_utf8(bytes).unwrap_or_default();
+                let seed = mandate_lang::canonical::from_base64url(text.trim());
+                let seed = seed.and_then(|seed| <[u8; 32]>::try_from(seed).ok());
+                let told = format!("{} is no key.", path.display());
+                let seed = seed.ok_or_else(|| Fail::new("damaged", told))?;
+                Ok(Some(Key::of(seed)))
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(Fail::storage(path.display(), &error)),
+        }
+    }
+
+    fn make(path: &Path) -> Result<Key, Fail> {
+        let seed = random::<32>()?;
+        put(path, base64url(&seed).as_bytes())?;
+        Ok(Key::of(seed))
+    }
+
+    pub(crate) fn public(&self) -> [u8; 32] {
+        *self.0.pk
+    }
+
+    pub(crate) fn sign(&self, message: &[u8]) -> [u8; 64] {
+        *self.0.sk.sign(message, None)
+    }
+
+    fn spki(&self) -> Vec<u8> {
+        [&SPKI[..], &self.public()[..]].concat()
+    }
+}
+
+/// The clock, the random source and the key of the ledger.
+pub(crate) struct System(Key);
+
+impl Host for System {
+    fn now(&self) -> i64 {
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        since.map_or(0, |time| {
+            i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
+        })
+    }
+
+    fn random(&self) -> Option<[u8; 32]> {
+        random().ok()
+    }
+
+    fn public_key(&self) -> [u8; 32] {
+        self.0.public()
+    }
+
+    fn sign(&self, message: &[u8]) -> Option<[u8; 64]> {
+        Some(self.0.sign(message))
+    }
+}
+
+/// The name of this process as a worker. It is alive as long as it holds the
+/// lock of its file.
+pub(crate) struct Worker {
+    pub(crate) name: String,
+    _held: File,
+}
+
+/// What is bound to one version of a program.
+#[derive(Clone, Debug)]
+pub(crate) struct Bound {
+    pub(crate) binding: Json,
+    pub(crate) tariff: Option<Json>,
+    pub(crate) paths: BTreeMap<String, String>,
+}
+
+/// The private folder of this account.
+#[derive(Clone, Debug)]
+pub(crate) struct Home {
+    pub(crate) folder: PathBuf,
+}
+
+fn place() -> Result<PathBuf, Fail> {
+    let var = |name: &str| {
+        let value = std::env::var_os(name).filter(|value| !value.is_empty());
+        value.map(PathBuf::from)
+    };
+    if let Some(folder) = var("MANDATE_HOME") {
+        return Ok(folder);
+    }
+    let base = if cfg!(windows) {
+        var("LOCALAPPDATA")
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|home| home.join("Library").join("Application Support"))
+    } else {
+        let own = var("HOME").map(|home| home.join(".local").join("share"));
+        var("XDG_DATA_HOME")
+            .filter(|path| path.is_absolute())
+            .or(own)
+    };
+    let base = base.ok_or_else(|| {
+        Fail::new(
+            "no_home",
+            "There is no folder for the data of this account. Name one in MANDATE_HOME.",
+        )
+    })?;
+    Ok(base.join("mandate").join("1.0"))
+}
+
+impl Home {
+    pub(crate) fn open() -> Result<Home, Fail> {
+        let folder =
+            std::path::absolute(place()?).map_err(|e| Fail::storage("MANDATE_HOME", &e))?;
+        make_folder(&folder)?;
+        for name in [
+            "adapters", "answers", "bindings", "inputs", "members", "workers", "writes",
+        ] {
+            make_folder(&folder.join(name))?;
+        }
+        Ok(Home { folder })
+    }
+
+    pub(crate) fn place(&self, name: &str) -> PathBuf {
+        self.folder.join(name)
+    }
+
+    fn hold(&self) -> Result<File, Fail> {
+        let path = self.place("lock");
+        let failed = |e: std::io::Error| Fail::storage(path.display(), &e);
+        let mut options = OpenOptions::new();
+        options.write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let file = options.open(&path).map_err(failed)?;
+        file.lock().map_err(failed)?;
+        Ok(file)
+    }
+
+    /// The host of the ledger. A ledger is made once: where one was made
+    /// before and is gone, a new one would forget what was written.
+    pub(crate) fn system(&self) -> Result<System, Fail> {
+        let _held = self.hold()?;
+        let (key, new) = (self.place("ledger.key"), self.place("ledger.key.new"));
+        let ledger = self.place("ledger.db");
+        if let Some(found) = Key::read(&key)? {
+            return if ledger.exists() {
+                Ok(System(found))
+            } else {
+                Err(Fail::named("lost_ledger"))
+            };
+        }
+        let made = match Key::read(&new)? {
+            Some(made) => made,
+            None if ledger.exists() => return Err(Fail::named("no_ledger_key")),
+            None => Key::make(&new)?,
+        };
+        let system = System(made);
+        Ledger::create(&ledger, &system)?;
+        fs::rename(&new, &key).map_err(|e| Fail::storage(key.display(), &e))?;
+        Ok(system)
+    }
+
+    pub(crate) fn worker(&self) -> Result<Worker, Fail> {
+        let _held = self.hold()?;
+        let name = format!("worker-{}", hex(&random::<12>()?));
+        let path = self.place("workers").join(&name);
+        put(&path, b"")?;
+        let failed = |e: std::io::Error| Fail::storage(path.display(), &e);
+        let file = File::open(&path).map_err(failed)?;
+        file.lock().map_err(failed)?;
+        Ok(Worker { name, _held: file })
+    }
+
+    /// Whether the process of a worker has ended.
+    pub(crate) fn is_gone(&self, worker: &str) -> bool {
+        match File::open(self.place("workers").join(worker)) {
+            Ok(file) => file.try_lock().is_ok(),
+            Err(error) => error.kind() == ErrorKind::NotFound,
+        }
+    }
+
+    /// Removes the copies of inputs that no run needs, of workers that are
+    /// gone. `needed` are the folders that a run names.
+    pub(crate) fn sweep(&self, needed: &dyn Fn(&str) -> bool) -> Result<(), Fail> {
+        let _held = self.hold()?;
+        for entry in fs::read_dir(self.place("workers"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if self.is_gone(&name) && !needed(&name) {
+                let _ = fs::remove_dir_all(self.place("inputs").join(&name));
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        Ok(())
+    }
+
+    /// The key records of the members, by name.
+    pub(crate) fn members(&self) -> Result<Vec<Json>, Fail> {
+        let mut all = BTreeMap::new();
+        let folder = self.place("members");
+        let entries = fs::read_dir(&folder).map_err(|e| Fail::storage(folder.display(), &e))?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|kind| kind == "json")
+                && let Some(record) = load(&path)?
+            {
+                all.insert(text(&record, "member").to_owned(), record);
+            }
+        }
+        Ok(all.into_values().collect())
+    }
+
+    fn save_member(&self, record: &Json) -> Result<(), Fail> {
+        let name = format!("{}.json", text(record, "member"));
+        let path = self.place("members").join(name);
+        put(&path, record.to_canonical().as_bytes())
+    }
+
+    /// Makes the key of a new member.
+    pub(crate) fn new_member(&self, name: &str) -> Result<Json, Fail> {
+        if !is_plain_name(name) {
+            return Err(Fail::usage(
+                "Name the member with small letters, digits, - and _, such as ayse.",
+            ));
+        }
+        let _held = self.hold()?;
+        let path = self.place("members").join(format!("{name}.key"));
+        if path.exists() {
+            return Err(Fail::new(
+                "member_exists",
+                format!("{name} has a key already. Choose another name for a new key."),
+            ));
+        }
+        let key = Key::make(&path)?;
+        let spki = key.spki();
+        let record = object([
+            ("key", word(raw_digest(&spki).as_str())),
+            ("member", word(name)),
+            ("roles", Json::List(Vec::new())),
+            ("alg", word("ed25519")),
+            ("public_key", word(base64url(&spki))),
+            ("protection", word("software")),
+            ("rp_id", Json::Null),
+            ("until", Json::Null),
+        ]);
+        self.save_member(&record)?;
+        Ok(record)
+    }
+
+    /// Gives a member a role, so that their key counts for it.
+    pub(crate) fn give_role(&self, member: &str, role: &str) -> Result<(), Fail> {
+        let _held = self.hold()?;
+        for mut record in self.members()? {
+            if text(&record, "member") != member {
+                continue;
+            }
+            let mut roles: Vec<String> = list(&record, "roles")
+                .iter()
+                .filter_map(|one| as_text(one).map(str::to_owned))
+                .collect();
+            roles.push(role.to_owned());
+            roles.sort();
+            roles.dedup();
+            if let Json::Object(all) = &mut record {
+                all.insert(
+                    "roles".to_owned(),
+                    Json::List(roles.into_iter().map(word).collect()),
+                );
+            }
+            return self.save_member(&record);
+        }
+        Err(Fail::new(
+            "unknown_member",
+            format!("There is no member {member} here. Make their key with: key new {member}"),
+        ))
+    }
+
+    pub(crate) fn member_key(&self, member: &str) -> Result<Key, Fail> {
+        let known = if is_plain_name(member) {
+            Key::read(&self.place("members").join(format!("{member}.key")))?
+        } else {
+            None
+        };
+        known.ok_or_else(|| Fail::named("unknown_key"))
+    }
+
+    fn bound_at(&self, package: &str) -> PathBuf {
+        let name = package.trim_start_matches("sha256:");
+        self.place("bindings").join(format!("{name}.json"))
+    }
+
+    pub(crate) fn bound(&self, package: &str) -> Result<Option<Bound>, Fail> {
+        Ok(load(&self.bound_at(package))?.map(|saved| Bound {
+            binding: get(&saved, "binding").clone(),
+            tariff: match get(&saved, "tariff") {
+                Json::Null => None,
+                tariff => Some(tariff.clone()),
+            },
+            paths: members(get(&saved, "paths"))
+                .filter_map(|(name, path)| Some((name.to_owned(), as_text(path)?.to_owned())))
+                .collect(),
+        }))
+    }
+
+    pub(crate) fn save_bound(&self, package: &str, bound: &Bound) -> Result<(), Fail> {
+        let paths = bound.paths.iter();
+        let paths = paths.map(|(name, path)| (name.clone(), word(path)));
+        let saved = object([
+            ("binding", bound.binding.clone()),
+            ("tariff", bound.tariff.clone().unwrap_or(Json::Null)),
+            ("paths", Json::Object(paths.collect())),
+        ]);
+        put(&self.bound_at(package), saved.to_canonical().as_bytes())
+    }
+
+    /// Says where the value of an entry of the safe is found: `env:NAME` or
+    /// `file:PATH`.
+    pub(crate) fn save_secret(&self, entry: &str, from: &str) -> Result<(), Fail> {
+        let _held = self.hold()?;
+        let path = self.place("secrets.json");
+        let mut all: BTreeMap<String, Json> = match load(&path)? {
+            Some(Json::Object(all)) => all,
+            _ => BTreeMap::new(),
+        };
+        all.insert(entry.to_owned(), word(from));
+        put(&path, Json::Object(all).to_canonical().as_bytes())
+    }
+
+    /// The value in an entry of the safe. It is given to nobody but the
+    /// engine and the adapter that the binding names.
+    pub(crate) fn secret(&self, entry: &str) -> Option<String> {
+        let all = load(&self.place("secrets.json")).ok()??;
+        let from = as_text(get(&all, entry))?;
+        if let Some(name) = from.strip_prefix("env:") {
+            return std::env::var(name).ok().filter(|value| !value.is_empty());
+        }
+        let path = Path::new(from.strip_prefix("file:")?);
+        refuse_shared(path).ok()?;
+        let value = fs::read_to_string(path).ok()?;
+        let value = value.trim_end_matches(['\r', '\n']);
+        (!value.is_empty()).then(|| value.to_owned())
+    }
+
+    /// Keeps the recorded answers of a model and gives their digest, which is
+    /// the revision of that model.
+    pub(crate) fn keep_answers(&self, answers: &Json) -> Result<String, Fail> {
+        let bytes = answers.to_canonical().into_bytes();
+        let digest = raw_digest(&bytes).as_str().to_owned();
+        put(&self.answers_at(&digest), &bytes)?;
+        Ok(digest)
+    }
+
+    fn answers_at(&self, digest: &str) -> PathBuf {
+        let name = digest.trim_start_matches("sha256:");
+        self.place("answers").join(format!("{name}.json"))
+    }
+
+    pub(crate) fn answers(&self, digest: &str) -> Option<Json> {
+        let answers = load(&self.answers_at(digest)).ok()??;
+        let found = raw_digest(answers.to_canonical().as_bytes());
+        (found.as_str() == digest).then_some(answers)
+    }
+
+    /// The settings of this computer, from `settings.json`.
+    pub(crate) fn settings(&self, worker: &str) -> Result<Settings, Fail> {
+        let own = load(&self.place("settings.json"))?.unwrap_or(Json::Null);
+        let wrong = |what: &str| {
+            Fail::new(
+                "settings",
+                format!("In settings.json, {what}. See docs/cli-1.0.md."),
+            )
+        };
+        let known = [
+            "answer_within_hours",
+            "assurance",
+            "language",
+            "retention_days",
+        ];
+        if let Some((name, _)) = members(&own).find(|(name, _)| !known.contains(name)) {
+            return Err(wrong(&format!("{name:?} is not a setting")));
+        }
+        let count = |name: &str| match get(&own, name) {
+            Json::Null => Ok(None),
+            _ => int(&own, name)
+                .filter(|n| (1..=36_500).contains(n))
+                .map(Some)
+                .ok_or_else(|| wrong(&format!("{name} is no whole number from 1 to 36500"))),
+        };
+        let assurance = match get(&own, "assurance") {
+            Json::Null => None,
+            json => Some(Assurance::read(json).map_err(|_| wrong("assurance has another shape"))?),
+        };
+        Ok(Settings {
+            locale: mandate_card::LOCALE.to_owned(),
+            keys: self.members()?,
+            origin: None,
+            answer_within: count("answer_within_hours")?.map(|n| n.saturating_mul(3_600_000)),
+            sees: BTreeMap::new(),
+            assurance,
+            retention_days: count("retention_days")?,
+            worker: worker.to_owned(),
+        })
+    }
+
+    /// The language of the words that readers and writers add to files.
+    pub(crate) fn language(&self) -> mandate_files::Language {
+        let own = load(&self.place("settings.json")).ok().flatten();
+        match own.as_ref().map(|own| text(own, "language")) {
+            Some("tr") => mandate_files::Language::Tr,
+            _ => mandate_files::Language::En,
+        }
+    }
+
+    fn write_at(&self, key: &str) -> PathBuf {
+        let name = raw_digest(key.as_bytes()).as_str().replace("sha256:", "");
+        self.place("writes").join(format!("{name}.json"))
+    }
+
+    /// Notes which file is about to be written, so that a person can be told
+    /// after a crash whether it is there.
+    pub(crate) fn note_write(
+        &self,
+        folder: &str,
+        plan: &mandate_host::files::Plan,
+    ) -> Result<(), Fail> {
+        let note = object([
+            ("bytes", number(plan.bytes)),
+            ("digest", word(plan.digest.as_str())),
+        ]);
+        let key = format!("{folder}\n{}", plan.name);
+        put(&self.write_at(&key), note.to_canonical().as_bytes())
+    }
+
+    pub(crate) fn noted_write(
+        &self,
+        folder: &str,
+        name: &str,
+    ) -> Option<mandate_host::files::Plan> {
+        let note = load(&self.write_at(&format!("{folder}\n{name}"))).ok()??;
+        Some(mandate_host::files::Plan {
+            name: name.to_owned(),
+            digest: mandate_lang::canonical::Digest::parse(text(&note, "digest"))?,
+            bytes: u64::try_from(int(&note, "bytes")?).ok()?,
+        })
+    }
+}

@@ -1,0 +1,36 @@
+mandate @ 1.0
+module office.invoices @ 1.0
+use adapters.efatura.{read_efatura}
+use adapters.excel.{read_sheet, sheet, write_new_workbook}
+use std.table.{match_exact, select, sum}
+
+role accounting "Accounting"
+input invoices: Folder "E-invoices"
+input payments: File "Payment list"
+output results: Folder "Results"
+
+type Payment = { no: Text "Invoice no", paid: Money<TRY> "Paid", day: Date "Date" }
+type Paid = { no: Text "Invoice no", seller: Text "Seller", total: Money<TRY> "Total", day: Date "Paid on" }
+type Unpaid = { no: Text "Invoice no", seller: Text "Seller", total: Money<TRY> "Total", place: SourceRef "File" }
+type Differs = { no: Text "Invoice no", invoices: Int "Invoices", payments: Int "Payments", invoiced: Money<TRY> "Invoiced", paid: Money<TRY> "Paid" }
+
+contract SameAmount(i: EInvoice<TRY>, p: Payment) {
+  accept amount "The payment is the total of the invoice" by static i.total == p.paid
+}
+
+workflow MatchInvoices(month: Month) -> Receipt
+  owner accounting
+  caps [fs.read(invoices), fs.read(payments), fs.write_new(results)]
+  budget { time: 10m }
+{
+  let i = read_efatura(invoices, currency: TRY)
+  let p = read_sheet(payments, "Payments", as: Payment)
+  let m = match_exact(i.rows, p.rows, left_key: x => x.invoice_no, right_key: x => x.no, accept: SameAmount)
+  write_new_workbook(results, "invoices-{month}.xlsx", [
+    sheet("Paid", select(m.matched, x => Paid { no: x.left.invoice_no, seller: x.left.seller_name, total: x.left.total, day: x.right.day })),
+    sheet("Differs", select(m.ambiguous, x => Differs { no: x.key, invoices: len(x.left), payments: len(x.right), invoiced: sum(x.left, l => l.total), paid: sum(x.right, r => r.paid) })),
+    sheet("Not paid", select(m.only_left, x => Unpaid { no: x.invoice_no, seller: x.seller_name, total: x.total, place: x.source })),
+    sheet("No invoice", m.only_right),
+    sheet("Unreadable", i.rejected + p.rejected),
+  ])
+}

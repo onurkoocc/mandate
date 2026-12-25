@@ -1,0 +1,1033 @@
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use mandate_engine::Adapters as _;
+use mandate_lang::Position;
+use mandate_lang::binding::{Binding, Needs};
+use mandate_runtime::Json;
+
+use crate::home::{Bound, Home};
+use crate::json::{get, number, object, text, word, words};
+use crate::local::Local;
+use crate::mcp::Server;
+use crate::program::{self, load, parameters, places, roles};
+use crate::say::{Fail, code, explained, problem};
+use crate::session::{Order, Paths, Seen, Session, absolute, read_answers};
+use crate::{desk, example};
+
+const HELP: &str = "\
+mandate runs office programs that a person has approved, on this computer.
+
+Write and look
+  new FOLDER                  make an example that runs: invoices against a payment list
+  check PROGRAM               find every problem of a program
+  fmt PROGRAM [--write]       print it in the usual form, or write it back
+  ir PROGRAM                  print the IR
+  hash PROGRAM                print the digests of the program and its package
+  explain [REASON]            say what a reason means and which rule gives it
+
+Get ready
+  key new NAME                make the key of a member, a file on this computer
+  adapter pin PROGRAM [--previous OLD]   lock a program to the readers and writers here
+  adapter pin --manifest FILE --program FILE   install an adapter
+  adapter verify [PROGRAM]    compare the adapters here with their manifests and the lock
+  adapter list                list the adapters of this computer
+  bind PROGRAM --role ROLE=MEMBER [--in NAME=PATH] [--out NAME=PATH]
+       [--answers FILE] [--secret ADAPTER.NAME=env:VARIABLE|file:PATH]
+  card PROGRAM [--mode supervised|live] [--as MEMBER]   show what an approval would allow
+  approve PROGRAM [--mode supervised|live] [--as MEMBER]   read the card and sign it
+
+Run
+  run PROGRAM [--mode test|dry_run|supervised|live] [--set NAME=VALUE]
+      [--in NAME=PATH] [--out NAME=PATH] [--answers FILE]
+  status [RUN]                the state of the runs, or of one
+  waits                       the open questions
+  decide RUN [--nth N] [--as MEMBER]   read a question and answer it
+  resume RUN                  go on after a stop
+  tick                        do what is due: stopped runs, deadlines, retention
+  cancel RUN | halt | lift    stop one run, stop everything, end the halt
+  reconcile RUN               ask the adapters about writes without an answer
+
+Prove
+  replay RUN                  compute a run again from its journal
+  export RUN --out FILE [--trust FILE]   write a run for verify-journal
+  erase RUN PURPOSE [--as MEMBER]   erase stored values for good
+
+  mcp [FOLDER]                serve a model that writes programs in FOLDER
+
+Every command takes --json. docs/cli-1.0.md tells more and lists the exit codes.
+";
+
+/// What a command came to.
+#[derive(Debug)]
+struct Done {
+    code: u8,
+    told: String,
+    json: Json,
+}
+
+impl Done {
+    fn new(told: impl Into<String>, json: Json) -> Done {
+        Done {
+            code: code::DONE,
+            told: told.into(),
+            json,
+        }
+    }
+}
+
+/// The words of a command line after the name of the command.
+struct Args {
+    words: Vec<String>,
+    options: BTreeMap<String, Vec<String>>,
+}
+
+const SWITCHES: [&str; 2] = ["json", "write"];
+
+impl Args {
+    fn read(given: &[String]) -> Result<Args, Fail> {
+        let mut args = Args {
+            words: Vec::new(),
+            options: BTreeMap::new(),
+        };
+        let mut rest = given.iter();
+        while let Some(one) = rest.next() {
+            let Some(option) = one.strip_prefix("--") else {
+                args.words.push(one.clone());
+                continue;
+            };
+            let (name, value) = match option.split_once('=') {
+                Some((name, value)) if !SWITCHES.contains(&name) => (name, value.to_owned()),
+                _ if SWITCHES.contains(&option) => (option, String::new()),
+                _ => {
+                    let value = rest.next().cloned();
+                    let value = value.ok_or_else(|| {
+                        Fail::usage(format!("The option --{option} needs a value."))
+                    })?;
+                    (option, value)
+                }
+            };
+            args.options.entry(name.to_owned()).or_default().push(value);
+        }
+        Ok(args)
+    }
+
+    fn takes(&self, options: &[&str], least: usize, most: usize) -> Result<(), Fail> {
+        for name in self.options.keys() {
+            if name != "json" && !options.contains(&name.as_str()) {
+                return Err(Fail::usage(format!(
+                    "This command has no option --{name}. help lists the commands."
+                )));
+            }
+        }
+        if (least..=most).contains(&self.words.len()) {
+            Ok(())
+        } else {
+            Err(Fail::usage(
+                "This command takes other words than these. help shows how it is written.",
+            ))
+        }
+    }
+
+    fn word(&self, at: usize) -> &str {
+        self.words.get(at).map_or("", String::as_str)
+    }
+
+    fn one(&self, option: &str) -> Result<Option<&str>, Fail> {
+        match self.options.get(option).map(Vec::as_slice) {
+            None => Ok(None),
+            Some([one]) => Ok(Some(one)),
+            Some(_) => Err(Fail::usage(format!("Give --{option} once."))),
+        }
+    }
+
+    fn has(&self, switch: &str) -> bool {
+        self.options.contains_key(switch)
+    }
+
+    fn pairs(&self, option: &str) -> Result<BTreeMap<String, String>, Fail> {
+        let mut pairs = BTreeMap::new();
+        for one in self.options.get(option).into_iter().flatten() {
+            let Some((name, value)) = one.split_once('=') else {
+                return Err(Fail::usage(format!("Write --{option} NAME=VALUE.")));
+            };
+            if pairs.insert(name.to_owned(), value.to_owned()).is_some() {
+                return Err(Fail::usage(format!("--{option} names {name} twice.")));
+            }
+        }
+        Ok(pairs)
+    }
+
+    fn mode<'a>(&'a self, usual: &'a str, all: &[&str]) -> Result<&'a str, Fail> {
+        let mode = self.one("mode")?.unwrap_or(usual);
+        if all.contains(&mode) {
+            Ok(mode)
+        } else {
+            Err(Fail::usage(format!(
+                "The mode is one of {}.",
+                all.join(", ")
+            )))
+        }
+    }
+
+    /// Files and folders of `--in` and `--out`, as whole paths.
+    fn paths(&self) -> Result<Paths, Fail> {
+        let mut paths = Paths::new();
+        for option in ["in", "out"] {
+            for (name, path) in self.pairs(option)? {
+                paths.insert(name, absolute(Path::new(&path))?);
+            }
+        }
+        Ok(paths)
+    }
+}
+
+/// Runs one command line, without the name of the program, and gives the exit
+/// code.
+#[must_use]
+pub fn run(given: &[String]) -> u8 {
+    let as_json = given.iter().any(|one| one == "--json");
+    let done = command(given);
+    let (code, told, json) = match done {
+        Ok(done) => (done.code, done.told, done.json),
+        Err(fail) => {
+            let error = object([
+                ("message", word(&fail.message)),
+                ("reason", word(&fail.reason)),
+            ]);
+            if !as_json {
+                eprintln!("{} [{}]", fail.message, fail.reason);
+                return fail.code;
+            }
+            (fail.code, String::new(), object([("error", error)]))
+        }
+    };
+    let out = if as_json {
+        let mut out = json.to_canonical();
+        out.push('\n');
+        out
+    } else {
+        told
+    };
+    use std::io::Write as _;
+    let written = std::io::stdout().write_all(out.as_bytes());
+    if written.is_err() {
+        code::STORAGE
+    } else {
+        code
+    }
+}
+
+fn command(given: &[String]) -> Result<Done, Fail> {
+    let Some((name, rest)) = given.split_first() else {
+        return Ok(Done::new(HELP, word(HELP)));
+    };
+    let args = Args::read(rest)?;
+    match name.as_str() {
+        "help" | "--help" | "-h" => Ok(Done::new(HELP, word(HELP))),
+        "version" | "--version" => {
+            let version = env!("CARGO_PKG_VERSION");
+            Ok(Done::new(
+                format!("mandate {version}\n"),
+                object([("version", word(version))]),
+            ))
+        }
+        "new" => new(&args),
+        "check" => check(&args),
+        "fmt" => fmt(&args),
+        "ir" => ir(&args),
+        "hash" => hash(&args),
+        "explain" => explain(&args),
+        "key" => key(&args),
+        "adapter" => adapter(&args),
+        "bind" => bind(&args),
+        "card" => card(&args),
+        "approve" => approve(&args),
+        "run" => start(&args),
+        "status" => status(&args),
+        "waits" => waits(&args),
+        "decide" => decide(&args),
+        "resume" => {
+            args.takes(&[], 1, 1)?;
+            driven(&args, |engine, run| engine.resume(run))
+        }
+        "cancel" => {
+            args.takes(&[], 1, 1)?;
+            driven(&args, |engine, run| engine.cancel(run))
+        }
+        "reconcile" => {
+            args.takes(&[], 1, 1)?;
+            driven(&args, |engine, run| engine.reconcile(run))
+        }
+        "tick" => tick(&args),
+        "halt" => halt(&args, true),
+        "lift" => halt(&args, false),
+        "replay" => replay(&args),
+        "erase" => erase(&args),
+        "export" => export(&args),
+        "mcp" => mcp(&args),
+        other => Err(Fail::usage(format!(
+            "There is no command {other:?}. help lists the commands."
+        ))),
+    }
+}
+
+fn new(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 1, 1)?;
+    let home = Home::open()?;
+    let local = Local::new(&home)?;
+    let folder = PathBuf::from(args.word(0));
+    let files = example::make(&home, &local, &folder)?;
+    let mut told = format!("Made an example in {}:\n", folder.display());
+    for file in &files {
+        let _ = writeln!(told, "  {file}");
+    }
+    told.push_str("Read README.md there: it runs with five commands.\n");
+    Ok(Done::new(
+        told,
+        object([
+            ("folder", word(folder.to_string_lossy())),
+            ("files", words(files.iter().map(String::as_str))),
+        ]),
+    ))
+}
+
+fn check(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 1, 1)?;
+    let source = load(Path::new(args.word(0)))?;
+    let text = source.text()?;
+    let problems = if text.trim_ascii_start().starts_with(b"{") {
+        mandate_lang::compile_ir(text).err()
+    } else {
+        mandate_lang::compile_text(text).err()
+    };
+    let problems = match problems {
+        None if source.is_locked() => {
+            source.package()?;
+            Vec::new()
+        }
+        problems => problems.unwrap_or_default(),
+    };
+    let mut told = String::new();
+    let mut all = Vec::new();
+    for one in &problems {
+        let _ = writeln!(told, "{}: {}", args.word(0), problem(one));
+        let (line, column, member) = match &one.position {
+            Position::Line { line, column } => (number(line), number(column), Json::Null),
+            Position::Member(path) => (Json::Null, Json::Null, word(path)),
+        };
+        all.push(object([
+            ("column", column),
+            ("line", line),
+            ("member", member),
+            ("message", word(&one.message)),
+            ("name", one.name.as_ref().map_or(Json::Null, word)),
+            ("reason", word(one.reason)),
+        ]));
+    }
+    let ok = problems.is_empty();
+    if ok {
+        told.push_str(if source.is_locked() {
+            "No problems. The program is locked.\n"
+        } else {
+            "No problems. The program is not locked yet: adapter pin locks it.\n"
+        });
+    }
+    Ok(Done {
+        code: if ok { code::DONE } else { code::PROBLEMS },
+        told,
+        json: object([
+            ("locked", Json::Bool(source.is_locked())),
+            ("ok", Json::Bool(ok)),
+            ("problems", Json::List(all)),
+        ]),
+    })
+}
+
+fn fmt(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["write"], 1, 1)?;
+    let path = Path::new(args.word(0));
+    let source = load(path)?;
+    let text = source.words()?;
+    if !args.has("write") {
+        let printed = mandate_card::printed(&text).unwrap_or_default();
+        let json = object([("text", word(&printed))]);
+        return Ok(Done::new(printed, json));
+    }
+    let comments = mandate_lang::comments(&text).unwrap_or_default();
+    if !comments.is_empty() {
+        return Err(Fail::new(
+            "comments",
+            "The file has comments, and the usual form keeps none in its place. Print it without --write and copy what you want.",
+        ));
+    }
+    let printed = mandate_lang::print(&source.program()?);
+    let whole = if source.is_locked() {
+        mandate_lang::lock::join(&printed, &source.package()?.portable)
+    } else {
+        printed
+    };
+    let changed = whole.as_bytes() != source.bytes;
+    if changed {
+        std::fs::write(path, whole).map_err(|e| Fail::storage(path.display(), &e))?;
+    }
+    let told = if changed {
+        "Written.\n"
+    } else {
+        "Nothing to change.\n"
+    };
+    Ok(Done::new(told, object([("changed", Json::Bool(changed))])))
+}
+
+fn ir(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 1, 1)?;
+    let ir = mandate_lang::to_json(&load(Path::new(args.word(0)))?.program()?);
+    Ok(Done::new(format!("{}\n", ir.to_canonical()), ir))
+}
+
+fn hash(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 1, 1)?;
+    let source = load(Path::new(args.word(0)))?;
+    let program = mandate_lang::program_digest(&source.program()?);
+    let package = if source.is_locked() {
+        Some(source.package()?.package_digest)
+    } else {
+        None
+    };
+    let mut told = format!("program {}\n", program.as_str());
+    match &package {
+        Some(package) => {
+            let _ = writeln!(told, "package {}", package.as_str());
+        }
+        None => told.push_str("package: none, the file is not locked\n"),
+    }
+    let package = package.map_or(Json::Null, |package| word(package.as_str()));
+    Ok(Done::new(
+        told,
+        object([("package", package), ("program", word(program.as_str()))]),
+    ))
+}
+
+fn explain(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 1, 1)?;
+    let reason = args.word(0);
+    let Some((sentence, rules)) = explained(reason) else {
+        return Err(Fail::new(
+            "unknown_reason",
+            format!("No rule and no message has the name {reason:?}."),
+        ));
+    };
+    let mut told = String::new();
+    if let Some(sentence) = sentence {
+        let _ = writeln!(told, "{sentence}");
+    }
+    for (page, rule) in &rules {
+        let _ = writeln!(told, "\nspec/v1/{page}\n  {}", rule.replace("**", ""));
+    }
+    let rule =
+        |(page, rule): &(String, String)| object([("page", word(page)), ("rule", word(rule))]);
+    Ok(Done::new(
+        told,
+        object([
+            ("message", sentence.map_or(Json::Null, word)),
+            ("reason", word(reason)),
+            ("rules", Json::List(rules.iter().map(rule).collect())),
+        ]),
+    ))
+}
+
+fn key(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 2, 2)?;
+    if args.word(0) != "new" {
+        return Err(Fail::usage("Write: key new NAME"));
+    }
+    let home = Home::open()?;
+    let record = home.new_member(args.word(1))?;
+    let place = home.place("members").join(format!("{}.key", args.word(1)));
+    let told = format!(
+        "{} has the key {}.\nIt is a file: {}\nProtection: software. Any program that runs under your account can sign with it.\n",
+        args.word(1),
+        text(&record, "key"),
+        place.display()
+    );
+    let json = object([
+        ("file", word(place.to_string_lossy())),
+        ("key", get(&record, "key").clone()),
+        ("member", get(&record, "member").clone()),
+        ("protection", get(&record, "protection").clone()),
+    ]);
+    Ok(Done::new(told, json))
+}
+
+fn adapter(args: &Args) -> Result<Done, Fail> {
+    let home = Home::open()?;
+    let local = Local::new(&home)?;
+    match args.word(0) {
+        "list" => {
+            args.takes(&[], 1, 1)?;
+            let mut told = String::new();
+            let mut all = Vec::new();
+            for (name, installed) in local.names() {
+                let manifest = local.manifest(&name).unwrap_or(Json::Null);
+                let version = text(&manifest, "version");
+                let digest = local.digest(&name);
+                let digest = digest.as_ref().map_or("", |digest| digest.as_str());
+                let kind = if installed { "installed" } else { "built in" };
+                let _ = writeln!(told, "{name} {version}, {kind}\n  {digest}");
+                all.push(object([
+                    ("installed", Json::Bool(installed)),
+                    ("manifest", word(digest)),
+                    ("name", word(&name)),
+                    ("version", word(version)),
+                ]));
+            }
+            Ok(Done::new(told, object([("adapters", Json::List(all))])))
+        }
+        "verify" => {
+            args.takes(&[], 1, 2)?;
+            let wanted: Vec<(String, String)> = if args.words.len() == 2 {
+                let package = load(Path::new(args.word(1)))?.package()?;
+                let pins = package.portable.adapters.iter();
+                pins.map(|(name, pin)| (name.clone(), pin.digest.as_str().to_owned()))
+                    .collect()
+            } else {
+                let names = local.names().into_keys();
+                names
+                    .filter_map(|name| {
+                        let digest = local.digest(&name)?.as_str().to_owned();
+                        Some((name, digest))
+                    })
+                    .collect()
+            };
+            for (name, pin) in &wanted {
+                let same = local
+                    .digest(name)
+                    .is_some_and(|digest| digest.as_str() == pin);
+                let ready = if same {
+                    local.ready(name, pin)
+                } else {
+                    Err("adapter_mismatch".to_owned())
+                };
+                if let Err(reason) = ready {
+                    let told = format!("{name}: {}", crate::say::sentence(&reason));
+                    return Err(Fail::new(&reason, told));
+                }
+            }
+            let names = wanted.iter().map(|(name, _)| name.as_str());
+            Ok(Done::new(
+                format!("{} adapters are as they should be.\n", wanted.len()),
+                object([("verified", words(names))]),
+            ))
+        }
+        "pin" if args.words.len() == 1 => {
+            args.takes(&["manifest", "program"], 1, 1)?;
+            let (Some(manifest), Some(program)) = (args.one("manifest")?, args.one("program")?)
+            else {
+                return Err(Fail::usage(
+                    "Name a program to lock, or --manifest FILE and --program FILE to install an adapter.",
+                ));
+            };
+            let bytes = std::fs::read(manifest).map_err(|e| Fail::storage(manifest, &e))?;
+            let read = Json::read(&bytes)
+                .map_err(|_| Fail::new("adapter_mismatch", "The manifest is no JSON."))?;
+            let one = local.install(&read, Path::new(program))?;
+            Ok(Done::new(
+                format!(
+                    "Installed {} {}.\nPrograms that use it have to be locked, bound and approved again.\n",
+                    one.name, one.version
+                ),
+                object([
+                    ("manifest", word(one.digest.as_str())),
+                    ("name", word(&one.name)),
+                    ("version", word(&one.version)),
+                ]),
+            ))
+        }
+        "pin" => {
+            args.takes(&["previous"], 2, 2)?;
+            let path = Path::new(args.word(1));
+            let source = load(path)?;
+            let words = source.words()?;
+            let previous = match args.one("previous")? {
+                Some(old) => Some(load(Path::new(old))?.package()?),
+                None if source.is_locked() => source.package().ok(),
+                None => None,
+            };
+            let whole = program::locked(&home, &local, &words, previous.as_ref())?;
+            let new = program::Source {
+                bytes: whole.clone().into_bytes(),
+            };
+            let package = new.package()?.package_digest;
+            let same = source.is_locked()
+                && source
+                    .package()
+                    .is_ok_and(|old| old.package_digest == package);
+            if !same {
+                std::fs::write(path, whole).map_err(|e| Fail::storage(path.display(), &e))?;
+            }
+            let told = if same {
+                format!("The program is locked already: {}\n", package.as_str())
+            } else {
+                format!("Locked. The package is {}\n", package.as_str())
+            };
+            Ok(Done::new(
+                told,
+                object([
+                    ("changed", Json::Bool(!same)),
+                    ("package", word(package.as_str())),
+                ]),
+            ))
+        }
+        _ => Err(Fail::usage(
+            "Write: adapter pin, adapter verify or adapter list",
+        )),
+    }
+}
+
+fn bind(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["role", "in", "out", "answers", "secret"], 1, 1)?;
+    let session = Session::open()?;
+    let home = &session.home;
+    let package = load(Path::new(args.word(0)))?.package()?;
+    let digest = package.package_digest.as_str().to_owned();
+    let known = roles(&package.program);
+    let members = home.members()?;
+    let mut holders: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for one in args.options.get("role").into_iter().flatten() {
+        let Some((role, member)) = one.split_once('=') else {
+            return Err(Fail::usage("Write --role ROLE=MEMBER."));
+        };
+        if !known.contains_key(role) {
+            let names: Vec<&str> = known.keys().map(String::as_str).collect();
+            return Err(Fail::usage(format!(
+                "The program has no role {role}. Its roles are: {}",
+                names.join(", ")
+            )));
+        }
+        home.give_role(member, role)?;
+        let key = members.iter().find(|one| text(one, "member") == member);
+        let key = key.map_or("", |one| text(one, "key")).to_owned();
+        holders.entry(role.to_owned()).or_default().push(key);
+    }
+    for (role, label) in &known {
+        if !holders.contains_key(role) {
+            return Err(Fail::usage(format!(
+                "Say who is {label}: --role {role}=MEMBER"
+            )));
+        }
+    }
+    let holders = holders.into_iter().map(|(role, mut keys)| {
+        keys.sort();
+        keys.dedup();
+        (role, Json::List(keys.into_iter().map(word).collect()))
+    });
+    let holders = Json::Object(holders.collect());
+    let manifests = package.portable.adapters.keys();
+    let manifests = manifests.filter_map(|name| session.local.manifest(name));
+    let adapters: Vec<_> = manifests
+        .filter_map(|manifest| mandate_lang::adapter::Adapter::read(&manifest).ok())
+        .collect();
+    let mut secrets: BTreeMap<String, BTreeMap<String, Json>> = BTreeMap::new();
+    let given = args.pairs("secret")?;
+    for adapter in &adapters {
+        for name in &adapter.secrets {
+            let entry = format!("{}.{name}", adapter.name);
+            let from = given.get(&entry);
+            let is_place = |from: &&String| from.starts_with("env:") || from.starts_with("file:");
+            let Some(from) = from.filter(is_place) else {
+                return Err(Fail::usage(format!(
+                    "Say where the secret {name} is found: --secret {entry}=env:VARIABLE or --secret {entry}=file:PATH"
+                )));
+            };
+            home.save_secret(&entry, from)?;
+            let of = secrets.entry(adapter.name.clone()).or_default();
+            of.insert(name.clone(), word(entry));
+        }
+    }
+    if let Some(entry) = given.keys().find(|entry| {
+        !adapters.iter().any(|a| {
+            a.secrets
+                .iter()
+                .any(|n| **entry == format!("{}.{n}", a.name))
+        })
+    }) {
+        return Err(Fail::usage(format!(
+            "No adapter of the program asks for {entry}."
+        )));
+    }
+    let secrets = secrets.into_iter();
+    let secrets = secrets.map(|(name, all)| (name, Json::Object(all)));
+    let answers = args
+        .one("answers")?
+        .map(|path| read_answers(Path::new(path)));
+    let (model, tariff) = session.model(&package, answers.transpose()?.as_ref())?;
+    let binding = object([
+        ("format", word("mandate/binding/1.0")),
+        ("package", word(&digest)),
+        ("model", model),
+        ("roles", holders),
+        ("secrets", Json::Object(secrets.collect())),
+    ]);
+    Binding::read(&binding, &Needs::of(&package, &adapters))
+        .map_err(|refusal| Fail::new(refusal.reason, refusal.message))?;
+    let spots = places(&package.program);
+    let mut paths = BTreeMap::new();
+    for (name, path) in args.paths()? {
+        if !spots.iter().any(|spot| spot.name == name) {
+            return Err(Fail::usage(format!(
+                "The program has no input or output named {name}."
+            )));
+        }
+        paths.insert(name, path.to_string_lossy().into_owned());
+    }
+    let bound = Bound {
+        binding,
+        tariff,
+        paths,
+    };
+    home.save_bound(&digest, &bound)?;
+    let id = mandate_ledger::digest(&bound.binding);
+    let mut told = format!("Bound to this computer. The binding is {id}\n");
+    for spot in &spots {
+        let path = bound.paths.get(&spot.name);
+        let path = path.map_or("to be named at each start", String::as_str);
+        let _ = writeln!(told, "  {} ({}): {path}", spot.name, spot.label);
+    }
+    Ok(Done::new(
+        told,
+        object([("binding", word(id)), ("package", word(digest))]),
+    ))
+}
+
+fn bound_program(
+    session: &Session,
+    path: &str,
+) -> Result<(mandate_lang::lock::Package, Bound), Fail> {
+    let package = load(Path::new(path))?.package()?;
+    let bound = session.home.bound(package.package_digest.as_str())?;
+    let bound = bound.ok_or_else(|| Fail::named("not_bound"))?;
+    Ok((package, bound))
+}
+
+fn card(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["mode", "as"], 1, 1)?;
+    let mode = args.mode("supervised", &["supervised", "live"])?;
+    let session = Session::open()?;
+    let (package, bound) = bound_program(&session, args.word(0))?;
+    let card = session.package_card(&package, &bound.binding, mode, args.one("as")?)?;
+    let json = object([("card", word(&card)), ("mode", word(mode))]);
+    Ok(Done::new(card, json))
+}
+
+fn approve(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["mode", "as"], 1, 1)?;
+    let mode = args.mode("supervised", &["supervised", "live"])?;
+    let session = Session::open()?;
+    let (package, bound) = bound_program(&session, args.word(0))?;
+    let member = session.approve(&package, &bound.binding, mode, args.one("as")?)?;
+    Ok(Done::new(
+        format!("Approved by {member} for the mode {mode}.\n"),
+        object([
+            ("member", word(member)),
+            ("mode", word(mode)),
+            ("package", word(package.package_digest.as_str())),
+        ]),
+    ))
+}
+
+/// How a run stands, in words and as an exit code.
+fn told(seen: &Seen, notes: &[String]) -> Done {
+    let mut told = format!("Run {} is {}.\n", seen.run, seen.state.replace('_', " "));
+    if !seen.reason.is_empty() && seen.state == "failed" {
+        let _ = writeln!(
+            told,
+            "{} [{}]",
+            crate::say::sentence(&seen.reason),
+            seen.reason
+        );
+    }
+    if let Some(detail) = &seen.detail {
+        let _ = writeln!(told, "It said: {detail}");
+    }
+    for (output, file) in &seen.files {
+        let _ = writeln!(told, "Written: {file} ({output})");
+    }
+    for note in notes {
+        let _ = writeln!(told, "Note: {note}");
+    }
+    if let Some(needs) = seen.needs() {
+        let _ = writeln!(told, "{needs}");
+    }
+    let mut json = seen.json();
+    if let Json::Object(all) = &mut json {
+        let files = seen
+            .files
+            .iter()
+            .map(|(output, file)| object([("file", word(file)), ("output", word(output))]));
+        all.insert("files".to_owned(), Json::List(files.collect()));
+        let detail = seen.detail.as_ref().map_or(Json::Null, word);
+        all.insert("detail".to_owned(), detail);
+        all.insert(
+            "notes".to_owned(),
+            Json::List(notes.iter().map(word).collect()),
+        );
+    }
+    let code = match seen.state.as_str() {
+        "succeeded" => code::DONE,
+        "failed" | "cancelled" => code::FAILED,
+        _ => code::WAITS,
+    };
+    Done { code, told, json }
+}
+
+fn start(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["mode", "set", "in", "out", "answers"], 1, 1)?;
+    let mode = args.mode("test", &["test", "dry_run", "supervised", "live"])?;
+    let answers = args.one("answers")?;
+    if answers.is_some() && mode != "test" {
+        return Err(Fail::usage(
+            "Recorded answers for this mode belong to the binding: bind PROGRAM --answers FILE",
+        ));
+    }
+    let session = Session::open()?;
+    let source = load(Path::new(args.word(0)))?;
+    let package = if mode == "test" {
+        source.package_here(&session.home, &session.local)?
+    } else {
+        source.package()?
+    };
+    let input = parameters(&package.program, &args.pairs("set")?)?;
+    let answers = answers.map(|path| read_answers(Path::new(path)));
+    let order = Order {
+        package: &package,
+        mode,
+        input: &input,
+        paths: args.paths()?,
+        answers: answers.transpose()?,
+    };
+    let seen = session.start(&order)?;
+    Ok(told(&seen, &session.local.take_notes()))
+}
+
+fn driven(
+    args: &Args,
+    work: impl FnOnce(
+        &mut mandate_engine::Engine<'_>,
+        &str,
+    ) -> Result<mandate_engine::Report, mandate_engine::Error>,
+) -> Result<Done, Fail> {
+    let session = Session::open()?;
+    let run = args.word(0);
+    let seen = session.drive(run, |engine| work(engine, run))?;
+    Ok(told(&seen, &session.local.take_notes()))
+}
+
+fn status(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 0, 1)?;
+    let session = Session::open()?;
+    if args.words.len() == 1 {
+        let mut done = told(&session.seen(args.word(0))?, &[]);
+        done.code = code::DONE;
+        return Ok(done);
+    }
+    let (runs, halted) = session.all()?;
+    let mut told = String::new();
+    if halted {
+        told.push_str("Everything is halted. lift ends the halt.\n");
+    }
+    if runs.is_empty() {
+        told.push_str("There is no run yet.\n");
+    }
+    for seen in &runs {
+        let _ = write!(
+            told,
+            "{}  {}  {}  {}",
+            seen.run, seen.state, seen.mode, seen.workflow
+        );
+        if !seen.waits.is_empty() {
+            let _ = write!(told, "  {} open questions", seen.waits.len());
+        }
+        told.push('\n');
+    }
+    Ok(Done::new(
+        told,
+        object([
+            ("halted", Json::Bool(halted)),
+            ("runs", Json::List(runs.iter().map(Seen::json).collect())),
+        ]),
+    ))
+}
+
+fn waits(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 0, 0)?;
+    let (runs, _) = Session::open()?.all()?;
+    let mut told = String::new();
+    let mut all = Vec::new();
+    for seen in &runs {
+        for (nth, wait) in (1_usize..).zip(&seen.waits) {
+            let what = match wait.kind.as_str() {
+                "approve" => "asks for an approval",
+                "budget" => "has reached a limit",
+                "reconcile" => "does not know whether a file was written",
+                _ => "has a question",
+            };
+            let _ = writeln!(
+                told,
+                "{} {what}, for {}{}\n  decide {} --nth {nth}",
+                seen.workflow,
+                wait.label,
+                wait.deadline
+                    .as_ref()
+                    .map_or(String::new(), |d| format!(", until {d}")),
+                seen.run
+            );
+            all.push(object([
+                ("deadline", wait.deadline.as_ref().map_or(Json::Null, word)),
+                ("kind", word(&wait.kind)),
+                ("nth", number(nth)),
+                ("role", word(&wait.role)),
+                ("run", word(&seen.run)),
+                ("workflow", word(&seen.workflow)),
+            ]));
+        }
+    }
+    if all.is_empty() {
+        told.push_str("Nothing waits for a person.\n");
+    }
+    Ok(Done::new(told, object([("waits", Json::List(all))])))
+}
+
+fn decide(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["nth", "as"], 1, 1)?;
+    let nth = args.one("nth")?.unwrap_or("1").parse();
+    let nth = nth.map_err(|_| Fail::usage("Write --nth with a number from 1."))?;
+    let session = Session::open()?;
+    let seen = session.decide(args.word(0), nth, args.one("as")?)?;
+    Ok(told(&seen, &session.local.take_notes()))
+}
+
+fn tick(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 0, 0)?;
+    let session = Session::open()?;
+    session.engine(&[], |engine| engine.tick())?;
+    session.sweep()?;
+    let (runs, _) = session.all()?;
+    let open = runs.iter().filter(|seen| !seen.waits.is_empty()).count();
+    Ok(Done::new(
+        format!("Done what was due. {open} runs wait for a person.\n"),
+        object([("waiting", number(open))]),
+    ))
+}
+
+fn halt(args: &Args, halted: bool) -> Result<Done, Fail> {
+    args.takes(&[], 0, 0)?;
+    Session::open()?.engine(
+        &[],
+        |engine| {
+            if halted { engine.halt() } else { engine.lift() }
+        },
+    )?;
+    let told = if halted {
+        "Everything is halted. Nothing starts, sends or goes on until lift.\n"
+    } else {
+        "The halt is over. tick or resume goes on with the runs.\n"
+    };
+    Ok(Done::new(told, object([("halted", Json::Bool(halted))])))
+}
+
+fn replay(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 1, 1)?;
+    let session = Session::open()?;
+    let all = session.test_roles(args.word(0))?;
+    let report = session.engine(&all, |engine| engine.replay(args.word(0), None))?;
+    let told = if report.complete {
+        "Every event came out again as it is stored. Nothing was called or written."
+    } else {
+        "Some values are erased, so not every event could be made again. The rules, the hashes and the signatures of the rest hold."
+    };
+    Ok(Done::new(
+        format!("{told}\n"),
+        object([
+            ("complete", Json::Bool(report.complete)),
+            ("run", word(report.run)),
+            ("state", word(report.state)),
+        ]),
+    ))
+}
+
+fn erase(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["as"], 2, 2)?;
+    let session = Session::open()?;
+    session.erase(args.word(0), args.word(1), args.one("as")?)?;
+    Ok(Done::new(
+        "Erased. Copies that left this ledger, such as exports and backups, are still there.\n",
+        object([("erased", word(args.word(1))), ("run", word(args.word(0)))]),
+    ))
+}
+
+fn write_new(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = match options.open(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            let told = format!("{} is there already. Nothing is replaced.", path.display());
+            return Err(Fail::new("output_exists", told));
+        }
+        other => other.map_err(|e| Fail::storage(path.display(), &e))?,
+    };
+    let done = file.write_all(bytes).and_then(|()| file.sync_all());
+    done.map_err(|e| Fail::storage(path.display(), &e))
+}
+
+fn export(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["out", "trust"], 1, 1)?;
+    let Some(out) = args.one("out")? else {
+        return Err(Fail::usage("Name the new file: --out FILE"));
+    };
+    let session = Session::open()?;
+    let run = args.word(0);
+    let all = session.test_roles(run)?;
+    let (bytes, trust) =
+        session.engine(&all, |engine| Ok((engine.export(run)?, engine.trust())))?;
+    write_new(Path::new(out), &bytes)?;
+    let mut told = format!(
+        "Exported {run} to {out}. The file holds the values of the run; give it only to those who may see them.\n"
+    );
+    let trust_at = args.one("trust")?;
+    if let Some(path) = trust_at {
+        write_new(Path::new(path), trust.to_canonical().as_bytes())?;
+        let _ = write!(
+            told,
+            "The keys to trust are in {path}. Hand them over by another way than the export. Then:\n  verify-journal {out} --trust {path}\n"
+        );
+    }
+    Ok(Done::new(
+        told,
+        object([
+            ("export", word(out)),
+            ("run", word(run)),
+            ("trust", trust_at.map_or(Json::Null, word)),
+        ]),
+    ))
+}
+
+fn mcp(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 0, 1)?;
+    let folder = PathBuf::from(if args.words.is_empty() {
+        "."
+    } else {
+        args.word(0)
+    });
+    let mut desk = desk::Here::open()?;
+    let failed = |e: std::io::Error| Fail::storage(folder.display(), &e);
+    let mut server = Server::new(&mut desk, &folder).map_err(failed)?;
+    let mut input = std::io::stdin().lock();
+    server
+        .serve(&mut input, &mut std::io::stdout().lock())
+        .map_err(failed)?;
+    Ok(Done::new("", Json::Null))
+}
