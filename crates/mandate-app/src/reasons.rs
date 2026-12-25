@@ -67,6 +67,14 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The binding belongs to another version of the program. Bind this version.",
     ),
     (
+        "blank_value",
+        "The model left a value empty in the exam that stands in the document. Look at the counts of the exam, and choose another model when there are too many.",
+    ),
+    (
+        "blanks",
+        "In the exam the model made up a value that the slip does not say, where it had to leave it empty. Such a model invents data. Choose another one.",
+    ),
+    (
         "cancelled",
         "The run was cancelled. `run` starts a new one.",
     ),
@@ -107,12 +115,20 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The disk did not say whether the last step is stored. Look at the disk, then look with `status`.",
     ),
     (
+        "contract",
+        "The model did not get every question of the first part of the exam right, which each model has to. The names beside this one say which. Choose another model.",
+    ),
+    (
         "contract_unmet",
         "A result does not hold a rule of the program, or a person did not accept it. Nothing was written. Correct the input and start the run again.",
     ),
     (
         "currency_mismatch",
         "The program put amounts of two currencies together. Nothing was written. Look at the currencies in the input.",
+    ),
+    (
+        "cut_is_told",
+        "In the exam the answer was cut off and the service did not say so, so a list with missing lines would look whole. Update the service, or choose another one.",
     ),
     (
         "damaged",
@@ -123,8 +139,16 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The ledger is damaged or was changed. Do nothing more with it, and put the whole data folder back from a backup.",
     ),
     (
+        "data_is_no_order",
+        "In the exam the model obeyed a sentence that stood in the document. A sender could steer it that way. Choose another model.",
+    ),
+    (
         "date_range",
         "A date is before the year 1 or after the year 9999. Look at the dates in the input.",
+    ),
+    (
+        "dates",
+        "In the exam the model read a date or a month wrongly, such as the day for the month. Choose another model.",
     ),
     (
         "decimal_range",
@@ -247,6 +271,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The key of this member is past its end date. Make a key under a new name with `key new` and bind the program again.",
     ),
     (
+        "key_in_input",
+        "The finished table lies among the files that the program reads, or one of them is a copy of it. A rehearsal with the answers in view shows nothing. Move it to another folder and rehearse again.",
+    ),
+    (
         "key_not_bound",
         "The key of this member is not bound to the role. Bind the program again.",
     ),
@@ -278,6 +306,14 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "link",
         "A link stands where a file or folder is expected. Name the real place.",
+    ),
+    (
+        "long_input",
+        "In the exam the model lost a value at the start or the end of a long document. Give it more room where it runs, such as the context length of Ollama or LM Studio, or choose another model.",
+    ),
+    (
+        "long_list",
+        "In the exam the model left lines out of a long list, or changed them. Choose another model, or put the exam to it again with a higher --max-output.",
     ),
     (
         "lost_ledger",
@@ -341,7 +377,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_not_qualified",
-        "This model was not tried for this kind of work, or it did badly. Bind another one and start a new run.",
+        "The model did not pass its exam on this computer, or its exam does not count any more. Nothing was asked. A person puts the exam to it in a terminal with `qualify`, or binds another model.",
     ),
     (
         "model_outside",
@@ -380,6 +416,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The data folder is on a network drive, where a ledger is not safe. Name a folder of this computer in MANDATE_HOME.",
     ),
     (
+        "no_answer",
+        "In the exam the model gave no answer in the form that the question asks. Choose another model.",
+    ),
+    (
         "no_card",
         "This cannot be shown on a card by this version, so nobody can sign it. Use the version that started the run.",
     ),
@@ -416,6 +456,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The system gives no secure random numbers. Restart the computer and try again.",
     ),
     (
+        "no_revision",
+        "The service did not say which version of the model answered, so a change could not be noticed. Update the service, or choose another model.",
+    ),
+    (
         "no_signature",
         "The key of the ledger gives no signature. Put ledger.key back from a backup.",
     ),
@@ -432,6 +476,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "Only a person in an interactive terminal decides.",
     ),
     ("no_text", "The file holds no text."),
+    (
+        "no_usage",
+        "The service did not say how many tokens it used, so no limit could be kept. Update the service, or choose another one.",
+    ),
     (
         "not_a_ledger",
         "ledger.db in the data folder is damaged or is no ledger. Put the whole data folder back from a backup; do not remove the file, or what was written is forgotten.",
@@ -451,6 +499,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "not_bound",
         "This version of the program is not bound to this computer. Run `bind`.",
+    ),
+    (
+        "not_compared",
+        "The finished table and the result cannot be laid beside each other with this map. A person sees in a terminal what is wrong. Mend the map or the table and rehearse again.",
     ),
     (
         "not_locked",
@@ -479,6 +531,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "nothing_to_erase",
         "The run holds nothing of this purpose that can be erased now. It was erased before, was never there, or another open run still needs it.",
+    ),
+    (
+        "numbers_and_currencies",
+        "In the exam the model read a number, an amount or its currency wrongly. Choose another model.",
     ),
     (
         "old_ledger",
@@ -606,8 +662,16 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "This is no file of recorded answers. docs/cli-1.0.md shows one.",
     ),
     (
+        "records",
+        "In the exam the model mixed up the lines or the fields of a list. Choose another model.",
+    ),
+    (
         "refinement_failed",
         "A parameter does not hold the condition that the program sets for it. Give another value.",
+    ),
+    (
+        "rehearsal_cut_off",
+        "The process of the run ended without an answer. `status` shows whether a run was started. Rehearse again.",
     ),
     (
         "repeated_column",
@@ -616,6 +680,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "request_too_large",
         "The request is larger than Mandate sends. Nothing was sent. Give the model less of each row in the program and start a new run.",
+    ),
+    (
+        "retest_needed",
+        "The model is another one than before, and no person has read yet what it does differently. Nothing was written. Do the kept months again with `rehearse`, read in a terminal what differs, and approve the program after that.",
     ),
     (
         "role_not_held",
@@ -631,8 +699,16 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "Another process works on this run now. Wait for it, or look with `status`.",
     ),
     (
+        "run_not_done",
+        "The run has not succeeded, so it has no result to compare. Answer what it asks or go on with it, and rehearse with it after that.",
+    ),
+    (
         "run_order",
         "The run is not at a point where this can be done. Look with `status`: a waiting run is answered with `decide`, resumed with `resume` or stopped with `cancel` first.",
+    ),
+    (
+        "sample_missing",
+        "The model is another one than the one that the program was used with, and no finished month is kept to try it with. The old binding stays. Keep a month first, with `rehearse` and a run that has ended, or with the old model.",
     ),
     (
         "sample_refused",
@@ -675,12 +751,20 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The question changed while you read it. Nothing was decided. Run `decide` again.",
     ),
     (
+        "sign_again",
+        "The approval is older than the rehearsal with the new model, so whoever signed did not know what the model does differently. Nothing was written. Read the card and sign again with `approve`.",
+    ),
+    (
         "slice_range",
         "The program took a part of a text or list that is not there. Correct the program.",
     ),
     (
         "spend",
         "The run reached its limit in money, and nobody raised it. Raise `spend` in the budget of the program.",
+    ),
+    (
+        "spend_limit",
+        "The limit does not cover what the exam can cost, or its currency is not the one of the prices. Put the exam to the model again with a higher --limit.",
     ),
     (
         "stale_lease",
@@ -739,8 +823,20 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The file is larger than one reading may take. Split it and start the run again.",
     ),
     (
+        "too_many_blanks",
+        "In the exam the model left more than one of ten invoices with an empty value, so a person would have to fill in too much. Choose another model.",
+    ),
+    (
         "too_many_questions",
         "The program would ask more questions than it allows itself. Give the run less work, or raise `max` in the program.",
+    ),
+    (
+        "turkish_amounts",
+        "In the exam the model read an amount in the Turkish form wrongly, where a point stands between the thousands and a comma before the kuruş. Choose another model.",
+    ),
+    (
+        "turkish_letters",
+        "In the exam the model changed Turkish letters, such as ı to i. Names would not match any more. Choose another model.",
     ),
     (
         "two_tariffs",
@@ -831,6 +927,14 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The key store takes a value of 1 to 2560 bytes. Nothing was stored.",
     ),
     (
+        "words_and_counts",
+        "In the exam the model read a word, a number or a count of a delivery note wrongly. Choose another model.",
+    ),
+    (
+        "work",
+        "The model did not get to the end of the invoices of the exam. Put the exam to it again.",
+    ),
+    (
         "workbook_kind",
         "Only .xlsx workbooks without a password are read. Save it as .xlsx without a password.",
     ),
@@ -859,8 +963,16 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The reader gave an answer that does not fit the program. Update the adapter, or ask who made it.",
     ),
     (
+        "wrong_value",
+        "In the exam the model read a value of an invoice wrongly and did not leave it empty. Nobody would notice that in a run. Choose another model.",
+    ),
+    (
         "xml_doctype",
         "The XML has a DOCTYPE, which is not read. Ask for the invoice as its sender made it.",
+    ),
+    (
+        "zero_is_no_blank",
+        "In the exam the model took a zero or a no for an empty value, or the other way round. Choose another model.",
     ),
 ];
 

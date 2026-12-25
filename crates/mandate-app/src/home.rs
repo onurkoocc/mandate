@@ -88,7 +88,7 @@ pub(crate) fn put(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
     done.map_err(failed)
 }
 
-fn load(path: &Path) -> Result<Option<Json>, Fail> {
+pub(crate) fn load(path: &Path) -> Result<Option<Json>, Fail> {
     match fs::read(path) {
         Ok(bytes) => {
             let json = Json::read(&bytes);
@@ -331,7 +331,8 @@ impl Home {
         let folder = std::path::absolute(folder).map_err(|e| Fail::storage("MANDATE_HOME", &e))?;
         make_folder(&folder)?;
         for name in [
-            "adapters", "answers", "bindings", "inputs", "members", "workers", "writes",
+            "adapters", "answers", "bindings", "exams", "inputs", "members", "samples", "workers",
+            "writes",
         ] {
             let inner = folder.join(name);
             if !cfg!(windows) || !inner.is_dir() {

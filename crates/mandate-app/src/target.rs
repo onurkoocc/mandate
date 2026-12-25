@@ -109,14 +109,24 @@ pub(crate) fn rate_json(rate: &Rate) -> Json {
     ])
 }
 
-fn rate_of(json: &Json) -> Option<Rate> {
+pub(crate) fn rate_of(json: &Json) -> Option<Rate> {
     let lira = Dec::parse(text(json, "lira")).ok()?;
     let day = Date::parse(text(json, "day")).ok()?;
     Rate::by_hand(lira, day, text(json, "from"))
 }
 
-fn table() -> Result<Table, Fail> {
+pub(crate) fn table() -> Result<Table, Fail> {
     Table::of_package().map_err(|_| Fail::named("price_missing"))
+}
+
+/// The name of why there is no tariff.
+pub(crate) fn unpriced(missing: Missing) -> &'static str {
+    match missing {
+        Missing::Price => "price_missing",
+        Missing::Rate => "rate_missing",
+        Missing::RateOld => "rate_old",
+        Missing::Currency => "price_currency",
+    }
 }
 
 /// What the runs of a binding cost.
@@ -126,10 +136,11 @@ pub(crate) struct Prices {
     pub(crate) notes: Vec<String>,
 }
 
-struct One {
-    model: Json,
-    entry: Option<String>,
-    told: String,
+/// One model, with the entry of its secret and what a person has to know.
+pub(crate) struct One {
+    pub(crate) model: Json,
+    pub(crate) entry: Option<String>,
+    pub(crate) told: String,
 }
 
 fn place_told(place: &Place) -> String {
@@ -227,7 +238,7 @@ impl Wanted {
         };
         let mut told = Vec::new();
         for step in self.models.keys() {
-            let one = self.one(step, session, package, has_secret)?;
+            let one = self.one(step, session, Some(class_of(package)), has_secret)?;
             chosen.entries.extend(one.entry);
             if !one.told.is_empty() && !told.contains(&one.told) {
                 told.push(one.told);
@@ -242,11 +253,13 @@ impl Wanted {
         Ok(Some(chosen))
     }
 
-    fn one(
+    /// Finds the model of one step. `class` is that of the data that would go to
+    /// it, or nothing when only the questions of the exam do.
+    pub(crate) fn one(
         &self,
         step: &str,
         session: &Session,
-        package: &Package,
+        class: Option<Class>,
         has_secret: &dyn Fn(&str) -> bool,
     ) -> Result<One, Fail> {
         let of = if step.is_empty() {
@@ -324,9 +337,10 @@ impl Wanted {
                 "Say where the key of {provider} is found: --secret {entry}=vault:NAME after secret set NAME, --secret {entry}=env:VARIABLE or --secret {entry}=file:PATH"
             )));
         }
-        let class = class_of(package);
         let goes_out = profile.runs != Runs::Ollama;
-        if goes_out && !session.home.lets(provider, class)? {
+        if let Some(class) = class.filter(|_| goes_out)
+            && !session.home.lets(provider, class)?
+        {
             return Err(no_leave(&session.home, provider, class));
         }
         let revision = if goes_out {
@@ -430,17 +444,20 @@ fn facts(
     model: &str,
     endpoint: &str,
     destination: &Json,
-    class: Class,
+    class: Option<Class>,
 ) -> String {
-    let class = class_name(class);
+    let what = class.map_or_else(
+        || "only made-up questions go".to_owned(),
+        |class| format!("data up to {} goes", class_name(class)),
+    );
     let model = harmless_name(model);
     let mut told = if destination == &NULL {
         format!(
-            "{model} is asked through a program on this computer, at {endpoint}. Nobody can see here whether it hands the data on to another computer, as LM Link does. Data up to {class} goes to it.\n"
+            "{model} is asked through a program on this computer, at {endpoint}. Nobody can see here whether it hands the data on to another computer, as LM Link does; {what} to it.\n"
         )
     } else {
         format!(
-            "{model}: data up to {class} goes to {} in {}, at {endpoint}.\n",
+            "{model}: {what} to {} in {}, at {endpoint}.\n",
             text(destination, "company"),
             text(destination, "country")
         )
@@ -463,7 +480,7 @@ fn facts(
 }
 
 impl Session {
-    fn today(&self) -> Result<Date, Fail> {
+    pub(crate) fn today(&self) -> Result<Date, Fail> {
         let days = self.system.now().div_euclid(DAY);
         let days = Int::from_outside(&days.to_string());
         let first = Date::parse("1970-01-01");
@@ -510,14 +527,7 @@ impl Session {
             let tariff = match table.tariff(model, currency, today, rate.as_ref()) {
                 Ok(tariff) => tariff,
                 Err(_) if spend.is_none() => continue,
-                Err(missing) => {
-                    return Err(Fail::named(match missing {
-                        Missing::Price => "price_missing",
-                        Missing::Rate => "rate_missing",
-                        Missing::RateOld => "rate_old",
-                        Missing::Currency => "price_currency",
-                    }));
-                }
+                Err(missing) => return Err(Fail::named(unpriced(missing))),
             };
             let is_estimate = currency.code() == "TRY" && get(model, "destination") != &NULL;
             if let Some(rate) = rate.as_ref().filter(|_| is_estimate) {

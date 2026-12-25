@@ -13,7 +13,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::service::{DIGEST, Service, number};
-use common::{Desk, NOTES, error, get, list, notes, text, tool};
+use common::{Desk, NOTES, error, examined, get, list, model_at, notes, text, tool};
 use mandate_runtime::Json;
 
 const KEY: &str = "made-up-word";
@@ -29,7 +29,20 @@ fn desk() -> Desk {
     desk.ok(&["adapter", "pin", "notes.mdt"]);
     desk.ok(&["key", "new", "me"]);
     desk.env.push(("MADE_UP_KEY".to_owned(), KEY.to_owned()));
+    for name in ["claude-haiku-5-5", "claude-sonnet-5-6"] {
+        passed(&desk, "anthropic", name, "https://api.anthropic.com/v1");
+    }
     desk
+}
+
+/// The model passed its exam on this computer.
+fn passed(desk: &Desk, provider: &str, name: &str, at: &str) {
+    let revision = match provider {
+        "anthropic" => Some(name),
+        "ollama" => Some(DIGEST),
+        _ => None,
+    };
+    examined(desk, &model_at(provider, name, at, revision), None);
 }
 
 fn set(desk: &Desk, settings: &str) {
@@ -241,6 +254,7 @@ fn an_ollama_of_this_computer_reads_without_an_approval_by_its_digest() {
     let desk = desk();
     let ollama = Service::ollama("", number);
     let at = format!("http://127.0.0.1:{}/v1", ollama.port);
+    passed(&desk, "ollama", "small:1", &at);
     let with = bind(&["--model", "ollama/small:1", "--endpoint", &at]);
     desk.ok(&with);
     assert_eq!(ollama.lines(), ["GET /api/tags HTTP/1.1"]);
@@ -286,6 +300,7 @@ fn lm_studio_is_treated_like_a_service_outside() {
         }
     });
     let at = format!("http://127.0.0.1:{}/v1", studio.port);
+    passed(&desk, "lmstudio", "small", &at);
     let with = bind(&["--model", "lmstudio/small", "--endpoint", &at]);
     assert_eq!(error(&desk.ends(3, &with)), "egress_class");
     set(&desk, r#"{"model_classes":{"lmstudio":"confidential"}}"#);
@@ -307,6 +322,7 @@ fn an_ollama_under_the_name_of_lm_studio_is_not_asked() {
     let desk = desk();
     let cloud = Service::ollama(r#","remote_host":"https://ollama.example""#, number);
     let at = format!("http://127.0.0.1:{}/v1", cloud.port);
+    passed(&desk, "lmstudio", "small:1", &at);
     set(&desk, r#"{"model_classes":{"lmstudio":"confidential"}}"#);
     person(
         &desk,
@@ -338,6 +354,7 @@ fn studio(
         }
     });
     let at = format!("http://127.0.0.1:{}/v1", studio.port);
+    passed(desk, "lmstudio", "small", &at);
     set(desk, r#"{"model_classes":{"lmstudio":"confidential"}}"#);
     person(
         desk,
@@ -411,6 +428,7 @@ fn a_model_that_is_away_is_not_taken_for_recorded_answers() {
     let desk = desk();
     let gone = studio(&desk, number).port;
     let at = "http://127.0.0.1:1/v1";
+    passed(&desk, "lmstudio", "small", at);
     assert_ne!(gone, 1);
     person(
         &desk,
@@ -505,6 +523,9 @@ fn each_step_has_its_own_model_on_the_card_and_in_the_run() {
     let (one, two) = (Service::ollama("", number), Service::ollama("", number));
     let first = format!("http://127.0.0.1:{}/v1", one.port);
     let second = format!("again=http://127.0.0.1:{}/v1", two.port);
+    passed(&desk, "ollama", "small:1", &first);
+    let again = model_at("ollama", "small:1", &second[6..], Some(DIGEST));
+    examined(&desk, &again.replace("4096", "77"), None);
     desk.ok(&bind(&[
         "--model",
         "ollama/small:1",
@@ -545,6 +566,7 @@ fn no_tool_of_a_model_reaches_a_model() {
     let desk = desk();
     let ollama = Service::ollama("", number);
     let at = format!("http://127.0.0.1:{}/v1", ollama.port);
+    passed(&desk, "ollama", "small:1", &at);
     desk.ok(&bind(&["--model", "ollama/small:1", "--endpoint", &at]));
     person(&desk, &["approve", "notes.mdt"]);
     for (name, arguments) in [
@@ -568,6 +590,7 @@ fn a_run_that_waits_for_a_busy_model_is_cancelled_from_another_process() {
         ("503 Busy\r\nretry-after: 55".to_owned(), "{}".to_owned())
     });
     let at = format!("http://127.0.0.1:{}/v1", ollama.port);
+    passed(&desk, "ollama", "small:1", &at);
     desk.ok(&bind(&["--model", "ollama/small:1", "--endpoint", &at]));
     let mut run = desk.start(&[&RUN[..], &["dry_run"]].concat());
     let begun = Instant::now();

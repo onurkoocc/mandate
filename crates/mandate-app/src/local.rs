@@ -127,7 +127,8 @@ impl Local {
         }
     }
 
-    fn models(&self) -> Result<&Models, Fail> {
+    /// The way to the models of this computer and outside.
+    pub(crate) fn models(&self) -> Result<&Models, Fail> {
         if self.is_closed.get() {
             return Err(Fail::named("model_outside"));
         }
@@ -143,6 +144,15 @@ impl Local {
         let none = || Asked::Refused("model_unavailable".to_owned());
         let listing = Listing::of(endpoint).ok_or_else(none)?;
         self.models().map_err(|_| none())?.digest(&listing, model)
+    }
+
+    /// Notes the root of a service that is on no list, once.
+    pub(crate) fn note_root(&self, models: &Models) {
+        if let Some(root) = models.offered_root() {
+            self.note(format!(
+                "The certificate of the service rests on the root {root}, which is on no public list. Whoever holds its key can read what is sent. If your company opens its connections, ask who runs its network whether this is its root. When it is, add {{\"digest\": \"{root}\"}} to roots of network in settings.json."
+            ));
+        }
     }
 
     fn value(&self, entry: &str) -> Option<String> {
@@ -499,7 +509,9 @@ fn hold_back(asked: &mut Asked, secret: &str) -> bool {
         return false;
     }
     raw.clear();
-    *revision = None;
+    if revision.as_ref().is_some_and(|one| one.contains(secret)) {
+        *revision = None;
+    }
     fault.get_or_insert_with(|| "model_schema".to_owned());
     true
 }
@@ -567,11 +579,7 @@ impl Model for Local {
                 "The service gave the key back in an answer. That answer was not used and not stored. Ask the service why, and use a new key.".to_owned(),
             );
         }
-        if let Some(root) = models.offered_root() {
-            self.note(format!(
-                "The certificate of the service rests on the root {root}, which is on no public list. Whoever holds its key can read what is sent. If your company opens its connections, ask who runs its network whether this is its root. When it is, add {{\"digest\": \"{root}\"}} to roots of network in settings.json."
-            ));
-        }
+        self.note_root(models);
         asked
     }
 

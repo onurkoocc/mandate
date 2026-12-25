@@ -21,6 +21,7 @@ mandate-lang = { path = "../mandate-lang" }
 mandate-ledger = { path = "../mandate-ledger" }
 mandate-models = { path = "../mandate-models" }
 mandate-net = { path = "../mandate-net" }
+mandate-rehearse = { path = "../mandate-rehearse" }
 mandate-runtime = { path = "../mandate-runtime" }
 mandate-vault = { path = "../mandate-vault" }
 # The keys of the members and of the ledger. The same crate and features as in

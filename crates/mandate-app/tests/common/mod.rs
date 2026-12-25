@@ -116,6 +116,47 @@ pub fn notes(desk: &Desk) {
     );
 }
 
+/// Writes the exam that a model passed, or the reason why it did not, as if it
+/// had just sat it on this computer. `model` is a model as a binding has it.
+pub fn examined(desk: &Desk, model: &str, fault: Option<&str>) {
+    use mandate_models::qualify::{Counts, Failure, Identity, Record};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let model = Json::read_outside(model.as_bytes()).unwrap();
+    let failure = |name: &str| Failure {
+        name: name.to_owned(),
+        question: "c01".to_owned(),
+        fields: Vec::new(),
+        fault: None,
+    };
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let record = Record {
+        identity: Identity::of(&model).unwrap(),
+        at: i64::try_from(since.as_millis()).unwrap(),
+        counts: Counts {
+            contract: 12,
+            invoices: 60,
+            wrong: 0,
+            open: 0,
+        },
+        failures: fault.map(failure).into_iter().collect(),
+        tokens: 1,
+        spend: 0,
+        currency: "USD".to_owned(),
+    };
+    let name = format!("made-{}.json", NEXT.fetch_add(1, Ordering::Relaxed));
+    let place = desk.folder.join("home/exams").join(name);
+    std::fs::write(place, record.json().to_canonical()).unwrap();
+}
+
+/// The model `NAME` of a provider at an address, as a binding has it.
+pub fn model_at(provider: &str, name: &str, endpoint: &str, revision: Option<&str>) -> String {
+    let revision = revision.map_or("null".to_owned(), |one| format!("\"{one}\""));
+    format!(
+        r#"{{"effort":null,"endpoint":"{endpoint}","max_output_tokens":4096,"model":"{name}","provider":"{provider}","revision":{revision}}}"#
+    )
+}
+
 /// A program that starts without a network where the system has a way to it.
 pub fn offline(program: &str) -> Command {
     if cfg!(target_os = "linux") {
