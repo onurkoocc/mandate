@@ -255,7 +255,7 @@ the faults in its list, that a test fails.
 | DEC-62 | case |  | case D19; case DEC-62 |
 | DEC-63 | case |  | case DEC-63 |
 | DEC-66 | case |  | case D01; case IR-103 |
-| DEC-67 | case |  | `crates/mandate-card/tests/cards.rs`: no_member_of_a_package_or_a_binding_changes_behind_the_card, what_no_card_can_show_gets_no_card |
+| DEC-67 | case |  | `crates/mandate-card/tests/cards.rs`: no_member_of_a_package_or_a_binding_changes_behind_the_card, a_card_tells_two_roles_of_one_label_apart, what_no_card_can_show_gets_no_card |
 | DEC-60 | case |  | case D19a |
 
 ## journal.md
@@ -270,7 +270,7 @@ the faults in its list, that a test fails.
 | JNL-6 | vector |  | `journal/index.json`: unknown-feature, unknown-export-feature |
 | JNL-7 | case |  | case D13b; case D15; case D15a; case JNL-24; case JNL-24d; case JNL-7; case JNL-7a; case JNL-7b |
 | JNL-8 | case |  | case CAN-44; case JNL-8 |
-| JNL-10 | vector |  | `journal/index.json`: changed-payload, changed-salt, changed-file, card-not-text, tariff-of-other-form, tariff-out-of-range, manifest-of-other-form, withheld-as-other-purpose |
+| JNL-10 | vector | `payload_mismatch` | `journal/index.json`: changed-payload, changed-salt, changed-file, card-not-text, tariff-of-other-form, tariff-with-gap, tariff-with-overlap, tariff-out-of-range, manifest-of-other-form, withheld-as-other-purpose |
 | JNL-15 | vector | `depth`, `payload_mismatch` | `journal/index.json`: deepest, too-deep-payload, one-commitment-two-classes |
 | JNL-11 | case |  | case JNL-7; `crates/mandate-ledger/tests/ledger.rs`: an_erasure_leaves_no_old_byte_in_the_files |
 | JNL-12 | case |  | case D17; case D17a |
@@ -284,7 +284,7 @@ the faults in its list, that a test fails.
 | JNL-93 | vector | `terms_mismatch` | `journal/index.json`: egress-approved, egress-on-used-approval, egress-before-start, egress-by-supervised-approval, egress-below-mode, egress-for-other-mode, egress-for-other-binding, egress-after-approval-ended, egress-on-hidden-card, egress-is-no-package-approval, egress-while-waiting, egress-decision-missing |
 | JNL-23 | vector | `lease_order` | `journal/index.json`: old-fence, no-worker, fence-again, revoked-twice, revoked-other-lease, sent-without-lease; case D14a; case D14c; case D15b; case JNL-23; case JNL-23a |
 | JNL-24 | vector | `command_order` | `journal/index.json`: lost-charge, answer-after-possible-charge, attempt-skipped, called-after-answer, read-again, answer-of-other-attempt, success-without-result, success-with-fault, failure-without-fault, throttled-twice, throttled-other-attempt, charge-after-answer, charge-of-other-attempt, charge-of-other-amount, settled-twice, map-started-twice, map-ended-unstarted, map-ended-twice, map-of-too-many |
-| JNL-94 | vector | `cost_mismatch` | `journal/index.json`: full, hard, cost-in-other-band, cost-of-every-kind, cost-without-tariff, cost-of-withheld-request, cost-without-kinds, cost-of-other-sum, cost-without-sum, cost-of-other-amount, cost-of-other-band, cost-finer-than-millionths, cost-without-spend, cost-in-other-currency, cost-in-two-currencies, cost-of-other-model, cost-of-other-provider, cost-by-two-tariffs, cost-outside-the-bands, cost-of-a-read-by-kind, late-cost-of-other-amount |
+| JNL-94 | vector | `cost_mismatch` | `journal/index.json`: full, hard, cost-in-other-band, cost-over-two-bands, late-cost-in-band-of-call, cost-of-every-kind, cost-of-withheld-request, cost-without-kinds, cost-of-other-sum, cost-without-sum, cost-of-other-amount, cost-of-other-band, cost-finer-than-millionths, cost-without-spend, cost-in-other-currency, cost-in-two-currencies, cost-of-other-model, cost-of-other-provider, cost-by-two-tariffs, cost-without-tariff, cost-by-late-tariff, cost-in-currency-of-no-limit, cost-withheld-without-spend, request-without-model, request-of-nothing, request-with-more, request-of-empty-model, spend-of-a-read, tokens-of-a-read, cost-of-a-read-by-kind, late-cost-of-other-amount |
 | JNL-25 | vector | `wait_order`, `wait_left_open` | `journal/index.json`: question-left-open, expired-early, budget-asked-of-other-role, role-not-in-program, waits-for-other, asked-twice, reconcile-of-nothing, answer-about-action, approval-of-nothing, card-after-answer, answer-after-close, expired-after-close, expired-without-deadline, closed-twice; case D18 |
 | JNL-26 | vector | `decision_reused` | `journal/index.json`: no-user-verification, wrong-origin, unknown-member-key, other-revision, foreign-decision, unseen, hidden-field, late-decision, decision-reused, ended-key, approval-used-twice, reconcile-used-twice, card-of-earlier-state |
 | JNL-27 | vector |  | `journal/index.json`: reconcile-of-earlier-send, reconcile-after-unsent-visit, allowed-by-other-decision, found-with-decision |
@@ -335,6 +335,6 @@ the faults in its list, that a test fails.
 | JNL-70 | case |  | case JNL-70 |
 | JNL-71 | vector |  | `journal/index.json`: changed-byte, changed-hash, changed-and-chained |
 | JNL-72 | vector |  | `journal/index.json`: full, changed-byte, not-json, unknown-feature |
-| JNL-73 | vector |  | `journal/index.json`: full, hard, dry-run, unfinished, erased, withheld, outcome-never-known, unused-decision; case D21 |
+| JNL-73 | vector |  | `journal/index.json`: full, hard, dry-run, unfinished, erased, withheld, outcome-never-known, possible-charge-at-end, unused-decision, cost-of-withheld-request; case D21 |
 | JNL-74 | vector |  | `journal/index.json`: other-export-format, old-export |
 | JNL-75 | case |  | `crates/verify-journal/tests/journal.rs`: the_verifier_shares_no_code_with_the_compiler_or_the_runtime |
