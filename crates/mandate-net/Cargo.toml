@@ -1,0 +1,25 @@
+[package]
+name = "mandate-net"
+description = "The one place of Mandate 1.0 that opens a network connection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls"] }
+# aws-lc-rs, because rustls has deprecated ring: it has no key exchange that
+# holds against a quantum computer. ureq turns tls12, std and logging on by itself.
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+webpki-roots = { version = "=1.0.12", default-features = false }
+sha2 = { version = "=0.11.1", default-features = false }
+
+# The certificates of made-up servers, made anew by each test. The features of
+# rcgen that sign would lock a dozen more crates; the tests sign by themselves.
+[dev-dependencies]
+ed25519-compact = { version = "=2.6.0", default-features = false }
+rcgen = { version = "=0.14.12", default-features = false }
+
+[lints]
+workspace = true

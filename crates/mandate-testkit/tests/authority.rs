@@ -15,6 +15,20 @@
 //! directory, so that a new crate is checked by default; a `src/main.rs` is
 //! not library code and is exempted, and a crate that holds such authority on
 //! purpose is named in `EXCLUDED`.
+//!
+//! `std::net` has no such exemption: only `mandate-net` may name it. In every
+//! other crate all code outside `tests/` is scanned for it, with `main.rs`,
+//! `build.rs` and the crates of `EXCLUDED`. `Cargo.lock` is read as well: a
+//! crate other than `mandate-net` depends on no outside crate that `DIRECT`
+//! does not name for it, nor on `mandate-net` itself, and no crate that would
+//! bring OpenSSL or a second network stack is locked. The manifests turn on no
+//! feature named `net` or `socket`, which `Cargo.lock` does not show. And
+//! `mandate-net` passes no name of another crate on: it holds no `pub use`,
+//! `pub extern crate` or `pub type`.
+//!
+//! This finds a slip, not a disguise: a path put together by a macro is not
+//! seen, nor is what a public function of `mandate-net` hands out.
+//!
 //! The workspace has no `clippy.toml`, so no `disallowed-methods` rule backs
 //! this up.
 
@@ -28,9 +42,9 @@
 
 use mandate_testkit::{files, read_text, subdirectories};
 
-/// The crates of `crates/` that are not checked, because they hold such
-/// authority on purpose. Every other crate is checked, so a new crate is
-/// checked until it is put here.
+/// The crates of `crates/` that are checked for the network alone, because
+/// they hold the other authority on purpose. A new crate is checked for all of
+/// it until it is put here.
 const EXCLUDED: &[&str] = &[
     // The test kit reads the repository's files and its environment: it is
     // what gives the other crates' tests the inputs the crates must not read.
@@ -45,6 +59,87 @@ const EXCLUDED: &[&str] = &[
     // The headless product is the outside of the engine: its files, its clock,
     // its processes and the terminal of a person.
     "mandate-app",
+];
+
+/// What a crate that is checked may name all the same.
+const GRANTED: &[(&str, &[&str])] = &[
+    // The network gate: its connections, and the clock of their time limits.
+    // It may not name the environment, so it reads no proxy from it.
+    ("mandate-net", &["std::net", "Instant"]),
+];
+
+/// The outside crates that each crate may depend on, for its tests and its
+/// build too. A new one fails until it is put here: look first at whether it can
+/// open a connection. The crates of `crates/` are free to each other, but
+/// `mandate-net` has to be named. `mandate-net` itself is not checked.
+const DIRECT: &[(&str, &[&str])] = &[
+    (
+        "mandate-app",
+        &[
+            "ed25519-compact",
+            "getrandom",
+            "nix",
+            "portable-pty",
+            "sha2",
+        ],
+    ),
+    ("mandate-conformance", &["ed25519-compact", "sha2"]),
+    (
+        "mandate-engine",
+        &["crypto-bigint", "ed25519-compact", "p256", "sha2"],
+    ),
+    ("mandate-host", &["nix", "process-wrap", "sha2"]),
+    ("mandate-lang", &["ed25519-compact", "sha2"]),
+    ("mandate-ledger", &["ed25519-compact", "rusqlite", "sha2"]),
+    ("mandate-proof", &["ed25519-compact"]),
+    ("mandate-testkit", &["sha2"]),
+    (
+        "mandate-vault",
+        &[
+            "chacha20poly1305",
+            "getrandom",
+            "keyring-core",
+            "secret-service",
+            "windows-native-keyring-store",
+            "zeroize",
+        ],
+    ),
+    (
+        "verify-journal",
+        &["crypto-bigint", "curve25519-dalek", "p256", "sha2"],
+    ),
+];
+
+/// The crates that reach the network, with all that may depend on each.
+///
+/// `secret-service` is an exception to "only `mandate-net` opens a connection":
+/// its `zbus` is built with TCP and with starting a process, and takes the
+/// address of the bus from the environment (`DBUS_SESSION_BUS_ADDRESS`). So
+/// `mandate-vault` has to refuse every address that is not `unix:` before it
+/// connects. It connects to nothing so far.
+const CARRIERS: &[(&str, &[&str])] = &[
+    ("aws-lc-rs", &["rustls", "rustls-webpki"]),
+    ("rcgen", &["mandate-net"]),
+    // Locked for a feature that is off; no build holds it.
+    ("ring", &["rustls-webpki"]),
+    ("rustls", &["mandate-net", "ureq"]),
+    ("secret-service", &["mandate-vault"]),
+    ("ureq", &["mandate-net"]),
+    ("ureq-proto", &["ureq"]),
+    ("webpki-roots", &["mandate-net", "ureq"]),
+    ("windows-native-keyring-store", &["mandate-vault"]),
+    ("zbus", &["secret-service"]),
+];
+
+/// The crates that must not be in `Cargo.lock`.
+const ABSENT: &[&str] = &[
+    "curl",
+    "hyper",
+    "native-tls",
+    "openssl",
+    "openssl-sys",
+    "reqwest",
+    "tokio",
 ];
 
 /// The files under a crate's `src/` that are not library code: the `main.rs`
@@ -134,8 +229,8 @@ fn code_only(src: &str) -> String {
                 j += 1;
             }
             if at(j) != Some('"') {
-                out.push(c);
-                i += 1;
+                // A raw identifier: `r#net` is `net`.
+                i = j;
                 continue;
             }
             let hashes = j - i - 1;
@@ -225,28 +320,29 @@ fn findings(code: &str) -> Vec<String> {
         if w != "std" || next != Some("::") {
             continue;
         }
-        // `std::x` or `std::{a, b::c, d::{e}}`: the first segment of each path.
-        let (mut depth, mut first) = (0, true);
+        // `std::x` or `std::{a, b::c, {d::{e}}}`: the first segment of each
+        // path. `groups` holds, for each open group, whether it stands there.
+        let (mut groups, mut first) = (Vec::new(), true);
         for (_, w) in &words[k + 2..] {
             match w.as_str() {
-                "{" => {
-                    depth += 1;
-                    first = depth == 1;
-                }
+                "{" => groups.push(first),
                 "}" => {
-                    depth -= 1;
-                    if depth == 0 {
+                    groups.pop();
+                    if groups.is_empty() {
                         break;
                     }
                 }
-                "," => first = depth == 1,
+                "," => first = groups.last() == Some(&true),
                 "::" => {}
                 segment => {
                     if first && (MODULES.contains(&segment) || segment == "*") {
                         out.push(format!("{line}: std::{segment}"));
                     }
+                    if first && segment == "self" {
+                        out.push(format!("{line}: std renamed"));
+                    }
                     first = false;
-                    if depth == 0 {
+                    if groups.is_empty() {
                         break;
                     }
                 }
@@ -254,6 +350,212 @@ fn findings(code: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Where `code` passes the names of another crate on, as `line: what`.
+fn passed_on(code: &str) -> Vec<String> {
+    let words = words(code);
+    words
+        .iter()
+        .zip(words.iter().skip(1))
+        .filter(|((_, a), (_, b))| a == "pub" && ["use", "extern", "type"].contains(&b.as_str()))
+        .map(|((line, _), (_, b))| format!("{line}: pub {b}"))
+        .collect()
+}
+
+/// What the crate `krate` must not name, of what is found in its file `file`,
+/// a path from the directory of the crate.
+fn problems(krate: &str, file: &str, src: &str) -> Vec<String> {
+    let granted = GRANTED
+        .iter()
+        .find(|(name, _)| *name == krate)
+        .map_or(&[][..], |(_, granted)| granted);
+    let library = !EXCLUDED.contains(&krate)
+        && file
+            .strip_prefix("src/")
+            .is_some_and(|f| !NOT_LIBRARY.contains(&f));
+    // The last two would hide `std::net`.
+    let network = ["std::net", "std::*", "std renamed"];
+    findings(&code_only(src))
+        .into_iter()
+        .filter(|f| {
+            let what = f.split_once(": ").map_or(f.as_str(), |(_, what)| what);
+            !granted.contains(&what) && (library || network.contains(&what))
+        })
+        .collect()
+}
+
+/// The packages of a `Cargo.lock`, each with the names it depends on.
+fn locked(lock: &str) -> Vec<(&str, Vec<&str>)> {
+    lock.split("[[package]]")
+        .skip(1)
+        .map(|package| {
+            let name = package
+                .lines()
+                .find_map(|l| l.strip_prefix("name = \"")?.strip_suffix('"'))
+                .expect("a name");
+            // `"name"`, or `"name version"` when two versions are locked.
+            let needs = package
+                .lines()
+                .filter_map(|l| l.strip_prefix(" \"")?.strip_suffix("\","))
+                .filter_map(|l| l.split(' ').next())
+                .collect();
+            (name, needs)
+        })
+        .collect()
+}
+
+/// What `lock` holds against `DIRECT`, `CARRIERS` and `ABSENT`; `members` are
+/// the crates of `crates/`.
+fn lock_problems(lock: &str, members: &[String]) -> Vec<String> {
+    let member = |name: &str| members.iter().any(|m| m == name);
+    let mut out = Vec::new();
+    for (name, needs) in locked(lock) {
+        let direct = DIRECT
+            .iter()
+            .find(|(krate, _)| *krate == name)
+            .map_or(&[][..], |(_, direct)| direct);
+        for need in &needs {
+            let free = member(need) && *need != "mandate-net";
+            if member(name) && name != "mandate-net" && !free && !direct.contains(need) {
+                out.push(format!("{name} may not depend on {need}"));
+            }
+        }
+        if ABSENT.contains(&name) {
+            out.push(format!("{name} is locked"));
+        }
+        for (carrier, holders) in CARRIERS {
+            if needs.contains(carrier) && !holders.contains(&name) {
+                out.push(format!("{name} depends on {carrier}"));
+            }
+        }
+    }
+    out
+}
+
+/// The features of a manifest that open sockets, as `line: feature`. Every word
+/// outside a comment line is looked at, so that no way to write a dependency
+/// (`nix/net`, a table of its own, a rename) is missed.
+fn socket_features(manifest: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (n, line) in manifest.lines().enumerate() {
+        if line.trim_start().starts_with('#') {
+            continue;
+        }
+        for word in line.split(|c: char| !(c.is_alphanumeric() || "_-".contains(c))) {
+            if ["net", "socket"].contains(&word) {
+                out.push(format!("{}: {word}", n + 1));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn no_manifest_turns_on_sockets() {
+    assert_eq!(
+        socket_features("nix = { features = [\"process\", \"net\"] }"),
+        ["1: net"]
+    );
+    assert_eq!(
+        socket_features("[dependencies.nix]\nfeatures = [\n  'socket',\n]"),
+        ["3: socket"]
+    );
+    assert_eq!(socket_features("a = [\"nix/net\"]"), ["1: net"]);
+    assert!(socket_features("# net\nmandate-net = { path = \"../mandate-net\" }").is_empty());
+
+    let mut found = Vec::new();
+    let mut manifests = vec!["Cargo.toml".to_owned()];
+    for krate in subdirectories("crates").expect("the crates directory") {
+        manifests.push(format!("crates/{krate}/Cargo.toml"));
+    }
+    for manifest in manifests {
+        let text = read_text(&manifest).expect("a manifest");
+        found.extend(
+            socket_features(&text)
+                .into_iter()
+                .map(|f| format!("{manifest}:{f}")),
+        );
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn the_network_gate_passes_no_other_crate_on() {
+    let found = |src: &str| passed_on(&code_only(src));
+    assert_eq!(found("pub use ureq;"), ["1: pub use"]);
+    assert_eq!(found("use ureq as u;\npub use u::get;"), ["2: pub use"]);
+    assert_eq!(found("pub extern crate rustls;"), ["1: pub extern"]);
+    assert_eq!(found("pub type A = ureq::Agent;"), ["1: pub type"]);
+    assert!(found("// pub use ureq;\npub(crate) use ureq::Agent; use ureq as _;").is_empty());
+
+    let dir = "crates/mandate-net/src";
+    let files = rust_files(dir);
+    assert!(!files.is_empty(), "no source file was scanned");
+    for file in files {
+        let src = read_text(&format!("{dir}/{file}")).expect("a source file");
+        let found = found(&src);
+        assert!(found.is_empty(), "{dir}/{file}:{}", found.join("\n"));
+    }
+}
+
+#[test]
+fn only_the_network_gate_may_name_std_net() {
+    let net = "use std::net::TcpStream;";
+    for krate in EXCLUDED.iter().copied().chain(["mandate-models"]) {
+        for file in ["src/lib.rs", "src/main.rs", "src/a/b.rs", "build.rs"] {
+            assert_eq!(problems(krate, file, net), ["1: std::net"], "{krate}");
+        }
+    }
+    let app = |src: &str| problems("mandate-app", "src/a.rs", src);
+    assert_eq!(app("use std::*;"), ["1: std::*"]);
+    assert_eq!(app("use std::{self as s};"), ["1: std renamed"]);
+    assert!(app("use std::fs;").is_empty());
+    let gate = |src: &str| problems("mandate-net", "src/a.rs", src);
+    assert!(gate(net).is_empty());
+    assert_eq!(gate("use std::{env, net};"), ["1: std::env"]);
+}
+
+#[test]
+fn only_the_network_gate_depends_on_the_network_crates() {
+    let members = subdirectories("crates").expect("the crates directory");
+    let one = |name: &str, needs: &str| {
+        let lock = format!("[[package]]\nname = \"{name}\"\ndependencies = [\n \"{needs}\",\n]\n");
+        lock_problems(&lock, &members)
+    };
+    assert_eq!(
+        one("mandate-app", "minreq"),
+        ["mandate-app may not depend on minreq"]
+    );
+    assert_eq!(
+        one("mandate-models", "mandate-net"),
+        ["mandate-models may not depend on mandate-net"]
+    );
+    assert_eq!(
+        one("mandate-files", "sha2"),
+        ["mandate-files may not depend on sha2"]
+    );
+    assert!(one("mandate-app", "nix 0.32.0").is_empty());
+    assert!(one("mandate-app", "mandate-files").is_empty());
+    assert_eq!(
+        one("rusqlite", "rustls 0.23.49"),
+        ["rusqlite depends on rustls"]
+    );
+    assert_eq!(one("openssl-sys", "libc"), ["openssl-sys is locked"]);
+    assert!(one("mandate-net", "ureq").is_empty());
+
+    let lock = read_text("Cargo.lock")
+        .expect("Cargo.lock")
+        .replace('\r', "");
+    let names: Vec<&str> = locked(&lock).into_iter().map(|(name, _)| name).collect();
+    for name in CARRIERS.iter().map(|(carrier, _)| *carrier) {
+        assert!(names.contains(&name), "{name} is not locked");
+    }
+    for member in &members {
+        assert!(names.contains(&member.as_str()), "{member} is not locked");
+    }
+    let problems = lock_problems(&lock, &members);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
@@ -283,6 +585,13 @@ fn the_scan_finds_what_it_looks_for() {
             "2: eprintln!"
         ]
     );
+    assert_eq!(found("std::r#net::TcpStream::connect(a)"), ["1: std::net"]);
+    assert_eq!(found("use r#std::{r#fs as f};"), ["1: std::fs"]);
+    assert_eq!(found("use std::{{net::TcpStream}};"), ["1: std::net"]);
+    assert_eq!(
+        found("use std::{fmt::{self, Write}, {{env}, io::{net, {fs}}}, process};"),
+        ["1: std::env", "1: std::process"]
+    );
     assert_eq!(found("use std as s;"), ["1: std renamed"]);
     assert_eq!(found("extern crate std as s;"), ["1: std renamed"]);
     assert_eq!(found("use std::*;"), ["1: std::*"]);
@@ -303,30 +612,29 @@ fn the_scan_finds_what_it_looks_for() {
 
 #[test]
 fn library_crates_hold_no_ambient_authority() {
-    let mut problems = Vec::new();
+    let mut found = Vec::new();
     let mut scanned = 0;
-    let crates = subdirectories("crates").expect("the crates directory");
-    for krate in crates.iter().filter(|k| !EXCLUDED.contains(&k.as_str())) {
-        let dir = format!("crates/{krate}/src");
+    for krate in subdirectories("crates").expect("the crates directory") {
+        let dir = format!("crates/{krate}");
         for file in rust_files(&dir) {
-            if NOT_LIBRARY.contains(&file.as_str()) {
+            if file.starts_with("tests/") {
                 continue;
             }
             scanned += 1;
             let rel = format!("{dir}/{file}");
             let src = read_text(&rel).expect("a source file");
-            problems.extend(
-                findings(&code_only(&src))
+            found.extend(
+                problems(&krate, &file, &src)
                     .into_iter()
                     .map(|f| format!("{rel}:{f}")),
             );
         }
     }
-    println!("ambient authority: {scanned} library source files scanned");
+    println!("ambient authority: {scanned} source files scanned");
     assert!(scanned > 0, "no source file was scanned");
     assert!(
-        problems.is_empty(),
-        "library code names ambient authority:\n{}",
-        problems.join("\n")
+        found.is_empty(),
+        "code names ambient authority:\n{}",
+        found.join("\n")
     );
 }

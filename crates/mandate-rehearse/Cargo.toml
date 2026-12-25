@@ -1,0 +1,15 @@
+[package]
+name = "mandate-rehearse"
+description = "The comparison of a finished table with what a program plans to write, for Mandate 1.0"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mandate-files = { path = "../mandate-files" }
+mandate-runtime = { path = "../mandate-runtime" }
+
+[lints]
+workspace = true
