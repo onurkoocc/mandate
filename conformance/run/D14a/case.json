@@ -1,0 +1,48 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D14a",
+  "title": "A worker that lost its run writes nothing when its answer comes late.",
+  "rules": ["JNL-23"],
+  "defects": [14],
+  "old": [{ "source": "runtime/src/journal.ts:1827-1834", "shows": "evidence is written with no look at the lease" }],
+  "adapters": {
+    "adapters.csv.write_new_csv": { "retry": "reconcilable", "key": "name", "reconcile": "find_csv" },
+    "adapters.csv.find_csv": { "effect": "read_only", "retry": "read_only" }
+  },
+  "script": [
+    {
+      "on": "adapters.csv.write_new_csv",
+      "do": "apply",
+      "meanwhile": [
+        { "do": "advance", "by": "10m" },
+        { "do": "resume", "run": "a", "worker": "another", "expect": { "state": "succeeded" } }
+      ]
+    }
+  ],
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "refused": "stale_lease" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "reconcilable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          {
+            "type": "action_reconciled",
+            "later": "10m",
+            "data": { "command": "$w", "answer": "applied", "source": "adapter" }
+          },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 1 } }
+  }
+}

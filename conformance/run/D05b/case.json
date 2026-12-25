@@ -1,0 +1,11 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D05b",
+  "title": "A missing argument is refused and is never an empty value.",
+  "rules": ["IR-90"],
+  "defects": [5],
+  "old": [{ "probe": "D05: the named arguments" }],
+  "steps": [{ "do": "check", "expect": { "refused": "argument_count" } }],
+  "expect": { "nothing": true }
+}

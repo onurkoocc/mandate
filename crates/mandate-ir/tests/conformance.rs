@@ -28,7 +28,7 @@
 use std::collections::BTreeMap;
 
 use mandate_ir::{Value, canonicalize, hash_program, load_json};
-use mandate_testkit::{read_bytes, read_json, subdirectories};
+use mandate_testkit::{conformance_cases, read_bytes, read_json};
 
 /// Members of a case that only a compiler can honour.
 const NEEDS_A_COMPILER: [&str; 9] = [
@@ -128,7 +128,7 @@ fn check_hashes(program: &Value, want: &Value) -> Vec<String> {
 
 #[test]
 fn cases_whose_hashes_need_only_loading_json() {
-    let dirs = subdirectories("conformance").expect("the conformance directory");
+    let dirs = conformance_cases().expect("the conformance directory");
     let mut run: Vec<String> = Vec::new();
 
     let mut ran = 0_usize;

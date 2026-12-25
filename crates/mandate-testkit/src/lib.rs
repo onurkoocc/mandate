@@ -175,6 +175,18 @@ pub fn subdirectories(rel: &str) -> Result<Vec<String>, String> {
     entries(rel, true)
 }
 
+/// The names of the compiler and journal cases of `conformance/`, sorted. The
+/// run cases of `conformance/run/` have a format and a runner of their own.
+///
+/// # Errors
+///
+/// When the directory cannot be listed.
+pub fn conformance_cases() -> Result<Vec<String>, String> {
+    let mut names = subdirectories("conformance")?;
+    names.retain(|name| name != "run");
+    Ok(names)
+}
+
 /// The names of the files in the repository directory `rel`, sorted.
 ///
 /// # Errors

@@ -36,7 +36,7 @@ use mandate_ir::codes::{self, Reference};
 use mandate_ir::{Language, Value, canonicalize, parse};
 use mandate_syntax::SourceKind;
 use mandate_testkit::{
-    compare_text, files, read_json, repo_path, run_gate, sha256, subdirectories,
+    compare_text, conformance_cases, files, read_json, repo_path, run_gate, sha256, subdirectories,
 };
 
 /// A program of 0.5 that imports a module its check is not given, or a
@@ -242,7 +242,7 @@ fn every_0_5_fixture_under_the_0_6_header_gives_what_it_gives_as_0_5() {
 #[test]
 fn every_0_5_conformance_case_under_the_0_6_header_gives_what_it_gives_as_0_5() {
     let mut items: Vec<(String, String)> = Vec::new();
-    for id in subdirectories("conformance").unwrap() {
+    for id in conformance_cases().unwrap() {
         let case = read_json(&format!("conformance/{id}/case.json")).unwrap();
         let door_is_check = ["amendment", "subprogram", "base"]
             .iter()
@@ -309,7 +309,7 @@ fn every_0_5_conformance_case_under_the_0_6_header_gives_what_it_gives_as_0_5() 
 /// expects.
 fn codes_of_0_6_cases() -> Vec<(String, BTreeSet<String>)> {
     let mut out = Vec::new();
-    for id in subdirectories("conformance").unwrap() {
+    for id in conformance_cases().unwrap() {
         let case = read_json(&format!("conformance/{id}/case.json")).unwrap();
         let language = case.get("language").and_then(Value::as_str);
         if language != Some(Language::V0_6.as_str()) {

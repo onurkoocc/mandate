@@ -1,0 +1,14 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-52",
+  "title": "Data of a class above max_class is refused before a model could see it.",
+  "rules": ["IR-52"],
+  "inputs": { "notes": { "texts": { "a.txt": "PRIVATE-1" } } },
+  "model": [],
+  "steps": [
+    { "do": "check", "expect": { "refused": "class_above_max" } },
+    { "do": "start", "run": "a", "program": "ir", "expect": { "refused": "class_above_max" } }
+  ],
+  "expect": { "model": { "calls": 0, "never": ["PRIVATE-1"] } }
+}

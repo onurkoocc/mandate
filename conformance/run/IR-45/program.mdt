@@ -1,0 +1,16 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{read_csv}
+
+role owner "Owner"
+input claims: File "Claims"
+type Claim = { no: Text, share: Option<Dec> where share <= 1 }
+
+workflow Case() -> Int
+  owner owner
+  caps [fs.read(claims)]
+  budget { time: 5m }
+{
+  let c = read_csv(claims, as: Claim)
+  len(c.rows) * 10 + len(c.rejected)
+}

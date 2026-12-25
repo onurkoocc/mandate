@@ -1,0 +1,38 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D21",
+  "title": "The report says that the key of a decision is a file, and does not call it more.",
+  "rules": ["DEC-22", "JNL-73"],
+  "defects": [21],
+  "old": [
+    { "source": "runtime/src/decisions.ts:68-71", "shows": "the decision names its key and not how the key is kept" }
+  ],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "answer", "value": true, "expect": { "state": "succeeded" } },
+    {
+      "do": "verify",
+      "run": "a",
+      "expect": { "report": "verified", "shows": ["software"], "never": ["authenticator: 1", "hardware"] }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "payload": true } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

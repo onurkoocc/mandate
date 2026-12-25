@@ -1,0 +1,43 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D18",
+  "title": "A run that has ended takes no answer.",
+  "rules": ["JNL-21", "JNL-25"],
+  "defects": [18],
+  "old": [
+    {
+      "trace": "effects/r08-a-late-approval-of-a-cancelled-run-sends-nothing",
+      "shows": "the late decision of a cancelled run is taken and written"
+    }
+  ],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "meanwhile": [{ "do": "cancel", "run": "a", "expect": { "state": "cancelled" } }],
+      "expect": { "refused": "run_ended" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "cancelled",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          "cancel_requested",
+          { "type": "wait_closed", "data": { "command": "$q", "reason": "cancelled" } },
+          "run_cancelled"
+        ]
+      }
+    }
+  }
+}

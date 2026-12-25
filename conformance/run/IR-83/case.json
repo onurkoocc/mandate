@@ -1,0 +1,12 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-83",
+  "title": "An option is no part of a text.",
+  "rules": ["IR-83"],
+  "steps": [
+    { "do": "check", "expect": { "refused": "type_error" } },
+    { "do": "start", "run": "a", "program": "ir", "input": { "o": null }, "expect": { "refused": "type_error" } }
+  ],
+  "expect": { "nothing": true }
+}

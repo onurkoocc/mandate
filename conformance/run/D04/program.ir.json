@@ -1,0 +1,27 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": {
+          "fn": "<",
+          "left": { "name": "n", "op": "name" },
+          "op": "binary",
+          "right": { "op": "int", "value": 5 }
+        },
+        "steps": []
+      },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "n", "type": { "args": [{ "name": "Int" }], "name": "Option" } }],
+      "returns": { "name": "Bool" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

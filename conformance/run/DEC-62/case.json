@@ -1,0 +1,71 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "DEC-62",
+  "title": "The runtime makes the text of a card: the same question gives the same text, and another text is refused.",
+  "rules": ["DEC-62"],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "n": 7 }, "expect": { "state": "waiting" } },
+    { "do": "start", "run": "b", "input": { "n": 7 }, "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "forge": "text",
+      "expect": { "refused": "shown_mismatch" }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "card": { "shows": ["Go on with 7?"] },
+      "expect": { "state": "succeeded" }
+    },
+    {
+      "do": "decide",
+      "run": "b",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "card": { "same_as": 4 },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_refused", "data": { "command": "$q", "reason": "shown_mismatch" } },
+          { "type": "decision_received", "data": { "command": "$q", "payload": true } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "payload": true } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D12a",
+  "title": "Parameters that do not fit the schema of the manifest are refused before anything is sent.",
+  "rules": ["LOCK-43"],
+  "defects": [12],
+  "old": [
+    {
+      "trace": "mcp-client/a-json-rpc-error-32602-invalid-params-is-definite-t-7f39e108",
+      "shows": "the server is relied on to refuse them"
+    }
+  ],
+  "adapters": {
+    "adapters.csv.write_new_csv": {
+      "input_schema": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 3 } } }
+    }
+  },
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "failed" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_cancelled", "data": { "command": "$w" } },
+          { "type": "run_failed", "data": { "fault": "invalid_parameters" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": {
+          "fields": [{ "name": "a", "value": { "name": "n", "op": "name" } }],
+          "op": "record",
+          "type": "Small"
+        },
+        "steps": []
+      },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "n", "type": { "name": "Int" } }],
+      "returns": { "name": "Small" }
+    },
+    "Small": {
+      "fields": [{ "name": "a", "type": { "name": "Int" } }, { "name": "b", "type": { "name": "Int" } }],
+      "kind": "record"
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

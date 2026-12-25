@@ -1,0 +1,47 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D07",
+  "title": "A constant made from constants has their value.",
+  "rules": ["IR-22"],
+  "defects": [7],
+  "old": [{ "probe": "D07: " }],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": { "total": { "$currency": "TRY", "$money": "100.01" } },
+      "expect": { "state": "succeeded" }
+    },
+    {
+      "do": "start",
+      "run": "b",
+      "input": { "total": { "$currency": "TRY", "$money": "100" } },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": { "$currency": "TRY", "$money": "150" },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": { "$currency": "TRY", "$money": "150" } } }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": { "$currency": "TRY", "$money": "100" },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": { "$currency": "TRY", "$money": "100" } } }
+        ]
+      }
+    }
+  }
+}

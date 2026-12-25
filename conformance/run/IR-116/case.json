@@ -1,0 +1,9 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-116",
+  "title": "A program that uses every construct is printed as text that reads as the same program.",
+  "rules": ["IR-116"],
+  "steps": [{ "do": "print", "expect": { "same_program": true } }],
+  "expect": { "nothing": true }
+}

@@ -1,0 +1,76 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-98",
+  "title": "A grouped row carries the origins of its whole group.",
+  "rules": ["IR-98"],
+  "inputs": {
+    "claims": {
+      "file": "claims.csv",
+      "rows": [{ "who": "a", "n": "1" }, { "who": "b", "n": "2" }, { "who": "a", "n": "3" }]
+    }
+  },
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": [
+          {
+            "$row": {
+              "from": {
+                "$source": [
+                  { "input": "claims", "name": "claims.csv", "row": 2 },
+                  { "input": "claims", "name": "claims.csv", "row": 4 }
+                ]
+              },
+              "who": "a"
+            },
+            "$source": [
+              { "input": "claims", "name": "claims.csv", "row": 2 },
+              { "input": "claims", "name": "claims.csv", "row": 4 }
+            ]
+          },
+          {
+            "$row": { "from": { "$source": [{ "input": "claims", "name": "claims.csv", "row": 3 }] }, "who": "b" },
+            "$source": [{ "input": "claims", "name": "claims.csv", "row": 3 }]
+          }
+        ],
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": [
+                {
+                  "$row": {
+                    "from": {
+                      "$source": [
+                        { "input": "claims", "name": "claims.csv", "row": 2 },
+                        { "input": "claims", "name": "claims.csv", "row": 4 }
+                      ]
+                    },
+                    "who": "a"
+                  },
+                  "$source": [
+                    { "input": "claims", "name": "claims.csv", "row": 2 },
+                    { "input": "claims", "name": "claims.csv", "row": 4 }
+                  ]
+                },
+                {
+                  "$row": {
+                    "from": { "$source": [{ "input": "claims", "name": "claims.csv", "row": 3 }] },
+                    "who": "b"
+                  },
+                  "$source": [{ "input": "claims", "name": "claims.csv", "row": 3 }]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

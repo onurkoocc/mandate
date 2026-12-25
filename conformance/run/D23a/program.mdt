@@ -1,0 +1,12 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+
+workflow Case(a: Money<TRY>) -> Money<TRY>
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  a * 1.18
+}

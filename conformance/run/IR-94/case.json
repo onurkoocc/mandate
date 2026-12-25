@@ -1,0 +1,22 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-94",
+  "title": "Text functions follow the Turkish letters and count characters.",
+  "rules": ["IR-94"],
+  "steps": [{ "do": "start", "run": "a", "input": { "t": "ıi😀x" }, "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": ["Iİ😀X", "ıi", "ix", "a ı", "12", "4", "i😀"],
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": ["Iİ😀X", "ıi", "ix", "a ı", "12", "4", "i😀"] } }
+        ]
+      }
+    }
+  }
+}

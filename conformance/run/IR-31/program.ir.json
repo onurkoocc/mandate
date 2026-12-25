@@ -1,0 +1,33 @@
+{
+  "defs": {
+    "Case": {
+      "body": { "result": { "args": [{ "name": "d", "op": "name" }], "fn": "next", "op": "call" }, "steps": [] },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "d", "type": { "name": "Dec" } }],
+      "returns": { "name": "Int" }
+    },
+    "next": {
+      "body": {
+        "result": {
+          "fn": "+",
+          "left": { "name": "n", "op": "name" },
+          "op": "binary",
+          "right": { "op": "int", "value": 1 }
+        },
+        "steps": []
+      },
+      "kind": "fn",
+      "params": [{ "name": "n", "type": { "name": "Int" } }],
+      "returns": { "name": "Int" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

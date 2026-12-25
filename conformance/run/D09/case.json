@@ -1,0 +1,80 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D09",
+  "title": "Whole numbers divide by div and mod, and a result out of range or a division by zero stops the run by name.",
+  "rules": ["IR-82"],
+  "defects": [9],
+  "old": [{ "probe": "D09: " }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "a": 7, "b": 2 }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "input": { "a": -7, "b": 2 }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "c", "input": { "a": 7, "b": 0 }, "expect": { "state": "failed" } },
+    {
+      "do": "start",
+      "run": "d",
+      "program": "other",
+      "input": { "n": 9007199254740990 },
+      "expect": { "state": "succeeded" }
+    },
+    {
+      "do": "start",
+      "run": "e",
+      "program": "other",
+      "input": { "n": 9007199254740991 },
+      "expect": { "state": "failed" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 31,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 31 } }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": -39,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": -39 } }
+        ]
+      },
+      "c": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "division_by_zero" } }
+        ]
+      },
+      "d": {
+        "state": "succeeded",
+        "result": 9007199254740991,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 9007199254740991 } }
+        ]
+      },
+      "e": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "overflow" } }
+        ]
+      }
+    }
+  }
+}

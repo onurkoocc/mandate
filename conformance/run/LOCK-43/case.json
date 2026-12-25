@@ -1,0 +1,10 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-43",
+  "title": "An adapter that lists other tools than its manifest is not used.",
+  "rules": ["LOCK-43"],
+  "adapters": { "adapters.csv.write_new_csv": { "changed": "tools" } },
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "refused": "adapter_tools" } }],
+  "expect": { "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } } }
+}

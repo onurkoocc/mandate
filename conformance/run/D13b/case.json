@@ -1,0 +1,49 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D13b",
+  "title": "Twenty minutes between the death of a run and its return do not make it write twice.",
+  "rules": ["JNL-7", "JNL-83"],
+  "defects": [13],
+  "old": [
+    {
+      "trace": "effects/refuses-an-expired-authorization",
+      "shows": "after fifteen minutes the action stops as authorization_expired"
+    }
+  ],
+  "adapters": {
+    "adapters.csv.write_new_csv": { "retry": "reconcilable", "key": "name", "reconcile": "find_csv" },
+    "adapters.csv.find_csv": { "effect": "read_only", "retry": "read_only" }
+  },
+  "crash": [{ "at": "after_call", "call": "adapters.csv.write_new_csv" }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "died": true } },
+    { "do": "restart" },
+    { "do": "advance", "by": "20m" },
+    { "do": "resume", "run": "a", "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "reconcilable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          {
+            "type": "action_reconciled",
+            "later": "20m",
+            "data": { "command": "$w", "answer": "applied", "source": "adapter" }
+          },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 1 } }
+  }
+}

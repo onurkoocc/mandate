@@ -1,0 +1,12 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+
+workflow Case(n: Option<Int>) -> Bool
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  or_else(n, 9) < 5
+}

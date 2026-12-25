@@ -1,0 +1,44 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D17a",
+  "title": "An answer that cannot be stored is a stored failure, and the paid call is not made again.",
+  "rules": ["JNL-12"],
+  "defects": [17],
+  "old": [
+    {
+      "trace": "connectors/refuses-a-text-or-a-member-s-name-the-journal-canno-5ddb14d7",
+      "shows": "a result with half a surrogate pair is refused by the store"
+    }
+  ],
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [{ "raw": "{\"no\":\"\\ud800\",\"n\":1}" }],
+  "crash": [{ "at": "after_commit", "event": "command_completed", "nth": 2 }],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "died": true } },
+    { "do": "restart" },
+    { "do": "resume", "run": "a", "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 0,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "command_dispatched", "data": { "command": "$read", "kind": "adapter" } },
+          { "type": "command_completed", "data": { "command": "$read", "outcome": "succeeded" } },
+          { "type": "command_dispatched", "data": { "command": "$infer", "kind": "infer" } },
+          {
+            "type": "command_completed",
+            "data": { "command": "$infer", "outcome": "failed", "fault": "unstorable_result" }
+          },
+          { "type": "run_succeeded", "data": { "result": 0 } }
+        ]
+      }
+    },
+    "model": { "calls": 1 }
+  }
+}

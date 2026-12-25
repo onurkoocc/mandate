@@ -1,0 +1,20 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D01a",
+  "title": "Amounts of two currencies have no order: the compiler refuses the program and so does the runtime.",
+  "rules": ["IR-80"],
+  "defects": [1],
+  "old": [{ "probe": "D01: " }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "type_error" } },
+    {
+      "do": "start",
+      "run": "a",
+      "program": "ir",
+      "input": { "a": { "$currency": "TRY", "$money": "10" }, "b": { "$currency": "USD", "$money": "20" } },
+      "expect": { "refused": "type_error" }
+    }
+  ],
+  "expect": { "nothing": true }
+}

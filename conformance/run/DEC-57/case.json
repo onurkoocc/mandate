@@ -1,0 +1,30 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "DEC-57",
+  "title": "A decision that is sent twice counts once.",
+  "rules": ["DEC-57"],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "answer", "value": true, "expect": { "state": "waiting" } },
+    { "do": "repeat_decision", "signature": "same", "expect": { "state": "waiting" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "waiting",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$one", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$one", "payload": true } },
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$two", "kind": "answer" } },
+          "run_waiting"
+        ]
+      }
+    }
+  }
+}

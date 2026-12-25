@@ -1,0 +1,16 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "DEC-23",
+  "title": "The registration page asks for the three kinds of key in order, and for a verified user.",
+  "rules": ["DEC-23", "DEC-24"],
+  "steps": [
+    {
+      "do": "page",
+      "which": "registration",
+      "expect": { "page": { "algorithms": [-7, -257, -8], "user_verification": "required" } }
+    },
+    { "do": "page", "which": "address", "expect": { "page": { "scheme": "http", "host": "localhost" } } }
+  ],
+  "expect": { "nothing": true }
+}

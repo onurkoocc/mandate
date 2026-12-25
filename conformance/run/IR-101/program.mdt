@@ -1,0 +1,24 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.text.{read_text_folder}
+use std.table.{check, infer_each, select}
+
+role owner "Owner"
+input notes: Folder "Notes"
+type Got = { no: Text, n: Int }
+contract Found(e: Reading<Document, Got>) {
+  accept no "The number is there" by static mentions(e.row.text, e.value.no)
+}
+
+workflow Case() -> List<Text>
+  owner owner
+  caps [fs.read(notes), model.infer(max_class: confidential)]
+  budget { time: 5m, tokens: 100k, spend: 1.00 USD }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none")
+  let r = infer_each(d.rows, as: Got, give: x => x.text, prompt: "Read it.")
+  ignore(r.failed, "counted")
+  let c = check(r.done, Found)
+  select(c.accepted, x => x.value.no) + select(c.open, x => join(x.unmet, ","))
+}

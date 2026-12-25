@@ -1,0 +1,22 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{write_new_csv}
+use adapters.text.{read_text_folder}
+use std.table.{infer_each, select}
+
+role owner "Owner"
+input notes: Folder "Notes"
+type Got = { no: Text, n: Int }
+output out: Folder "Results"
+
+workflow Case() -> Receipt
+  owner owner
+  caps [fs.read(notes), fs.write_new(out), model.infer(max_class: confidential)]
+  budget { time: 5m, tokens: 100k, spend: 1.00 USD }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none")
+  let r = infer_each(d.rows, as: Got, give: x => x.text, prompt: "Read it.")
+  ignore(r.failed, "counted")
+  write_new_csv(out, "got.csv", select(r.done, x => x.value))
+}

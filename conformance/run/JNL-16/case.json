@@ -1,0 +1,47 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-16",
+  "title": "When the parameters of the first write are erased, the same key is held for a person.",
+  "rules": ["JNL-16"],
+  "adapters": {
+    "adapters.csv.write_new_csv": { "retry": "reconcilable", "key": "name", "reconcile": "find_csv" },
+    "adapters.csv.find_csv": { "effect": "read_only", "retry": "read_only" }
+  },
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "succeeded" } },
+    { "do": "erase", "run": "a", "by": "ana", "what": "params" },
+    { "do": "start", "run": "b", "input": { "no": "A-1" }, "expect": { "state": "attention_required" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "reconcilable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_succeeded", "data": { "result": true } },
+          { "type": "payload_erased", "data": { "reason": "request" } }
+        ]
+      },
+      "b": {
+        "state": "attention_required",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_held", "data": { "command": "$w", "operation": "$op", "reason": "params_erased" } },
+          { "type": "run_attention_required", "data": { "reason": "operation_held" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 1 } }
+  }
+}

@@ -1,0 +1,18 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{read_csv}
+use std.table.{select}
+
+role owner "Owner"
+input people: File "People"
+type Person = { who: Option<Text> }
+
+workflow Case() -> List<Text>
+  owner owner
+  caps [fs.read(people)]
+  budget { time: 5m }
+{
+  let p = read_csv(people, as: Person)
+  ignore(p.rejected, "none")
+  select(p.rows, x => switch x.who { Some(w) => "is {w}", None => "nobody" })
+}

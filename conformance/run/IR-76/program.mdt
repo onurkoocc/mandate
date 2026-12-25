@@ -1,0 +1,12 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+
+workflow Case(n: Int) -> Int
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  if n != 0 and div(10, n) > 3 or n == 0 { 1 } else { 2 }
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-56",
+  "title": "The time in which a person is waited for is not spent.",
+  "rules": ["IR-56"],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    { "do": "advance", "by": "3h" },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "answer", "value": true, "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "later": "3h", "data": { "command": "$q", "payload": true } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

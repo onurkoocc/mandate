@@ -1,0 +1,11 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D09a",
+  "title": "There is no sign for division.",
+  "rules": ["IR-81"],
+  "defects": [9],
+  "old": [{ "probe": "D09: " }],
+  "steps": [{ "do": "check", "expect": { "refused": "syntax" } }],
+  "expect": { "nothing": true }
+}

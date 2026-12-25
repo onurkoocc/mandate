@@ -1,0 +1,19 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D03a",
+  "title": "A number is no condition.",
+  "rules": ["IR-74"],
+  "defects": [3],
+  "old": [
+    {
+      "source": "runtime/src/interp.ts:3244-3246",
+      "shows": "truthy: every number but 0 counts as yes when the check did not stop the program"
+    }
+  ],
+  "steps": [
+    { "do": "check", "expect": { "refused": "type_error" } },
+    { "do": "start", "run": "a", "program": "ir", "input": { "n": 1 }, "expect": { "refused": "type_error" } }
+  ],
+  "expect": { "nothing": true }
+}

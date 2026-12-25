@@ -1,0 +1,27 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": {
+          "cond": { "name": "o", "op": "name" },
+          "else": { "result": { "op": "int", "value": 0 }, "steps": [] },
+          "op": "if",
+          "then": { "result": { "op": "int", "value": 1 }, "steps": [] }
+        },
+        "steps": []
+      },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "o", "type": { "args": [{ "name": "Bool" }], "name": "Option" } }],
+      "returns": { "name": "Int" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

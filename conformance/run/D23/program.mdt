@@ -1,0 +1,12 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+
+workflow Case(a: Money<TRY>, b: Money<TRY>, x: Dec, y: Dec) -> Text
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  "{a - b} {a * 3} {-b} {x + y} {x * y} {0.1 + 0.2 == 0.3} {10.50 == 10.5}"
+}

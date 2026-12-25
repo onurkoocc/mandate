@@ -1,0 +1,25 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-70",
+  "title": "An export does not vouch for its own key.",
+  "rules": ["JNL-70"],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "succeeded" } },
+    { "do": "verify", "run": "a", "trust": "another", "expect": { "report": "broken", "reason": "unknown_key" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

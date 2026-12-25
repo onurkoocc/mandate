@@ -1,0 +1,36 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D17",
+  "title": "A text with U+0000 is kept as it is and is not read again after a crash.",
+  "rules": ["CAN-12", "JNL-12"],
+  "defects": [17],
+  "old": [
+    {
+      "trace": "connectors/refuses-a-text-or-a-member-s-name-the-journal-canno-5ddb14d7",
+      "shows": "a result with U+0000 is refused by the store"
+    }
+  ],
+  "inputs": { "notes": { "texts": { "a.txt": "a\u0000b" } } },
+  "crash": [{ "at": "after_commit", "event": "command_completed" }],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "died": true } },
+    { "do": "restart" },
+    { "do": "resume", "run": "a", "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": "a\u0000b",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": "a\u0000b" } }
+        ]
+      }
+    },
+    "world": { "adapters.text.read_text_folder": { "calls": 1 } }
+  }
+}

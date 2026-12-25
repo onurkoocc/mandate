@@ -1,0 +1,10 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-75",
+  "title": "A signed file is shown as its program reads, with its comments marked as not signed.",
+  "rules": ["LOCK-75"],
+  "signed_by": "ana",
+  "steps": [{ "do": "print", "expect": { "same_program": true, "shows": ["not signed", "Pays nothing, honest."] } }],
+  "expect": { "nothing": true }
+}

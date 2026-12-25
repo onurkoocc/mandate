@@ -1,0 +1,45 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D04",
+  "title": "An empty option is below no number.",
+  "rules": ["IR-83"],
+  "defects": [4],
+  "old": [{ "probe": "D04: " }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "type_error" } },
+    { "do": "start", "run": "a", "program": "ir", "input": { "n": null }, "expect": { "refused": "type_error" } },
+    { "do": "start", "run": "b", "program": "other", "input": { "n": null }, "expect": { "state": "succeeded" } },
+    {
+      "do": "start",
+      "run": "c",
+      "program": "other",
+      "input": { "n": { "$some": 4 } },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "b": {
+        "state": "succeeded",
+        "result": false,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": false } }
+        ]
+      },
+      "c": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

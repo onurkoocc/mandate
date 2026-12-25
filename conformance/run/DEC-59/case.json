@@ -1,0 +1,38 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "DEC-59",
+  "title": "A counter that goes back is no reason to refuse.",
+  "rules": ["DEC-59"],
+  "people": {
+    "ana": { "roles": ["owner", "clerk"], "key": "webauthn-ed25519", "counter": 9 },
+    "bo": { "roles": ["clerk"], "key": "webauthn-ed25519", "counter": 0 }
+  },
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "answer", "value": true, "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "bo", "kind": "answer", "value": true, "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$one", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$one", "payload": true } },
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$two", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$two", "payload": true } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

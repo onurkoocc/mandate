@@ -1,0 +1,13 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+type Qty = { n: Int where n >= 1 and n <= 10, price: Money<TRY> where price <= 1000.00 TRY, code: Text where len(code) <= 3 }
+
+workflow Case(q: Qty) -> Int
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  q.n
+}

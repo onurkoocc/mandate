@@ -1,0 +1,14 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+role clerk "Clerk"
+fn pair(a: Int, b: Int) -> Int { a * 10 + b }
+
+workflow Case(n: Int) -> Int
+  owner owner
+  caps []
+  budget { time: 5m, asks: 1 }
+{
+  if ask(answer: Bool, question: "Which month is {n}?", role: clerk) { pair(b: 1, a: n) } else { pair(n, b: 2) }
+}

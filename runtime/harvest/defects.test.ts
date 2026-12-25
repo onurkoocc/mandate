@@ -75,6 +75,9 @@ describe("the runtime of d5804dd3 shows the defect", () => {
     expect(await resultOf(flow("n: Int", "Int", "n + 2"), { n: Number.MAX_SAFE_INTEGER })).toBe(9007199254740992);
     expect(await resultOf(flow("n: Int", "Int", "n / 0"), { n: 7 })).toBe(null);
   });
+  it("D09: a type that holds itself is accepted", () => {
+    expect(check(flow("n: Int", "Int", "n", "type A = List<A>\n"), "mdt", {}).ok).toBe(true);
+  });
   it("D23: money minus money is nothing, and a sum of two Dec is their texts", async () => {
     expect(await resultOf(flow("a: Money, b: Money", "Money", "a - b"), { a: TRY(100_000_000), b: TRY(30_250_000) })).toBe(null);
     expect(await resultOf(flow("a: Dec, b: Dec", "Dec", "a + b"), { a: "1.10", b: "2.20" })).toBe("1.102.20");

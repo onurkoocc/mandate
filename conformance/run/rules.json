@@ -1,0 +1,6 @@
+{
+  "quiet": ["lease_acquired", "lease_revoked", "tariff_recorded", "command_dispatched", "command_completed", "map_started", "map_ended", "card_shown"],
+  "elsewhere": {
+    "JNL-75": "a rule about the source of the verifier: its manifest names no crate of the compiler or the runtime"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-15",
+  "title": "A package runs live only after its supervised runs have succeeded.",
+  "rules": ["LOCK-15"],
+  "approved": "live",
+  "assurance": { "supervised_runs": 1 },
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "refused": "supervised_runs_missing" } },
+    { "do": "start", "run": "b", "mode": "supervised", "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "c", "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "b": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      },
+      "c": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

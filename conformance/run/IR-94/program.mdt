@@ -1,0 +1,12 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+
+workflow Case(t: Text) -> List<Text>
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  [upper(t), lower("Iİ"), lower_en("IX"), normalize("  A   I  "), digits("a1٣2"), "{len(t)}", slice(t, 1, 3)]
+}

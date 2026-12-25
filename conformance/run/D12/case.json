@@ -1,0 +1,52 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D12",
+  "title": "An invalid parameters error after the send is an unknown outcome, and a later run does not send the same write.",
+  "rules": ["JNL-35"],
+  "defects": [12],
+  "old": [
+    {
+      "trace": "mcp-client/a-json-rpc-error-32602-invalid-params-is-definite-t-7f39e108",
+      "shows": "-32602 counts as definitely not done"
+    }
+  ],
+  "adapters": {
+    "adapters.csv.write_new_csv": { "retry": "reconcilable", "key": "name", "reconcile": "find_csv" },
+    "adapters.csv.find_csv": { "effect": "read_only", "retry": "read_only" }
+  },
+  "script": [{ "on": "adapters.csv.write_new_csv", "do": "error_after", "code": -32602 }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "attention_required" } },
+    { "do": "start", "run": "b", "input": { "no": "A-1" }, "expect": { "state": "attention_required" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "attention_required",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "reconcilable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_unknown", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_attention_required", "data": { "reason": "open_actions" } }
+        ]
+      },
+      "b": {
+        "state": "attention_required",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_held", "data": { "command": "$w", "operation": "$op", "reason": "unknown_outcome" } },
+          { "type": "run_attention_required", "data": { "reason": "operation_held" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 1 } }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D02",
+  "title": "Every part of a where holds for what a run is started with.",
+  "rules": ["IR-45"],
+  "defects": [2],
+  "old": [{ "probe": "D02: " }],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": { "q": { "n": 10, "price": { "$currency": "TRY", "$money": "1000" }, "code": "abc" } },
+      "expect": { "state": "succeeded" }
+    },
+    {
+      "do": "start",
+      "run": "b",
+      "input": { "q": { "n": 11, "price": { "$currency": "TRY", "$money": "1" }, "code": "a" } },
+      "expect": { "refused": "refinement_failed" }
+    },
+    {
+      "do": "start",
+      "run": "c",
+      "input": { "q": { "n": 0, "price": { "$currency": "TRY", "$money": "1" }, "code": "a" } },
+      "expect": { "refused": "refinement_failed" }
+    },
+    {
+      "do": "start",
+      "run": "d",
+      "input": { "q": { "n": 1, "price": { "$currency": "TRY", "$money": "1000.01" }, "code": "a" } },
+      "expect": { "refused": "refinement_failed" }
+    },
+    {
+      "do": "start",
+      "run": "e",
+      "input": { "q": { "n": 1, "price": { "$currency": "TRY", "$money": "1" }, "code": "abcd" } },
+      "expect": { "refused": "refinement_failed" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 10,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 10 } }
+        ]
+      }
+    }
+  }
+}

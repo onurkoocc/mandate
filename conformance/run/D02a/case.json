@@ -1,0 +1,36 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D02a",
+  "title": "A where holds for a record that the program makes itself; a failure stops the run.",
+  "rules": ["IR-45"],
+  "defects": [2],
+  "old": [{ "probe": "D02: " }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "n": 9 }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "input": { "n": 10 }, "expect": { "state": "failed" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 10,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 10 } }
+        ]
+      },
+      "b": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "refinement_failed" } }
+        ]
+      }
+    }
+  }
+}

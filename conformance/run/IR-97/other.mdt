@@ -1,0 +1,19 @@
+mandate @ 1.0
+module test.case @ 1.0
+use std.table.{match_exact, select}
+
+role owner "Owner"
+type Row = { k: Text, n: Int }
+contract Same(l: Row, r: Row) {
+  accept number "The numbers agree" by static l.n == r.n
+}
+type Got = { matched: List<Int>, open: List<Text>, left: Int, right: Int }
+
+workflow Case(l: Table<Row>, r: Table<Row>) -> Got
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  let m = match_exact(l, r, left_key: x => x.k, right_key: x => x.k, accept: Same, many: left)
+  Got { matched: select(m.matched, x => x.left.n), open: select(m.ambiguous, x => "{x.key} {len(x.left)} {len(x.right)} {join(x.unmet, ",")}"), left: len(m.only_left), right: len(m.only_right) }
+}

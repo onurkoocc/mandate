@@ -1,0 +1,37 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D16",
+  "title": "Each row fails for itself: three kinds of wrong answer do not end the run.",
+  "rules": ["IR-102"],
+  "defects": [16],
+  "old": [
+    {
+      "trace": "loop/gives-a-result-that-does-not-fit-back-to-the-model-024b481b",
+      "shows": "one counter of two for every kind of wrong answer ends the work at the third"
+    }
+  ],
+  "inputs": { "notes": { "texts": { "a.txt": "1", "b.txt": "2", "c.txt": "3", "d.txt": "4" } } },
+  "model": [
+    { "raw": "no JSON" },
+    { "raw": "{\"no\":\"2\",\"n\":\"two\"}" },
+    { "raw": "{\"no\":\"3\"}" },
+    { "raw": "{\"no\":\"4\",\"n\":4}" }
+  ],
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 1,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 1 } }
+        ]
+      }
+    },
+    "model": { "calls": 4 }
+  }
+}

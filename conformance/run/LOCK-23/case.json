@@ -1,0 +1,28 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-23",
+  "title": "An approval holds for the package that was approved and for no other.",
+  "rules": ["LOCK-23"],
+  "approved": null,
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "refused": "package_not_approved" } },
+    { "do": "approve_package", "by": "ana", "mode": "live" },
+    { "do": "start", "run": "b", "program": "other", "expect": { "refused": "package_not_approved" } },
+    { "do": "start", "run": "c", "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "c": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

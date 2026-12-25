@@ -1,0 +1,49 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D22",
+  "title": "An export holds decisions, evidence and values, and any change in them is found.",
+  "rules": ["JNL-62", "JNL-64", "JNL-66"],
+  "defects": [22],
+  "old": [
+    {
+      "source": "runtime/src/journal-chain.ts:112-139",
+      "shows": "the export has no decision, evidence, parameter, result or receipt"
+    }
+  ],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "answer", "value": true, "expect": { "state": "succeeded" } },
+    { "do": "verify", "run": "a", "expect": { "report": "verified", "erased": 0 } },
+    { "do": "verify", "run": "a", "change": "event_byte", "expect": { "report": "broken" } },
+    { "do": "verify", "run": "a", "change": "payload_byte", "expect": { "report": "broken" } },
+    { "do": "verify", "run": "a", "change": "decision_line", "expect": { "report": "broken" } },
+    { "do": "verify", "run": "a", "change": "evidence_line", "expect": { "report": "broken" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": { "contract": "Named", "criterion": "named", "passed": true, "subject": "A-1", "command": "$v" }
+          },
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "payload": true } },
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

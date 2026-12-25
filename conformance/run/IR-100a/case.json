@@ -1,0 +1,14 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-100a",
+  "title": "What a model wrote and nobody accepted reaches no file.",
+  "rules": ["IR-100"],
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [],
+  "steps": [
+    { "do": "check", "expect": { "refused": "not_accepted" } },
+    { "do": "start", "run": "a", "program": "ir", "expect": { "refused": "not_accepted" } }
+  ],
+  "expect": { "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } } }
+}

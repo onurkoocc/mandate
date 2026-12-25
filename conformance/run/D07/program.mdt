@@ -1,0 +1,15 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+const A: Money<TRY> = 100.00 TRY
+const B: Money<TRY> = A
+const C: Money<TRY> = B + 50.00 TRY
+
+workflow Case(total: Money<TRY>) -> Money<TRY>
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  if total > B { C } else { B }
+}

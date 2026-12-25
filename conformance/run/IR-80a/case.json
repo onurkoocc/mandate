@@ -1,0 +1,18 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-80a",
+  "title": "Values of two types are not compared.",
+  "rules": ["IR-80"],
+  "steps": [
+    { "do": "check", "expect": { "refused": "type_error" } },
+    {
+      "do": "start",
+      "run": "a",
+      "program": "ir",
+      "input": { "a": "1", "n": 1 },
+      "expect": { "refused": "type_error" }
+    }
+  ],
+  "expect": { "nothing": true }
+}

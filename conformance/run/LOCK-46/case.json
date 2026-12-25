@@ -1,0 +1,14 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-46",
+  "title": "A manifest whose schema takes a number with a fraction is refused.",
+  "rules": ["LOCK-46"],
+  "adapters": {
+    "adapters.csv.write_new_csv": {
+      "input_schema": { "type": "object", "properties": { "amount": { "type": "number" } } }
+    }
+  },
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "refused": "adapter_schema" } }],
+  "expect": { "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } } }
+}

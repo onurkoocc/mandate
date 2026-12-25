@@ -1,0 +1,84 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D20",
+  "title": "The questions about a spent budget are inside the number the owner approved.",
+  "rules": ["IR-55"],
+  "defects": [20],
+  "old": [
+    {
+      "trace": "asks/does-not-count-the-questions-of-the-on-budget-excee-bb1a8600",
+      "shows": "the questions of a spent budget are outside the stated bound"
+    }
+  ],
+  "approved": null,
+  "inputs": { "notes": { "texts": { "a.txt": "1", "b.txt": "2" } } },
+  "model": [{ "raw": "{\"no\":\"1\",\"n\":1}", "tokens": 4500 }, { "raw": "{\"no\":\"2\",\"n\":2}", "tokens": 100 }],
+  "steps": [
+    { "do": "approve_package", "by": "ana", "mode": "live", "card": { "shows": ["2 questions"] } },
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "raise_limits",
+      "limits": { "asks": 2, "seconds": 300, "spend": { "USD": "1" }, "tokens": 5000 },
+      "expect": { "state": "waiting" }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "raise_limits",
+      "limits": { "asks": 2, "seconds": 300, "spend": { "USD": "1" }, "tokens": 20000 },
+      "expect": { "state": "failed" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "budget_exceeded", "data": { "episode": 1, "dimension": "tokens" } },
+          { "type": "wait_opened", "data": { "command": "$b1", "kind": "budget", "role": "owner" } },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": {
+              "command": "$b1",
+              "kind": "raise_limits",
+              "terms": { "limits": { "asks": 2, "seconds": 300, "spend": { "USD": "1" }, "tokens": 5000 } }
+            }
+          },
+          {
+            "type": "limits_raised",
+            "data": { "to": { "asks": 2, "seconds": 300, "spend": { "USD": "1" }, "tokens": 5000 } }
+          },
+          "run_running",
+          { "type": "budget_exceeded", "data": { "episode": 2, "dimension": "tokens" } },
+          { "type": "wait_opened", "data": { "command": "$b2", "kind": "budget", "role": "owner" } },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": {
+              "command": "$b2",
+              "kind": "raise_limits",
+              "terms": { "limits": { "asks": 2, "seconds": 300, "spend": { "USD": "1" }, "tokens": 20000 } }
+            }
+          },
+          {
+            "type": "limits_raised",
+            "data": { "to": { "asks": 2, "seconds": 300, "spend": { "USD": "1" }, "tokens": 20000 } }
+          },
+          "run_running",
+          { "type": "asks_exhausted", "data": { "command": "$q", "limit": 2 } },
+          { "type": "run_failed", "data": { "fault": "asks" } }
+        ]
+      }
+    },
+    "model": { "calls": 2 }
+  }
+}

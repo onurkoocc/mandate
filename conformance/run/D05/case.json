@@ -1,0 +1,39 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D05",
+  "title": "Named arguments reach their parameters, in any order, and a question reaches the person.",
+  "rules": ["IR-90"],
+  "defects": [5],
+  "old": [{ "probe": "D05: the named arguments" }, { "probe": "D05: a named limit" }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "n": 2 }, "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "card": { "shows": ["Which month is 2?"] },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 21,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer", "role": "clerk" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "payload": true } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 21 } }
+        ]
+      }
+    }
+  }
+}
