@@ -97,7 +97,7 @@ A quoted label is the column name in the file or the cell of an enum; without on
 | Function | Result |
 |---|---|
 | `filter(t, r => …)` `select(t, r => …)` `a + b` | rows that fit; a row or value for each; one table under the other |
-| `sort(t, r => r.a, desc(r => r.b))` | equal rows keep their order; text by the Turkish alphabet |
+| `sort(t, r => r.a, desc(r => r.b))` | equal rows keep their order; text by the Turkish alphabet; `desc` stands in the `use` line too |
 | `group(t, by: r => r.a, as: (k, g) => …)` | one row for each key; `g` is the table of the group |
 | `unique(t, by: r => r.a)` | `.kept`, `.repeated` |
 | `sum(t, r => …)` `min` `max` `any` `all` `first(t)` | `min`, `max` and `first` give an `Option` |
@@ -160,7 +160,7 @@ workflow Claims(month: Month, late: Bool) -> Receipt
 
 | Function | Rule |
 |---|---|
-| `read_sheet(input, "Sheet", as: T)` in `adapters.excel`, `read_csv(input, as: T)` in `adapters.csv` | `.rows` and `.rejected` `{source, reason, raw}`. Reads `1.234,56`, `31.12.2026` and `2026-12`. A cell that does not fit, is empty without `Option`, or breaks `where` rejects its row. |
+| `read_sheet(input, "Sheet", as: T)` in `adapters.excel`, `read_csv(input, as: T)` in `adapters.csv` | `.rows` and `.rejected` `{source, reason, raw}`. Reads `1.234,56`, `31.12.2026` and `2026-12`. White space around a text is dropped. A cell that does not fit, is empty without `Option`, or breaks `where` rejects its row. |
 | `read_efatura(folder, currency: TRY)` in `adapters.efatura` | rows of `EInvoice`: `invoice_no`, `kind` (`InvoiceKind.sale`, `InvoiceKind.refund`), `issue_date`, `seller_vkn`, `seller_name`, `iban: Option<Text>`, `net`, `vat`, `total`, `remarks: Option<Text>`. The amounts of a refund are positive. A remark can change what the invoice asks for: use it. |
 | `read_text_folder(folder)` in `adapters.text` | rows of `Document`: `name`, `text`, from `.txt` and digital PDF |
 | `write_new_workbook(folder, "a.xlsx", [sheet("Name", t)])` in `adapters.excel`, `write_new_csv(folder, "a.csv", t)` in `adapters.csv` | always a new file: a name that is taken stops the run (`output_exists`), so put a parameter in it, as in `"a-{month}.csv"`. The columns are the labels of the row type; a record inside a row cannot be written. All files are written together at the end. |
