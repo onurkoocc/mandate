@@ -170,8 +170,7 @@ class Parser {
 
   program() {
     if (!this.eat("mandate")) refuse("unsupported_language", "no header");
-    this.need("@");
-    if (this.c.v !== "1.0") refuse("unsupported_language", String(this.c.v));
+    if (!this.eat("@") || this.c.v !== "1.0") refuse("unsupported_language", String(this.c.v));
     this.p++;
     this.need("module");
     const module = this.path();

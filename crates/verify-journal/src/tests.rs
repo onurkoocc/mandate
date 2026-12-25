@@ -127,6 +127,7 @@ fn digests_commitments_and_times_are_those_of_the_page() {
 }
 
 fn commitment_of(document: &Value) -> Check<String> {
+    must(matches!(document, Value::Object(_)), "wrong_shape")?;
     format(document, "mandate/commitment/1.0")?;
     let members = ["format", "of", "salt", "value"];
     let unknown = document.members().all(|(name, _)| members.contains(&name));
@@ -134,6 +135,15 @@ fn commitment_of(document: &Value) -> Check<String> {
     let whole = members.iter().all(|name| document.member(name).is_some());
     must(whole, "missing_field")?;
     let text = |name: &str| document.get(name).str();
+    let (of, salt) = (text("of"), text("salt"));
+    let small = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    let purpose = of.starts_with(|c: char| c.is_ascii_lowercase())
+        && of.bytes().all(|b| small(b) || b == b'_');
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    must(
+        purpose && salt.len() == 64 && salt.bytes().all(hex),
+        "wrong_shape",
+    )?;
     Ok(commitment(text("of"), text("salt"), document.get("value")))
 }
 

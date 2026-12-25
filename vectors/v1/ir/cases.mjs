@@ -103,7 +103,12 @@ const FIELDS = (...fields) => ({ op: "record", fields });
 const ADDED = [...W, "body", "steps", 4];
 const human = (over) => ({ name: "ok", label: "Fine", by: { method: "human", role: "clerk", ...over } });
 const more = { note: 1 };
-const twice = change([...W, "caps"], [...small().defs.Small.caps, { cap: "model.infer", max_class: "confidential" }, { cap: "model.infer", max_class: "public" }]);
+const twice = (() => {
+  const p = readProgramText(SMALL.replace("{unique}", "{infer_each, unique}").replace("caps [", "caps [model.infer(max_class: confidential), ").replace("time: 5m", "time: 5m, tokens: 1k, spend: 1 TRY")
+    .replace("  ignore(u.rep", '  let i = infer_each(u.kept, as: Row, give: r => r.no, prompt: "a")\n  ignore(i.done, "a")\n  ignore(i.failed, "a")\n  ignore(u.rep'));
+  p.defs.Small.caps.push({ cap: "model.infer", max_class: "public" });
+  return p;
+})();
 const shapes = [
   ...NODES.map((e) => [`an unknown member in ${e.op}`, inConst({ ...e, ...more }), "unknown_field"]),
   ...[
@@ -161,7 +166,10 @@ const shapes = [
   ["a step verify that holds another expression", change(ADDED, { do: "verify", value: int(1) })],
   ["a step write that holds another expression", change(ADDED, { do: "write", value: int(1) })],
   ["steps that are no list", change([...W, "body", "steps"], {})],
-  ["a step that is a number", change(ADDED, 1), "missing_field"],
+  ["a step that is a number", change(ADDED, 1)],
+  ["a step without its name", change(ADDED, { value: int(1) }), "missing_field"],
+  ["a test that is a text", change(["defs", "Good", "accept", 0, "by"], "static")],
+  ["a capability that is a text", change([...W, "caps", 0], "fs.read")],
   ["a definition that is a number", change(["defs", "x"], 1)],
   ["a definition without its kind", change(["defs", "x"], {}), "missing_field"],
   ["a record type without fields", change(["defs", "Row", "fields"], [])],
@@ -288,7 +296,7 @@ const programs = {
     no("a type where a contract belongs", ["IR-22"], checked((x) => (x[1].name = "Row")), "unresolved_name"),
     no("a value where the sheets belong", ["IR-91"], book((x) => (x[2] = int(1))), "wrong_argument"),
     no("an unknown member in the list of sheets", ["IR-1"], book((x) => (x[2].note = 1)), "unknown_field"),
-    no("a workbook without a sheet", ["IR-1"], book((x) => (x[2].items = [])), "wrong_shape"),
+    no("a workbook without a sheet", ["IR-91"], book((x) => (x[2].items = [])), "wrong_argument"),
     no("a value among the sheets", ["IR-91"], book((x) => x[2].items.push(int(1))), "wrong_argument"),
     no("a sheet outside a workbook", ["IR-91"], book((x) => (x[1] = x[2].items[0])), "wrong_place"),
     ...[
@@ -306,7 +314,7 @@ const programs = {
     no("parameters of a function value that are no list", ["IR-1"], change([...STEPS, 1, "value", "named", "by", "params"], {}), "wrong_shape"),
     no("a record type with a currency", ["IR-30"], type({ name: "Row", currency: "TRY" }), "type_arguments"),
     no("a limit of money in a currency that does not exist", ["IR-70"], change([...W, "budget", "spend"], { amount: "1", currency: "ABC" }), "currency"),
-    no("a limit of money below zero", ["IR-1"], change([...W, "budget", "spend"], { amount: "-1", currency: "TRY" }), "wrong_shape"),
+    no("a limit of money below zero", ["IR-70"], change([...W, "budget", "spend"], { amount: "-1", currency: "TRY" }), "negative_literal"),
     no("another call among the sheets", ["IR-91"], book((x) => x[2].items.push(call("abs", [int(1)]))), "wrong_argument"),
     no("a step write that holds another call", ["IR-1"], change(ADDED, { do: "write", value: call("abs", [int(1)]) }), "wrong_shape"),
     { name: "an amount in one currency as an answer", rules: ["IR-93"], program: asked((x) => (x.answer.type = { name: "Money", currency: "TRY" })) },
@@ -461,6 +469,7 @@ const texts = {
     V("words that are names", ["IR-21"], "  let owner = 1\n  let by = owner + 1\n  let max = by"),
     { name: "no first line", rules: ["IR-110"], text: SMALL.slice(14), refused: "unsupported_language" },
     swap("version 0.8", ["IR-110"], "@ 1.0", "@ 0.8", { refused: "unsupported_language" }),
+    swap("no sign before the version of the language", ["IR-110"], "mandate @ 1.0", "mandate 1.0", { refused: "unsupported_language" }),
     swap("version 1.1", ["IR-110"], "@ 1.0", "@ 1.1", { refused: "unsupported_language" }),
     { name: "invalid UTF-8", rules: ["IR-111"], base64: Buffer.concat([bytes(SMALL), Buffer.from([0x2f, 0x2f, 0xff])]).toString("base64"), refused: "invalid_utf8" },
     { name: "a byte order mark", rules: ["IR-111"], base64: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes(SMALL)]).toString("base64"), refused: "byte_order_mark" },
@@ -521,7 +530,7 @@ const texts = {
     V("a value that is dropped", ["IR-60"], "  twice(2)", { refused: "dropped_value" }),
     V("an if without else that does not stop", ["IR-117"], "  if LIMIT == 1 { 2 }", { refused: "syntax" }),
     ...[
-      ["the sign after mandate", "mandate @ 1.0", "mandate 1.0"], ["the word module", "module office", "office"], ["the sign before the version", "small @ 1.0", "small 1.0"],
+      ["the word module", "module office", "office"], ["the sign before the version", "small @ 1.0", "small 1.0"],
       ["the point before the names of a use", "std.table.{", "std.table{"], ["the colon of an input", "list: File", "list File"], ["the sign of a type", "type Row =", "type Row"],
       ["the colon of a constant", "LIMIT: Int", "LIMIT Int"], ["the sign of a constant", "Int = 5", "Int 5"], ["the opening brace of a contract", "Good(r: Row) {", "Good(r: Row)"],
       ["the arrow of a fn", "-> Int {", "Int {"], ["the opening bracket of the parameters", "twice(n", "twice n"], ["the colon of a parameter", "(n: Int)", "(n Int)"],

@@ -124,8 +124,8 @@ module's name to its P, and `intrinsics` lists functions that the language
 itself carries out.
 
 - **LOCK-30** (vector). The digest of a library is the digest of this document.
-  A loaded library whose digest is not the pinned one is refused as
-  `library_mismatch` with its name.
+  A library whose digest or version is not the pinned one, or that the reader
+  does not have, is refused as `library_mismatch` with its name.
 - **LOCK-31** (vector). Only `std.table` has `intrinsics`: the functions that
   [`ir.md`](ir.md) lists for it, sorted. Refused as `intrinsics`. So a change
   of its meaning is a change of its digest.

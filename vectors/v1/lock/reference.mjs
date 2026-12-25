@@ -105,8 +105,7 @@ export function checkPins(program, d, libraries) {
     if (!has(d[kind], n)) refuse("pin_missing", n);
     if (kind === "adapters") continue;
     const document = libraries.find((x) => x.name === n);
-    if (!document) refuse("library_missing", n);
-    if (libraryDigest(document) !== d.libraries[n].digest || document.version !== d.libraries[n].version) refuse("library_mismatch", n);
+    if (!document || libraryDigest(document) !== d.libraries[n].digest || document.version !== d.libraries[n].version) refuse("library_mismatch", n);
     for (const r of map(document.requires)) {
       if (!has(d.libraries, r)) refuse("pin_missing", r);
       if (d.libraries[r].digest !== document.requires[r]) refuse("library_mismatch", r);
@@ -236,8 +235,9 @@ export function checkBinding(d) {
   }
   for (const n of map(d.roles)) {
     string(n, NAME);
-    array(d.roles[n], 1).forEach(checkDigest);
-    sortedSet(d.roles[n]);
+    const keys = array(d.roles[n]);
+    keys.forEach(checkDigest);
+    if (keys.length === 0 || keys.some((k, i) => i > 0 && compareUtf16(keys[i - 1], k) >= 0)) refuse("binding", "roles");
   }
   for (const n of map(d.secrets)) {
     string(n, PATH);

@@ -265,7 +265,8 @@ export function checkProgram(p) {
       case "sheets":
         if (!isObject(e) || e.op !== "list") refuse("wrong_argument", "a list of sheets expected");
         shape(e, ["items", "op"]);
-        for (const s of array(e.items, 1)) {
+        if (array(e.items).length === 0) refuse("wrong_argument", "a list of sheets expected");
+        for (const s of e.items) {
           if (!isObject(s) || s.op !== "call" || s.fn !== "sheet") refuse("wrong_argument", "a sheet expected");
           call(s, scope, cx, true);
         }
@@ -502,7 +503,8 @@ export function checkProgram(p) {
     shape(b, ["result", "steps"]);
     const scope = new Set(outer);
     for (const s of array(b.steps)) {
-      if (!isObject(s) || !has(s, "do")) refuse("missing_field", "do");
+      if (!isObject(s)) refuse("wrong_shape", "a step expected");
+      if (!has(s, "do")) refuse("missing_field", "do");
       switch (s.do) {
         case "let":
           shape(s, ["do", "name", "value"]);
@@ -623,7 +625,8 @@ export function checkProgram(p) {
         items(d.accept, (x) => {
           shape(x, ["by", "label", "name"]);
           label(x.label);
-          if (!isObject(x.by) || !has(x.by, "method")) refuse("missing_field", "method");
+          if (!isObject(x.by)) refuse("wrong_shape", "by");
+          if (!has(x.by, "method")) refuse("missing_field", "method");
           if (has(HOOKS.method, x.by.method)) refuse("unsupported_feature", HOOKS.method[x.by.method]);
           if (x.by.method === "static") {
             shape(x.by, ["method", "test"]);
@@ -647,7 +650,8 @@ export function checkProgram(p) {
         body(d.body, scope, { pure: false, workflow: true });
         const caps = new Set();
         for (const c of array(d.caps)) {
-          if (!isObject(c) || !has(c, "cap")) refuse("missing_field", "cap");
+          if (!isObject(c)) refuse("wrong_shape", "caps");
+          if (!has(c, "cap")) refuse("missing_field", "cap");
           if (c.cap === "fs.read" || c.cap === "fs.write_new") {
             shape(c, ["cap", "place"]);
             const kind = c.cap === "fs.read" ? "input" : "output";
@@ -674,7 +678,8 @@ export function checkProgram(p) {
         if (has(b, "spend")) {
           shape(b.spend, ["amount", "currency"]);
           money(b.spend.amount, b.spend.currency);
-          if (decimal(b.spend.amount).negative || b.spend.amount === "0") refuse("wrong_shape", "spend");
+          if (decimal(b.spend.amount).negative) refuse("negative_literal");
+          if (b.spend.amount === "0") refuse("wrong_shape", "spend");
         }
         for (const [k, want] of [["tokens", features.has("infer")], ["spend", features.has("infer")], ["asks", people.any]]) {
           if (want && !has(b, k)) refuse("budget_missing", k);
