@@ -36,6 +36,9 @@ const EXCLUDED: &[&str] = &[
     // The test kit reads the repository's files and its environment: it is
     // what gives the other crates' tests the inputs the crates must not read.
     "mandate-testkit",
+    // The ledger is a file that several processes share: it makes the file,
+    // looks at its permissions and its drive, and waits for other writers.
+    "mandate-ledger",
 ];
 
 /// The files under a crate's `src/` that are not library code: the `main.rs`
