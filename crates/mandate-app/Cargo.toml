@@ -28,6 +28,10 @@ ed25519-compact = { version = "=2.6.0", default-features = false }
 # The secure random source of the system, on Windows too.
 getrandom = { version = "=0.3.4", default-features = false }
 
+# The terminal while a person types a secret.
+[target.'cfg(unix)'.dependencies]
+nix = { version = "=0.32.0", default-features = false, features = ["term"] }
+
 [dev-dependencies]
 verify-journal = { path = "../verify-journal" }
 

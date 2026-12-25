@@ -65,7 +65,7 @@ const HOW: &str = if cfg!(windows) { "icacls" } else { "chmod 600" };
 /// A folder that other accounts can read, and that Mandate did not make.
 #[test]
 fn a_data_folder_that_others_can_read_is_refused() {
-    let desk = Desk::new();
+    let desk = Desk::bare();
     let home = desk.folder.join("home");
     std::fs::create_dir(&home).unwrap();
     share(&home, true);

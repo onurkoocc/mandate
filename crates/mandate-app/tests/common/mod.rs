@@ -57,10 +57,18 @@ workflow Notes() -> Receipt
 pub struct Desk {
     pub folder: PathBuf,
     pub env: Vec<(String, String)>,
+    /// Whether the commands reach the key store of the system.
+    has_keys: bool,
 }
 
 impl Drop for Desk {
     fn drop(&mut self) {
+        if self.has_keys
+            && let Some(entry) = self.ledger_entry()
+            && let Ok(vault) = mandate_vault::system(std::env::var_os)
+        {
+            let _ = vault.delete(&entry);
+        }
         let _ = std::fs::remove_dir_all(&self.folder);
     }
 }
@@ -183,7 +191,31 @@ pub fn link(at: &Path) -> bool {
 }
 
 impl Desk {
+    /// With a ledger that is not encrypted, since most systems of the tests
+    /// have no key store.
     pub fn new() -> Desk {
+        let desk = Desk::bare();
+        desk.ok(&["ledger", "new", "--plain"]);
+        desk
+    }
+
+    /// With the key store of the system, and no ledger yet. What it keeps
+    /// there is removed with it.
+    pub fn with_keys() -> Desk {
+        let mut desk = Desk::bare();
+        desk.has_keys = true;
+        desk
+    }
+
+    /// The entry of the key store that holds the key of the ledger.
+    pub fn ledger_entry(&self) -> Option<String> {
+        let ledger = self.folder.join("home/ledger.db");
+        let standing = mandate_ledger::Ledger::standing(&ledger).ok()?;
+        Some(format!("mandate/ledger/{}", standing.id))
+    }
+
+    /// Without a data folder.
+    pub fn bare() -> Desk {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("mandate-app-{}-{n}", std::process::id());
@@ -195,6 +227,7 @@ impl Desk {
         Desk {
             folder,
             env: Vec::new(),
+            has_keys: false,
         }
     }
 
@@ -238,7 +271,11 @@ impl Desk {
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = offline(PROGRAM);
+        let mut command = if self.has_keys {
+            Command::new(PROGRAM)
+        } else {
+            offline(PROGRAM)
+        };
         command
             .args(args)
             .current_dir(self.folder.join("work"))

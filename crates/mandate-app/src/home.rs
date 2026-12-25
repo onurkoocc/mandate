@@ -7,10 +7,13 @@ use ed25519_compact::{KeyPair, Seed};
 use mandate_engine::Settings;
 use mandate_lang::canonical::raw_digest;
 use mandate_lang::lock::Assurance;
-use mandate_ledger::{Host, Ledger};
+use mandate_ledger::{BUSY_WAIT, Error, Host, Key as PayloadKey, Ledger};
 use mandate_runtime::Json;
+use mandate_vault::Fault;
 
 use crate::json::{as_text, get, int, list, members, number, object, text, word};
+use crate::keys::{Keys, Opened, of_ledger, of_secret};
+use crate::network;
 use crate::rights::{Readers, close, how, readers, refuse_shared};
 use crate::say::{Fail, harmless_name};
 
@@ -196,10 +199,32 @@ fn ledger_shared(ledger: &Path) -> Fail {
     }
 }
 
+/// Holds the id of a ledger that is being made, while its key may be of no
+/// ledger.
+const ORPHAN: &str = "ledger.id.new";
+
+const SEALED: &str = "The content of the new ledger is encrypted. Its key is in the key store of this computer, and there is no copy of it: without that key nobody can read the content again.";
+
+/// Adds what a person can do where there is no key store at all.
+fn without_store(fail: Fail) -> Fail {
+    if fail.reason != Fault::Unavailable.name() {
+        return fail;
+    }
+    let told = format!(
+        "{} Where there is none, `ledger new --plain` makes a ledger that is not encrypted.",
+        fail.message
+    );
+    Fail {
+        message: told,
+        ..fail
+    }
+}
+
 /// The private folder of this account.
 #[derive(Clone, Debug)]
 pub(crate) struct Home {
     pub(crate) folder: PathBuf,
+    keys: Keys,
 }
 
 fn place() -> Result<PathBuf, Fail> {
@@ -255,8 +280,11 @@ pub(crate) fn explained(fail: Fail) -> Fail {
 
 impl Home {
     pub(crate) fn open() -> Result<Home, Fail> {
-        let folder =
-            std::path::absolute(place()?).map_err(|e| Fail::storage("MANDATE_HOME", &e))?;
+        Home::at(place()?, Keys::of_system())
+    }
+
+    fn at(folder: PathBuf, keys: Keys) -> Result<Home, Fail> {
+        let folder = std::path::absolute(folder).map_err(|e| Fail::storage("MANDATE_HOME", &e))?;
         make_folder(&folder)?;
         for name in [
             "adapters", "answers", "bindings", "inputs", "members", "workers", "writes",
@@ -266,7 +294,7 @@ impl Home {
                 make_folder(&inner)?;
             }
         }
-        Ok(Home { folder })
+        Ok(Home { folder, keys })
     }
 
     pub(crate) fn place(&self, name: &str) -> PathBuf {
@@ -285,31 +313,126 @@ impl Home {
         Ok(file)
     }
 
-    /// The host of the ledger. A ledger is made once: where one was made
-    /// before and is gone, a new one would forget what was written.
-    pub(crate) fn system(&self) -> Result<System, Fail> {
+    /// The host of the ledger, and how the ledger is opened. A ledger is made
+    /// once: where one was made before and is gone, a new one would forget what
+    /// was written.
+    pub(crate) fn system(&self) -> Result<(System, Opened), Fail> {
         let _held = self.hold()?;
+        let ledger = self.place("ledger.db");
+        let Some(found) = Key::read(&self.place("ledger.key"))? else {
+            return self.make_ledger(false);
+        };
+        if !ledger.exists() {
+            return Err(Fail::named("lost_ledger"));
+        }
+        match readers(&ledger) {
+            Readers::Others => return Err(ledger_shared(&ledger)),
+            Readers::Unknown => refuse_shared(&ledger)?,
+            Readers::Own => {}
+        }
+        let _ = self.forget_orphan();
+        let system = System(found);
+        let opened = self.opened(&system)?;
+        if matches!(opened, Opened::Lost) {
+            let lost = Fail::named("payload_key_lost");
+            eprintln!("{} [{}]", lost.message, lost.reason);
+        }
+        Ok((system, opened))
+    }
+
+    /// Makes the ledger, which is not encrypted when `plain`. Gives whether it
+    /// is encrypted.
+    pub(crate) fn new_ledger(&self, plain: bool) -> Result<bool, Fail> {
+        let _held = self.hold()?;
+        if self.place("ledger.key").exists() {
+            return Err(Fail::named("ledger_exists"));
+        }
+        let (_, opened) = self.make_ledger(plain)?;
+        Ok(!matches!(opened, Opened::Plain))
+    }
+
+    fn make_ledger(&self, plain: bool) -> Result<(System, Opened), Fail> {
         let (key, new) = (self.place("ledger.key"), self.place("ledger.key.new"));
         let ledger = self.place("ledger.db");
-        if let Some(found) = Key::read(&key)? {
-            if !ledger.exists() {
-                return Err(Fail::named("lost_ledger"));
-            }
-            return match readers(&ledger) {
-                Readers::Others => Err(ledger_shared(&ledger)),
-                Readers::Unknown => refuse_shared(&ledger).map(|()| System(found)),
-                Readers::Own => Ok(System(found)),
-            };
-        }
         let made = match Key::read(&new)? {
             Some(made) => made,
             None if ledger.exists() => return Err(Fail::named("no_ledger_key")),
             None => Key::make(&new)?,
         };
         let system = System(made);
-        Ledger::create(&ledger, &system)?;
+        let forgotten = self.forget_orphan();
+        if plain {
+            match Ledger::create(&ledger, &system) {
+                Err(Error::KeyNeeded) => return Err(Fail::named("ledger_exists")),
+                made => drop(made?),
+            }
+        } else {
+            forgotten.map_err(without_store)?;
+            let keep = |id: &str, key: &PayloadKey| self.keep_key(id, key);
+            match Ledger::create_sealed(&ledger, &system, keep) {
+                Ok(_) => eprintln!("{SEALED}"),
+                Err(Error::LedgerExists) => {}
+                Err(error) => {
+                    if error.reason() != Fault::Unavailable.name() {
+                        let _ = self.forget_orphan();
+                    }
+                    return Err(without_store(error.into()));
+                }
+            }
+            let _ = self.forget_orphan();
+        }
+        let opened = self.opened(&system)?;
         fs::rename(&new, &key).map_err(|e| Fail::storage(key.display(), &e))?;
-        Ok(system)
+        Ok((system, opened))
+    }
+
+    /// Stores the key of a new ledger and gives what the key store returns for
+    /// it. The id is noted first, so that a key whose ledger was never made is
+    /// found again.
+    fn keep_key(&self, id: &str, key: &PayloadKey) -> Result<PayloadKey, &'static str> {
+        let entry = of_ledger(id);
+        self.keys.get(&entry).map_err(Fault::name)?;
+        let noted = put(&self.place(ORPHAN), id.as_bytes());
+        noted.map_err(|_| "storage_error")?;
+        let kept = self.keys.keep(&entry, key.expose()).map_err(Fault::name)?;
+        let kept = kept.and_then(|kept| PayloadKey::new(kept.expose()));
+        kept.ok_or("payload_key_not_kept")
+    }
+
+    /// Removes a noted key that is not the one of the ledger here.
+    fn forget_orphan(&self) -> Result<(), Fail> {
+        let note = self.place(ORPHAN);
+        let id = match fs::read_to_string(&note) {
+            Ok(id) => id,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(Fail::storage(note.display(), &error)),
+        };
+        let is_own = match Ledger::standing(&self.place("ledger.db")) {
+            Ok(standing) => standing.id == id,
+            Err(Error::NoLedger) => false,
+            Err(error) => return Err(error.into()),
+        };
+        if !is_own {
+            self.keys.delete(&of_ledger(&id))?;
+        }
+        fs::remove_file(&note).map_err(|e| Fail::storage(note.display(), &e))
+    }
+
+    /// How the ledger here is opened, after it was opened that way once.
+    fn opened(&self, system: &System) -> Result<Opened, Fail> {
+        let ledger = self.place("ledger.db");
+        let standing = Ledger::standing(&ledger)?;
+        let opened = if standing.sealed {
+            let kept = self.keys.get(&of_ledger(&standing.id))?;
+            let kept = kept.and_then(|kept| PayloadKey::new(kept.expose()));
+            kept.map_or(Opened::Lost, Opened::Key)
+        } else {
+            Opened::Plain
+        };
+        match Ledger::open_as(&ledger, system, opened.access(), BUSY_WAIT) {
+            Err(Error::KeyLost) => Ok(Opened::Lost),
+            open => open.map(|_| opened).map_err(Fail::from),
+        }
     }
 
     pub(crate) fn worker(&self) -> Result<Worker, Fail> {
@@ -470,8 +593,18 @@ impl Home {
         put(&self.bound_at(package), saved.to_canonical().as_bytes())
     }
 
-    /// Says where the value of an entry of the safe is found: `env:NAME` or
-    /// `file:PATH`.
+    /// Puts a value into the key store under a name that `vault:NAME` gives.
+    pub(crate) fn keep_secret(&self, name: &str, value: &str) -> Result<(), Fail> {
+        let kept = self.keys.keep(&of_secret(name)?, value.as_bytes())?;
+        if kept.is_some_and(|kept| kept.expose() == value.as_bytes()) {
+            Ok(())
+        } else {
+            Err(Fail::named("secret_not_kept"))
+        }
+    }
+
+    /// Says where the value of an entry of the safe is found: `env:NAME`,
+    /// `file:PATH` or `vault:NAME`.
     pub(crate) fn save_secret(&self, entry: &str, from: &str) -> Result<(), Fail> {
         let _held = self.hold()?;
         let path = self.place("secrets.json");
@@ -499,6 +632,19 @@ impl Home {
                 Ok(value) if !value.is_empty() => Ok(value),
                 _ => refuse(&format!(
                     "the variable {name} is not set here, or is empty. Set it and try again."
+                )),
+            };
+        }
+        if let Some(name) = from.strip_prefix("vault:") {
+            let kept = self.keys.get(&of_secret(name)?)?;
+            let kept = kept.map(|kept| String::from_utf8(kept.expose().to_vec()));
+            return match kept {
+                Some(Ok(value)) => Ok(value),
+                Some(Err(_)) => refuse(&format!(
+                    "the entry {name} of the key store is no text. Set it again with: secret set {name}"
+                )),
+                None => refuse(&format!(
+                    "the key store has no entry {name}. Set it with: secret set {name}"
                 )),
             };
         }
@@ -565,6 +711,7 @@ impl Home {
             "answer_within_hours",
             "assurance",
             "language",
+            "network",
             "retention_days",
         ];
         if let Some((name, _)) = members(&own).find(|(name, _)| !known.contains(name)) {
@@ -577,6 +724,7 @@ impl Home {
                 .map(Some)
                 .ok_or_else(|| wrong(&format!("{name} is no whole number from 1 to 36500"))),
         };
+        network::read(get(&own, "network")).map_err(|what| wrong(&what))?;
         let assurance = match get(&own, "assurance") {
             Json::Null => None,
             json => Some(Assurance::read(json).map_err(|_| wrong("assurance has another shape"))?),
@@ -635,3 +783,7 @@ impl Home {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "home_tests.rs"]
+mod tests;

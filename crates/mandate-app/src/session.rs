@@ -6,11 +6,12 @@ use mandate_engine::{Engine, Error, Outside, Report};
 use mandate_host::files::OutputFolder;
 use mandate_lang::ir::Feature;
 use mandate_lang::lock::Package;
-use mandate_ledger::{Ledger, Tx};
+use mandate_ledger::{BUSY_WAIT, Export, Ledger, Payload, Tx};
 use mandate_runtime::{Dec, Json, Origin, Value};
 
 use crate::home::{Bound, Home, System, Worker};
 use crate::json::{NULL, as_text, get, int, list, members, number, object, text, word};
+use crate::keys::Opened;
 use crate::local::{Local, RECORDED};
 use crate::program::{places, roles, workflow};
 use crate::say::{Fail, sentence};
@@ -20,6 +21,7 @@ pub(crate) struct Session {
     pub(crate) home: Home,
     pub(crate) local: Local,
     system: System,
+    opened: Opened,
     worker: Worker,
 }
 
@@ -175,6 +177,14 @@ fn read_told(input: &str, result: &Json) -> Vec<String> {
     out
 }
 
+/// A payload, or `None` when it is erased or its key is lost.
+fn readable(tx: &Tx<'_>, commit: &str) -> Result<Option<Payload>, mandate_ledger::Error> {
+    match tx.payload(commit) {
+        Err(mandate_ledger::Error::KeyLost) => Ok(None),
+        found => found,
+    }
+}
+
 fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
     let events = tx.events(run, 0)?;
     let known = tx.run(run)?;
@@ -270,24 +280,24 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
         .as_ref()
         .and_then(|slot| as_text(get(slot, "commit")))
     {
-        out.detail = tx.payload(slot)?.map(|payload| match payload.value {
+        out.detail = readable(tx, slot)?.map(|payload| match payload.value {
             Json::Text(text) => text,
             json => json.to_canonical(),
         });
     }
     for (request, result) in done {
-        if let (Some(request), Some(result)) = (tx.payload(&request)?, tx.payload(&result)?) {
+        if let (Some(request), Some(result)) = (readable(tx, &request)?, readable(tx, &result)?) {
             let input = text(&request.value, "input");
             out.notes.extend(read_told(input, &result.value));
         }
     }
     for params in would {
-        if let Some(params) = tx.payload(&params)? {
+        if let Some(params) = readable(tx, &params)? {
             out.planned.push(planned(&params.value));
         }
     }
     for receipt in receipts {
-        if let Some(payload) = tx.payload(&receipt)? {
+        if let Some(payload) = readable(tx, &receipt)? {
             let receipt = get(&payload.value, "$receipt");
             let receipt = if receipt == &NULL {
                 &payload.value
@@ -435,15 +445,77 @@ pub(crate) fn read_answers(path: &Path) -> Result<Json, Fail> {
 impl Session {
     pub(crate) fn open() -> Result<Session, Fail> {
         let home = Home::open()?;
-        let system = home.system()?;
+        let (system, opened) = home.system()?;
         let worker = home.worker()?;
         let local = Local::new(&home)?;
         Ok(Session {
             home,
             local,
             system,
+            opened,
             worker,
         })
+    }
+
+    fn ledger(&self) -> Result<Ledger<'_>, Fail> {
+        let path = self.home.place("ledger.db");
+        let access = self.opened.access();
+        Ok(Ledger::open_as(&path, &self.system, access, BUSY_WAIT)?)
+    }
+
+    /// The ledger without its key, after a look at all that can be read. An
+    /// engine does not work on it.
+    fn without_key(&self) -> Result<Ledger<'_>, Fail> {
+        let mut ledger = self.ledger()?;
+        match ledger.check() {
+            Ok(()) | Err(mandate_ledger::Error::KeyLost) => Ok(ledger),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Reads the ledger, also when its key is lost.
+    fn look<T>(
+        &self,
+        look: impl FnOnce(&mut Tx<'_>) -> Result<T, mandate_ledger::Error>,
+    ) -> Result<T, Fail> {
+        if matches!(self.opened, Opened::Lost) {
+            return Ok(self.without_key()?.read(look)?);
+        }
+        self.engine(&[], |engine| engine.look(look))
+    }
+
+    /// The signed export of a run, the keys to trust, and whether the content
+    /// is withheld because its key is lost.
+    pub(crate) fn export(&self, run: &str) -> Result<(Vec<u8>, Json, bool), Fail> {
+        if matches!(self.opened, Opened::Lost) {
+            let mut ledger = self.without_key()?;
+            let withhold = Export {
+                withhold: Some(&|_, _| true),
+                ..Export::default()
+            };
+            let bytes = ledger.export(run, &withhold)?;
+            return Ok((bytes, self.trust(&ledger)?, true));
+        }
+        let all = self.test_roles(run)?;
+        self.engine(&all, |engine| {
+            Ok((engine.export(run)?, engine.trust(), false))
+        })
+    }
+
+    /// The trust document that an engine gives, where there can be none.
+    fn trust(&self, ledger: &Ledger<'_>) -> Result<Json, Fail> {
+        let mut members = self.home.settings(&self.worker.name)?.keys;
+        members.retain(|key| !list(key, "roles").is_empty());
+        let key = object([
+            ("key", word(ledger.key())),
+            ("public_key", word(ledger.public_key())),
+        ]);
+        Ok(object([
+            ("format", word("mandate/trust/1.0")),
+            ("ledger", word(ledger.id())),
+            ("ledger_keys", Json::List(vec![key])),
+            ("member_keys", Json::List(members)),
+        ]))
     }
 
     /// Works with an engine over the ledger. In a run of the mode `test`
@@ -464,7 +536,7 @@ impl Session {
                 }
             }
         }
-        let ledger = Ledger::open(&self.home.place("ledger.db"), &self.system)?;
+        let ledger = self.ledger()?;
         let outside = Outside {
             host: &self.system,
             adapters: &self.local,
@@ -493,18 +565,16 @@ impl Session {
     }
 
     pub(crate) fn seen(&self, run: &str) -> Result<Seen, Fail> {
-        self.engine(&[], |engine| engine.look(|tx| seen(tx, run)))
+        self.look(|tx| seen(tx, run))
     }
 
     /// All runs, the oldest first, and whether everything is halted.
     pub(crate) fn all(&self) -> Result<(Vec<Seen>, bool), Fail> {
-        self.engine(&[], |engine| {
-            engine.look(|tx| {
-                let runs = tx.runs(None)?;
-                let runs = runs.iter().map(|info| seen(tx, &info.run));
-                let runs = runs.collect::<Result<_, _>>()?;
-                Ok((runs, tx.is_halted()?))
-            })
+        self.look(|tx| {
+            let runs = tx.runs(None)?;
+            let runs = runs.iter().map(|info| seen(tx, &info.run));
+            let runs = runs.collect::<Result<_, _>>()?;
+            Ok((runs, tx.is_halted()?))
         })
     }
 

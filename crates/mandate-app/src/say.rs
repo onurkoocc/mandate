@@ -17,15 +17,23 @@ pub(crate) mod code {
 }
 
 /// What means that the ledger, a file or the system failed.
-const FAILURES: [&str; 8] = [
+const FAILURES: [&str; 16] = [
     "damaged",
     "disk_full",
     "lost_ledger",
     "no_ledger_key",
     "no_permission",
     "no_space",
+    "payload_key_lost",
+    "secret_not_kept",
     "settings",
     "storage",
+    "vault_bus_refused",
+    "vault_denied",
+    "vault_entry_locked",
+    "vault_locked",
+    "vault_twice",
+    "vault_unavailable",
 ];
 
 /// A text without anything that a terminal would obey. Lines stay lines.
@@ -164,6 +172,12 @@ fn of_ledger(reason: &str, error: &mandate_ledger::Error) -> Fail {
         }
         Error::Storage(what) | Error::NetworkDrive(what) => Fail::about(reason, what),
         _ => Fail::named(reason),
+    }
+}
+
+impl From<mandate_vault::Fault> for Fail {
+    fn from(fault: mandate_vault::Fault) -> Fail {
+        Fail::named(fault.name())
     }
 }
 

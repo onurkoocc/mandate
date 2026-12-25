@@ -579,6 +579,14 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The run used all the time of its budget. Raise `time` in the budget of the program, or give the run less work.",
     ),
     (
+        "secret_form",
+        "The value holds a control character, such as an arrow key. Nothing was stored. Type or paste it again as one line of text.",
+    ),
+    (
+        "secret_not_kept",
+        "The key store of this computer took the value and did not give the same one back. Set it to give Mandate its entries without a question, then set the secret again.",
+    ),
+    (
         "separator_unclear",
         "It is not clear what separates the cells of the CSV file. Save it with `;` or with `,` alone.",
     ),
@@ -711,12 +719,36 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The command line is not right. Nothing was done. `help` shows how each command is written.",
     ),
     (
+        "vault_bus_refused",
+        "DBUS_SESSION_BUS_ADDRESS does not name one Unix socket, so the key store of this computer was not asked. Start Mandate from your desktop session, or set the variable to a `unix:` address.",
+    ),
+    (
+        "vault_denied",
+        "The key store of this computer refused access, or somebody said no in its window. Try again and allow it.",
+    ),
+    (
+        "vault_entry_locked",
+        "The key store of this computer is open, but it asks before it gives this entry. Set it to give Mandate its entries without a question, then try again.",
+    ),
+    (
         "vault_locked",
-        "The safe that holds the key is locked. Unlock it, then go on with `resume`.",
+        "The key store of this computer is locked. Unlock it, or run the command in a terminal, which opens its window. A run that waits goes on with `resume`.",
+    ),
+    (
+        "vault_name",
+        "This is no name for an entry of the key store. Use 1 to 180 letters without accents, digits and . _ / - @ : +.",
+    ),
+    (
+        "vault_twice",
+        "The key store of this computer holds this entry more than once, so it cannot be told which one counts. Remove one of them in the program that shows the key store.",
     ),
     (
         "vault_unavailable",
-        "The safe that holds the key cannot be opened on this computer. Mend that, then go on with `resume`.",
+        "The key store of this computer is missing or does not answer. Mandate uses the Credential Manager of Windows and the Secret Service of a Linux desktop. Start it and try again; a run that waits goes on with `resume`.",
+    ),
+    (
+        "vault_value",
+        "The key store takes a value of 1 to 2560 bytes. Nothing was stored.",
     ),
     (
         "workbook_kind",

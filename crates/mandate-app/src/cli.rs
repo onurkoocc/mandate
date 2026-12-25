@@ -14,7 +14,7 @@ use crate::mcp::Server;
 use crate::program::{self, load, parameters, places, roles};
 use crate::say::{Fail, code, explained, harmless, harmless_name, problem};
 use crate::session::{Order, Paths, Planned, Seen, Session, absolute, read_answers};
-use crate::terminal::{PURPOSES, Placed, places_told};
+use crate::terminal::{PURPOSES, Placed, places_told, unseen};
 use crate::why::{Which, why};
 use crate::{desk, example};
 
@@ -33,12 +33,14 @@ Write and look
 
 Get ready
   key new NAME                make the key of a member, a file on this computer
+  ledger new [--plain]        make the ledger; it is encrypted when --plain is not given
+  secret set NAME             type a secret, which goes into the key store of this computer
   adapter pin PROGRAM [--previous OLD]   lock a program to the readers and writers here
   adapter pin --manifest FILE --program FILE   install an adapter
   adapter verify [PROGRAM]    compare the adapters here with their manifests and the lock
   adapter list                list the adapters of this computer
   bind PROGRAM --role ROLE=MEMBER [--in NAME=PATH] [--out NAME=PATH]
-       [--answers FILE] [--secret ADAPTER.NAME=env:VARIABLE|file:PATH]
+       [--answers FILE] [--secret ADAPTER.NAME=vault:NAME|env:VARIABLE|file:PATH]
   card PROGRAM [--mode supervised|live] [--as MEMBER]   show what an approval would allow
   approve PROGRAM [--mode supervised|live] [--as MEMBER]   read the card and sign it
 
@@ -91,7 +93,7 @@ struct Args {
     options: BTreeMap<String, Vec<String>>,
 }
 
-const SWITCHES: [&str; 2] = ["json", "write"];
+const SWITCHES: [&str; 3] = ["json", "plain", "write"];
 
 impl Args {
     fn read(given: &[String]) -> Result<Args, Fail> {
@@ -251,6 +253,8 @@ fn command(given: &[String]) -> Result<Done, Fail> {
         "hash" => hash(&args),
         "explain" => explain(&args),
         "key" => key(&args),
+        "ledger" => ledger(&args),
+        "secret" => secret(&args),
         "adapter" => adapter(&args),
         "bind" => bind(&args),
         "card" => card(&args),
@@ -489,6 +493,41 @@ fn key(args: &Args) -> Result<Done, Fail> {
     Ok(Done::new(told, json))
 }
 
+fn ledger(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["plain"], 1, 1)?;
+    if args.word(0) != "new" {
+        return Err(Fail::usage("Write: ledger new, or ledger new --plain"));
+    }
+    let is_encrypted = Home::open()?.new_ledger(args.has("plain"))?;
+    let told = if is_encrypted {
+        "Made the ledger.\n"
+    } else {
+        "Made a ledger that is not encrypted: whoever can read the data folder can read what the runs read and wrote.\n"
+    };
+    let json = object([("encrypted", Json::Bool(is_encrypted))]);
+    Ok(Done::new(told, json))
+}
+
+fn secret(args: &Args) -> Result<Done, Fail> {
+    args.takes(&[], 2, 2)?;
+    if args.word(0) != "set" {
+        return Err(Fail::usage("Write: secret set NAME"));
+    }
+    let name = args.word(1);
+    crate::keys::of_secret(name)?;
+    let home = Home::open()?;
+    let value = unseen(&format!(
+        "The value of {name}, which is not shown. Enter ends it, Ctrl-C leaves.\n> "
+    ))?;
+    home.keep_secret(name, &value)?;
+    Ok(Done::new(
+        format!(
+            "The key store of this computer has the secret. Name it to a program with: bind PROGRAM --secret ADAPTER.NAME=vault:{name}\n"
+        ),
+        object([("place", word(format!("vault:{name}")))]),
+    ))
+}
+
 fn adapter(args: &Args) -> Result<Done, Fail> {
     let home = Home::open()?;
     let local = Local::new(&home)?;
@@ -663,12 +702,18 @@ fn bind(args: &Args) -> Result<Done, Fail> {
         for name in &adapter.secrets {
             let entry = format!("{}.{name}", adapter.name);
             let from = given.get(&entry);
-            let is_place = |from: &&String| from.starts_with("env:") || from.starts_with("file:");
+            let is_place = |from: &&String| {
+                let is_of = |kind| from.starts_with(kind);
+                ["env:", "file:", "vault:"].into_iter().any(is_of)
+            };
             let Some(from) = from.filter(is_place) else {
                 return Err(Fail::usage(format!(
-                    "Say where the secret {name} is found: --secret {entry}=env:VARIABLE or --secret {entry}=file:PATH"
+                    "Say where the secret {name} is found: --secret {entry}=vault:NAME after secret set NAME, --secret {entry}=env:VARIABLE or --secret {entry}=file:PATH"
                 )));
             };
+            if let Some(name) = from.strip_prefix("vault:") {
+                crate::keys::of_secret(name)?;
+            }
             home.save_secret(&entry, from)?;
             let of = secrets.entry(adapter.name.clone()).or_default();
             of.insert(name.clone(), word(entry));
@@ -1130,13 +1175,14 @@ fn export(args: &Args) -> Result<Done, Fail> {
     };
     let session = Session::open()?;
     let run = args.word(0);
-    let all = session.test_roles(run)?;
-    let (bytes, trust) =
-        session.engine(&all, |engine| Ok((engine.export(run)?, engine.trust())))?;
+    let (bytes, trust, is_withheld) = session.export(run)?;
     write_new(Path::new(out), &bytes)?;
-    let mut told = format!(
-        "Exported {run} to {out}. The file holds the values of the run; give it only to those who may see them.\n"
-    );
+    let holds = if is_withheld {
+        "The key of the ledger is lost, so the file says of every value only that it is withheld."
+    } else {
+        "The file holds the values of the run; give it only to those who may see them."
+    };
+    let mut told = format!("Exported {run} to {out}. {holds}\n");
     let trust_at = args.one("trust")?;
     if let Some(path) = trust_at {
         write_new(Path::new(path), trust.to_canonical().as_bytes())?;
@@ -1151,6 +1197,7 @@ fn export(args: &Args) -> Result<Done, Fail> {
             ("export", word(out)),
             ("run", word(run)),
             ("trust", trust_at.map_or(Json::Null, word)),
+            ("withheld", Json::Bool(is_withheld)),
         ]),
     ))
 }

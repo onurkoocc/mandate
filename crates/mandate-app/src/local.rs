@@ -422,6 +422,12 @@ impl Places for Local {
         self.value(entry)
     }
 
+    fn no_secret(&self, _: &str) -> String {
+        let trouble = self.trouble.borrow();
+        let reason = trouble.as_ref().map(|fail| fail.reason.clone());
+        reason.unwrap_or_else(|| "missing_secret".to_owned())
+    }
+
     fn path(&self, name: &str) -> Option<String> {
         self.paths.borrow().get(name).cloned()
     }
