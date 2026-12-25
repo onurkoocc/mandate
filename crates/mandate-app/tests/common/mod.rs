@@ -281,6 +281,7 @@ impl Desk {
     /// for each prompt after the card. Gives the exit code and all that stood
     /// on the screen.
     #[cfg(windows)]
+    #[allow(clippy::arithmetic_side_effects)]
     pub fn person(&self, args: &[&str], says: &[&str]) -> (i32, String) {
         use portable_pty::{CommandBuilder, PtySize, native_pty_system};
         use std::io::{Read as _, Write as _};

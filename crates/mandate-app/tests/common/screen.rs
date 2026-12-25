@@ -1,6 +1,7 @@
 //! What stands on the screen of a Windows pseudo console. It does not pass on
 //! what a program writes: it draws its own screen again, with moves of the
 //! cursor in place of empty lines and rows of spaces.
+#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 #[derive(Default)]
 pub struct Screen {
