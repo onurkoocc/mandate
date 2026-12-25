@@ -107,6 +107,7 @@ fn a_host_of_the_company_needs_an_exception_by_name() {
         ("model.example", "169.254.169.254"),
         ("model.example", "100.100.100.200"),
         ("model.example", "fd00:ec2::254"),
+        ("model.example", "fd00:c1::a9fe:a9fe"),
     ] {
         let failed = send(excepted, address);
         assert_eq!(why(failed), refused("address_private"), "{address}");

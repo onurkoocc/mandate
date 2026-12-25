@@ -107,6 +107,22 @@ fn an_endpoint_that_the_lock_does_not_take_opens_no_connection() {
         "https://[fe80::1%25eth0]/v1",
         "http://127.0.0.2/v1",
         "http://localhost.example/v1",
+        "https://169.254.169.254./v1",
+        "https://127.0.0.1./v1",
+        "https://2852039166/v1",
+        "https://0251.0376.0251.0376/v1",
+        "https://127.1/v1",
+        "https://127.0x1/v1",
+        "https://0x7f000001/v1",
+        "https://0X7F000001./v1",
+        "https://a..b/v1",
+        "https://-a/v1",
+        "https://a-/v1",
+        "https://./v1",
+        "https://localhost./v1",
+        "https://LOCALHOST/v1",
+        "https://a.localhost/v1",
+        "https://a.LocalHost./v1",
     ] {
         outside.holds(endpoint, &ask(), "endpoint");
     }
@@ -141,4 +157,27 @@ fn a_request_that_could_become_another_opens_no_connection() {
     let body = vec![b'a'; Settings::default().limits.request_bytes + 1];
     let body = Some(body.as_slice());
     outside.holds(MODEL, &Request { body, ..ask() }, "request_too_large");
+}
+
+#[test]
+fn headers_that_are_too_large_open_no_connection() {
+    let outside = Outside::new();
+    let send = |amount: usize| {
+        let half = "a".repeat(amount / 2);
+        let headers = &[("a", half.as_str()), ("b", half.as_str())];
+        outside.holds(MODEL, &Request { headers, ..ask() }, "request_too_large");
+    };
+    send(3_000_000);
+    send(140_000);
+    send(64 * 1024);
+    let long = "a".repeat(60_000);
+    let headers = &[("a", long.as_str())];
+    let gate = gate(
+        Settings::default(),
+        &outside.world,
+        certificates().store(),
+    );
+    let sent = gate.send(&permission(MODEL), &Request { headers, ..ask() });
+    assert!(sent.is_ok(), "{sent:?}");
+    assert!(outside.service.received().contains(&long));
 }

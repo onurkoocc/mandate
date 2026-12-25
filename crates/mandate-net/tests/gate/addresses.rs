@@ -37,7 +37,7 @@ fn only_the_companys_own_network_can_be_excepted() {
         assert!(is_company(ip(text)), "{text}");
     }
     for text in "127.0.0.1 ::1 0.0.0.0 169.254.169.254 fe80::1 100.100.100.200 fd00:ec2::254 \
-                 fd20:ce::254 224.0.0.1 ::ffff:127.0.0.1 ::ffff:169.254.169.254 93.184.215.14"
+                 fd20:ce::254 fd00:c1::a9fe:a9fe fd00:42::42 fd00:a9fe:a9fe::1 224.0.0.1 ::ffff:127.0.0.1 ::ffff:169.254.169.254 93.184.215.14"
         .split_whitespace()
     {
         assert!(!is_company(ip(text)), "{text}");

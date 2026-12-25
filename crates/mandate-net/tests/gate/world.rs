@@ -127,9 +127,8 @@ pub fn why(failed: Result<Answer, Failure>) -> (Kind, &'static str) {
     let failure = failed.expect_err("no answer");
     let is_sent = failure.trace.sent;
     match failure.kind {
-        Kind::NotSent => assert!(!is_sent),
+        Kind::NotSent | Kind::Refused => assert!(!is_sent),
         Kind::Lost => assert!(is_sent),
-        Kind::Refused => assert_eq!(is_sent, failure.name == "model_redirected"),
     }
     (failure.kind, failure.name)
 }

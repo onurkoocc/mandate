@@ -3,7 +3,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use super::service::{OK, Service, take};
-use super::world::{certificates, quick, send_to, why};
+use super::world::{ask, certificates, permission, quick, send_to, why};
+use crate::gate::Gate;
 use crate::outcome::Kind;
 use crate::settings::Settings;
 
@@ -99,10 +100,68 @@ fn an_answer_that_cannot_be_read_is_lost() {
         b"HTTP/1.1 200 OK\r\nContent-Length: two\r\n\r\nok",
         b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nok\r\n0\r\n\r\n",
         b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\n\r\nok",
+        b"HTTP/1.1 200 OK\r\nContent-Encoding: identity, gzip\r\nContent-Length: 2\r\n\r\nok",
+        b"HTTP/1.1 200 OK\r\nContent-Encoding: identity\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\n\r\nok",
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n",
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n",
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\nContent-Length: 2\r\n\r\nok",
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nok",
+        b"HTTP/1.0 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n",
     ] {
         let name = String::from_utf8_lossy(answer).into_owned();
         assert_eq!(answered(answer), lost("answer_unreadable"), "{name}");
     }
+}
+
+#[test]
+fn a_body_that_no_coding_changed_is_an_answer() {
+    for answer in [
+        &b"HTTP/1.1 200 OK\r\nContent-Encoding: Identity\r\nContent-Length: 2\r\n\r\nok"[..],
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: Chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n",
+        b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok",
+    ] {
+        let service = Service::tls(certificates().server(true), answer);
+        let whole = send_to(&service, quick()).expect("an answer");
+        assert_eq!(whole.body, b"ok");
+    }
+}
+
+#[test]
+fn an_answer_without_tls_must_say_where_it_ends() {
+    let send = |answer: &[u8]| {
+        let service = Service::plain(answer);
+        let gate = Gate::new(quick()).expect("a gate");
+        gate.send(&permission(&format!("http://{}", service.at)), &ask())
+    };
+    for answer in [
+        &b"HTTP/1.1 200 OK\r\n\r\n{\"cut\":"[..],
+        b"HTTP/1.0 200 OK\r\n\r\nok",
+        b"HTTP/1.1 200 OK\r\n\r\n",
+    ] {
+        assert_eq!(why(send(answer)), lost("answer_unreadable"));
+    }
+    let short = b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{\"cut\":";
+    assert_eq!(why(send(short)), lost("connection_lost"));
+    let chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n";
+    assert_eq!(send(chunked).expect("an answer").body, b"ok");
+    let empty = send(b"HTTP/1.1 204 No Content\r\n\r\n").expect("an answer");
+    assert_eq!((empty.status, empty.body.len()), (204, 0));
+}
+
+#[test]
+fn a_limit_without_end_is_not_a_limit_of_nothing() {
+    let service = Service::tls(certificates().server(true), OK);
+    let mut settings = Settings::default();
+    settings.limits.reach = Duration::MAX;
+    settings.limits.answer = Duration::MAX;
+    settings.limits.answer_bytes = usize::MAX;
+    let sent = send_to(&service, settings.clone());
+    assert!(sent.is_ok(), "{sent:?}");
+    let service = Service::plain(OK);
+    let gate = Gate::new(settings).expect("a gate");
+    let local = permission(&format!("http://{}", service.at));
+    let sent = gate.send(&local, &ask());
+    assert!(sent.is_ok(), "{sent:?}");
 }
 
 #[test]
