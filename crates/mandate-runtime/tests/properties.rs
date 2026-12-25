@@ -442,6 +442,30 @@ fn a_table_function_reads_every_row_and_keeps_its_origin() {
     assert_eq!(seen, 4);
 }
 
+#[test]
+fn model_output_keeps_the_origin_of_its_row() {
+    let mut random = Random(10);
+    let sources = random.sources();
+    let guess = Value::Record(Record::new([("n".to_owned(), 1.into_value())]).unwrap());
+    let reading = Record::new([("value".to_owned(), Value::Inferred(Box::new(guess.clone())))]);
+    let row = Value::Record(reading.unwrap()).with_sources(Some(&sources));
+    let taken = table::select(&[row], |row| row.field("value")).unwrap();
+    let expected = Value::Inferred(Box::new(guess.with_sources(Some(&sources))));
+    assert_eq!(taken, [expected]);
+    assert_eq!(taken[0].sources(), Some(&sources));
+    assert_eq!(taken[0].field("n"), Err(Fault::NotAccepted));
+    assert_eq!(taken[0].field("source"), Err(Fault::NotAccepted));
+    let json = Json::read(taken[0].to_canonical().as_bytes()).unwrap();
+    assert_eq!(Value::from_json(&json).as_ref(), Ok(&taken[0]));
+    let sets = table::check(&taken, |_| Ok::<_, Fault>(vec![])).unwrap();
+    assert_eq!(sets.accepted[0].sources(), Some(&sources));
+    let sets = table::check(&taken, |_| Ok::<_, Fault>(vec!["seen".to_owned()])).unwrap();
+    assert_eq!(sets.open[0].sources(), Some(&sources));
+    let key = |_: &Value| Ok::<_, Fault>(1.into_value());
+    let grouped = table::group(&taken, key, |_, rows| Ok(rows[0].clone())).unwrap();
+    assert_eq!(grouped, taken);
+}
+
 trait IntoValue {
     fn into_value(self) -> Value;
 }

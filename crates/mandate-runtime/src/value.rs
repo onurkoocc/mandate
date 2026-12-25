@@ -526,22 +526,26 @@ impl Value {
         found.ok_or(Fault::UnknownRecordField)
     }
 
-    /// The origins the value itself carries.
+    /// The origins the value itself carries, also as model output.
     #[must_use]
     pub fn sources(&self) -> Option<&Sources> {
         match self {
             Value::Row(row) => Some(&row.sources),
+            Value::Inferred(value) => value.sources(),
             _ => None,
         }
     }
 
     /// The value with `sources` before the origins it has. Only a record can
-    /// carry them.
+    /// carry them, also one that is model output.
     #[must_use]
     pub fn with_sources(self, sources: Option<&Sources>) -> Value {
         let (fields, own) = match self {
             Value::Record(fields) => (fields, None),
             Value::Row(row) => (row.fields, Some(row.sources)),
+            Value::Inferred(value) => {
+                return Value::Inferred(Box::new(value.with_sources(sources)));
+            }
             other => return other,
         };
         match Sources::union(sources.into_iter().chain(&own)) {
