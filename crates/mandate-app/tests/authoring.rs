@@ -122,7 +122,7 @@ fn a_model_tests_with_samples_and_recorded_answers() {
     };
     let (is_done, right) = test("samples/right.json");
     assert!(is_done, "{right:?}");
-    assert_eq!(text(&right, "state"), "waiting", "{right:?}");
+    assert_eq!(text(&right, "state"), "succeeded", "{right:?}");
     let (is_done, wrong) = test("samples/wrong.json");
     assert!(is_done, "{wrong:?}");
     assert_eq!(text(&wrong, "state"), "failed");
