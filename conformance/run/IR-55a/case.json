@@ -1,0 +1,294 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-55a",
+  "title": "A limit that is reached at a write with a business key asks before the claim or before the write, and the write is then sent once.",
+  "rules": [
+    "IR-55",
+    "JNL-86"
+  ],
+  "adapters": {
+    "adapters.csv.write_new_csv": {
+      "retry": "idempotent",
+      "key": "name"
+    }
+  },
+  "crash": [
+    {
+      "at": "after_commit",
+      "event": "operation_claimed",
+      "nth": 1
+    },
+    {
+      "at": "after_commit",
+      "event": "run_running",
+      "nth": 3
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": {
+        "no": "A-1",
+        "n": 1
+      },
+      "expect": {
+        "died": true
+      }
+    },
+    {
+      "do": "restart"
+    },
+    {
+      "do": "advance",
+      "by": "10m"
+    },
+    {
+      "do": "resume",
+      "run": "a",
+      "expect": {
+        "state": "waiting"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "raise_limits",
+      "limits": {
+        "asks": 1,
+        "seconds": 3600
+      },
+      "expect": {
+        "state": "succeeded"
+      }
+    },
+    {
+      "do": "start",
+      "run": "b",
+      "input": {
+        "no": "A-2",
+        "n": 1
+      },
+      "expect": {
+        "died": true
+      }
+    },
+    {
+      "do": "restart"
+    },
+    {
+      "do": "advance",
+      "by": "10m"
+    },
+    {
+      "do": "resume",
+      "run": "b",
+      "expect": {
+        "state": "waiting"
+      }
+    },
+    {
+      "do": "decide",
+      "run": "b",
+      "by": "ana",
+      "kind": "raise_limits",
+      "limits": {
+        "asks": 1,
+        "seconds": 3600
+      },
+      "expect": {
+        "state": "succeeded"
+      }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "operation_claimed",
+            "data": {
+              "command": "$w",
+              "operation": "$op"
+            }
+          },
+          {
+            "type": "budget_exceeded",
+            "data": {
+              "episode": 1,
+              "dimension": "seconds"
+            }
+          },
+          {
+            "type": "wait_opened",
+            "data": {
+              "command": "$b",
+              "kind": "budget",
+              "role": "owner"
+            }
+          },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": {
+              "command": "$b",
+              "kind": "raise_limits",
+              "terms": {
+                "limits": {
+                  "asks": 1,
+                  "seconds": 3600
+                }
+              }
+            }
+          },
+          {
+            "type": "limits_raised",
+            "data": {
+              "to": {
+                "asks": 1,
+                "seconds": 3600
+              }
+            }
+          },
+          "run_running",
+          {
+            "type": "action_prepared",
+            "data": {
+              "command": "$w",
+              "operation": "$op"
+            }
+          },
+          {
+            "type": "action_authorized",
+            "data": {
+              "command": "$w",
+              "by": "policy"
+            }
+          },
+          {
+            "type": "action_committed",
+            "data": {
+              "command": "$w",
+              "visit": 1
+            }
+          },
+          {
+            "type": "action_confirmed",
+            "data": {
+              "command": "$w",
+              "visit": 1
+            }
+          },
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": true
+            }
+          }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "budget_exceeded",
+            "data": {
+              "episode": 1,
+              "dimension": "seconds"
+            }
+          },
+          {
+            "type": "wait_opened",
+            "data": {
+              "command": "$b",
+              "kind": "budget",
+              "role": "owner"
+            }
+          },
+          "run_waiting",
+          {
+            "type": "decision_received",
+            "data": {
+              "command": "$b",
+              "kind": "raise_limits",
+              "terms": {
+                "limits": {
+                  "asks": 1,
+                  "seconds": 3600
+                }
+              }
+            }
+          },
+          {
+            "type": "limits_raised",
+            "data": {
+              "to": {
+                "asks": 1,
+                "seconds": 3600
+              }
+            }
+          },
+          "run_running",
+          {
+            "type": "operation_claimed",
+            "data": {
+              "command": "$w",
+              "operation": "$op"
+            }
+          },
+          {
+            "type": "action_prepared",
+            "data": {
+              "command": "$w",
+              "operation": "$op"
+            }
+          },
+          {
+            "type": "action_authorized",
+            "data": {
+              "command": "$w",
+              "by": "policy"
+            }
+          },
+          {
+            "type": "action_committed",
+            "data": {
+              "command": "$w",
+              "visit": 1
+            }
+          },
+          {
+            "type": "action_confirmed",
+            "data": {
+              "command": "$w",
+              "visit": 1
+            }
+          },
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": true
+            }
+          }
+        ]
+      }
+    },
+    "world": {
+      "adapters.csv.write_new_csv": {
+        "calls": 2,
+        "applied": 2
+      }
+    }
+  }
+}
