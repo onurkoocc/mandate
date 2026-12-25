@@ -1,0 +1,47 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-35",
+  "title": "Only the typed answer of the adapter proves that a write was refused.",
+  "rules": ["JNL-35"],
+  "script": [
+    { "on": "adapters.csv.write_new_csv", "nth": 1, "do": "refuse", "fault": "file_exists" },
+    { "on": "adapters.csv.write_new_csv", "nth": 2, "do": "error_before", "code": -32000 }
+  ],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "failed" } },
+    { "do": "start", "run": "b", "input": { "no": "A-2" }, "expect": { "state": "attention_required" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_rejected", "data": { "command": "$w", "visit": 1, "fault": "file_exists" } },
+          { "type": "run_failed", "data": { "fault": "file_exists" } }
+        ]
+      },
+      "b": {
+        "state": "attention_required",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_unknown", "data": { "command": "$w", "visit": 1 } },
+          { "type": "wait_opened", "data": { "command": "$r", "kind": "reconcile", "role": "owner", "action": "$w" } },
+          { "type": "run_attention_required", "data": { "reason": "open_actions" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 2, "applied": 0 } }
+  }
+}

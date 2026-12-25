@@ -1,0 +1,25 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D24",
+  "title": "A switch on an option from a file takes the arm that fits, also for the text None.",
+  "rules": ["IR-73"],
+  "defects": [24],
+  "old": [{ "probe": "D24: " }],
+  "inputs": { "people": { "file": "people.csv", "rows": [{ "who": null }, { "who": "Ada" }, { "who": "None" }] } },
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": ["nobody", "is Ada", "is None"],
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": ["nobody", "is Ada", "is None"] } }
+        ]
+      }
+    }
+  }
+}

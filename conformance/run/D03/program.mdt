@@ -1,0 +1,16 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+contract Known(b: Bool) {
+  accept known "It is yes or no" by static b or not b
+}
+
+workflow Case(ok: Bool) -> Text
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  let answer = verify ok against Known(ok)
+  if answer { "yes" } else { "no" }
+}

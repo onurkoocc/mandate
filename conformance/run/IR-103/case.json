@@ -1,0 +1,76 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-103",
+  "title": "Nobody is asked about a value that fails a check a machine can make.",
+  "rules": ["IR-103", "JNL-47"],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": { "m": { "$currency": "TRY", "$money": "100" } },
+      "expect": { "state": "failed" }
+    },
+    {
+      "do": "start",
+      "run": "b",
+      "input": { "m": { "$currency": "TRY", "$money": "99.99" } },
+      "expect": { "state": "waiting" }
+    },
+    {
+      "do": "decide",
+      "run": "b",
+      "by": "ana",
+      "kind": "approve",
+      "card": { "shows": ["99.99", "The owner agrees"] },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": { "command": "$v", "contract": "Seen", "criterion": "small", "passed": false }
+          },
+          { "type": "run_failed", "data": { "fault": "contract_unmet" } }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": { "$currency": "TRY", "$money": "99.99" },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": { "command": "$v", "contract": "Seen", "criterion": "small", "passed": true }
+          },
+          {
+            "type": "wait_opened",
+            "data": {
+              "command": "$q",
+              "kind": "approve",
+              "role": "owner",
+              "about": { "contract": "Seen", "criterion": "seen" }
+            }
+          },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "kind": "approve" } },
+          {
+            "type": "evidence_recorded",
+            "data": { "command": "$q", "contract": "Seen", "criterion": "seen", "passed": true }
+          },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": { "$currency": "TRY", "$money": "99.99" } } }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "defs": {
+    "Case": {
+      "body": { "result": { "op": "template", "parts": ["for ", { "name": "o", "op": "name" }] }, "steps": [] },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "o", "type": { "args": [{ "name": "Text" }], "name": "Option" } }],
+      "returns": { "name": "Text" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

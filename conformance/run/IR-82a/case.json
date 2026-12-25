@@ -1,0 +1,49 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-82a",
+  "title": "A decimal that does not fit stops the run and is not rounded.",
+  "rules": ["IR-82"],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "d": { "$dec": "0.000000001" } }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "input": { "d": { "$dec": "0.0000000001" } }, "expect": { "state": "failed" } },
+    {
+      "do": "start",
+      "run": "c",
+      "input": { "d": { "$dec": "99999999999999999999" } },
+      "expect": { "state": "failed" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": { "$dec": "0.000000000000000001" },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": { "$dec": "0.000000000000000001" } } }
+        ]
+      },
+      "b": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "overflow" } }
+        ]
+      },
+      "c": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "overflow" } }
+        ]
+      }
+    }
+  }
+}

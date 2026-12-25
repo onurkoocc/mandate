@@ -1,0 +1,44 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D05a",
+  "title": "A second argument of a contract reaches it: 5 passes a limit of 5 and 6 does not.",
+  "rules": ["IR-90"],
+  "defects": [5],
+  "old": [{ "probe": "D05: a named limit" }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "n": 5 }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "input": { "n": 6 }, "expect": { "state": "failed" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 5,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": { "contract": "Small", "criterion": "small", "passed": true, "command": "$v" }
+          },
+          { "type": "run_succeeded", "data": { "result": 5 } }
+        ]
+      },
+      "b": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": { "contract": "Small", "criterion": "small", "passed": false, "command": "$v" }
+          },
+          { "type": "run_failed", "data": { "fault": "contract_unmet" } }
+        ]
+      }
+    }
+  }
+}

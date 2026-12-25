@@ -1,0 +1,30 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D19a",
+  "title": "A role that may not see a value is not asked to sign for it.",
+  "rules": ["IR-103", "DEC-54", "DEC-60"],
+  "defects": [19],
+  "old": [
+    {
+      "source": "runtime/src/runtime.ts:2089-2106",
+      "shows": "a decision is taken with no look at whether its role was shown the value"
+    }
+  ],
+  "sees": { "clerk": "internal" },
+  "inputs": { "claims": { "file": "claims.csv", "rows": [{ "no": "C-1" }] } },
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "failed" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "not_visible_to_role" } }
+        ]
+      }
+    }
+  }
+}

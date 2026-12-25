@@ -1,0 +1,99 @@
+mandate @ 1.0
+module office.tour @ 2.1.0
+use adapters.csv.{read_csv, write_new_csv}
+use adapters.efatura.{read_efatura}
+use adapters.excel.{sheet, write_new_workbook}
+use adapters.text.{read_text_folder}
+use adapters.tr_checks.{valid_iban, valid_tckn, valid_vkn}
+use std.table.{all, any, ask_each, desc, filter, first, group, match_exact, max, min, select, sort, sum, unique}
+
+role clerk "Clerk"
+role chief "Chief"
+input invoices: Folder "Invoices" class restricted
+input rates: File "Rates" class public
+input notes: Folder "Notes"
+input claims: File "Claims" class internal
+output reports: Folder "Results"
+
+const VAT: Dec = 0.20
+const LIMIT: Money<TRY> = 750.00 TRY
+const NOBODY: Option<Text> = None
+const holidays: List<Date> = [date("2026-10-29"), date("2027-01-01")]
+
+type Claim = {
+  no: Text "Claim no" where starts_with(no, "C") and len(no) == 6,
+  day: Date "Day",
+  amount: Money "Amount" currency "Unit" where currency(amount) in [TRY, USD],
+  share: Option<Dec> "Share" where share <= 1,
+  person: Option<Text> "Person",
+  urgent: Bool "Urgent",
+}
+type Rate = { unit: Currency "Unit", month: Month "Month", rate: Dec "Rate" }
+type State = enum { fine, late "Late", unknown "Unknown" }
+type Row = { no: Text, tax: Money<TRY>, days: Int, state: State, origin: SourceRef }
+type Total = { state: State, count: Int, tax: Money<TRY>, least: Option<Money<TRY>>, most: Option<Money<TRY>> }
+
+contract Approved(rows: Table<Row>, limit: Money<TRY>) {
+  accept total "The total is under the limit" by static sum(rows, r => r.tax) <= limit
+  accept seen "The chief agrees" by human.approve(role: chief)
+}
+contract SameUnit(c: Claim, r: Rate) {
+  accept month "The rate is of the month" by static r.month == month_of(c.day)
+}
+
+fn state(days: Int) -> State {
+  if days < 0 { stop "a day after today: {days}" }
+  if days == 0 { State.fine } else if days <= 5 { State.late } else if days <= 9000 { State.unknown } else { stop "too long ago" }
+}
+fn tax(m: Money, rate: Dec) -> Money<TRY> {
+  let own = if currency(m) == TRY { portion(m, 1, 1, down) } else { convert(m, rate, TRY, half_even) }
+  portion(own, VAT, 1 + VAT, half_up)
+}
+fn person(c: Claim) -> Text {
+  let who = if contains(c.no, "X") { NOBODY } else if c.no == "C00000" { Some("") } else { c.person }
+  switch who { Some(p) => if valid_vkn(p) or valid_tckn(p) or valid_iban(p) { p } else { "" }, None => "" }
+}
+fn sign(k: InvoiceKind) -> Int { switch k { sale => 1, refund => -1 } }
+fn code(t: Text) -> Text {
+  let clean = normalize(trim(replace(t, "-", "")))
+  "{upper(slice(clean, 0, 2))}{digits(clean)}{lower(clean)}{lower_en(clean)} \"\{{join([clean, "a"], ", ")}\\\n"
+}
+fn numbers(a: Int, b: Int) -> Dec {
+  round(ratio(div(a, b) * 10 - mod(a, b), abs(-b), 4, half_up) * 1.5, 2, half_even)
+}
+
+workflow Tour(today: Date, budget: Option<Money<TRY>>) -> Receipt
+  owner clerk
+  caps [fs.read(notes), fs.write_new(reports), fs.read(rates), fs.read(claims), fs.read(invoices)]
+  budget { time: 2h, asks: 12 }
+{
+  let c = read_csv(claims, as: Claim)
+  let n = read_text_folder(notes)
+  let r = read_csv(rates, as: Rate)
+  let e = read_efatura(invoices, currency: TRY)
+  let u = unique(c.rows, by: x => x.no)
+  if any(u.repeated, x => x.urgent == true) { stop "an urgent claim is there twice" }
+  ignore(u.repeated, "the first claim counts")
+  let m = match_exact(u.kept, r.rows, left_key: x => { unit: currency(x.amount), month: month_of(x.day) },
+            right_key: x => { unit: x.unit, month: x.month }, accept: SameUnit, many: left)
+  ignore(m.only_right, "rates that no claim needs")
+  let rows = select(m.matched, x => Row { ...x.left, tax: tax(x.left.amount, x.right.rate), days: days_between(x.left.day, today),
+               state: state(workdays(x.left.day, today, holidays)), origin: x.left.source })
+  let old = filter(rows, x => not (x.days < 90 and add_days(today, -x.days) >= first_day(month("2026-01"))) and today != last_day(month_of(add_months(today, -1))))
+  let named = select(filter(c.rows, x => is_some(x.person) and not is_none(x.share)), x => { no: code(x.no), person: person(x), order: numbers(7, 2) })
+  let signed = select(e.rows, i => { no: i.invoice_no, sign: sign(i.kind) })
+  let latest = if all(n.rows, d => mentions(d.text, "C00001")) { must(first(rows), "no row").days } else { 0 }
+  ignore(m.only_left, "a claim without a rate is asked about next month")
+  let bound = or_else(budget, LIMIT)
+  let go = ask(role: clerk, question: "Write {len(old)} old claims too?", answer: Bool)
+  let paid = ask_each(m.ambiguous, role: chief, question: a => "Tax of {a.key.month}?", answer: Money<TRY>, max: 10)
+  verify rows against Approved(rows, bound)
+  write_new_csv(reports, "claims-{today}.csv", sort(if go { rows } else { filter(rows, x => x.days < 90) }, x => x.state, desc(x => x.tax)))
+  write_new_workbook(reports, "totals.xlsx", [
+    sheet("Totals", group(rows, by: x => x.state, as: (k, g) => Total {
+      state: k, count: len(g), tax: sum(g, x => x.tax), least: min(g, x => x.tax), most: max(g, x => x.tax) })),
+    sheet("People", named), sheet("Invoices", signed), sheet("Latest", [{ days: latest }]),
+    sheet("Answers", select(paid, a => { unit: a.row.key.unit, tax: a.answer })),
+    sheet("Unreadable", c.rejected + r.rejected + e.rejected + n.rejected),
+  ])
+}

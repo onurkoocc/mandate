@@ -1,0 +1,27 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": {
+          "cond": { "name": "n", "op": "name" },
+          "else": { "result": { "op": "text", "value": "no" }, "steps": [] },
+          "op": "if",
+          "then": { "result": { "op": "text", "value": "yes" }, "steps": [] }
+        },
+        "steps": []
+      },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "n", "type": { "name": "Int" } }],
+      "returns": { "name": "Text" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

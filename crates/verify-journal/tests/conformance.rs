@@ -62,7 +62,7 @@ fn journal_cases() -> (Vec<Case>, usize) {
     let mut dirs: Vec<PathBuf> = fs::read_dir(repo().join("conformance"))
         .expect("the conformance directory")
         .map(|entry| entry.expect("an entry").path())
-        .filter(|path| path.is_dir())
+        .filter(|path| path.is_dir() && !path.ends_with("run"))
         .collect();
     dirs.sort();
     let total = dirs.len();

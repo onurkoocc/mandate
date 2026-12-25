@@ -1,0 +1,39 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "DEC-58",
+  "title": "An answer after the deadline that the person was shown is refused, and the question ends.",
+  "rules": ["DEC-58"],
+  "answer_within": "1h",
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "meanwhile": [{ "do": "advance", "by": "61m" }],
+      "expect": { "refused": "expired" }
+    },
+    { "do": "tick" }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_refused", "later": "61m", "data": { "command": "$q", "reason": "expired" } },
+          { "type": "wait_expired", "data": { "command": "$q" } },
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "answer_expired" } }
+        ]
+      }
+    }
+  }
+}

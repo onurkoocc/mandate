@@ -1,0 +1,43 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "CAN-44",
+  "title": "What may be personal stands in no event, and no plain digest of it stands anywhere.",
+  "rules": ["CAN-44", "JNL-8", "DEC-5"],
+  "people": { "ana": { "name": "Made-up Person", "roles": ["owner", "clerk"] } },
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "SECRET-1" }, "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "answer", "value": true, "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "payload": true } },
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "absent": {
+      "events": ["SECRET-1", "Made-up Person", "Results"],
+      "export": [
+        "Made-up Person",
+        "sha256:b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "sha256:62fbf9bde16fc88c8bb8a341d045a230eee29415f3efb1aeb020ffd8730ffee4",
+        "sha256:0d34b72767b72a19c31f636ce9b7b36e54008f0e47b133872a21e891d2370f6c"
+      ]
+    }
+  }
+}

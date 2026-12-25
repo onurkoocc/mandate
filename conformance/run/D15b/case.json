@@ -1,0 +1,41 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D15b",
+  "title": "A run that a live process drives is not taken from it.",
+  "rules": ["JNL-23"],
+  "defects": [15],
+  "old": [
+    {
+      "source": "runtime/src/journal.ts:628-642",
+      "shows": "whoever acquires gets the run; nobody asks whether its owner lives"
+    }
+  ],
+  "script": [
+    {
+      "on": "adapters.csv.write_new_csv",
+      "do": "apply",
+      "meanwhile": [{ "do": "resume", "run": "a", "worker": "another", "expect": { "refused": "run_is_driven" } }]
+    }
+  ],
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 1 } }
+  }
+}

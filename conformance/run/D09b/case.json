@@ -1,0 +1,14 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D09b",
+  "title": "A type that holds itself is refused and does not exhaust the reader.",
+  "rules": ["IR-23"],
+  "defects": [9],
+  "old": [{ "probe": "D09: a type" }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "cycle" } },
+    { "do": "start", "run": "a", "program": "ir", "expect": { "refused": "cycle" } }
+  ],
+  "expect": { "nothing": true }
+}

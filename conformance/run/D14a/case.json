@@ -1,0 +1,24 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D14a",
+  "title": "A worker that lost its run records no evidence.",
+  "rules": ["JNL-23", "JNL-46"],
+  "defects": [14],
+  "old": [{ "probe": "D14: a permission and an evidence record" }],
+  "interrupt": [
+    {
+      "after_commit": "run_running",
+      "meanwhile": [
+        { "do": "advance", "by": "10m" },
+        { "do": "resume", "run": "a", "worker": "another", "expect": { "died": true } }
+      ]
+    }
+  ],
+  "crash": [{ "at": "after_commit", "event": "lease_acquired", "nth": 2 }],
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "refused": "stale_lease" } }],
+  "expect": {
+    "runs": { "a": { "state": "running", "journal": ["run_accepted", "package_approved", "run_running"] } },
+    "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } }
+  }
+}

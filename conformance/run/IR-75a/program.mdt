@@ -1,0 +1,13 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+type Small = { a: Int, b: Int }
+
+workflow Case(n: Int) -> Small
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  Small { a: n }
+}

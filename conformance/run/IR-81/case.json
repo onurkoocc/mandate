@@ -1,0 +1,18 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-81",
+  "title": "Two texts are not added.",
+  "rules": ["IR-81"],
+  "steps": [
+    { "do": "check", "expect": { "refused": "type_error" } },
+    {
+      "do": "start",
+      "run": "a",
+      "program": "ir",
+      "input": { "a": "a", "b": "b" },
+      "expect": { "refused": "type_error" }
+    }
+  ],
+  "expect": { "nothing": true }
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-52a",
+  "title": "A value made from several has the highest class of them, and restricted data reaches no model.",
+  "rules": ["IR-52"],
+  "inputs": {
+    "notes": { "texts": { "a.txt": "1" } },
+    "claims": { "file": "claims.csv", "rows": [{ "no": "PRIVATE-1" }] }
+  },
+  "model": [],
+  "steps": [
+    { "do": "check", "expect": { "refused": "class_above_max" } },
+    { "do": "start", "run": "a", "program": "ir", "expect": { "refused": "class_above_max" } }
+  ],
+  "expect": { "model": { "calls": 0, "never": ["PRIVATE-1"] } }
+}

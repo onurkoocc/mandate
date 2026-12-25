@@ -1,0 +1,14 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D08a",
+  "title": "A function of the program cannot take the name of a write.",
+  "rules": ["IR-21"],
+  "defects": [8],
+  "old": [{ "probe": "D08: " }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "name_taken" } },
+    { "do": "start", "run": "a", "program": "ir", "input": { "n": 1 }, "expect": { "refused": "name_taken" } }
+  ],
+  "expect": { "nothing": true }
+}

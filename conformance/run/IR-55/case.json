@@ -1,0 +1,25 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-55",
+  "title": "A run stops with the name of the limit before the step that would pass it, when nobody may be asked.",
+  "rules": ["IR-55"],
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [],
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "failed" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "budget_exceeded", "data": { "episode": 1, "dimension": "tokens" } },
+          { "type": "run_failed", "data": { "fault": "tokens" } }
+        ]
+      }
+    },
+    "model": { "calls": 0 }
+  }
+}

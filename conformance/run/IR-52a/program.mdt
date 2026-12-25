@@ -1,0 +1,26 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{read_csv}
+use adapters.text.{read_text_folder}
+use std.table.{first, infer_each}
+
+role owner "Owner"
+input notes: Folder "Notes" class public
+input claims: File "Claims" class restricted
+type Claim = { no: Text }
+type Got = { no: Text }
+
+workflow Case() -> Int
+  owner owner
+  caps [fs.read(notes), fs.read(claims), model.infer(max_class: confidential)]
+  budget { time: 5m, tokens: 100k, spend: 1.00 USD }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none")
+  let c = read_csv(claims, as: Claim)
+  ignore(c.rejected, "none")
+  let secret = must(first(c.rows), "no claim").no
+  let r = infer_each(d.rows, as: Got, give: x => "{x.text} {secret}", prompt: "Read it.")
+  ignore(r.failed, "counted")
+  len(r.done)
+}

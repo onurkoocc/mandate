@@ -1,0 +1,12 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-101a",
+  "title": "A verify releases its value and none of its other arguments.",
+  "rules": ["IR-101"],
+  "steps": [
+    { "do": "check", "expect": { "refused": "not_accepted" } },
+    { "do": "start", "run": "a", "program": "ir", "input": { "n": 1 }, "expect": { "refused": "not_accepted" } }
+  ],
+  "expect": { "nothing": true }
+}

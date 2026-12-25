@@ -1,0 +1,33 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": {
+          "fn": "not",
+          "op": "unary",
+          "value": {
+            "fn": "in",
+            "left": { "op": "int", "value": 1 },
+            "op": "binary",
+            "right": { "name": "xs", "op": "name" }
+          }
+        },
+        "steps": []
+      },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [
+        { "name": "xs", "type": { "args": [{ "args": [{ "name": "Int" }], "name": "List" }], "name": "Option" } }
+      ],
+      "returns": { "name": "Bool" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

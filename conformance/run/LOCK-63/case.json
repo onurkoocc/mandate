@@ -1,0 +1,12 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-63",
+  "title": "A run with a limit in money does not start without prices.",
+  "rules": ["LOCK-63"],
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [],
+  "tariff": null,
+  "steps": [{ "do": "start", "run": "a", "expect": { "refused": "no_tariff" } }],
+  "expect": { "model": { "calls": 0 } }
+}

@@ -1,0 +1,86 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-97",
+  "title": "Every row of a match is in one set, and many: left judges each left row alone.",
+  "rules": ["IR-97"],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": {
+        "l": [
+          { "k": "a", "n": 1 },
+          { "k": "b", "n": 1 },
+          { "k": "c", "n": 1 },
+          { "k": "c", "n": 2 },
+          { "k": "q", "n": 1 },
+          { "k": "q", "n": 1 }
+        ],
+        "r": [{ "k": "a", "n": 1 }, { "k": "b", "n": 2 }, { "k": "c", "n": 1 }, { "k": "z", "n": 1 }]
+      },
+      "expect": { "state": "succeeded" }
+    },
+    {
+      "do": "start",
+      "run": "b",
+      "program": "other",
+      "input": {
+        "l": [
+          { "k": "a", "n": 1 },
+          { "k": "b", "n": 1 },
+          { "k": "c", "n": 1 },
+          { "k": "c", "n": 2 },
+          { "k": "q", "n": 1 },
+          { "k": "q", "n": 1 }
+        ],
+        "r": [{ "k": "a", "n": 1 }, { "k": "b", "n": 2 }, { "k": "c", "n": 1 }, { "k": "z", "n": 1 }]
+      },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": { "left": 2, "matched": [1], "open": ["b 1 1 The numbers agree", "c 2 1 "], "right": 1 },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": { "left": 2, "matched": [1], "open": ["b 1 1 The numbers agree", "c 2 1 "], "right": 1 }
+            }
+          }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": {
+          "left": 2,
+          "matched": [1, 1],
+          "open": ["b 1 1 The numbers agree", "c 1 1 The numbers agree"],
+          "right": 1
+        },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": {
+                "left": 2,
+                "matched": [1, 1],
+                "open": ["b 1 1 The numbers agree", "c 1 1 The numbers agree"],
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

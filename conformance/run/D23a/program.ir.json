@@ -1,0 +1,27 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": {
+          "fn": "*",
+          "left": { "name": "a", "op": "name" },
+          "op": "binary",
+          "right": { "op": "dec", "value": "1.18" }
+        },
+        "steps": []
+      },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "a", "type": { "currency": "TRY", "name": "Money" } }],
+      "returns": { "currency": "TRY", "name": "Money" }
+    },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

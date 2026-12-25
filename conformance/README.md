@@ -16,6 +16,9 @@ read by the TypeScript runtime's tests.
 A journal case (J01–J16) is a claim about a journal verifier instead: this export
 of a run's journal, under these public keys, gives this report (spec/journal.md).
 
+The cases of `conformance/run/` are claims about a runtime, with a format and a
+runner of their own (`conformance/run/README.md`).
+
 ## Layout
 
 One directory per case: `conformance/<id>/`. It holds `case.json` and the case's

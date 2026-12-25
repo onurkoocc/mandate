@@ -1,0 +1,16 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+contract Seen(m: Money<TRY>) {
+  accept seen "The owner agrees" by human.approve(role: owner)
+  accept small "It is small" by static m < 100.00 TRY
+}
+
+workflow Case(m: Money<TRY>) -> Money<TRY>
+  owner owner
+  caps []
+  budget { time: 5m, asks: 1 }
+{
+  verify m against Seen(m)
+}

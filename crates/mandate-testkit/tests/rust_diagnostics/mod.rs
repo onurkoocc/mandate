@@ -27,7 +27,7 @@ use crate::outputs;
 use mandate_ir::{Diagnostic, JsObject, JsValue, Value};
 use mandate_syntax::{SourceKind, kind_of, load};
 use mandate_testkit::rust_vectors::vector_text;
-use mandate_testkit::{parse_json, read_json, repo_path, subdirectories};
+use mandate_testkit::{conformance_cases, parse_json, read_json, repo_path};
 
 /// The front door of a case, as `doorOf` names it.
 pub fn door_of(case: &Value) -> &'static str {
@@ -267,7 +267,7 @@ pub fn hold(v: &Vectors<'_>) {
     // The compile cases of the language, by name.
     let mut cases: Vec<JsValue> = Vec::new();
     let mut by_door: BTreeMap<&str, usize> = BTreeMap::new();
-    for id in subdirectories("conformance").expect("the conformance directory") {
+    for id in conformance_cases().expect("the conformance directory") {
         let case = read_json(&format!("conformance/{id}/case.json")).expect("a case");
         let ours = case.get("language").and_then(Value::as_str) == Some(v.language);
         if !ours || case.get("kind").and_then(Value::as_str) != Some("compile") {

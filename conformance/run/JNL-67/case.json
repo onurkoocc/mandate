@@ -1,0 +1,36 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-67",
+  "title": "An export taken while the run works is whole and verifies.",
+  "rules": ["JNL-67"],
+  "script": [
+    {
+      "on": "adapters.csv.write_new_csv",
+      "do": "apply",
+      "meanwhile": [{ "do": "verify", "run": "a", "expect": { "report": "verified" } }]
+    }
+  ],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "succeeded" } },
+    { "do": "verify", "run": "a", "expect": { "report": "verified" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

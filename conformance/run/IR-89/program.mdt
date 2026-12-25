@@ -1,0 +1,16 @@
+mandate @ 1.0
+module test.case @ 1.0
+use std.table.{group, match_exact, select}
+
+role owner "Owner"
+type Row = { k: Text, n: Int }
+type Got = { matched: List<Int>, left: List<Int>, right: List<Int>, twice: List<Text>, groups: List<Text> }
+
+workflow Case(l: Table<Row>, r: Table<Row>) -> Got
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  let m = match_exact(l, r, left_key: x => x.k, right_key: x => x.k)
+  Got { matched: select(m.matched, x => x.left.n), left: select(m.only_left, x => x.n), right: select(m.only_right, x => x.n), twice: select(m.ambiguous, x => x.key), groups: select(group(l, by: x => x.k, as: (k, g) => { k: k }), x => x.k) }
+}

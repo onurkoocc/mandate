@@ -1,0 +1,38 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-102",
+  "title": "A model is given the prompt and one row, and an answer that does not fit puts its row aside.",
+  "rules": ["IR-102"],
+  "inputs": { "notes": { "texts": { "a.txt": "ROW-1", "b.txt": "ROW-2", "c.txt": "ROW-3", "d.txt": "ROW-4" } } },
+  "model": [
+    { "raw": "{\"no\":\"\",\"note\":null,\"fee\":{\"amount\":\"1.5\",\"currency\":\"TRY\"}}" },
+    { "raw": "{\"note\":\"x\",\"fee\":{\"amount\":\"1.5\",\"currency\":\"TRY\"}}" },
+    { "raw": "{\"no\":\"3\",\"note\":null,\"fee\":{\"amount\":\"1.555\",\"currency\":\"TRY\"}}" },
+    { "raw": "{\"no\":\"4\",\"fee\":{\"amount\":\"2\",\"currency\":\"TRY\"}}" }
+  ],
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": "2 b.txt,c.txt",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": "2 b.txt,c.txt" } }
+        ]
+      }
+    },
+    "model": {
+      "calls": 4,
+      "given": [
+        { "prompt": "Read it.", "give": "ROW-1" },
+        { "prompt": "Read it.", "give": "ROW-2" },
+        { "prompt": "Read it.", "give": "ROW-3" },
+        { "prompt": "Read it.", "give": "ROW-4" }
+      ]
+    }
+  }
+}

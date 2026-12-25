@@ -1,0 +1,32 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D18a",
+  "title": "A halt during one row of many starts no other row.",
+  "rules": ["JNL-36", "JNL-82"],
+  "defects": [18],
+  "old": [
+    {
+      "source": "runtime/src/interp.ts:630-633",
+      "shows": "a hard error or a halt in one branch does not stop the others that are at work"
+    }
+  ],
+  "inputs": { "notes": { "texts": { "a.txt": "1", "b.txt": "2", "c.txt": "3" } } },
+  "model": [{ "raw": "{\"no\":\"1\",\"n\":1}", "meanwhile": [{ "do": "halt" }] }],
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "cancelled" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "cancelled",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "cancel_requested", "data": { "by": "halt" } },
+          "run_cancelled"
+        ]
+      }
+    },
+    "model": { "calls": 1 }
+  }
+}

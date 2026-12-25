@@ -52,8 +52,8 @@ use common::{
 use mandate_ir::{JsValue, Value, canonicalize, parse, stringify};
 use mandate_syntax::SourceKind;
 use mandate_testkit::{
-    Miss, check_pending, item_name, omission, read_json, repo_path, run_held_gate, rust_only,
-    subdirectories,
+    Miss, check_pending, conformance_cases, item_name, omission, read_json, repo_path,
+    run_held_gate, rust_only,
 };
 
 /// The items the Rust compiler does not give yet: none. What the list is for
@@ -433,7 +433,7 @@ fn the_header_of_a_text_that_does_not_read() {
 #[test]
 fn conformance_gate() {
     check_pending(PENDING).expect("the pending list");
-    let dirs = subdirectories("conformance").expect("the conformance directory");
+    let dirs = conformance_cases().expect("the conformance directory");
     let mut items: Vec<(String, Case)> = Vec::new();
     let mut skipped: BTreeMap<&str, usize> = BTreeMap::new();
     for id in &dirs {

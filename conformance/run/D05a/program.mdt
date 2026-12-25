@@ -1,0 +1,15 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+contract Small(n: Int, limit: Int) {
+  accept small "It is within the limit" by static n <= limit
+}
+
+workflow Case(n: Int) -> Int
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  verify n against Small(n, 5)
+}

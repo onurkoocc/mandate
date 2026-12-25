@@ -1,0 +1,17 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.text.{read_text_folder}
+use std.table.{first}
+
+role owner "Owner"
+input notes: Folder "Notes"
+
+workflow Case() -> Text
+  owner owner
+  caps [fs.read(notes)]
+  budget { time: 5m }
+{
+  let d = read_text_folder(notes)
+  ignore(d.rejected, "none")
+  must(first(d.rows), "no note").text
+}

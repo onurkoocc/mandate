@@ -1,0 +1,35 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-24",
+  "title": "The package names no path, person or secret, and the binding holds only the name of a secret.",
+  "rules": ["LOCK-24", "LOCK-54"],
+  "people": { "ana": { "name": "Made-up Person", "roles": ["owner"] } },
+  "secrets": { "adapters.csv": { "token": { "entry": "made-up-entry", "value": "made-up-secret" } } },
+  "folders": { "out": "/made-up-folder" },
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "absent": {
+      "events": ["made-up-folder"],
+      "package": ["Made-up Person", "made-up-secret", "made-up-entry", "made-up-folder"],
+      "binding": ["Made-up Person", "made-up-secret", "made-up-folder"],
+      "export": ["made-up-secret"]
+    }
+  }
+}

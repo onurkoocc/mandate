@@ -1,0 +1,67 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-76",
+  "title": "Evaluation goes from left to right, named arguments by name, and only as far as it must.",
+  "rules": ["IR-76"],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "n": 0 }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "input": { "n": 5 }, "expect": { "state": "succeeded" } },
+    {
+      "do": "start",
+      "run": "c",
+      "program": "other",
+      "input": { "x": null, "left": true },
+      "expect": { "state": "failed" }
+    },
+    {
+      "do": "start",
+      "run": "d",
+      "program": "other",
+      "input": { "x": null, "left": false },
+      "expect": { "state": "failed" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 1,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 1 } }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": 2,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 2 } }
+        ]
+      },
+      "c": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "stopped", "detail": "first" } }
+        ]
+      },
+      "d": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "stopped", "detail": "a" } }
+        ]
+      }
+    }
+  }
+}

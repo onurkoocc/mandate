@@ -1,0 +1,23 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-104",
+  "title": "More rows than max stop the run before the first question.",
+  "rules": ["IR-104"],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "xs": [{ "no": "1" }, { "no": "2" }] }, "expect": { "state": "failed" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "too_many_questions" } }
+        ]
+      }
+    }
+  }
+}

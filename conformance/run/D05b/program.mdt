@@ -1,0 +1,13 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+fn pair(a: Int, b: Int) -> Int { a * 10 + b }
+
+workflow Case(n: Int) -> Int
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  pair(b: n)
+}

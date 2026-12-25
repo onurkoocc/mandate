@@ -1,0 +1,40 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D23a",
+  "title": "Money times a decimal needs a written rounding.",
+  "rules": ["IR-81"],
+  "defects": [23],
+  "old": [{ "probe": "D23: " }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "type_error" } },
+    {
+      "do": "start",
+      "run": "a",
+      "program": "ir",
+      "input": { "a": { "$currency": "TRY", "$money": "10.05" } },
+      "expect": { "refused": "type_error" }
+    },
+    {
+      "do": "start",
+      "run": "b",
+      "program": "other",
+      "input": { "a": { "$currency": "TRY", "$money": "10.05" } },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "b": {
+        "state": "succeeded",
+        "result": { "$currency": "TRY", "$money": "11.86" },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": { "$currency": "TRY", "$money": "11.86" } } }
+        ]
+      }
+    }
+  }
+}

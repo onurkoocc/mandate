@@ -1,0 +1,28 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-45",
+  "title": "A row from a file that fails a where is rejected with its reason, and an empty option is not tested.",
+  "rules": ["IR-45"],
+  "inputs": {
+    "claims": {
+      "file": "claims.csv",
+      "rows": [{ "no": "1", "share": "0.5" }, { "no": "2", "share": null }, { "no": "3", "share": "1.5" }]
+    }
+  },
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 21,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 21 } }
+        ]
+      }
+    }
+  }
+}

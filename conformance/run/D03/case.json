@@ -1,0 +1,45 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D03",
+  "title": "A verified no is a no.",
+  "rules": ["IR-74"],
+  "defects": [3],
+  "old": [{ "probe": "D03: " }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "ok": false }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "input": { "ok": true }, "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": "no",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": { "contract": "Known", "criterion": "known", "passed": true, "command": "$v", "subject": false }
+          },
+          { "type": "run_succeeded", "data": { "result": "no" } }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": "yes",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": { "contract": "Known", "criterion": "known", "passed": true, "command": "$v", "subject": true }
+          },
+          { "type": "run_succeeded", "data": { "result": "yes" } }
+        ]
+      }
+    }
+  }
+}

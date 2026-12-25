@@ -1,0 +1,20 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{read_csv}
+use std.table.{group, select}
+
+role owner "Owner"
+input claims: File "Claims"
+type Claim = { who: Text, n: Int }
+type Sum = { who: Text, from: SourceRef }
+
+workflow Case() -> List<Sum>
+  owner owner
+  caps [fs.read(claims)]
+  budget { time: 5m }
+{
+  let c = read_csv(claims, as: Claim)
+  ignore(c.rejected, "none")
+  let g = group(c.rows, by: x => x.who, as: (k, rows) => { who: k })
+  select(g, x => Sum { who: x.who, from: x.source })
+}

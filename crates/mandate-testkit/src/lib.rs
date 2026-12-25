@@ -23,8 +23,8 @@
 //! two modules hold it, its files written again only with
 //! `MANDATE_UPDATE_0_7=1`.
 //!
-//! It is a dev-dependency only, and it may read files and the environment;
-//! the library crates may not. Every function returns its failures as text
+//! It is a dev-dependency, and a dependency of `mandate-conformance` alone. It
+//! may read files and the environment; the library crates may not. Every function returns its failures as text
 //! instead of panicking: under `scripts/wasi-test.mjs` a panic aborts the
 //! whole test executable, so a test collects what failed and fails once.
 //!
@@ -173,6 +173,18 @@ fn entries(rel: &str, dirs: bool) -> Result<Vec<String>, String> {
 /// When it cannot be listed.
 pub fn subdirectories(rel: &str) -> Result<Vec<String>, String> {
     entries(rel, true)
+}
+
+/// The names of the compiler and journal cases of `conformance/`, sorted. The
+/// run cases of `conformance/run/` have a format and a runner of their own.
+///
+/// # Errors
+///
+/// When the directory cannot be listed.
+pub fn conformance_cases() -> Result<Vec<String>, String> {
+    let mut names = subdirectories("conformance")?;
+    names.retain(|name| name != "run");
+    Ok(names)
 }
 
 /// The names of the files in the repository directory `rel`, sorted.

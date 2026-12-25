@@ -1,0 +1,13 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+fn write_new_csv(n: Int) -> Int { n }
+
+workflow Case(n: Int) -> Int
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  write_new_csv(n)
+}

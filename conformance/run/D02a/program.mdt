@@ -1,0 +1,14 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+type Qty = { n: Int where n >= 1 and n <= 10 }
+fn made(n: Int) -> Qty { Qty { n: n + 1 } }
+
+workflow Case(n: Int) -> Int
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  made(n).n
+}

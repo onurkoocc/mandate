@@ -1,0 +1,13 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+type Way = enum { pay, wait, drop }
+
+workflow Case(w: Way) -> Int
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  switch w { pay => 1, wait => 2 }
+}

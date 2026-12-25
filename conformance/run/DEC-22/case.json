@@ -1,0 +1,43 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "DEC-22",
+  "title": "A key registered through the browser is not called hardware.",
+  "rules": ["DEC-22", "DEC-59"],
+  "people": { "ana": { "roles": ["owner", "clerk"], "key": "webauthn-ed25519", "counter": 0 } },
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    {
+      "do": "decide",
+      "run": "a",
+      "by": "ana",
+      "kind": "answer",
+      "value": true,
+      "card": { "never": ["hardware"] },
+      "expect": { "state": "succeeded" }
+    },
+    {
+      "do": "verify",
+      "run": "a",
+      "expect": { "report": "verified", "protection": { "authenticator": 2, "software": 0 }, "never": ["hardware"] }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "answer" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "payload": true } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D11a",
+  "title": "A cancel does not turn a write with no answer into one that never happened.",
+  "rules": ["JNL-36", "JNL-37"],
+  "defects": [11],
+  "old": [
+    {
+      "trace": "github/resolves-an-action-that-never-took-effect-when-the-00934b43",
+      "shows": "a cancel that finds nothing in a list closes the action as cancelled"
+    }
+  ],
+  "adapters": {
+    "adapters.csv.write_new_csv": { "retry": "reconcilable", "key": "name", "reconcile": "find_csv" },
+    "adapters.csv.find_csv": { "effect": "read_only", "retry": "read_only" }
+  },
+  "script": [{ "on": "adapters.csv.write_new_csv", "do": "lost_after" }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "attention_required" } },
+    { "do": "cancel", "run": "a", "expect": { "state": "attention_required" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "attention_required",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "reconcilable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_unknown", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_attention_required", "data": { "reason": "open_actions" } },
+          "cancel_requested"
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 1 } }
+  }
+}

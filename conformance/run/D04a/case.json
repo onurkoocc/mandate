@@ -1,0 +1,14 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D04a",
+  "title": "An empty option has no length.",
+  "rules": ["IR-83"],
+  "defects": [4],
+  "old": [{ "probe": "D04: " }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "type_error" } },
+    { "do": "start", "run": "a", "program": "ir", "input": { "xs": null }, "expect": { "refused": "type_error" } }
+  ],
+  "expect": { "nothing": true }
+}

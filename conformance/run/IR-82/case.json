@@ -1,0 +1,70 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-82",
+  "title": "Amounts of any currency are added only within one, and an empty sum over them has no currency.",
+  "rules": ["IR-82"],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": { "xs": [{ "$currency": "TRY", "$money": "1" }, { "$currency": "TRY", "$money": "2.5" }] },
+      "expect": { "state": "succeeded" }
+    },
+    {
+      "do": "start",
+      "run": "b",
+      "input": { "xs": [{ "$currency": "TRY", "$money": "1" }, { "$currency": "USD", "$money": "2" }] },
+      "expect": { "state": "failed" }
+    },
+    { "do": "start", "run": "c", "input": { "xs": [] }, "expect": { "state": "failed" } },
+    {
+      "do": "start",
+      "run": "d",
+      "program": "other",
+      "input": { "a": { "$currency": "TRY", "$money": "1" }, "b": { "$currency": "USD", "$money": "2" } },
+      "expect": { "state": "failed" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": { "$currency": "TRY", "$money": "3.5" },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": { "$currency": "TRY", "$money": "3.5" } } }
+        ]
+      },
+      "b": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "currency_mismatch" } }
+        ]
+      },
+      "c": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "empty_sum" } }
+        ]
+      },
+      "d": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "currency_mismatch" } }
+        ]
+      }
+    }
+  }
+}

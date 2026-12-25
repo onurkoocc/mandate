@@ -1,0 +1,42 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D06",
+  "title": "A write with a blank business key is refused before it is sent, and two such runs do not share a receipt.",
+  "rules": [],
+  "defects": [6],
+  "old": [
+    {
+      "trace": "operations-nullkey/with-equal-arguments-one-request-and-the-second-ite-ea16c305",
+      "shows": "two items with no key are one operation, and the second takes the receipt of the first"
+    }
+  ],
+  "adapters": { "adapters.csv.write_new_csv": { "retry": "idempotent", "key": "name" } },
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "" }, "expect": { "state": "failed" } },
+    { "do": "start", "run": "b", "input": { "no": "  " }, "expect": { "state": "failed" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "empty_key" } }
+        ]
+      },
+      "b": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_failed", "data": { "fault": "empty_key" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } }
+  }
+}

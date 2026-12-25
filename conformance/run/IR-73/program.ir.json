@@ -1,0 +1,30 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": {
+          "arms": [
+            { "case": "pay", "value": { "op": "int", "value": 1 } },
+            { "case": "wait", "value": { "op": "int", "value": 2 } }
+          ],
+          "on": { "name": "w", "op": "name" },
+          "op": "switch"
+        },
+        "steps": []
+      },
+      "budget": { "time_minutes": 5 },
+      "caps": [],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "w", "type": { "name": "Way" } }],
+      "returns": { "name": "Int" }
+    },
+    "Way": { "kind": "enum", "values": [{ "name": "pay" }, { "name": "wait" }, { "name": "drop" }] },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": [],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [],
+  "version": "1.0"
+}

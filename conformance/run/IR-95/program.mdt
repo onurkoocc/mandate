@@ -1,0 +1,13 @@
+mandate @ 1.0
+module test.case @ 1.0
+
+role owner "Owner"
+fn found(t: Text, m: Money<TRY>, d: Date, w: Text) -> List<Bool> { [mentions(t, m), mentions(t, d), mentions(t, w), mentions(t, "")] }
+
+workflow Case(t: Text) -> List<Bool>
+  owner owner
+  caps []
+  budget { time: 5m }
+{
+  found(t, 1250.00 TRY, date("2026-12-31"), "A-1")
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-101",
+  "title": "A reading that check accepts is used, and one that it does not is open with its reason.",
+  "rules": ["IR-101", "JNL-47"],
+  "inputs": { "notes": { "texts": { "a.txt": "No A-1", "b.txt": "No A-2" } } },
+  "model": [{ "raw": "{\"no\":\"A-1\",\"n\":1}" }, { "raw": "{\"no\":\"A-9\",\"n\":1}" }],
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": ["A-1", "The number is there"],
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "evidence_recorded",
+            "data": { "contract": "Found", "criterion": "no", "passed": true, "command": "$c" }
+          },
+          {
+            "type": "evidence_recorded",
+            "data": { "contract": "Found", "criterion": "no", "passed": false, "command": "$c" }
+          },
+          { "type": "run_succeeded", "data": { "result": ["A-1", "The number is there"] } }
+        ]
+      }
+    }
+  }
+}

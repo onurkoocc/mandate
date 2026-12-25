@@ -1,0 +1,10 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-42",
+  "title": "An adapter whose manifest is not the pinned one is not started.",
+  "rules": ["LOCK-42"],
+  "adapters": { "adapters.csv.write_new_csv": { "changed": "manifest" } },
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "refused": "adapter_mismatch" } }],
+  "expect": { "world": { "adapters.csv.write_new_csv": { "calls": 0, "applied": 0 } } }
+}

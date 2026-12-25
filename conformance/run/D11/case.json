@@ -1,0 +1,43 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D11",
+  "title": "A refusal of the second send says nothing about the first, which was applied.",
+  "rules": ["JNL-34"],
+  "defects": [11],
+  "old": [
+    {
+      "source": "runtime/src/github.ts:168-171",
+      "shows": "a refusal gives rejected while an earlier attempt is still unknown"
+    }
+  ],
+  "adapters": { "adapters.csv.write_new_csv": { "retry": "idempotent", "key": "name" } },
+  "script": [{ "on": "adapters.csv.write_new_csv", "nth": 2, "do": "refuse", "fault": "not_allowed" }],
+  "crash": [{ "at": "after_call", "call": "adapters.csv.write_new_csv" }],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "died": true } },
+    { "do": "restart" },
+    { "do": "resume", "run": "a", "expect": { "state": "attention_required" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "attention_required",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "idempotent" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 2 } },
+          { "type": "action_unknown", "data": { "command": "$w", "visit": 2 } },
+          { "type": "wait_opened", "data": { "command": "$r", "kind": "reconcile", "role": "owner", "action": "$w" } },
+          { "type": "run_attention_required", "data": { "reason": "open_actions" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 2, "applied": 1 } }
+  }
+}

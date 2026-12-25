@@ -1,0 +1,60 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D13a",
+  "title": "A person's approval is never renewed: after its deadline the person is asked again.",
+  "rules": ["DEC-58", "JNL-81"],
+  "defects": [13],
+  "old": [
+    {
+      "source": "runtime/src/runtime.ts:1713-1720",
+      "shows": "a person's approval lapses after the same fifteen minutes, which the person was not told"
+    }
+  ],
+  "answer_within": "1h",
+  "adapters": {
+    "adapters.csv.write_new_csv": { "retry": "reconcilable", "key": "name", "reconcile": "find_csv" },
+    "adapters.csv.find_csv": { "effect": "read_only", "retry": "read_only" }
+  },
+  "script": [{ "on": "adapters.csv.write_new_csv", "nth": 1, "do": "lost_before" }],
+  "steps": [
+    { "do": "start", "run": "a", "mode": "supervised", "input": { "no": "A-1" }, "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "ana", "kind": "approve", "expect": { "state": "attention_required" } },
+    { "do": "advance", "by": "61m" },
+    { "do": "reconcile", "run": "a", "expect": { "state": "waiting" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "waiting",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "reconcilable" } },
+          { "type": "wait_opened", "data": { "command": "$q", "kind": "approve", "role": "owner", "action": "$w" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$q", "kind": "approve" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "person" } },
+          "run_running",
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_unknown", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_attention_required", "data": { "reason": "open_actions" } },
+          {
+            "type": "action_reconciled",
+            "later": "61m",
+            "data": { "command": "$w", "answer": "not_applied", "source": "adapter" }
+          },
+          "run_running",
+          {
+            "type": "wait_opened",
+            "data": { "command": "$again", "kind": "approve", "role": "owner", "action": "$w" }
+          },
+          "run_waiting"
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 0 } }
+  }
+}

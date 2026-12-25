@@ -1,0 +1,121 @@
+{
+  "defs": {
+    "Case": {
+      "body": {
+        "result": {
+          "fn": "+",
+          "left": { "name": "k", "op": "name" },
+          "op": "binary",
+          "right": {
+            "name": "n",
+            "of": { "name": "value", "of": { "name": "e", "op": "name" }, "op": "field" },
+            "op": "field"
+          }
+        },
+        "steps": [
+          {
+            "do": "let",
+            "name": "d",
+            "value": { "args": [{ "name": "notes", "op": "name" }], "fn": "read_text_folder", "op": "call" }
+          },
+          {
+            "do": "ignore",
+            "reason": "none",
+            "value": { "name": "rejected", "of": { "name": "d", "op": "name" }, "op": "field" }
+          },
+          {
+            "do": "let",
+            "name": "r",
+            "value": {
+              "args": [{ "name": "rows", "of": { "name": "d", "op": "name" }, "op": "field" }],
+              "fn": "infer_each",
+              "named": {
+                "as": { "op": "type", "type": { "name": "Got" } },
+                "give": {
+                  "body": { "name": "text", "of": { "name": "x", "op": "name" }, "op": "field" },
+                  "op": "lambda",
+                  "params": ["x"]
+                },
+                "prompt": { "op": "text", "value": "Read it." }
+              },
+              "op": "call"
+            }
+          },
+          {
+            "do": "ignore",
+            "reason": "counted",
+            "value": { "name": "failed", "of": { "name": "r", "op": "name" }, "op": "field" }
+          },
+          {
+            "do": "let",
+            "name": "e",
+            "value": {
+              "args": [
+                {
+                  "args": [{ "name": "done", "of": { "name": "r", "op": "name" }, "op": "field" }],
+                  "fn": "first",
+                  "op": "call"
+                },
+                { "op": "text", "value": "none" }
+              ],
+              "fn": "must",
+              "op": "call"
+            }
+          },
+          {
+            "do": "let",
+            "name": "k",
+            "value": {
+              "against": "Known",
+              "args": [
+                { "name": "n", "op": "name" },
+                { "name": "value", "of": { "name": "e", "op": "name" }, "op": "field" }
+              ],
+              "op": "verify",
+              "value": { "name": "n", "op": "name" }
+            }
+          }
+        ]
+      },
+      "budget": { "spend": { "amount": "1", "currency": "USD" }, "time_minutes": 5, "tokens": 100000 },
+      "caps": [{ "cap": "fs.read", "place": "notes" }, { "cap": "model.infer", "max_class": "confidential" }],
+      "kind": "workflow",
+      "owner": "owner",
+      "params": [{ "name": "n", "type": { "name": "Int" } }],
+      "returns": { "name": "Int" }
+    },
+    "Got": {
+      "fields": [{ "name": "no", "type": { "name": "Text" } }, { "name": "n", "type": { "name": "Int" } }],
+      "kind": "record"
+    },
+    "Known": {
+      "accept": [
+        {
+          "by": {
+            "method": "static",
+            "test": {
+              "fn": ">",
+              "left": { "name": "n", "op": "name" },
+              "op": "binary",
+              "right": { "op": "int", "value": 0 }
+            }
+          },
+          "label": "It is there",
+          "name": "known"
+        }
+      ],
+      "kind": "contract",
+      "params": [{ "name": "n", "type": { "name": "Int" } }, { "name": "e", "type": { "name": "Got" } }]
+    },
+    "notes": { "class": "confidential", "kind": "input", "label": "Notes", "type": "Folder" },
+    "owner": { "kind": "role", "label": "Owner" }
+  },
+  "features": ["infer"],
+  "format": "mandate/program/1.0",
+  "module": "test.case",
+  "uses": [
+    { "from": "adapters.text", "names": ["read_text_folder"] },
+    { "from": "std.table", "names": ["first", "infer_each"] }
+  ],
+  "version": "1.0"
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D25",
+  "title": "A write that never left is sent again, safely.",
+  "rules": ["JNL-35", "JNL-84"],
+  "defects": [25],
+  "old": [
+    {
+      "trace": "connectors/a-network-error-on-a-write-is-an-unknown-outcome-ne-9012bb0c",
+      "shows": "a request that never left counts as an unknown outcome"
+    }
+  ],
+  "script": [{ "on": "adapters.csv.write_new_csv", "nth": 1, "do": "not_sent" }],
+  "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "non_retryable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_not_sent", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 2 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 2 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "applied": 1 } }
+  }
+}

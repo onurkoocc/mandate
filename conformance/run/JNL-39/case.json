@@ -1,0 +1,29 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-39",
+  "title": "A replay calls nobody, and stops at the first event that differs.",
+  "rules": ["JNL-39"],
+  "inputs": { "notes": { "texts": { "a.txt": "1" } } },
+  "model": [{ "raw": "{\"no\":\"1\",\"n\":1}" }],
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "succeeded" } },
+    { "do": "replay", "run": "a", "expect": { "state": "succeeded" } },
+    { "do": "replay", "run": "a", "change": "result", "expect": { "refused": "replay_diverged" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 1,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 1 } }
+        ]
+      }
+    },
+    "model": { "calls": 1 }
+  }
+}

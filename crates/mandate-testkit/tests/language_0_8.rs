@@ -64,7 +64,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use mandate_ir::{JsValue, Language, Value, stringify};
 use mandate_syntax::SourceKind;
 use mandate_testkit::rust_vectors::programs_0_7;
-use mandate_testkit::{compare_text, read_json, run_gate, subdirectories};
+use mandate_testkit::{compare_text, conformance_cases, read_json, run_gate};
 
 /// The compile cases of 0.7 whose door has no program to relabel: the
 /// library cases (`add`, `upgrade`, `publish`, `verify`), by directory. The
@@ -613,7 +613,7 @@ const REFUSED_S3: &[Refused] = &[
 #[test]
 fn every_code_of_0_8_has_a_case_of_0_8_that_expects_it() {
     let mut expected: BTreeSet<String> = BTreeSet::new();
-    for id in subdirectories("conformance").unwrap() {
+    for id in conformance_cases().unwrap() {
         let case = read_json(&format!("conformance/{id}/case.json")).unwrap();
         if case.get("language").and_then(Value::as_str) != Some(Language::V0_8.as_str()) {
             continue;
@@ -1630,7 +1630,7 @@ fn parent_refused(id: &str, case: &Value, door: &str, entry: &Refused) -> Result
 
 fn cases_gate(allowed: &mut Allowed) {
     let mut items: Vec<(String, String)> = Vec::new();
-    for id in subdirectories("conformance").unwrap() {
+    for id in conformance_cases().unwrap() {
         let case = read_json(&format!("conformance/{id}/case.json")).unwrap();
         if case.get("language").and_then(Value::as_str) == Some(Language::V0_7.as_str())
             && case.get("kind").and_then(Value::as_str) == Some("compile")

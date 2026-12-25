@@ -1,0 +1,39 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "DEC-4",
+  "title": "A person is known in a journal by a pseudonym alone.",
+  "rules": ["DEC-4", "DEC-6"],
+  "people": {
+    "ana": { "name": "Made-up Person", "roles": ["owner"] },
+    "bo": { "name": "Other Made-up", "roles": ["clerk"] }
+  },
+  "steps": [
+    { "do": "start", "run": "a", "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "bo", "kind": "answer", "value": true, "expect": { "state": "waiting" } },
+    { "do": "decide", "run": "a", "by": "bo", "kind": "answer", "value": true, "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$one", "kind": "answer", "role": "clerk" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$one", "payload": true } },
+          "run_running",
+          { "type": "wait_opened", "data": { "command": "$two", "kind": "answer", "role": "clerk" } },
+          "run_waiting",
+          { "type": "decision_received", "data": { "command": "$two", "payload": true } },
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      }
+    },
+    "absent": { "export": ["Made-up Person", "Other Made-up"] }
+  }
+}

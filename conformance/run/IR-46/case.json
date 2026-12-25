@@ -1,0 +1,28 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-46",
+  "title": "A run is started with exactly the parameters of its workflow.",
+  "rules": ["IR-46"],
+  "steps": [
+    { "do": "start", "run": "a", "input": { "n": 1, "note": null }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "input": { "note": null }, "expect": { "refused": "missing_input" } },
+    { "do": "start", "run": "c", "input": { "n": 1, "note": null, "m": 2 }, "expect": { "refused": "unknown_input" } },
+    { "do": "start", "run": "d", "input": { "n": "1", "note": null }, "expect": { "refused": "wrong_input" } },
+    { "do": "start", "run": "e", "input": { "n": 1 }, "expect": { "refused": "missing_input" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": 1,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": 1 } }
+        ]
+      }
+    }
+  }
+}

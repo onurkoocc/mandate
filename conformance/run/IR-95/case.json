@@ -1,0 +1,51 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-95",
+  "title": "mentions finds a value as a whole word in its written forms.",
+  "rules": ["IR-95"],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": { "t": "A-1: 1.250,00 TL, 31.12.2026" },
+      "expect": { "state": "succeeded" }
+    },
+    { "do": "start", "run": "b", "input": { "t": "A-1 1250.00 2026-12-31" }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "c", "input": { "t": "XA-1 11250,00 131.12.2026" }, "expect": { "state": "succeeded" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": [true, true, true, false],
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": [true, true, true, false] } }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": [true, true, true, false],
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": [true, true, true, false] } }
+        ]
+      },
+      "c": {
+        "state": "succeeded",
+        "result": [false, false, false, false],
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": [false, false, false, false] } }
+        ]
+      }
+    }
+  }
+}

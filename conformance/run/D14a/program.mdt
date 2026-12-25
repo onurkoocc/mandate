@@ -1,0 +1,20 @@
+mandate @ 1.0
+module test.case @ 1.0
+use adapters.csv.{write_new_csv}
+
+role owner "Owner"
+output out: Folder "Results"
+type Row = { no: Text }
+contract Named(no: Text) {
+  accept named "It has a number" by static len(no) > 0
+}
+
+workflow Case(no: Text) -> Bool
+  owner owner
+  caps [fs.write_new(out)]
+  budget { time: 5m }
+{
+  let checked = verify no against Named(no)
+  write_new_csv(out, "{checked}.csv", [Row { no: checked }])
+  true
+}

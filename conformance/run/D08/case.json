@@ -1,0 +1,14 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "D08",
+  "title": "A program cannot define an effect of its own, in text or in IR.",
+  "rules": ["IR-12"],
+  "defects": [8],
+  "old": [{ "probe": "D08: " }],
+  "steps": [
+    { "do": "check", "expect": { "refused": "unsupported_feature" } },
+    { "do": "start", "run": "a", "program": "ir", "expect": { "refused": "unsupported_feature" } }
+  ],
+  "expect": { "nothing": true }
+}

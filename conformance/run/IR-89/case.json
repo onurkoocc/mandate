@@ -1,0 +1,64 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-89",
+  "title": "Rows keep the order of the left table through a match and a group.",
+  "rules": ["IR-89", "IR-97"],
+  "steps": [
+    {
+      "do": "start",
+      "run": "a",
+      "input": {
+        "l": [
+          { "k": "d", "n": 1 },
+          { "k": "b", "n": 2 },
+          { "k": "z", "n": 3 },
+          { "k": "a", "n": 4 },
+          { "k": "b", "n": 5 },
+          { "k": "c", "n": 6 }
+        ],
+        "r": [
+          { "k": "c", "n": 1 },
+          { "k": "a", "n": 2 },
+          { "k": "y", "n": 3 },
+          { "k": "b", "n": 4 },
+          { "k": "d", "n": 5 },
+          { "k": "x", "n": 6 },
+          { "k": "d", "n": 7 }
+        ]
+      },
+      "expect": { "state": "succeeded" }
+    }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": {
+          "groups": ["d", "b", "z", "a", "c"],
+          "left": [3],
+          "matched": [4, 6],
+          "right": [3, 6],
+          "twice": ["d", "b"]
+        },
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          {
+            "type": "run_succeeded",
+            "data": {
+              "result": {
+                "groups": ["d", "b", "z", "a", "c"],
+                "left": [3],
+                "matched": [4, 6],
+                "right": [3, 6],
+                "twice": ["d", "b"]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

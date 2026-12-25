@@ -90,6 +90,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mandate-conformance"
+version = "1.0.0"
+dependencies = [
+ "ed25519-compact",
+ "mandate-ir",
+ "mandate-testkit",
+ "sha2",
+]
+
+[[package]]
 name = "mandate-doors"
 version = "1.0.0"
 dependencies = [

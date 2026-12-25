@@ -1,0 +1,57 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "JNL-13",
+  "title": "A later run with the same key and the same parameters takes the receipt, and one with others is in conflict.",
+  "rules": ["JNL-13"],
+  "adapters": {
+    "adapters.csv.write_new_csv": { "retry": "reconcilable", "key": "name", "reconcile": "find_csv" },
+    "adapters.csv.find_csv": { "effect": "read_only", "retry": "read_only" }
+  },
+  "steps": [
+    { "do": "start", "run": "a", "input": { "no": "A-1", "n": 1 }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "b", "input": { "no": "A-1", "n": 1 }, "expect": { "state": "succeeded" } },
+    { "do": "start", "run": "c", "input": { "no": "A-1", "n": 2 }, "expect": { "state": "failed" } }
+  ],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_claimed", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "action_prepared", "data": { "command": "$w", "retry": "reconcilable" } },
+          { "type": "action_authorized", "data": { "command": "$w", "by": "policy" } },
+          { "type": "action_committed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "action_confirmed", "data": { "command": "$w", "visit": 1 } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      },
+      "b": {
+        "state": "succeeded",
+        "result": true,
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_reused", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "run_succeeded", "data": { "result": true } }
+        ]
+      },
+      "c": {
+        "state": "failed",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "operation_conflict", "data": { "command": "$w", "operation": "$op" } },
+          { "type": "run_failed", "data": { "fault": "operation_conflict" } }
+        ]
+      }
+    },
+    "world": { "adapters.csv.write_new_csv": { "calls": 1, "applied": 1 } }
+  }
+}

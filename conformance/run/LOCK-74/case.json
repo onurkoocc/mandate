@@ -1,0 +1,11 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "LOCK-74",
+  "title": "The signature of who prepared a package approves nothing.",
+  "rules": ["LOCK-74"],
+  "approved": null,
+  "signed_by": "ana",
+  "steps": [{ "do": "start", "run": "a", "expect": { "refused": "package_not_approved" } }],
+  "expect": { "nothing": true }
+}
