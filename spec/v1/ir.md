@@ -193,7 +193,9 @@ currency: `Money<TRY>` is `{"currency":"TRY","name":"Money"}`.
   `confidential`.
 - **IR-52** (case). Data of a class above `max_class` MUST NOT reach a model,
   and `restricted` data never does. A value made from several has the highest
-  class of them.
+  class of them. The same holds for how many rows a table has, and for which rows
+  a filter, a key, an order or a contract chose: they tell of the data that
+  decided them.
 - **IR-53** (vector). `budget` MUST have `time_minutes`; `tokens` and `spend`
   exactly when a model is called; `asks` exactly when a person is asked or
   approves by criterion. Refused as `budget_missing` or `budget_unused`.
@@ -236,7 +238,6 @@ A body is `{"steps":[…],"result":expression}`.
   body. Refused as `wrong_place`.
 - **IR-65** (case). A stop ends the run with its reason and with no file
   written. Files are written together when the body has ended.
-
 - **IR-66** (vector). The name of a written file is one name and never a path. It
   has 1 to 128 characters and ends with `.csv` for `write_new_csv` and `.xlsx` for
   `write_new_workbook`, with something before that ending. It MUST NOT hold `/`,
@@ -435,7 +436,9 @@ Every read returns `.rows` and `.rejected`.
 - **IR-100** (case). `value` of a `Reading` is model output that nobody has
   accepted. It MUST NOT reach a condition, a filter, a calculation, a key or a
   file. It may only be shown, and be tested by the contract that `check` or
-  `verify` names.
+  `verify` names. How many rows a list in it has is model output too, whichever
+  function would count them, and such a list is no table for `check`,
+  `match_exact`, `ask_each` or `infer_each`.
 - **IR-101** (case). It becomes usable when `check` accepts the row, when
   `verify` passes, or when a person has answered on the row. `verify` releases
   its `value` and no other argument. The runtime
