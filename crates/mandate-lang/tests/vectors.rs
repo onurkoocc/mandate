@@ -194,7 +194,9 @@ fn programs() {
 fn texts() {
     for case in cases("ir/texts") {
         let bytes = match case.0.get("padding") {
-            Some(_) => "a".repeat(usize::try_from(case.number("padding")).unwrap()).into_bytes(),
+            Some(_) => "a"
+                .repeat(usize::try_from(case.number("padding")).unwrap())
+                .into_bytes(),
             None => case.bytes("text"),
         };
         let got = compile_text(&bytes);
@@ -259,6 +261,9 @@ fn text_and_ir_give_each_other() {
                     continue;
                 }
                 stable(&name, &text);
+                if let Err(problems) = compile_text(&text) {
+                    println!("{name}: check: {problems:?}");
+                }
                 count += 1;
             } else if name.ends_with(".ir.json") {
                 let program = match read_ir(&std::fs::read(&path).unwrap()) {
