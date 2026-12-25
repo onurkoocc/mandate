@@ -10,7 +10,7 @@
       "country": null
     }
   ],
-  "schema": "strict",
+  "schema": "both",
   "limit": "max_tokens",
   "body": {},
   "models": [

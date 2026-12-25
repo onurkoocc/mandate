@@ -47,6 +47,9 @@ pub enum Schema {
     Strict,
     /// It promises JSON alone, so the schema stands in the text.
     Shown,
+    /// It keeps the answer to the schema and does not show it to the model, so
+    /// the schema stands in the text too.
+    Both,
 }
 
 /// What shows the revision that answered.
@@ -266,7 +269,11 @@ impl Profile {
             endpoints: each(fields.list("endpoints")?, place)?,
             schema: fields.one_of(
                 "schema",
-                &[("shown", Schema::Shown), ("strict", Schema::Strict)],
+                &[
+                    ("both", Schema::Both),
+                    ("shown", Schema::Shown),
+                    ("strict", Schema::Strict),
+                ],
             )?,
             limit: fields.text("limit")?,
             body: fields.members("body")?,

@@ -108,7 +108,7 @@ pub(crate) fn body(
     let data = escaped(give);
     let user = message("user", format!("{prompt}\n\n<data>\n{data}\n</data>"));
     let mut rules = RULES.to_owned();
-    if profile.schema == Schema::Shown {
+    if matches!(profile.schema, Schema::Shown | Schema::Both) {
         rules.push_str("\n\nThe JSON schema of the answer:\n");
         rules.push_str(&schema.to_canonical());
     }
@@ -135,7 +135,7 @@ pub(crate) fn body(
             }
             let format = match profile.schema {
                 Schema::Shown => object([("type", text("json_object"))]),
-                Schema::Strict => {
+                Schema::Strict | Schema::Both => {
                     let named = object([
                         ("name", text("answer")),
                         ("strict", Json::Bool(true)),

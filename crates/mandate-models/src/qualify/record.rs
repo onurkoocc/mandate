@@ -36,7 +36,7 @@ pub struct Identity {
     pub effort: Option<String>,
     /// The most tokens of an answer.
     pub max_output_tokens: u32,
-    /// How the service takes the schema: `strict` or `shown`.
+    /// How the service takes the schema: `strict`, `shown` or `both`.
     pub schema: String,
     /// The version of what reads the answers.
     pub adapter: String,
@@ -65,6 +65,7 @@ impl Identity {
         let schema = match profile.schema {
             Schema::Strict => "strict",
             Schema::Shown => "shown",
+            Schema::Both => "both",
         };
         Some(Identity {
             provider: target.provider().to_owned(),

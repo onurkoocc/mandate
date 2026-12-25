@@ -53,6 +53,16 @@ fn each_part_of_the_identity_drops_the_exam_when_it_changes() {
 }
 
 #[test]
+fn an_exam_that_ollama_sat_without_a_view_of_the_schema_counts_no_longer() {
+    let model = ollama();
+    let mut old = passed(&model, Some(DIGEST));
+    assert_eq!(old.identity.schema, "both");
+    old.identity.schema = "strict".to_owned();
+    let why = qualified(&[old], &model, NOW).unwrap_err().why;
+    assert_eq!(why, Why::Changed("schema"));
+}
+
+#[test]
 fn a_binding_that_differs_from_the_exam_is_refused() {
     let records = [passed(&openai(), Some("gpt-6-luna"))];
     let bound = |from: &str, to: &str| {
