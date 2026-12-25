@@ -1029,7 +1029,7 @@ function stoppedRun(name, how = {}) {
   r.ev("wait_expired", { command: "/w1" }, { wait: how.early ? 1000 : 6 * 60000 });
   r.ev("cancel_requested", { by: "halt" });
   r.ev("lease_revoked", { fence: 1, reason: "halt" });
-  if (!how.leaveOpen) r.ev("wait_closed", { command: "/w2", reason: "halted" });
+  if (!how.leaveOpen) r.ev("wait_closed", { command: "/w2", reason: "cancelled" });
   r.ev("action_cancelled", { command: "/a" });
   r.ev("run_cancelled");
   return r;
@@ -1358,7 +1358,7 @@ function journalCases() {
   fails("map-of-too-many", "A map of one item gives two results.", "command_order", (x) => { map(x); mapped(x, 1, 1); });
 
   const asks = (x) => { x.open("/ask", "answer", "Bir?"); x.pause(["/ask"]); };
-  const shut = (x) => x.ev("wait_closed", { command: "/ask", reason: "halted" });
+  const shut = (x) => x.ev("wait_closed", { command: "/ask", reason: "cancelled" });
   fails("asked-twice", "One question is opened twice.", "wait_order", (x) => { x.open("/ask", "answer", "Bir?"); x.open("/ask", "answer", "Bir?"); });
   fails("reconcile-of-nothing", "A person is asked about a send that was not made.", "wait_order", (x) => { raw(x); x.open("/a/reconcile@1", "reconcile", "Gönderim yapıldı mı?", { action: "/a" }); });
   fails("answer-about-action", "A question of the program names an action.", "wait_order", (x) => { raw(x); x.open("/ask", "answer", "Bir?", { action: "/a" }); });

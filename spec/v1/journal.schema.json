@@ -2106,7 +2106,6 @@
     "reason": {
      "enum": [
       "cancelled",
-      "halted",
       "run_ended"
      ]
     }
