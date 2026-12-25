@@ -20,7 +20,7 @@ use mandate_engine::{
 };
 use mandate_lang::canonical::digest;
 use mandate_lang::lock::{Assurance, Package, Pin, Portable, Retest, join, open_file};
-use mandate_ledger::{Host, base64url, raw_digest};
+use mandate_ledger::{Host, Ledger, base64url, raw_digest};
 use mandate_runtime::Json;
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
@@ -187,7 +187,8 @@ impl Computer {
             model: self,
             places: self,
         };
-        Engine::open(&self.folder.join("ledger.db"), outside, settings).unwrap()
+        let ledger = Ledger::create(&self.folder.join("ledger.db"), self).unwrap();
+        Engine::open(ledger, outside, settings).unwrap()
     }
 }
 

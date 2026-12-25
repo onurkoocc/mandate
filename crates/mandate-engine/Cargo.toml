@@ -19,8 +19,10 @@ crypto-bigint = { version = "=0.7.12", default-features = false }
 p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
 sha2 = { version = "=0.11.1", default-features = false }
 
-# The keys of made-up people and of a made-up ledger, in the tests.
+# The keys of made-up people and of a made-up ledger, and the vectors, in the
+# tests.
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+mandate-testkit = { path = "../mandate-testkit" }
 ed25519-compact = { version = "=2.6.0", default-features = false }
 
 [lints]

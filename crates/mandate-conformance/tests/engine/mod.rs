@@ -12,6 +12,7 @@ use mandate_card::{page, printed};
 use mandate_conformance::{Act, Answer, Form, Reply, Runtime, Source, World};
 use mandate_engine::{Deed, Engine, Error, Outside, Report};
 use mandate_ir::Value;
+use mandate_ledger::Ledger;
 use mandate_runtime::Json;
 
 use outside::Around;
@@ -291,7 +292,10 @@ impl Runtime for OnEngine {
             places: &around,
         };
         let path = self.folder.join("ledger.db");
-        let answer = Engine::open(&path, outside, settings(world, worker)).and_then(|engine| {
+        let ledger = Ledger::create(&path, &around).map_err(Error::from);
+        let engine =
+            ledger.and_then(|ledger| Engine::open(ledger, outside, settings(world, worker)));
+        let answer = engine.and_then(|engine| {
             let mut turn = Turn {
                 store: self,
                 world,

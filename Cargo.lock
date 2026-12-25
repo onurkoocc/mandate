@@ -344,6 +344,7 @@ dependencies = [
  "mandate-lang",
  "mandate-ledger",
  "mandate-runtime",
+ "mandate-testkit",
  "p256",
  "sha2",
 ]

@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 use std::rc::Rc;
 
 use mandate_lang::ir::Class;
@@ -160,17 +159,16 @@ fn stored(error: Error) -> mandate_ledger::Error {
 }
 
 impl<'a> Engine<'a> {
-    /// Opens the ledger at a path, or makes it, and checks all of it.
+    /// Takes a ledger and checks all of it. Its host is that of `outside`.
     ///
     /// # Errors
     ///
     /// Those of the ledger.
     pub fn open(
-        path: &Path,
+        mut ledger: Ledger<'a>,
         outside: Outside<'a>,
         settings: Settings,
     ) -> Result<Engine<'a>, Error> {
-        let mut ledger = Ledger::create(path, outside.host)?;
         ledger.check()?;
         Ok(Engine {
             ledger,

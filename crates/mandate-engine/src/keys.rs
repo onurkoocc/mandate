@@ -312,13 +312,10 @@ mod tests {
     ];
 
     fn document(file: &str) -> Json {
-        let path = format!(
-            "{}/../../vectors/v1/decision/{file}",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let bytes = std::fs::read(path).unwrap();
-        Json::read_outside(&bytes)
-            .or_else(|_| Json::read(&bytes))
+        let path = format!("vectors/v1/decision/{file}");
+        let text = mandate_testkit::read_text(&path).unwrap();
+        Json::read_outside(text.as_bytes())
+            .or_else(|_| Json::read(text.as_bytes()))
             .unwrap()
     }
 
