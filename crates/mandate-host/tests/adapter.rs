@@ -1,5 +1,4 @@
 //! The host with the reference test adapter as a real process.
-#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::unwrap_used,
     clippy::panic,

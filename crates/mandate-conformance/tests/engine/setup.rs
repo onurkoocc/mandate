@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mandate_conformance::{Member, Source, World};
 use mandate_engine::Settings;
-use mandate_ir::Value;
 use mandate_lang::canonical::digest;
 use mandate_lang::ir::{Class, DefinitionKind, Feature, Program};
 use mandate_lang::lock::{
@@ -15,7 +14,7 @@ use mandate_lang::lock::{
 use mandate_lang::{Problem, compile_ir, compile_text};
 use mandate_ledger::time_text;
 use mandate_runtime::Json;
-use mandate_testkit::parse_json;
+use mandate_testkit::{Value, parse_json};
 
 use super::outside::REVISION;
 
@@ -30,7 +29,7 @@ const SPKI: usize = 12;
 
 /// A value of the runner as the engine reads it.
 pub(crate) fn mine(value: &Value) -> Json {
-    Json::read(mandate_ir::canonicalize(value).as_bytes()).unwrap()
+    Json::read(mandate_testkit::canonicalize(value).as_bytes()).unwrap()
 }
 
 /// A value of the engine as the runner reads it.
@@ -61,7 +60,7 @@ fn str_of<'v>(value: &'v Value, member: &str) -> Option<&'v str> {
 
 fn members(value: Option<&Value>) -> impl Iterator<Item = (&str, &Value)> {
     let object = value.and_then(Value::as_object);
-    object.into_iter().flat_map(mandate_ir::Map::iter)
+    object.into_iter().flat_map(mandate_testkit::Map::iter)
 }
 
 fn reason(problems: &[Problem]) -> String {

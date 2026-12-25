@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use mandate_ir::{Value, canonicalize};
-use mandate_testkit::parse_json;
+use mandate_testkit::{Value, canonicalize, parse_json};
 
 const QUIET: [&str; 8] = [
     "lease_acquired",

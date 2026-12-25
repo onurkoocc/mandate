@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use mandate_card::{page, printed};
 use mandate_conformance::{Act, Answer, Form, Reply, Runtime, Source, World};
 use mandate_engine::{Deed, Engine, Error, Outside, Report};
-use mandate_ir::Value;
 use mandate_ledger::Ledger;
 use mandate_runtime::Json;
+use mandate_testkit::Value;
 
 use outside::Around;
 use setup::{Setup, given, mine, program, settings};
@@ -69,7 +69,7 @@ fn text(json: &Json) -> Value {
 /// The verifier of `crates/verify-journal`, which shares nothing with the
 /// engine: both sides meet as text.
 pub(crate) fn verifier(export: &[u8], trust: &Value) -> Value {
-    let trust = mandate_ir::canonicalize(trust);
+    let trust = mandate_testkit::canonicalize(trust);
     let trust = verify_journal::read(trust.as_bytes()).unwrap();
     let report = verify_journal::verify(export, &trust).to_string();
     mandate_testkit::parse_json(report.as_bytes()).unwrap()

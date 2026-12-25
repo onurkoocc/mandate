@@ -1,5 +1,4 @@
 //! The authoring tools through the program itself.
-#![cfg(not(target_family = "wasm"))]
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;

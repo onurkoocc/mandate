@@ -5,9 +5,6 @@
 //!
 //! What is outside comes in through [`Outside`]. No transaction of the ledger
 //! is open during a call.
-//!
-//! The crate is empty on WebAssembly.
-#![cfg(not(target_family = "wasm"))]
 
 #[cfg(test)]
 extern crate self as mandate_engine;

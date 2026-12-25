@@ -1,9 +1,5 @@
-//! The program `mandate-1`.
+//! The program `mandate`.
 
-#[cfg(target_family = "wasm")]
-fn main() {}
-
-#[cfg(not(target_family = "wasm"))]
 fn main() -> std::process::ExitCode {
     let given = std::env::args_os().skip(1);
     let given: Vec<String> = given

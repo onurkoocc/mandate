@@ -18,8 +18,7 @@ name = "mandate-test-adapter"
 path = "test-adapter/main.rs"
 test = false
 
-# The crate is empty on WebAssembly: it is files and processes.
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
+[dependencies]
 mandate-lang = { path = "../mandate-lang" }
 mandate-runtime = { path = "../mandate-runtime" }
 sha2 = { version = "=0.11.1", default-features = false }

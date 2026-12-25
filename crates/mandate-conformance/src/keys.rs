@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use ed25519_compact::{KeyPair, Noise, Seed};
-use mandate_ir::{Map, Value, canonicalize};
+use mandate_testkit::{Map, Value, canonicalize};
 use sha2::{Digest, Sha256};
 
 const SPKI: [u8; 12] = [
@@ -136,8 +136,7 @@ impl Key {
 mod tests {
     use super::{Key, base64url, hex, sha};
     use ed25519_compact::Signature;
-    use mandate_ir::{Value, canonicalize};
-    use mandate_testkit::parse_json;
+    use mandate_testkit::{Value, canonicalize, parse_json};
 
     #[test]
     fn bytes_are_written_as_base64url_without_padding() {

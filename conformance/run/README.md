@@ -30,8 +30,11 @@ case holds a runtime to, and is empty when the case rests only on a choice below
 For a defect, `old` says how the old behaviour is red:
 
 - `trace`: a recorded run of the old runtime in `vectors/run-traces/` went that way;
-- `probe`: a test in `runtime/harvest/defects.test.ts` shows it;
+- `probe`: a test in `runtime/harvest/defects.test.ts` showed it;
 - `source`: it was only read in the source of the old runtime. Nothing ran.
+
+The files that `probe` and `source` name are not in this tree any more. They are in
+git's history, last at commit `60d71398`.
 
 | Member | Meaning, and what holds when it is absent |
 |---|---|

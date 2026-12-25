@@ -1,6 +1,5 @@
 //! Several processes on one ledger, and processes that die: at every write
 //! to its files, at any moment, on a full disk and on a disk that fails.
-#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -18,7 +17,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
 use common::*;
-use mandate_ledger::{Class, Error, Export, Ledger, Purpose, State};
+use mandate_ledger::{Class, Error, Ledger, Purpose, State};
 
 const WORK: &str = "LEDGER_WORK";
 
@@ -205,6 +204,7 @@ fn a_process_killed_at_any_moment_loses_nothing_it_was_told() {
 #[cfg(target_os = "linux")]
 mod boundaries {
     use super::*;
+    use mandate_ledger::Export;
 
     fn library(folder: &Folder) -> std::path::PathBuf {
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/boundary.c");

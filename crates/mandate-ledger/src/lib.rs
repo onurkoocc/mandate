@@ -7,9 +7,6 @@
 //! reason. The clock, the random source and the signing key come from a
 //! [`Host`]. Nothing outside may be called while a transaction is open: a
 //! closure given to [`Ledger::write`] only reads and writes the [`Tx`].
-//!
-//! The crate is empty on WebAssembly.
-#![cfg(not(target_family = "wasm"))]
 
 mod amounts;
 mod bytes;

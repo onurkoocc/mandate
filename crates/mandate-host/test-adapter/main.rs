@@ -1,15 +1,10 @@
 //! The reference test adapter. See its README.
-#![cfg_attr(not(target_family = "wasm"), allow(clippy::print_stdout))]
+#![allow(clippy::print_stdout)]
 
-#[cfg(target_family = "wasm")]
-fn main() {}
-
-#[cfg(not(target_family = "wasm"))]
 fn main() -> std::io::Result<()> {
     adapter::run()
 }
 
-#[cfg(not(target_family = "wasm"))]
 mod adapter {
     use std::collections::BTreeMap;
     use std::fs::OpenOptions;

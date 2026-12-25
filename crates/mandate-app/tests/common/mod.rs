@@ -11,7 +11,7 @@ use std::time::Duration;
 use mandate_files::{CellKind, Column, Language, Sheet, write_workbook};
 use mandate_runtime::{Currency, Date, Dec, Json, Money, Record, Value};
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_mandate-1");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_mandate");
 /// On Linux every command runs without a network: no socket can be made.
 const NO_NETWORK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/no_network.py");
 

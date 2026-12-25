@@ -1,8 +1,0 @@
-workflow Run(flag: Bool) -> Bool
-  caps   PR, M, MD
-  budget { time: 1h }
-{
-  let c = infer Change from "Which change?"
-  effect pay(1) idempotent_by "pay-{peek(c.branch)}"
-  true
-}

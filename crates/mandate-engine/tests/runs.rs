@@ -1,6 +1,5 @@
 //! What the run cases do not reach: the modes that send nothing, retention,
 //! a replay without its values, and an owner with a new key.
-#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
