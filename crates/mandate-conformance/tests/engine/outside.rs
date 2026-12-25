@@ -128,7 +128,11 @@ impl Model for Around<'_> {
                 raw: raw.into_bytes(),
                 tokens_in: Some(tokens),
                 tokens_out: Some(0),
-                revision: Some(revision.unwrap_or_else(|| REVISION.to_owned())),
+                revision: match revision {
+                    world::Revision::Approved => Some(REVISION.to_owned()),
+                    world::Revision::Other(other) => Some(other),
+                    world::Revision::Unnamed => None,
+                },
             },
             world::Modelled::Throttled => Asked::Throttled,
             world::Modelled::Lost => Asked::Lost,

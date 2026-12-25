@@ -41,6 +41,17 @@ pub enum Called {
     Die,
 }
 
+/// What a service says of the revision that answered.
+#[derive(Clone, Debug)]
+pub enum Revision {
+    /// It is the approved one.
+    Approved,
+    /// It is this one.
+    Other(String),
+    /// Nothing.
+    Unnamed,
+}
+
 /// What the model answered.
 #[derive(Clone, Debug)]
 pub enum Modelled {
@@ -50,8 +61,8 @@ pub enum Modelled {
         raw: String,
         /// The tokens it used, in and out.
         tokens: i64,
-        /// The revision that answered, when it is not the approved one.
-        revision: Option<String>,
+        /// The revision that answered.
+        revision: Revision,
     },
     /// The provider asks to wait.
     Throttled,
@@ -473,7 +484,11 @@ impl<'a> World<'a> {
             None => Modelled::Text {
                 raw: text(entry, "raw").unwrap_or_default().to_owned(),
                 tokens: entry.get("tokens").and_then(Value::as_i64).unwrap_or(10),
-                revision: text(entry, "revision").map(str::to_owned),
+                revision: match (entry.get("revision"), text(entry, "revision")) {
+                    (None, _) => Revision::Approved,
+                    (_, Some(other)) => Revision::Other(other.to_owned()),
+                    _ => Revision::Unnamed,
+                },
             },
         }
     }
