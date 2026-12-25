@@ -79,7 +79,7 @@ impl Schemas {
             schema = schema.member(part).ok_or(fault("shape"))?;
         }
         if let Some(text) = value.text() {
-            if path.ends_with("/time") {
+            if path.ends_with("/time") || path.ends_with("/Time") {
                 must(millis(text).is_some(), "time")?;
             }
             self.fits(file, schema, value)?;

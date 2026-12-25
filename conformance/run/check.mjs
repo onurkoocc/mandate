@@ -123,7 +123,8 @@ class Witness {
     return this.emit(type, this.slots(type, d));
   }
   on_run_accepted(d) {
-    this.emit("run_accepted", { features: [], package: this.package, binding: this.binding, workflow: this.workflow, owner: this.owner, mode: this.mode, trigger: "manual", assurance: this.assurance, limits: this.limits, retention_days: null, ...d, input: this.slot("input", this.input), manifest: this.slot("manifest", { paths: {} }) });
+    const places = Object.keys(this.program.defs).filter((n) => ["input", "output"].includes(this.program.defs[n].kind));
+    this.emit("run_accepted", { features: [], package: this.package, binding: this.binding, workflow: this.workflow, owner: this.owner, mode: this.mode, trigger: "manual", assurance: this.assurance, limits: this.limits, retention_days: null, ...d, input: this.slot("input", this.input), manifest: this.slot("manifest", { paths: Object.fromEntries(places.map((n) => [n, `C:/made-up/${n}`])) }) });
   }
   on_package_approved(d) {
     const card = this.card();

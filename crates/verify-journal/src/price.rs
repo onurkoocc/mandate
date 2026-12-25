@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crypto_bigint::U256;
 
 use crate::times::millis;
@@ -30,6 +32,47 @@ pub(crate) fn is_price(tariff: &Value, counts: &[i64; 4], spend: &Value, at: &st
     let unit = U256::from(UNIT);
     let paid = paid.wrapping_mul(&unit);
     only && sum <= paid && paid < sum.wrapping_add(&unit)
+}
+
+/// What the attempts of a run use of its budget: counts by their name and money
+/// by its currency (JNL-97).
+#[derive(Default)]
+pub(crate) struct Used(BTreeMap<String, U256>);
+
+impl Used {
+    pub(crate) fn add(&mut self, amounts: &Value) {
+        for (name, n) in units(amounts) {
+            let sum = self.0.entry(name.to_owned()).or_default();
+            *sum = sum.wrapping_add(&n);
+        }
+    }
+
+    pub(crate) fn take(&mut self, amounts: &Value) {
+        for (name, n) in units(amounts) {
+            let sum = self.0.entry(name.to_owned()).or_default();
+            *sum = sum.wrapping_sub(&n);
+        }
+    }
+
+    /// Whether a reservation passes no limit that it names.
+    pub(crate) fn leaves(&self, reserved: &Value, limits: &Value) -> bool {
+        let limits: BTreeMap<_, _> = units(limits).collect();
+        units(reserved).all(|(name, n)| {
+            let sum = self.0.get(name).copied().unwrap_or_default();
+            let limit = limits.get(name);
+            limit.is_none_or(|limit| sum.wrapping_add(&n) <= *limit)
+        })
+    }
+}
+
+fn units(amounts: &Value) -> impl Iterator<Item = (&str, U256)> {
+    let counts = ["asks", "seconds", "steps", "tokens"].into_iter();
+    let counts = counts.filter_map(|name| {
+        let count = u128::try_from(amounts.get(name).int()?).ok()?;
+        Some((name, U256::from(count)))
+    });
+    let money = amounts.get("spend").members();
+    counts.chain(money.filter_map(|(currency, n)| Some((currency, scaled(n.str(), 18)?))))
 }
 
 const UNIT: u128 = 1_000_000_000_000_000_000;
