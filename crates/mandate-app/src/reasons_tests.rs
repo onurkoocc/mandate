@@ -22,6 +22,7 @@ const OTHER: &[&str] = &[
     "links",
     "lock",
     "max",
+    "notes",
     "numbers",
     "prompt",
     "question",
