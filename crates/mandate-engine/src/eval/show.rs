@@ -90,8 +90,7 @@ impl Eval<'_> {
             (Value::Record(fields), _) => Sight::Fields(self.shown(notes, fields, shape)?),
             (Value::Row(row), _) => {
                 let origins = row.sources.origins().iter();
-                let new: Vec<&Origin> =
-                    origins.filter(|o| !notes.around.contains(o)).collect();
+                let new: Vec<&Origin> = origins.filter(|o| !notes.around.contains(o)).collect();
                 let about = super::noted::about(notes.all, row, &new);
                 let mut shown = if new.is_empty() {
                     self.shown(notes, &row.fields, shape)?
