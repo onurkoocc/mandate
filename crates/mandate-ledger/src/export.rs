@@ -47,7 +47,8 @@ impl Ledger<'_> {
     /// # Errors
     ///
     /// `unknown_run`, or [`Error::Broken`] when the run or a payload of it
-    /// was changed.
+    /// was changed. [`Error::KeyLost`] when the key is lost and a payload is
+    /// neither erased nor withheld.
     pub fn export(&mut self, run: &str, how: &Export<'_>) -> Result<Vec<u8>, Error> {
         self.read(|tx| {
             tx.fresh(run)?;
@@ -155,7 +156,7 @@ impl Tx<'_> {
         erased: bool,
         how: &Export<'_>,
     ) -> Result<Json, Error> {
-        let kept = self.payload(commit)?;
+        let (slot, body) = self.row_of(commit)?;
         let line = |state: &str, salt: Json, value: Json, data: Json| {
             object([
                 ("commit", word(commit)),
@@ -169,23 +170,29 @@ impl Tx<'_> {
             ])
         };
         let nothing = |state: &str| Ok(line(state, Json::Null, Json::Null, Json::Null));
-        match kept {
-            None if erased => nothing("erased"),
-            None => Err(Error::refused("erasure_unrecorded")),
-            Some(_) if erased => Err(Error::refused("payload_after_erase")),
-            Some(kept) if kept.slot.of.name() != of => Err(Error::refused("payload_mismatch")),
-            Some(kept)
-                if how
-                    .withhold
-                    .is_some_and(|w| w(kept.slot.of, kept.slot.class)) =>
-            {
-                nothing("withheld")
-            }
-            Some(kept) => {
-                let data = kept.data.filter(|_| how.files);
-                let data = data.map_or(Json::Null, |data| coded(&data));
-                Ok(line("present", word(&kept.salt), kept.value, data))
-            }
+        let Some(body) = body else {
+            return if erased {
+                nothing("erased")
+            } else {
+                Err(Error::refused("erasure_unrecorded"))
+            };
+        };
+        if erased {
+            return Err(Error::refused("payload_after_erase"));
         }
+        if slot.of.name() != of {
+            return Err(Error::refused("payload_mismatch"));
+        }
+        let hidden = how.withhold.is_some_and(|w| w(slot.of, slot.class));
+        if hidden && self.seal.is_lost() {
+            return nothing("withheld");
+        }
+        let kept = self.opened(slot, body)?;
+        if hidden {
+            return nothing("withheld");
+        }
+        let data = kept.data.filter(|_| how.files);
+        let data = data.map_or(Json::Null, |data| coded(&data));
+        Ok(line("present", word(&kept.salt), kept.value, data))
     }
 }

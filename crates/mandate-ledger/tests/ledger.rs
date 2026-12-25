@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use common::*;
 use mandate_ledger::{
-    Class, Error, Export, Grant, Ledger, Moment, Purpose, State, Tx, base64url, digest, raw_digest,
-    time_text,
+    Access, Class, Error, Export, Grant, Ledger, Moment, Purpose, State, Tx, base64url, digest,
+    raw_digest, time_text,
 };
 use mandate_runtime::Json;
 use rusqlite::Connection;
@@ -407,11 +407,11 @@ fn every_changed_row_is_found() {
         ("DELETE FROM event WHERE seq = 4; UPDATE event SET seq = seq - 1 WHERE seq > 4".to_owned(), "seq_gap"),
         ("UPDATE run SET state = 'running'".to_owned(), "revision_mismatch"),
         ("UPDATE run SET seq = seq - 1".to_owned(), "seq_gap"),
-        ("UPDATE payload SET value = replace(value, 'INPUTMARK', 'INPUTMARC')".to_owned(), "payload_mismatch"),
-        (format!("UPDATE payload SET salt = '{zeros}' WHERE purpose = 'receipt'"), "payload_mismatch"),
-        ("UPDATE payload SET data = x'00' WHERE data IS NOT NULL".to_owned(), "payload_mismatch"),
+        ("UPDATE payload SET body = CAST(replace(CAST(body AS TEXT), 'INPUTMARK', 'INPUTMARC') AS BLOB) WHERE purpose = 'input'".to_owned(), "payload_mismatch"),
+        (format!("UPDATE payload SET body = CAST('{zeros}' || substr(body, 65) AS BLOB) WHERE purpose = 'receipt'"), "payload_mismatch"),
+        ("UPDATE payload SET body = CAST(replace(CAST(body AS TEXT), 'FILEMARK', 'FILEMARC') AS BLOB) WHERE purpose = 'file'".to_owned(), "payload_mismatch"),
         ("UPDATE payload SET class = 'public' WHERE purpose = 'card'".to_owned(), "payload_mismatch"),
-        ("UPDATE payload SET salt = NULL, value = NULL, data = NULL, erased = 1 WHERE purpose = 'input'".to_owned(), "erasure_unrecorded"),
+        ("UPDATE payload SET body = NULL, erased = 1 WHERE purpose = 'input'".to_owned(), "erasure_unrecorded"),
         ("DELETE FROM payload WHERE purpose = 'input'".to_owned(), "payload_missing"),
         ("DELETE FROM citation".to_owned(), "citation_mismatch"),
         ("UPDATE decision SET envelope = replace(envelope, 'member_one', 'member_two')".to_owned(), "decision_mismatch"),
@@ -449,9 +449,26 @@ fn every_changed_row_is_found() {
 
 #[test]
 fn a_changed_byte_of_the_file_never_changes_what_is_told() {
-    let folder = Folder::new("bytes");
-    let host = Fake::new("bytes");
-    let (mut ledger, run) = finished(&folder.db(), &host);
+    changed_bytes(false);
+}
+
+#[test]
+fn a_changed_byte_of_a_sealed_file_never_changes_what_is_told() {
+    changed_bytes(true);
+}
+
+fn changed_bytes(sealed: bool) {
+    let name = format!("bytes-{sealed}");
+    let folder = Folder::new(&name);
+    let host = Fake::new(&name);
+    let (mut ledger, run, key) = if sealed {
+        let (ledger, run, key) = finished_sealed(&folder.db(), &host);
+        (ledger, run, Some(key))
+    } else {
+        let (ledger, run) = finished(&folder.db(), &host);
+        (ledger, run, None)
+    };
+    let access = key.as_ref().map_or(Access::Plain, Access::Key);
     let whole = Export {
         files: true,
         withhold: None,
@@ -470,7 +487,7 @@ fn a_changed_byte_of_the_file_never_changes_what_is_told() {
         bad[at] ^= 0x15;
         std::fs::copy(folder.db(), &copy).unwrap();
         std::fs::write(&copy, &bad).unwrap();
-        let told = Ledger::open_waiting(&copy, &host, Duration::from_millis(100)).and_then(
+        let told = Ledger::open_as(&copy, &host, access, Duration::from_millis(100)).and_then(
             |mut ledger| {
                 ledger.check()?;
                 export(&mut ledger)

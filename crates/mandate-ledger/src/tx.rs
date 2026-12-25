@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mandate_runtime::{Json, Value};
@@ -9,6 +10,7 @@ use crate::bytes::{
 };
 use crate::ledger::Parts;
 use crate::rules::{self, Named, State, event_fault, fits_kind, is_anchored, slots};
+use crate::seal::{self, Seal};
 use crate::store::Identity;
 use crate::{Error, Host, Run, shape};
 
@@ -225,6 +227,8 @@ pub struct Tx<'a> {
     pub(crate) conn: &'a Connection,
     pub(crate) host: &'a dyn Host,
     pub(crate) identity: &'a Identity,
+    pub(crate) seal: &'a Seal,
+    without_secret: Cell<bool>,
     runs: &'a mut BTreeMap<String, Run>,
     at: String,
     now: i64,
@@ -258,6 +262,8 @@ impl<'a> Tx<'a> {
             conn: parts.conn,
             host: parts.host,
             identity: parts.identity,
+            seal: parts.seal,
+            without_secret: Cell::new(false),
             runs: parts.runs,
             at,
             now,
@@ -273,6 +279,9 @@ impl<'a> Tx<'a> {
     pub(crate) fn finish(&mut self) -> Result<Stored, Error> {
         if let Some(fault) = self.fault.take() {
             return Err(fault);
+        }
+        if self.without_secret.get() {
+            return Err(Error::KeyLost);
         }
         match self.kept.first() {
             Some(id) if self.is_decision(id)? => refuse("decision_unreferenced"),
@@ -611,41 +620,52 @@ impl<'a> Tx<'a> {
     /// # Errors
     ///
     /// `payload_missing`, or [`Error::Broken`] when it does not give its
-    /// commitment.
+    /// commitment, or [`Error::KeyLost`] when it is there and the key is not.
     pub fn payload(&self, commit: &str) -> Result<Option<Payload>, Error> {
-        let find = "SELECT purpose, class, salt, value, data FROM payload WHERE digest = ?1";
+        let (slot, body) = self.row_of(commit)?;
+        body.map(|body| self.opened(slot, body)).transpose()
+    }
+
+    /// What is stored of a payload, and no body when it is erased.
+    pub(crate) fn row_of(&self, commit: &str) -> Result<(Slot, Option<Vec<u8>>), Error> {
+        let find = "SELECT purpose, class, body FROM payload WHERE digest = ?1";
         let row = self.conn.query_row(find, [commit], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
-                row.get::<_, Option<String>>(2)?,
-                row.get::<_, Option<String>>(3)?,
-                row.get::<_, Option<Vec<u8>>>(4)?,
+                row.get(2)?,
             ))
         });
-        let Some((of, class, salt, value, data)) = row.optional()? else {
+        let Some((of, class, body)) = row.optional()? else {
             return refuse("payload_missing");
         };
-        let (Some(salt), Some(value)) = (salt, value) else {
-            return Ok(None);
+        let Some((of, class)) = Purpose::of(&of).zip(Class::of(&class)) else {
+            return Err(Error::broken("", 0, "payload_mismatch"));
         };
+        let commit = commit.to_owned();
+        Ok((Slot { commit, of, class }, body))
+    }
+
+    pub(crate) fn opened(&self, slot: Slot, body: Vec<u8>) -> Result<Payload, Error> {
         let bad = || Error::broken("", 0, "payload_mismatch");
-        let (of, class) = Purpose::of(&of).zip(Class::of(&class)).ok_or_else(bad)?;
+        let (of, class) = (slot.of.name(), slot.class.name());
+        let bound = seal::of_payload(&self.identity.id, &slot.commit, of, class);
+        let body = self.seal.open(&bound, body)?.ok_or_else(bad)?;
+        let (salt, value, data) = seal::unpack(&body).ok_or_else(bad)?;
         let value = document(&value).map_err(|_| bad())?;
-        let fits = commitment(of.name(), &salt, &value) == commit
+        let fits = commitment(of, &salt, &value) == slot.commit
             && data
                 .as_ref()
                 .is_none_or(|data| Some(raw_digest(data).as_str()) == as_text(&value));
         if !fits {
             return Err(bad());
         }
-        let commit = commit.to_owned();
-        Ok(Some(Payload {
-            slot: Slot { commit, of, class },
+        Ok(Payload {
+            slot,
             salt,
             value,
             data,
-        }))
+        })
     }
 
     /// The runs that cite a payload.
@@ -671,17 +691,31 @@ impl<'a> Tx<'a> {
         Ok(kept.map(|kept| commitment(kept.slot.of.name(), &kept.salt, value) == commit))
     }
 
-    /// The keyed value of an operation (JNL-13).
+    fn secret(&self) -> Option<&[u8; 32]> {
+        let secret = self.identity.secret.as_ref();
+        if secret.is_none() {
+            self.without_secret.set(true);
+        }
+        secret
+    }
+
+    /// The keyed value of an operation (JNL-13). Without the key of the ledger
+    /// it is empty, and the whole transaction fails as [`Error::KeyLost`].
     #[must_use]
     pub fn operation(&self, destination: &str, effect: &str, key: &str) -> String {
-        let secret = &self.identity.secret;
+        let Some(secret) = self.secret() else {
+            return String::new();
+        };
         operation_key(secret, "operation", destination, effect, key)
     }
 
     /// The key that the other system gets for the same operation (JNL-14).
+    /// Without the key it is as [`Tx::operation`].
     #[must_use]
     pub fn idempotency(&self, destination: &str, effect: &str, key: &str) -> String {
-        let secret = &self.identity.secret;
+        let Some(secret) = self.secret() else {
+            return String::new();
+        };
         operation_key(secret, "idempotency", destination, effect, key)
     }
 
@@ -890,10 +924,11 @@ impl<'a> Tx<'a> {
         }
         let salt = hex(&self.host.random().ok_or(Error::Host("no_random"))?);
         let commit = commitment(of.name(), &salt, value);
+        let bound = seal::of_payload(&self.identity.id, &commit, of.name(), class.name());
+        let body = self.seal.close(&bound, seal::pack(&salt, &body, data))?;
         self.conn.execute(
-            "INSERT INTO payload (digest, purpose, class, salt, value, data)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            (&commit, of.name(), class.name(), salt, body, data),
+            "INSERT INTO payload (digest, purpose, class, body) VALUES (?1, ?2, ?3, ?4)",
+            (&commit, of.name(), class.name(), body),
         )?;
         self.kept.insert(commit.clone());
         Ok(Slot { commit, of, class })
@@ -1503,8 +1538,7 @@ impl<'a> Tx<'a> {
             }
             for commit in &commits {
                 tx.conn.execute(
-                    "UPDATE payload SET salt = NULL, value = NULL, data = NULL, erased = 1
-                     WHERE digest = ?1",
+                    "UPDATE payload SET body = NULL, erased = 1 WHERE digest = ?1",
                     [commit],
                 )?;
             }
@@ -1524,17 +1558,18 @@ impl<'a> Tx<'a> {
             let run = self.fresh(id)?.clone();
             let bad = |reason: &str| Err(Error::broken(id, run.seq, reason));
             for (commit, (of, class, _)) in &run.cited {
-                let kept = self.payload(commit).map_err(|error| match error {
+                let (slot, body) = self.row_of(commit).map_err(|error| match error {
                     Error::Refused(reason) => Error::broken(id, run.seq, &reason),
                     other => other,
                 })?;
-                if kept.is_none() != run.erased.contains(commit) {
+                if body.is_none() != run.erased.contains(commit) {
                     return bad("erasure_unrecorded");
                 }
-                let same =
-                    |kept: Payload| kept.slot.of.name() == of && kept.slot.class.name() == class;
-                if !kept.is_none_or(same) {
+                if slot.of.name() != of || slot.class.name() != class {
                     return bad("payload_mismatch");
+                }
+                if let Some(body) = body.filter(|_| !self.seal.is_lost()) {
+                    self.opened(slot, body)?;
                 }
                 if !self.cited_by(commit)?.contains(id) {
                     return bad("citation_mismatch");
@@ -1582,10 +1617,12 @@ impl<'a> Tx<'a> {
         let stored: i64 = self
             .conn
             .query_row("SELECT count(*) FROM operation", [], |row| row.get(0))?;
-        if stored == count(owners.len()) {
-            Ok(())
-        } else {
+        if stored != count(owners.len()) {
             Err(Error::broken("", 0, "owner_mismatch"))
+        } else if self.seal.is_lost() {
+            Err(Error::KeyLost)
+        } else {
+            Ok(())
         }
     }
 

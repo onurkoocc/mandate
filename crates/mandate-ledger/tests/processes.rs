@@ -21,13 +21,36 @@ use mandate_ledger::{Class, Error, Ledger, Purpose, State};
 
 const WORK: &str = "LEDGER_WORK";
 
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Plain,
+    Sealed,
+}
+use Kind::{Plain, Sealed};
+
+impl Kind {
+    fn enter<'h>(self, db: &Path, host: &'h Fake) -> Result<Ledger<'h>, Error> {
+        match self {
+            Plain => Ledger::create(db, host),
+            Sealed => enter(db, host),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Plain => "plain",
+            Sealed => "sealed",
+        }
+    }
+}
+
 fn say(line: &str) {
     let mut out = std::io::stdout();
     out.write_all(format!("\n@{line}\n").as_bytes()).unwrap();
     out.flush().unwrap();
 }
 
-fn worker(db: &Path, work: &str) -> Command {
+fn worker(kind: Kind, db: &Path, work: &str) -> Command {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args([
@@ -38,6 +61,7 @@ fn worker(db: &Path, work: &str) -> Command {
         ])
         .env(WORK, work)
         .env("LEDGER_DB", db)
+        .env("LEDGER_KIND", kind.name())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     command
@@ -58,20 +82,22 @@ fn the_work_of_a_child_process() {
         return;
     };
     let db = std::path::PathBuf::from(std::env::var("LEDGER_DB").unwrap());
+    let sealed = std::env::var("LEDGER_KIND").unwrap() == Sealed.name();
+    let kind = if sealed { Sealed } else { Plain };
     let host = Fake::real();
     let done = match work.as_str() {
-        "drive" => drive_one(&db, &host),
-        "many" => drive_many(&db, &host),
-        "erase" => erase_input(&db, &host),
-        _ => race(&db, &host),
+        "drive" => drive_one(kind, &db, &host),
+        "many" => drive_many(kind, &db, &host),
+        "erase" => erase_input(kind, &db, &host),
+        _ => race(kind, &db, &host),
     };
     if let Err(error) = done {
         say(&format!("error {}", error.reason()));
     }
 }
 
-fn drive_one(db: &Path, host: &Fake) -> Result<(), Error> {
-    let mut ledger = Ledger::create(db, host)?;
+fn drive_one(kind: Kind, db: &Path, host: &Fake) -> Result<(), Error> {
+    let mut ledger = kind.enter(db, host)?;
     let world = db.with_file_name("world.txt");
     let send = |key: &str| {
         let mut file = std::fs::OpenOptions::new()
@@ -86,8 +112,8 @@ fn drive_one(db: &Path, host: &Fake) -> Result<(), Error> {
     Ok(())
 }
 
-fn erase_input(db: &Path, host: &Fake) -> Result<(), Error> {
-    let mut ledger = Ledger::open(db, host)?;
+fn erase_input(kind: Kind, db: &Path, host: &Fake) -> Result<(), Error> {
+    let mut ledger = kind.enter(db, host)?;
     let run = ledger.read(|tx| tx.runs(None))?[0].run.clone();
     let input = commit_of(&mut ledger, &run, "run_accepted", "input");
     erase_by_request(&mut ledger, &[&input], &[&run])?;
@@ -95,8 +121,8 @@ fn erase_input(db: &Path, host: &Fake) -> Result<(), Error> {
     Ok(())
 }
 
-fn drive_many(db: &Path, host: &Fake) -> Result<(), Error> {
-    let mut ledger = Ledger::create(db, host)?;
+fn drive_many(kind: Kind, db: &Path, host: &Fake) -> Result<(), Error> {
+    let mut ledger = kind.enter(db, host)?;
     loop {
         let hash = ledger.write(|tx| {
             let run = accept(tx, "dry_run", "null")?;
@@ -106,9 +132,9 @@ fn drive_many(db: &Path, host: &Fake) -> Result<(), Error> {
     }
 }
 
-fn race(db: &Path, host: &Fake) -> Result<(), Error> {
+fn race(kind: Kind, db: &Path, host: &Fake) -> Result<(), Error> {
     let me = std::process::id().to_string();
-    let mut ledger = Ledger::create(db, host)?;
+    let mut ledger = kind.enter(db, host)?;
     for _ in 0..4 {
         ledger.write(|tx| accept(tx, "dry_run", "null"))?;
     }
@@ -145,9 +171,18 @@ fn race(db: &Path, host: &Fake) -> Result<(), Error> {
 
 #[test]
 fn several_processes_share_one_ledger() {
-    let folder = Folder::new("race");
+    share(Plain);
+}
+
+#[test]
+fn several_processes_share_one_sealed_ledger() {
+    share(Sealed);
+}
+
+fn share(kind: Kind) {
+    let folder = Folder::new(&format!("race-{}", kind.name()));
     let children: Vec<_> = (0..5)
-        .map(|_| worker(&folder.db(), "race").spawn().unwrap())
+        .map(|_| worker(kind, &folder.db(), "race").spawn().unwrap())
         .collect();
     let mut heard = BTreeMap::new();
     for child in children {
@@ -166,24 +201,33 @@ fn several_processes_share_one_ledger() {
     assert_eq!(claims, 20);
     assert!(heard.keys().any(|line| line.starts_with("lease ")));
     let host = Fake::real();
-    let mut ledger = Ledger::open(&folder.db(), &host).unwrap();
+    let mut ledger = kind.enter(&folder.db(), &host).unwrap();
     ledger.check().unwrap();
     assert_eq!(ledger.read(|tx| tx.runs(None)).unwrap().len(), 5 * 24);
 }
 
 #[test]
 fn a_process_killed_at_any_moment_loses_nothing_it_was_told() {
-    let folder = Folder::new("killed");
+    kill(Plain);
+}
+
+#[test]
+fn a_process_killed_with_a_sealed_ledger_loses_nothing_it_was_told() {
+    kill(Sealed);
+}
+
+fn kill(kind: Kind) {
+    let folder = Folder::new(&format!("killed-{}", kind.name()));
     let host = Fake::real();
-    drop(Ledger::create(&folder.db(), &host).unwrap());
+    drop(kind.enter(&folder.db(), &host).unwrap());
     let mut told = vec![];
     for round in 0..25_u64 {
-        let mut child = worker(&folder.db(), "many").spawn().unwrap();
+        let mut child = worker(kind, &folder.db(), "many").spawn().unwrap();
         std::thread::sleep(Duration::from_millis(40 + round * 7));
         child.kill().unwrap();
         told.extend(said(&child.wait_with_output().unwrap()));
     }
-    let mut ledger = Ledger::open(&folder.db(), &host).unwrap();
+    let mut ledger = kind.enter(&folder.db(), &host).unwrap();
     ledger.check().unwrap();
     let mut stored = std::collections::BTreeSet::new();
     let runs = ledger.read(|tx| tx.runs(None)).unwrap();
@@ -220,8 +264,15 @@ mod boundaries {
     }
 
     /// What a worker said, and whether it lived to its end.
-    fn run(library: &Path, db: &Path, work: &str, how: &str, at: u32) -> (Vec<String>, bool) {
-        let output = worker(db, work)
+    fn run(
+        library: &Path,
+        kind: Kind,
+        db: &Path,
+        work: &str,
+        how: &str,
+        at: u32,
+    ) -> (Vec<String>, bool) {
+        let output = worker(kind, db, work)
             .env("LD_PRELOAD", library)
             .env("BOUNDARY_HOW", how)
             .env("BOUNDARY_AT", at.to_string())
@@ -230,9 +281,9 @@ mod boundaries {
         (said(&output), output.status.success())
     }
 
-    fn boundaries(library: &Path, tools: &Folder, db: &Path, work: &str) -> u32 {
+    fn boundaries(library: &Path, tools: &Folder, kind: Kind, db: &Path, work: &str) -> u32 {
         let count = tools.path().join("count");
-        let whole = worker(db, work)
+        let whole = worker(kind, db, work)
             .env("LD_PRELOAD", library)
             .env("BOUNDARY_COUNT", &count)
             .output()
@@ -242,8 +293,8 @@ mod boundaries {
     }
 
     /// Another process finishes the run, and nothing that was told is lost.
-    fn recovers(db: &Path, lines: &[String], what: &str) {
-        let next = worker(db, "drive").output().unwrap();
+    fn recovers(kind: Kind, db: &Path, lines: &[String], what: &str) {
+        let next = worker(kind, db, "drive").output().unwrap();
         let next = said(&next);
         assert_eq!(
             next.last().map(String::as_str),
@@ -251,7 +302,7 @@ mod boundaries {
             "{what}: {next:?}"
         );
         let host = Fake::real();
-        let mut ledger = Ledger::open(db, &host).unwrap();
+        let mut ledger = kind.enter(db, &host).unwrap();
         ledger
             .check()
             .unwrap_or_else(|error| panic!("{what}: {error}"));
@@ -271,16 +322,21 @@ mod boundaries {
     }
 
     fn sweep(
+        kind: Kind,
         name: &str,
         how: &'static str,
         every: u32,
         judge: impl Fn(&[String], bool, u32) + Sync,
     ) {
+        let name = &format!("{name}-{}", kind.name());
         let tools = Folder::new(&format!("{name}-tools"));
         let library = library(&tools);
         let folder = Folder::new(&format!("{name}-count"));
-        let all = boundaries(&library, &tools, &folder.db(), "drive");
-        println!("{how}: {all} writes and syncs, one of {every} tried");
+        let all = boundaries(&library, &tools, kind, &folder.db(), "drive");
+        println!(
+            "{} {how}: {all} writes and syncs, one of {every} tried",
+            kind.name()
+        );
         assert!(all > 50);
         let tried: Vec<u32> = (1..=all).filter(|at| at % every == 0).collect();
         std::thread::scope(|scope| {
@@ -290,9 +346,9 @@ mod boundaries {
                 scope.spawn(move || {
                     for at in mine {
                         let folder = Folder::new(&format!("{name}-{at}"));
-                        let (lines, lived) = run(library, &folder.db(), "drive", how, *at);
+                        let (lines, lived) = run(library, kind, &folder.db(), "drive", how, *at);
                         judge(&lines, lived, *at);
-                        recovers(&folder.db(), &lines, &format!("{how} at {at}"));
+                        recovers(kind, &folder.db(), &lines, &format!("{how} at {at}"));
                     }
                 });
             }
@@ -307,17 +363,44 @@ mod boundaries {
 
     #[test]
     fn a_death_before_any_write_is_recovered() {
-        sweep("before", "before", 1, died);
+        die_before(Plain);
+    }
+
+    #[test]
+    fn a_death_before_any_write_is_recovered_when_sealed() {
+        die_before(Sealed);
+    }
+
+    fn die_before(kind: Kind) {
+        sweep(kind, "before", "before", 1, died);
     }
 
     #[test]
     fn a_death_in_the_middle_of_any_write_is_recovered() {
-        sweep("torn", "torn", 1, died);
+        die_within(Plain);
+    }
+
+    #[test]
+    fn a_death_in_the_middle_of_any_write_is_recovered_when_sealed() {
+        die_within(Sealed);
+    }
+
+    fn die_within(kind: Kind) {
+        sweep(kind, "torn", "torn", 1, died);
     }
 
     #[test]
     fn a_full_disk_stops_by_its_name() {
-        sweep("full", "full", 5, |lines, _, at| {
+        fill(Plain);
+    }
+
+    #[test]
+    fn a_full_disk_stops_by_its_name_when_sealed() {
+        fill(Sealed);
+    }
+
+    fn fill(kind: Kind) {
+        sweep(kind, "full", "full", 5, |lines, _, at| {
             let end = lines.last().map(String::as_str);
             let named = matches!(end, Some("error disk_full" | "end"));
             assert!(named, "{at}: {lines:?}");
@@ -326,7 +409,16 @@ mod boundaries {
 
     #[test]
     fn a_disk_that_cannot_sync_never_gets_a_yes() {
-        sweep("sync", "sync", 5, |lines, _, at| {
+        fail_sync(Plain);
+    }
+
+    #[test]
+    fn a_disk_that_cannot_sync_never_gets_a_yes_when_sealed() {
+        fail_sync(Sealed);
+    }
+
+    fn fail_sync(kind: Kind) {
+        sweep(kind, "sync", "sync", 5, |lines, _, at| {
             let end = lines.last().map(String::as_str);
             let named = ["error commit_unanswered", "error storage_error", "end"];
             let named = end.is_some_and(|end| named.contains(&end));
@@ -336,35 +428,53 @@ mod boundaries {
 
     #[test]
     fn an_erasure_that_dies_is_finished_by_the_next_opening() {
-        let tools = Folder::new("erasing-tools");
+        die_erasing(Plain);
+    }
+
+    #[test]
+    fn an_erasure_that_dies_is_finished_by_the_next_opening_when_sealed() {
+        die_erasing(Sealed);
+    }
+
+    fn die_erasing(kind: Kind) {
+        let tools = Folder::new(&format!("erasing-tools-{}", kind.name()));
         let library = library(&tools);
-        let ready = Folder::new("erasing-ready");
+        let ready = Folder::new(&format!("erasing-ready-{}", kind.name()));
         let host = Fake::real();
-        drop(finished(&ready.db(), &host));
-        let folder = Folder::new("erasing");
+        let mut ledger = kind.enter(&ready.db(), &host).unwrap();
+        let one = drive(&mut ledger, |_| {}, |_| {}).unwrap();
+        let input = commit_of(&mut ledger, &one, "run_accepted", "input");
+        let id = ledger.id().to_owned();
+        drop(ledger);
+        let raw = rusqlite::Connection::open(ready.db()).unwrap();
+        let find = "SELECT body FROM payload WHERE digest = ?1";
+        let stored: Vec<u8> = raw.query_row(find, [&input], |row| row.get(0)).unwrap();
+        drop(raw);
+        let folder = Folder::new(&format!("erasing-{}", kind.name()));
         let again = || {
             for tail in ["-wal", "-shm"] {
                 let _ = std::fs::remove_file(folder.path().join(format!("a.db{tail}")));
             }
             std::fs::copy(ready.db(), folder.db()).unwrap();
+            if kind == Sealed {
+                std::fs::copy(key_file(&ready.db(), &id), key_file(&folder.db(), &id)).unwrap();
+            }
         };
         again();
-        let all = boundaries(&library, &tools, &folder.db(), "erase");
+        let all = boundaries(&library, &tools, kind, &folder.db(), "erase");
         println!("an erasure has {all} writes and syncs");
         let mut erased = 0;
         for at in 1..=all {
             again();
-            let (_, lived) = run(&library, &folder.db(), "erase", "torn", at);
+            let (_, lived) = run(&library, kind, &folder.db(), "erase", "torn", at);
             assert!(!lived, "nothing died at {at}");
-            let mut ledger = Ledger::open(&folder.db(), &host).unwrap();
+            let mut ledger = kind.enter(&folder.db(), &host).unwrap();
             assert_eq!(ledger.scrub(), Ok(true));
             ledger.check().unwrap();
-            let run = ledger.read(|tx| tx.runs(None)).unwrap()[0].run.clone();
-            let input = commit_of(&mut ledger, &run, "run_accepted", "input");
             let is_erased = ledger.read(|tx| tx.payload(&input)).unwrap().is_none();
             let left = ["a.db", "a.db-wal"]
                 .iter()
-                .any(|name| holds(&folder.path().join(name), b"INPUTMARK"));
+                .any(|name| holds(&folder.path().join(name), &stored[..64]));
             assert_eq!(left, !is_erased, "at {at}");
             erased += u32::from(is_erased);
         }

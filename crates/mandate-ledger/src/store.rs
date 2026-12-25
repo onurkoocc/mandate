@@ -5,10 +5,11 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::bytes::{hex, raw_digest, spki, time_text};
 use crate::place::refuse_network;
+use crate::seal::{self, Access, SEALED_SECRET, Seal};
 use crate::{Error, Host};
 
 pub(crate) const APPLICATION: i64 = 0x4d44_5431;
-pub(crate) const VERSION: i64 = 1;
+pub(crate) const VERSION: i64 = 2;
 const PAUSE: Duration = Duration::from_millis(20);
 
 const TABLES: &str = "
@@ -16,7 +17,7 @@ CREATE TABLE ledger (
     one INTEGER PRIMARY KEY CHECK (one = 1),
     id TEXT NOT NULL,
     key TEXT NOT NULL,
-    secret BLOB NOT NULL CHECK (length(secret) = 32),
+    secret BLOB NOT NULL CHECK (length(secret) IN (32, 72)),
     sig BLOB NOT NULL,
     created_at TEXT NOT NULL,
     erasures INTEGER NOT NULL DEFAULT 0,
@@ -59,12 +60,9 @@ CREATE TABLE payload (
     digest TEXT NOT NULL UNIQUE,
     purpose TEXT NOT NULL,
     class TEXT NOT NULL,
-    salt TEXT,
-    value TEXT,
-    data BLOB,
+    body BLOB,
     erased INTEGER NOT NULL DEFAULT 0,
-    CHECK (erased = (salt IS NULL) AND erased = (value IS NULL)),
-    CHECK (erased = 0 OR data IS NULL)
+    CHECK (erased = (body IS NULL))
 ) STRICT;
 CREATE TABLE citation (
     digest TEXT NOT NULL REFERENCES payload (digest),
@@ -122,7 +120,8 @@ CREATE TABLE reservation (
 pub(crate) struct Identity {
     pub(crate) id: String,
     pub(crate) key: String,
-    pub(crate) secret: [u8; 32],
+    /// Nothing when the key is lost.
+    pub(crate) secret: Option<[u8; 32]>,
 }
 
 /// A connection with every setting that belongs to the connection and not to
@@ -210,6 +209,9 @@ fn look(conn: &Connection) -> Result<bool, Error> {
     if (application, version) == (APPLICATION, VERSION) {
         return Ok(true);
     }
+    if (application, version) == (APPLICATION, 1) {
+        return Err(Error::OldLedger);
+    }
     let tables: i64 = conn.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?;
     if (application, version, tables) == (0, 0, 0) {
         Ok(false)
@@ -237,62 +239,94 @@ pub(crate) fn write_ahead(conn: &Connection, wait: Duration) -> Result<(), Error
     Ok(())
 }
 
-/// Makes the tables and the identity, unless another process just did.
-pub(crate) fn make_tables(conn: &Connection, host: &dyn Host) -> Result<(), Error> {
-    if is_made(conn)? {
-        return Ok(());
-    }
-    let draw = || host.random().ok_or(Error::Host("no_random"));
-    let (id, secret) = (draw()?, draw()?);
-    let id = format!("ldg_{}", hex(&id).get(..32).unwrap_or_default());
-    let sig = sign_identity(host, &id, &secret)?;
+pub(crate) fn draw_id(host: &dyn Host) -> Result<String, Error> {
+    let id = host.random().ok_or(Error::Host("no_random"))?;
+    Ok(format!("ldg_{}", hex(&id).get(..32).unwrap_or_default()))
+}
+
+/// Makes the tables and the identity. `false` when another process just did.
+pub(crate) fn make_tables(
+    conn: &Connection,
+    host: &dyn Host,
+    id: &str,
+    seal: &Seal,
+) -> Result<bool, Error> {
+    let secret = host.random().ok_or(Error::Host("no_random"))?;
+    let secret = seal.close(&seal::of_secret(id), secret.to_vec())?;
+    let sig = sign_identity(host, id, &secret)?;
     let key = raw_digest(&spki(&host.public_key()));
     let at = time_text(host.now())?;
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let make = || {
         if is_made(conn)? {
-            return Ok(());
+            return Ok(false);
         }
         conn.execute_batch(TABLES)?;
         conn.execute(
             "INSERT INTO ledger (one, id, key, secret, sig, created_at)
              VALUES (1, ?1, ?2, ?3, ?4, ?5)",
-            (id, key, &secret[..], &sig[..], at),
+            (id, key, &secret, &sig[..], at),
         )?;
         let marks =
             format!("PRAGMA application_id = {APPLICATION}; PRAGMA user_version = {VERSION}");
         conn.execute_batch(&marks)?;
-        Ok(())
+        Ok(true)
     };
-    let made = make().and_then(|()| Ok(conn.execute_batch("COMMIT")?));
+    let made = make().and_then(|made| {
+        conn.execute_batch("COMMIT")?;
+        Ok(made)
+    });
     if made.is_err() && !conn.is_autocommit() {
         let _ = conn.execute_batch("ROLLBACK");
     }
     made
 }
 
-/// The ledger key also signs the id and the secret: with a damaged secret the
-/// operations of earlier runs would not be found again.
-fn sign_identity(host: &dyn Host, id: &str, secret: &[u8; 32]) -> Result<[u8; 64], Error> {
+/// The ledger key also signs the id and the secret as it is stored: with a
+/// damaged secret the operations of earlier runs would not be found again, and
+/// a damaged one must not look like a lost key.
+fn sign_identity(host: &dyn Host, id: &str, secret: &[u8]) -> Result<[u8; 64], Error> {
     let message = format!("ledger identity\n{id}\n{}", raw_digest(secret));
     let sig = host.sign(message.as_bytes());
     sig.ok_or(Error::Host("no_signature"))
 }
 
-pub(crate) fn identity(conn: &Connection, host: &dyn Host) -> Result<Identity, Error> {
-    let (found, sig) = conn.query_row("SELECT id, key, secret, sig FROM ledger", [], |row| {
-        let found = Identity {
-            id: row.get(0)?,
-            key: row.get(1)?,
-            secret: row.get(2)?,
-        };
-        Ok((found, row.get::<_, Vec<u8>>(3)?))
+/// The id of the ledger and whether it is sealed, both unproven.
+pub(crate) fn standing(conn: &Connection) -> Result<(String, bool), Error> {
+    let find = "SELECT id, length(secret) = 72 FROM ledger";
+    let (id, sealed) = conn.query_row(find, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok((id, sealed))
+}
+
+pub(crate) fn identity(
+    conn: &Connection,
+    host: &dyn Host,
+    access: Access<'_>,
+) -> Result<(Identity, Seal), Error> {
+    type Row = (String, String, Vec<u8>, Vec<u8>);
+    let find = "SELECT id, key, secret, sig FROM ledger";
+    let (id, key, secret, sig): Row = conn.query_row(find, [], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
     })?;
-    if found.key != raw_digest(&spki(&host.public_key())) {
+    if key != raw_digest(&spki(&host.public_key())) {
         return Err(Error::ForeignKey);
     }
-    if sign_identity(host, &found.id, &found.secret)?[..] != sig[..] {
-        return Err(Error::broken("", 0, "ledger_identity"));
+    let broken = || Error::broken("", 0, "ledger_identity");
+    if sign_identity(host, &id, &secret)?[..] != sig[..] {
+        return Err(broken());
     }
-    Ok(found)
+    match (access, secret.len() == SEALED_SECRET) {
+        (Access::Plain, true) => return Err(Error::KeyNeeded),
+        (Access::Key(_) | Access::KeyLost, false) => return Err(Error::NotSealed),
+        _ => {}
+    }
+    let seal = Seal::of(access);
+    let secret = if seal.is_lost() {
+        None
+    } else {
+        let opened = seal.open(&seal::of_secret(&id), secret)?;
+        let opened = opened.ok_or(Error::KeyLost)?;
+        Some(opened.try_into().map_err(|_| broken())?)
+    };
+    Ok((Identity { id, key, secret }, seal))
 }

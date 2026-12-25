@@ -90,7 +90,16 @@ const DIRECT: &[(&str, &[&str])] = &[
     ),
     ("mandate-host", &["nix", "process-wrap", "sha2"]),
     ("mandate-lang", &["ed25519-compact", "sha2"]),
-    ("mandate-ledger", &["ed25519-compact", "rusqlite", "sha2"]),
+    (
+        "mandate-ledger",
+        &[
+            "chacha20poly1305",
+            "ed25519-compact",
+            "getrandom",
+            "rusqlite",
+            "sha2",
+        ],
+    ),
     ("mandate-proof", &["ed25519-compact"]),
     ("mandate-testkit", &["sha2"]),
     (
