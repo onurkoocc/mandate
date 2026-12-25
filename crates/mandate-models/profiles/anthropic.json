@@ -91,7 +91,7 @@
   },
   "share": 2000,
   "training": "Data that is kept is not used to train models without express permission.",
-  "kept": "Claude Opus 5.6 needs 30 days of retention, unless the organization qualifies for none.",
+  "kept": "Usually deleted within 30 days, and kept for up to 2 years when it is found to break the usage policy. An agreement to keep nothing does not cover every model.",
   "place": "Data is stored in the United States. A request may be worked on anywhere.",
   "sources": [
     {
@@ -132,6 +132,10 @@
     },
     {
       "url": "https://platform.claude.com/docs/en/manage-claude/api-and-data-retention",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
       "read": "2026-12-25"
     }
   ],
