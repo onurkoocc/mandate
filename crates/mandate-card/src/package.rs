@@ -483,7 +483,11 @@ fn protection(out: &mut Lines<'_>, given: &Given<'_>) {
     out.put(1, words.protect_runs, &[&count("supervised_runs")]);
     out.put(1, words.protect_rows, &[&count("sample_rows")]);
     if get(given.binding, "model") != &Json::Null {
-        out.put(1, words.protect_model, &[]);
+        let word = match text(assurance, "retest") {
+            "auto" => words.protect_auto,
+            _ => words.protect_stop,
+        };
+        out.put(1, word, &[]);
     }
 }
 
