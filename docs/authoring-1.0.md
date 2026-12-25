@@ -97,7 +97,7 @@ A quoted label is the column name in the file or the cell of an enum; without on
 | Function | Result |
 |---|---|
 | `filter(t, r => …)` `select(t, r => …)` `a + b` | rows that fit; a row or value for each; one table under the other |
-| `sort(t, r => r.a, desc(r => r.b))` | equal rows keep their order; text by the Turkish alphabet; `desc` stands in the `use` line too |
+| `sort(t, r => r.a, desc(r => r.b))` | equal rows keep their order; text by the Turkish alphabet; `desc` goes around the whole function, `desc(r => r.b)`, and stands in the `use` line too |
 | `group(t, by: r => r.a, as: (k, g) => …)` | one row for each key; `g` is the table of the group |
 | `unique(t, by: r => r.a)` | `.kept`, `.repeated` |
 | `sum(t, r => …)` `min` `max` `any` `all` `first(t)` | `min`, `max` and `first` give an `Option` |
