@@ -42,8 +42,12 @@ const ELSEWHERE: [&str; 30] = [
 
 /// Exports whose fault is in the first event or in a line of a payload, a
 /// decision, the package or the header, which this test does not replay. The
-/// amount of a cost follows from the tariff and the request, which are payloads.
-const NOT_IN_EVENTS: [&str; 29] = [
+/// amount of a cost follows from the tariff and the request, which are payloads,
+/// and so does what a question asks and what a person answered.
+const NOT_IN_EVENTS: [&str; 39] = [
+    "asks-over-limit-by-budget.ndjson",
+    "asks-over-limit-by-criterion.ndjson",
+    "asks-over-limit.ndjson",
     "begins-running.ndjson",
     "card-not-text.ndjson",
     "changed-decision-id.ndjson",
@@ -57,13 +61,20 @@ const NOT_IN_EVENTS: [&str; 29] = [
     "cost-of-other-model.ndjson",
     "cost-of-other-provider.ndjson",
     "late-cost-of-other-amount.ndjson",
+    "manifest-names-a-role.ndjson",
     "manifest-of-other-form.ndjson",
+    "manifest-with-more.ndjson",
+    "manifest-without-a-name.ndjson",
+    "odd-request-and-forged-evidence.ndjson",
     "other-binding.ndjson",
     "other-package-shape.ndjson",
     "request-of-empty-model.ndjson",
     "request-of-nothing.ndjson",
     "request-with-more.ndjson",
     "request-without-model.ndjson",
+    "sample-refused-and-succeeded.ndjson",
+    "sample-refused-and-written.ndjson",
+    "tariff-of-no-day.ndjson",
     "tariff-of-other-form.ndjson",
     "tariff-out-of-range.ndjson",
     "tariff-with-gap.ndjson",
@@ -161,7 +172,7 @@ fn the_exports_of_the_vectors_are_judged_as_they_say() {
 }
 
 #[test]
-fn an_attempt_that_does_not_fit_the_limits_is_refused_by_their_name() {
+fn an_attempt_that_does_not_fit_names_the_limit_that_it_passes() {
     let limits = r#"{"seconds":60,"spend":{"USD":"1"},"tokens":100}"#;
     let limits = Amounts::read(&Json::read(limits.as_bytes()).unwrap()).unwrap();
     let read = |text: &str| Amounts::read(&Json::read(text.as_bytes()).unwrap()).unwrap();

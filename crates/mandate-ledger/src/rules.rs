@@ -523,6 +523,10 @@ impl Run {
         self.worked.saturating_add(silent)
     }
 
+    fn time_is_up(&self) -> bool {
+        self.worked >= int(&self.limits, "seconds").saturating_mul(1000)
+    }
+
     fn mode(&self) -> &str {
         text(&self.accepted, "mode")
     }
@@ -690,8 +694,7 @@ impl Run {
                 Ok(())
             }
             "budget_exceeded" => {
-                let limit = int(&self.limits, "seconds").saturating_mul(1000);
-                let reached = text(data, "dimension") != "seconds" || self.worked >= limit;
+                let reached = text(data, "dimension") != "seconds" || self.time_is_up();
                 need(reached, "limits_mismatch")
             }
             "limits_raised" => self.limits_raised(&next),
@@ -1035,11 +1038,11 @@ impl Run {
                 || (c.state == "dispatched" && is_free(&c.reserved))
         });
         need(again, "command_order")?;
+        need(!self.time_is_up(), "limits_mismatch")?;
         let limits = Amounts::read(&self.limits)?;
         let used = self.used().ok_or("limits_mismatch")?;
-        if let Some(over) = Amounts::read(reserved)?.passes(&used, &limits) {
-            return Err(over);
-        }
+        let over = Amounts::read(reserved)?.passes(&used, &limits);
+        need(over.is_none(), "limits_mismatch")?;
         let unknown_costs = old.map(|c| c.unknown_costs.clone()).unwrap_or_default();
         let before = old.map_or(0, |c| c.unpriced);
         let unpriced = if self.priced { before } else { key.1 };
@@ -1217,6 +1220,7 @@ impl Run {
         let evidence = texts(get(next.data, "evidence"));
         let proved = evidence.iter().all(|id| self.proved.contains(*id));
         need(proved, "evidence_missing")?;
+        need(!self.time_is_up(), "limits_mismatch")?;
         let action = Action {
             data: next.data.clone(),
             visits: 0,
