@@ -51,7 +51,11 @@
       { "file": "crates/mandate-card/tests/cards.rs", "test": "a_card_tells_two_roles_of_one_label_apart" },
       { "file": "crates/mandate-card/tests/cards.rs", "test": "what_no_card_can_show_gets_no_card" }
     ],
-    "JNL-95": { "file": "crates/mandate-card/tests/cards.rs", "test": "what_a_person_is_asked_is_stored_in_the_form_of_the_page" },
+    "JNL-95": [
+      { "file": "crates/mandate-card/tests/cards.rs", "test": "what_a_person_is_asked_is_stored_in_the_form_of_the_page" },
+      { "file": "crates/mandate-card/tests/cards.rs", "test": "an_enum_value_is_stored_by_its_label_and_none_as_null" }
+    ],
+    "JNL-97": { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "no_step_begins_when_the_time_is_used_up" },
     "JNL-60": { "file": "crates/verify-journal/tests/journal.rs", "test": "a_line_over_16_mib_is_unreadable", "shows": ["too_large"] },
     "JNL-75": { "file": "crates/verify-journal/tests/journal.rs", "test": "the_verifier_shares_no_code_with_the_compiler_or_the_runtime" }
   }
