@@ -5,6 +5,7 @@ use mandate_files::{CellKind, Column, FileFault, Limits, Others, Read, read_csv,
 use mandate_runtime::{Record, Value, text};
 
 use crate::RehearseFault;
+use crate::composed::composed;
 use crate::map::{As, Form, Map, Role, SetOf, SideMap, Table, ValueColumn};
 
 type Found<T> = Result<T, RehearseFault>;
@@ -33,6 +34,38 @@ impl fmt::Display for Unit {
     }
 }
 
+/// The name of a value, and the units that share it.
+pub(crate) type ValueOf = (String, BTreeSet<Unit>);
+
+/// The file of a unit, or the list and the sheet of its row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Home {
+    path: String,
+    sheet: String,
+}
+
+impl Home {
+    /// Whether both can be the same place: one side may name more folders.
+    fn fits(&self, other: &Home) -> bool {
+        let ends = |long: &str, short: &str| {
+            let folder = long.strip_suffix(short);
+            folder.is_some_and(|folder| folder.is_empty() || folder.ends_with('/'))
+        };
+        self.sheet == other.sheet
+            && (ends(&self.path, &other.path) || ends(&other.path, &self.path))
+    }
+}
+
+impl fmt::Display for Home {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.path)?;
+        if !self.sheet.is_empty() {
+            write!(f, " / {}", self.sheet)?;
+        }
+        Ok(())
+    }
+}
+
 /// A unit where a table names it.
 #[derive(Clone, Debug)]
 pub(crate) struct Seen {
@@ -42,8 +75,9 @@ pub(crate) struct Seen {
     /// Without a column of reasons nothing is known of them.
     pub reasons: Option<BTreeSet<String>>,
     pub links: BTreeSet<Unit>,
-    /// The values that the table has a column for. An empty cell is `None`.
-    pub values: BTreeMap<String, Option<String>>,
+    /// The values that the table has a column for, each with the units of
+    /// this kind that its row names. An empty cell is `None`.
+    pub values: BTreeMap<ValueOf, Option<String>>,
     pub places: Vec<String>,
 }
 
@@ -54,9 +88,45 @@ pub(crate) struct Side {
     pub seen: BTreeMap<Unit, Vec<Seen>>,
     /// The rows that name no unit, such as a total.
     pub other_rows: Vec<String>,
+    /// By the kind and the file name; all rows of a kind are of one list, so
+    /// their name is empty.
+    homes: BTreeMap<(String, String), Home>,
+}
+
+fn same_name(kind: &str, name: &str, one: &Home, other: &Home) -> RehearseFault {
+    let what = if name.is_empty() {
+        format!("rows of the unit {kind} are of \"{one}\" and of \"{other}\"")
+    } else {
+        format!("{kind} {name} is \"{one}\" and \"{other}\"")
+    };
+    RehearseFault::new("same_name", what)
+}
+
+/// The sides have to mean the same file or list by the same name.
+pub(crate) fn same_homes(one: &Side, other: &Side) -> Found<()> {
+    for ((kind, name), home) in &one.homes {
+        let there = other.homes.get(&(kind.clone(), name.clone()));
+        if let Some(there) = there.filter(|there| !home.fits(there)) {
+            return Err(same_name(kind, name, home, there));
+        }
+    }
+    Ok(())
 }
 
 impl Side {
+    /// Notes where a unit is. Two places under one name cannot be told apart.
+    fn note(&mut self, unit: &Unit, home: Home, row: bool) -> Found<()> {
+        let name = if row { String::new() } else { unit.id.clone() };
+        let at = (unit.kind.clone(), name);
+        match self.homes.get(&at) {
+            Some(before) if *before != home => Err(same_name(&at.0, &at.1, before, &home)),
+            _ => {
+                self.homes.insert(at, home);
+                Ok(())
+            }
+        }
+    }
+
     fn add(&mut self, seen: Seen) {
         let all = self.seen.entry(seen.unit.clone()).or_default();
         if all.is_empty() {
@@ -231,55 +301,83 @@ fn values(
         .collect())
 }
 
-fn base_name(text: &str) -> &str {
-    text.rsplit(['/', '\\']).next().unwrap_or(text).trim()
+/// The path with one kind of stroke.
+fn path(text: &str) -> String {
+    let path = text.trim().replace('\\', "/");
+    path.trim_start_matches("./").to_owned()
 }
 
+fn base_name(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.trim().to_owned()
+}
+
+/// A unit and, when the cell says it, where it is.
+type Named = (Unit, Option<Home>);
+
 /// The unit that a piece of a cell names, once it is whole.
-fn unit_of(piece: &str, of: &[String], map: &Map) -> Option<Unit> {
+fn unit_of(piece: &str, of: &[String], map: &Map) -> Option<Named> {
     let piece = piece.trim();
     of.iter().find_map(|name| {
-        let id = match &map.units.get(name)?.form {
-            Form::Text => (!piece.is_empty()).then(|| piece.to_owned()),
+        let found = match &map.units.get(name)?.form {
+            Form::Text => (!piece.is_empty()).then(|| (piece.to_owned(), None)),
             Form::File(endings) => {
                 let small = piece.to_lowercase();
                 let named = endings.iter().any(|ending| small.ends_with(ending));
-                named.then(|| base_name(piece).to_owned())
+                named.then(|| {
+                    let path = path(piece);
+                    let sheet = String::new();
+                    (base_name(&path), Some(Home { path, sheet }))
+                })
             }
-            Form::Row { file, first_row } => {
+            Form::Row {
+                file,
+                sheet,
+                first_row,
+            } => {
                 let digits = |text: &str| {
                     let all = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
                     all.then(|| text.parse::<u64>().ok()).flatten()
                 };
                 if let Some(number) = digits(piece) {
-                    return (of.len() == 1).then(|| Unit {
-                        kind: name.clone(),
-                        id: number.to_string(),
+                    return (of.len() == 1).then(|| {
+                        let kind = name.clone();
+                        let id = number.to_string();
+                        (Unit { kind, id }, None)
                     });
                 }
                 let parts: Vec<&str> = piece
                     .split(" / ")
                     .flat_map(|part| part.split(" › "))
                     .collect();
-                let row = parts.last().copied().and_then(digits)?;
-                let list = parts.first().filter(|_| parts.len() > 1)?;
-                if file.as_ref().is_some_and(|file| file != base_name(list)) {
+                let (row, list) = parts.split_last()?;
+                let row = digits(row)?;
+                let (list, part) = list.split_first()?;
+                let home = Home {
+                    path: path(list),
+                    sheet: part.join(" / "),
+                };
+                if file
+                    .as_ref()
+                    .is_some_and(|file| *file != base_name(&home.path))
+                    || sheet.as_ref().is_some_and(|sheet| *sheet != home.sheet)
+                {
                     return None;
                 }
                 let number = row.checked_sub(*first_row)?.checked_add(1)?;
-                Some(number.to_string())
+                Some((number.to_string(), Some(home)))
             }
         };
-        id.map(|id| Unit {
-            kind: name.clone(),
-            id,
+        found.map(|(id, home)| {
+            let kind = name.clone();
+            (Unit { kind, id }, home)
         })
     })
 }
 
 /// The units of a cell. A file name can hold a comma, so a piece that names
 /// no unit is joined with the next one.
-fn units_of(cell: &str, of: &[String], map: &Map) -> Option<Vec<Unit>> {
+fn units_of(cell: &str, of: &[String], map: &Map) -> Option<Vec<Named>> {
     let whole = |name: &String| {
         map.units
             .get(name)
@@ -318,26 +416,43 @@ fn units_of(cell: &str, of: &[String], map: &Map) -> Option<Vec<Unit>> {
     }
 }
 
+/// The reasons of a cell. A name of the map can hold the separator, so the
+/// longest one that begins at a part is taken; a pattern stands for one part.
 fn reasons_of(cell: &str, map: &SideMap) -> BTreeSet<String> {
-    let known = |text: &str| {
-        let exact = map.reasons.get(text);
-        exact.or_else(|| {
-            let mut starts = map.reasons.iter();
-            let start = starts.find(|(from, _)| {
-                from.strip_suffix('*')
-                    .is_some_and(|start| text.starts_with(start))
-            });
-            start.map(|(_, to)| to)
-        })
+    let separator = map.separator.as_str();
+    let like = |text: &str| {
+        let starts = map.reasons.iter();
+        let starts = starts.filter(|(from, _)| {
+            let start = from.strip_suffix('*');
+            start.is_some_and(|start| text.starts_with(start))
+        });
+        let longest = starts.max_by_key(|(from, _)| from.len());
+        longest.map(|(_, to)| to)
     };
-    if let Some(reason) = known(cell.trim()) {
-        return BTreeSet::from([reason.clone()]);
+    let mut out = BTreeSet::new();
+    let mut rest = Some(cell);
+    while let Some(text) = rest {
+        let ends = text.match_indices(separator).map(|(at, _)| at);
+        let ends: Vec<usize> = ends.chain([text.len()]).collect();
+        let exact = ends.iter().rev().find_map(|end| {
+            let (name, after) = text.split_at_checked(*end)?;
+            Some((map.reasons.get(name.trim())?, after))
+        });
+        let (reason, after) = match exact {
+            Some((reason, after)) => (reason.clone(), after),
+            None => {
+                let end = ends.first().copied().unwrap_or(text.len());
+                let (part, after) = text.split_at_checked(end).unwrap_or((text, ""));
+                let part = part.trim();
+                (like(part).map_or(part, String::as_str).to_owned(), after)
+            }
+        };
+        if !reason.is_empty() {
+            out.insert(reason);
+        }
+        rest = after.strip_prefix(separator);
     }
-    let parts = cell.split(map.separator.as_str()).map(str::trim);
-    let parts = parts.filter(|part| !part.is_empty());
-    parts
-        .map(|part| known(part).cloned().unwrap_or_else(|| part.to_owned()))
-        .collect()
+    out
 }
 
 pub(crate) fn side(file: File<'_>, map: &Map, side: &SideMap) -> Found<Side> {
@@ -384,11 +499,18 @@ fn read_table(
         let mut units = Vec::new();
         for (field, of) in &named {
             let text = cell(&record, field).unwrap_or_default();
-            let Some(found) = units_of(&text, of, map) else {
+            let Some(found) = units_of(&composed(&text), of, map) else {
                 let detail = format!("{place}: \"{text}\" names no unit");
                 return Err(RehearseFault::new("unit_unclear", detail));
             };
-            units.extend(found);
+            for (unit, home) in found {
+                if let Some(home) = home {
+                    let form = map.units.get(&unit.kind).map(|unit| &unit.form);
+                    let row = matches!(form, Some(Form::Row { .. }));
+                    out.note(&unit, home, row)?;
+                }
+                units.push(unit);
+            }
         }
         if units.is_empty() {
             out.other_rows.push(place);
@@ -407,9 +529,10 @@ fn read_table(
         });
         for unit in &units {
             let links = units.iter().filter(|other| other.kind != unit.kind);
-            let alone = units.iter().filter(|other| other.kind == unit.kind).count() == 1;
+            let sharing = units.iter().filter(|other| other.kind == unit.kind);
+            let sharing: BTreeSet<Unit> = sharing.cloned().collect();
             let values = columns.iter();
-            let values = values.filter(|(value, _)| alone && value.unit == unit.kind);
+            let values = values.filter(|(value, _)| value.unit == unit.kind);
             let seen = Seen {
                 unit: unit.clone(),
                 set: set.clone(),
@@ -417,13 +540,14 @@ fn read_table(
                 links: links.cloned().collect(),
                 values: values
                     .map(|(value, cells)| {
-                        (value.name.clone(), cells.get(&number).cloned().flatten())
+                        let of = (value.name.clone(), sharing.clone());
+                        (of, cells.get(&number).cloned().flatten())
                     })
                     .collect(),
                 places: vec![place.clone()],
             };
-            let matched = set.as_ref().is_ok_and(|set| map.role(set) == Role::Match);
-            if !table.join || matched {
+            let asked = set.as_ref().is_ok_and(|set| map.role(set) == Role::Ask);
+            if !table.join || !asked {
                 out.add(seen);
                 continue;
             }
@@ -477,8 +601,13 @@ fn merge(into: &mut Seen, seen: Seen) {
 
 /// The key: every unit once. Rows about the same unit are put together, and
 /// two that disagree are refused.
-pub(crate) fn key(file: File<'_>, map: &Map) -> Found<(Vec<Seen>, Vec<String>)> {
+///
+/// Each of the results has to mean the same files and lists as the key.
+pub(crate) fn key(file: File<'_>, map: &Map, results: &[&Side]) -> Found<(Vec<Seen>, Vec<String>)> {
     let mut read = side(file, map, &map.key)?;
+    for result in results {
+        same_homes(&read, result)?;
+    }
     let mut out = Vec::new();
     for unit in &read.order {
         let mut all = read.seen.remove(unit).unwrap_or_default().into_iter();

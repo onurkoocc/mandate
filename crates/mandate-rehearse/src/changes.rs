@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::RehearseFault;
 use crate::compare::{listed, set_of};
 use crate::map::Map;
-use crate::side::{File, Seen, Unit, key, side};
+use crate::side::{File, Seen, Unit, key, same_homes, side};
 
 /// What of a unit changed from one result to the next.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,8 +61,12 @@ fn said(all: &[Seen]) -> BTreeMap<Aspect, String> {
     if !reasons.is_empty() {
         out.insert(Aspect::Reasons, listed(reasons));
     }
-    let mut values: BTreeMap<&String, BTreeSet<&String>> = BTreeMap::new();
-    for (name, value) in all.iter().flat_map(|seen| &seen.values) {
+    let mut values: BTreeMap<&String, BTreeSet<String>> = BTreeMap::new();
+    for ((name, of), value) in all.iter().flat_map(|seen| &seen.values) {
+        let value = value.iter().map(|value| match of.len() {
+            0 | 1 => value.clone(),
+            _ => format!("{value} for {}", listed(of)),
+        });
         values.entry(name).or_default().extend(value);
     }
     for (name, values) in values {
@@ -87,7 +91,8 @@ pub fn changes(
 ) -> Result<Changes, RehearseFault> {
     let before = side(old, map, &map.result)?;
     let after = side(new, map, &map.result)?;
-    let (wanted, _) = key(finished, map)?;
+    same_homes(&before, &after)?;
+    let (wanted, _) = key(finished, map, &[&before, &after])?;
     let wanted: BTreeMap<&Unit, &Seen> = wanted.iter().map(|seen| (&seen.unit, seen)).collect();
     let added = after.order.iter();
     let added = added.filter(|unit| before.of(unit).is_empty());

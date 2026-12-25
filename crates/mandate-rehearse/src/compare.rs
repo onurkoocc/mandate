@@ -4,9 +4,10 @@ use std::fmt;
 use mandate_runtime::Json;
 
 use crate::RehearseFault;
+use crate::changes::Aspect;
 use crate::fields::{number, object};
 use crate::map::{Map, Role};
-use crate::side::{File, Seen, Side, Unit, key, side};
+use crate::side::{File, Seen, Side, Unit, ValueOf, key, side};
 
 /// How a result differs from the key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -121,6 +122,17 @@ impl Difference {
     }
 }
 
+/// Something of a unit that the program settled itself and that only one side
+/// says, or that the sides say of different groups. Whether it is right is
+/// not known.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Uncompared {
+    /// The unit.
+    pub unit: Unit,
+    /// What of it: a value or the partner.
+    pub aspect: Aspect,
+}
+
 /// The highest rate of silent errors that fits a month without one, at 95 %:
 /// three in the number of documents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,6 +172,9 @@ pub struct Numbers {
     pub settled: usize,
     /// The values that were compared.
     pub values: usize,
+    /// The units that the program settled itself, with a value or a partner
+    /// that could not be compared.
+    pub uncompared: usize,
     /// The differences of each kind that there is.
     pub kinds: BTreeMap<Kind, usize>,
 }
@@ -186,11 +201,12 @@ impl Numbers {
             .all(|kind| self.of(kind) == 0)
     }
 
-    /// The upper limit: only without an error, and only when the program
-    /// settled a document itself.
+    /// The upper limit: only without an error, only when everything that the
+    /// program settled could be compared, and only when it settled a document
+    /// itself.
     #[must_use]
     pub fn upper_limit(&self) -> Option<UpperLimit> {
-        if self.errors > 0 || self.settled == 0 {
+        if self.errors > 0 || self.uncompared > 0 || self.settled == 0 {
             return None;
         }
         Some(UpperLimit {
@@ -220,6 +236,7 @@ impl Numbers {
             ("missing_or_twice", number(self.missing_or_twice())),
             ("settled", number(self.settled)),
             ("values", number(self.values)),
+            ("uncompared", number(self.uncompared)),
             ("conserved", Json::Bool(self.conserved())),
             ("kinds", Json::Object(kinds.collect())),
             ("upper_limit", limit),
@@ -234,6 +251,8 @@ pub struct Comparison {
     pub numbers: Numbers,
     /// The differences, the gravest kind first and then as the key has them.
     pub differences: Vec<Difference>,
+    /// What could not be compared, as the key has the units.
+    pub uncompared: Vec<Uncompared>,
     /// The rows of the key that name no unit, such as a total. They are not
     /// compared.
     pub other_rows_of_key: Vec<String>,
@@ -265,6 +284,7 @@ struct Judge<'a> {
     result: &'a Side,
     known: BTreeSet<&'a Unit>,
     values: usize,
+    uncompared: Vec<Uncompared>,
     out: Vec<Difference>,
 }
 
@@ -350,33 +370,41 @@ impl Judge<'_> {
             return wanted == Role::Ask && role == Some(Role::Ask);
         }
         self.reasons(want, last, all);
-        if self.map.links && wanted == Role::Match {
+        if wanted == Role::Match {
             self.links(want, last, all);
         }
         wanted == Role::Ask
     }
 
+    /// Notes what only one side says of a unit that nobody was asked about.
+    fn skip(&mut self, want: &Seen, all: &[Seen], aspect: Aspect) {
+        let unit = want.unit.clone();
+        let one = Uncompared { unit, aspect };
+        if self.settled(all) && !self.uncompared.contains(&one) {
+            self.uncompared.push(one);
+        }
+    }
+
     fn values(&mut self, want: &Seen, all: &[Seen]) {
-        for (name, value) in &want.values {
-            let Some(value) = value else {
+        let told = all.iter().flat_map(|seen| seen.values.keys());
+        let names: BTreeSet<&ValueOf> = want.values.keys().chain(told).collect();
+        for of in names {
+            let told = all.iter().filter_map(|seen| seen.values.get(of));
+            let told: BTreeSet<Option<&str>> = told.map(Option::as_deref).collect();
+            let value = want.values.get(of).and_then(Option::as_ref);
+            let Some(value) = value.filter(|_| !told.is_empty()) else {
+                if value.is_some() || told.iter().any(Option::is_some) {
+                    self.skip(want, all, Aspect::Value(of.0.clone()));
+                }
                 continue;
             };
-            let told = all.iter().filter_map(|seen| seen.values.get(name));
-            let told: BTreeSet<&str> = told
-                .map(|found| found.as_deref().unwrap_or("nothing"))
-                .collect();
-            if !told.is_empty() {
-                self.values = self.values.saturating_add(1);
-            }
-            if told.iter().any(|found| *found != value) {
-                self.add(
-                    Kind::OtherValue,
-                    Some(want),
-                    all,
-                    (value.clone(), listed(told)),
-                );
+            self.values = self.values.saturating_add(1);
+            if told.iter().any(|found| *found != Some(value)) {
+                let told = told.iter().map(|found| found.unwrap_or("nothing"));
+                let words = (value.clone(), listed(told));
+                self.add(Kind::OtherValue, Some(want), all, words);
                 if let Some(made) = self.out.last_mut() {
-                    made.value = Some(name.clone());
+                    made.value = Some(of.0.clone());
                 }
             }
         }
@@ -397,7 +425,10 @@ impl Judge<'_> {
     }
 
     fn links(&mut self, want: &Seen, last: &Seen, all: &[Seen]) {
-        if want.links.is_empty() {
+        if !self.map.links || want.links.is_empty() {
+            if self.map.links || !want.links.is_empty() || !last.links.is_empty() {
+                self.skip(want, all, Aspect::Link);
+            }
             return;
         }
         let known = last.links.iter().all(|unit| self.known.contains(unit));
@@ -422,20 +453,22 @@ impl Judge<'_> {
 /// # Errors
 ///
 /// When one of them cannot be read as the map says, when the map leaves out
-/// a sheet, or when two rows of the key disagree (`key_disagrees`). Then
-/// there are no numbers at all.
+/// a sheet, when two rows of the key disagree (`key_disagrees`), or when one
+/// name stands for two files or two lists (`same_name`). Then there are no
+/// numbers at all.
 pub fn compare(
     map: &Map,
     finished: File<'_>,
     planned: File<'_>,
 ) -> Result<Comparison, RehearseFault> {
     let result = side(planned, map, &map.result)?;
-    let (wanted, other_rows_of_key) = key(finished, map)?;
+    let (wanted, other_rows_of_key) = key(finished, map, &[&result])?;
     let mut judge = Judge {
         map,
         result: &result,
         known: wanted.iter().map(|seen| &seen.unit).collect(),
         values: 0,
+        uncompared: Vec::new(),
         out: Vec::new(),
     };
     let mut numbers = Numbers {
@@ -470,6 +503,9 @@ pub fn compare(
         }
     }
     numbers.values = judge.values;
+    let uncompared = judge.uncompared;
+    let units: BTreeSet<&Unit> = uncompared.iter().map(|one| &one.unit).collect();
+    numbers.uncompared = units.len();
     let mut differences = judge.out;
     differences.sort_by_key(|difference| difference.kind);
     for difference in &differences {
@@ -487,6 +523,7 @@ pub fn compare(
     Ok(Comparison {
         numbers,
         differences,
+        uncompared,
         other_rows_of_key,
         other_rows_of_result: result.other_rows,
     })

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use mandate_runtime::Json;
 
 use crate::RehearseFault;
+use crate::composed::composed;
 use crate::fields::Fields;
 
 const RULE: &str = "map";
@@ -29,6 +30,7 @@ pub(crate) enum Form {
     /// list, which begins with 1 at `first_row`.
     Row {
         file: Option<String>,
+        sheet: Option<String>,
         first_row: u64,
     },
     /// By the whole text of the cell.
@@ -73,8 +75,8 @@ pub(crate) struct Table {
     pub units: Vec<(String, Vec<String>)>,
     pub reason: Option<String>,
     pub values: Vec<ValueColumn>,
-    /// Rows that name the same unit are one: a program that lists the reasons
-    /// of a question below each other.
+    /// Rows that ask about the same unit are one: a program that lists the
+    /// reasons of a question below each other.
     pub join: bool,
 }
 
@@ -124,13 +126,19 @@ impl Map {
             return wrong("no unit counts as a document of its own");
         }
         let rows = units.values().filter_map(|unit| match &unit.form {
-            Form::Row { file, .. } => Some(file),
+            Form::Row { file, sheet, .. } => Some((file, sheet)),
             _ => None,
         });
         let rows: Vec<_> = rows.collect();
-        let files: BTreeSet<_> = rows.iter().collect();
-        if rows.len() > 1 && (files.len() < rows.len() || files.contains(&&None)) {
-            return wrong("two units are rows, and their files are not told apart by \"file\"");
+        let differ = |a: &Option<String>, b: &Option<String>| a.is_some() && b.is_some() && a != b;
+        let apart = |(at, (file, sheet)): (usize, &(&Option<String>, &Option<String>))| {
+            let mut before = rows.iter().take(at);
+            before.all(|other| differ(file, other.0) || differ(sheet, other.1))
+        };
+        if !rows.iter().enumerate().all(apart) {
+            return wrong(
+                "two units are rows, and they are not told apart by \"file\" or \"sheet\"",
+            );
         }
         let mut sets = BTreeMap::new();
         for (name, role) in map.words("sets")? {
@@ -159,6 +167,19 @@ impl Map {
         }
         both_sides_say_it(&key, &result)?;
         let links = map.yes("links")?;
+        for table in key.tables.iter().chain(&result.tables) {
+            let named = table.units.iter().flat_map(|(_, of)| of);
+            let named: BTreeSet<&String> = named.collect();
+            if named.len() > 1 && map.get("links").is_none() {
+                return map.fault("links", "is missing, and a table names two units");
+            }
+            let counts = |name: &&&String| units.get(**name).is_some_and(|unit| unit.counts);
+            if named.iter().filter(counts).count() > 1 {
+                return wrong(
+                    "two units of a table count as documents, and a matched pair would count twice",
+                );
+            }
+        }
         Ok(Map {
             units,
             sets,
@@ -197,10 +218,15 @@ fn both_sides_say_it(key: &SideMap, result: &SideMap) -> Result<(), RehearseFaul
 
 fn unit(name: &str, json: &Json) -> Result<UnitKind, RehearseFault> {
     let at = format!("the unit \"{name}\"");
-    let known = ["form", "counts", "endings", "file", "first_row"];
+    let known = ["form", "counts", "endings", "file", "sheet", "first_row"];
     let unit = Fields::of(json, RULE, &at, &known)?;
     let form = unit.text("form")?;
-    for (member, of) in [("endings", "file"), ("file", "row"), ("first_row", "row")] {
+    for (member, of) in [
+        ("endings", "file"),
+        ("file", "row"),
+        ("sheet", "row"),
+        ("first_row", "row"),
+    ] {
         if unit.get(member).is_some() && form != of {
             return unit.fault(member, "does not belong to this form");
         }
@@ -215,7 +241,8 @@ fn unit(name: &str, json: &Json) -> Result<UnitKind, RehearseFault> {
             Form::File(endings.collect())
         }
         "row" => Form::Row {
-            file: unit.text_if("file")?.map(str::to_owned),
+            file: unit.text_if("file")?.map(composed),
+            sheet: unit.text_if("sheet")?.map(composed),
             first_row: match unit.number("first_row")? {
                 0 => return unit.fault("first_row", "is 0, and rows are counted from 1"),
                 row => row,
@@ -295,8 +322,11 @@ fn table(
         _ => return table.fault("set", "or \"set_column\" has to be there, and not both"),
     };
     let join = table.yes("join")?;
-    if join && matches!(&set, SetOf::Fixed(set) if sets.get(set) == Some(&Role::Match)) {
-        return table.fault("join", "would hide a unit that was matched twice");
+    if join && matches!(&set, SetOf::Fixed(set) if sets.get(set) != Some(&Role::Ask)) {
+        return table.fault(
+            "join",
+            "would hide a unit that is there twice without a question",
+        );
     }
     let mut columns = Vec::new();
     let mut named = BTreeSet::new();

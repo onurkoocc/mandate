@@ -9,6 +9,7 @@
 
 mod changes;
 mod compare;
+mod composed;
 mod fault;
 mod fields;
 mod map;
@@ -16,7 +17,7 @@ mod sample;
 mod side;
 
 pub use changes::{Aspect, Change, Changes, changes};
-pub use compare::{Comparison, Difference, Kind, Numbers, UpperLimit, compare};
+pub use compare::{Comparison, Difference, Kind, Numbers, Uncompared, UpperLimit, compare};
 pub use fault::RehearseFault;
 pub use map::Map;
 pub use sample::{Kept, Sample};

@@ -160,6 +160,7 @@ fn a_right_result_has_no_difference_and_an_upper_limit() {
     assert_eq!(kinds(&found), [""; 0]);
     let numbers = &found.numbers;
     assert_eq!((numbers.units, numbers.silent, numbers.errors), (12, 0, 0));
+    assert_eq!((numbers.values, numbers.uncompared), (10, 0));
     assert_eq!((numbers.asked_rightly, numbers.asked_needlessly), (2, 0));
     assert!(numbers.conserved());
     let limit = numbers.upper_limit().unwrap();
@@ -296,7 +297,7 @@ fn the_reasons_of_a_question_may_stand_in_several_rows_but_a_match_may_not() {
         "\"set\": \"matched\", \"join\": true",
     );
     let fault = Map::read(joins.as_bytes()).unwrap_err();
-    assert!(fault.detail().contains("matched twice"), "{fault}");
+    assert!(fault.detail().contains("there twice"), "{fault}");
 }
 
 #[test]
@@ -413,7 +414,7 @@ fn the_numbers_quote_nothing_of_the_key() {
         numbers.to_canonical(),
         "{\"asked_needlessly\":0,\"asked_rightly\":2,\"conserved\":true,\"errors\":1,\
          \"kinds\":{\"other_set\":1},\"missing_or_twice\":0,\"open\":0,\"settled\":5,\
-         \"silent\":0,\"units\":12,\"upper_limit\":null,\"values\":8}"
+         \"silent\":0,\"uncompared\":0,\"units\":12,\"upper_limit\":null,\"values\":10}"
     );
 }
 

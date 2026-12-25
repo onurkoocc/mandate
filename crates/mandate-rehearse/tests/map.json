@@ -50,7 +50,11 @@
       {
         "sheet": "Alone",
         "set": "alone",
-        "units": [{ "column": "Where", "of": ["invoice", "payment"] }]
+        "units": [{ "column": "Where", "of": ["invoice", "payment"] }],
+        "values": [
+          { "name": "due", "unit": "invoice", "column": "Amount", "as": "money" },
+          { "name": "paid", "unit": "payment", "column": "Amount", "as": "money" }
+        ]
       }
     ]
   }
