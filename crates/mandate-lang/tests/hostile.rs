@@ -31,10 +31,35 @@ fn reason(text: &str) -> &'static str {
 fn deep_text_is_refused() {
     let many = 100_000;
     for open in [
-        "(", "[", "{ a: ", "not ", "-", "f(", "Some(", "x => ", "(x, y) => ", "if a { ", "if ",
-        "switch ", "switch a { b => ", "verify ", "T { a: ", "f(a: ", "f(\"\", ", "\"{", "\"a{",
-        "if a { b } else ", "if a { let b = ", "if a { ignore(", "f(...", "{ ...", "1 + (", "1 * -",
-        "[1, [", "a.b(", "not (",
+        "(",
+        "[",
+        "{ a: ",
+        "not ",
+        "-",
+        "f(",
+        "Some(",
+        "x => ",
+        "(x, y) => ",
+        "if a { ",
+        "if ",
+        "switch ",
+        "switch a { b => ",
+        "verify ",
+        "T { a: ",
+        "f(a: ",
+        "f(\"\", ",
+        "\"{",
+        "\"a{",
+        "if a { b } else ",
+        "if a { let b = ",
+        "if a { ignore(",
+        "f(...",
+        "{ ...",
+        "1 + (",
+        "1 * -",
+        "[1, [",
+        "a.b(",
+        "not (",
     ] {
         let got = reason(&constant(&open.repeat(many)));
         assert!(matches!(got, "depth" | "syntax"), "{open}: {got}");
@@ -50,11 +75,19 @@ fn deep_text_is_refused() {
 #[test]
 fn a_chain_is_as_long_as_the_depth_allows() {
     let chain = |n: usize| constant(&format!("a{}", " + a * b".repeat(n)));
-    let longest = (1..60).take_while(|n| reason(&chain(*n)).is_empty()).count();
+    let longest = (1..60)
+        .take_while(|n| reason(&chain(*n)).is_empty())
+        .count();
     assert!((50..60).contains(&longest), "{longest}");
     let program = read_text(chain(longest).as_bytes()).unwrap().program;
-    assert_eq!(read_ir(to_json(&program).to_canonical().as_bytes()), Ok(program));
-    assert_eq!(reason(&constant(&format!("{}1{}", "(".repeat(50), ")".repeat(50)))), "");
+    assert_eq!(
+        read_ir(to_json(&program).to_canonical().as_bytes()),
+        Ok(program)
+    );
+    assert_eq!(
+        reason(&constant(&format!("{}1{}", "(".repeat(50), ")".repeat(50)))),
+        ""
+    );
 }
 
 #[test]
@@ -152,9 +185,16 @@ fn is_stable(text: &str) -> bool {
     let printed = print(&first.program);
     let second = read_text(printed.as_bytes())
         .unwrap_or_else(|r| panic!("{r:?}\nfrom\n{text}\nprinted\n{printed}"));
-    assert_eq!(first.program, second.program, "from\n{text}\nprinted\n{printed}");
+    assert_eq!(
+        first.program, second.program,
+        "from\n{text}\nprinted\n{printed}"
+    );
     let ir = to_json(&first.program).to_canonical();
-    assert_eq!(read_ir(ir.as_bytes()).as_ref(), Ok(&first.program), "{text}");
+    assert_eq!(
+        read_ir(ir.as_bytes()).as_ref(),
+        Ok(&first.program),
+        "{text}"
+    );
     true
 }
 

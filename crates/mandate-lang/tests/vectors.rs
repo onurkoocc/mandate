@@ -79,7 +79,9 @@ impl Case {
 }
 
 fn cases(path: &str) -> Vec<Case> {
-    let file = Json::read(&mandate_testkit::read_bytes(&format!("vectors/v1/{path}.json")).unwrap()).unwrap();
+    let file =
+        Json::read(&mandate_testkit::read_bytes(&format!("vectors/v1/{path}.json")).unwrap())
+            .unwrap();
     list(Case::new(&file).get("cases"))
         .iter()
         .map(Case::new)
