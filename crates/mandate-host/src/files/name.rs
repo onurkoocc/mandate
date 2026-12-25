@@ -64,6 +64,7 @@ pub(crate) fn free(
     }
     for version in 2..=MOST_VERSIONS {
         let next = format!("{stem}-v{version}{ending}");
+        check(&next)?;
         if is_free(&next)? {
             return Ok(next);
         }
@@ -122,6 +123,12 @@ mod tests {
         assert_eq!(free("b.csv", &none, on_disk).unwrap(), "b.csv");
         let planned = BTreeSet::from(["B.csv".to_owned()]);
         assert_eq!(free("b.csv", &planned, on_disk).unwrap(), "b-v2.csv");
+        let long = format!("{}.csv", "a".repeat(124));
+        let taken = BTreeSet::from([long.clone()]);
+        assert_eq!(
+            free(&long, &taken, |_| Ok(false)).unwrap_err().reason,
+            "file_name"
+        );
         let all = |_: &str| Ok(true);
         assert_eq!(
             free("a.csv", &none, all).unwrap_err().reason,
