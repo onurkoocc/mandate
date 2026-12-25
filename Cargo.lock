@@ -709,6 +709,7 @@ dependencies = [
  "mandate-ledger",
  "mandate-models",
  "mandate-net",
+ "mandate-rehearse",
  "mandate-runtime",
  "mandate-vault",
  "nix 0.32.0",

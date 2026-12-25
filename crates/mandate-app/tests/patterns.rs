@@ -651,3 +651,49 @@ fn why_shows_what_a_model_read_and_that_a_test_writes_nothing() {
         "{told}"
     );
 }
+
+const REMARKS: &str = r#"{
+  "mandate_map": "1",
+  "units": { "invoice": { "form": "text", "counts": true } },
+  "sets": { "matched": "match", "ask": "ask", "alone": "alone" },
+  "links": false,
+  "key": {
+    "sets": { "MATCHED": "matched", "ASK": "ask", "ALONE": "alone" },
+    "tables": [{ "set_column": "Set", "units": [{ "column": "Invoice", "of": ["invoice"] }] }]
+  },
+  "result": {
+    "tables": [
+      { "sheet": "Matched", "set": "matched", "units": [{ "column": "Invoice no", "of": ["invoice"] }] },
+      { "sheet": "To ask", "set": "ask", "join": true, "units": [{ "column": "Invoice no", "of": ["invoice"] }] },
+      { "sheet": "Only invoice", "set": "alone", "units": [{ "column": "Invoice no", "of": ["invoice"] }] },
+      { "sheet": "Only payment", "set": "alone", "units": [{ "column": "Invoice no", "of": ["invoice"] }] }
+    ],
+    "ignore": ["Read first", "Totals"]
+  }
+}"#;
+
+#[test]
+fn a_month_of_a_program_with_two_files_is_rehearsed_with_the_one_that_is_named() {
+    let desk = Desk::new();
+    let run = invoice_payment(&desk);
+    let key = "Set;Invoice\nMATCHED;ORN2026000000001\nMATCHED;ORN2026000000005\nASK;ORN2026000000002\nASK;ORN2026000000003\nALONE;ORN2026000000004\nALONE;ORN2026000000009\n";
+    desk.write("finished.csv", key);
+    desk.write("map.json", REMARKS);
+    let rehearse = ["rehearse", "p/invoice-payment.mdt"];
+    let named = ["--key", "finished.csv", "--map", "map.json", "--run", &run];
+    let named = [&rehearse[..], &named].concat();
+    for more in [&[][..], &["--output", "results"]] {
+        let refused = desk.ends(2, &[&named[..], more].concat());
+        let refused = refused.to_canonical();
+        for file in ["known-remarks-2026-07.csv", "invoice-payment-2026-07.xlsx"] {
+            assert!(refused.contains(file), "{refused}");
+        }
+    }
+    let file = ["--output", "invoice-payment-2026-07.xlsx"];
+    let (code, screen) = desk.person(&[&named[..], &file].concat(), &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+    assert!(screen.contains("0 errors in all"), "{screen}");
+    let again = desk.ends(4, &[&rehearse[..], &["--run", &run]].concat());
+    let numbers = get(&list(&again, "months")[0], "numbers");
+    assert_eq!(get(numbers, "units").to_canonical(), "6");
+}

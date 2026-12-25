@@ -31,7 +31,7 @@ fn failed(error: &std::io::Error) -> Fail {
     Fail::storage("the terminal", error)
 }
 
-fn tell(text: &str) -> Result<(), Fail> {
+pub(crate) fn tell(text: &str) -> Result<(), Fail> {
     let mut out = std::io::stdout().lock();
     let done = out.write_all(text.as_bytes()).and_then(|()| out.flush());
     done.map_err(|e| failed(&e))
@@ -41,7 +41,7 @@ fn left() -> Fail {
     Fail::new("left", "You left. Nothing was decided.")
 }
 
-fn listen(prompt: &str) -> Result<String, Fail> {
+pub(crate) fn listen(prompt: &str) -> Result<String, Fail> {
     tell(prompt)?;
     let mut line = String::new();
     let read = std::io::stdin().read_line(&mut line);
@@ -147,7 +147,7 @@ fn read_unseen(prompt: &str) -> Result<String, Fail> {
 }
 
 /// Shows a whole card, page after page.
-fn show(card: &str) -> Result<(), Fail> {
+pub(crate) fn show(card: &str) -> Result<(), Fail> {
     let lines: Vec<&str> = card.lines().collect();
     let pages = lines.len().div_ceil(PAGE);
     tell("\n")?;
@@ -170,7 +170,7 @@ fn number() -> Result<String, Fail> {
     Ok(n.saturating_add(1000).to_string())
 }
 
-fn choose(choices: &[(&str, &str)]) -> Result<usize, Fail> {
+pub(crate) fn choose(choices: &[(&str, &str)]) -> Result<usize, Fail> {
     let code = number()?;
     let mut prompt = String::new();
     for (choice, what) in choices {
@@ -186,9 +186,14 @@ fn choose(choices: &[(&str, &str)]) -> Result<usize, Fail> {
 
 /// Shows where data would go, and lets a person agree to it.
 pub(crate) fn agree(told: &str) -> Result<(), Fail> {
+    agree_to(told, "bind the program to it; an approval has to follow")
+}
+
+/// Shows a text, and lets a person agree to what comes next.
+pub(crate) fn agree_to(told: &str, what: &str) -> Result<(), Fail> {
     person()?;
     show(told)?;
-    choose(&[("yes", "bind the program to it; an approval has to follow")]).map(|_| ())
+    choose(&[("yes", what)]).map(|_| ())
 }
 
 impl Session {

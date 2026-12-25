@@ -4,6 +4,10 @@ use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
+use mandate_runtime::Json;
+
+use super::{get, list, text};
+
 type Answers = dyn Fn(&str) -> (String, String) + Send + Sync;
 
 /// A program that takes connections, keeps what each one asked, and answers.
@@ -101,6 +105,39 @@ pub fn number(asked: &str) -> (String, String) {
 pub fn chat(content: &str) -> (String, String) {
     let body = format!(
         r#"{{"choices":[{{"finish_reason":"stop","message":{{"content":"{content}"}}}}],"usage":{{"prompt_tokens":40,"completion_tokens":5}}}}"#
+    );
+    ("200 OK".to_owned(), body)
+}
+
+fn read(text: &str) -> Json {
+    Json::read_outside(text.as_bytes()).unwrap()
+}
+
+/// The answer to a question of the exam, or nothing when it is none. An answer
+/// that has no room says that it was cut off.
+pub fn exam(asked: &str) -> Option<(String, String)> {
+    use mandate_models::QuestionSet as _;
+    let body = read(asked.split_once("\r\n\r\n")?.1);
+    let Json::List(all) = read(mandate_models::qualify::Questions::TEXT) else {
+        return None;
+    };
+    let content = text(list(&body, "messages").get(1)?, "content").to_owned();
+    let question = all.iter().find(|one| {
+        let give = text(one, "give").replace('&', "&amp;");
+        let give = give.replace('<', "&lt;").replace('>', "&gt;");
+        content == format!("{}\n\n<data>\n{give}\n</data>", text(one, "prompt"))
+    })?;
+    if get(question, "most_output") == &Json::Null {
+        return Some(says(&get(question, "expected").to_canonical(), "stop"));
+    }
+    Some(says("{\"codes\":[", "length"))
+}
+
+/// The answer of Chat Completions with any text.
+pub fn says(content: &str, end: &str) -> (String, String) {
+    let content = Json::Text(content.to_owned()).to_canonical();
+    let body = format!(
+        r#"{{"choices":[{{"finish_reason":"{end}","message":{{"content":{content}}}}}],"usage":{{"prompt_tokens":40,"completion_tokens":5}}}}"#
     );
     ("200 OK".to_owned(), body)
 }

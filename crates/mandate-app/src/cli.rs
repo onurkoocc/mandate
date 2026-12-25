@@ -5,19 +5,22 @@ use std::path::{Path, PathBuf};
 use mandate_engine::Adapters as _;
 use mandate_lang::Position;
 use mandate_lang::binding::{Binding, Needs};
+use mandate_lang::lock::Retest;
 use mandate_models::tariff::Rate;
-use mandate_runtime::{Date, Dec, Json};
+use mandate_runtime::{Currency, Date, Dec, Json, Money};
 
 use crate::home::{Bound, Home};
 use crate::json::{as_text, get, members, number, object, text, word, words};
 use crate::keys::Opened;
 use crate::local::Local;
 use crate::mcp::Server;
+use crate::months::{Month, Standing};
 use crate::program::{self, load, parameters, places, roles};
+use crate::rehearse::{Came, Wish, evidence, numbers_told};
 use crate::say::{Fail, code, explained, harmless, harmless_name, problem};
 use crate::session::{Order, Paths, Planned, Seen, Session, absolute, read_answers};
-use crate::target::{Chosen, Wanted, is_live, models, rate_json};
-use crate::terminal::{PURPOSES, Placed, agree, places_told, unseen};
+use crate::target::{Chosen, Wanted, goes_out, is_live, models, rate_json};
+use crate::terminal::{PURPOSES, Placed, agree, agree_to, places_told, unseen};
 use crate::why::{Which, why};
 use crate::{desk, example};
 
@@ -48,6 +51,10 @@ Get ready
        [--effort [STEP=]EFFORT] [--max-output [STEP=]TOKENS]
        [--secret model.PROVIDER=vault:NAME|env:VARIABLE|file:PATH] | [--answers FILE]
        name who decides, the places, and the model that a program asks
+  qualify PROVIDER/MODEL [--endpoint ADDRESS] [--effort EFFORT] [--max-output TOKENS]
+       [--country CC] [--secret model.PROVIDER=vault:NAME|env:VARIABLE|file:PATH]
+       [--limit \"AMOUNT USD\"]
+       put the exam to a model, which bind and run ask for
   rate LIRA --day DAY --from WHERE   the lira for a dollar, for a limit in TRY
   rate FILE                   the same from a saved bulletin of the central bank
   card PROGRAM [--mode supervised|live] [--as MEMBER]   show what an approval would allow
@@ -63,6 +70,14 @@ Run
   tick                        do what is due: stopped runs, deadlines, retention
   cancel RUN | halt | lift    stop one run, stop everything, end the halt
   reconcile RUN               ask the adapters about writes without an answer
+
+Rehearse
+  rehearse PROGRAM --key FILE --map FILE [--set NAME=VALUE] [--in NAME=PATH]
+      [--answers FILE] [--output NAME]
+       do a month again that people have finished, and see what differs from their table
+  rehearse PROGRAM --key FILE --map FILE --run RUN   the same with a run that has ended
+  rehearse PROGRAM            do the kept months again, as after a change of the model
+  sample list | sample forget MONTH   the finished months that are kept
 
 Prove
   why RUN --row N [--sheet NAME] [--file NAME]   say where row N of a written file comes
@@ -282,7 +297,10 @@ fn command(given: &[String]) -> Result<Done, Fail> {
         "secret" => secret(&args),
         "adapter" => adapter(&args),
         "bind" => bind(&args),
+        "qualify" => qualify(&args),
         "rate" => rate(&args),
+        "rehearse" => rehearse(&args),
+        "sample" => sample(&args),
         "card" => card(&args),
         "approve" => approve(&args),
         "run" => start(&args),
@@ -752,7 +770,7 @@ fn chosen(
             "Name a model with --model, or recorded answers with --answers, and not both.",
         ));
     }
-    let Some(chosen) = wanted.choose(session, package, &has_secret)? else {
+    let Some(mut chosen) = wanted.choose(session, package, &has_secret)? else {
         return Ok(None);
     };
     for entry in &chosen.entries {
@@ -762,6 +780,7 @@ fn chosen(
             )));
         }
     }
+    session.name_revisions(&mut chosen.usual, &mut chosen.by_step)?;
     let mut asked = Json::Object(
         [
             ("model".to_owned(), chosen.usual.clone()),
@@ -781,6 +800,7 @@ fn chosen(
         Err(fail) if !fail.reason.starts_with("rate_") => return Err(fail),
         _ => {}
     }
+    session.hold_exams(&asked)?;
     if !chosen.told.is_empty() {
         let old = session.old_prices(&asked)?;
         let old = old.map_or(String::new(), |old| format!("{old}\n"));
@@ -922,6 +942,10 @@ fn bind(args: &Args) -> Result<Done, Fail> {
         tariff,
         paths,
     };
+    let standing = session.standing(&package, &bound.binding)?;
+    if standing == Standing::NoMonth {
+        return Err(Fail::named("sample_missing"));
+    }
     home.save_bound(&digest, &bound)?;
     let id = mandate_ledger::digest(&bound.binding);
     let mut told = format!("Bound to this computer. The binding is {id}\n");
@@ -949,11 +973,206 @@ fn bind(args: &Args) -> Result<Done, Fail> {
                 }
             }
         }
+        for note in session.hold_exams(&bound.binding)? {
+            let _ = writeln!(told, "Note: {note}");
+        }
+    }
+    if standing == Standing::Unseen {
+        let _ = writeln!(
+            told,
+            "The model is another one than before. The program writes nothing with it until the kept months are done again, a person has read what differs and it is approved after that: rehearse {}",
+            args.word(0)
+        );
+        if !models(&bound.binding).into_iter().any(goes_out) {
+            told.push_str(&retest(&session, &package, args.word(0)));
+        }
     }
     Ok(Done::new(
         told,
         object([("binding", word(id)), ("package", word(digest))]),
     ))
+}
+
+/// Does the kept months again when the program says so, and shows numbers.
+fn retest(session: &Session, package: &mandate_lang::lock::Package, program: &str) -> String {
+    if package.portable.assurance.retest != Retest::Auto {
+        return String::new();
+    }
+    let wish = Wish {
+        program,
+        key: None,
+        map: None,
+        input: None,
+        paths: Paths::new(),
+        answers: None,
+        output: None,
+        run: None,
+        is_person: false,
+    };
+    let came = session.again(package, &wish);
+    came.map_or_else(
+        |fail| {
+            format!(
+                "The kept months were not done again: {} [{}]\n",
+                fail.message, fail.reason
+            )
+        },
+        |came| came.told,
+    )
+}
+
+fn qualify(args: &Args) -> Result<Done, Fail> {
+    args.takes(
+        &[
+            "endpoint",
+            "effort",
+            "max-output",
+            "country",
+            "secret",
+            "limit",
+        ],
+        1,
+        1,
+    )?;
+    let one = |option: &str| -> Result<BTreeMap<String, String>, Fail> {
+        let given = args.one(option)?.into_iter();
+        Ok(given.map(|one| (String::new(), one.to_owned())).collect())
+    };
+    let wanted = Wanted {
+        models: [(String::new(), args.word(0).to_owned())].into(),
+        endpoints: one("endpoint")?,
+        efforts: one("effort")?,
+        lengths: one("max-output")?,
+        countries: one("country")?,
+    };
+    let limit = args.one("limit")?.map(|limit| {
+        let (amount, currency) = limit.split_once(' ')?;
+        let amount = Dec::from_outside(amount).ok()?;
+        Money::new(amount, Currency::parse(currency).ok()?).ok()
+    });
+    if limit == Some(None) {
+        return Err(Fail::usage(
+            "Write the most that the exam may cost as --limit \"5.00 USD\".",
+        ));
+    }
+    let given = args.pairs("secret")?;
+    let provider = args.word(0).split('/').next().unwrap_or_default();
+    let entry = format!("model.{provider}");
+    if let Some(other) = given.keys().find(|other| **other != entry) {
+        return Err(Fail::usage(format!(
+            "The exam asks for no secret {other}, only for {entry}."
+        )));
+    }
+    let place = kept_at(&given, &entry)?;
+    if given.len() == 1 && place.is_none() {
+        return Err(Fail::usage(format!(
+            "Write --secret {entry}=vault:NAME, --secret {entry}=env:VARIABLE or --secret {entry}=file:PATH"
+        )));
+    }
+    let session = Session::open()?;
+    let (told, record) = session.examine(&wanted, limit.flatten(), place.map(String::as_str))?;
+    let notes = session.local.take_notes();
+    let notes: String = notes.iter().map(|note| format!("Note: {note}\n")).collect();
+    Ok(Done {
+        code: if record.is_passed() {
+            code::DONE
+        } else {
+            code::FAILED
+        },
+        told: format!("{told}{notes}"),
+        json: record.json(),
+    })
+}
+
+fn rehearse(args: &Args) -> Result<Done, Fail> {
+    use std::io::IsTerminal as _;
+    args.takes(
+        &["key", "map", "set", "in", "answers", "output", "run"],
+        1,
+        1,
+    )?;
+    let session = Session::open()?;
+    let run = args.one("run")?;
+    let key = args.one("key")?;
+    let is_first = key.is_some() && run.is_none();
+    if !is_first && (args.has("set") || args.has("in")) {
+        return Err(Fail::usage(
+            "--set and --in belong to a month that is done for the first time, with --key and --map. A kept month and a run have their own.",
+        ));
+    }
+    if run.is_some() && args.has("answers") {
+        return Err(Fail::usage("A run that has ended takes no answers."));
+    }
+    let input = if is_first {
+        let program = load(Path::new(args.word(0)))?.program()?;
+        Some(parameters(&program, &args.pairs("set")?)?)
+    } else {
+        None
+    };
+    let is_terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    let Came { code, told, json } = session.rehearse(&Wish {
+        program: args.word(0),
+        key,
+        map: args.one("map")?,
+        input,
+        paths: args.paths()?,
+        answers: args.one("answers")?,
+        output: args.one("output")?,
+        run,
+        is_person: is_terminal && !args.has("json"),
+    })?;
+    Ok(Done { code, told, json })
+}
+
+fn sample(args: &Args) -> Result<Done, Fail> {
+    let home = Home::open()?;
+    match args.word(0) {
+        "list" => {
+            args.takes(&[], 1, 1)?;
+            let months = home.months(None)?;
+            let mut told = String::new();
+            for month in &months {
+                let json = month.json();
+                let unseen = if month.next.is_some() {
+                    ", and no person has seen what differs yet"
+                } else {
+                    ""
+                };
+                let _ = writeln!(
+                    told,
+                    "{} of {}: attempt {}, with {}{unseen}\n{}",
+                    month.id,
+                    harmless_name(&month.about.module),
+                    get(&json, "attempt").to_canonical(),
+                    text(&json, "model"),
+                    numbers_told(get(&json, "numbers"))
+                );
+            }
+            if months.is_empty() {
+                told.push_str("No finished month is kept.\n");
+            }
+            let months = months.iter().map(Month::json).collect();
+            Ok(Done::new(told, object([("months", Json::List(months))])))
+        }
+        "forget" => {
+            args.takes(&[], 2, 2)?;
+            let month = home.month(args.word(1))?;
+            let month = month
+                .ok_or_else(|| Fail::usage("No such month is kept. sample list names them."))?;
+            let told = format!(
+                "The month {} of {} is deleted with its input files, the finished table and what was compared. A program without a kept month is bound to no other model.",
+                month.id,
+                harmless_name(&month.about.module)
+            );
+            agree_to(&told, "delete it for good")?;
+            month.forget()?;
+            Ok(Done::new(
+                "Deleted. The runs over it are still in the ledger.\n",
+                object([("forgotten", word(&month.id))]),
+            ))
+        }
+        _ => Err(Fail::usage("Write: sample list, or sample forget MONTH")),
+    }
 }
 
 fn bound_program(
@@ -1001,6 +1220,21 @@ fn beside(
     if let Some(old) = session.old_prices(&bound.binding)? {
         let _ = writeln!(told, "{old}");
     }
+    match session.hold_exams(&bound.binding) {
+        Ok(counted) => {
+            for note in counted {
+                let _ = writeln!(told, "{note}");
+            }
+        }
+        Err(fail) => {
+            let _ = writeln!(told, "{}", fail.message);
+        }
+    }
+    let months = session.home.months(Some(&package.program.module))?;
+    told.push_str(&evidence(&months, package.package_digest.as_str()));
+    if session.standing(package, &bound.binding)? != Standing::Known {
+        told.push_str("The model is another one than before, and no person has read yet what it does differently with this version of the program in every kept month. This signature only lets the kept months be done again with it. Before the program writes with it you read what differs and sign again.\n");
+    }
     if matches!(session.opened, Opened::Plain) {
         told.push_str("The ledger of this computer is not encrypted. What a run reads and what a model answers stands in it for everyone who can read the data folder.\n");
     }
@@ -1035,10 +1269,20 @@ fn approve(args: &Args) -> Result<Done, Fail> {
     let mode = args.mode("supervised", &["supervised", "live"])?;
     let session = Session::open()?;
     let (package, bound) = bound_program(&session, args.word(0))?;
+    let standing = session.may_sign(&package, &bound.binding, mode)?;
     let beside = beside(&session, &package, &bound)?;
     let member = session.approve(&package, &bound.binding, mode, args.one("as")?, &beside)?;
+    let mut told = format!("Approved by {member} for the mode {mode}.\n");
+    if standing != Standing::Known {
+        let _ = writeln!(
+            told,
+            "Now do the kept months again with the new model: rehearse {}",
+            args.word(0)
+        );
+        told.push_str(&retest(&session, &package, args.word(0)));
+    }
     Ok(Done::new(
-        format!("Approved by {member} for the mode {mode}.\n"),
+        told,
         object([
             ("member", word(member)),
             ("mode", word(mode)),

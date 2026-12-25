@@ -133,7 +133,7 @@ fn operation(name: &str) -> Json {
 
 /// Why a read or a write did not happen: its name, and what was found.
 pub(crate) struct Refusal {
-    fault: String,
+    pub(crate) fault: String,
     said: String,
 }
 
@@ -526,8 +526,12 @@ impl Table {
             })
             .collect::<Option<_>>()?;
         let rows = list(json, "rows").iter().map(|row| {
-            let cells = columns.iter().map(|column| {
-                let value = written(&column.kind, get(row, &column.label))?;
+            let cells = columns.iter().enumerate().map(|(at, column)| {
+                let cell = match row {
+                    Json::List(cells) => cells.get(at)?,
+                    row => get(row, &column.label),
+                };
+                let value = written(&column.kind, cell)?;
                 let value = match value {
                     Value::Option(None) => value,
                     value => Value::Option(Some(Box::new(value))),
@@ -545,7 +549,9 @@ impl Table {
     }
 }
 
-/// The bytes of a new file, read back and compared with what they hold.
+/// The bytes of a new file, from the parameters as a writer gets them or as
+/// the ledger keeps them, where a row is a list. They are read back and compared
+/// with what they hold.
 pub(crate) fn file(operation: &str, params: &Json, language: Language) -> Result<Vec<u8>, Refusal> {
     if operation == "write_new_csv" {
         let table = Table::of(params).ok_or_else(invalid)?;
