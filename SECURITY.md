@@ -11,33 +11,36 @@ private contact and gives no details of the problem; the maintainer replies
 with a way to send them.
 
 Say what you did, what you expected and what happened, and give the
-smallest program, lock and command that show it. Do not include real
+smallest program and command that show it. Do not include real
 credentials or personal data. The maintainer answers through the same
 report.
 
 ## Supported versions
 
-Fixes go to the latest 1.0.x release. Language versions 0.1 to 0.7 are part
-of 1.0 and are covered by it.
+Fixes go to the latest release, 1.0.0 today, and to `main`. The language
+`mandate @ 1.0` in this tree is not released yet; report its defects the same
+way.
 
 ## What counts as a vulnerability
 
 A defect that lets one of these happen:
 
-- an agent, or a program, acts outside the authority a person signed;
-- a signed decision, or signed evidence, is forged or bypassed;
-- the tamper evidence of the journal is broken, so that a change to a
-  chained journal is not found by the verifier;
-- restricted data reaches a model that may not receive it, other than by
-  the known way in languages 0.3 to 0.5 that
-  [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md#data-classes) lists.
+- a program reads, writes or sends what its card did not say;
+- a run in `supervised` or `live` starts or writes without the approval it
+  needs;
+- a decision is forged, or taken for another program, run or question than the
+  one it was signed for;
+- a change to an exported journal is not found by `verify-journal`;
+- a tool of the MCP server signs, approves or answers, or shows data of a run;
+- a secret is printed, stored or given to another program than its adapter;
+- a file of input makes a reader crash, hang, reach outside its folder or lose
+  a row without saying so.
 
 ## What does not
 
-The limits listed in [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md) and the
-exceptions the invariants in [`README.md`](README.md#invariants) state are
-known, and are not vulnerabilities. A way to go beyond them is: for example,
-a bypass of a limit that the page says holds.
+The limits listed in [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md) are known,
+and are not vulnerabilities. A way to go beyond them is: for example, a bypass
+of a protection that the page says holds.
 
 A weakness in a dependency is handled by the repository's supply-chain
 checks. Report it here only if Mandate's use of the dependency is what makes

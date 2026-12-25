@@ -337,7 +337,7 @@ fn preparer(node: &Node) -> Result<Preparer> {
                 "unknown_scheme",
                 scheme.at,
                 format!(
-                    "Release 1.0.0 knows only the scheme ed25519, not `{}`.",
+                    "This version knows only the scheme ed25519, not `{}`.",
                     shown(other)
                 ),
             )
@@ -575,7 +575,7 @@ pub fn split(bytes: &[u8]) -> Result<Parts<'_>> {
                 "unsupported_trailer",
                 at,
                 format!(
-                    "Release 1.0.0 reads only a portable part that starts with the line `{LINE}`."
+                    "This version reads only a portable part that starts with the line `{LINE}`."
                 ),
             )
             .naming(written));

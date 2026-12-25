@@ -1,5 +1,4 @@
-use mandate_ir::Value;
-use mandate_testkit::{files, read_json, read_text, subdirectories};
+use mandate_testkit::{Value, files, read_json, read_text, subdirectories};
 
 use crate::schema::misfit;
 

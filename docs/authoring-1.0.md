@@ -101,7 +101,7 @@ A quoted label is the column name in the file or the cell of an enum; without on
 | `group(t, by: r => r.a, as: (k, g) => …)` | one row for each key; `g` is the table of the group |
 | `unique(t, by: r => r.a)` | `.kept`, `.repeated` |
 | `sum(t, r => …)` `min` `max` `any` `all` `first(t)` | `min`, `max` and `first` give an `Option` |
-| `match_exact(l, r, left_key:, right_key:, accept: C, many: left)` | `.matched` `{left, right}`, `.only_left`, `.only_right`, `.ambiguous` `{key, left, right, unmet}` where `left` and `right` are tables. A key that repeats, or a pair that `C` refuses, is ambiguous. `accept` and `many` may be left out; `many: left` lets many left rows share one right row, as with a price list. |
+| `match_exact(l, r, left_key:, right_key:, accept: C, many: left)` | `.matched` `{left, right}`, `.only_left`, `.only_right`, `.ambiguous` `{key, left, right, unmet}` where `left` and `right` are tables. A key that is on both sides and repeats, or a pair that `C` refuses, is ambiguous. A key that the other side lacks is in `.only_left` or `.only_right`, repeated or not. `accept` and `many` may be left out; `many: left` lets many left rows share one right row, as with a price list. |
 
 ```mandate
 mandate @ 1.0
@@ -163,7 +163,7 @@ workflow Claims(month: Month, late: Bool) -> Receipt
 | `read_sheet(input, "Sheet", as: T)` in `adapters.excel`, `read_csv(input, as: T)` in `adapters.csv` | `.rows` and `.rejected` `{source, reason, raw}`. Reads `1.234,56`, `31.12.2026` and `2026-12`. A cell that does not fit, is empty without `Option`, or breaks `where` rejects its row. |
 | `read_efatura(folder, currency: TRY)` in `adapters.efatura` | rows of `EInvoice`: `invoice_no`, `kind` (`InvoiceKind.sale`, `InvoiceKind.refund`), `issue_date`, `seller_vkn`, `seller_name`, `iban: Option<Text>`, `net`, `vat`, `total`, `remarks: Option<Text>`. The amounts of a refund are positive. A remark can change what the invoice asks for: use it. |
 | `read_text_folder(folder)` in `adapters.text` | rows of `Document`: `name`, `text`, from `.txt` and digital PDF |
-| `write_new_workbook(folder, "a.xlsx", [sheet("Name", t)])` in `adapters.excel`, `write_new_csv(folder, "a.csv", t)` in `adapters.csv` | always a new file: when the name is taken, nothing is replaced and the run ends as `output_exists`, so put a name in the input, such as the month. The columns are the labels of the row type; a record inside a row cannot be written. All files are written together at the end. |
+| `write_new_workbook(folder, "a.xlsx", [sheet("Name", t)])` in `adapters.excel`, `write_new_csv(folder, "a.csv", t)` in `adapters.csv` | always a new file: a name that is taken stops the run (`output_exists`), so put a parameter in it, as in `"a-{month}.csv"`. The columns are the labels of the row type; a record inside a row cannot be written. All files are written together at the end. |
 | `valid_vkn(t)` `valid_tckn(t)` `valid_iban(t)` in `adapters.tr_checks` | are the check digits right? |
 
 `caps` names exactly what the body uses: `fs.read(input)`, `fs.write_new(output)`, `model.infer(max_class: …)`. `budget` always has `time` (`30m`, `2h`, `1d`), has `tokens` and `spend` when a model is called, and `asks` when a person is asked; `asks` is at least the sum of every `max`, one for each `ask` and one for each `human.approve` of a `verify`. Classes are `public < internal < confidential < restricted`; without one an input is `confidential`. Data above `max_class` never reaches the model, and `restricted` never does.

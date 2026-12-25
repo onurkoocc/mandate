@@ -302,8 +302,6 @@ function checkCase(id) {
   if (Boolean(c.old) !== Boolean(c.defects)) say("a defect case says how the old behaviour is red and no other case does");
   for (const o of c.old ?? []) {
     if (o.trace && !existsSync(`${root}vectors/run-traces/${o.trace}.json`)) say(`no trace ${o.trace}`);
-    if (o.probe && !read(`${root}runtime/harvest/defects.test.ts`).includes(o.probe)) say(`no probe ${o.probe}`);
-    if (o.source) { const [file, lines] = o.source.split(":"); if (read(root + file).split("\n").length < Number(lines.split("-")[0])) say(`no line ${o.source}`); }
   }
   for (const r of c.rules) if (!Object.hasOwn(MARK, r)) say(`no rule ${r}`);
   for (const f of readdirSync(dir)) if (!["case.json", "program.mdt", "other.mdt", "program.ir.json"].includes(f)) say(`${f} is a file no case has`);

@@ -1,7 +1,4 @@
-//! Every case of `conformance/run/`, run on the engine. The engine is empty on
-//! WebAssembly, and so is this test.
-
-#![cfg(not(target_family = "wasm"))]
+//! Every case of `conformance/run/`, run on the engine.
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
 mod engine;

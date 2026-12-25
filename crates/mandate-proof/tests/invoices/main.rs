@@ -4,7 +4,6 @@
 //! to a key that Mandate had no part in.
 //!
 //! `MANDATE_INVOICE_SEEDS` is the number of months; the default is one.
-#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -1,3 +1,0 @@
-module m @ 0.1
-fn even(n: Int) -> Bool { odd(n - 1) }
-fn odd(n: Int) -> Bool { even(n - 1) }

@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use mandate_ir::{Map, Value, canonicalize};
+use mandate_testkit::{Map, Value, canonicalize};
 
 use crate::case::Case;
 use crate::keys::{Key, ORIGIN, RP_ID, hex, sha};

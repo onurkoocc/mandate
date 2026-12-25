@@ -3,4 +3,3 @@
 !Dockerfile
 !.dockerignore
 !boot.sh
-!run-job.sh

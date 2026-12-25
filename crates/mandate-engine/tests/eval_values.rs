@@ -1,5 +1,4 @@
 //! What expressions give, and the parameters of a start.
-#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

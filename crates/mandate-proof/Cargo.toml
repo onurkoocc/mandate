@@ -7,8 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
-# Tests alone, which are empty on WebAssembly, as the ledger is.
-[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+[dev-dependencies]
 ed25519-compact = { version = "=2.6.0", default-features = false }
 mandate-card = { path = "../mandate-card" }
 mandate-engine = { path = "../mandate-engine" }

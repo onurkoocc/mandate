@@ -342,54 +342,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "mandate-check"
-version = "1.0.0"
-dependencies = [
- "mandate-ir",
- "mandate-lib",
- "mandate-syntax",
- "mandate-testkit",
-]
-
-[[package]]
-name = "mandate-cli"
-version = "1.0.0"
-dependencies = [
- "mandate-check",
- "mandate-doors",
- "mandate-ir",
- "mandate-lib",
- "mandate-syntax",
- "mandate-testkit",
- "mandate-views",
-]
-
-[[package]]
 name = "mandate-conformance"
 version = "1.0.0"
 dependencies = [
  "ed25519-compact",
  "mandate-card",
  "mandate-engine",
- "mandate-ir",
  "mandate-lang",
  "mandate-ledger",
  "mandate-runtime",
  "mandate-testkit",
  "sha2",
  "verify-journal",
-]
-
-[[package]]
-name = "mandate-doors"
-version = "1.0.0"
-dependencies = [
- "mandate-check",
- "mandate-ir",
- "mandate-lib",
- "mandate-syntax",
- "mandate-testkit",
- "mandate-views",
 ]
 
 [[package]]
@@ -426,14 +390,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mandate-ir"
-version = "1.0.0"
-dependencies = [
- "mandate-testkit",
- "sha2",
-]
-
-[[package]]
 name = "mandate-lang"
 version = "1.0.0"
 dependencies = [
@@ -452,14 +408,6 @@ dependencies = [
  "rusqlite",
  "sha2",
  "verify-journal",
-]
-
-[[package]]
-name = "mandate-lib"
-version = "1.0.0"
-dependencies = [
- "mandate-ir",
- "mandate-testkit",
 ]
 
 [[package]]
@@ -485,40 +433,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "mandate-syntax"
-version = "1.0.0"
-dependencies = [
- "mandate-ir",
- "mandate-testkit",
-]
-
-[[package]]
 name = "mandate-testkit"
 version = "1.0.0"
 dependencies = [
- "mandate-check",
- "mandate-ir",
- "mandate-syntax",
- "mandate-views",
  "sha2",
-]
-
-[[package]]
-name = "mandate-views"
-version = "1.0.0"
-dependencies = [
- "mandate-check",
- "mandate-ir",
- "mandate-syntax",
- "mandate-testkit",
-]
-
-[[package]]
-name = "mandate-wasm"
-version = "1.0.0"
-dependencies = [
- "mandate-cli",
- "mandate-doors",
 ]
 
 [[package]]

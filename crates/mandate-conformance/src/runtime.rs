@@ -1,4 +1,4 @@
-use mandate_ir::Value;
+use mandate_testkit::Value;
 
 use crate::case::Source;
 use crate::world::World;

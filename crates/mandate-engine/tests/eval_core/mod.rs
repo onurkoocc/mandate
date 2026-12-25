@@ -14,9 +14,8 @@ use mandate_lang::{compile_text, read_text};
 use mandate_runtime::{Json, Value};
 
 pub fn repo(path: &str) -> PathBuf {
-    let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    std::env::var_os("MANDATE_REPO")
-        .map_or(own, PathBuf::from)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
         .join(path)
 }
 

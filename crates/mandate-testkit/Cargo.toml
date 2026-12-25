@@ -1,6 +1,6 @@
 [package]
 name = "mandate-testkit"
-description = "What the tests of the Rust Mandate crates share, and the gates that hold the Rust compiler to the TypeScript's stored results: the repository and its vectors, the golden digests, the compiled corpus, the table of diagnostic codes and the pending-list rule"
+description = "What the tests of the Mandate crates share: the files of the repository, and JSON read and written by code that the product has no part in"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,13 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-mandate-ir = { path = "../mandate-ir" }
 sha2 = { version = "=0.11.1", default-features = false }
-
-[dev-dependencies]
-mandate-check = { path = "../mandate-check" }
-mandate-syntax = { path = "../mandate-syntax" }
-mandate-views = { path = "../mandate-views" }
 
 [lints]
 workspace = true

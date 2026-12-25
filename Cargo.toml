@@ -1,27 +1,3 @@
-# The Rust implementation of Mandate, the compiler the bridge and the runtime
-# answer with. mandate-ir reads, canonicalises and hashes IR and holds what
-# the phases share (diagnostics, the output value and JSON.stringify,
-# ECMAScript's member order and number text); mandate-syntax, mandate-check
-# and mandate-views build on it, each depending on the one before;
-# mandate-lib is the model of a library (manifest, digest, version rules);
-# mandate-doors is the JSON doors, one dispatcher over the compiler's
-# functions; mandate-wasm is the compiler as a wasm32-wasip1 command module for
-# the Node runtime to call; mandate-runtime is the values of language 1.0 and
-# the functions on them; mandate-lang is the compiler of language 1.0, which
-# builds on mandate-runtime alone; mandate-ledger is the ledger of 1.0 on
-# SQLite; mandate-card makes the texts that a person signs; mandate-engine runs
-# a program of 1.0 against that ledger; mandate-host is the gate of files and
-# the host of adapters; mandate-files reads and writes the tables and documents
-# of 1.0, bytes in and bytes out; mandate-app is the headless product of 1.0 on
-# one computer (the `mandate-1` binary until mandate-cli is gone); mandate-cli is the native command line (the
-# `mandate` binary); verify-journal verifies an exported run journal
-# independently of the runtime; mandate-conformance runs the cases of
-# conformance/run/ against a runtime; mandate-proof holds the proofs that need
-# all of 1.0 and no code; and mandate-testkit is what their tests
-# share (a dependency of no crate that is released). The compiler gives the bytes of every output in
-# vectors/golden/outputs.json and every case in conformance/, which the
-# TypeScript reference compiler wrote until it was retired at the tag
-# ts-reference-final (vectors/README.md).
 [workspace]
 resolver = "3"
 members = ["crates/*"]

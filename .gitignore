@@ -1,18 +1,7 @@
-node_modules/
-dist/
-coverage/
-*.tsbuildinfo
 .env
 CLAUDE.md
 AGENTS.md
-__pycache__/
-*.pyc
-.venv/
-# A runtime's local state: its database, artifacts and evidence key.
-.mandate/
-# Test entry points bundled for child processes.
-runtime/test/.build/
 # Local working notes; never committed.
 work/
-# Rust build output.
+.mandate/
 /target/

@@ -1,4 +1,4 @@
-use mandate_ir::{Value, canonicalize};
+use mandate_testkit::{Value, canonicalize};
 
 fn size(value: &Value, key: &str) -> Option<usize> {
     value

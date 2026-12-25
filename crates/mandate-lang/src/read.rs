@@ -155,7 +155,7 @@ fn feature(node: &Node) -> Result<Feature> {
             "unsupported_feature",
             node.at,
             format!(
-                "Release 1.0.0 does not know the feature `{}`; it has approve, ask and infer.",
+                "This version does not know the feature `{}`; it has approve, ask and infer.",
                 shown(other)
             ),
         )

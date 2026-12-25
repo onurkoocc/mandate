@@ -1,5 +1,4 @@
 //! The gate of files on a real disk.
-#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

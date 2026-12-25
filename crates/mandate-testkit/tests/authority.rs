@@ -7,8 +7,7 @@
 //! `dbg!`); nor do they rename `std` (`use std as s`) or glob it
 //! (`use std::*`), which would hide the rest. So they read no file,
 //! environment variable or clock, write nothing out, start no process and
-//! open no connection; what they work on is given to them. This keeps them
-//! buildable for `wasm32-wasip1` and callable from a sandbox.
+//! open no connection; what they work on is given to them.
 //!
 //! The sources are scanned as text, with comments, strings (raw and byte
 //! strings too) and character literals left out, and a `std::{...}` group is

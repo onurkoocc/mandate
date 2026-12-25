@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use mandate_ir::{Map, Value, canonicalize};
-use mandate_testkit::parse_json;
+use mandate_testkit::{Map, Value, canonicalize, parse_json};
 
 use crate::case::Case;
 use crate::compare::Export;
@@ -788,11 +787,11 @@ fn changed(bytes: &[u8], change: &str) -> Checked<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::judged;
-    use mandate_testkit::parse_json;
+    use mandate_testkit::{Value, parse_json};
 
     #[test]
     fn the_protection_in_a_report_is_compared_by_value() {
-        let read = |text: &str| parse_json(text.as_bytes()).unwrap_or(mandate_ir::Value::Null);
+        let read = |text: &str| parse_json(text.as_bytes()).unwrap_or(Value::Null);
         let expected =
             read(r#"{"report":"verified","protection":{"authenticator":0,"software":2}}"#);
         let report = |keys: &str| read(&format!(r#"{{"result":"verified","protection":{keys}}}"#));

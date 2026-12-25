@@ -1,6 +1,5 @@
 //! Every reader of 1.0 on damaged input, and exact arithmetic against rational
 //! numbers. `README.md` of the crate says how to run it for longer.
-#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

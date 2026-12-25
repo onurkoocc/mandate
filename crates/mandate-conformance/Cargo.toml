@@ -9,13 +9,10 @@ publish = false
 
 [dependencies]
 ed25519-compact = { version = "=2.6.0", default-features = false }
-mandate-ir = { path = "../mandate-ir" }
 mandate-testkit = { path = "../mandate-testkit" }
 sha2 = { version = "=0.11.1", default-features = false }
 
-# The engine that the cases are run on. It is empty on WebAssembly, and so are
-# these tests of it.
-[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+[dev-dependencies]
 mandate-card = { path = "../mandate-card" }
 mandate-engine = { path = "../mandate-engine" }
 mandate-lang = { path = "../mandate-lang" }

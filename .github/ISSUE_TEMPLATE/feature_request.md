@@ -22,6 +22,5 @@ diagnostic, a command).
 
 **What must not change**
 
-Language versions 0.1 to 0.7 and their stored outputs keep their behaviour.
-Say whether your proposal needs a new language version or only changes how a
-command behaves.
+A program, a lock, a decision and a journal of 1.0 keep their meaning. Say
+whether your proposal changes one of these formats or only a command.

@@ -1,7 +1,6 @@
 //! One process and one ledger: what is stored, what is refused, what a commit
 //! without an answer leaves, the export, and what changed or erased content
 //! does.
-#![cfg(not(target_family = "wasm"))]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

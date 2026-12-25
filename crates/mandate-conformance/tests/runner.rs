@@ -14,8 +14,7 @@ use std::cell::RefCell;
 use mandate_conformance::{
     Act, Answer, Called, Case, Form, Moment, Outcome, Reply, Runtime, Verifier, World, run_case,
 };
-use mandate_ir::{Map, Value, canonicalize};
-use mandate_testkit::parse_json;
+use mandate_testkit::{Map, Value, canonicalize, parse_json};
 use sha2::{Digest, Sha256};
 
 const WRITE: &str = "adapters.csv.write_new_csv";
@@ -173,7 +172,7 @@ impl Fake {
         let visit = |n: usize| {
             (
                 "visit",
-                Value::from(mandate_ir::Int::from_usize_saturating(n)),
+                Value::from(mandate_testkit::Int::from_usize_saturating(n)),
             )
         };
         let died = self.runs.borrow()[d.at].died;
@@ -243,7 +242,7 @@ impl Fake {
 
     fn unknown(&self, d: Drive<'_, '_>, visit: usize) -> Result<String, Stop> {
         let command = Value::from("/made/up");
-        let visit = Value::from(mandate_ir::Int::from_usize_saturating(visit));
+        let visit = Value::from(mandate_testkit::Int::from_usize_saturating(visit));
         self.once(
             d,
             "action_unknown",

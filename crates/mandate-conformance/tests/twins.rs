@@ -2,7 +2,6 @@
 //! trace of `vectors/run-traces/`, given the same answers from outside. What
 //! a twin has to do is read from the trace, and each difference has a name.
 
-#![cfg(not(target_family = "wasm"))]
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
 mod engine;
@@ -12,8 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use mandate_conformance::{Act, Case, Outcome, Reply, Runtime, Source, World, run_case};
-use mandate_ir::{Map, Value};
-use mandate_testkit::{files, parse_json, path, read_json, read_text};
+use mandate_testkit::{Map, Value, files, parse_json, path, read_json, read_text};
 
 use engine::{OnEngine, verifier};
 
