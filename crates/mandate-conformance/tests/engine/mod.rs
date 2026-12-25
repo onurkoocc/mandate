@@ -83,26 +83,34 @@ struct Turn<'a> {
 }
 
 impl Turn<'_> {
-    /// The id of the run that the case calls `name`. A run whose start gave
-    /// no answer is the oldest one that has no name yet.
-    fn id(&mut self, name: &str) -> Result<String, Error> {
-        let unknown = || Error::Refused("unknown_run".to_owned());
+    /// Gives the runs that have no name yet those of the starts that gave no
+    /// answer, in order.
+    fn name_new_runs(&mut self) -> Result<(), Error> {
+        let all = self.engine.runs()?;
         let mut runs = self.store.runs.borrow_mut();
-        if !runs.known.iter().any(|(n, _)| n == name) {
-            let all = self.engine.runs()?;
-            let mut new = all
-                .into_iter()
-                .map(|report| report.run)
-                .filter(|id| !runs.known.iter().any(|(_, known)| known == id))
-                .collect::<Vec<_>>()
-                .into_iter();
-            for begun in std::mem::take(&mut runs.begun) {
-                match new.next() {
-                    Some(id) => runs.known.push((begun, id)),
-                    None => runs.begun.push(begun),
-                }
+        let mut new = all
+            .into_iter()
+            .map(|report| report.run)
+            .filter(|id| !runs.known.iter().any(|(_, known)| known == id))
+            .collect::<Vec<_>>()
+            .into_iter();
+        for begun in std::mem::take(&mut runs.begun) {
+            match new.next() {
+                Some(id) => runs.known.push((begun, id)),
+                None => runs.begun.push(begun),
             }
         }
+        Ok(())
+    }
+
+    /// The id of the run that the case calls `name`.
+    fn id(&mut self, name: &str) -> Result<String, Error> {
+        let unknown = || Error::Refused("unknown_run".to_owned());
+        let is_known = |(known, _): &(String, String)| known == name;
+        if !self.store.runs.borrow().known.iter().any(is_known) {
+            self.name_new_runs()?;
+        }
+        let runs = self.store.runs.borrow();
         let known = runs.known.iter().find(|(n, _)| n == name);
         known.map(|(_, id)| id.clone()).ok_or_else(unknown)
     }
@@ -116,6 +124,9 @@ impl Turn<'_> {
     ) -> Result<Report, Error> {
         let ready = self.setup.ready(self.world, source);
         let ready = ready.map_err(Error::Refused)?;
+        // Two runs of one moment have no order, so a run gets its name before
+        // the next one starts.
+        self.name_new_runs()?;
         self.store.runs.borrow_mut().begun.retain(|n| n != name);
         self.store.runs.borrow_mut().begun.push(name.to_owned());
         let tariff = ready.tariff.as_ref();

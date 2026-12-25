@@ -556,12 +556,14 @@ impl Judge<'_, '_> {
             }
         }
         for (name, rows) in members(part("files")) {
-            if state.files.get(name).map(canonicalize) != Some(canonicalize(rows)) {
+            let file = state.files.get(name).map(canonicalize);
+            if file != Some(canonicalize(rows)) && !(rests && file.is_none()) {
                 return failed(format!("the file {name} is another one"));
             }
         }
         if let Some(files) = part("files").and_then(Value::as_object)
             && state.files.len() != files.len()
+            && !(rests && state.files.len() < files.len())
         {
             return failed(format!("there are {} files", state.files.len()));
         }
