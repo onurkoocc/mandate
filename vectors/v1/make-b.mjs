@@ -273,6 +273,7 @@ const ALLOWED = {
 const ANCHORED = new Set(words("run_accepted run_running run_waiting run_attention_required run_succeeded run_failed run_cancelled package_approved decision_received action_committed payload_erased"));
 const KINDS = { approve: ["approve", "decline"], answer: ["answer"], budget: ["raise_limits", "decline"], reconcile: ["reconcile"] };
 const DAY = 86400000;
+const SILENCE = 600000;
 const sorted = (list) => list.every((x, i) => i === 0 || list[i - 1] < x);
 const setEq = (a, b) => same([...a].sort(), [...b].sort());
 
@@ -485,6 +486,8 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
   let leased = false;
   let accepted = null;
   let limits = null;
+  let worked = 0;
+  let last = null;
   const approved = new Set();
   let stopping = false;
   let endedAt = null;
@@ -527,6 +530,8 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
     const openWaits = () => [...waits].filter(([, w]) => w.open).map(([k]) => k);
     const openActions = () => [...actions].filter(([, a]) => a.open.size > 0).map(([k]) => k);
 
+    if (state === "running" && type !== "lease_acquired") worked += Math.min(Math.max(Date.parse(e.at) - last, 0), SILENCE);
+    last = Date.parse(e.at);
     if (type.startsWith("x_")) { notes += 1; continue; }
     if (type === "run_accepted") {
       need(state === null, "run_order");
@@ -567,6 +572,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
       case "lease_acquired": need(d.fence > fence, "lease_order"); fence = d.fence; leased = true; break;
       case "lease_revoked": need(leased && d.fence === fence, "lease_order"); leased = false; break;
       case "cancel_requested": stopping = true; break;
+      case "budget_exceeded": need(d.dimension !== "seconds" || worked >= limits.seconds * 1000, "limits_mismatch"); break;
       case "command_dispatched": {
         need(!stopping, "send_after_stop");
         need(d.attempt === (c?.attempt ?? 0) + 1, "command_order");
@@ -946,6 +952,14 @@ function fullRun(name, how = {}) {
   return r;
 }
 
+function longRun(name, seconds, steps) {
+  const r = new Run({ name, limits: { asks: 5, seconds, spend: { USD: "2" }, tokens: 200000 } });
+  r.start();
+  steps(r, (wait) => r.ev("violation", { command: null, code: "made_up", detail: null }, { wait }));
+  r.ev("budget_exceeded", { episode: 1, dimension: "seconds", currency: null }, { wait: 0 });
+  return r;
+}
+
 function hardRun(name, how = {}) {
   const r = new Run({ name, limits: { asks: 5, seconds: 1800, spend: { USD: "1" }, tokens: 1000 } });
   r.start();
@@ -1145,6 +1159,12 @@ function journalCases() {
   no("other-mode", "The person approved supervised runs and the event says live.", "terms_mismatch", fullRun("other-mode", { start: { signedMode: "supervised" } }));
 
   no("limits-beyond-decision", "The budget was raised further than the person signed.", "terms_mismatch", hardRun("limits", { to: { asks: 5, seconds: 1800, spend: { USD: "2000" }, tokens: 1000 } }));
+  ok("time-used-up", "The time limit is reached exactly, by work alone.", longRun("time-used-up", 600, (x, work) => { work(400000); work(200000); }), { state: "running" });
+  no("time-not-used-up", "The time limit is said to be reached a second too early.", "limits_mismatch", longRun("time-not-used-up", 600, (x, work) => { work(400000); work(199000); }));
+  ok("asleep-counts-once", "A worker that went on after three hours of silence worked ten minutes of them.", longRun("asleep", 600, (x, work) => work(3 * 3600000)), { state: "running" });
+  no("asleep-counted-whole", "Three hours of silence count as more than ten minutes.", "limits_mismatch", longRun("asleep-whole", 660, (x, work) => work(3 * 3600000)));
+  no("dead-worker-counted", "The time before another worker took the run counts as work.", "limits_mismatch", longRun("dead-worker", 300, (x) => x.ev("lease_acquired", { fence: 2, reason: "takeover" }, { wait: 3 * 3600000 })));
+  no("wait-counted", "The time in which a person was waited for counts as work.", "limits_mismatch", longRun("wait-counted", 300, (x) => { x.open("/ask", "answer", "Ödensin mi?"); x.pause(["/ask"]); x.decide("/ask", "answer", "es256", true, { late: 30 * 60000 }); x.ev("run_running"); }));
   no("blind-resend", "A send with no answer is sent again though its class forbids it.", "resend_forbidden", hardRun("blind", { blindResend: true }));
   no("open-action-at-end", "The run ends as succeeded while a send has no answer.", "open_action_at_end", hardRun("open-end", { endOpen: true }));
   no("contradicted-person", "The person said not applied and the journal says applied.", "terms_mismatch", hardRun("contradict", { contradict: true }));

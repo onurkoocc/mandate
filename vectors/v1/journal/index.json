@@ -490,6 +490,54 @@
    }
   },
   {
+   "file": "time-used-up.ndjson",
+   "why": "The time limit is reached exactly, by work alone.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "time-not-used-up.ndjson",
+   "why": "The time limit is said to be reached a second too early.",
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch"
+   }
+  },
+  {
+   "file": "asleep-counts-once.ndjson",
+   "why": "A worker that went on after three hours of silence worked ten minutes of them.",
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "asleep-counted-whole.ndjson",
+   "why": "Three hours of silence count as more than ten minutes.",
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch"
+   }
+  },
+  {
+   "file": "dead-worker-counted.ndjson",
+   "why": "The time before another worker took the run counts as work.",
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch"
+   }
+  },
+  {
+   "file": "wait-counted.ndjson",
+   "why": "The time in which a person was waited for counts as work.",
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch"
+   }
+  },
+  {
    "file": "blind-resend.ndjson",
    "why": "A send with no answer is sent again though its class forbids it.",
    "expect": {

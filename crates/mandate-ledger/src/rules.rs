@@ -10,6 +10,8 @@ use crate::bytes::{
 use crate::shape;
 
 const DAY: i64 = 86_400_000;
+/// The most that one silence counts as work (IR-56).
+const SILENCE: i64 = 600_000;
 
 type Judged = Result<(), &'static str>;
 
@@ -234,7 +236,7 @@ pub struct Run {
     leased: bool,
     stopping: bool,
     ended_at: Option<i64>,
-    running_since: Option<i64>,
+    last: i64,
     worked: i64,
     waits: BTreeMap<String, Wait>,
     commands: BTreeMap<String, Command>,
@@ -362,7 +364,7 @@ impl Run {
             leased: false,
             stopping: false,
             ended_at: None,
-            running_since: None,
+            last: 0,
             worked: 0,
             waits: BTreeMap::new(),
             commands: BTreeMap::new(),
@@ -467,11 +469,14 @@ impl Run {
         })
     }
 
-    /// How long the run was in the state `running`, in milliseconds.
+    /// How long workers drove the run until now, in milliseconds (IR-56).
     #[must_use]
     pub fn worked(&self, now: i64) -> i64 {
-        let since = self.running_since.unwrap_or(now);
-        self.worked.saturating_add(now.saturating_sub(since).max(0))
+        if self.state != Some(State::Running) {
+            return self.worked;
+        }
+        let silent = now.saturating_sub(self.last).clamp(0, SILENCE);
+        self.worked.saturating_add(silent)
     }
 
     fn mode(&self) -> &str {
@@ -571,6 +576,11 @@ impl Run {
         let data = get(event, "data");
         let at = text(event, "at");
         let seq = int(event, "seq");
+        let now = time_ms(at).ok_or("time")?;
+        if kind != "lease_acquired" {
+            self.worked = self.worked(now);
+        }
+        self.last = now;
         self.cite(data, seq)?;
         if let Some(record) = named.evidence {
             self.cite(record, seq)?;
@@ -579,7 +589,7 @@ impl Run {
         self.revision = int(event, "revision");
         self.head = Some(hash.to_owned());
         if let Some(next) = State::of(kind) {
-            return self.enter(next, data, at);
+            return self.enter(next, data, now);
         }
         let state = self.state.ok_or("run_order")?;
         if kind.starts_with("x_") {
@@ -617,6 +627,11 @@ impl Run {
                 self.stopping = true;
                 Ok(())
             }
+            "budget_exceeded" => {
+                let limit = int(&self.limits, "seconds").saturating_mul(1000);
+                let reached = text(data, "dimension") != "seconds" || self.worked >= limit;
+                need(reached, "limits_mismatch")
+            }
             "limits_raised" => self.limits_raised(&next),
             "evidence_recorded" => self.evidence_recorded(&next),
             "payload_erased" => self.payload_erased(&next),
@@ -633,7 +648,7 @@ impl Run {
         }
     }
 
-    fn enter(&mut self, next: State, data: &Json, at: &str) -> Judged {
+    fn enter(&mut self, next: State, data: &Json, now: i64) -> Judged {
         if next == State::Accepted {
             need(self.state.is_none(), "run_order")?;
             self.accepted = data.clone();
@@ -643,9 +658,6 @@ impl Run {
         }
         let old = self.state.ok_or("run_order")?;
         need(next.follows(old), "run_order")?;
-        let now = time_ms(at).ok_or("time")?;
-        self.worked = self.worked(now);
-        self.running_since = (next == State::Running).then_some(now);
         self.state = Some(next);
         let open_waits = || self.waits.iter().filter(|(_, w)| w.open).map(|(k, _)| k);
         let open_actions = self.actions.iter().filter(|(_, a)| !a.open.is_empty());

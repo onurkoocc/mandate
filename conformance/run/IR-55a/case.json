@@ -5,6 +5,7 @@
   "title": "A limit that is reached at a write with a business key asks before the claim or before the write, and the write is then sent once.",
   "rules": [
     "IR-55",
+    "IR-56",
     "JNL-86"
   ],
   "adapters": {
@@ -13,18 +14,6 @@
       "key": "name"
     }
   },
-  "crash": [
-    {
-      "at": "after_commit",
-      "event": "operation_claimed",
-      "nth": 1
-    },
-    {
-      "at": "after_commit",
-      "event": "run_running",
-      "nth": 3
-    }
-  ],
   "steps": [
     {
       "do": "start",
@@ -33,20 +22,6 @@
         "no": "A-1",
         "n": 1
       },
-      "expect": {
-        "died": true
-      }
-    },
-    {
-      "do": "restart"
-    },
-    {
-      "do": "advance",
-      "by": "10m"
-    },
-    {
-      "do": "resume",
-      "run": "a",
       "expect": {
         "state": "waiting"
       }
@@ -71,20 +46,6 @@
         "no": "A-2",
         "n": 1
       },
-      "expect": {
-        "died": true
-      }
-    },
-    {
-      "do": "restart"
-    },
-    {
-      "do": "advance",
-      "by": "10m"
-    },
-    {
-      "do": "resume",
-      "run": "b",
       "expect": {
         "state": "waiting"
       }
@@ -124,7 +85,8 @@
             "data": {
               "episode": 1,
               "dimension": "seconds"
-            }
+            },
+            "later": "5m"
           },
           {
             "type": "wait_opened",
@@ -206,7 +168,8 @@
             "data": {
               "episode": 1,
               "dimension": "seconds"
-            }
+            },
+            "later": "5m"
           },
           {
             "type": "wait_opened",
@@ -290,5 +253,26 @@
         "applied": 2
       }
     }
-  }
+  },
+  "interrupt": [
+    {
+      "after_commit": "operation_claimed",
+      "meanwhile": [
+        {
+          "do": "advance",
+          "by": "5m"
+        }
+      ]
+    },
+    {
+      "after_commit": "run_running",
+      "nth": 3,
+      "meanwhile": [
+        {
+          "do": "advance",
+          "by": "5m"
+        }
+      ]
+    }
+  ]
 }
