@@ -27,6 +27,7 @@ pub(super) enum Need {
     },
     Infer {
         command: String,
+        step: String,
         prompt: String,
         schema: Json,
         give: Vec<Value>,
@@ -139,6 +140,7 @@ fn serve(
             .map(Given::Value),
         Need::Infer {
             command,
+            step,
             prompt,
             schema,
             give,
@@ -147,6 +149,7 @@ fn serve(
         } => core
             .infer(&Infer {
                 command,
+                step,
                 prompt,
                 schema: schema.clone(),
                 give: give.clone(),

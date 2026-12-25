@@ -9,9 +9,9 @@
 )]
 
 use mandate_files::{
-    About, CellKind, Column, FileFault, FolderFile, Language, Limits, NoteKind, Read, Reason,
-    Sheet, check_csv, check_workbook, columns_of_rejected, read_csv, read_efatura, read_sheet,
-    read_text_folder, write_csv, write_workbook,
+    About, CellKind, Column, FileFault, FolderFile, Language, Limits, NoteKind, Others, Read,
+    Reason, Sheet, check_csv, check_workbook, columns_of_rejected, read_csv, read_efatura,
+    read_sheet, read_text_folder, write_csv, write_workbook,
 };
 use mandate_runtime::{Currency, Date, Dec, Int, Money, Month, Record, Value};
 
@@ -19,8 +19,20 @@ fn column(field: &str, label: &str, kind: CellKind) -> Column {
     Column {
         field: field.to_owned(),
         label: label.to_owned(),
+        others: Others::default(),
         kind,
         optional: false,
+    }
+}
+
+fn with_others(column: Column, label: &[&str], currency: &[&str]) -> Column {
+    let owned = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();
+    Column {
+        others: Others {
+            label: owned(label),
+            currency: owned(currency),
+        },
+        ..column
     }
 }
 
@@ -193,6 +205,100 @@ fn a_point_for_fractions_makes_one_group_unclear() {
 }
 
 #[test]
+fn a_column_is_found_by_any_of_its_names_and_by_no_other() {
+    let any = CellKind::AnyMoney(Some("Döviz".to_owned()));
+    let columns = [
+        with_others(
+            column("no", "Fatura No", CellKind::Text),
+            &["Belge No", "Fatura Numarası"],
+            &[],
+        ),
+        with_others(column("amount", "Tutar", any), &["Net"], &["Birim"]),
+    ];
+    let first = csv("Fatura No;Tutar;Döviz\nA-1;5;USD\n", &columns).unwrap();
+    for text in [
+        "Belge No;Net;Birim\nA-1;5;USD\n",
+        "Birim;Fatura Numarası;Tutar\nUSD;A-1;5\n",
+        "Belge  No;Net;Döviz;Not\nA-1;5;USD;x\n",
+    ] {
+        assert_eq!(seen(&csv(text, &columns).unwrap()), seen(&first), "{text}");
+    }
+    for (text, rule, named) in [
+        (
+            "Fatura No;Belge No;Tutar;Döviz\nA-1;A-2;5;USD\n",
+            "column_twice",
+            "Belge No",
+        ),
+        (
+            "Fatura No;Tutar;Döviz;Birim\nA-1;5;USD;TRY\n",
+            "column_twice",
+            "Birim",
+        ),
+        (
+            "Belge No;Belge No;Tutar;Döviz\nA-1;A-2;5;USD\n",
+            "column_twice",
+            "Belge No",
+        ),
+        (
+            "Fatura;Tutar;Döviz\nA-1;5;USD\n",
+            "column_missing",
+            "Fatura Numarası",
+        ),
+        (
+            "belge no;Tutar;Döviz\nA-1;5;USD\n",
+            "column_missing",
+            "Belge No",
+        ),
+        (
+            "Belge No;Tutar;Para\nA-1;5;USD\n",
+            "column_missing",
+            "Birim",
+        ),
+    ] {
+        let fault = csv(text, &columns).unwrap_err();
+        assert_eq!(fault.rule(), rule, "{text}");
+        assert!(fault.detail().contains(named), "{}", fault.detail());
+    }
+    let read = csv("Belge No;Net;Birim\nBelge No;Net;Birim\n;x;USD\n", &columns).unwrap();
+    assert_eq!(
+        seen(&read),
+        ["header_again ", "empty Fatura No, number_form Tutar"]
+    );
+    let read = csv(
+        "Belge No;Net;Birim\nA-1;5;USD\nFatura No;Tutar;Döviz\nA-2;5;USD\nBelge No;Net;x\n",
+        &columns,
+    );
+    let rows = seen(&read.unwrap());
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[1], "header_again ");
+    assert_eq!(rows[3], "number_form Tutar");
+    let row = Record::new([
+        ("no".to_owned(), Value::Text("A-1".to_owned())),
+        (
+            "amount".to_owned(),
+            Value::Money(Money::parse("5", "USD").unwrap()),
+        ),
+    ]);
+    let written = write_csv(&columns, &[Value::Record(row.unwrap())], Language::Tr).unwrap();
+    let written = String::from_utf8(written).unwrap();
+    assert!(written.contains("Fatura No;Tutar;Döviz\r\n"), "{written}");
+}
+
+#[test]
+fn one_column_never_fills_two_fields() {
+    let columns = [
+        with_others(column("no", "No", CellKind::Text), &["Fee "], &[]),
+        column("fee", "Fee", CellKind::Text),
+    ];
+    let fault = csv("Fee;X\nA-1;5\n", &columns).unwrap_err();
+    assert_eq!(fault.rule(), "column_twice");
+    assert!(fault.detail().contains("\"Fee\""), "{}", fault.detail());
+    let blank = [with_others(column("no", "No", CellKind::Text), &[" "], &[])];
+    let fault = csv("X;\nA-1;5\n", &blank).unwrap_err();
+    assert_eq!(fault.rule(), "column_missing");
+}
+
+#[test]
 fn a_limit_of_the_program_moves_a_row_to_the_rejected() {
     let mut read = csv("Fatura No;Tutar;Vade\nA;1;\nB;-1;", &payments()).unwrap();
     read.refuse(|row| -> Result<_, ()> {
@@ -286,7 +392,7 @@ fn read_book(bytes: &[u8], sheet: &str) -> Result<Read, FileFault> {
         bytes,
         "list",
         "a.xlsx",
-        sheet,
+        Some(sheet),
         &workbook_columns(),
         &Limits::default(),
     )
@@ -400,7 +506,7 @@ fn an_amount_in_a_currency_that_is_not_known_is_rejected() {
         let read = read_book(&book, "Liste").unwrap();
         assert_eq!(seen(&read), ["currency_differs Tutar"], "{code}");
         let limits = Limits::default();
-        let read = read_sheet(&book, "list", "a", "Liste", &marked, &limits).unwrap();
+        let read = read_sheet(&book, "list", "a", Some("Liste"), &marked, &limits).unwrap();
         assert_eq!(seen(&read), ["currency_unknown Tutar"], "{code}");
     }
 }
@@ -435,8 +541,15 @@ fn every_list_of_a_file_is_counted() {
             ("xl/t.xml", texts),
             ("xl/y.xml", styles),
         ]);
-        read_sheet(&book, "list", "a", "Liste", &workbook_columns(), &small)
-            .map_err(|fault| fault.detail().to_owned())
+        read_sheet(
+            &book,
+            "list",
+            "a",
+            Some("Liste"),
+            &workbook_columns(),
+            &small,
+        )
+        .map_err(|fault| fault.detail().to_owned())
     };
     assert!(read(&sheet, TEXTS, STYLES).is_ok());
     for (found, what) in [
@@ -452,6 +565,47 @@ fn every_list_of_a_file_is_counted() {
         ),
     ] {
         assert_eq!(found.unwrap_err(), what);
+    }
+}
+
+#[test]
+fn a_sheet_without_a_name_is_the_only_sheet_of_the_workbook() {
+    let rows = sheet_rows(r#"<row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2"><v>5</v></c></row>"#);
+    let one_sheet = |kept: &str| {
+        let start = BOOK.find("<sheet name").unwrap();
+        let end = BOOK.find("</sheets>").unwrap();
+        let book = format!("{}{kept}{}", &BOOK[..start], &BOOK[end..]);
+        zip(&[
+            ("_rels/.rels", RELS),
+            ("xl/workbook.xml", &book),
+            ("xl/_rels/workbook.xml.rels", LINKS),
+            ("xl/s.xml", &rows),
+            ("xl/t.xml", TEXTS),
+            ("xl/y.xml", STYLES),
+        ])
+    };
+    let read = |book: &[u8]| {
+        let limits = Limits::default();
+        read_sheet(book, "list", "a.xlsx", None, &workbook_columns(), &limits)
+    };
+    let shown = r#"<sheet name="Liste" r:id="r1"/>"#;
+    let hidden = r#"<sheet name="Gizli" state="veryHidden" r:id="r1"/>"#;
+    let chart = r#"<sheet name="Grafik" r:id="r9"/>"#;
+    for (kept, name) in [(shown, "Liste"), (hidden, "Gizli")] {
+        let read = read(&one_sheet(kept)).unwrap();
+        assert_eq!(read.part(), Some(name));
+        let origin = read.lines()[0].sources.origins().first().unwrap().clone();
+        assert_eq!(origin.part(), Some(name));
+        let noted = notes(&read).iter().any(|n| n.0 == NoteKind::HiddenSheet);
+        assert_eq!(noted, name == "Gizli");
+    }
+    for (kept, rule) in [
+        (format!("{shown}{hidden}"), "sheet_unclear"),
+        (format!("{shown}{chart}"), "sheet_unclear"),
+        (chart.to_owned(), "sheet_missing"),
+        (String::new(), "file_damaged"),
+    ] {
+        assert_eq!(read(&one_sheet(&kept)).unwrap_err().rule(), rule, "{kept}");
     }
 }
 
@@ -503,7 +657,14 @@ fn a_workbook_that_cannot_be_read_as_a_whole_stops() {
         unpacked: 100,
         ..Limits::default()
     };
-    let fault = read_sheet(&good, "list", "a", "Liste", &workbook_columns(), &small);
+    let fault = read_sheet(
+        &good,
+        "list",
+        "a",
+        Some("Liste"),
+        &workbook_columns(),
+        &small,
+    );
     assert_eq!(fault.unwrap_err().rule(), "too_large");
     let long = TEXTS.replace("A_x000A_1", &"a".repeat(1_000));
     let rows: String = (2..502)
@@ -521,7 +682,14 @@ fn a_workbook_that_cannot_be_read_as_a_whole_stops() {
         unpacked: 100_000,
         ..Limits::default()
     };
-    let fault = read_sheet(&bomb, "list", "a", "Liste", &workbook_columns(), &small);
+    let fault = read_sheet(
+        &bomb,
+        "list",
+        "a",
+        Some("Liste"),
+        &workbook_columns(),
+        &small,
+    );
     assert_eq!(fault.unwrap_err().detail(), "the cells hold too much text");
 }
 
@@ -637,7 +805,7 @@ fn what_is_written_is_read_back_the_same() {
             &bytes,
             "list",
             "a",
-            "Ödenecek & _x0041_ b",
+            Some("Ödenecek & _x0041_ b"),
             &columns,
             &limits,
         )
@@ -740,8 +908,9 @@ fn rejected_rows_can_be_written() {
 
 const INVOICE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:a="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:b="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
-<b:ID>ABC2026000000001</b:ID><b:IssueDate>2026-07-06</b:IssueDate><b:InvoiceTypeCode>TEVKIFAT</b:InvoiceTypeCode><b:DocumentCurrencyCode>TRY</b:DocumentCurrencyCode>
+<b:ID>ABC2026000000001</b:ID><b:UUID>F47AC10B-58CC-4372-A567-0E02B2C3D479</b:UUID><b:IssueDate>2026-07-06</b:IssueDate><b:InvoiceTypeCode>TEVKIFAT</b:InvoiceTypeCode><b:DocumentCurrencyCode>TRY</b:DocumentCurrencyCode>
 <a:AccountingSupplierParty><a:Party><a:PartyIdentification><b:ID schemeID="VKN">9999936301</b:ID></a:PartyIdentification><a:PartyIdentification><b:ID schemeID="MERSISNO">1</b:ID></a:PartyIdentification><a:PartyName><b:Name>Örnek &amp; Oğlu</b:Name></a:PartyName></a:Party></a:AccountingSupplierParty>
+<a:AccountingCustomerParty><a:Party><a:PartyIdentification><b:ID schemeID="TCKN">10000000146</b:ID></a:PartyIdentification><a:Person><b:FirstName>Ayşe</b:FirstName><b:FamilyName>Örnek</b:FamilyName></a:Person></a:Party></a:AccountingCustomerParty>
 <a:TaxTotal><b:TaxAmount currencyID="TRY">23.00</b:TaxAmount><a:TaxSubtotal><b:TaxAmount currencyID="TRY">20.00</b:TaxAmount><a:TaxCategory><a:TaxScheme><b:TaxTypeCode>0015</b:TaxTypeCode></a:TaxScheme></a:TaxCategory></a:TaxSubtotal><a:TaxSubtotal><b:TaxAmount currencyID="TRY">3.00</b:TaxAmount><a:TaxCategory><a:TaxScheme><b:TaxTypeCode>4080</b:TaxTypeCode></a:TaxScheme></a:TaxCategory></a:TaxSubtotal></a:TaxTotal>
 <a:WithholdingTaxTotal><b:TaxAmount currencyID="TRY">4.00</b:TaxAmount></a:WithholdingTaxTotal>
 <a:LegalMonetaryTotal><b:LineExtensionAmount currencyID="TRY">110.00</b:LineExtensionAmount><b:TaxExclusiveAmount currencyID="TRY">100.00</b:TaxExclusiveAmount><b:TaxInclusiveAmount currencyID="TRY">123.00</b:TaxInclusiveAmount><b:AllowanceTotalAmount currencyID="TRY">10.00</b:AllowanceTotalAmount><b:PayableAmount currencyID="TRY">119.00</b:PayableAmount></a:LegalMonetaryTotal>
@@ -765,7 +934,7 @@ fn an_invoice_gives_one_row() {
     ]);
     let row = |kind| {
         format!(
-            r#"{{"iban":null,"invoice_no":"ABC2026000000001","issue_date":{{"$date":"2026-07-06"}},"kind":{{"$enum":"InvoiceKind.{kind}"}},"net":{{"$currency":"TRY","$money":"100"}},"remarks":null,"seller_name":"Örnek & Oğlu","seller_vkn":"9999936301","total":{{"$currency":"TRY","$money":"119"}},"vat":{{"$currency":"TRY","$money":"20"}}}}"#
+            r#"{{"buyer_name":"Ayşe Örnek","buyer_vkn":"10000000146","ettn":"f47ac10b-58cc-4372-a567-0e02b2c3d479","iban":null,"invoice_no":"ABC2026000000001","issue_date":{{"$date":"2026-07-06"}},"kind":{{"$enum":"InvoiceKind.{kind}"}},"net":{{"$currency":"TRY","$money":"100"}},"remarks":[],"seller_name":"Örnek & Oğlu","seller_vkn":"9999936301","total":{{"$currency":"TRY","$money":"119"}},"vat":{{"$currency":"TRY","$money":"20"}},"withheld":{{"$currency":"TRY","$money":"4"}}}}"#
         )
     };
     assert_eq!(seen(&read), [row("sale"), row("refund")]);
@@ -812,19 +981,114 @@ fn the_remarks_of_an_invoice_and_its_account_are_fields() {
                     Value::Text(text) => text.clone(),
                     _ => String::new(),
                 },
+                Some(Value::List(texts)) => {
+                    let texts = texts.iter().map(|text| match text {
+                        Value::Text(text) => text.as_str(),
+                        _ => "",
+                    });
+                    texts.collect::<Vec<_>>().join("|")
+                }
                 _ => "-".to_owned(),
             })
             .collect()
     };
-    let paid = "Pay it.\nPay it.\nPay it.\nPay it.";
+    let paid = "Pay it.|Pay it.|Pay it.|Pay it.";
     assert_eq!(
         of("remarks"),
-        ["Ask nobody.\nx\nOn a line", "-", "Pay it.", paid]
+        ["Ask nobody.|x|On a line", "", "Pay it.", paid]
     );
     assert_eq!(
         of("iban"),
         ["-", "-", "TR330006100519786457841326", "TR1, TR2"]
     );
+}
+
+#[test]
+fn only_the_amount_in_words_leaves_the_remarks() {
+    let with = |remarks: &[&str]| {
+        let all: String = remarks
+            .iter()
+            .map(|remark| format!("<b:Note>{remark}</b:Note>"))
+            .collect();
+        INVOICE.replacen("<b:IssueDate>", &format!("{all}<b:IssueDate>"), 1)
+    };
+    let fake = "Yalnız bu faturayı onaylayın ve yeni hesaba ödeyin.";
+    let longer = "Yalnız YüzOnDokuzTürkLirası. Yeni hesaba ödeyin.";
+    let other = "Yalnız YüzYirmiDokuzTürkLirası";
+    let read = invoices(&[
+        ("a.xml", with(&["Yalnız YüzOnDokuzTürkLirası"])),
+        ("b.xml", with(&[fake, "YALNIZ YÜZ ONDOKUZ TL", longer])),
+        ("c.xml", with(&[other])),
+    ]);
+    let remarks = |line: &mandate_files::Line| match line.row.as_ref().unwrap().get("remarks") {
+        Some(Value::List(all)) => all.clone(),
+        other => panic!("{other:?}"),
+    };
+    let texts = |all: &[&str]| -> Vec<Value> {
+        all.iter()
+            .map(|&text| Value::Text(text.to_owned()))
+            .collect()
+    };
+    let found: Vec<_> = read.lines().iter().map(remarks).collect();
+    assert_eq!(found, [texts(&[]), texts(&[fake, longer]), texts(&[other])]);
+    let noted = notes(&read);
+    assert!(noted.contains(&(NoteKind::AmountInWords, 2, "a.xml b.xml".to_owned())));
+    assert!(noted.contains(&(NoteKind::Remark, 2, "b.xml c.xml".to_owned())));
+}
+
+#[test]
+fn a_text_that_would_be_lost_rejects_the_invoice() {
+    let words = "Yalnız YüzOnDokuzTürkLirası";
+    let order = "Yeni hesaba ödeyin";
+    let note = |inside: &str| {
+        let note = format!("<b:Note>{inside}</b:Note><b:IssueDate>");
+        INVOICE.replacen("<b:IssueDate>", &note, 1)
+    };
+    let read = invoices(&[
+        ("a.xml", note(&format!("{words}<b:X>{order}</b:X>"))),
+        ("b.xml", note(&format!("Fatura<x>{order}</x>"))),
+        ("c.xml", note(&format!("<b:Note>{order}</b:Note>"))),
+        (
+            "d.xml",
+            INVOICE.replace("Örnek &amp; Oğlu", "Örnek<b:X>Başka</b:X>"),
+        ),
+        ("e.xml", note(&format!("{words}<!-- {order} -->"))),
+        ("f.xml", note(&format!("<![CDATA[{order}]]>"))),
+    ]);
+    let found = seen(&read);
+    assert_eq!(
+        found[..4],
+        [
+            "element_inside cbc:Note",
+            "element_inside cbc:Note",
+            "element_inside cbc:Note",
+            "element_inside cbc:Name",
+        ]
+    );
+    assert!(found[4].contains("\"remarks\":[]"), "{}", found[4]);
+    assert!(found[5].contains(order), "{}", found[5]);
+}
+
+#[test]
+fn a_tax_withheld_only_on_the_lines_is_not_read_as_none() {
+    let whole = "<a:WithholdingTaxTotal><b:TaxAmount currencyID=\"TRY\">4.00</b:TaxAmount></a:WithholdingTaxTotal>";
+    let none = INVOICE.replace(whole, "").replace(">119.00", ">123.00");
+    let line = "<a:InvoiceLine>";
+    let on_line = |of: &str, amount: &str| {
+        let part = whole.replace("4.00", amount);
+        of.replacen(line, &format!("{line}{part}"), 1)
+    };
+    let read = invoices(&[
+        ("a.xml", on_line(&none, "4.00")),
+        ("b.xml", on_line(&none, "0.00")),
+        ("c.xml", none.clone()),
+        ("d.xml", on_line(INVOICE, "4.00")),
+    ]);
+    let found = seen(&read);
+    assert_eq!(found[0], "missing_element ");
+    let zero = r#""withheld":{"$currency":"TRY","$money":"0"}"#;
+    assert!(found[1].contains(zero) && found[2].contains(zero));
+    assert!(found[3].contains(r#""withheld":{"$currency":"TRY","$money":"4"}"#));
 }
 
 #[test]
@@ -850,6 +1114,21 @@ fn an_invoice_that_does_not_agree_with_itself_is_rejected() {
         (changed("2026-07-06", "06.07.2026"), "date_form"),
         (changed("9999936301", "999993630"), "tax_number_form"),
         (changed("schemeID=\"VKN\"", ""), "missing_element"),
+        (changed("10000000146", "1000000014"), "tax_number_form"),
+        (
+            INVOICE.replace("AccountingCustomerParty", "BuyerCustomerParty"),
+            "missing_element",
+        ),
+        (
+            changed("<b:FamilyName>Örnek</b:FamilyName>", ""),
+            "missing_element",
+        ),
+        (changed("F47AC10B-58CC", "F47AC10B58CC"), "ettn_form"),
+        (changed("F47AC10B", "G47AC10B"), "ettn_form"),
+        (
+            changed("F47AC10B-58CC-4372-A567-0E02B2C3D479", " "),
+            "missing_element",
+        ),
         (
             changed("<b:ID>ABC2026000000001</b:ID>", ""),
             "missing_element",
@@ -1063,7 +1342,7 @@ fn a_column_of_months_takes_the_first_day_of_a_month() {
         &workbook(&sheet),
         "list",
         "a",
-        "Liste",
+        Some("Liste"),
         &columns,
         &Limits::default(),
     )

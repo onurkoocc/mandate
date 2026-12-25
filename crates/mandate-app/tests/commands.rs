@@ -7,7 +7,7 @@ use std::io::Write as _;
 use std::process::Stdio;
 
 use common::{Desk, TEST_RUN, error, get, list, notes, text};
-use mandate_files::{CellKind, Column, Language, Sheet, write_workbook};
+use mandate_files::{CellKind, Column, Language, Others, Sheet, write_workbook};
 use mandate_runtime::Json;
 
 #[test]
@@ -33,6 +33,7 @@ fn a_file_that_does_not_fit_is_named_with_what_it_lacks() {
         let column = Column {
             field: "no".to_owned(),
             label: label.to_owned(),
+            others: Others::default(),
             kind: CellKind::Text,
             optional: false,
         };

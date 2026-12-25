@@ -193,7 +193,9 @@ fn plain(node: &Node) -> Result<String> {
 }
 
 fn label(node: &Node) -> Result<String> {
-    node.filled()?;
+    if node.filled()?.trim().is_empty() {
+        return Err(node.wrong("a text that is more than white space"));
+    }
     plain(node)
 }
 
@@ -328,13 +330,27 @@ fn optional<T>(node: &Node, name: &str, read: impl Fn(&Node) -> Result<T>) -> Re
 }
 
 fn field(node: &Node) -> Result<Field> {
-    node.only(&["currency_label", "label", "name", "type", "where"])?;
+    node.only(&[
+        "currency_label",
+        "label",
+        "name",
+        "other_currency_labels",
+        "other_labels",
+        "type",
+        "where",
+    ])?;
+    let others = |name| {
+        let labels = optional(node, name, |list| filled(list, label))?;
+        Ok(labels.unwrap_or_default())
+    };
     Ok(Field {
         at: node.at,
         name: node.need("name")?.name()?,
         ty: type_of(node.need("type")?)?,
         label: optional(node, "label", label)?,
+        other_labels: others("other_labels")?,
         currency_label: optional(node, "currency_label", label)?,
+        other_currency_labels: others("other_currency_labels")?,
         condition: optional(node, "where", expr)?,
     })
 }

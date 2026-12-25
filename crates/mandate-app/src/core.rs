@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mandate_engine::Called;
 use mandate_files::{
-    About, CellKind, Column, FileFault, FolderFile, Language, Limits, Read, Sheet, check_csv,
-    check_workbook, read_csv, read_efatura, read_sheet, read_text_folder, write_csv,
+    About, CellKind, Column, FileFault, FolderFile, Language, Limits, Others, Read, Sheet,
+    check_csv, check_workbook, read_csv, read_efatura, read_sheet, read_text_folder, write_csv,
     write_workbook,
 };
 use mandate_host::files::{Frozen, Store};
@@ -81,7 +81,7 @@ fn operation(name: &str) -> Json {
         "read_sheet" => (
             words(["input"]),
             object([("input", of("string")), ("sheet", of("string"))]),
-            words(["input", "sheet"]),
+            words(["input"]),
         ),
         "read_efatura" => (
             words(["input"]),
@@ -215,9 +215,18 @@ fn column(at: usize, one: &Json) -> Option<Column> {
         }
         _ => return None,
     };
+    let others = |name| {
+        let all = list(one, name).iter().map(|label| as_text(label));
+        all.map(|label| label.map(str::to_owned))
+            .collect::<Option<_>>()
+    };
     Some(Column {
         field: format!("c{at}"),
         label: text(one, "label").to_owned(),
+        others: Others {
+            label: others("other_labels")?,
+            currency: others("other_currency_labels")?,
+        },
         kind,
         optional: get(one, "optional") == &Json::Bool(true),
     })
@@ -322,14 +331,18 @@ fn table(file: &str, columns: &[Column], read: &Read, language: Language) -> Jso
             labels.insert(beside);
         }
     }
-    object([
-        ("file", word(file)),
-        ("columns", words(labels)),
-        ("rows", Json::List(rows)),
-        ("numbers", Json::List(numbers)),
-        ("rejected", rejected(read, language)),
-        ("notes", notes(read)),
-    ])
+    let mut members = BTreeMap::from([
+        ("file".to_owned(), word(file)),
+        ("columns".to_owned(), words(labels)),
+        ("rows".to_owned(), Json::List(rows)),
+        ("numbers".to_owned(), Json::List(numbers)),
+        ("rejected".to_owned(), rejected(read, language)),
+        ("notes".to_owned(), notes(read)),
+    ]);
+    if let Some(sheet) = read.part() {
+        members.insert("sheet".to_owned(), word(sheet));
+    }
+    Json::Object(members)
 }
 
 fn invoices(read: &Read, language: Language) -> Json {
@@ -345,6 +358,13 @@ fn invoices(read: &Read, language: Language) -> Json {
             Some(Value::Date(day)) => word(day.to_string()),
             Some(Value::Enum(one)) => word(one.name()),
             Some(Value::Money(money)) => word(money.amount().to_string()),
+            Some(Value::List(texts)) => {
+                let texts = texts.iter().filter_map(|text| match text {
+                    Value::Text(text) => Some(word(text)),
+                    _ => None,
+                });
+                Json::List(texts.collect())
+            }
             _ => Json::Null,
         };
         let names = [
@@ -354,8 +374,12 @@ fn invoices(read: &Read, language: Language) -> Json {
             "seller_vkn",
             "seller_name",
             "iban",
+            "buyer_vkn",
+            "buyer_name",
+            "ettn",
             "net",
             "vat",
+            "withheld",
             "total",
             "remarks",
         ];
@@ -417,7 +441,7 @@ pub(crate) fn read(
         let read = if operation == "read_csv" {
             read_csv(&bytes, input, &file.name, &columns, &limits)
         } else {
-            let sheet = text(params, "sheet");
+            let sheet = as_text(get(params, "sheet"));
             read_sheet(&bytes, input, &file.name, sheet, &columns, &limits)
         };
         let sheet = text(params, "sheet");
@@ -495,6 +519,7 @@ impl Table {
                 Some(Column {
                     field: format!("c{at}"),
                     label: text(one, "name").to_owned(),
+                    others: Others::default(),
                     kind,
                     optional: true,
                 })

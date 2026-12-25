@@ -69,7 +69,7 @@ The body of a `fn`, workflow or `if` is steps and then one result. A step is `le
 | `List<T>` `Table<T>` | `[a, b]`. A table is a list whose rows know their origin, `r.source` of type `SourceRef`; one may stand for the other. |
 | record, `enum` | `T { a: 1, ...r }`: `...r` copies the fields that `T` has and you did not write. `{ a: 1 }` needs no type. An enum value is `Choice.pay`. |
 
-A quoted label is the column name in the file or the cell of an enum; without one it is the name of the field. `where` holds for every value of the record, sees its other fields, and skips `None`. A field named `source` must be a `SourceRef`. In a text, money is `1250.5 TRY`, a date `2026-12-31`, an enum its label.
+A quoted label is the column name in the file or the cell of an enum; without one it is the name of the field. A column that files name differently gets each name, the currency too: `amount: Money "Amount" or "Total" currency "Unit" or "Currency"`. Write only names that you know; the file has exactly one of them. `where` holds for every value of the record, sees its other fields, and skips `None`. A field named `source` must be a `SourceRef`. In a text, money is `1250.5 TRY`, a date `2026-12-31`, an enum its label.
 
 ## 2. Calculating: rounding is always written
 
@@ -85,7 +85,7 @@ A quoted label is the column name in the file or the cell of an enum; without on
 | `month_of(d)` `first_day(m)` `last_day(m)` `workdays(a, b, holidays)` | both ends count; weekends and the listed dates do not |
 | `trim` `upper` `lower` `lower_en` `normalize` `digits` | `upper` and `lower` are Turkish, `lower_en` is for codes and e-mail; `normalize` trims, makes white space single and lowers |
 | `slice(t, a, b)` `len(x)` `replace(t, a, b)` `join(list, ", ")` | characters from 0, `b` not included; characters or rows |
-| `contains(t, p)` `starts_with(t, p)` `mentions(t, v)` | exact text; `mentions` finds a whole word, also an amount as `1.250,00` and a date as `31.12.2026` |
+| `contains(t, p)` `starts_with(t, p)` `mentions(t, v)` | exact text; `mentions` finds a whole word, also an amount as `1.250,00` and a date as `31.12.2026`. Not `1,250.00`: for such a text swap the signs and look again, `mentions(t, v) or mentions(swapped(t), v)` with `fn swapped(t: Text) -> Text { replace(replace(replace(t, ".", "#"), ",", "."), "#", ",") }` |
 | `or_else(o, v)` `must(o, "why")` `is_some(o)` `is_none(o)` | `must` stops the run on `None` |
 
 `if a { x } else if b { y } else { z }` and `switch o { Some(v) => v, None => 0 }` give a value. A `switch` on an enum names every value (`pay => …`); there is no `_`. `stop "why"` ends the run and no file is written.
@@ -160,8 +160,8 @@ workflow Claims(month: Month, late: Bool) -> Receipt
 
 | Function | Rule |
 |---|---|
-| `read_sheet(input, "Sheet", as: T)` in `adapters.excel`, `read_csv(input, as: T)` in `adapters.csv` | `.rows` and `.rejected` `{source, reason, raw}`. Reads `1.234,56`, `31.12.2026` and `2026-12`. White space around a text is dropped. A cell that does not fit, is empty without `Option`, or breaks `where` rejects its row. |
-| `read_efatura(folder, currency: TRY)` in `adapters.efatura` | rows of `EInvoice`: `invoice_no`, `kind` (`InvoiceKind.sale`, `InvoiceKind.refund`), `issue_date`, `seller_vkn`, `seller_name`, `iban: Option<Text>`, `net`, `vat`, `total`, `remarks: Option<Text>`. The amounts of a refund are positive. A remark can change what the invoice asks for: use it. |
+| `read_sheet(input, "Sheet", as: T)`, or `read_sheet(input, as: T)` for a workbook with a single sheet, in `adapters.excel`, `read_csv(input, as: T)` in `adapters.csv` | `.rows` and `.rejected` `{source, reason, raw}`. Reads `1.234,56`, `31.12.2026` and `2026-12`. White space around a text is dropped. A cell that does not fit, is empty without `Option`, or breaks `where` rejects its row. |
+| `read_efatura(folder, currency: TRY)` in `adapters.efatura` | rows of `EInvoice`: `invoice_no`, `kind` (`InvoiceKind.sale`, `InvoiceKind.refund`), `issue_date`, `seller_vkn`, `seller_name`, `buyer_vkn`, `buyer_name`, `ettn`, `iban: Option<Text>`, `net`, `vat`, `withheld`, `total` (to be paid, after `withheld`), `remarks: List<Text>`. The amounts of a refund are positive, and its seller is the one who sends the goods back: compare the buyer with the party that you pay. A remark can change what the invoice asks for: use it. |
 | `read_text_folder(folder)` in `adapters.text` | rows of `Document`: `name`, `text`, from `.txt` and digital PDF |
 | `write_new_workbook(folder, "a.xlsx", [sheet("Name", t)])` in `adapters.excel`, `write_new_csv(folder, "a.csv", t)` in `adapters.csv` | always a new file: a name that is taken stops the run (`output_exists`), so put a parameter in it, as in `"a-{month}.csv"`. The columns are the labels of the row type; a record inside a row cannot be written. All files are written together at the end. |
 | `valid_vkn(t)` `valid_tckn(t)` `valid_iban(t)` in `adapters.tr_checks` | are the check digits right? |

@@ -74,7 +74,8 @@ stay under 1000 tokens. So a call never fits into 1000 tokens and always into 50
 
 `steps` run in order. `worker: another` is a second process over the same store.
 After a crash the next step is done by a new process. `decide` reads the card,
-checks what `card` says of it, and signs with the key of the person. With `forge`
+checks what `card` says of it (`one_of`: exactly one of these texts is on it), and
+signs with the key of the person. With `forge`
 another key signs, or that member of the record is another before it is signed. A
 `replay` whose `expect` says `complete` tells whether every event was made again; a
 replay after an erasure cannot do that.

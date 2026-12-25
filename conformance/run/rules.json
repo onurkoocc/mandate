@@ -2,6 +2,8 @@
   "quiet": ["lease_acquired", "lease_revoked", "tariff_recorded", "command_dispatched", "command_completed", "map_started", "map_ended", "card_shown"],
   "elsewhere": {
     "IR-118": "a rule about a reader of e-invoices: the adapters of the cases read none",
+    "IR-122": "a rule about a reader of workbooks: the adapters of the cases read none",
+    "LOCK-64": "a rule about the request that the journal keeps: a case sees what the model is asked",
     "JNL-75": "a rule about the source of the verifier: its manifest names no crate of the compiler or the runtime"
   },
   "tests": {
@@ -10,7 +12,23 @@
       { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "data_above_the_class_of_the_program_reaches_no_model_without_a_check" },
       { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "a_file_has_the_highest_class_of_what_is_in_it" }
     ],
-    "IR-118": { "file": "crates/mandate-files/tests/files.rs", "test": "the_remarks_of_an_invoice_and_its_account_are_fields" },
+    "IR-118": [
+      { "file": "crates/mandate-files/tests/files.rs", "test": "the_remarks_of_an_invoice_and_its_account_are_fields" },
+      { "file": "crates/mandate-files/tests/files.rs", "test": "only_the_amount_in_words_leaves_the_remarks" },
+      { "file": "crates/mandate-files/tests/files.rs", "test": "a_text_that_would_be_lost_rejects_the_invoice" },
+      { "file": "crates/mandate-files/tests/files.rs", "test": "a_tax_withheld_only_on_the_lines_is_not_read_as_none" }
+    ],
+    "IR-121": [
+      { "file": "crates/mandate-files/tests/files.rs", "test": "a_column_is_found_by_any_of_its_names_and_by_no_other", "shows": ["column_twice", "column_missing"] },
+      { "file": "crates/mandate-files/tests/files.rs", "test": "one_column_never_fills_two_fields" },
+      { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "a_column_has_one_of_its_names_in_an_answer" }
+    ],
+    "IR-122": [
+      { "file": "crates/mandate-files/tests/files.rs", "test": "a_sheet_without_a_name_is_the_only_sheet_of_the_workbook", "shows": ["sheet_unclear"] },
+      { "file": "crates/mandate-engine/tests/eval_steps.rs", "test": "a_sheet_that_the_program_does_not_name_is_named_by_the_answer" }
+    ],
+    "LOCK-17": { "file": "crates/mandate-engine/tests/runs.rs", "test": "the_rows_to_check_are_spread_and_a_replay_shows_them_again" },
+    "LOCK-64": { "file": "crates/mandate-engine/tests/runs.rs", "test": "each_call_to_a_model_names_its_step_and_its_model" },
     "JNL-35": { "file": "crates/mandate-host/tests/adapter.rs", "test": "only_the_typed_answer_proves_that_nothing_was_done" },
     "JNL-50": [
       { "file": "crates/mandate-ledger/tests/ledger.rs", "test": "an_erasure_leaves_no_old_byte_in_the_files" },

@@ -182,6 +182,7 @@ words! {
     noted_merged: "cells are merged and only the first holds a value",
     noted_picture: "there are pictures, which were not read",
     noted_remark: "there are remarks",
+    noted_words: "a remark is the amount to pay in words and is not among the remarks",
     noted_payable: "the amount to pay differs from the total with taxes",
     noted_tax: "a tax amount without a name was read as VAT",
     of_card: "texts of cards",

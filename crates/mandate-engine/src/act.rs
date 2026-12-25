@@ -3,6 +3,7 @@ use std::rc::Rc;
 use mandate_card::Request;
 use mandate_lang::adapter::{Effect, Operation, Retry};
 use mandate_lang::check::file_problem;
+use mandate_lang::lock::sample;
 use mandate_ledger::{Class, Error as Refused, Purpose, State};
 use mandate_runtime::{Int, Json, Receipt, Value};
 
@@ -262,7 +263,7 @@ impl Drive<'_, '_, '_> {
         })
     }
 
-    /// LOCK-16 and LOCK-17.
+    /// LOCK-16 to LOCK-18.
     fn sample(&mut self, kit: &Kit, ended: &Ended) -> Result<(), Stop> {
         let rows = int(get(&kit.accepted, "assurance"), "sample_rows");
         let rows = usize::try_from(rows).unwrap_or(usize::MAX);
@@ -271,7 +272,8 @@ impl Drive<'_, '_, '_> {
         }
         let command = format!("{CORE}sample");
         self.journal.sync()?;
-        let shown = ended.undecided.iter().take(rows);
+        let places = sample(self.journal.run(), ended.undecided.len(), rows);
+        let shown = places.iter().filter_map(|at| ended.undecided.get(*at));
         let of = shown.clone().map(|(_, of)| class(*of)).max();
         let of = of.unwrap_or(Class::Confidential);
         let shown: Vec<_> = shown.map(|(row, _)| row.clone()).collect();

@@ -704,6 +704,11 @@ fn says(expected: &Value, there: &str, what: &str) -> Checked {
             return failed(format!("{what} shows {never}"));
         }
     }
+    let one_of: Vec<_> = texts(expected.get("one_of")).collect();
+    let shown = one_of.iter().filter(|text| there.contains(**text)).count();
+    if !one_of.is_empty() && shown != 1 {
+        return failed(format!("{what} shows {shown} of {one_of:?}"));
+    }
     Ok(())
 }
 

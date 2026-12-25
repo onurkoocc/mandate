@@ -1,4 +1,4 @@
-//! The local binding of a package (LOCK-50 to LOCK-55).
+//! The local binding of a package (LOCK-50 to LOCK-57).
 
 use std::collections::BTreeMap;
 
@@ -6,9 +6,10 @@ use mandate_runtime::Json;
 
 use crate::adapter::{country, is_secret};
 use crate::canonical::{Digest, digest, digest_of};
-use crate::ir::{At, DefinitionKind, Feature};
+use crate::ir::{At, DefinitionKind, Feature, Program};
 use crate::lock::{Package, keyed};
 use crate::node::{MAX_INT, Node, Result, sorted};
+use crate::write::body_json;
 use crate::{Refusal, names};
 
 const BINDING: &str = "mandate/binding/1.0";
@@ -20,6 +21,8 @@ pub struct Needs {
     pub package: Digest,
     /// Whether the program calls a model.
     pub model: bool,
+    /// The names of the steps that call it, as [`model_steps`] gives them.
+    pub steps: Vec<String>,
     /// The roles of the program, sorted.
     pub roles: Vec<String>,
     /// The secrets of each adapter that has some, sorted.
@@ -35,6 +38,7 @@ impl Needs {
         Needs {
             package: package.package_digest.clone(),
             model: program.features.contains(&Feature::Infer),
+            steps: model_steps(program),
             roles: program
                 .defs
                 .iter()
@@ -50,6 +54,51 @@ impl Needs {
     }
 }
 
+/// The names that `let` gives to the steps that call a model, in the order of
+/// the text (LOCK-57). Two branches may use one name.
+#[must_use]
+pub fn model_steps(program: &Program) -> Vec<String> {
+    let mut out = Vec::new();
+    for one in program.defs.values() {
+        if let DefinitionKind::Workflow(workflow) = &one.kind {
+            collect(&body_json(&workflow.body), &mut out);
+        }
+    }
+    out
+}
+
+fn collect(json: &Json, out: &mut Vec<String>) {
+    let members = match json {
+        Json::Object(members) => members,
+        Json::List(items) => {
+            items.iter().for_each(|item| collect(item, out));
+            return;
+        }
+        _ => return,
+    };
+    let is = |members: &BTreeMap<String, Json>, name: &str, word: &str| matches!(members.get(name), Some(Json::Text(text)) if text == word);
+    if is(members, "do", "let")
+        && let Some(Json::Object(value)) = members.get("value")
+        && is(value, "fn", "infer_each")
+        && let Some(Json::Text(name)) = members.get("name")
+    {
+        out.push(name.clone());
+    }
+    let order: &[&str] = if matches!(members.get("steps"), Some(Json::List(_))) {
+        &["steps", "result"]
+    } else if is(members, "op", "if") {
+        &["cond", "then", "else"]
+    } else {
+        members.values().for_each(|value| collect(value, out));
+        return;
+    };
+    for name in order {
+        if let Some(value) = members.get(*name) {
+            collect(value, out);
+        }
+    }
+}
+
 /// A binding that keeps every rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
@@ -57,6 +106,8 @@ pub struct Binding {
     pub package: Digest,
     /// The model, if the program calls one.
     pub model: Option<Model>,
+    /// The models of single steps, by the name of the step.
+    pub models_by_step: BTreeMap<String, Model>,
     /// The key ids of those who hold each role.
     pub roles: BTreeMap<String, Vec<Digest>>,
     /// For each adapter, its secret's name and the entry in this computer's
@@ -101,10 +152,14 @@ impl Binding {
     pub fn read(json: &Json, needs: &Needs) -> Result<Binding> {
         let node = Node::new(json);
         node.format(BINDING)?;
-        node.only_or_kept(
-            &["format", "model", "package", "roles", "secrets"],
-            &[("models_by_step", "models_by_step")],
-        )?;
+        node.only(&[
+            "format",
+            "model",
+            "models_by_step",
+            "package",
+            "roles",
+            "secrets",
+        ])?;
         let package = digest_of(node.need("package")?)?;
         if package != needs.package {
             return Err(Refusal::new(
@@ -125,6 +180,10 @@ impl Binding {
                 },
             ));
         }
+        let models_by_step = match node.maybe("models_by_step")? {
+            Some(node) => by_step(node, &needs.steps)?,
+            None => BTreeMap::new(),
+        };
         let roles = keyed(node.need("roles")?, names::is_name, names::NAME, holders)?;
         if !roles.keys().eq(&needs.roles) {
             return Err(wrong(
@@ -151,11 +210,30 @@ impl Binding {
         Ok(Binding {
             package,
             model,
+            models_by_step,
             roles,
             secrets,
             digest: digest(BINDING, json),
         })
     }
+}
+
+fn by_step(node: &Node, steps: &[String]) -> Result<BTreeMap<String, Model>> {
+    let models = keyed(node, names::is_name, names::NAME, model)?;
+    let once = |name: &String| steps.iter().filter(|step| *step == name).count() == 1;
+    if models.is_empty() || !models.keys().all(once) {
+        return Err(wrong(
+            node.at,
+            "Name at least one step that calls a model, each by the name that its `let` gives it and that no other such step has.",
+        ));
+    }
+    if models.len() == steps.len() {
+        return Err(wrong(
+            node.at,
+            "Leave at least one step to `model`; no step would use it.",
+        ));
+    }
+    Ok(models)
 }
 
 fn holders(node: &Node) -> Result<Vec<Digest>> {

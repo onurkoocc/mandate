@@ -29,6 +29,7 @@ pub struct Line {
 pub struct Read {
     pub(crate) lines: Vec<Line>,
     pub(crate) notes: Vec<Note>,
+    pub(crate) part: Option<String>,
 }
 
 fn row(fields: Record, sources: &Sources) -> Value {
@@ -47,6 +48,12 @@ impl Read {
     #[must_use]
     pub fn lines(&self) -> &[Line] {
         &self.lines
+    }
+
+    /// The name of the sheet that was read, for a workbook.
+    #[must_use]
+    pub fn part(&self) -> Option<&str> {
+        self.part.as_deref()
     }
 
     /// What a person should know about the file.

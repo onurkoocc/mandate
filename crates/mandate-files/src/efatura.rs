@@ -1,5 +1,6 @@
 use mandate_runtime::{Currency, Date, Dec, Enum, Money, Origin, Record, Sources, Value};
 
+use crate::in_words::is_amount;
 use crate::reason::cut;
 use crate::xml::{Event, Reader, local, text};
 use crate::{About, FileFault, FolderFile, Limits, Line, NoteKind, Read, Reason};
@@ -189,17 +190,21 @@ fn agree(name: &str, a: Dec, b: Dec) -> Result<(), Reason> {
     ))
 }
 
-fn seller(root: &Node) -> Result<(String, String), Reason> {
-    let party = root
-        .need("cac:AccountingSupplierParty")?
-        .need("cac:Party")?;
+const SELLER: &str = "cac:AccountingSupplierParty";
+const BUYER: &str = "cac:AccountingCustomerParty";
+
+/// The tax number and the name of a party.
+fn party(root: &Node, side: &str) -> Result<(String, String), Reason> {
+    let party = root.need(side)?.need("cac:Party")?;
     let mut ids = party
         .all("cac:PartyIdentification")
         .flat_map(|node| node.all("cbc:ID"))
         .filter(|id| matches!(id.scheme.as_deref(), Some("VKN" | "TCKN")));
-    let id = ids.next().ok_or_else(|| missing("VKN"))?;
+    let id = ids
+        .next()
+        .ok_or_else(|| Reason::new("missing_element", Some(side), "VKN"))?;
     if ids.next().is_some() {
-        return Err(Reason::new("element_twice", None, "VKN"));
+        return Err(Reason::new("element_twice", Some(side), "VKN"));
     }
     let number = id.text.trim();
     let length = if id.scheme.as_deref() == Some("VKN") {
@@ -208,7 +213,7 @@ fn seller(root: &Node) -> Result<(String, String), Reason> {
         11
     };
     if number.len() != length || !number.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(Reason::new("tax_number_form", None, number));
+        return Err(Reason::new("tax_number_form", Some(side), number));
     }
     let name = match party.one("cac:PartyName")? {
         Some(name) => name.text("cbc:Name")?.to_owned(),
@@ -219,6 +224,18 @@ fn seller(root: &Node) -> Result<(String, String), Reason> {
         }
     };
     Ok((number.to_owned(), name))
+}
+
+/// The number of the invoice that no other one has, in small letters.
+fn ettn(root: &Node) -> Result<String, Reason> {
+    let written = root.text("cbc:UUID")?;
+    let groups: Vec<&str> = written.split('-').collect();
+    let hex = |group: &&str| group.bytes().all(|b| b.is_ascii_hexdigit());
+    let lengths = groups.iter().map(|group| group.len());
+    if !lengths.eq([8, 4, 4, 4, 12]) || !groups.iter().all(hex) {
+        return Err(Reason::new("ettn_form", None, written));
+    }
+    Ok(written.to_ascii_lowercase())
 }
 
 struct Taxes {
@@ -297,12 +314,46 @@ fn accounts(root: &Node) -> Vec<String> {
     found
 }
 
-fn option(texts: &[String], between: &str) -> Value {
-    let whole = (!texts.is_empty()).then(|| Box::new(Value::Text(texts.join(between))));
+fn account(all: &[String]) -> Value {
+    let whole = (!all.is_empty()).then(|| Box::new(Value::Text(all.join(", "))));
     Value::Option(whole)
 }
 
+/// No basic element has another one inside it: its text would not be all that
+/// the file says there.
+fn whole(node: &Node) -> Result<(), Reason> {
+    if node.name.starts_with("cbc:")
+        && let Some(child) = node.children.first()
+    {
+        let child = local(&child.name);
+        return Err(Reason::new("element_inside", Some(&node.name), child));
+    }
+    node.children.iter().try_for_each(whole)
+}
+
+/// What the invoice says is withheld. A line that withholds while the invoice
+/// gives no sum leaves the sum unknown.
+fn withheld(root: &Node, amounts: &Amounts) -> Result<Dec, Reason> {
+    const TOTAL: &str = "cac:WithholdingTaxTotal";
+    let mut sum = Dec::ZERO;
+    let mut any = false;
+    for total in root.all(TOTAL) {
+        any = true;
+        sum = plus(sum, amounts.need(total, "cbc:TaxAmount")?)?;
+    }
+    if !any {
+        let lines = root.all("cac:InvoiceLine");
+        for total in lines.flat_map(|line| line.all(TOTAL)) {
+            if amounts.need(total, "cbc:TaxAmount")? != Dec::ZERO {
+                return Err(missing(TOTAL));
+            }
+        }
+    }
+    Ok(sum)
+}
+
 fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
+    whole(root)?;
     let given = root.text("cbc:DocumentCurrencyCode")?;
     if given != currency.code() {
         return Err(Reason::new("currency_differs", None, given));
@@ -318,7 +369,9 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
     };
     let day = root.text("cbc:IssueDate")?;
     let date = Date::parse(day).map_err(|_| Reason::new("date_form", None, day))?;
-    let (seller_vkn, seller_name) = seller(root)?;
+    let (seller_vkn, seller_name) = party(root, SELLER)?;
+    let (buyer_vkn, buyer_name) = party(root, BUYER)?;
+    let ettn = ettn(root)?;
     let amounts = Amounts { currency };
     let totals = root.need("cac:LegalMonetaryTotal")?;
     let net = amounts.need(totals, "cbc:TaxExclusiveAmount")?;
@@ -326,10 +379,7 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
     let taxes = taxes(root, &amounts)?;
     agree("cbc:TaxInclusiveAmount", with_taxes, plus(net, taxes.all)?)?;
     lines(root, totals, &amounts, net)?;
-    let mut withheld = Dec::ZERO;
-    for total in root.all("cac:WithholdingTaxTotal") {
-        withheld = plus(withheld, amounts.need(total, "cbc:TaxAmount")?)?;
-    }
+    let withheld = withheld(root, &amounts)?;
     let to_pay = minus(with_taxes, withheld)?;
     let to_pay = minus(to_pay, amounts.or_zero(totals, "cbc:PrepaidAmount")?)?;
     let total = match totals.one("cbc:PayableAmount")? {
@@ -355,6 +405,11 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
     }
     let mut remarks = Vec::new();
     remarks_of(root, &mut remarks);
+    let found = remarks.len();
+    remarks.retain(|remark| !is_amount(remark, total, currency));
+    if remarks.len() < found {
+        notes.push(NoteKind::AmountInWords);
+    }
     if !remarks.is_empty() {
         notes.push(NoteKind::Remark);
     }
@@ -365,11 +420,21 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
         ("issue_date", Value::Date(date)),
         ("seller_vkn", Value::Text(seller_vkn)),
         ("seller_name", Value::Text(seller_name)),
-        ("iban", option(&accounts(root), ", ")),
+        ("iban", account(&accounts(root))),
+        ("buyer_vkn", Value::Text(buyer_vkn)),
+        ("buyer_name", Value::Text(buyer_name)),
+        ("ettn", Value::Text(ettn)),
         ("net", amounts.money("cbc:TaxExclusiveAmount", net)?),
         ("vat", amounts.money("cac:TaxTotal", taxes.vat)?),
+        (
+            "withheld",
+            amounts.money("cac:WithholdingTaxTotal", withheld)?,
+        ),
         ("total", amounts.money("cbc:PayableAmount", total)?),
-        ("remarks", option(&remarks, "\n")),
+        (
+            "remarks",
+            Value::List(remarks.into_iter().map(Value::Text).collect()),
+        ),
     ];
     let fields = fields.map(|(name, value)| (name.to_owned(), value));
     let fields = Record::new(fields).map_err(|_| missing("cbc:ID"))?;
@@ -426,7 +491,7 @@ fn raw(root: &Node) -> String {
     .iter()
     .map(|name| one(root, name))
     .collect();
-    if let Ok((number, name)) = seller(root) {
+    if let Ok((number, name)) = party(root, SELLER) {
         parts.extend([number, name]);
     }
     if let Some(totals) = root.all("cac:LegalMonetaryTotal").next() {

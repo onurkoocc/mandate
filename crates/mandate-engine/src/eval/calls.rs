@@ -944,6 +944,7 @@ impl<'p> Eval<'p> {
         if !given.is_empty() {
             let need = Need::Infer {
                 command: self.command(),
+                step: self.step.to_owned(),
                 prompt: prompt.to_owned(),
                 schema,
                 give: given,
@@ -1029,6 +1030,7 @@ impl<'p> Eval<'p> {
             fit: files::Reader {
                 input: input.to_owned(),
                 part: sheet.map(str::to_owned),
+                told: name == "read_sheet" && sheet.is_none(),
                 content,
             },
         };

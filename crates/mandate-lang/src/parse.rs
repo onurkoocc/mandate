@@ -290,11 +290,11 @@ impl<'a> Parser<'a> {
     fn label(&mut self) -> Result<String> {
         let at = self.at();
         let label = self.constant()?;
-        if label.is_empty() {
+        if label.trim().is_empty() {
             return Err(Refusal::new(
                 "wrong_shape",
                 at,
-                "Write a text that is not empty here.",
+                "Write a text that is more than white space here.",
             ));
         }
         Ok(label)
@@ -571,6 +571,14 @@ impl<'a> Parser<'a> {
         Ok(Some(self.label()?).filter(|label| label != name))
     }
 
+    fn other_labels(&mut self) -> Result<Vec<String>> {
+        let mut labels = Vec::new();
+        while self.eat("or") {
+            labels.push(self.label()?);
+        }
+        Ok(labels)
+    }
+
     fn type_definition(&mut self) -> Result<DefinitionKind> {
         self.need("=")?;
         if self.eat("enum") {
@@ -588,16 +596,27 @@ impl<'a> Parser<'a> {
         let fields = self.filled("}", "field", |p| {
             let Named { at, name } = p.member()?;
             p.need(":")?;
+            let ty = p.type_of()?;
+            let named = matches!(p.token(), Token::Text | Token::TemplateStart);
+            let label = p.own_label(&name)?;
+            let other_labels = if named { p.other_labels()? } else { Vec::new() };
+            let currency_label = if p.eat("currency") {
+                Some(p.label()?)
+            } else {
+                None
+            };
+            let other_currency_labels = match currency_label {
+                Some(_) => p.other_labels()?,
+                None => Vec::new(),
+            };
             Ok(Field {
                 at,
-                ty: p.type_of()?,
-                label: p.own_label(&name)?,
                 name,
-                currency_label: if p.eat("currency") {
-                    Some(p.label()?)
-                } else {
-                    None
-                },
+                ty,
+                label,
+                other_labels,
+                currency_label,
+                other_currency_labels,
                 condition: if p.eat("where") {
                     Some(p.expr()?)
                 } else {

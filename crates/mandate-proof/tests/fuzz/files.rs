@@ -1,7 +1,7 @@
 //! The files of a person: CSV, workbooks, e-invoices, pages of text and PDF.
 
 use mandate_files::{
-    CellKind, Column, FileFault, FolderFile, Language, Limits, Read, Sheet, check_csv,
+    CellKind, Column, FileFault, FolderFile, Language, Limits, Others, Read, Sheet, check_csv,
     check_workbook, read_csv, read_efatura, read_sheet, read_text_folder, write_csv,
     write_workbook,
 };
@@ -44,6 +44,7 @@ fn columns() -> Vec<Column> {
     .map(|(at, (label, kind, optional))| Column {
         field: format!("f{at}"),
         label: label.to_owned(),
+        others: Others::default(),
         kind,
         optional,
     })
@@ -136,7 +137,7 @@ const BOOK: &str = r##"
 
 fn hold_workbook(input: &[u8]) -> Result<(), String> {
     let columns = columns();
-    let read = read_sheet(input, "list", "a.xlsx", "Liste", &columns, &limits());
+    let read = read_sheet(input, "list", "a.xlsx", Some("Liste"), &columns, &limits());
     let Ok(read) = read else {
         return Ok(());
     };
@@ -166,7 +167,7 @@ fn a_workbook_is_read_or_refused() {
         &packed(&book),
         "list",
         "a.xlsx",
-        "Liste",
+        Some("Liste"),
         &columns,
         &limits(),
     );
@@ -191,8 +192,9 @@ fn a_workbook_is_read_or_refused() {
 
 const INVOICE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:a="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:b="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
-<b:ID>MDX2026000000001</b:ID><b:IssueDate>2026-07-06</b:IssueDate><b:InvoiceTypeCode>TEVKIFAT</b:InvoiceTypeCode><b:Note><![CDATA[a < b]]></b:Note><b:DocumentCurrencyCode>TRY</b:DocumentCurrencyCode>
+<b:ID>MDX2026000000001</b:ID><b:UUID>00000000-0000-4000-8000-000000000001</b:UUID><b:IssueDate>2026-07-06</b:IssueDate><b:InvoiceTypeCode>TEVKIFAT</b:InvoiceTypeCode><b:Note><![CDATA[a < b]]></b:Note><b:DocumentCurrencyCode>TRY</b:DocumentCurrencyCode>
 <a:AccountingSupplierParty><a:Party><a:PartyIdentification><b:ID schemeID="VKN">9999999999</b:ID></a:PartyIdentification><a:PartyName><b:Name>Zorbelen &amp; Tavrika</b:Name></a:PartyName></a:Party></a:AccountingSupplierParty>
+<a:AccountingCustomerParty><a:Party><a:PartyIdentification><b:ID schemeID="VKN">9999999998</b:ID></a:PartyIdentification><a:PartyName><b:Name>Kumdoru</b:Name></a:PartyName></a:Party></a:AccountingCustomerParty>
 <a:TaxTotal><b:TaxAmount currencyID="TRY">23.00</b:TaxAmount><a:TaxSubtotal><b:TaxAmount currencyID="TRY">20.00</b:TaxAmount><a:TaxCategory><a:TaxScheme><b:TaxTypeCode>0015</b:TaxTypeCode></a:TaxScheme></a:TaxCategory></a:TaxSubtotal><a:TaxSubtotal><b:TaxAmount currencyID="TRY">3.00</b:TaxAmount><a:TaxCategory><a:TaxScheme><b:TaxTypeCode>4080</b:TaxTypeCode></a:TaxScheme></a:TaxCategory></a:TaxSubtotal></a:TaxTotal>
 <a:WithholdingTaxTotal><b:TaxAmount currencyID="TRY">4.00</b:TaxAmount></a:WithholdingTaxTotal>
 <a:LegalMonetaryTotal><b:LineExtensionAmount currencyID="TRY">110.00</b:LineExtensionAmount><b:TaxExclusiveAmount currencyID="TRY">100.00</b:TaxExclusiveAmount><b:TaxInclusiveAmount currencyID="TRY">123.00</b:TaxInclusiveAmount><b:AllowanceTotalAmount currencyID="TRY">10.00</b:AllowanceTotalAmount><b:PayableAmount currencyID="TRY">119.00</b:PayableAmount></a:LegalMonetaryTotal>

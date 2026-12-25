@@ -19,14 +19,20 @@ Four rules hold everywhere:
 
 ## The row of the column names
 
-The first of the first 100 rows that has the name of every column. Names must
+The first of the first 100 rows that has a name of every column. Names must
 be equal, capital letters included; only white space is levelled. The order of
-the columns does not matter and other columns are allowed.
+the columns does not matter and other columns are allowed. A program may give a
+column more than one name, `no: Text "Invoice no" or "Document no"`. The file
+has one of them. The program itself cannot give two columns names that differ only
+in white space. A name that the program does not give is never guessed.
 
 - No such row: the run stops, `column_missing`, with the names not found.
-- A name twice in that row: the run stops, `column_twice`.
+- A name twice in that row, or two names of one column: the run stops,
+  `column_twice`.
 - Rows above it are not read; those with content are noted.
-- The same names again further down: the row is rejected, `header_again`.
+- A row further down that has one of its names in every wanted column: it is
+  rejected, `header_again`, also when it is another name than the first row has.
+  This is how lists of several offices look when they are put below each other.
 
 Blank rows are skipped. A total row at the end is a row like any other; it is
 rejected when it lacks a field.
@@ -140,6 +146,8 @@ that one `'` off again, in every file.
 - Only `.xlsx` and its relatives in XML. `.xls`, `.xlsb` and a workbook with a
   password stop the run, `workbook_kind`. The sheet is found by its exact name,
   `sheet_missing`.
+- A program that names no sheet reads the only one of the workbook. When there
+  are more, also hidden ones or charts, the run stops, `sheet_unclear`.
 - **Formulas** are not calculated. The value saved in the file is read and the
   cell is noted. A formula without a saved value rejects the row,
   `no_saved_value`.
@@ -166,16 +174,25 @@ difference is `written_differs`.
 | Field | From |
 |---|---|
 | `invoice_no`, `issue_date` | `cbc:ID`, `cbc:IssueDate` |
+| `ettn` | `cbc:UUID`, in small letters; another form is refused, `ettn_form` |
 | `kind` | `cbc:InvoiceTypeCode`; the types of refund give `refund`, an unknown type is refused |
 | `seller_vkn`, `seller_name` | the only VKN or TCKN and the name of `cac:AccountingSupplierParty`, also in a refund |
+| `buyer_vkn`, `buyer_name` | the same of `cac:AccountingCustomerParty`. In a refund the seller is the one who sends the goods back, so the party that you bought from is the buyer |
 | `iban` | `cbc:ID` of `cac:PayeeFinancialAccount` in `cac:PaymentMeans`, without white space; `None` when the invoice names no account |
 | `net` | `cbc:TaxExclusiveAmount` |
 | `vat` | the sum of the taxes with code 0015 |
+| `withheld` | the sum of the `cac:WithholdingTaxTotal` of the whole invoice, not of its lines; zero when there is none |
 | `total` | `cbc:PayableAmount`: what is to be paid, after withholding and prepayment |
-| `remarks` | every `cbc:Note`, `cbc:PaymentNote` and `cbc:InstructionNote`, those of the lines too, each on its own line; `None` when there is none |
+| `remarks` | every `cbc:Note`, `cbc:PaymentNote` and `cbc:InstructionNote`, those of the lines too, as a list in the order of the file; empty when there is none |
 
 - `total` differs from the total with taxes when VAT is withheld, for
   example. Such invoices are noted, `payable_differs`.
+- An invoice whose lines withhold a tax and that gives no
+  `cac:WithholdingTaxTotal` of its own is rejected, `missing_element`. One of a
+  type with withholding, such as `TEVKIFAT`, that states none anywhere is read
+  with a `withheld` of zero when its amounts agree.
+- An element for a text or an amount, such as `cbc:Note`, that has another
+  element inside it rejects the invoice, `element_inside`.
 - A tax amount without the name of the tax is read as VAT and noted,
   `tax_not_named`.
 - The invoice must agree with itself: the lines with the net amount
@@ -190,6 +207,11 @@ difference is `written_differs`.
   `valid_iban` to say. An invoice that names several accounts gives them all,
   with a comma between them. Such a text is equal to no account, so a
   comparison with it does not hold.
+- A remark that is the amount of the invoice in words, such as
+  `Yalnız YüzYirmiTürkLirası`, is not in `remarks` and is noted,
+  `amount_in_words`. It has to give exactly `total` in the currency of the
+  invoice, in Turkish. Everything else stays a remark, also a text that
+  begins like it.
 - An invoice with a remark is noted, `remark`. A remark can change what the
   invoice asks for. A program that decides about invoices looks at the field.
   What a remark says is data and never an instruction.
@@ -229,8 +251,8 @@ of four. That a number is valid does not mean that it was given to someone.
 ## Notes
 
 `above_header`, `formula`, `hidden_row`, `hidden_column`, `hidden_sheet`,
-`merged_cells`, `picture`, `remark`, `payable_differs`, `tax_not_named`. Each
-has a count and its first twenty places.
+`merged_cells`, `picture`, `remark`, `amount_in_words`, `payable_differs`,
+`tax_not_named`. Each has a count and its first twenty places.
 
 A person gets them at two places, and a program at none. The result of a run
 names for each read how many rows were read, the first five that were not, with

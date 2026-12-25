@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use mandate_files::{CellKind, Column, Language, Sheet, write_workbook};
+use mandate_files::{CellKind, Column, Language, Others, Sheet, write_workbook};
 use mandate_runtime::{Currency, Date, Dec, Money, Record, Value};
 
 use crate::home::Home;
@@ -59,6 +59,7 @@ fn invoice(one: &(&str, &str, &str, &str, &str)) -> Option<String> {
         ("VKN", *vkn),
         ("NET", *net),
         ("VAT", *vat),
+        ("ETTN", number.get(4..)?),
         ("TOTAL", &total.to_string()),
     ];
     Some(all.iter().fold(INVOICE.to_owned(), |text, (name, value)| {
@@ -75,6 +76,7 @@ fn payments() -> Option<Vec<u8>> {
     let column = |field: &str, label: &str, kind| Column {
         field: field.to_owned(),
         label: label.to_owned(),
+        others: Others::default(),
         kind,
         optional: false,
     };

@@ -132,6 +132,17 @@ pub(super) fn stored(notes: &[Json]) -> Option<Value> {
     fit.then_some(Value::List(notes))
 }
 
+/// The sheet that the rows of a read came from.
+fn part_of(read: &Record) -> Option<String> {
+    let sets = ["rows", "rejected"].into_iter();
+    let mut rows = sets.filter_map(|set| match read.get(set) {
+        Some(Value::List(rows)) => rows.first()?.sources(),
+        _ => None,
+    });
+    let part = rows.next()?.origins().first()?.part();
+    part.map(str::to_owned)
+}
+
 impl Noted {
     /// Takes the notes out of the result of a read, which the program does
     /// not see.
@@ -140,12 +151,13 @@ impl Noted {
             return (read, None);
         };
         let notes = notes.iter().filter_map(Note::read).collect();
+        let part = part.map(str::to_owned).or_else(|| part_of(&read));
         let rest = read.iter().filter(|(name, _)| *name != "notes");
         let rest = rest.map(|(name, value)| (name.to_owned(), value.clone()));
         let rest = Record::new(rest.collect::<Vec<_>>()).unwrap_or_default();
         let noted = Noted {
             input: input.to_owned(),
-            part: part.map(str::to_owned),
+            part,
             notes,
         };
         (rest, Some(noted))

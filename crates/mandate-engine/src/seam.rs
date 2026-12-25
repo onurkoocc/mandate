@@ -79,13 +79,15 @@ pub struct Read<'a> {
     pub adapter: &'a str,
     /// The operation, such as `read_csv`.
     pub operation: &'a str,
-    /// `{"input": name}`, with `sheet` and other constants of the call.
+    /// `{"input": name}`, with `sheet` and other constants of the call. Without
+    /// a `sheet` the workbook has only one, and the answer names it.
     pub params: Json,
     /// The columns of the rows that the program wants, for a reader that
     /// needs their types: a list of objects with `label`, `kind` and
     /// `optional`, and `currency`, `currency_label` or `values` where
-    /// the kind has them. They follow from the program and no journal has
-    /// them.
+    /// the kind has them. `other_labels` and `other_currency_labels` are the
+    /// other names that the columns may have in the file. They follow from the
+    /// program and no journal has them.
     pub columns: Option<&'a Json>,
     /// The class of the input.
     pub class: Class,
@@ -98,6 +100,8 @@ pub struct Read<'a> {
 pub struct Infer<'a> {
     /// The command of the whole; the core adds `/` and the number of the row.
     pub command: &'a str,
+    /// The name that `let` gives the step (LOCK-57).
+    pub step: &'a str,
     /// The fixed prompt.
     pub prompt: &'a str,
     /// The JSON schema of an answer.

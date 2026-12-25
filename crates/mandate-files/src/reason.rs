@@ -154,14 +154,24 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "a field stands twice in the invoice",
     ),
     (
+        "element_inside",
+        "faturanın bir alanının içinde başka alan var",
+        "a field of the invoice has another one inside it",
+    ),
+    (
         "invoice_type",
         "bilinmeyen fatura tipi",
         "unknown invoice type",
     ),
     (
         "tax_number_form",
-        "satıcı kimlik no biçimi yanlış",
-        "the tax number of the seller has a wrong form",
+        "vergi ya da kimlik no biçimi yanlış",
+        "the tax number has a wrong form",
+    ),
+    (
+        "ettn_form",
+        "ETTN biçimi yanlış",
+        "the ETTN has a wrong form",
     ),
     (
         "lines_differ",

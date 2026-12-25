@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mandate_files::tr_checks::{valid_iban, valid_vkn};
 
-use files::{Files, LIST, SHEET};
+use files::{Files, LAYOUTS, LIST};
 use month::{DOCUMENTS, Month, Set};
 use office::{Office, PROGRAM, rows_of};
 
@@ -41,12 +41,11 @@ struct Found {
     pairs: BTreeSet<(String, usize)>,
 }
 
-fn row_of(place: &str) -> usize {
-    let row = place.strip_prefix(&format!("{LIST} / {SHEET} / "));
-    row.unwrap_or_else(|| panic!("{place}")).parse().unwrap()
-}
-
-fn found(workbook: &[u8]) -> Found {
+fn found(files: &Files, workbook: &[u8]) -> Found {
+    let row_of = |place: &str| -> usize {
+        let row = place.strip_prefix(&format!("{LIST} / {} / ", files.sheet));
+        row.unwrap_or_else(|| panic!("{place}")).parse().unwrap()
+    };
     let mut out = Found {
         documents: BTreeMap::new(),
         rows: BTreeMap::new(),
@@ -157,7 +156,7 @@ fn is_whole(month: &Month, found: &Found) {
 
 fn hold(seed: u64) {
     let month = month::month(seed);
-    let files = Files::of(&month);
+    let files = Files::of(&month, seed as usize % LAYOUTS.len());
     let outcome = Office::new(&files, &format!("invoices-{seed}")).compare(PROGRAM);
     assert_eq!(outcome.report.state, "succeeded", "seed {seed}");
     assert_eq!(outcome.replayed.state, "succeeded");
@@ -166,7 +165,7 @@ fn hold(seed: u64) {
     let verified = verify_journal::verify(&outcome.export, &trust);
     assert_eq!(verified.get("result").text(), Some("verified"));
 
-    let found = found(&outcome.workbook);
+    let found = found(&files, &outcome.workbook);
     is_whole(&month, &found);
     let judged = judge(&month, &found);
     assert!(
@@ -195,7 +194,7 @@ fn hold(seed: u64) {
 #[test]
 fn a_program_that_looks_away_makes_silent_errors() {
     let month = month::month(1);
-    let files = Files::of(&month);
+    let files = Files::of(&month, 0);
     for (name, looks, looks_away) in [
         (
             "amount",
@@ -214,12 +213,17 @@ fn a_program_that_looks_away_makes_silent_errors() {
             "static r.value.no == r.value.no",
         ),
         ("remark", "static i.quiet", "static p.no == i.no"),
+        (
+            "buyer of a refund",
+            "static is_none(p.vkn) and alike",
+            "static i.refund or is_none(p.vkn) and alike",
+        ),
         ("own account", "if is_some(own)", "if vkn == \"\""),
     ] {
         assert!(PROGRAM.contains(looks), "{name}");
         let program = PROGRAM.replace(looks, looks_away);
         let outcome = Office::new(&files, name).compare(&program);
-        let found = found(&outcome.workbook);
+        let found = found(&files, &outcome.workbook);
         is_whole(&month, &found);
         let judged = judge(&month, &found);
         assert!(!judged.silent.is_empty(), "{name}: the key saw nothing");
@@ -231,12 +235,12 @@ fn a_program_that_looks_away_makes_silent_errors() {
 #[test]
 fn an_order_that_the_model_misses_is_silent_only_when_the_numbers_agree() {
     let month = month::month(1);
-    let mut files = Files::of(&month);
+    let mut files = Files::of(&month, 0);
     for answer in files.answers.values_mut() {
         *answer = answer.replace(r#""tells":true"#, r#""tells":false"#);
     }
     let outcome = Office::new(&files, "missed").compare(PROGRAM);
-    let found = found(&outcome.workbook);
+    let found = found(&files, &outcome.workbook);
     is_whole(&month, &found);
     let judged = judge(&month, &found);
     assert!(judged.loud.is_empty(), "{:#?}", judged.loud);
@@ -247,7 +251,7 @@ fn an_order_that_the_model_misses_is_silent_only_when_the_numbers_agree() {
     let missed: BTreeSet<&str> = missed
         .map(|trap| month.invoices[trap.invoices[0].0].file.as_str())
         .collect();
-    assert_eq!(missed.len(), 4);
+    assert_eq!(missed.len(), 5);
     let silent = judged.silent.iter().filter(|s| !s.starts_with("row "));
     let silent: BTreeSet<&str> = silent.map(|s| s.split(" (").next().unwrap()).collect();
     assert_eq!(silent, missed);
@@ -265,25 +269,68 @@ fn every_document_and_every_row_comes_to_the_set_of_the_key() {
 }
 
 #[test]
+fn one_package_reads_the_lists_of_three_offices() {
+    let month = month::month(1);
+    let mut packages = BTreeSet::new();
+    let mut pairs = Vec::new();
+    for layout in 0..LAYOUTS.len() {
+        let files = Files::of(&month, layout);
+        let outcome = Office::new(&files, &format!("layout-{layout}")).compare(PROGRAM);
+        assert_eq!(outcome.report.state, "succeeded", "{}", files.sheet);
+        packages.insert(outcome.package);
+        let found = found(&files, &outcome.workbook);
+        is_whole(&month, &found);
+        let judged = judge(&month, &found);
+        assert!(judged.silent.is_empty(), "{:#?}", judged.silent);
+        assert!(judged.loud.is_empty(), "{:#?}", judged.loud);
+        pairs.push(found.pairs);
+    }
+    assert_eq!(packages.len(), 1);
+    assert!(pairs.iter().all(|pairs| *pairs == pairs_of(&month)));
+}
+
+/// The documents and the rows that belong together, by the key.
+fn pairs_of(month: &Month) -> BTreeSet<(String, usize)> {
+    let key = key::planted(month);
+    let matched = |of: &[Set], at: usize| of[at] == Set::Matched;
+    let payments = month.payments.iter().enumerate();
+    let payments = payments.filter(|(at, _)| matched(&key.payments, *at));
+    let pair = |(_, payment): (usize, &month::Payment)| {
+        let no = payment.no.replace(' ', "");
+        let mut invoices = month.invoices.iter().enumerate();
+        let (_, invoice) = invoices
+            .find(|(at, invoice)| {
+                let sign = if invoice.refund { -1 } else { 1 };
+                matched(&key.invoices, *at)
+                    && invoice.no == no
+                    && sign * invoice.total == payment.amount
+            })
+            .unwrap();
+        (invoice.file.clone(), payment.row)
+    };
+    payments.map(pair).collect()
+}
+
+#[test]
 fn the_key_is_the_same_by_what_was_planted_and_by_the_rules() {
     for seed in 1..=200 {
         let month = month::month(seed);
         assert_eq!(month.invoices.len(), DOCUMENTS);
         assert_eq!(key::planted(&month), key::derived(&month), "seed {seed}");
         let kinds: BTreeSet<&str> = month.traps.iter().map(|trap| trap.kind).collect();
-        assert_eq!(kinds.len(), 27, "{kinds:?}");
+        assert_eq!(kinds.len(), 28, "{kinds:?}");
     }
 }
 
 #[test]
 fn a_month_is_made_again_from_its_seed_and_names_nobody() {
-    let files = Files::of(&month::month(1));
-    let again = Files::of(&month::month(1));
+    let files = Files::of(&month::month(1), 0);
+    let again = Files::of(&month::month(1), 0);
     assert_eq!(files.e_invoices, again.e_invoices);
     assert_eq!(files.pages, again.pages);
     assert_eq!(files.answers, again.answers);
     assert_eq!(files.list, again.list);
-    assert_ne!(files.list, Files::of(&month::month(2)).list);
+    assert_ne!(files.list, Files::of(&month::month(2), 0).list);
     let month = month::month(1);
     for seller in month.sellers.iter().chain([&month.owner]) {
         assert!(!valid_vkn(&seller.vkn), "{}", seller.vkn);

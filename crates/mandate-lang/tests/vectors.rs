@@ -12,11 +12,13 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use mandate_lang::adapter::Adapter;
-use mandate_lang::binding::{Binding, Needs};
+use mandate_lang::binding::{Binding, Needs, model_steps};
 use mandate_lang::canonical::{
     Digest, commitment, digest, from_base64url, is_time, raw_digest, read_commitment, signed_bytes,
 };
-use mandate_lang::lock::{Assurance, Library, Pin, Portable, check_pins, open_file, open_source};
+use mandate_lang::lock::{
+    Assurance, Library, Pin, Portable, check_pins, open_file, open_source, sample,
+};
 use mandate_lang::tariff::Tariff;
 use mandate_lang::{
     Problem, compile_ir, compile_text, definition_digest, print, program_digest, read_ir,
@@ -380,6 +382,23 @@ fn libraries_and_adapters() {
     }
 }
 
+#[test]
+fn steps_and_samples() {
+    let as_list = |shown: Vec<String>| format!("[{}]", shown.join(","));
+    for case in cases("lock/steps") {
+        let (reading, _) = compile_text(case.text("text").as_bytes()).unwrap();
+        let steps = model_steps(&reading.program);
+        let steps = steps.iter().map(|step| format!("\"{step}\"")).collect();
+        assert_eq!(as_list(steps), case.text("steps"), "{}", case.name());
+    }
+    for case in cases("lock/sample") {
+        let count = |name| usize::try_from(case.number(name)).unwrap();
+        let shown = sample(&case.text("run"), count("rows"), count("sample_rows"));
+        let shown = shown.iter().map(ToString::to_string).collect();
+        assert_eq!(as_list(shown), case.text("shown"), "{}", case.name());
+    }
+}
+
 fn settings() -> Json {
     Json::read(br#"{"retest":"auto","sample_rows":0,"supervised_runs":0}"#).unwrap()
 }
@@ -408,6 +427,7 @@ fn settings_bindings_and_tariffs() {
         let needs = Needs {
             package: Digest::parse(&needs.text("package")).unwrap(),
             model: names(needs.get("features")).contains(&"infer".to_owned()),
+            steps: needs.0.get("steps").map(names).unwrap_or_default(),
             roles: names(needs.get("roles")),
             secrets: Case::new(needs.get("adapter_secrets"))
                 .0

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use mandate_files::{CellKind, Column, Language, Sheet, write_workbook};
+use mandate_files::{CellKind, Column, Language, Others, Sheet, write_workbook};
 use mandate_runtime::{Currency, Date, Dec, Json, Money, Record, Value};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_mandate");
@@ -422,6 +422,7 @@ impl Desk {
 pub fn invoice(number: &str, net: &str, vat: &str, total: &str) -> String {
     include_str!("../../src/example/invoice.xml")
         .replace("@NUMBER@", number)
+        .replace("@ETTN@", &number[4..])
         .replace("@SELLER@", "Örnek & Oğlu".replace('&', "&amp;").as_str())
         .replace("@VKN@", "9999936301")
         .replace("@NET@", net)
@@ -435,6 +436,7 @@ pub fn payments(rows: &[(String, &str)]) -> Vec<u8> {
     let column = |field: &str, label: &str, kind| Column {
         field: field.to_owned(),
         label: label.to_owned(),
+        others: Others::default(),
         kind,
         optional: false,
     };

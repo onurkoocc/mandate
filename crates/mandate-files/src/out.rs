@@ -1,6 +1,6 @@
 use mandate_runtime::{Currency, Date, Dec, Money, Month, Sources, Value};
 
-use crate::{CellKind, Column, FileFault, Language};
+use crate::{CellKind, Column, FileFault, Language, Others};
 
 /// One sheet to be written.
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +37,7 @@ pub fn columns_of_rejected(language: Language) -> Vec<Column> {
         .map(|(field, label)| Column {
             field: field.to_owned(),
             label: label.to_owned(),
+            others: Others::default(),
             kind: if field == "source" {
                 CellKind::Source
             } else {
@@ -149,7 +150,7 @@ fn width(column: &Column) -> usize {
 
 /// The row of the column names and then every row.
 pub(crate) fn expected(sheet: &Sheet<'_>, language: Language) -> Result<Vec<Vec<Out>>, FileFault> {
-    let names = crate::columns::wanted(sheet.columns);
+    let names = crate::columns::first_names(sheet.columns);
     if sheet.columns.is_empty() || names.iter().any(String::is_empty) {
         return Err(FileFault::new("column_name", "a column has no name"));
     }

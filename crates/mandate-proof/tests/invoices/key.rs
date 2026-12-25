@@ -47,7 +47,7 @@ fn folded(name: &str) -> String {
 fn is_seller(month: &Month, invoice: &Invoice, payment: &Payment) -> bool {
     let seller = &month.sellers[invoice.seller];
     match &payment.vkn {
-        Some(vkn) => *vkn == seller.vkn,
+        Some(vkn) => vkn == invoice.buyer.as_ref().unwrap_or(&seller.vkn),
         None => folded(&seller.name) == folded(&payment.seller_name),
     }
 }

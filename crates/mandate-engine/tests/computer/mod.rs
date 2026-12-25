@@ -179,8 +179,12 @@ pub struct Computer {
     /// What the adapter says to its next calls; a write is done when nothing
     /// is left.
     pub said: RefCell<VecDeque<Called>>,
+    /// What the model answers to its next calls; no answer comes when nothing
+    /// is left.
+    pub answers: RefCell<VecDeque<Asked>>,
     /// What the roles may see, other than all but the restricted.
     pub sees: RefCell<BTreeMap<String, Class>>,
+    pub assurance: Option<Assurance>,
     /// What happens during the next call.
     pub during: RefCell<Option<During>>,
 }
@@ -200,7 +204,9 @@ impl Computer {
             host: KeyPair::from_seed(Seed::new([9; 32])),
             manifest: manifest(60_000),
             said: RefCell::default(),
+            answers: RefCell::default(),
             sees: RefCell::default(),
+            assurance: None,
             during: RefCell::default(),
         }
     }
@@ -221,7 +227,7 @@ impl Computer {
             origin: None,
             answer_within: None,
             sees: self.sees.borrow().clone(),
-            assurance: None,
+            assurance: self.assurance,
             retention_days,
             worker: worker.to_owned(),
         };
@@ -290,7 +296,7 @@ impl Adapters for Computer {
 
 impl Model for Computer {
     fn infer(&self, _: &Json, _: &Json, _: Option<&str>) -> Asked {
-        Asked::Lost
+        self.answers.borrow_mut().pop_front().unwrap_or(Asked::Lost)
     }
 }
 

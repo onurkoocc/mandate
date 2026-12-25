@@ -5,6 +5,7 @@ use mandate_card::Sight;
 use mandate_lang::check::Shape;
 use mandate_runtime::{
     Currency, Date, Dec, Enum, Fault, Int, Json, Money, Month, Origin, Record, Sources, Value,
+    text as texts,
 };
 
 use super::show::{self, label};
@@ -15,6 +16,8 @@ use super::walk::{Eval, Halt, Out};
 pub(super) struct Reader {
     pub(super) input: String,
     pub(super) part: Option<String>,
+    /// The program does not name the sheet, so the answer says its name.
+    pub(super) told: bool,
     pub(super) content: Content,
 }
 
@@ -60,15 +63,28 @@ pub(super) fn read(eval: &mut Eval<'_>, reader: &Reader, bytes: &[u8]) -> Result
     let Json::Object(answer) = &json else {
         return Err(ANSWER.to_owned());
     };
+    let sheet = answer.get("sheet").map(|_| text(answer, "sheet"));
+    let sheet = sheet.transpose()?;
+    let part = reader.part.as_deref();
+    let fits = match (part, sheet) {
+        (Some(part), Some(sheet)) => part == sheet,
+        (_, sheet) => sheet.is_some() == reader.told,
+    };
+    if !fits {
+        return Err(ANSWER.to_owned());
+    }
     let mut sets = Sets {
         reader,
+        part: part.or(sheet),
         rows: Vec::new(),
         rejected: Vec::new(),
     };
     let known: &[&str] = match &reader.content {
         Content::Table(name) => {
             sets.table(eval, name, answer)?;
-            &["columns", "file", "notes", "numbers", "rejected", "rows"]
+            &[
+                "columns", "file", "notes", "numbers", "rejected", "rows", "sheet",
+            ]
         }
         Content::Invoices(currency) => {
             sets.invoices(answer, *currency)?;
@@ -115,14 +131,14 @@ pub(super) fn read(eval: &mut Eval<'_>, reader: &Reader, bytes: &[u8]) -> Result
 
 struct Sets<'r> {
     reader: &'r Reader,
+    part: Option<&'r str>,
     rows: Vec<Value>,
     rejected: Vec<((String, Option<Int>), Value)>,
 }
 
 impl Sets<'_> {
     fn origin(&self, file: &str, row: Option<Int>) -> Result<Sources, &'static str> {
-        let part = self.reader.part.as_deref();
-        Origin::new(&self.reader.input, file, part, row)
+        Origin::new(&self.reader.input, file, self.part, row)
             .and_then(|origin| Sources::new(vec![origin]))
             .map_err(|_| ANSWER)
     }
@@ -165,38 +181,41 @@ impl Sets<'_> {
             return Err(ANSWER);
         }
         let known = eval.known(name).map_err(|_| ANSWER)?;
-        let headers: Option<BTreeSet<&str>> = match list(answer, "columns")? {
+        let mut headers = Headers::new();
+        match list(answer, "columns")? {
             Some(columns) => {
-                let mut headers = BTreeSet::new();
                 for column in columns {
                     let Json::Text(column) = column else {
                         return Err(ANSWER);
                     };
-                    if !headers.insert(column.as_str()) {
+                    if headers.insert(texts::level(column), column).is_some() {
                         return Err("repeated_column");
                     }
                 }
-                Some(headers)
             }
-            None if rows.is_empty() => None,
-            None => Some(
-                rows.iter()
-                    .filter_map(|row| match row {
-                        Json::Object(cells) => Some(cells.keys().map(String::as_str)),
-                        _ => None,
-                    })
-                    .flatten()
-                    .collect(),
-            ),
-        };
-        if let Some(headers) = headers {
-            for one in known.iter() {
-                let currency = one.field.currency_label.as_deref();
-                if !headers.contains(header(one))
-                    || currency.is_some_and(|label| !headers.contains(label))
-                {
-                    return Err("missing_column");
+            None => {
+                let cells = rows.iter().filter_map(|row| match row {
+                    Json::Object(cells) => Some(cells.keys()),
+                    _ => None,
+                });
+                for column in cells.flatten() {
+                    let other = headers.insert(texts::level(column), column);
+                    if other.is_some_and(|other| other != column) {
+                        return Err("repeated_column");
+                    }
                 }
+            }
+        }
+        let mut places = Vec::new();
+        if !rows.is_empty() || answer.contains_key("columns") {
+            for one in known.iter() {
+                places.push(Place {
+                    cell: named(&headers, one.field.headers())?,
+                    currency: match one.field.currency_label {
+                        Some(_) => Some(named(&headers, one.field.currency_headers())?),
+                        None => None,
+                    },
+                });
             }
         }
         for (i, row) in rows.iter().enumerate() {
@@ -207,7 +226,7 @@ impl Sets<'_> {
                 Some(number) => whole(number)?,
                 None => Int::count(i.saturating_add(2)).map_err(|_| ANSWER)?,
             };
-            match record(eval, &known, cells) {
+            match record(eval, &known, &places, cells) {
                 Ok(fields) => self.keep(file, Some(number), fields)?,
                 Err(reason) => self.reject(file, Some(number), reason, row.to_canonical())?,
             }
@@ -257,9 +276,18 @@ pub(super) fn columns(eval: &mut Eval<'_>, name: &str) -> Out<Json> {
         };
         let word = |text: &str| Json::Text(text.to_owned());
         let mut column = BTreeMap::from([
-            ("label".to_owned(), word(header(one))),
+            ("label".to_owned(), word(one.field.header())),
             ("optional".to_owned(), Json::Bool(optional)),
         ]);
+        for (name, others) in [
+            ("other_labels", &one.field.other_labels),
+            ("other_currency_labels", &one.field.other_currency_labels),
+        ] {
+            if !others.is_empty() {
+                let others = others.iter().map(|label| word(label)).collect();
+                column.insert(name.to_owned(), Json::List(others));
+            }
+        }
         let kind = match shape {
             Shape::Bool => "bool",
             Shape::Int => "int",
@@ -290,36 +318,50 @@ pub(super) fn columns(eval: &mut Eval<'_>, name: &str) -> Out<Json> {
     Ok(Json::List(columns.collect()))
 }
 
-fn header<'k>(one: &'k Known<'_>) -> &'k str {
-    one.field.label.as_deref().unwrap_or(&one.field.name)
+/// The names in an answer, by what is compared of them (IR-40).
+type Headers<'h> = BTreeMap<String, &'h str>;
+
+/// The names in an answer under which a field stands.
+struct Place<'h> {
+    cell: &'h str,
+    currency: Option<&'h str>,
+}
+
+/// The only one of these names that the answer has (IR-121).
+fn named<'h, 'n>(
+    headers: &Headers<'h>,
+    names: impl Iterator<Item = &'n str>,
+) -> Result<&'h str, &'static str> {
+    let mut found = names.filter_map(|name| headers.get(&texts::level(name)).copied());
+    let one = found.next().ok_or("missing_column")?;
+    match found.next() {
+        Some(_) => Err("repeated_column"),
+        None => Ok(one),
+    }
 }
 
 /// The record of one row, or why the row is rejected.
 fn record<'p>(
     eval: &mut Eval<'p>,
     known: &Rc<Vec<Known<'p>>>,
+    places: &[Place<'_>],
     cells: &Cells,
 ) -> Result<Record, String> {
     let mut fields = Vec::new();
-    for one in known.iter() {
-        let currency = match &one.field.currency_label {
-            Some(label) => written(cells.get(label.as_str()))?,
+    for (one, place) in known.iter().zip(places) {
+        let currency = match place.currency {
+            Some(label) => written(cells.get(label))?,
             None => None,
         };
-        let value = cell(
-            eval,
-            &one.shape,
-            cells.get(header(one)),
-            currency.as_deref(),
-        )
-        .map_err(|reason| format!("{}: {reason}", header(one)))?;
+        let value = cell(eval, &one.shape, cells.get(place.cell), currency.as_deref())
+            .map_err(|reason| format!("{}: {reason}", one.field.header()))?;
         fields.push((one.field.name.clone(), value));
     }
     let fields = Record::new(fields).map_err(|f| f.name().to_owned())?;
     match eval.unmet(known, &fields) {
         Ok(None) => Ok(fields),
         Ok(Some(field)) => {
-            let header = field.label.as_deref().unwrap_or(&field.name);
+            let header = field.header();
             Err(format!("{header}: the condition of the type does not hold"))
         }
         Err(halt) => Err(format!(
@@ -431,6 +473,13 @@ fn invoice(cells: &Cells, wanted: Currency) -> Result<Record, String> {
     let kind = Enum::new("InvoiceKind", kind).map_err(|f| f.name().to_owned())?;
     let date = Date::parse(field("issue_date")?);
     let date = date.map_err(|_| "issue_date: this is no date".to_owned())?;
+    let remarks = list(cells, "remarks").ok().flatten();
+    let remarks = remarks.ok_or_else(|| "remarks: missing".to_owned())?;
+    let remarks = remarks.iter().map(|remark| match remark {
+        Json::Text(remark) => Ok(Value::Text(remark.clone())),
+        _ => Err("remarks: this is no text".to_owned()),
+    });
+    let remarks = remarks.collect::<Result<Vec<_>, _>>()?;
     let fields = [
         ("invoice_no", plain("invoice_no")?),
         ("kind", Value::Enum(kind)),
@@ -438,10 +487,14 @@ fn invoice(cells: &Cells, wanted: Currency) -> Result<Record, String> {
         ("seller_vkn", plain("seller_vkn")?),
         ("seller_name", plain("seller_name")?),
         ("iban", maybe("iban")?),
+        ("buyer_vkn", plain("buyer_vkn")?),
+        ("buyer_name", plain("buyer_name")?),
+        ("ettn", plain("ettn")?),
         ("net", money("net")?),
         ("vat", money("vat")?),
+        ("withheld", money("withheld")?),
         ("total", money("total")?),
-        ("remarks", maybe("remarks")?),
+        ("remarks", Value::List(remarks)),
     ];
     let fields = fields.map(|(name, value)| (name.to_owned(), value));
     Record::new(fields).map_err(|f| f.name().to_owned())
