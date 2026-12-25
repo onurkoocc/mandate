@@ -595,6 +595,7 @@ fn a_model_tests_a_program_but_approves_none() {
     assert!(!said.contains("ORN2026"), "a model saw data of a run");
 }
 
+#[cfg(target_os = "linux")]
 const ADAPTER: &str = r#"#!/usr/bin/python3
 import json, os, sys, time
 def tool(name, needed):

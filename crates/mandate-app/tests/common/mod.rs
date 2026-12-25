@@ -1,12 +1,8 @@
 #![allow(dead_code)]
 
-use std::fs::File;
-use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::RecvTimeoutError;
-use std::time::Duration;
 
 use mandate_files::{CellKind, Column, Language, Sheet, write_workbook};
 use mandate_runtime::{Currency, Date, Dec, Json, Money, Record, Value};
@@ -14,8 +10,6 @@ use mandate_runtime::{Currency, Date, Dec, Json, Money, Record, Value};
 const PROGRAM: &str = env!("CARGO_BIN_EXE_mandate");
 /// On Linux every command runs without a network: no socket can be made.
 const NO_NETWORK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/no_network.py");
-
-const LONGEST: Duration = Duration::from_secs(150);
 
 /// A computer of its own: a data folder and a folder to work in.
 pub struct Desk {
@@ -155,7 +149,14 @@ impl Desk {
     /// A person at a terminal: turns every page, and types what `says` gives
     /// for each prompt after the card. Gives the exit code and all that stood
     /// on the screen.
+    #[cfg(unix)]
     pub fn person(&self, args: &[&str], says: &[&str]) -> (i32, String) {
+        use std::fs::File;
+        use std::io::{Read as _, Write as _};
+        use std::sync::mpsc::RecvTimeoutError;
+        use std::time::Duration;
+
+        const LONGEST: Duration = Duration::from_secs(150);
         let pty = nix::pty::openpty(None, None).unwrap();
         for end in [&pty.master, &pty.slave] {
             use nix::fcntl::{FcntlArg, FdFlag, fcntl};

@@ -13,7 +13,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{Desk, get, invoice, list, offline, payments, text};
+use common::{Desk, get, invoice, list, payments, text};
 use mandate_files::{CellKind, Column, Limits, read_sheet};
 use mandate_runtime::Json;
 
@@ -60,7 +60,7 @@ fn rows(desk: &Desk, file: &str, sheet: &str, label: &str) -> usize {
 #[test]
 #[cfg(target_os = "linux")]
 fn no_command_of_these_tests_can_make_a_socket() {
-    let mut python = offline("python3");
+    let mut python = common::offline("python3");
     let output = python
         .args(["-c", "import socket; socket.socket()"])
         .output();

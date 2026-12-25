@@ -428,7 +428,7 @@ fn a_path_stays_in_the_folder_and_off_hidden_files() {
     fs::write(folder.0.join(".hidden"), "made-up").unwrap();
     fs::create_dir(folder.0.join("samples")).unwrap();
     fs::write(folder.0.join("samples/list.csv"), "no\n1\n").unwrap();
-    let mut bad = vec![
+    let bad = [
         "../x",
         "/etc/passwd",
         ".hidden",
@@ -441,9 +441,10 @@ fn a_path_stays_in_the_folder_and_off_hidden_files() {
         let outside = Folder::new();
         std::os::unix::fs::symlink(&outside.0, folder.0.join("link")).unwrap();
         std::os::unix::fs::symlink(folder.0.join(".hidden"), folder.0.join("seen")).unwrap();
-        bad.push("seen");
         let mut desk = Made::default();
-        assert_eq!(reason(&test(&mut desk, &folder, "link")), "outside_folder");
+        for path in ["seen", "link"] {
+            assert_eq!(reason(&test(&mut desk, &folder, path)), "outside_folder");
+        }
     }
     fn test(desk: &mut Made, folder: &Folder, path: &str) -> Json {
         let parameters = object([
