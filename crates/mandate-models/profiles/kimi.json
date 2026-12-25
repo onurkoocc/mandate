@@ -6,7 +6,8 @@
   "endpoints": [
     {
       "url": "https://api.moonshot.ai/v1",
-      "factor": "1"
+      "factor": "1",
+      "country": null
     }
   ],
   "schema": "strict",

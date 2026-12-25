@@ -13,13 +13,14 @@ use crate::ask::{Question, ask};
 use crate::exam::{QuestionSet, Set, binding_of, question};
 use crate::fields::text;
 use crate::local;
-use crate::profile::Profile;
+use crate::profile::{Profile, Runs};
 
 /// The models of all profiles, behind the gate of the network.
 #[derive(Debug)]
 pub struct Models {
     gate: Gate,
     left: RefCell<Option<Sent>>,
+    root: RefCell<Option<String>>,
 }
 
 impl Models {
@@ -29,7 +30,14 @@ impl Models {
         Models {
             gate,
             left: RefCell::new(None),
+            root: RefCell::new(None),
         }
+    }
+
+    /// The digest of the root that nobody approved, when the certificate of
+    /// the last request rested on one. It is told once.
+    pub fn offered_root(&self) -> Option<String> {
+        self.root.take()
     }
 
     /// The digest that the Ollama of this computer has for a model. A binding
@@ -94,7 +102,14 @@ impl Model for Models {
         let Some(permission) = Permission::of(permit).filter(|_| is_its) else {
             return Asked::Refused("egress_not_approved".to_owned());
         };
-        let send = |request: &Request<'_>| self.gate.send(&permission, request);
+        self.root.replace(None);
+        let send = |request: &Request<'_>| {
+            let answer = self.gate.send(&permission, request);
+            if let Err(failure) = &answer {
+                self.root.replace(failure.trace.offered_root.clone());
+            }
+            answer
+        };
         let question = Question {
             request,
             binding,
@@ -115,6 +130,11 @@ impl Model for Models {
     fn share(&self, binding: &Json) -> i64 {
         let profile = text(binding, "provider").and_then(Profile::named);
         profile.map_or(0, |profile| profile.share)
+    }
+
+    fn stays(&self, binding: &Json) -> bool {
+        let profile = text(binding, "provider").and_then(Profile::named);
+        profile.is_some_and(|profile| profile.runs == Runs::Ollama)
     }
 
     fn sent(&self) -> Option<Sent> {

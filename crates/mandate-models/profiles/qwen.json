@@ -6,11 +6,13 @@
   "endpoints": [
     {
       "url": "https://*.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
-      "factor": "1"
+      "factor": "1",
+      "country": "SG"
     },
     {
       "url": "https://*.eu-central-1.maas.aliyuncs.com/compatible-mode/v1",
-      "factor": "1"
+      "factor": "1",
+      "country": "DE"
     }
   ],
   "schema": "strict",

@@ -6,7 +6,8 @@
   "endpoints": [
     {
       "url": "https://api.anthropic.com/v1",
-      "factor": "1"
+      "factor": "1",
+      "country": "US"
     }
   ],
   "schema": "strict",

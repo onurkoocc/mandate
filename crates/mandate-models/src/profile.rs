@@ -86,6 +86,8 @@ pub struct Place {
     pub url: String,
     /// What the prices are multiplied by there.
     pub factor: String,
+    /// The country, or `EU`, where content is kept, when the pages say it.
+    pub country: Option<String>,
 }
 
 /// A model of a service.
@@ -183,6 +185,7 @@ fn place(json: Json) -> Result<Place> {
     let place = Place {
         url: fields.text("url")?,
         factor: fields.text("factor")?,
+        country: fields.maybe("country")?,
     };
     fields.done()?;
     Ok(place)
@@ -301,7 +304,9 @@ impl Profile {
         })
     }
 
-    pub(crate) fn offer(&self, model: &str) -> Option<&Offer> {
+    /// The model of this name.
+    #[must_use]
+    pub fn offer(&self, model: &str) -> Option<&Offer> {
         let mut offers = self.models.iter();
         offers.find(|offer| offer.name == "*" || offer.name == model)
     }

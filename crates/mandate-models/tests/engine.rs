@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use mandate_engine::{
-    Adapters, Asked, Call, Called, Engine, Found, Model, Outside, Places, Report, Settings,
+    Adapters, Asked, Call, Called, Engine, Error, Found, Model, Outside, Places, Report, Settings,
 };
 use mandate_lang::canonical::raw_digest;
 use mandate_lang::lock::{Assurance, Library, Package, Pin, Portable, Retest, join, open_file};
@@ -182,6 +182,10 @@ fn run(name: &str, url: &str) -> Run {
 }
 
 fn run_of(name: &str, url: &str, provider: &str, revision: &str) -> Run {
+    start(name, url, provider, revision).unwrap()
+}
+
+fn start(name: &str, url: &str, provider: &str, revision: &str) -> Result<Run, Error> {
     let folder: PathBuf =
         std::env::temp_dir().join(format!("mandate-models-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -221,14 +225,12 @@ fn run_of(name: &str, url: &str, provider: &str, revision: &str) -> Run {
     let prices = Table::of_package().unwrap();
     let dollar = Currency::parse("USD").unwrap();
     let tariff = prices.tariff(&members["model"], dollar, prices.read_on(), None);
-    let report = engine
-        .start(&package, &binding, &[tariff.unwrap()], "test", &input)
-        .unwrap();
+    let report = engine.start(&package, &binding, &[tariff.unwrap()], "test", &input)?;
     let journal = String::from_utf8(engine.export(&report.run).unwrap()).unwrap();
     drop(engine);
     let _ = std::fs::remove_dir_all(&folder);
     assert!(models.sent().is_none());
-    Run { report, journal }
+    Ok(Run { report, journal })
 }
 
 fn paths(seen: &Seen) -> Vec<String> {
@@ -267,13 +269,11 @@ fn a_run_does_not_ask_a_model_of_another_computer() {
 }
 
 #[test]
-fn a_run_does_not_ask_an_ollama_that_is_bound_as_lm_studio() {
-    let more = r#","remote_host":"https://ollama.example""#;
-    let (url, seen) = ollama(more, "200 OK", "{}");
-    let run = run_of("disguised", &url, "lmstudio", "null");
-    assert_ne!(run.report.state, "succeeded");
-    assert!(run.journal.contains("model_not_local"));
-    assert_eq!(paths(&seen), [LIST]);
+fn a_run_with_lm_studio_does_not_start_without_an_approval() {
+    let (url, seen) = ollama("", "200 OK", "{}");
+    let refused = start("unproven", &url, "lmstudio", "null").err();
+    assert_eq!(refused.unwrap().reason(), "egress_not_approved");
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[test]
