@@ -1,0 +1,25 @@
+[package]
+name = "mandate-vault"
+description = "The keys of Mandate 1.0: the credential store of the system and the cipher of what the ledger keeps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+getrandom = { version = "=0.3.4", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+
+# The Secret Service over D-Bus, without libdbus and without OpenSSL. The store
+# crate of keyring-core for it still locks crates that are marked unmaintained.
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service = { version = "=6.0.0", default-features = false, features = ["crypto-rust", "rt-default"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring-core = "=1.1.0"
+windows-native-keyring-store = { version = "=1.1.0", default-features = false }
+
+[lints]
+workspace = true
