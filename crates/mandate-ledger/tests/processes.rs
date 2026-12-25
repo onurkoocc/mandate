@@ -153,7 +153,7 @@ fn race(kind: Kind, db: &Path, host: &Fake) -> Result<(), Error> {
         patient(|| ledger.write(|tx| accept(tx, "dry_run", "null")))?;
     }
     for info in patient(|| ledger.read(|tx| tx.runs(Some(State::Accepted))))? {
-        match patient(|| ledger.write(|tx| tx.acquire(&info.run, &me, "start", 600_000))) {
+        match patient(|| ledger.write(|tx| tx.acquire(&info.run, &me, "start", i64::MAX))) {
             Ok(1) => say(&format!("lease {}", info.run)),
             Ok(fence) => say(&format!("wrong fence {fence}")),
             Err(Error::Refused(reason)) if reason == "run_is_driven" => {}
