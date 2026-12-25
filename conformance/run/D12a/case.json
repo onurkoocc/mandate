@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D12a",
   "title": "Parameters that do not fit the schema of the manifest are refused before anything is sent.",
-  "rules": [],
+  "rules": ["JNL-87"],
   "defects": [12],
   "old": [
     {

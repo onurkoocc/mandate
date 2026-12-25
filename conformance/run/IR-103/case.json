@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "IR-103",
   "title": "Nobody is asked about a value that fails a check a machine can make.",
-  "rules": ["IR-103", "JNL-47"],
+  "rules": ["IR-103", "JNL-47", "DEC-66"],
   "steps": [
     {
       "do": "start",
@@ -22,7 +22,7 @@
       "run": "b",
       "by": "ana",
       "kind": "approve",
-      "card": { "shows": ["99.99", "The owner agrees"] },
+      "card": { "shows": ["99.99 TRY", "The owner agrees"] },
       "expect": { "state": "succeeded" }
     }
   ],

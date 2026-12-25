@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D25a",
   "title": "A second send that never left does not settle the first.",
-  "rules": ["JNL-34"],
+  "rules": ["JNL-34", "JNL-89"],
   "defects": [25],
   "old": [
     {

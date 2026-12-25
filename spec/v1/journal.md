@@ -355,6 +355,27 @@ result.
 - **JNL-39** (case). A replay calls no adapter, reads times and salts from the
   journal and compares each event hash. It stops at the first difference as
   `replay_diverged` with its `seq`.
+- **JNL-85** (case). A business key that is an empty text, or white space alone,
+  names nothing. The run fails as `empty_key` before the operation is claimed or
+  the action prepared.
+- **JNL-86** (case). An action with a business key is prepared only after its
+  `operation_claimed` or `operation_taken_over`.
+- **JNL-87** (case). The parameters are checked against the `input_schema` of the
+  manifest after the action is authorized and before it is committed. Where they
+  do not fit, nothing is sent: the action is cancelled and the run fails as
+  `invalid_parameters`.
+- **JNL-88** (case). When the owner of an operation in another run does not know the
+  outcome, a later run holds it as `unknown_outcome` and needs attention as
+  `operation_held`. While it runs it does not ask the other system by itself: the
+  run that sent the write settles it.
+- **JNL-89** (case). For an `idempotent` or `non_retryable` action whose outcome is
+  unknown, and which is not sent again, the runtime opens a `reconcile` question to
+  the program's owner before the run needs attention as `open_actions`. For a
+  `reconcilable` one it opens none, because the adapter can be asked.
+- **JNL-90** (case). A run that finds a halt writes `cancel_requested` with `by`
+  `halt` before its next send. A visit still without an answer becomes
+  `action_unknown`, and a prepared action with no open visit is cancelled. With an
+  open visit the run needs attention (JNL-89), otherwise it ends as cancelled.
 
 ## Anchors
 

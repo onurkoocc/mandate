@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "JNL-36a",
   "title": "A write that was allowed and not yet sent is cancelled by a halt.",
-  "rules": ["JNL-36"],
+  "rules": ["JNL-36", "JNL-90"],
   "crash": [{ "at": "after_commit", "event": "action_authorized" }],
   "steps": [
     { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "died": true } },

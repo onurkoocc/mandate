@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "JNL-36b",
   "title": "A halt that comes while a write turns out not to have left stops the second try.",
-  "rules": ["JNL-36"],
+  "rules": ["JNL-36", "JNL-90"],
   "script": [{ "on": "adapters.csv.write_new_csv", "nth": 1, "do": "not_sent", "meanwhile": [{ "do": "halt" }] }],
   "steps": [{ "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "state": "cancelled" } }],
   "expect": {

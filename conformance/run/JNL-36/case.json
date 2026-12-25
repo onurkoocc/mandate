@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "JNL-36",
   "title": "A halt does not close a write that may have been sent: a person has to look.",
-  "rules": ["JNL-36", "JNL-37"],
+  "rules": ["JNL-36", "JNL-37", "JNL-89", "JNL-90"],
   "crash": [{ "at": "after_commit", "event": "action_committed" }],
   "steps": [
     { "do": "start", "run": "a", "input": { "no": "A-1" }, "expect": { "died": true } },

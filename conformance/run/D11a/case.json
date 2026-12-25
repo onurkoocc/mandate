@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D11a",
   "title": "A cancel does not turn a write with no answer into one that never happened.",
-  "rules": ["JNL-36", "JNL-37"],
+  "rules": ["JNL-36", "JNL-37", "JNL-89"],
   "defects": [11],
   "old": [
     {

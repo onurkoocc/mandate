@@ -123,45 +123,28 @@ must stand in `spec/v1/` or on this page.
 
 These cases fix them; the runtime follows, or the case is changed with a reason.
 
-- a program is refused: `type_error`, `class_above_max` (IR-52), `not_accepted`
-  (IR-100, IR-101), `missing_record_field`, `duplicate_record_field` (IR-75);
+- a program is refused: `class_above_max` (IR-52), `missing_record_field`,
+  `duplicate_record_field` (IR-75);
 - an adapter is refused: `adapter_schema`, a schema that LOCK-46 forbids;
 - a start is refused: `missing_input`, `unknown_input`, `wrong_input`,
-  `refinement_failed`, `package_not_approved`, `supervised_runs_missing`;
+  `refinement_failed`, `supervised_runs_missing`;
 - a step is refused: `run_ended`, `run_is_driven`, `stale_lease`, `not_reconcilable`;
-- a run fails: `refinement_failed`, `stopped`, `contract_unmet`, `empty_key`,
-  `invalid_parameters`, `operation_conflict`, `too_many_questions`, `tokens`, `asks`,
-  `answer_expired`;
-- a run needs attention: `open_actions`;
-- an operation is held: `unknown_outcome`; a question is closed: `cancelled`.
+- a run fails: `refinement_failed`, `stopped`, `contract_unmet`,
+  `operation_conflict`, `too_many_questions`, `tokens`, `asks`, `answer_expired`;
+- a question is closed: `cancelled`.
 
 Where the page of a rule does give a name, the case uses that one.
 
 ## Choices on which `spec/v1/` is silent
 
-These cases also fix behaviour that no rule gives. They are choices, not rules: a
-runtime that does otherwise breaks the case and not the format.
+Two choices stay here. An export looks the same whatever a runtime does about
+them, so no rule of the format can state them. A runtime that does otherwise
+breaks the case and not the format.
 
-- An empty business key, or one of white space alone, fails the run before anything
-  is prepared (D06).
-- Parameters are checked against the manifest's schema after the action is
-  authorized and before it is committed. What does not fit is cancelled and never
-  sent (D12a).
-- A later run whose operation has an owner with an unknown outcome holds it and does
-  not ask the other system itself (D12).
-- An unknown write that is `idempotent` or `non_retryable` opens a `reconcile`
-  question at once. A `reconcilable` one opens none, because the adapter can be asked
-  (D11, D11a, D12, D13, D25a, JNL-36).
-- `operation_claimed` comes before `action_prepared`.
 - `lease_acquired` of a run that is taken over, `action_prepared`,
   `action_authorized` and `action_committed` are commits of their own (D14, D14a,
-  D14c, JNL-36a).
+  D14c, JNL-36a). A case needs a place at which the process can die or lose its run. Only
+  the commit of `action_committed` before the send is a rule.
 - A run that nobody has written to for 10 minutes may be taken over (D14a, D14c,
-  JNL-23).
-- A halt is written as `cancel_requested` by the run that finds it, before its next
-  send. A write with an open visit then waits for a person, and any other is
-  cancelled (D14, JNL-36, JNL-36a, JNL-36b).
-- In a template an `Int` is written as its canonical text and a `Text` as it is
-  (D05, IR-97, IR-102). How an amount, a `Dec`, a date or a `Bool` looks there is open,
-  and no result here depends on it. A card shows an amount with the digits of its
-  canonical text (D01, IR-103).
+  JNL-23). The fence of JNL-23 keeps two workers apart whatever the number is, so
+  the number sets only how long a dead run waits.

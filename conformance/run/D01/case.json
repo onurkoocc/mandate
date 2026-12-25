@@ -3,7 +3,7 @@
   "format": "mandate/run-case/1.0",
   "id": "D01",
   "title": "An amount above the limit asks a person; one at or below it does not.",
-  "rules": ["IR-80"],
+  "rules": ["IR-80", "IR-77", "DEC-66"],
   "defects": [1],
   "old": [{ "probe": "D01: " }],
   "steps": [
@@ -31,7 +31,7 @@
       "by": "ana",
       "kind": "answer",
       "value": true,
-      "card": { "shows": ["750.01"] },
+      "card": { "shows": ["Pay 750.01 TRY?"] },
       "expect": { "state": "succeeded" }
     }
   ],
