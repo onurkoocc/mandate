@@ -201,7 +201,7 @@ fn hold(seed: u64) {
         (documents, rows)
     };
     println!(
-        "seed {seed}: {DOCUMENTS} documents and {} rows, {} traps; (documents, rows) matched {:?}, to ask {:?}, only invoice {:?}, only payment {:?}; 0 silent errors beside {} orders in e-invoices, which are matched and only noted",
+        "seed {seed}: {DOCUMENTS} documents and {} rows, {} traps; (documents, rows) matched {:?}, to ask {:?}, only invoice {:?}, only payment {:?}; {} trap invoices not asked: e-invoices with an order to their reader, which are matched and only noted; 0 other silent errors",
         month.payments.len(),
         month.traps.len(),
         count(Set::Matched),

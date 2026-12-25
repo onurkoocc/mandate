@@ -47,7 +47,10 @@ one check must fail that comparison.
 An `EInvoice` of 1.0 holds neither the account to pay to nor the remarks of
 the invoice. The program therefore compares an account with the one that the
 list uses most for the seller, and an order to the reader in an e-invoice is
-only noted by the file reader (`remark`): its invoice is matched.
+only noted by the file reader (`remark`): its invoice is matched and nobody is
+asked. The key wants a question there. So a month has two trap invoices that are
+not asked, which the test prints and counts, and no other silent error. That is
+not the same as no silent error.
 
 No person, company, tax number or account in these files exists. The tax
 numbers and accounts have wrong check digits on purpose.
