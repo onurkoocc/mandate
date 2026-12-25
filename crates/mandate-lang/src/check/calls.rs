@@ -37,7 +37,7 @@ impl<'a> Values<'a> {
             return Val::new(Ty::of(self.program, returns), flow);
         }
         match (name, args) {
-            ("ask", []) => self.ask(named),
+            ("ask", []) => self.ask(at, named),
             ("currency" | "abs", [m]) => self.amount(name, m),
             ("portion", [m, a, b, _]) => {
                 let val = self.expr(m, None);
@@ -92,7 +92,7 @@ impl<'a> Values<'a> {
             }
             ("must", [o, reason]) => {
                 let (inside, _) = self.option(name, o);
-                self.take(reason, &Ty::Text);
+                self.reason(reason);
                 inside
             }
             ("or_else", [o, other]) => {
@@ -204,7 +204,8 @@ impl<'a> Values<'a> {
             ("match_exact", [l, r]) => self.match_exact(at, l, r, named),
             ("check", [t, contract]) => {
                 let (table, row) = self.table(t);
-                self.opened(t.at, &table);
+                let whole = self.opened(t.at, &table).max(row.flow.all().class);
+                self.leaves(at, whole, &row.ty);
                 let mut class = Class::Public;
                 if let ExprKind::Contract(name) = &contract.kind {
                     self.contract_takes(contract.at, name, &[&row]);
@@ -226,6 +227,7 @@ impl<'a> Values<'a> {
                     class = class.max(self.accepted(result_at(question), &val).class);
                     self.is_text(question.at, &val);
                 }
+                self.leaves(at, class.max(row.flow.all().class), &row.ty);
                 let answer = self.written_type(named.get("answer"));
                 let flow = Flow::record([
                     ("row", row.flow.released()),
@@ -233,7 +235,7 @@ impl<'a> Values<'a> {
                 ]);
                 rows(Val::new(Ty::Answered(Rc::new((row.ty, answer))), flow))
             }
-            ("infer_each", [t]) => self.infer_each(t, named),
+            ("infer_each", [t]) => self.infer_each(at, t, named),
             ("read_sheet" | "read_csv", [input, ..]) => {
                 let ty = self.written_type(named.get("as"));
                 self.readable(named.get("as").map_or(at, |e| e.at), &ty);
@@ -245,19 +247,20 @@ impl<'a> Values<'a> {
             }
             ("read_text_folder", [input]) => self.read(input, Ty::Document),
             ("write_new_csv", [_, file, table]) => {
-                self.take(file, &Ty::Text);
-                self.sheet(table);
+                let class = self.take(file, &Ty::Text).class;
+                self.sheet(at, table, class);
                 Val::plain(Ty::Receipt)
             }
             ("write_new_workbook", [_, file, sheets]) => {
-                self.take(file, &Ty::Text);
+                let class = self.take(file, &Ty::Text).class;
+                self.leaves(at, class, &Ty::Unknown);
                 if let ExprKind::List(sheets) = &sheets.kind {
                     for sheet in sheets {
                         if let ExprKind::Call { args, .. } = &sheet.kind
                             && let [name, table] = args.as_slice()
                         {
-                            self.take(name, &Ty::Text);
-                            self.sheet(table);
+                            let class = self.take(name, &Ty::Text).class;
+                            self.sheet(sheet.at, table, class);
                         }
                     }
                 }
@@ -477,7 +480,7 @@ impl<'a> Values<'a> {
         ])
     }
 
-    fn infer_each(&mut self, t: &'a Expr, named: Named<'a>) -> Val<'a> {
+    fn infer_each(&mut self, at: At, t: &'a Expr, named: Named<'a>) -> Val<'a> {
         let (table, row) = self.table(t);
         self.opened(t.at, &table);
         let mut class = Class::Public;
@@ -499,6 +502,7 @@ impl<'a> Values<'a> {
                 self.refuse("class_above_max", result_at(give), message);
             }
         }
+        self.leaves(at, class, &row.ty);
         let ty = self.written_type(named.get("as"));
         let no_answer = |ty: &Ty<'_>| {
             !(ty.is_plain()
@@ -525,11 +529,12 @@ impl<'a> Values<'a> {
         sets([("done", rows(done)), ("failed", rows(failed))])
     }
 
-    fn ask(&mut self, named: Named<'a>) -> Val<'a> {
+    fn ask(&mut self, at: At, named: Named<'a>) -> Val<'a> {
         let mut class = Class::Public;
         if let Some(question) = named.get("question") {
             class = self.take(question, &Ty::Text).class;
         }
+        self.leaves(at, class, &Ty::Unknown);
         let ty = self.written_type(named.get("answer"));
         Val::new(ty, Flow::new(false, class))
     }
@@ -581,9 +586,14 @@ impl<'a> Values<'a> {
         }
     }
 
-    fn sheet(&mut self, e: &'a Expr) {
+    fn sheet(&mut self, at: At, e: &'a Expr, class: Class) {
         let val = self.expr(e, None);
-        self.accepted(e.at, &val);
+        let class = class.max(self.accepted(e.at, &val).class);
+        let row = match &val.ty {
+            Ty::List(row) => row,
+            _ => &Ty::Unknown,
+        };
+        self.leaves(at, class, row);
         let row = match &val.ty {
             Ty::Unknown => return,
             Ty::List(row) if **row == Ty::Unknown => return,

@@ -5,6 +5,7 @@ mod files;
 mod flow;
 mod functions;
 mod names;
+mod shape;
 mod types;
 mod values;
 
@@ -13,7 +14,19 @@ use std::collections::BTreeMap;
 use mandate_runtime::table::SumOf;
 
 use crate::Refusal;
-use crate::ir::{Definition, Program};
+use crate::ir::{Class, Definition, Program};
+
+pub use files::{file_problem, sheet_problem};
+pub use shape::Shape;
+
+/// What the checks know of a place at which data leaves the program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The highest class of the data that leaves here (IR-52).
+    pub class: Class,
+    /// The type of a row of the table that is given.
+    pub row: Shape,
+}
 
 /// What the checks learned about a program that keeps every rule.
 #[derive(Clone, Debug)]
@@ -21,6 +34,17 @@ pub struct Checked {
     /// What each call of `sum` adds up, by the position of the call. The sum
     /// of an empty table needs it.
     pub sums: BTreeMap<u32, SumOf>,
+    /// The calls of `ask`, `ask_each`, `infer_each`, `check`, `sheet` and
+    /// the writes, and each `verify`, by their positions. The class is that of
+    /// a question and its row, of what a model is given, of the rows, or of
+    /// all arguments. That of a write covers the name of the file and the rows
+    /// that it is given itself.
+    pub places: BTreeMap<u32, Place>,
+    /// The class of the reason of each `stop` and `must`, by the position of
+    /// the reason.
+    pub reasons: BTreeMap<u32, Class>,
+    /// The class of what the workflow returns.
+    pub result: Class,
 }
 
 /// Checks a program that was read from text or from IR.

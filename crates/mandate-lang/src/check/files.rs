@@ -2,7 +2,7 @@
 //! writes them out.
 
 use crate::characters::is_unseen;
-use crate::ir::{Expr, ExprKind, Part};
+use crate::ir::{At, Expr, ExprKind, Part};
 
 const MAX_FILE: usize = 128;
 const MAX_SHEET: usize = 31;
@@ -84,6 +84,26 @@ fn is_device(stem: &str) -> bool {
         .or_else(|| stem.strip_prefix("lpt"));
     DEVICES.contains(&stem.as_str())
         || port.is_some_and(|n| n.len() == 1 && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn whole(name: &str) -> Expr {
+    Expr {
+        at: At(0),
+        kind: ExprKind::Text(name.to_owned()),
+    }
+}
+
+/// What is wrong with the whole name of a file that must end with `ending`,
+/// such as `.csv` (IR-66).
+#[must_use]
+pub fn file_problem(name: &str, ending: &str) -> Option<String> {
+    file(&whole(name), ending)
+}
+
+/// What is wrong with the whole name of a sheet (IR-67).
+#[must_use]
+pub fn sheet_problem(name: &str) -> Option<&'static str> {
+    sheet(&whole(name))
 }
 
 /// What is wrong with the name of a sheet.
