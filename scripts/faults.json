@@ -38,7 +38,7 @@
   {"id":"E37","rule":"LOCK-63","file":"crates/mandate-engine/src/start.rs","from":"            Some((json, _)) if !used.contains(json) => used.push((*json).clone()),\n","to":""},
   {"id":"E54","rule":"LOCK-51","file":"crates/mandate-engine/src/start.rs","from":"    let leave = if ready.leaves {","to":"    let leave = if ready.leaves && writes(mode) {"},
   {"id":"E55","rule":"LOCK-57/64","file":"crates/mandate-engine/src/drive.rs","from":"        let model = model_of(&self.kit.binding, infer.step).clone();","to":"        let model = get(&self.kit.binding, \"model\").clone();"},
-  {"id":"E56","rule":"LOCK-60","file":"crates/mandate-engine/src/drive.rs","from":"[band.input, band.cache_read, band.cache_write, band.output]","to":"[band.input, band.input, band.input, band.output]"},
+  {"id":"E56","rule":"LOCK-60","file":"crates/mandate-lang/src/tariff.rs","from":"[band.input, band.cache_read, band.cache_write, band.output]","to":"[band.input, band.input, band.input, band.output]"},
   {"id":"E57","rule":"LOCK-62","file":"crates/mandate-engine/src/drive.rs","from":"    count(marks.count())\n        .saturating_mul(ESCAPED)\n","to":"    count(marks.count())\n        .min(ESCAPED)\n"},
   {"id":"E58","rule":"JNL-24 wait","file":"crates/mandate-engine/src/drive.rs","from":"            self.journal.commit(true, &mut |_| Ok(Plan::default()))?;\n","to":""},
   {"id":"E59","rule":"JNL-24 refused","file":"crates/mandate-engine/src/drive.rs","from":"        if let Some(reason) = log.refused.get(command) {\n            return Some(reason);\n        }\n","to":""},
@@ -46,7 +46,7 @@
   {"id":"E67","rule":"JNL-24f next worker","file":"crates/mandate-engine/src/log.rs","from":"                self.refused.clear();\n","to":"                self.refused.clear();\n                self.held.clear();\n"},
   {"id":"E68","rule":"JNL-24g not local","file":"crates/mandate-engine/src/drive.rs","from":"let is_remote = fault.as_deref() == Some(NOT_LOCAL);","to":"let is_remote = false;"},
   {"id":"E69","rule":"JNL-24g changed","file":"crates/mandate-engine/src/drive.rs","from":"(!changed && fault.as_deref() == Some(CHANGED))","to":"(changed && fault.as_deref() == Some(CHANGED))"},
-  {"id":"E70","rule":"JNL-24g cost","file":"crates/mandate-engine/src/drive.rs","from":"let held = Nothing::Held(fault.unwrap_or_default(), cost);","to":"let held = Nothing::Held(fault.unwrap_or_default(), cost.filter(|_| false));"},
+  {"id":"E70","rule":"JNL-24g cost","file":"crates/mandate-engine/src/drive.rs","from":"let held = Nothing::Held(fault.unwrap_or_default(), used);","to":"let held = Nothing::Held(fault.unwrap_or_default(), Used { tokens: None, ..used });"},
   {"id":"E71","rule":"JNL-24 names","file":"crates/mandate-engine/src/drive.rs","from":"    \"tls_certificate\",\n","to":"    \"tls_certificates\",\n"},
   {"id":"E72","rule":"JNL-24h","file":"crates/mandate-engine/src/drive.rs","from":"if is_over || matches!(why, Nothing::Refused(_)) {","to":"if matches!(why, Nothing::Refused(_)) {"},
   {"id":"E60","rule":"LOCK-62 limit","file":"crates/mandate-engine/src/drive.rs","from":"const MOST_GIVEN: i64 = 100_000;","to":"const MOST_GIVEN: i64 = 1_000_000;"},
@@ -108,5 +108,10 @@
   {"id":"N11","rule":"IR-40","file":"crates/mandate-lang/src/check/names.rs","from":"!labels.insert(text::level(label))","to":"!labels.insert(text::trim(label).to_owned())"},
   {"id":"N12","rule":"IR-118","file":"crates/mandate-files/src/efatura.rs","from":"    whole(root)?;\n","to":""},
   {"id":"N13","rule":"IR-118","file":"crates/mandate-files/src/efatura.rs","from":"if amounts.need(total, \"cbc:TaxAmount\")? != Dec::ZERO {","to":"if amounts.need(total, \"cbc:TaxAmount\")?.is_negative() {"},
-  {"id":"N14","rule":"IR-121","file":"crates/mandate-files/src/columns.rs","from":"if places.iter().any(|place| place.at == *at) {","to":"if places.iter().any(|place| place.at > names.len()) {"}
+  {"id":"N14","rule":"IR-121","file":"crates/mandate-files/src/columns.rs","from":"if places.iter().any(|place| place.at == *at) {","to":"if places.iter().any(|place| place.at > names.len()) {"},
+  {"id":"N15","rule":"LOCK-17","file":"crates/mandate-engine/src/act.rs","from":"if rows == 0 || ended.undecided.is_empty() {","to":"if rows == 0 || ended.undecided.is_empty() || ended.writes.is_empty() {"},
+  {"id":"N16","rule":"LOCK-46","file":"crates/mandate-lang/src/adapter.rs","from":"(\"const\", _) => !members.contains_key(\"enum\"),","to":"(\"const\", _) => true,"},
+  {"id":"N17","rule":"JNL-93","file":"crates/verify-journal/src/replay.rs","from":"must(covers, \"egress_not_approved\")","to":"must(covers || !signed.is_empty(), \"egress_not_approved\")"},
+  {"id":"N18","rule":"JNL-94","file":"crates/verify-journal/src/price.rs","from":"only && sum <= paid && paid < sum.wrapping_add(&unit)","to":"only && sum <= paid"},
+  {"id":"N19","rule":"JNL-93","file":"crates/mandate-ledger/src/rules.rs","from":"need(covers, \"egress_not_approved\")","to":"need(covers || !signed.is_empty(), \"egress_not_approved\")"}
 ]
