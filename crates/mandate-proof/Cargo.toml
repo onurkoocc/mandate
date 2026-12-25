@@ -1,0 +1,23 @@
+[package]
+name = "mandate-proof"
+description = "Proofs that need the whole of Mandate 1.0: every reader on damaged input, exact arithmetic against rational numbers, and a month of made-up invoices through a program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# Tests alone, which are empty on WebAssembly, as the ledger is.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+ed25519-compact = { version = "=2.6.0", default-features = false }
+mandate-card = { path = "../mandate-card" }
+mandate-engine = { path = "../mandate-engine" }
+mandate-files = { path = "../mandate-files" }
+mandate-host = { path = "../mandate-host" }
+mandate-lang = { path = "../mandate-lang" }
+mandate-ledger = { path = "../mandate-ledger" }
+mandate-runtime = { path = "../mandate-runtime" }
+verify-journal = { path = "../verify-journal" }
+
+[lints]
+workspace = true
