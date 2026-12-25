@@ -39,6 +39,8 @@ const EXCLUDED: &[&str] = &[
     // The ledger is a file that several processes share: it makes the file,
     // looks at its permissions and its drive, and waits for other writers.
     "mandate-ledger",
+    // The host is what opens the files of a run and starts its adapters.
+    "mandate-host",
 ];
 
 /// The files under a crate's `src/` that are not library code: the `main.rs`
