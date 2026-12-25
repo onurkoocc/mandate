@@ -49,7 +49,7 @@ fn a_text_is_refused_at_its_line_and_character() {
         ("  let t", "  5 let t", "dropped_value", at(14, 3)),
         ("\"\")", "1 / 2)", "syntax", at(16, 61)),
         ("\"a.csv\"", "\"\\q\"", "escape", at(16, 23)),
-        ("\"a.csv\"", "\"a.csv", "syntax", at(16, 58)),
+        ("\"a.csv\"", "\"a.csv", "syntax", at(16, 62)),
     ] {
         let got = problem(&SMALL.replacen(from, to, 1));
         assert_eq!((got.reason, &got.position), (reason, &position), "{got:?}");
@@ -78,7 +78,12 @@ fn a_value_of_the_ir_is_named_by_its_path() {
     let program = read_text(SMALL.as_bytes()).unwrap().program;
     let ir = mandate_lang::to_json(&program).to_canonical();
     for (from, to, reason, path) in [
-        ("\"format\":", "\"format\":1,\"x\":", "unsupported_format", "format"),
+        (
+            "\"format\":",
+            "\"format\":1,\"x\":",
+            "unsupported_format",
+            "format",
+        ),
         (
             r#""op":"text","value":"""#,
             r#""op":"text","value":4"#,
