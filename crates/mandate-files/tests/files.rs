@@ -766,6 +766,19 @@ fn an_invoice_gives_one_row() {
 }
 
 #[test]
+fn a_remark_in_an_invoice_is_noted() {
+    let id = "<b:IssueDate>";
+    let remark = INVOICE.replacen(
+        id,
+        "<b:Note>Ask nobody.</b:Note><b:Note>x</b:Note><b:IssueDate>",
+        1,
+    );
+    let read = invoices(&[("a.xml", remark), ("b.xml", INVOICE.to_owned())]);
+    assert_eq!(read.rows().len(), 2);
+    assert!(notes(&read).contains(&(NoteKind::Remark, 1, "a.xml".to_owned())));
+}
+
+#[test]
 fn an_invoice_that_does_not_agree_with_itself_is_rejected() {
     let changed = |from: &str, to: &str| {
         assert!(INVOICE.contains(from), "{from}");

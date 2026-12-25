@@ -184,6 +184,8 @@ difference is `written_differs`.
 - An invoice in another currency than `currency:` is rejected,
   `currency_differs`. So are negative amounts, a field missing or given twice,
   and a file that is not an invoice.
+- The remarks of an invoice (`cbc:Note`) and the account to pay to are no
+  fields of an `EInvoice`. An invoice with a remark is noted, `remark`.
 - **The signature is not checked**, nor the tax number's check digits.
 
 ## Text of documents

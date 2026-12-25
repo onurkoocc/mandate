@@ -321,6 +321,9 @@ fn invoice(root: &Node, currency: Currency) -> Result<Invoice, Reason> {
     if !taxes.named {
         notes.push(NoteKind::TaxNotNamed);
     }
+    if root.all("cbc:Note").next().is_some() {
+        notes.push(NoteKind::Remark);
+    }
     let kind = Enum::new("InvoiceKind", kind).map_err(|_| missing("cbc:InvoiceTypeCode"))?;
     let fields = [
         ("invoice_no", Value::Text(number.to_owned())),
