@@ -88,7 +88,7 @@ impl Waits {
     }
 }
 
-fn planned(params: &Json) -> Planned {
+pub(crate) fn planned(params: &Json) -> Planned {
     let cell = |cell: &Json| match cell {
         Json::Null => String::new(),
         Json::Bool(true) => "yes".to_owned(),

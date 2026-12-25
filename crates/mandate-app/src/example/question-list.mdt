@@ -1,0 +1,86 @@
+mandate @ 1.0
+module office.question_list @ 1.0
+use adapters.excel.{read_sheet, sheet, write_new_workbook}
+use std.table.{any, ask_each, check, filter, group, match_exact, select, sum}
+
+role payroll "Payroll"
+input sheets: File "Overtime sheet"
+input staff: File "Staff list"
+output results: Folder "Results"
+
+const MOST: Dec = 3.0
+
+type Entry = {
+  no: Text "Staff no" or "Sicil No",
+  day: Date "Day" or "Tarih",
+  hours: Dec "Hours" or "Saat" where hours > 0 and hours <= 24,
+}
+type Person = {
+  no: Text "Staff no" or "Sicil No",
+  name: Text "Name" or "Ad Soyad",
+  rate: Money<TRY> "Hourly pay" or "Saat Ücreti" where rate > 0.00 TRY,
+}
+type Day = { no: Text "Staff no", day: Date "Day", hours: Dec "Hours", in_month: Bool "In the month", entries: Int "Entries for the day" }
+type Choice = enum { pay "Pay it", leave "Leave it out" }
+type By = enum { rule "Rule", person "Person" }
+type Counted = { no: Text, day: Date, hours: Dec, by: By }
+type Hours = { no: Text, days: Int, hours: Dec, asked: Int }
+type Pay = {
+  no: Text "Staff no", name: Text "Name", days: Int "Entries", hours: Dec "Hours", asked: Int "Decided by a person",
+  rate: Money<TRY> "Hourly pay", pay: Money<TRY> "Overtime pay", staff: SourceRef "Staff list", place: SourceRef "Overtime sheet",
+}
+type Waiting = { no: Text "Staff no", name: Text "Name", why: Text "Why there is no pay", read: Dec "Hours that were read", place: SourceRef "Where" }
+type Left = { no: Text "Staff no", day: Date "Day", hours: Dec "Hours", why: Text "Why it was asked", place: SourceRef "Where" }
+type Gap = { what: Text "Rows that were not read", count: Int "Count", so: Text "What they can change" }
+
+contract Usual(d: Day) {
+  accept most "The hours of a day are at most 3" by static d.hours <= MOST
+  accept month "The day is in the month" by static d.in_month
+  accept once "The day has one entry" by static d.entries == 1
+}
+
+fn names(t: Text, no: Text) -> Bool { mentions(t, no) }
+fn hidden(no: Text, unread: Table<Rejected>) -> Int { len(filter(unread, r => names(r.raw, no))) }
+
+workflow QuestionList(month: Month) -> Receipt
+  owner payroll
+  caps [fs.read(sheets), fs.read(staff), fs.write_new(results)]
+  budget { time: 30m, asks: 61 }
+{
+  let e = read_sheet(sheets, as: Entry)
+  let s = read_sheet(staff, as: Person)
+  let days = select(e.rows, d => Day {
+    no: d.no, day: d.day, hours: d.hours, in_month: month_of(d.day) == month, entries: len(filter(e.rows, o => o.no == d.no and o.day == d.day)),
+  })
+
+  let nameless = filter(e.rejected, r => not any(s.rows, p => names(r.raw, p.no)))
+  let go_on = if len(nameless) > 0 {
+    ask(role: payroll, answer: Bool, question: "{len(nameless)} rows of the overtime sheet were not read and name nobody of the staff list. Hours may be missing from any of the results. The rows stand on the sheet Not read. Write the results?")
+  } else { true }
+  if not go_on { stop "Rows were not read. Mend them in the sheet, then start again." }
+
+  let c = check(days, Usual)
+  let asked = ask_each(c.open, role: payroll, answer: Choice, max: 60,
+    question: o => "Staff no {o.row.no}, {o.row.day}, {o.row.hours} hours. Not so: {join(o.unmet, "; ")}. Pay these hours?")
+  let counted = select(c.accepted, d => Counted { no: d.no, day: d.day, hours: d.hours, by: By.rule })
+    + select(filter(asked, a => a.answer == Choice.pay), a => Counted { no: a.row.row.no, day: a.row.row.day, hours: a.row.row.hours, by: By.person })
+  let sums = group(counted, by: d => d.no, as: (k, g) => Hours { no: k, days: len(g), hours: sum(g, d => d.hours), asked: len(filter(g, d => d.by == By.person)) })
+  let m = match_exact(sums, s.rows, left_key: h => h.no, right_key: p => p.no)
+
+  write_new_workbook(results, "overtime-{month}.xlsx", [
+    sheet("Read first", [
+      Gap { what: "Overtime sheet", count: len(e.rejected), so: "Hours are missing. Whoever such a row names has no pay below and stands on the sheet No pay yet" },
+      Gap { what: "Staff list", count: len(s.rejected), so: "Somebody has no hourly pay, or stands in the list twice" },
+    ]),
+    sheet("Pay", select(filter(m.matched, x => hidden(x.left.no, e.rejected + s.rejected) == 0), x => Pay {
+      no: x.left.no, name: x.right.name, days: x.left.days, hours: x.left.hours, asked: x.left.asked, rate: x.right.rate,
+      pay: portion(x.right.rate, x.left.hours * 3, 2, half_up), staff: x.right.source, place: x.left.source })),
+    sheet("No pay yet", select(filter(m.matched, x => hidden(x.left.no, e.rejected + s.rejected) > 0), x => Waiting {
+        no: x.left.no, name: x.right.name, why: "{hidden(x.left.no, e.rejected + s.rejected)} rows that were not read name this person", read: x.left.hours, place: x.source })
+      + select(m.only_left, h => Waiting { no: h.no, name: "", why: "Not in the staff list, as far as it was read", read: h.hours, place: h.source })
+      + select(m.ambiguous, a => Waiting { no: a.key, name: "", why: "More than once in the staff list", read: sum(a.left, h => h.hours), place: a.source })
+      + select(filter(m.only_right, p => hidden(p.no, e.rejected) > 0), p => Waiting { no: p.no, name: p.name, why: "Only rows that were not read name this person", read: 0.0, place: p.source })),
+    sheet("Left out", select(filter(asked, a => a.answer == Choice.leave), a => Left { no: a.row.row.no, day: a.row.row.day, hours: a.row.row.hours, why: join(a.row.unmet, "; "), place: a.source })),
+    sheet("Not read", e.rejected + s.rejected),
+  ])
+}

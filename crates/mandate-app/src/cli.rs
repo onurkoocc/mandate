@@ -15,6 +15,7 @@ use crate::program::{self, load, parameters, places, roles};
 use crate::say::{Fail, code, explained, harmless, harmless_name, problem};
 use crate::session::{Order, Paths, Planned, Seen, Session, absolute, read_answers};
 use crate::terminal::{PURPOSES, Placed, places_told};
+use crate::why::{Which, why};
 use crate::{desk, example};
 
 const HELP: &str = "\
@@ -22,6 +23,8 @@ mandate runs office programs that a person has approved, on this computer.
 
 Write and look
   new FOLDER                  make an example that runs: invoices against a payment list
+  new --pattern NAME FOLDER   make a program to start from, with made-up files: NAME is
+       invoice-payment, two-tables or question-list
   check PROGRAM               find every problem of a program
   fmt PROGRAM [--write]       print it in the usual form, or write it back
   ir PROGRAM                  print the IR
@@ -51,6 +54,8 @@ Run
   reconcile RUN               ask the adapters about writes without an answer
 
 Prove
+  why RUN --row N [--sheet NAME] [--file NAME]   say where row N of a written file comes
+       from, which rules it was held to, who said what, and what was not read
   replay RUN                  compute a run again from its journal
   export RUN --out FILE [--trust FILE]   write a run for verify-journal
   erase RUN PURPOSE [--as MEMBER]   erase stored values for good; PURPOSE is
@@ -269,6 +274,7 @@ fn command(given: &[String]) -> Result<Done, Fail> {
         "tick" => tick(&args),
         "halt" => halt(&args, true),
         "lift" => halt(&args, false),
+        "why" => row(&args),
         "replay" => replay(&args),
         "erase" => erase(&args),
         "export" => export(&args),
@@ -280,16 +286,25 @@ fn command(given: &[String]) -> Result<Done, Fail> {
 }
 
 fn new(args: &Args) -> Result<Done, Fail> {
-    args.takes(&[], 1, 1)?;
+    args.takes(&["pattern"], 1, 1)?;
+    let pattern = args.one("pattern")?;
+    if let Some(name) = pattern.filter(|name| !example::names().contains(name)) {
+        return Err(Fail::usage(format!(
+            "There is no pattern {}. The patterns are: {}.",
+            harmless_name(name),
+            example::names().join(", ")
+        )));
+    }
     let home = Home::open()?;
     let local = Local::new(&home)?;
     let folder = PathBuf::from(args.word(0));
-    let files = example::make(&home, &local, &folder)?;
-    let mut told = format!("Made an example in {}:\n", folder.display());
+    let files = example::make(&home, &local, &folder, pattern)?;
+    let made = pattern.unwrap_or("an example");
+    let mut told = format!("Made {made} in {}:\n", folder.display());
     for file in &files {
         let _ = writeln!(told, "  {file}");
     }
-    told.push_str("Read README.md there: it runs with five commands.\n");
+    told.push_str("Read README.md there: it shows the commands that run it.\n");
     Ok(Done::new(
         told,
         object([
@@ -1038,6 +1053,20 @@ fn halt(args: &Args, halted: bool) -> Result<Done, Fail> {
         "The halt is over. tick or resume goes on with the runs.\n"
     };
     Ok(Done::new(told, object([("halted", Json::Bool(halted))])))
+}
+
+fn row(args: &Args) -> Result<Done, Fail> {
+    args.takes(&["row", "sheet", "file"], 1, 1)?;
+    let row = args.one("row")?.and_then(|row| row.parse().ok());
+    let which = Which {
+        row: row.ok_or_else(|| {
+            Fail::usage("Name the row by its number in the spreadsheet: why RUN --row 5")
+        })?,
+        sheet: args.one("sheet")?,
+        file: args.one("file")?,
+    };
+    let (told, json) = why(&Session::open()?, args.word(0), &which)?;
+    Ok(Done::new(told, json))
 }
 
 fn replay(args: &Args) -> Result<Done, Fail> {

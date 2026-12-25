@@ -1,3 +1,5 @@
+mod patterns;
+
 use std::path::Path;
 
 use mandate_files::{CellKind, Column, Language, Others, Sheet, write_workbook};
@@ -105,8 +107,44 @@ fn payments() -> Option<Vec<u8>> {
     write_workbook(&[sheet], Language::En).ok()
 }
 
-/// Writes the example into a new folder and gives the names of its files.
-pub(crate) fn make(home: &Home, local: &Local, folder: &Path) -> Result<Vec<String>, Fail> {
+/// The names of the patterns.
+pub(crate) fn names() -> Vec<&'static str> {
+    patterns::ALL.iter().map(|one| one.name).collect()
+}
+
+/// The files of the example, or of a pattern. The program is not locked yet.
+fn files(pattern: Option<&str>) -> Option<Vec<patterns::File>> {
+    if let Some(name) = pattern {
+        let pattern = patterns::ALL.iter().find(|one| one.name == name)?;
+        let mut files = vec![
+            ("README.md".to_owned(), pattern.readme.as_bytes().to_vec()),
+            (format!("{name}.mdt"), pattern.program.as_bytes().to_vec()),
+        ];
+        files.extend((pattern.files)()?);
+        return Some(files);
+    }
+    let mut files = vec![
+        ("README.md".to_owned(), README.as_bytes().to_vec()),
+        ("match-invoices.mdt".to_owned(), PROGRAM.as_bytes().to_vec()),
+        ("payments.xlsx".to_owned(), payments()?),
+    ];
+    for one in &INVOICES {
+        files.push((
+            format!("invoices/{}.xml", one.0),
+            invoice(one)?.into_bytes(),
+        ));
+    }
+    Some(files)
+}
+
+/// Writes the example or a pattern into a new folder and gives the names of
+/// its files.
+pub(crate) fn make(
+    home: &Home,
+    local: &Local,
+    folder: &Path,
+    pattern: Option<&str>,
+) -> Result<Vec<String>, Fail> {
     let failed = |e: std::io::Error| Fail::storage(folder.display(), &e);
     let broken = || Fail::new("example", "The example cannot be made.");
     if folder.exists() {
@@ -115,21 +153,16 @@ pub(crate) fn make(home: &Home, local: &Local, folder: &Path) -> Result<Vec<Stri
             format!("{} is there already. Name a new folder.", folder.display()),
         ));
     }
-    let mut files = vec![
-        ("README.md".to_owned(), README.as_bytes().to_vec()),
-        (
-            "match-invoices.mdt".to_owned(),
-            locked(home, local, PROGRAM, None)?.into_bytes(),
-        ),
-        ("payments.xlsx".to_owned(), payments().ok_or_else(broken)?),
-    ];
-    for one in &INVOICES {
-        let xml = invoice(one).ok_or_else(broken)?;
-        files.push((format!("invoices/{}.xml", one.0), xml.into_bytes()));
+    let mut files = files(pattern).ok_or_else(broken)?;
+    for (name, bytes) in &mut files {
+        if name.ends_with(".mdt") {
+            let text = String::from_utf8_lossy(bytes);
+            *bytes = locked(home, local, &text, None)?.into_bytes();
+        }
+        let place = folder.join(name.as_str());
+        std::fs::create_dir_all(place.parent().unwrap_or(folder)).map_err(failed)?;
     }
-    for inside in ["invoices", "results"] {
-        std::fs::create_dir_all(folder.join(inside)).map_err(failed)?;
-    }
+    std::fs::create_dir_all(folder.join("results")).map_err(failed)?;
     for (name, bytes) in &files {
         std::fs::write(folder.join(name), bytes).map_err(failed)?;
     }
