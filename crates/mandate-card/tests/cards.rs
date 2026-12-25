@@ -14,12 +14,12 @@ const PROGRAM: &str = include_str!("claims.mdt");
 
 /// Compares with a stored text, or stores it when `MANDATE_UPDATE_CARDS` is
 /// set. A person reads the difference before it is committed.
-fn golden(name: &str, text: &str) {
-    let path = format!("{}/tests/{name}.txt", env!("CARGO_MANIFEST_DIR"));
+fn golden(name: &str, text: &str, stored: &str) {
     if std::env::var_os("MANDATE_UPDATE_CARDS").is_some() {
-        std::fs::write(&path, text).unwrap();
+        let path = format!("{}/tests/{name}.txt", env!("CARGO_MANIFEST_DIR"));
+        return std::fs::write(path, text).unwrap();
     }
-    assert_eq!(text, std::fs::read_to_string(&path).unwrap(), "{name}");
+    assert_eq!(text, stored, "{name}");
 }
 
 fn json(text: &str) -> Json {
@@ -77,7 +77,7 @@ fn a_file_is_shown_whole_with_the_labels_of_the_program() {
         }],
         irreversible: false,
     });
-    golden("write", &text);
+    golden("write", &text, include_str!("write.txt"));
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn a_value_cannot_pose_as_a_line_and_hides_no_character() {
         LOCALE,
     );
     let text = text.unwrap().text;
-    golden("ask", &text);
+    golden("ask", &text, include_str!("ask.txt"));
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
     mandate_lang::read_ir(program.to_canonical().as_bytes()).unwrap();
     let manifests = [manifest];
     let live = card("live", &manifests).unwrap();
-    golden("package", &live.text);
+    golden("package", &live.text, include_str!("package.txt"));
     let supervised = card("supervised", &manifests).unwrap().text;
     assert!(supervised.contains("an approval by Owner for each file it writes, up to 1\n"));
     assert_eq!(card("live", &[]), None);
@@ -159,7 +159,7 @@ fn an_erasure_says_what_stays() {
         },
         LOCALE,
     );
-    golden("erasure", &card.unwrap().text);
+    golden("erasure", &card.unwrap().text, include_str!("erasure.txt"));
 }
 
 #[test]
