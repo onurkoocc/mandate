@@ -172,7 +172,7 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
     assert_eq!(card("live", &[]), None);
     assert_eq!(card("test", &manifests), None);
     assert_eq!(
-        live.template, "sha256:c5dfc70ab8c9760527185f4f1cdd3a4721897c5d341d113c491cbaafe93735a8",
+        live.template, "sha256:2ad08c2357a899d8fdf7e0bf51262e2e8fffd2faba957bc8d1ffa8a41aefd6ff",
         "a card that reads otherwise needs another LAYOUT or other words, and this digest"
     );
 }
