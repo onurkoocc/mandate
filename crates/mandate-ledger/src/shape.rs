@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use mandate_runtime::Json;
+use mandate_runtime::{Dec, Fault, Json};
 
 use crate::bytes::{as_int, as_text, count, get, list, members, time_ms};
 
@@ -91,6 +91,11 @@ fn check(file: &str, schema: &Json, value: &Json) -> Option<&'static str> {
         let is_time = matches!(path, "/$defs/time" | "/$defs/Time");
         if is_time && as_text(value).and_then(time_ms).is_none() {
             return Some("time");
+        }
+        if path == "/$defs/decimal"
+            && let Some(fault) = as_text(value).and_then(|text| Dec::parse(text).err())
+        {
+            return Some(Fault::name(fault));
         }
     }
     let plain = plain(schema, value)

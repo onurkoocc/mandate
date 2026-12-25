@@ -114,7 +114,7 @@ impl Slot {
 }
 
 /// A payload that is still there.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Payload {
     /// The slot.
     pub slot: Slot,
@@ -124,6 +124,14 @@ pub struct Payload {
     pub value: Json,
     /// The bytes of a file.
     pub data: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for Payload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Payload")
+            .field("slot", &self.slot)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A run in a list.
@@ -223,6 +231,7 @@ pub struct Tx<'a> {
     writes: bool,
     holder: Option<String>,
     kept: BTreeSet<String>,
+    checked: BTreeSet<String>,
     stored: Stored,
     fault: Option<Error>,
 }
@@ -255,6 +264,7 @@ impl<'a> Tx<'a> {
             writes,
             holder: None,
             kept: BTreeSet::new(),
+            checked: BTreeSet::new(),
             stored: Stored::default(),
             fault: None,
         }
@@ -448,9 +458,8 @@ impl<'a> Tx<'a> {
         }
         let is_named =
             |name: &str| !text(event, "type").starts_with("x_") && !text(data, name).is_empty();
-        let decision = if is_named("decision") {
-            let envelope = self.envelope(text(data, "decision"))?;
-            Some(get(&envelope, "record").clone())
+        let envelope = if is_named("decision") {
+            Some(self.envelope(text(data, "decision"))?)
         } else {
             None
         };
@@ -460,7 +469,7 @@ impl<'a> Tx<'a> {
             None
         };
         let named = Named {
-            decision: decision.as_ref(),
+            envelope: envelope.as_ref(),
             evidence: evidence.as_ref(),
         };
         run.apply(event, hash, named).map_err(Error::refused)
@@ -477,7 +486,12 @@ impl<'a> Tx<'a> {
         }
     }
 
-    pub(crate) fn envelope(&self, id: &str) -> Result<Json, Error> {
+    /// The envelope of a decision that is kept.
+    ///
+    /// # Errors
+    ///
+    /// `decision_missing`, or `decision_mismatch` when it was changed.
+    pub fn envelope(&self, id: &str) -> Result<Json, Error> {
         let find = "SELECT envelope, sig FROM decision WHERE id = ?1";
         let row = self.conn.query_row(find, [id], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
@@ -619,7 +633,8 @@ impl<'a> Tx<'a> {
     ///
     /// # Errors
     ///
-    /// Those of the storage.
+    /// Those of the storage, or [`Error::Broken`] when an event claims the
+    /// operation and its row is lost: it could be done twice.
     pub fn owner(&self, operation: &str) -> Result<Option<Owner>, Error> {
         let row = self.conn.query_row(
             "SELECT o.run, o.command, o.event, o.params, o.state,
@@ -639,7 +654,18 @@ impl<'a> Tx<'a> {
                 })
             },
         );
-        Ok(row.optional()?)
+        let owner = row.optional()?;
+        if owner.is_none() {
+            let find = "SELECT run FROM event
+                 WHERE type IN ('operation_claimed', 'operation_taken_over')
+                     AND json_extract(body, '$.data.operation') = ?1 LIMIT 1";
+            let claimed = self.conn.query_row(find, [operation], |row| row.get(0));
+            let claimed: Option<String> = claimed.optional()?;
+            if let Some(run) = claimed {
+                return Err(Error::broken(&run, 0, "owner_mismatch"));
+            }
+        }
+        Ok(owner)
     }
 
     /// The lease of a run.
@@ -750,9 +776,10 @@ impl<'a> Tx<'a> {
 
     /// Keeps a signed decision, which an event of this transaction has to
     /// name. `check` does the steps of `decision.md` that need the keys and
-    /// the binding: DEC-31 to DEC-44, DEC-61 and DEC-64. The ledger does the
-    /// others when the event is written. A decision that is already kept
-    /// changes nothing.
+    /// the binding: DEC-31 to DEC-44, DEC-61 and DEC-64, with the time of
+    /// [`Tx::at`]. The ledger does the others when the event is written, and
+    /// compares the `origin` of the event with the signature. A decision that
+    /// is already kept changes nothing.
     ///
     /// # Errors
     ///
@@ -785,7 +812,28 @@ impl<'a> Tx<'a> {
             if new > 0 {
                 tx.kept.insert(id.clone());
             }
+            tx.checked.insert(id.clone());
             Ok(id)
+        })
+    }
+
+    /// Checks a decision that an earlier transaction kept, so that an event
+    /// of this one may use it, such as the approval of a package in a new
+    /// run. `check` is that of [`Tx::keep_decision`]: the key may have ended
+    /// since (DEC-61).
+    ///
+    /// # Errors
+    ///
+    /// `decision_missing`, or the reason of `check`.
+    pub fn use_decision(
+        &mut self,
+        id: &str,
+        check: impl FnOnce(&Json) -> Result<(), String>,
+    ) -> Result<(), Error> {
+        self.change(|tx| {
+            check(&tx.envelope(id)?).map_err(Error::Refused)?;
+            tx.checked.insert(id.to_owned());
+            Ok(())
         })
     }
 
@@ -851,7 +899,9 @@ impl<'a> Tx<'a> {
     /// The reason of the rule that forbids it. The types that need more than
     /// their data have a method of their own ([`Tx::accept`],
     /// [`Tx::acquire`], [`Tx::prove`], [`Tx::erase`]) and are refused here as
-    /// `needs_its_own_call`.
+    /// `needs_its_own_call`. `package_approved` and `decision_received` need
+    /// [`Tx::keep_decision`] or [`Tx::use_decision`] in the same transaction,
+    /// and are refused as `decision_unchecked` without it.
     pub fn append(&mut self, run: &str, kind: &str, data: Json) -> Result<String, Error> {
         self.change(|tx| match kind {
             "run_accepted" | "lease_acquired" | "evidence_recorded" | "payload_erased" => {
@@ -906,6 +956,14 @@ impl<'a> Tx<'a> {
         };
         self.across_runs(id, kind, get(&event, "data"))?;
         self.judge(&mut run, &event, &hash)?;
+        let receives = matches!(
+            kind,
+            "package_approved" | "decision_received" | "payload_erased"
+        );
+        let decision = text(get(&event, "data"), "decision");
+        if receives && !decision.is_empty() && !self.checked.contains(decision) {
+            return refuse("decision_unchecked");
+        }
         self.store(&run, starts)?;
         self.conn.execute(
             "INSERT INTO event (run, seq, type, hash, body, sig) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -1012,7 +1070,13 @@ impl<'a> Tx<'a> {
                         _ => owner.state == "claimed" && owner.ended,
                     }
             }
-            "operation_reused" => owner.state == "applied",
+            "operation_reused" => {
+                let receipt = as_text(get(get(data, "receipt"), "commit"));
+                if owner.state == "applied" && receipt != owner.receipt.as_deref() {
+                    return refuse("owner_mismatch");
+                }
+                owner.state == "applied"
+            }
             "operation_reconciled" => matches!(owner.state.as_str(), "sent" | "unknown"),
             _ => true,
         };
@@ -1048,18 +1112,21 @@ impl<'a> Tx<'a> {
                 )?;
             }
             "operation_claimed" | "operation_taken_over" => {
+                let operation = text(data, "operation");
+                let (state, _) = run.operation_state(operation, command);
                 self.conn.execute(
                     "INSERT INTO operation (operation, run, command, event, params, state)
-                     VALUES (?1, ?2, ?3, ?4, ?5, 'claimed')
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                      ON CONFLICT (operation) DO UPDATE SET run = excluded.run,
                          command = excluded.command, event = excluded.event,
                          params = excluded.params, state = excluded.state, receipt = NULL",
                     (
-                        text(data, "operation"),
+                        operation,
                         &run.id,
                         command,
                         hash,
                         text(get(data, "params"), "commit"),
+                        state,
                     ),
                 )?;
             }
@@ -1072,11 +1139,11 @@ impl<'a> Tx<'a> {
             _ if kind.starts_with("action_") => {
                 let action = run.actions().get(command);
                 if let Some(operation) = action.and_then(|a| as_text(get(&a.data, "operation"))) {
-                    let (state, receipt) = run.operation_state(command);
+                    let (state, receipt) = run.operation_state(operation, command);
                     self.conn.execute(
                         "UPDATE operation SET state = ?1, receipt = ?2, event = ?3
                          WHERE operation = ?4 AND run = ?5 AND command = ?6
-                             AND state <> ?1 AND state <> 'applied'",
+                             AND (?1 = 'applied' OR state NOT IN (?1, 'applied'))",
                         (state, receipt, hash, operation, &run.id, command),
                     )?;
                 }
@@ -1315,7 +1382,7 @@ impl<'a> Tx<'a> {
             }
             self.check_reservations(&run)?;
             for (operation, (command, params)) in &run.claims {
-                let (state, receipt) = run.operation_state(command);
+                let (state, receipt) = run.operation_state(operation, command);
                 let receipt = receipt
                     .filter(|receipt| !run.erased.contains(*receipt))
                     .map(str::to_owned);

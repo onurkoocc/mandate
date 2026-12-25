@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use mandate_runtime::{Dec, Json};
+use mandate_runtime::{Dec, Fault, Json};
 
 use crate::bytes::{as_int, as_text, get, members};
 
@@ -16,18 +16,25 @@ pub struct Amounts {
 
 impl Amounts {
     /// Reads the member of a document.
-    #[must_use]
-    pub fn read(json: &Json) -> Amounts {
-        let counts = COUNTS
-            .into_iter()
-            .filter_map(|name| Some((name, as_int(get(json, name))?)));
-        let spend = members(get(json, "spend")).filter_map(|(currency, amount)| {
-            Some((currency.to_owned(), Dec::parse(as_text(amount)?).ok()?))
-        });
-        Amounts {
-            counts: counts.collect(),
-            spend: spend.collect(),
+    ///
+    /// # Errors
+    ///
+    /// `shape`, or the reason of CAN-22 or CAN-23 for a decimal. No amount is
+    /// left out: one that is not read would count as nothing spent.
+    pub fn read(json: &Json) -> Result<Amounts, &'static str> {
+        let mut amounts = Amounts::default();
+        for name in COUNTS {
+            let count = get(json, name);
+            if count != &Json::Null {
+                amounts.counts.insert(name, as_int(count).ok_or("shape")?);
+            }
         }
+        for (currency, amount) in members(get(json, "spend")) {
+            let amount = as_text(amount).ok_or("shape")?;
+            let amount = Dec::parse(amount).map_err(Fault::name)?;
+            amounts.spend.insert(currency.to_owned(), amount);
+        }
+        Ok(amounts)
     }
 
     /// `asks`, `seconds`, `steps` or `tokens`.

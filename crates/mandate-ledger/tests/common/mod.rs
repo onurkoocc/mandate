@@ -569,7 +569,7 @@ fn step(tx: &mut Tx<'_>, ledger: &str, run: &str, fence: i64) -> Result<Next, Er
         );
         return say(tx, "action_prepared", &data);
     };
-    if action.authorization.is_none() {
+    if action.authorizations.is_empty() {
         let expires = mandate_ledger::time_text(tx.now() + 900_000)?;
         let data = format!(
             r#"{{"by":"policy","command":"/write","decision":null,"expires":"{expires}"}}"#

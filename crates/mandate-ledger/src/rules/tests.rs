@@ -7,7 +7,7 @@ use crate::bytes::members;
 
 /// Reasons that another step gives: reading, the seal, the chain, the
 /// anchors, the payload lines, the signatures and what only an export has.
-const ELSEWHERE: [&str; 31] = [
+const ELSEWHERE: [&str; 30] = [
     "anchor_mismatch",
     "anchor_missing",
     "anchor_unreferenced",
@@ -25,7 +25,6 @@ const ELSEWHERE: [&str; 31] = [
     "line_order",
     "missing_field",
     "not_canonical",
-    "origin_mismatch",
     "payload_after_erase",
     "payload_missing",
     "payload_unreferenced",
@@ -90,7 +89,7 @@ fn replay(bytes: &[u8]) -> Result<Run, (String, i64)> {
         let decision = by_id("decision", text(data, "decision"));
         let evidence = by_id("evidence", text(data, "evidence"));
         let named = Named {
-            decision: decision.map(|line| get(get(line, "envelope"), "record")),
+            envelope: decision.map(|line| get(line, "envelope")),
             evidence: evidence.map(|line| get(line, "record")),
         };
         run.apply(event, text(line, "hash"), named)
@@ -141,8 +140,8 @@ fn the_exports_of_the_vectors_are_judged_as_they_say() {
 #[test]
 fn an_attempt_that_does_not_fit_the_limits_is_refused_by_their_name() {
     let limits = r#"{"seconds":60,"spend":{"USD":"1"},"tokens":100}"#;
-    let limits = Amounts::read(&Json::read(limits.as_bytes()).unwrap());
-    let read = |text: &str| Amounts::read(&Json::read(text.as_bytes()).unwrap());
+    let limits = Amounts::read(&Json::read(limits.as_bytes()).unwrap()).unwrap();
+    let read = |text: &str| Amounts::read(&Json::read(text.as_bytes()).unwrap()).unwrap();
     let used = read(r#"{"spend":{"USD":"0.6"},"tokens":90}"#);
     for (more, over) in [
         (r#"{"tokens":10}"#, None),
@@ -154,6 +153,22 @@ fn an_attempt_that_does_not_fit_the_limits_is_refused_by_their_name() {
     ] {
         assert_eq!(read(more).passes(&used, &limits), over, "{more}");
     }
+}
+
+#[test]
+fn an_amount_that_cannot_be_read_is_not_left_out() {
+    let nines = "9".repeat(45);
+    for (spend, reason) in [
+        (format!("\"{nines}\""), "decimal_range"),
+        ("\"0.50\"".to_owned(), "decimal_form"),
+        ("5".to_owned(), "shape"),
+    ] {
+        let text = format!("{{\"spend\":{{\"USD\":{spend}}}}}");
+        let read = Amounts::read(&Json::read(text.as_bytes()).unwrap());
+        assert_eq!(read, Err(reason), "{text}");
+    }
+    let read = Amounts::read(&Json::read(b"{\"tokens\":\"5\"}").unwrap());
+    assert_eq!(read, Err("shape"));
 }
 
 #[test]

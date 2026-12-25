@@ -49,6 +49,21 @@ pub fn base64url(bytes: &[u8]) -> String {
     text
 }
 
+pub(crate) fn from_base64url(text: &str) -> Option<Vec<u8>> {
+    let mut bytes = vec![];
+    let (mut word, mut bits) = (0_u32, 0_u32);
+    for letter in text.bytes() {
+        let value = ALPHABET.iter().position(|known| *known == letter)?;
+        word = ((word & 0xff) << 6) | u32::try_from(value).ok()?;
+        bits = bits.saturating_add(6);
+        if let Some(rest) = bits.checked_sub(8) {
+            bits = rest;
+            bytes.push(u8::try_from((word >> bits) & 0xff).ok()?);
+        }
+    }
+    (base64url(&bytes) == text).then_some(bytes)
+}
+
 /// The digest of raw bytes (CAN-41).
 #[must_use]
 pub fn raw_digest(bytes: &[u8]) -> String {
@@ -281,5 +296,11 @@ mod tests {
         assert_eq!(base64url(b"f"), "Zg");
         assert_eq!(base64url(b"fo"), "Zm8");
         assert_eq!(base64url(&[0xfb, 0xff, 0xff]), "-___");
+        for bytes in [&b""[..], b"f", b"fo", b"foo", b"\xfb\xff\xff\x00\x01"] {
+            assert_eq!(from_base64url(&base64url(bytes)).as_deref(), Some(bytes));
+        }
+        for bad in ["Zh", "Z", "Zg==", "Zm+v"] {
+            assert_eq!(from_base64url(bad), None, "{bad}");
+        }
     }
 }

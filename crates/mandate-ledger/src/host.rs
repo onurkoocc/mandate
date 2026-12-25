@@ -9,7 +9,8 @@ pub enum Moment {
 
 /// What the ledger needs from outside.
 pub trait Host {
-    /// The time, in milliseconds since 1970.
+    /// The time, in milliseconds since 1970. It is read while the ledger is
+    /// locked for this writer.
     fn now(&self) -> i64;
 
     /// 32 bytes of the system's secure random source.

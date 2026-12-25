@@ -18,6 +18,9 @@ pub enum Error {
     NoLedger,
     /// The file is not a ledger, or one of a version this build does not know.
     NotALedger,
+    /// Other accounts may read or write the file, which holds the secret of
+    /// the ledger and the payloads.
+    NotPrivate,
     /// The key of the host is not the key of this ledger.
     ForeignKey,
     /// The SQLite in this build is older than [`crate::OLDEST_SQLITE`].
@@ -57,6 +60,7 @@ impl Error {
             Error::ReadOnly => "ledger_read_only",
             Error::NoLedger => "no_ledger",
             Error::NotALedger => "not_a_ledger",
+            Error::NotPrivate => "ledger_not_private",
             Error::ForeignKey => "foreign_ledger_key",
             Error::OldSqlite => "old_sqlite",
             Error::NetworkDrive(_) => "network_drive",

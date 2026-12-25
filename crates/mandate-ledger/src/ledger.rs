@@ -36,12 +36,15 @@ impl std::fmt::Debug for Ledger<'_> {
 }
 
 impl<'h> Ledger<'h> {
-    /// Opens the ledger at a path.
+    /// Opens the ledger at a path. The rows of the operations, leases and
+    /// reservations are not compared with the events here: a runtime calls
+    /// [`Ledger::check`] when it starts.
     ///
     /// # Errors
     ///
     /// [`Error::NoLedger`] when there is none: a wrong path must not make a
     /// second ledger, which would not know what the first one sent.
+    /// [`Error::NotPrivate`] when other accounts may use the file.
     pub fn open(path: &Path, host: &'h dyn Host) -> Result<Ledger<'h>, Error> {
         Ledger::open_waiting(path, host, BUSY_WAIT)
     }
@@ -63,6 +66,7 @@ impl<'h> Ledger<'h> {
         if !store::is_made(&conn)? {
             return Err(Error::NoLedger);
         }
+        store::refuse_shared(path)?;
         store::write_ahead(&conn, wait)?;
         let identity = store::identity(&conn, host)?;
         let mut ledger = Ledger {
@@ -78,11 +82,14 @@ impl<'h> Ledger<'h> {
         }
     }
 
-    /// Makes a ledger at a path, or opens the one that is there.
+    /// Makes a ledger at a path, or opens the one that is there. Only the
+    /// account may read the new file; on Windows it has the permissions of
+    /// its folder, so the folder has to be private.
     ///
     /// # Errors
     ///
-    /// [`Error::NotALedger`] when another file is there.
+    /// [`Error::NotALedger`] when another file is there, and
+    /// [`Error::NotPrivate`] when other accounts may use the one that is.
     pub fn create(path: &Path, host: &'h dyn Host) -> Result<Ledger<'h>, Error> {
         if rusqlite::version_number() < OLDEST_SQLITE {
             return Err(Error::OldSqlite);
@@ -90,6 +97,7 @@ impl<'h> Ledger<'h> {
         store::make_file(path)?;
         let conn = store::connect(path, BUSY_WAIT)?;
         if !store::is_made(&conn)? {
+            store::refuse_shared(path)?;
             store::write_ahead(&conn, BUSY_WAIT)?;
             store::make_tables(&conn, host)?;
         }
@@ -119,10 +127,15 @@ impl<'h> Ledger<'h> {
         if self.lost {
             return Err(Error::Unanswered);
         }
-        let now = self.host.now();
-        let at = time_text(now)?;
         self.conn.execute_batch(how)?;
-        Ok((at, now))
+        let now = self.host.now();
+        match time_text(now) {
+            Ok(at) => Ok((at, now)),
+            Err(error) => {
+                self.undo();
+                Err(error)
+            }
+        }
     }
 
     fn undo(&mut self) {
@@ -153,7 +166,7 @@ impl<'h> Ledger<'h> {
     }
 
     /// Writes in one transaction, which starts with the lock of the only
-    /// writer. When the closure or any call in it fails, nothing is stored.
+    /// writer; its time is read after the lock is there. When the closure or any call in it fails, nothing is stored.
     /// Nothing outside the ledger may be called in the closure.
     ///
     /// # Errors

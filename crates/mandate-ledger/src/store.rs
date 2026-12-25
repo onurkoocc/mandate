@@ -51,6 +51,8 @@ CREATE TABLE event (
     sig BLOB,
     PRIMARY KEY (run, seq)
 ) STRICT, WITHOUT ROWID;
+CREATE INDEX event_claim ON event (json_extract(body, '$.data.operation'))
+    WHERE type IN ('operation_claimed', 'operation_taken_over');
 CREATE TABLE payload (
     id INTEGER PRIMARY KEY,
     digest TEXT NOT NULL UNIQUE,
@@ -167,8 +169,36 @@ fn setting<T: rusqlite::types::FromSql>(conn: &Connection, name: &str) -> Result
     Ok(conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))?)
 }
 
-/// Whether the file is a ledger. `false` when it is empty.
+/// Refuses a file that other accounts may read or write. On Windows the
+/// permissions are those of the folder and are not looked at.
+pub(crate) fn refuse_shared(path: &Path) -> Result<(), Error> {
+    #[cfg(unix)]
+    {
+        let found = std::fs::metadata(path).map_err(|_| Error::NoLedger)?;
+        if std::os::unix::fs::MetadataExt::mode(&found) & 0o077 != 0 {
+            return Err(Error::NotPrivate);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+/// Whether the file is a ledger. `false` when it is empty. It is one look:
+/// another process may be making the tables.
 pub(crate) fn is_made(conn: &Connection) -> Result<bool, Error> {
+    if !conn.is_autocommit() {
+        return look(conn);
+    }
+    conn.execute_batch("BEGIN")?;
+    let found = look(conn);
+    let ended = conn.execute_batch("ROLLBACK");
+    let found = found?;
+    ended?;
+    Ok(found)
+}
+
+fn look(conn: &Connection) -> Result<bool, Error> {
     let application: i64 = setting(conn, "application_id")?;
     let version: i64 = setting(conn, "user_version")?;
     if (application, version) == (APPLICATION, VERSION) {

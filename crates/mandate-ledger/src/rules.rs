@@ -4,7 +4,8 @@ use mandate_runtime::{Dec, Json};
 
 use crate::Amounts;
 use crate::bytes::{
-    as_text, digest, get, int, is, list, members, object, text, texts, time_ms, word,
+    as_text, digest, from_base64url, get, int, is, list, members, object, text, texts, time_ms,
+    word,
 };
 use crate::shape;
 
@@ -164,8 +165,9 @@ pub struct Action {
     pub visits: i64,
     /// The visits that nothing has settled yet.
     pub open: BTreeSet<i64>,
-    /// The data of the `action_authorized` in force.
-    pub authorization: Option<Json>,
+    /// The data of every `action_authorized`. One of them that has not
+    /// ended is enough: a later one takes none back (JNL-84).
+    pub authorizations: Vec<Json>,
     /// Whether it is over.
     pub done: bool,
     /// What became of it: `prepared`, `sent`, `applied`, `rejected`,
@@ -204,8 +206,14 @@ pub(crate) struct Reservation {
 /// The documents that an event names by their ids.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Named<'a> {
-    pub(crate) decision: Option<&'a Json>,
+    pub(crate) envelope: Option<&'a Json>,
     pub(crate) evidence: Option<&'a Json>,
+}
+
+impl<'a> Named<'a> {
+    fn decision(&self) -> Option<&'a Json> {
+        self.envelope.map(|envelope| get(envelope, "record"))
+    }
 }
 
 /// A run as its events tell it.
@@ -286,6 +294,26 @@ pub(crate) fn fits_kind(record: &Json) -> bool {
         && no_run == null("run")
         && no_run == null("revision")
         && no_run == null("command")
+}
+
+/// The origin of the page on which a decision was signed (DEC-38).
+fn signed_origin(envelope: &Json) -> Result<Json, &'static str> {
+    let signature = get(envelope, "signature");
+    if text(signature, "alg") == "ed25519" {
+        return Ok(Json::Null);
+    }
+    let data = from_base64url(text(signature, "client_data_json")).ok_or("base64url")?;
+    let data = Json::read(&data).or_else(|_| Json::read_outside(&data));
+    match data.as_ref().map(|data| get(data, "origin")) {
+        Ok(origin @ Json::Text(_)) => Ok(origin.clone()),
+        Ok(_) => Err("origin_mismatch"),
+        Err(_) => Err("bad_client_data"),
+    }
+}
+
+/// Whether nothing of the budget is held.
+fn is_free(reserved: &Json) -> bool {
+    Amounts::read(reserved).is_ok_and(|amounts| amounts.is_empty())
 }
 
 fn erasure(ledger: &str, commits: &Json) -> String {
@@ -430,12 +458,12 @@ impl Run {
     }
 
     /// What is spent: the costs that are known, and for the others what was
-    /// reserved.
+    /// reserved. `None` when the sum is too large to be written.
     #[must_use]
-    pub fn used(&self) -> Amounts {
-        let held = self.reservations.values().filter(|r| r.state != "settled");
-        held.fold(self.settled.clone(), |sum, r| {
-            sum.plus(&Amounts::read(&r.reserved)).unwrap_or(sum)
+    pub fn used(&self) -> Option<Amounts> {
+        let mut held = self.reservations.values().filter(|r| r.state != "settled");
+        held.try_fold(self.settled.clone(), |sum, r| {
+            sum.plus(&Amounts::read(&r.reserved).ok()?)
         })
     }
 
@@ -528,7 +556,7 @@ impl Run {
         let named =
             name == text(accepted, "workflow") && text(flow, "owner") == text(accepted, "owner");
         need(named, "workflow_mismatch")?;
-        let limits = Amounts::read(get(accepted, "limits"));
+        let limits = Amounts::read(get(accepted, "limits"))?;
         need(within(&limits, get(flow, "budget")), "limits_mismatch")?;
         let (now, least) = (get(accepted, "assurance"), get(document, "assurance"));
         let strict = (text(least, "retest") == "auto" || text(now, "retest") == "stop")
@@ -652,7 +680,7 @@ impl Run {
         let answered = self
             .commands
             .values()
-            .all(|c| c.state != "dispatched" || Amounts::read(&c.reserved).is_empty());
+            .all(|c| c.state != "dispatched" || is_free(&c.reserved));
         need(answered, "open_command_at_end")?;
         if !well {
             return Ok(());
@@ -668,10 +696,13 @@ impl Run {
 
     /// DEC-45 to DEC-55, and that no decision counts twice.
     fn decide(&mut self, next: &Next<'_>, asked: &Asked<'_>) -> Result<Json, &'static str> {
-        let record = next.named.decision.ok_or("decision_missing")?;
+        let envelope = next.named.envelope.ok_or("decision_missing")?;
+        let record = get(envelope, "record");
         let id = text(next.data, "decision").to_owned();
         need(self.used.insert(id), "decision_reused")?;
         need(fits_kind(record), "shape")?;
+        let origin = signed_origin(envelope)?;
+        need(get(next.data, "origin") == &origin, "origin_mismatch")?;
         need(text(record, "ledger") == self.ledger, "foreign_ledger")?;
         need(asked.kinds.contains(&text(record, "kind")), "wrong_kind")?;
         need(text(record, "role") == asked.role, "wrong_role")?;
@@ -718,7 +749,7 @@ impl Run {
         let accepted = self.accepted.clone();
         let expires = next
             .named
-            .decision
+            .decision()
             .map_or(&crate::bytes::NULL, |r| get(r, "expires"));
         let record = self.decide(
             next,
@@ -757,7 +788,7 @@ impl Run {
             need(!null("decision") && !null("card"), "erasure_unauthorized")?;
             let expires = next
                 .named
-                .decision
+                .decision()
                 .map_or(&crate::bytes::NULL, |r| get(r, "expires"));
             self.decide(
                 next,
@@ -797,7 +828,7 @@ impl Run {
         let record = self.spend(text(next.data, "decision"), "decision_mismatch", |r, _| {
             text(r, "kind") == "raise_limits"
         })?;
-        let raised = Amounts::read(to).raises(&Amounts::read(from));
+        let raised = Amounts::read(to)?.raises(&Amounts::read(from)?);
         need(from == &self.limits && raised, "limits_mismatch")?;
         need(get(get(&record, "terms"), "limits") == to, "terms_mismatch")?;
         self.limits = to.clone();
@@ -913,11 +944,12 @@ impl Run {
         need(last.checked_add(1) == Some(key.1), "command_order")?;
         let again = old.is_none_or(|c| {
             matches!(c.state, "throttled" | "lost")
-                || (c.state == "dispatched" && Amounts::read(&c.reserved).is_empty())
+                || (c.state == "dispatched" && is_free(&c.reserved))
         });
         need(again, "command_order")?;
-        let limits = Amounts::read(&self.limits);
-        if let Some(over) = Amounts::read(reserved).passes(&self.used(), &limits) {
+        let limits = Amounts::read(&self.limits)?;
+        let used = self.used().ok_or("limits_mismatch")?;
+        if let Some(over) = Amounts::read(reserved)?.passes(&used, &limits) {
             return Err(over);
         }
         let unknown_costs = old.map(|c| c.unknown_costs.clone()).unwrap_or_default();
@@ -946,7 +978,7 @@ impl Run {
     }
 
     fn settle(&mut self, key: &(String, i64), cost: &Json) -> Judged {
-        let all = self.settled.plus(&Amounts::read(cost));
+        let all = self.settled.plus(&Amounts::read(cost)?);
         self.settled = all.ok_or("limits_mismatch")?;
         if let Some(one) = self.reservations.get_mut(key) {
             one.state = "settled";
@@ -1027,7 +1059,7 @@ impl Run {
         need(wait.open, "wait_order")?;
         let signed = next
             .named
-            .decision
+            .decision()
             .map_or("", |r| text(get(r, "shown"), "text"));
         let of_text = |(card, _): &&(Json, i64)| text(get(card, "text"), "commit") == signed;
         let shown = wait.cards.iter().rfind(of_text).or(wait.cards.last());
@@ -1097,7 +1129,7 @@ impl Run {
             data: next.data.clone(),
             visits: 0,
             open: BTreeSet::new(),
-            authorization: None,
+            authorizations: vec![],
             done: false,
             outcome: "prepared",
             receipt: None,
@@ -1129,7 +1161,7 @@ impl Run {
             })?;
         }
         if let Some(action) = self.actions.get_mut(next.command) {
-            action.authorization = Some(next.data.clone());
+            action.authorizations.push(next.data.clone());
         }
         Ok(())
     }
@@ -1141,15 +1173,10 @@ impl Run {
         need(!action.done && is_next, "action_order")?;
         need(self.sends(), "mode_forbids_send")?;
         need(!action.declined, "action_declined")?;
-        let given = action
-            .authorization
-            .as_ref()
-            .ok_or("authorization_missing")?;
-        let expires = as_text(get(given, "expires"));
-        need(
-            expires.is_none_or(|end| next.at <= end),
-            "authorization_expired",
-        )?;
+        let given = &action.authorizations;
+        need(!given.is_empty(), "authorization_missing")?;
+        let in_force = |one: &Json| as_text(get(one, "expires")).is_none_or(|end| next.at <= end);
+        need(given.iter().any(in_force), "authorization_expired")?;
         let held = self.leased && int(next.data, "fence") == self.fence;
         need(held, "lease_order")?;
         need(!self.stopping, "send_after_stop")?;
@@ -1297,9 +1324,17 @@ impl Run {
         Ok(())
     }
 
-    /// How an operation that this run claimed stands.
-    pub(crate) fn operation_state(&self, command: &str) -> (&'static str, Option<&str>) {
-        self.actions.get(command).map_or(("claimed", None), |a| {
+    /// How an operation that this run claimed for a command stands. An action
+    /// of that command that names another operation, or none, says nothing
+    /// about it.
+    pub(crate) fn operation_state(
+        &self,
+        operation: &str,
+        command: &str,
+    ) -> (&'static str, Option<&str>) {
+        let action = self.actions.get(command);
+        let action = action.filter(|a| as_text(get(&a.data, "operation")) == Some(operation));
+        action.map_or(("claimed", None), |a| {
             let state = match a.outcome {
                 "prepared" | "would_apply" => "claimed",
                 other => other,
