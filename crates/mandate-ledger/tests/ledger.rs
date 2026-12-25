@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use common::*;
 use mandate_ledger::{
-    Class, Error, Export, Grant, Ledger, Moment, Purpose, State, Tx, base64url, raw_digest,
+    Class, Error, Export, Grant, Ledger, Moment, Purpose, State, Tx, base64url, digest, raw_digest,
     time_text,
 };
 use mandate_runtime::Json;
