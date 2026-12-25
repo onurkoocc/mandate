@@ -190,7 +190,7 @@ the faults in its list, that a test fails.
 | LOCK-61 | vector |  | `lock/separate.json`: a model and its tariff, a new tariff changes only T |
 | LOCK-62 | vector |  | `lock/tariffs.json`: two bands, the highest price counts, rounded up once, after the sum, a sum that a double would round up, writing to the cache costs more than input, nothing used |
 | LOCK-63 | case |  | case IR-55d; case LOCK-63 |
-| LOCK-64 | case |  | `crates/mandate-engine/tests/runs.rs`: each_call_to_a_model_names_its_step_and_its_model |
+| LOCK-64 | case |  | `crates/mandate-engine/tests/models.rs`: each_step_asks_its_own_model_at_its_own_price |
 | LOCK-70 | vector |  | `lock/files.json`: one signature, the program changed after signing, an adapter changed after signing, a protection loosened after signing, the earlier version changed after signing, the time changed after signing, the key changed after signing |
 | LOCK-71 | vector |  | `lock/files.json`: a signature of another scheme, the kept scheme webauthn |
 | LOCK-72 | vector | `duplicate_item`, `not_sorted` | `lock/files.json`: two signatures and an earlier version, one key twice, signatures out of order |

@@ -89,7 +89,7 @@
   {"id":"N05","rule":"IR-122","file":"crates/mandate-files/src/xlsx_read.rs","from":"if wanted.is_none() && names.len() > 1 {","to":"if wanted.is_none() && names.is_empty() {"},
   {"id":"N06","rule":"IR-118","file":"crates/mandate-files/src/in_words.rs","from":"ends.iter().any(|end| said == format!(\"{start}{end}\"))","to":"ends.iter().any(|end| said == format!(\"{start}{end}\") || said.starts_with(\"yalnız\"))"},
   {"id":"N07","rule":"IR-118","file":"crates/mandate-files/src/efatura.rs","from":"const BUYER: &str = \"cac:AccountingCustomerParty\";","to":"const BUYER: &str = \"cac:AccountingSupplierParty\";"},
-  {"id":"N08","rule":"LOCK-57","file":"crates/mandate-engine/src/start.rs","from":"if binding.models_by_step.is_empty() {","to":"if binding.models_by_step.len() < 9 {"},
+  {"id":"N08","rule":"LOCK-57","file":"crates/mandate-engine/src/engine.rs","from":"if !bound.models_by_step.is_empty() {","to":"if bound.models_by_step.len() > 9 {"},
   {"id":"N09","rule":"LOCK-57","file":"crates/mandate-lang/src/binding.rs","from":"filter(|step| *step == name).count() == 1;","to":"filter(|step| *step == name).count() > 0;"},
   {"id":"N10","rule":"LOCK-64","file":"crates/mandate-engine/src/eval/walk.rs","from":"let outer = std::mem::replace(&mut self.step, name);","to":"let outer = self.step;"},
   {"id":"N11","rule":"IR-40","file":"crates/mandate-lang/src/check/names.rs","from":"!labels.insert(text::level(label))","to":"!labels.insert(text::trim(label).to_owned())"},

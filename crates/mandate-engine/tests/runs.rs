@@ -16,11 +16,10 @@ use std::rc::Rc;
 use mandate_engine::{Called, Deed, Form};
 use mandate_lang::ir::Class;
 use mandate_lang::lock::{Assurance, Library, Package, Retest, sample};
-use mandate_runtime::Json;
 
 use computer::{
-    Computer, DAY, Key, PROGRAM, approve, binding, count, get, journal, json, keyed, manifest,
-    package, package_of, refused, start, text,
+    Computer, DAY, Key, PROGRAM, approve, binding, count, journal, json, keyed, manifest, package,
+    package_of, refused, start, text,
 };
 
 #[test]
@@ -148,7 +147,7 @@ fn the_rows_to_check_are_spread_and_a_replay_shows_them_again() {
     let mut seen = Vec::new();
     for _ in 0..3 {
         let begun = engine
-            .start(&package, &binding, None, "live", &input)
+            .start(&package, &binding, &[], "live", &input)
             .unwrap();
         assert_eq!(begun.state, "waiting");
         let form = Form::Question {
