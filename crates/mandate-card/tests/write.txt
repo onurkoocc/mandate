@@ -1,0 +1,24 @@
+Clerk, please approve a file
+A run of Claims wants to write it. Nothing is written yet.
+
+Name: C-1.csv
+Place: Results
+It is a new file. No file that is there is replaced.
+
+All that is written:
+  rows: 2 rows
+    Row 1, from claims.csv, row 2
+      Number: C-1
+      Amount: 1250.5 TRY
+      day: 2026-12-31
+      state: Still open
+    Row 2 (read by a model, not checked by anybody)
+      Number: (an empty text)
+      Amount: 3 TRY
+      day: nothing
+      state: closed
+
+Approve: this file is written, once.
+Decline: it is not written.
+
+This question has no deadline.

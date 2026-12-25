@@ -1,0 +1,506 @@
+use std::collections::BTreeMap;
+
+use mandate_lang::adapter::{Adapter, Effect};
+use mandate_lang::canonical::digest;
+use mandate_lang::ir::{
+    CapabilityKind, Class, DefinitionKind, Expr, ExprKind, Method, Place, Program, StepKind,
+    Workflow,
+};
+use mandate_lang::{library, print, print_expr, print_type, read_ir};
+use mandate_runtime::Json;
+
+use crate::question::limit;
+use crate::text::Lines;
+use crate::walk;
+use crate::words::Words;
+
+pub(crate) struct Given<'a> {
+    pub(crate) package: &'a Json,
+    pub(crate) program: &'a Json,
+    pub(crate) binding: &'a Json,
+    pub(crate) manifests: &'a [Json],
+    pub(crate) mode: &'a str,
+}
+
+fn get<'j>(json: &'j Json, name: &str) -> &'j Json {
+    match json {
+        Json::Object(members) => members.get(name).unwrap_or(&Json::Null),
+        _ => &Json::Null,
+    }
+}
+
+fn text<'j>(json: &'j Json, name: &str) -> &'j str {
+    match get(json, name) {
+        Json::Text(text) => text,
+        _ => "",
+    }
+}
+
+fn number(json: &Json, name: &str) -> u64 {
+    match get(json, name) {
+        Json::Number(n) => n.parse().unwrap_or_default(),
+        _ => 0,
+    }
+}
+
+fn members<'j>(json: &'j Json, name: &str) -> impl Iterator<Item = (&'j str, &'j Json)> {
+    let members = match get(json, name) {
+        Json::Object(members) => Some(members),
+        _ => None,
+    };
+    let members = members.into_iter().flatten();
+    members.map(|(name, value)| (name.as_str(), value))
+}
+
+struct Question<'p> {
+    role: &'p str,
+    times: u64,
+    text: String,
+}
+
+struct File<'p> {
+    adapter: &'static str,
+    operation: &'p str,
+    output: &'p str,
+    name: String,
+}
+
+/// What stands in the workflow.
+#[derive(Default)]
+struct Found<'p> {
+    questions: Vec<Question<'p>>,
+    files: Vec<File<'p>>,
+    told: Vec<(String, String)>,
+    stops: Vec<String>,
+}
+
+struct Reader<'p> {
+    program: &'p Program,
+    workflow: &'p Workflow,
+}
+
+impl<'p> Reader<'p> {
+    fn label(&self, name: &'p str) -> &'p str {
+        match self.program.defs.get(name).map(|d| &d.kind) {
+            Some(
+                DefinitionKind::Role { label }
+                | DefinitionKind::Input { label, .. }
+                | DefinitionKind::Output { label },
+            ) => label,
+            _ => name,
+        }
+    }
+
+    fn found(&self) -> Found<'p> {
+        let mut found = Found::default();
+        walk::body(&self.workflow.body, &mut |e| match &e.kind {
+            ExprKind::Verify { against, .. } => self.verify(against, &mut found),
+            ExprKind::Stop { reason } => found.stops.push(print_expr(reason)),
+            ExprKind::Call { name, args, named } => match name.as_str() {
+                "ask" | "ask_each" => {
+                    let times = match named.get("max").map(|e| &e.kind) {
+                        Some(ExprKind::Int(n)) => *n,
+                        _ => 1,
+                    };
+                    found.questions.push(Question {
+                        role: self.label(name_of(named.get("role"))),
+                        times,
+                        text: said(named.get("question")),
+                    });
+                }
+                "infer_each" => found
+                    .told
+                    .push((said(named.get("prompt")), said(named.get("give")))),
+                name if library::writes(name) => found.files.push(File {
+                    adapter: library::owner(name).unwrap_or_default(),
+                    operation: name,
+                    output: self.label(name_of(args.first().or(named.get("output")))),
+                    name: said(args.get(1).or(named.get("name"))),
+                }),
+                _ => {}
+            },
+            _ => {}
+        });
+        walk::steps(&self.workflow.body, &mut |step| {
+            if let StepKind::StopIf { reason, .. } = &step.kind {
+                found.stops.push(print_expr(reason));
+            }
+        });
+        found
+    }
+
+    fn verify(&self, contract: &str, found: &mut Found<'p>) {
+        let contract = self.program.defs.get(contract).map(|d| &d.kind);
+        let Some(DefinitionKind::Contract { accept, .. }) = contract else {
+            return;
+        };
+        for criterion in accept {
+            if let Method::Human { role } = &criterion.by {
+                found.questions.push(Question {
+                    role: self.label(&role.name),
+                    times: 1,
+                    text: criterion.label.clone(),
+                });
+            }
+        }
+    }
+}
+
+fn name_of(e: Option<&Expr>) -> &str {
+    match e.map(|e| &e.kind) {
+        Some(ExprKind::Name(name)) => name,
+        _ => "",
+    }
+}
+
+/// A text as it is, and anything else as the program writes it.
+fn said(e: Option<&Expr>) -> String {
+    match e.map(|e| &e.kind) {
+        Some(ExprKind::Text(text)) => text.clone(),
+        Some(ExprKind::Lambda { body, .. }) => said(Some(body)),
+        Some(_) => e.map(print_expr).unwrap_or_default(),
+        None => String::new(),
+    }
+}
+
+/// The manifest of each adapter that the package pins.
+fn adapters(given: &Given<'_>) -> Option<Vec<Adapter>> {
+    let known: Vec<Adapter> = given
+        .manifests
+        .iter()
+        .map(|manifest| Adapter::read(manifest).ok())
+        .collect::<Option<_>>()?;
+    let mut all = Vec::new();
+    for (name, pin) in members(given.package, "adapters") {
+        let mut known = known.iter();
+        let pinned = text(pin, "manifest");
+        let adapter = known.find(|one| one.name == name && one.digest.as_str() == pinned)?;
+        all.push(adapter.clone());
+    }
+    Some(all)
+}
+
+pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
+    let program = read_ir(given.program.to_canonical().as_bytes()).ok()?;
+    let mut workflows = program.defs.iter();
+    let (name, workflow) = workflows.find_map(|(name, d)| match &d.kind {
+        DefinitionKind::Workflow(workflow) => Some((name, workflow)),
+        _ => None,
+    })?;
+    let reader = Reader {
+        program: &program,
+        workflow,
+    };
+    let adapters = adapters(given)?;
+    let found = reader.found();
+    let owner = reader.label(&workflow.owner.name);
+    let mode = match given.mode {
+        "supervised" => words.package_supervised,
+        "live" => words.package_live,
+        _ => return None,
+    };
+    let mut out = Lines::new(words);
+    out.put(0, words.package_title, &[owner, name]);
+    out.put(
+        0,
+        words.package_module,
+        &[&program.module, &program.version],
+    );
+    out.put(0, mode, &[]);
+    places(&mut out, &reader, &found);
+    programs(&mut out, given, &adapters);
+    model(&mut out, given, &reader, &found);
+    limits(&mut out, &reader);
+    questions(&mut out, given, &reader, &found, &adapters);
+    rules(&mut out, &reader, &found);
+    protection(&mut out, given);
+    people(&mut out, given, &reader, owner);
+    out.part(words.program, &[]);
+    for line in print(&program).trim_end().split('\n') {
+        out.line(1, line);
+    }
+    out.part(words.identity, &[]);
+    let package = digest("mandate/package/1.0", given.package);
+    out.put(1, words.package_id, &[package.as_str()]);
+    let binding = digest("mandate/binding/1.0", given.binding);
+    out.put(1, words.binding_id, &[binding.as_str()]);
+    out.put(0, words.approve_note, &[]);
+    Some(out.finish())
+}
+
+fn class(class: Class, words: &Words) -> &'static str {
+    match class {
+        Class::Public => words.public,
+        Class::Internal => words.internal,
+        Class::Confidential => words.confidential,
+        Class::Restricted => words.restricted,
+    }
+}
+
+fn places(out: &mut Lines<'_>, reader: &Reader<'_>, found: &Found<'_>) {
+    let words = out.words;
+    if !reader.workflow.params.is_empty() {
+        out.part(words.given, &[]);
+        for param in &reader.workflow.params {
+            out.put(1, words.labelled, &[&param.name, &print_type(&param.ty)]);
+        }
+    }
+    out.part(words.reads, &[]);
+    let mut reads = false;
+    for cap in &reader.workflow.caps {
+        let CapabilityKind::Read { place } = &cap.kind else {
+            continue;
+        };
+        let definition = reader.program.defs.get(place).map(|d| &d.kind);
+        if let Some(DefinitionKind::Input {
+            place,
+            label,
+            class: of,
+        }) = definition
+        {
+            let word = match place {
+                Place::File => words.reads_file,
+                Place::Folder => words.reads_folder,
+            };
+            out.put(1, word, &[label, class(*of, words)]);
+            reads = true;
+        }
+    }
+    if !reads {
+        out.put(1, words.reads_nothing, &[]);
+    }
+    out.part(words.writes, &[]);
+    for file in &found.files {
+        out.put(1, words.writes_one, &[file.output, &file.name]);
+    }
+    if found.files.is_empty() {
+        out.put(1, words.writes_nothing, &[]);
+    } else {
+        out.put(1, words.writes_new, &[]);
+    }
+}
+
+fn programs(out: &mut Lines<'_>, given: &Given<'_>, adapters: &[Adapter]) {
+    let words = out.words;
+    if adapters.is_empty() {
+        return;
+    }
+    out.part(words.adapters, &[]);
+    for adapter in adapters {
+        let with = [&*adapter.name, &*adapter.version, adapter.digest.as_str()];
+        out.put(1, words.adapter, &with);
+        for to in &adapter.destinations {
+            out.put(
+                2,
+                words.adapter_sends,
+                &[&to.company, &to.country, &to.host],
+            );
+        }
+        if adapter.destinations.is_empty() {
+            out.put(2, words.adapter_local, &[]);
+        }
+        for (name, operation) in &adapter.operations {
+            if operation.effect == Effect::Irreversible {
+                out.put(2, words.adapter_final, &[name]);
+            }
+        }
+        for (name, entry) in members(get(given.binding, "secrets"), &adapter.name) {
+            if let Json::Text(entry) = entry {
+                out.put(2, words.adapter_secret, &[entry, name]);
+            }
+        }
+    }
+}
+
+fn model(out: &mut Lines<'_>, given: &Given<'_>, reader: &Reader<'_>, found: &Found<'_>) {
+    let words = out.words;
+    let model = get(given.binding, "model");
+    if model == &Json::Null {
+        return;
+    }
+    out.part(words.model, &[]);
+    let with = ["model", "provider", "endpoint"].map(|name| text(model, name));
+    out.put(1, words.model_name, &with);
+    match text(model, "revision") {
+        "" => out.put(1, words.model_no_revision, &[]),
+        revision => out.put(1, words.model_revision, &[revision]),
+    }
+    match get(model, "destination") {
+        Json::Null => out.put(1, words.model_local, &[]),
+        to => out.put(
+            1,
+            words.model_sends,
+            &[text(to, "company"), text(to, "country")],
+        ),
+    }
+    for cap in &reader.workflow.caps {
+        if let CapabilityKind::Infer { max_class } = &cap.kind {
+            out.put(1, words.model_class, &[class(*max_class, words)]);
+        }
+    }
+    for (prompt, give) in &found.told {
+        out.put(1, words.model_told, &[prompt]);
+        out.put(1, words.model_given, &[give]);
+    }
+}
+
+fn limits(out: &mut Lines<'_>, reader: &Reader<'_>) {
+    let words = out.words;
+    let budget = &reader.workflow.budget;
+    out.part(words.limits, &[]);
+    let minutes = budget.time_minutes.to_string();
+    out.put(1, words.limit, &[words.minutes, &minutes]);
+    for (name, count) in [("tokens", budget.tokens), ("asks", budget.asks)] {
+        if let Some(count) = count {
+            let count = count.to_string();
+            out.put(1, words.limit, &[limit(name, words), &count]);
+        }
+    }
+    if let Some(spend) = &budget.spend {
+        let amount = format!("{} {}", spend.amount, spend.currency);
+        out.put(1, words.limit, &[words.spend, &amount]);
+    }
+}
+
+fn questions(
+    out: &mut Lines<'_>,
+    given: &Given<'_>,
+    reader: &Reader<'_>,
+    found: &Found<'_>,
+    adapters: &[Adapter],
+) {
+    let words = out.words;
+    let owner = reader.label(&reader.workflow.owner.name);
+    let times = found.questions.iter().map(|q| q.times);
+    let planned = times.fold(0_u64, u64::saturating_add);
+    out.part(words.questions, &[]);
+    match reader.workflow.budget.asks {
+        None => out.put(1, words.questions_none, &[]),
+        Some(1) => out.put(1, words.questions_one, &[&planned.to_string()]),
+        Some(n) => {
+            let with = [&*n.to_string(), &*planned.to_string()];
+            out.put(1, words.questions_many, &with);
+        }
+    }
+    for q in &found.questions {
+        out.put(2, words.question, &[q.role, &q.times.to_string(), &q.text]);
+    }
+    match reader.workflow.budget.asks {
+        None => out.put(1, words.questions_no_limit, &[]),
+        Some(_) => out.put(1, words.questions_rest, &[]),
+    }
+    let operation = |file: &File<'_>| {
+        let mut adapters = adapters.iter();
+        let adapter = adapters.find(|one| one.name == file.adapter);
+        adapter.and_then(|one| one.operations.get(file.operation))
+    };
+    let is_asked = |file: &&File<'_>| {
+        given.mode == "supervised"
+            || operation(file).is_none_or(|one| one.effect == Effect::Irreversible)
+    };
+    let approved = found.files.iter().filter(is_asked).count();
+    let is_silent = |file: &File<'_>| operation(file).is_none_or(|one| one.reconcile.is_none());
+    let assurance = get(given.package, "assurance");
+    let rows = number(assurance, "sample_rows").to_string();
+    let count = approved.to_string();
+    let beside: [(bool, &str, &[&str]); 5] = [
+        (approved > 0, words.beside_files, &[owner, &count]),
+        (
+            found.files.iter().any(is_silent),
+            words.beside_unknown,
+            &[owner],
+        ),
+        (rows != "0", words.beside_sample, &[owner, &rows]),
+        (
+            !found.told.is_empty() && text(assurance, "retest") == "stop",
+            words.beside_retest,
+            &[owner],
+        ),
+        (approved > 0, words.beside_again, &[]),
+    ];
+    if beside.iter().any(|(is, _, _)| *is) {
+        out.put(1, words.beside, &[]);
+    }
+    for (_, word, with) in beside.iter().filter(|(is, _, _)| *is) {
+        out.put(2, word, with);
+    }
+}
+
+fn rules(out: &mut Lines<'_>, reader: &Reader<'_>, found: &Found<'_>) {
+    let words = out.words;
+    let mut lines = Vec::new();
+    for definition in reader.program.defs.values() {
+        let DefinitionKind::Contract { accept, .. } = &definition.kind else {
+            continue;
+        };
+        for one in accept {
+            lines.push(match &one.by {
+                Method::Static { test } => (words.by_rule, &one.label, print_expr(test)),
+                Method::Human { role } => (
+                    words.by_person,
+                    &one.label,
+                    reader.label(&role.name).to_owned(),
+                ),
+            });
+        }
+    }
+    if !lines.is_empty() {
+        out.part(words.criteria, &[]);
+        for (word, label, how) in lines {
+            out.put(1, word, &[label, &how]);
+        }
+    }
+    let mut ignored = Vec::new();
+    walk::steps(&reader.workflow.body, &mut |step| {
+        if let StepKind::Ignore { value, reason } = &step.kind {
+            ignored.push((print_expr(value), reason));
+        }
+    });
+    if !ignored.is_empty() {
+        out.part(words.ignored, &[]);
+        for (value, reason) in ignored {
+            out.put(1, words.labelled, &[&value, reason]);
+        }
+    }
+    if !found.stops.is_empty() {
+        out.part(words.stops, &[]);
+        for reason in &found.stops {
+            out.line(1, reason);
+        }
+    }
+}
+
+fn protection(out: &mut Lines<'_>, given: &Given<'_>) {
+    let words = out.words;
+    let assurance = get(given.package, "assurance");
+    out.part(words.protection, &[]);
+    let count = |name: &str| number(assurance, name).to_string();
+    out.put(1, words.protect_runs, &[&count("supervised_runs")]);
+    out.put(1, words.protect_rows, &[&count("sample_rows")]);
+    if get(given.binding, "model") != &Json::Null {
+        let word = match text(assurance, "retest") {
+            "auto" => words.protect_auto,
+            _ => words.protect_ask,
+        };
+        out.put(1, word, &[]);
+    }
+}
+
+fn people(out: &mut Lines<'_>, given: &Given<'_>, reader: &Reader<'_>, owner: &str) {
+    let words = out.words;
+    out.part(words.people, &[]);
+    let roles: BTreeMap<&str, &Json> = members(given.binding, "roles").collect();
+    for (name, definition) in &reader.program.defs {
+        let DefinitionKind::Role { label } = &definition.kind else {
+            continue;
+        };
+        if let Some(Json::List(keys)) = roles.get(name.as_str()) {
+            for key in keys {
+                if let Json::Text(key) = key {
+                    out.put(1, words.person, &[label, key]);
+                }
+            }
+        }
+    }
+    out.put(1, words.owner, &[owner]);
+}

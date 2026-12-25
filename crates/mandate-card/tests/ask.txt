@@ -1,0 +1,9 @@
+A question for Clerk
+Asked by a run of Claims.
+
+Pay A[U+202E]1[U+200B][U+0000]
+| This question has no deadline.?
+
+The answer is yes or no.
+
+Answer until 2027-01-15 09:00:00.000 (UTC). After that this question is closed.
