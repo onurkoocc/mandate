@@ -722,13 +722,15 @@ impl<'p> Eval<'p> {
             accept,
             values.iter().cloned().map(released).collect(),
         )?;
-        let subject = Record::new(
-            params
-                .iter()
-                .zip(&values)
-                .map(|(param, value)| (param.name.clone(), value.clone())),
-        )?;
-        let subject = Value::Record(subject);
+        let subject = match values.as_slice() {
+            [only] => only.clone(),
+            _ => Value::Record(Record::new(
+                params
+                    .iter()
+                    .zip(&values)
+                    .map(|(param, value)| (param.name.clone(), value.clone())),
+            )?),
+        };
         let proofs = judged
             .iter()
             .map(|(criterion, passed)| Proof {
