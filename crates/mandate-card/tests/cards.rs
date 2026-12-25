@@ -133,7 +133,7 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
         )
     };
     let whole = json(&format!(
-        r#"{{"adapters":{},"assurance":{{"retest":"stop","sample_rows":3,"supervised_runs":1}}}}"#,
+        r#"{{"adapters":{},"assurance":{{"retest":"stop","sample_rows":3,"supervised_runs":1}},"isolation":"defined","libraries":{{"std.table":{{"digest":"sha256:made-up","version":"1.0.0"}}}}}}"#,
         pins("adapters.csv")
     ));
     let binding = json(include_str!("binding.json"));
@@ -154,6 +154,13 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
     let manifests = [manifest];
     let live = card("live", &manifests).unwrap();
     golden("package", &live.text, include_str!("package.txt"));
+    let isolated = whole.to_canonical().replace("defined", "isolated");
+    let isolated = json(&isolated);
+    let kept = Kept::Software;
+    let isolated = package(
+        &isolated, &program, &binding, &manifests, "live", kept, LOCALE,
+    );
+    assert_eq!(isolated, None, "a card says only what it knows");
     let supervised = card("supervised", &manifests).unwrap().text;
     assert!(supervised.contains("an approval by Owner for each file it writes, up to 1\n"));
     let auto = Json::read(whole.to_canonical().replace("stop", "auto").as_bytes()).unwrap();
@@ -172,7 +179,7 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
     assert_eq!(card("live", &[]), None);
     assert_eq!(card("test", &manifests), None);
     assert_eq!(
-        live.template, "sha256:0a9d129e97f2ac04172b774c21798060047076de43a15bdc56c2177c53322be5",
+        live.template, "sha256:4825d075b87edd1c6c0fb4891565dd71b82af342e3f51149bb5a09d6a57c2965",
         "a card that reads otherwise needs another LAYOUT or other words, and this digest"
     );
 }

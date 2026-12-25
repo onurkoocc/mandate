@@ -244,7 +244,8 @@ fn is_known(given: &Given<'_>) -> bool {
             "libraries",
             "program",
         ],
-    ) && model(get(given.binding, "model"))
+    ) && matches!(text(given.package, "isolation"), "" | "defined")
+        && model(get(given.binding, "model"))
         && members(given.binding, "models_by_step").all(|(_, one)| model(one))
 }
 
@@ -296,6 +297,13 @@ pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
         out.line(1, line);
     }
     out.part(words.identity, &[]);
+    for (name, pin) in members(given.package, "libraries") {
+        let with = [name, text(pin, "version"), text(pin, "digest")];
+        out.put(1, words.package_library, &with);
+    }
+    if text(given.package, "isolation") == "defined" {
+        out.put(1, words.package_isolation, &[]);
+    }
     out.put(1, words.package_id, &[text(given.binding, "package")]);
     let binding = digest("mandate/binding/1.0", given.binding);
     out.put(1, words.binding_id, &[binding.as_str()]);

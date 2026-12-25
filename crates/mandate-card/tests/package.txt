@@ -21,7 +21,7 @@ Other programs it uses
 The model it asks
   It is given data up to confidential.
   small from made-up, at http://localhost:1
-  The service gives no exact name. A change of the model behind this name is not noticed.
+  The service gives no exact name. When it changes the model behind this name without saying so, nobody notices.
   It works at its usual effort.
   One answer has at most 2000 tokens.
   Data goes to a program on this computer. Nobody can see here whether it hands the data on to another computer.
@@ -57,7 +57,7 @@ When it stops without a result
 Protection
   Supervised runs that must succeed before a live one: 1
   Rows shown for a check in each run: 3
-  When the model changes, the run stops and fails.
+  When the service says that another model answered, that answer is not used and the run stops.
 
 Who decides
   Clerk: who holds the key sha256:a02a34ec084dfdc699c95e8b1587211c66034c27744a3d5a0940d33868edbe6a
@@ -103,6 +103,8 @@ The whole program, as it runs
   }
 
 What you sign
+  Library std.table, version 1.0.0, sha256:made-up
+  It needs no more isolation from this computer than every program of this release has.
   Package sha256:588060eb51ab65e66b3e4f11c02f24e0a87b352a138ee2e58b810646e940a599
   Settings of this computer sha256:ad9aeb1e5f0955e0eb0870040ade55d6e665c7c88bc2ec251dc754cdad6a5c3b
 An approval cannot be taken back. It holds until its end date, if it has one, or until your key ends.
