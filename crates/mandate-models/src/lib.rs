@@ -15,6 +15,7 @@ mod fields;
 mod local;
 mod models;
 mod profile;
+pub mod qualify;
 mod status;
 pub mod tariff;
 #[cfg(test)]
