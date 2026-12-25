@@ -34,6 +34,17 @@ A changed program is another package: it is locked, bound and approved again.
 | `supervised` | a binding and an approval; a person approves each file | yes |
 | `live` | an approval for `live`, and as many supervised runs that succeeded as the lock asks for, usually 1 | yes |
 
+`test` and `dry_run` show the name of the file that would be written, how many
+rows each sheet would have and the first five of them. Every run says how many
+rows and files of an input it could not read, and why.
+
+The built-in readers and writers do nothing outside this computer. An adapter
+that you have installed yourself really runs in every mode, with its secret:
+`test` and `dry_run` leave out the writes, not the reads. A run in
+`supervised` or `live` starts it only when the approval is there. The `test`
+of a model refuses a program whose installed adapter has a secret or a
+destination.
+
 In a `test` every member of this computer may answer every question.
 
 ### Parameters
@@ -58,11 +69,39 @@ that runs under your account and plays a terminal, or that reads your key:
 - A key is a file that only your account can read. The protection of such a
   key is `software`, and every card says so.
 - Whoever can run programs as you can sign as you.
+- The real files and folders are shown beside the card, by `card`, `approve`
+  and `decide`, but no signature covers them. Whoever has a shell on your
+  account can start an approved program with `--in` and `--out` on other files
+  and folders. The approval holds for what the program does, not for where.
 
 When a person must be told apart from the programs on the computer, the key
 belongs into an authenticator. That is not part of this release.
 
 With more than one member who may decide, `--as MEMBER` says who you are.
+
+A question may have a time limit. When it is over, `decide` refuses as
+`expired` and shows no card. `tick` then closes the question, the run fails as
+`answer_expired`, and you start it again.
+
+## Erasing
+
+`erase RUN PURPOSE` erases stored values of a run that has ended, for good. The
+events stay, so the export still proves what was done. A purpose is one of:
+
+| Purpose | Holds |
+|---|---|
+| `input` | the parameters it was started with |
+| `manifest` | the paths of its files and folders |
+| `request` | what readers, the model and people were asked |
+| `result` | what readers and the model answered, and the result |
+| `params` | what was to be written into files |
+| `receipt` | the name, size and digest of written files |
+| `detail` | what was found when something failed |
+| `subject` | what a check or a person judged |
+| `card` | the cards that people were shown |
+| `decision_payload` | the answers of people |
+| `file` | the digests of written files |
+| `tariff` | the prices of the model |
 
 ## After a crash
 
@@ -73,7 +112,8 @@ started, also when they have changed or are gone.
 A file is written whole or not at all, and never over another one: a name that
 is taken ends the write as `output_exists`. When the computer died in the very
 moment of a write, the run does not guess. It asks, and `decide` first says
-whether the file is there.
+whether the file is there and in which folder. You answer `applied`,
+`not_applied` or `unknown`.
 
 `tick` also closes questions whose time is over, erases what is past its
 retention time and removes copies of inputs that no run needs. Let the
@@ -101,7 +141,9 @@ the file, so other answers need another approval.
 Only an installed adapter can ask for one. `bind --secret
 ADAPTER.NAME=env:VARIABLE` or `=file:PATH` says where its value is. Only that
 place is stored. The value is read when the adapter starts, given to it alone
-and never printed; a file that other accounts can read is refused.
+and never printed. On Linux and macOS a file that other accounts can read is
+refused. On Windows nobody checks that: look at the permissions of the file
+yourself.
 
 ## Adapters
 
@@ -112,7 +154,9 @@ differently is another version for every program that is locked.
 `adapter pin --manifest FILE --program FILE` installs a program of your own in
 place of one of them. It speaks MCP over standard input and output as
 `spec/v1/lock.md` says, runs without your environment, and ends with the
-process that called it, whatever ends that. An operation whose `input_schema`
+process that called it, also when that is killed. One limit: a program that the
+adapter puts into a session of its own on purpose, with `setsid`, is not found
+and lives on. An operation whose `input_schema`
 has a member `path` is told where the copy of an input file, or the folder, is.
 
 ## The data folder
@@ -124,7 +168,9 @@ has a member `path` is told where the copy of an input file, or the folder, is.
 | Windows | `%LOCALAPPDATA%\mandate\1.0` |
 | elsewhere | the folder in `MANDATE_HOME` |
 
-Only your account can read it. It holds the ledger with everything that ran,
+On Linux and macOS it is made for your account alone, and a key or a ledger
+that others can read is refused. On Windows a new folder gets such permissions,
+but nobody checks them later. It holds the ledger with everything that ran,
 the key of the ledger, the keys of the members, the bindings, copies of the
 inputs of open runs, installed adapters and the places of the secrets. There
 is one ledger for each account. If it is lost while its key is there, no
@@ -147,7 +193,9 @@ says so.
 ## For programs: `--json` and exit codes
 
 Every command takes `--json` and then prints one line of JSON. A refusal is
-`{"error": {"message", "reason"}}`; `explain REASON` tells which rule gives it.
+`{"error": {"message", "reason"}}`; `explain REASON` tells what it means, what to
+do and which rule gives it. A run that failed also has `detail`: the input, the
+file, the sheet and the columns, or the folder.
 `decide`, `approve` and `erase` still need their terminal.
 
 | Code | Meaning |
@@ -168,4 +216,5 @@ Every command takes `--json` and then prints one line of JSON. A refusal is
 `mandate mcp FOLDER` is an MCP server over standard input and output. A model
 can write, check, save and test programs in that folder and start one that is
 approved, with the files that a person has bound. It sees the state of runs
-and never their data. See [authoring-1.0.md](authoring-1.0.md).
+and never their data, and learns no name of a bound file or folder: a refusal
+gives it the reason and a fixed sentence. See [authoring-1.0.md](authoring-1.0.md).
