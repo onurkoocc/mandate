@@ -965,11 +965,13 @@ impl Core for Drive<'_, '_, '_> {
                 let value = self.journal.value(&result.unwrap_or_default())?;
                 return Ok(Value::from_json(&value)?);
             }
-            if known.is_some_and(|known| known.state == Did::Dispatched) {
-                self.journal.stuck()?;
-            }
             self.dispatch(read.command, "adapter", of, &read.params, &object([]))?;
             if self.journal.is_replay() {
+                self.journal.sync()?;
+                let known = self.journal.log.commands.get(read.command);
+                if known.is_some_and(|known| known.state == Did::Dispatched) {
+                    self.journal.stuck()?;
+                }
                 continue;
             }
             let answer = self.call_read(read)?;

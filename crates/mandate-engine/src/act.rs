@@ -418,7 +418,6 @@ impl Drive<'_, '_, '_> {
                 }
                 return Ok(how);
             }
-            self.journal.stuck()?;
             let within = self.settings.answer_within;
             self.journal.commit(true, &mut |look| {
                 let empty = object([]);
