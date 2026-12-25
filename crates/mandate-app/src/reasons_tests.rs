@@ -126,7 +126,7 @@ fn reasons() -> BTreeMap<String, PathBuf> {
         }
     }
     let drive = std::fs::read_to_string(own.join("../mandate-engine/src/drive.rs")).unwrap();
-    for list in ["REFUSALS", "UNASKED", "UNANSWERED"] {
+    for list in ["REFUSALS", "UNASKED", "UNREPEATED", "UNANSWERED"] {
         let names = drive.split(&format!("const {list}")).nth(1).unwrap();
         let names = names.split("];").next().unwrap().split('"');
         for name in names.skip(1).step_by(2) {

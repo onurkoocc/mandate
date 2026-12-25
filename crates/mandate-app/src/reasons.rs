@@ -43,6 +43,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The adapter offers other tools than its manifest. Ask who made it for a version whose manifest fits.",
     ),
     (
+        "address_private",
+        "The name of the service leads to an address inside a private network. Nothing was sent. Allow that name in the settings if it is right, then go on with `resume`.",
+    ),
+    (
         "answer_expired",
         "Nobody answered a question of this run in time, so nothing more was written. Start the run again. `answer_within_hours` in settings.json says how long a question waits.",
     ),
@@ -147,8 +151,20 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The program divided by zero. Nothing was written. Look at the input, or correct the program.",
     ),
     (
+        "egress_class",
+        "The data is more confidential than this model may get. Nothing was sent. Bind a model that may get it.",
+    ),
+    (
         "egress_not_approved",
         "The model is not on this computer, and nobody approved that data goes to it from this package with this binding. Nothing was sent. Approve the package, then start again.",
+    ),
+    (
+        "egress_path",
+        "The request would have gone to another place than the approved one. Nothing was sent. Keep the run and report it.",
+    ),
+    (
+        "egress_spent",
+        "As many questions were sent as you agreed to. Start again and agree to more.",
     ),
     (
         "empty_key",
@@ -157,6 +173,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "empty_sum",
         "The program added up no amounts at all, so the sum has no currency. Look whether the input has rows, or correct the program.",
+    ),
+    (
+        "endpoint",
+        "The address of the model in the binding cannot be used. Nothing was sent. Bind the program again.",
     ),
     (
         "example",
@@ -304,6 +324,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The model answered with nothing. Its row was put aside for a person.",
     ),
     (
+        "model_failed",
+        "The service of the model failed and says not to ask again. The request may have cost something. Look at the account there, then `resume` asks once more.",
+    ),
+    (
         "model_key",
         "The service of the model does not take the key. Store the right one, then go on with `resume`.",
     ),
@@ -313,7 +337,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "model_not_local",
-        "The binding says that the model is on this computer, but its address is not. Nothing was sent. Bind the program again.",
+        "The binding says that the model is on this computer, but another computer runs it. The answer was not used. Bind the program again.",
     ),
     (
         "model_not_qualified",
@@ -346,6 +370,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "money_scale",
         "An amount is finer than the smallest unit of its currency. Round it in the program or correct the input.",
+    ),
+    (
+        "name_unresolved",
+        "The name of the service was not found. Nothing was sent. Look at the network, then go on with `resume`.",
     ),
     (
         "network_drive",
@@ -538,6 +566,18 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The PDF uses something that is not read. Print it to a new PDF.",
     ),
     (
+        "proxy_auth_required",
+        "The proxy wants a password, which Mandate does not send. Nothing was sent. Use a proxy without one, then go on with `resume`.",
+    ),
+    (
+        "proxy_refused",
+        "The proxy does not let this service through. Nothing was sent. Ask who runs the proxy, then go on with `resume`.",
+    ),
+    (
+        "proxy_unreachable",
+        "The proxy of the settings does not answer. Nothing was sent. Look at the network, then go on with `resume`.",
+    ),
+    (
         "proxy_unsupported",
         "This computer reaches the network through a proxy of a kind that Mandate cannot use. Nothing was sent. Set another proxy, then go on with `resume`.",
     ),
@@ -552,6 +592,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "repeated_column",
         "The reader gave a column twice. Rename one of the two in the file.",
+    ),
+    (
+        "request_too_large",
+        "The request is larger than Mandate sends. Nothing was sent. Give the model less of each row.",
     ),
     (
         "role_not_held",
@@ -651,8 +695,20 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The file is no text: it holds a NUL character. Save it as CSV in UTF-8.",
     ),
     (
+        "tls_certificate",
+        "The certificate of the service is not valid for it. Nothing was sent. Look at the clock of this computer and at the address, then go on with `resume`.",
+    ),
+    (
+        "tls_interrupted",
+        "The secure connection broke off before anything was sent. Go on with `resume`.",
+    ),
+    (
         "tls_private_root",
         "The certificate of the service rests on a root that somebody added to this computer. Nothing was sent. Ask who looks after the computer whether that is right.",
+    ),
+    (
+        "tls_refused",
+        "The service and Mandate found no secure way to speak. Nothing was sent. Look at the address, then go on with `resume`.",
     ),
     (
         "tokens",
@@ -701,6 +757,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "unknown_run",
         "There is no run with this id. `status` lists them.",
+    ),
+    (
+        "unreachable",
+        "The service cannot be reached. Nothing was sent. Look at the network, then go on with `resume`.",
     ),
     (
         "unreadable",
