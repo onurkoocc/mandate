@@ -8,9 +8,9 @@ use std::rc::Rc;
 use mandate_runtime::Currency;
 use mandate_runtime::table::SumOf;
 
-use super::{Checked, Place, Shape};
 use super::flow::{Flow, INSIDE};
 use super::types::{INVOICE_KINDS, Ty};
+use super::{Checked, Place};
 use crate::Refusal;
 use crate::ir::{
     Arm, At, BinaryOp, Body, CapabilityKind, Class, DefinitionKind, Expr, ExprKind, Method, Param,
@@ -885,13 +885,7 @@ impl<'a> Values<'a> {
     }
 
     /// IR-101: the value is released and no other argument.
-    fn verify(
-        &mut self,
-        at: At,
-        value: &'a Expr,
-        against: &str,
-        args: &'a [Expr],
-    ) -> Val<'a> {
+    fn verify(&mut self, at: At, value: &'a Expr, against: &str, args: &'a [Expr]) -> Val<'a> {
         let params = match self.program.defs.get(against).map(|d| &d.kind) {
             Some(DefinitionKind::Contract { params, .. }) => params.as_slice(),
             _ => &[],

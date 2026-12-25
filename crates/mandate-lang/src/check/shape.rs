@@ -79,9 +79,7 @@ impl<'a> Ty<'a> {
             Ty::Record(name) => Shape::Record((*name).to_owned()),
             Ty::Option(ty) => Shape::Option(Box::new(ty.shape(program))),
             Ty::List(ty) => Shape::List(Box::new(ty.shape(program))),
-            Ty::Reading(p) => {
-                Shape::Reading(Box::new((p.0.shape(program), p.1.shape(program))))
-            }
+            Ty::Reading(p) => Shape::Reading(Box::new((p.0.shape(program), p.1.shape(program)))),
             Ty::Rejected
             | Ty::Document
             | Ty::EInvoice(_)

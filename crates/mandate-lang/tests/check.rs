@@ -451,10 +451,7 @@ fn what_a_model_wrote() {
             "len(filter(r.done, x => \"{x.value.no}\" == \"a\"))",
             "x.value.no",
         ),
-        (
-            "len(select(r.done, x => \"{x.value.no}\"))",
-            "x.value.no",
-        ),
+        ("len(select(r.done, x => \"{x.value.no}\"))", "x.value.no"),
         (
             "switch must(first(r.done), \"none\").value.way { pay => 1, wait => 2 }",
             "must",
