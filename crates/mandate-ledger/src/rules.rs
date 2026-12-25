@@ -86,6 +86,7 @@ impl State {
             State::Accepted => matches!(
                 event,
                 "package_approved"
+                    | "egress_approved"
                     | "tariff_recorded"
                     | "lease_acquired"
                     | "lease_revoked"
@@ -123,7 +124,11 @@ pub(crate) fn is_anchored(event: &str) -> bool {
     State::of(event).is_some()
         || matches!(
             event,
-            "package_approved" | "decision_received" | "action_committed" | "payload_erased"
+            "package_approved"
+                | "egress_approved"
+                | "decision_received"
+                | "action_committed"
+                | "payload_erased"
         )
 }
 
@@ -187,6 +192,7 @@ pub struct Action {
 #[derive(Clone, Debug)]
 struct Command {
     state: &'static str,
+    asks: bool,
     attempt: i64,
     reserved: Json,
     unknown_costs: BTreeSet<i64>,
@@ -287,6 +293,21 @@ struct Asked<'a> {
     payload: &'a Json,
     expires: &'a Json,
     card: &'a Json,
+}
+
+/// Whether a cost names the tokens of each kind when a model was asked, and
+/// their sum (JNL-94). What they cost follows from payloads, which a reader of
+/// an export checks.
+fn fits_cost(asks: bool, cost: &Json) -> bool {
+    let by_kind = get(cost, "by_kind");
+    if !asks || is_null(cost) {
+        return is_null(by_kind);
+    }
+    let mut sum = Some(0_i64);
+    for (_, n) in members(by_kind) {
+        sum = sum.and_then(|sum| sum.checked_add(crate::bytes::as_int(n)?));
+    }
+    !is_null(by_kind) && sum == crate::bytes::as_int(get(cost, "tokens"))
 }
 
 /// Whether the members of a record fit its kind (DEC-3).
@@ -620,7 +641,17 @@ impl Run {
             named,
         };
         match kind {
-            "package_approved" => self.package_approved(&next),
+            "package_approved" => {
+                self.use_up(data)?;
+                let mode = self.approval(&next)?;
+                self.approved.insert(mode);
+                Ok(())
+            }
+            "egress_approved" => {
+                let signed = self.approval(&next)?;
+                let covers = !self.sends() || signed == self.mode() || signed == "live";
+                need(covers, "egress_not_approved")
+            }
             "lease_acquired" => {
                 need(int(data, "fence") > self.fence, "lease_order")?;
                 self.fence = int(data, "fence");
@@ -716,12 +747,16 @@ impl Run {
         need(all, "open_command_at_end")
     }
 
-    /// DEC-45 to DEC-55, and that no decision counts twice.
-    fn decide(&mut self, next: &Next<'_>, asked: &Asked<'_>) -> Result<Json, &'static str> {
+    /// No decision counts twice (JNL-26).
+    fn use_up(&mut self, data: &Json) -> Judged {
+        let id = text(data, "decision").to_owned();
+        need(self.used.insert(id), "decision_reused")
+    }
+
+    /// DEC-45 to DEC-55.
+    fn decide(&self, next: &Next<'_>, asked: &Asked<'_>) -> Result<Json, &'static str> {
         let envelope = next.named.envelope.ok_or("decision_missing")?;
         let record = get(envelope, "record");
-        let id = text(next.data, "decision").to_owned();
-        need(self.used.insert(id), "decision_reused")?;
         need(fits_kind(record), "shape")?;
         let origin = signed_origin(envelope)?;
         need(get(next.data, "origin") == &origin, "origin_mismatch")?;
@@ -767,8 +802,9 @@ impl Run {
         Ok(one.record.clone())
     }
 
-    fn package_approved(&mut self, next: &Next<'_>) -> Judged {
-        let accepted = self.accepted.clone();
+    /// The mode that a person signed for this package and this binding.
+    fn approval(&self, next: &Next<'_>) -> Result<String, &'static str> {
+        let accepted = &self.accepted;
         let expires = next
             .named
             .decision()
@@ -777,13 +813,13 @@ impl Run {
             next,
             &Asked {
                 kinds: &["approve_package"],
-                role: text(&accepted, "owner"),
-                package: get(&accepted, "package"),
-                binding: get(&accepted, "binding"),
+                role: text(accepted, "owner"),
+                package: get(accepted, "package"),
+                binding: get(accepted, "binding"),
                 run: Json::Null,
                 command: Json::Null,
                 revision: Json::Null,
-                subject: text(&accepted, "package").to_owned(),
+                subject: text(accepted, "package").to_owned(),
                 payload: &Json::Null,
                 expires,
                 card: get(next.data, "card"),
@@ -794,8 +830,7 @@ impl Run {
             text(get(&record, "terms"), "mode") == mode,
             "terms_mismatch",
         )?;
-        self.approved.insert(mode.to_owned());
-        Ok(())
+        Ok(mode.to_owned())
     }
 
     fn payload_erased(&mut self, next: &Next<'_>) -> Judged {
@@ -812,6 +847,7 @@ impl Run {
                 .named
                 .decision()
                 .map_or(&crate::bytes::NULL, |r| get(r, "expires"));
+            self.use_up(next.data)?;
             self.decide(
                 next,
                 &Asked {
@@ -930,6 +966,7 @@ impl Run {
                 };
                 need(current && fits, order)?;
                 command.state = if well { "succeeded" } else { "failed" };
+                need(fits_cost(command.asks, cost), "cost_mismatch")?;
                 if is_null(cost) {
                     command.unknown_costs.insert(attempt);
                     self.hold(&key, "unknown");
@@ -953,6 +990,7 @@ impl Run {
             }
             _ => {
                 need(command.unknown_costs.remove(&attempt), order)?;
+                need(fits_cost(command.asks, cost), "cost_mismatch")?;
                 self.settle(&key, cost)
             }
         }
@@ -979,6 +1017,7 @@ impl Run {
             next.command.to_owned(),
             Command {
                 state: "dispatched",
+                asks: text(next.data, "kind") == "infer",
                 attempt: key.1,
                 reserved: reserved.clone(),
                 unknown_costs,

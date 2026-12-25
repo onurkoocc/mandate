@@ -866,6 +866,94 @@ fn an_earlier_authorization_still_covers_a_send() {
 }
 
 #[test]
+fn data_leaves_on_an_approval_that_the_same_run_may_use_again() {
+    let folder = Folder::new("egress");
+    let host = Fake::new("egress");
+    let mut ledger = Ledger::create(&folder.db(), &host).unwrap();
+    let id = ledger.id().to_owned();
+    let run = ledger
+        .write(|tx| {
+            let run = accept(tx, "supervised", "null")?;
+            approve(tx, &id, &run, "supervised")?;
+            Ok(run)
+        })
+        .unwrap();
+    let events = ledger.read(|tx| tx.events(&run, 0)).unwrap();
+    let (approved, _) = events.last().unwrap();
+    let approved = get(approved, "data").to_canonical();
+    let unchecked = ledger.write(|tx| say(tx, &run, "egress_approved", &approved));
+    assert_eq!(reason(unchecked), "decision_unchecked");
+    let decision = text(&json(&approved), "decision").to_owned();
+    for _ in 0..2 {
+        ledger
+            .write(|tx| {
+                tx.use_decision(&decision, |_| Ok(()))?;
+                say(tx, &run, "egress_approved", &approved)
+            })
+            .unwrap();
+    }
+    ledger.check().unwrap();
+    verified(&mut ledger, &run);
+
+    let bare = ledger.write(|tx| accept(tx, "supervised", "null")).unwrap();
+    let begun = ledger.write(|tx| {
+        tx.use_decision(&decision, |_| Ok(()))?;
+        say(tx, &bare, "egress_approved", &approved)?;
+        tx.acquire(&bare, "me", "start", 0)?;
+        say(tx, &bare, "run_running", "{}")
+    });
+    assert_eq!(reason(begun), "package_not_approved");
+}
+
+#[test]
+fn a_cost_by_kinds_belongs_to_a_call_of_a_model() {
+    let folder = Folder::new("kinds");
+    let host = Fake::new("kinds");
+    let mut ledger = Ledger::create(&folder.db(), &host).unwrap();
+    let kinds = r#""by_kind":{"cache_read":1,"cache_write":2,"input":3,"output":4}"#;
+    let (whole, plain) = (format!(r#"{{{kinds},"tokens":10}}"#), r#"{"tokens":10}"#);
+    for (kind, cost, refused) in [
+        ("infer", whole.as_str(), None),
+        ("infer", "null", None),
+        ("infer", plain, Some("cost_mismatch")),
+        ("infer", &whole.replace("10", "11"), Some("cost_mismatch")),
+        ("file", plain, None),
+        ("file", &whole, Some("cost_mismatch")),
+    ] {
+        for settles in [false, true] {
+            let done = ledger.write(|tx| {
+                let run = accept(tx, "dry_run", "null")?;
+                tx.acquire(&run, "me", "start", 0)?;
+                say(tx, &run, "run_running", "{}")?;
+                let request = tx.keep(Purpose::Request, Class::Public, &json("{}"))?;
+                let request = request.json().to_canonical();
+                let sent = format!(
+                    r#"{{"attempt":1,"command":"/c","kind":"{kind}","request":{request},"reserved":{{}}}}"#
+                );
+                say(tx, &run, "command_dispatched", &sent)?;
+                if settles {
+                    let lost = r#"{"attempt":1,"command":"/c","reserved":{}}"#;
+                    say(tx, &run, "charge_possible", lost)?;
+                    if cost == "null" {
+                        return Ok(String::new());
+                    }
+                    let data = format!(r#"{{"attempt":1,"command":"/c","cost":{cost}}}"#);
+                    return say(tx, &run, "charge_settled", &data);
+                }
+                let result = tx.keep(Purpose::Result, Class::Public, &json("{}"))?;
+                let result = result.json().to_canonical();
+                let data = format!(
+                    r#"{{"attempt":1,"command":"/c","cost":{cost},"fault":null,"outcome":"succeeded","result":{result}}}"#
+                );
+                say(tx, &run, "command_completed", &data)
+            });
+            let found = done.err().map(|error| error.reason().to_owned());
+            assert_eq!(found.as_deref(), refused, "{kind} {cost} {settles}");
+        }
+    }
+}
+
+#[test]
 fn the_origin_of_an_event_is_that_of_the_signature() {
     let folder = Folder::new("origin");
     let host = Fake::new("origin");
@@ -942,7 +1030,7 @@ fn every_amount_that_is_stored_can_be_verified() {
                 let run = if place == "limits" {
                     let (document, program) = package();
                     let input = tx.keep(Purpose::Input, Class::Public, &json("{}"))?;
-                    let manifest = tx.keep(Purpose::Manifest, Class::Public, &json("{}"))?;
+                    let manifest = tx.keep(Purpose::Manifest, Class::Public, &json(r#"{"paths":{}}"#))?;
                     let data = accepted("dry_run", &input, &manifest, "null").to_canonical();
                     let data = data.replace(r#""USD":"2""#, &format!(r#""USD":"{amount}""#));
                     return tx.accept(&document, &program, json(&data));
@@ -960,7 +1048,7 @@ fn every_amount_that_is_stored_can_be_verified() {
                     &run,
                     "command_dispatched",
                     &format!(
-                        r#"{{"attempt":1,"command":"/c","kind":"infer","request":{request},"reserved":{reserved}}}"#
+                        r#"{{"attempt":1,"command":"/c","kind":"file","request":{request},"reserved":{reserved}}}"#
                     ),
                 )?;
                 if place == "reserved" {

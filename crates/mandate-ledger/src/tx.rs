@@ -1097,8 +1097,9 @@ impl<'a> Tx<'a> {
     /// The reason of the rule that forbids it. The types that need more than
     /// their data have a method of their own ([`Tx::accept`],
     /// [`Tx::acquire`], [`Tx::prove`], [`Tx::erase`]) and are refused here as
-    /// `needs_its_own_call`. `package_approved` and `decision_received` need
-    /// [`Tx::keep_decision`] or [`Tx::use_decision`] in the same transaction,
+    /// `needs_its_own_call`. `package_approved`, `egress_approved` and
+    /// `decision_received` need [`Tx::keep_decision`] or [`Tx::use_decision`]
+    /// in the same transaction,
     /// and are refused as `decision_unchecked` without it.
     pub fn append(&mut self, run: &str, kind: &str, data: Json) -> Result<String, Error> {
         self.change(|tx| match kind {
@@ -1156,7 +1157,7 @@ impl<'a> Tx<'a> {
         self.judge(&mut run, &event, &hash)?;
         let receives = matches!(
             kind,
-            "package_approved" | "decision_received" | "payload_erased"
+            "package_approved" | "egress_approved" | "decision_received" | "payload_erased"
         );
         let decision = text(get(&event, "data"), "decision");
         if receives && !decision.is_empty() && !self.checked.contains(decision) {

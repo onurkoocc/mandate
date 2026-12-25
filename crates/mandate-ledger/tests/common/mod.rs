@@ -214,7 +214,7 @@ pub fn accept(tx: &mut Tx<'_>, mode: &str, retention: &str) -> Result<String, Er
     let (document, program) = package();
     let input = json(r#"{"month":{"$month":"2026-11"},"who":"INPUTMARK"}"#);
     let input = tx.keep(Purpose::Input, Class::Confidential, &input)?;
-    let manifest = json(r#"{"invoices":"C:/made-up/invoices"}"#);
+    let manifest = json(r#"{"paths":{"invoices":"C:/made-up/invoices"}}"#);
     let manifest = tx.keep(Purpose::Manifest, Class::Confidential, &manifest)?;
     tx.keep_binding(&binding())?;
     tx.accept(
@@ -292,6 +292,9 @@ pub fn envelope(tx: &Tx<'_>, ledger: &str, one: &Signed<'_>) -> Json {
     ]);
     Json::Object(envelope)
 }
+
+/// 400 tokens of input at this price are 0.002 USD.
+const TARIFF: &str = r#"{"as_of":"2026-11-01T00:00:00.000Z","bands":[{"cache_read":"0","cache_write":"0","from":0,"input":"5","output":"0","to":1440}],"currency":"USD","format":"mandate/tariff/1.0","model":"made-up","provider":"made_up","source":{"kind":"table","ref":"made-up"}}"#;
 
 pub fn approve(tx: &mut Tx<'_>, ledger: &str, run: &str, mode: &str) -> Result<String, Error> {
     let card = card(tx, "Kargo fişlerini eşleştirir. CARDMARK")?;
@@ -407,7 +410,12 @@ pub fn drive(
     };
     let run = run.as_str();
     if !ledger.read(|tx| has(tx, run, "package_approved", ""))? {
-        ledger.write(|tx| approve(tx, &id, run, "live"))?;
+        ledger.write(|tx| {
+            approve(tx, &id, run, "live")?;
+            let tariff = tx.keep(Purpose::Tariff, Class::Internal, &json(TARIFF))?;
+            let data = format!(r#"{{"tariff":{}}}"#, tariff.json().to_canonical());
+            tx.append(run, "tariff_recorded", json(&data))
+        })?;
     }
     let state = ledger.read(|tx| Ok(tx.run(run)?.state()))?;
     if state.is_end() {
@@ -517,11 +525,15 @@ fn step(tx: &mut Tx<'_>, ledger: &str, run: &str, fence: i64) -> Result<Next, Er
                 r#"{"total":{"$currency":"TRY","$money":"1250"}}"#,
             )?;
             let data = format!(
-                r#"{{"attempt":{attempts},"command":"/read","cost":{{"spend":{{"USD":"0.002"}},"tokens":412}},"fault":null,"outcome":"succeeded","result":{result}}}"#
+                r#"{{"attempt":{attempts},"command":"/read","cost":{{"by_kind":{{"cache_read":2,"cache_write":0,"input":400,"output":10}},"spend":{{"USD":"0.002"}},"tokens":412}},"fault":null,"outcome":"succeeded","result":{result}}}"#
             );
             return say(tx, "command_completed", &data);
         }
-        let request = slot(tx, Purpose::Request, r#"{"text":"REQUESTMARK"}"#)?;
+        let request = slot(
+            tx,
+            Purpose::Request,
+            r#"{"model":"made-up","provider":"made_up","text":"REQUESTMARK"}"#,
+        )?;
         let attempt = attempts + 1;
         let data = format!(
             r#"{{"attempt":{attempt},"command":"/read","kind":"infer","request":{request},"reserved":{reserved}}}"#
