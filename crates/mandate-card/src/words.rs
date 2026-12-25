@@ -3,7 +3,7 @@ use mandate_runtime::Json;
 
 /// The arrangement of the lines. A change of it needs a new number, so that a
 /// text made before is never taken for one made now.
-const LAYOUT: &str = "1";
+const LAYOUT: &str = "2";
 
 macro_rules! words {
     ($($name:ident: $english:literal,)*) => {
@@ -115,21 +115,32 @@ words! {
     writes_new: "Only new files. It replaces no file that is there.",
     adapters: "Other programs it uses",
     adapter: "{0}, version {1}, {2}",
-    adapter_local: "sends no data out of this computer",
-    adapter_sends: "sends data to {0} in {1}, at {2}",
+    adapter_local: "says that it sends no data out of this computer; nothing holds it to that",
+    adapter_sends: "says that it sends data to {0} in {1}, at {2}; nothing holds it to that",
     adapter_final: "{0} cannot be undone",
-    adapter_secret: "uses the entry {0} of the safe of this computer as {1}",
+    adapter_secret: "uses the secret {0} of this computer as {1}",
     model: "The model it asks",
     model_name: "{0} from {1}, at {2}",
     model_revision: "Exactly {0}. An answer from another one stops the run.",
     model_no_revision: "The service gives no exact name. A change of the model behind this name is not noticed.",
-    model_local: "It runs on this computer.",
+    model_recorded: "No model. The answers come from a file with recorded answers, {0}.",
+    model_effort: "It is asked to work at the effort {0}.",
+    model_usual_effort: "It works at its usual effort.",
+    model_length: "One answer has at most {0} tokens.",
+    model_secret: "It uses the secret {0} of this computer.",
+    model_ollama: "Data goes to the program Ollama on this computer. Before and after each answer the list of Ollama has to say that the model is here.",
+    model_unproven: "Data goes to a program on this computer. Nobody can see here whether it hands the data on to another computer.",
     model_sends: "Data goes to {0} in {1}.",
+    model_places: "Mandate does not check whether {0} also works on it in other countries.",
+    model_global: "The request lets {0} work on it in any country.",
+    model_before: "Nothing is sent there, not even to count its tokens, before a card like this one is signed.",
+    model_step: "The step {0} asks another model:",
     model_class: "It is given data up to {0}.",
     model_told: "It is told: {0}",
     model_given: "It is given, for each row: {0}",
     limits: "Limits of one run",
     limit: "{0}: {1}",
+    spend_estimate: "The money for the model that is counted here in TRY is an estimate. The service sends its bill in its own currency.",
     minutes: "minutes of work",
     questions: "Questions to people",
     questions_none: "It asks no question.",

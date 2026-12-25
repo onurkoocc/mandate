@@ -255,6 +255,14 @@ pub trait Model {
         SHARE
     }
 
+    /// Whether a model without a destination surely stays on this computer.
+    /// One that may hand the question to another computer needs the approval
+    /// that a model elsewhere needs.
+    fn stays(&self, binding: &Json) -> bool {
+        let _ = binding;
+        true
+    }
+
     /// What left this computer for the last request, once.
     fn sent(&self) -> Option<Sent> {
         None

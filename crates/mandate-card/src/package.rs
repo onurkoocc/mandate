@@ -65,12 +65,20 @@ struct File<'p> {
     name: String,
 }
 
+/// What a model is told and given.
+struct Told<'p> {
+    /// The name of its step, when the step is nothing else.
+    step: Option<&'p str>,
+    prompt: String,
+    give: String,
+}
+
 /// What stands in the workflow.
 #[derive(Default)]
 struct Found<'p> {
     questions: Vec<Question<'p>>,
     files: Vec<File<'p>>,
-    told: Vec<(String, String)>,
+    told: Vec<Told<'p>>,
     stops: Vec<String>,
 }
 
@@ -93,6 +101,12 @@ impl<'p> Reader<'p> {
 
     fn found(&self) -> Found<'p> {
         let mut found = Found::default();
+        let mut steps: Vec<(&Expr, &str)> = Vec::new();
+        walk::steps(&self.workflow.body, &mut |step| {
+            if let StepKind::Let { name, value } = &step.kind {
+                steps.push((value, name));
+            }
+        });
         walk::body(&self.workflow.body, &mut |e| match &e.kind {
             ExprKind::Verify { against, .. } => self.verify(against, &mut found),
             ExprKind::Stop { reason } => found.stops.push(print_expr(reason)),
@@ -108,9 +122,16 @@ impl<'p> Reader<'p> {
                         text: said(named.get("question")),
                     });
                 }
-                "infer_each" => found
-                    .told
-                    .push((said(named.get("prompt")), said(named.get("give")))),
+                "infer_each" => {
+                    let mut steps = steps.iter();
+                    found.told.push(Told {
+                        step: steps
+                            .find(|(value, _)| std::ptr::eq(*value, e))
+                            .map(|(_, name)| *name),
+                        prompt: said(named.get("prompt")),
+                        give: said(named.get("give")),
+                    });
+                }
                 name if library::writes(name) => found.files.push(File {
                     adapter: library::owner(name).unwrap_or_default(),
                     operation: name,
@@ -180,7 +201,57 @@ fn adapters(given: &Given<'_>) -> Option<Vec<Adapter>> {
     Some(all)
 }
 
+/// What a card can show. With another member nobody could see all of what is
+/// signed, so there is no card.
+fn is_known(given: &Given<'_>) -> bool {
+    let has_only = |json: &Json, known: &[&str]| match json {
+        Json::Object(all) => all.keys().all(|name| known.contains(&name.as_str())),
+        _ => false,
+    };
+    let model = |json: &Json| {
+        json == &Json::Null
+            || has_only(
+                json,
+                &[
+                    "destination",
+                    "effort",
+                    "endpoint",
+                    "max_output_tokens",
+                    "model",
+                    "provider",
+                    "revision",
+                    "secret",
+                ],
+            )
+    };
+    has_only(
+        given.binding,
+        &[
+            "format",
+            "model",
+            "models_by_step",
+            "package",
+            "roles",
+            "secrets",
+        ],
+    ) && has_only(
+        given.package,
+        &[
+            "adapters",
+            "assurance",
+            "format",
+            "isolation",
+            "libraries",
+            "program",
+        ],
+    ) && model(get(given.binding, "model"))
+        && members(given.binding, "models_by_step").all(|(_, one)| model(one))
+}
+
 pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
+    if !is_known(given) {
+        return None;
+    }
     let program = read_ir(given.program.to_canonical().as_bytes()).ok()?;
     let mut workflows = program.defs.iter();
     let (name, workflow) = workflows.find_map(|(name, d)| match &d.kind {
@@ -214,7 +285,7 @@ pub(crate) fn card(given: &Given<'_>, words: &Words) -> Option<String> {
     let asked = asked.count();
     places(&mut out, &reader, &found, asked);
     programs(&mut out, given, &adapters);
-    model(&mut out, given, &reader, &found);
+    models(&mut out, given, &reader, &found);
     limits(&mut out, &reader);
     questions(&mut out, given, &reader, &found, &adapters, asked);
     rules(&mut out, &reader, &found);
@@ -330,35 +401,76 @@ fn programs(out: &mut Lines<'_>, given: &Given<'_>, adapters: &[Adapter]) {
     }
 }
 
-fn model(out: &mut Lines<'_>, given: &Given<'_>, reader: &Reader<'_>, found: &Found<'_>) {
+/// One model: who it is, how it is asked and where the data goes.
+fn model(out: &mut Lines<'_>, indent: usize, model: &Json) {
     let words = out.words;
-    let model = get(given.binding, "model");
-    if model == &Json::Null {
+    let provider = text(model, "provider");
+    if provider == "recorded" {
+        return out.put(indent, words.model_recorded, &[text(model, "revision")]);
+    }
+    let with = ["model", "provider", "endpoint"].map(|name| text(model, name));
+    out.put(indent, words.model_name, &with);
+    match text(model, "revision") {
+        "" => out.put(indent, words.model_no_revision, &[]),
+        revision => out.put(indent, words.model_revision, &[revision]),
+    }
+    match text(model, "effort") {
+        "" => out.put(indent, words.model_usual_effort, &[]),
+        effort => out.put(indent, words.model_effort, &[effort]),
+    }
+    let most = number(model, "max_output_tokens").to_string();
+    out.put(indent, words.model_length, &[&most]);
+    if let Json::Text(secret) = get(model, "secret") {
+        out.put(indent, words.model_secret, &[secret]);
+    }
+    let to = get(model, "destination");
+    let company = text(to, "company");
+    if to != &Json::Null {
+        out.put(indent, words.model_sends, &[company, text(to, "country")]);
+        let places = if provider == "anthropic" {
+            words.model_global
+        } else {
+            words.model_places
+        };
+        out.put(indent, places, &[company]);
+    }
+    if to == &Json::Null && provider == "ollama" {
+        return out.put(indent, words.model_ollama, &[]);
+    }
+    if to == &Json::Null {
+        out.put(indent, words.model_unproven, &[]);
+    }
+    out.put(indent, words.model_before, &[]);
+}
+
+fn models(out: &mut Lines<'_>, given: &Given<'_>, reader: &Reader<'_>, found: &Found<'_>) {
+    let words = out.words;
+    let usual = get(given.binding, "model");
+    if usual == &Json::Null {
         return;
     }
     out.part(words.model, &[]);
-    let with = ["model", "provider", "endpoint"].map(|name| text(model, name));
-    out.put(1, words.model_name, &with);
-    match text(model, "revision") {
-        "" => out.put(1, words.model_no_revision, &[]),
-        revision => out.put(1, words.model_revision, &[revision]),
-    }
-    match get(model, "destination") {
-        Json::Null => out.put(1, words.model_local, &[]),
-        to => out.put(
-            1,
-            words.model_sends,
-            &[text(to, "company"), text(to, "country")],
-        ),
-    }
     for cap in &reader.workflow.caps {
         if let CapabilityKind::Infer { max_class } = &cap.kind {
             out.put(1, words.model_class, &[class(*max_class, words)]);
         }
     }
-    for (prompt, give) in &found.told {
-        out.put(1, words.model_told, &[prompt]);
-        out.put(1, words.model_given, &[give]);
+    let own: Vec<_> = members(given.binding, "models_by_step").collect();
+    let is_own = |told: &Told<'_>| own.iter().any(|(step, _)| told.step == Some(*step));
+    let told = |out: &mut Lines<'_>, indent: usize, told: &Told<'_>| {
+        out.put(indent, words.model_told, &[&told.prompt]);
+        out.put(indent, words.model_given, &[&told.give]);
+    };
+    model(out, 1, usual);
+    for one in found.told.iter().filter(|one| !is_own(one)) {
+        told(out, 1, one);
+    }
+    for (step, its) in &own {
+        out.put(1, words.model_step, &[step]);
+        model(out, 2, its);
+        for one in found.told.iter().filter(|one| one.step == Some(*step)) {
+            told(out, 2, one);
+        }
     }
 }
 
@@ -377,6 +489,9 @@ fn limits(out: &mut Lines<'_>, reader: &Reader<'_>) {
     if let Some(spend) = &budget.spend {
         let amount = format!("{} {}", spend.amount, spend.currency);
         out.put(1, words.limit, &[words.spend, &amount]);
+        if spend.currency == "TRY" {
+            out.put(1, words.spend_estimate, &[]);
+        }
     }
 }
 

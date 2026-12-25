@@ -149,6 +149,11 @@ pub(crate) fn model_of<'b>(binding: &'b Json, step: &str) -> &'b Json {
     }
 }
 
+/// Whether what this model is asked may leave this computer.
+pub(crate) fn leaves(model: &Json, outside: &Outside<'_>) -> bool {
+    model != &NULL && (get(model, "destination") != &NULL || !outside.model.stays(model))
+}
+
 pub(crate) fn installed_digest(kit: &Kit, adapter: &str) -> String {
     let known = kit.adapters.get(adapter);
     known.map_or_else(String::new, |one| one.digest.clone())
@@ -1014,13 +1019,13 @@ impl Drive<'_, '_, '_> {
         Ok(None)
     }
 
-    /// The leave to send one request to a model, or `None` when that is not on
-    /// this computer and no approval counts for it now. The journal names each
+    /// The leave to send one request to a model, or `None` when data may
+    /// leave this computer for it and no approval counts for it now. The journal names each
     /// approval that data leaves on.
     fn permit(&mut self, model: &Json) -> Result<Option<Permit>, Stop> {
         let kit = Rc::clone(&self.kit);
         let accepted = &kit.accepted;
-        if get(model, "destination") != &NULL {
+        if leaves(model, self.outside) {
             let settings = self.settings;
             let found = self.journal.read(|tx| {
                 crate::start::leave(tx, accepted, settings).map_err(crate::engine::stored)

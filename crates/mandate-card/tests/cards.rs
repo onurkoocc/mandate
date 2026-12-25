@@ -172,9 +172,90 @@ fn a_package_is_shown_with_what_it_may_do_and_how_often_it_asks() {
     assert_eq!(card("live", &[]), None);
     assert_eq!(card("test", &manifests), None);
     assert_eq!(
-        live.template, "sha256:3f86926513dcba4f58c037ebeb77104d00da6e991d3a6b22f2d4d72939b9b5eb",
+        live.template, "sha256:0a9d129e97f2ac04172b774c21798060047076de43a15bdc56c2177c53322be5",
         "a card that reads otherwise needs another LAYOUT or other words, and this digest"
     );
+}
+
+/// The card of the claims program with other models in its binding.
+fn asks(model: &str, more: &str) -> Option<String> {
+    let text = PROGRAM.replace(
+        "  let same = check(",
+        "  let again = infer_each(c.rows, as: Read, give: r => r.no, prompt: \"Look again.\")\n  \
+         ignore(again.done, \"compared\")\n  ignore(again.failed, \"compared\")\n  let same = check(",
+    );
+    let (reading, _) = compile_text(text.as_bytes()).unwrap();
+    let manifest = json(include_str!("csv.json"));
+    let digest = mandate_lang::canonical::digest("mandate/adapter/1.0", &manifest);
+    let whole = format!(
+        r#"{{"adapters":{{"adapters.csv":{{"manifest":"{}","version":"1.0.0"}}}},"assurance":{{"retest":"stop","sample_rows":3,"supervised_runs":1}}}}"#,
+        digest.as_str()
+    );
+    let binding = include_str!("binding.json");
+    let (before, rest) = binding.split_once("\"model\":").unwrap();
+    let (_, after) = rest.split_once("},").unwrap();
+    let binding = format!("{before}\"model\":{model},{more}{after}");
+    let card = package(
+        &json(&whole),
+        &to_json(&reading.program),
+        &json(&binding),
+        &[manifest],
+        "live",
+        Kept::Software,
+        LOCALE,
+    );
+    card.map(|card| card.text)
+}
+
+const LOCAL: &str = r#"{"provider":"ollama","endpoint":"http://localhost:1/v1","model":"small:1","revision":"3f1c","effort":null,"max_output_tokens":2000,"secret":null,"destination":null}"#;
+const AWAY: &str = r#"{"provider":"anthropic","endpoint":"https://models.example/v1","model":"large","revision":null,"effort":"high","max_output_tokens":77,"secret":"model.anthropic","destination":{"company":"Made-up Inc.","country":"US"}}"#;
+
+#[test]
+fn a_card_shows_all_that_the_binding_says_of_each_model() {
+    let steps = format!("\"models_by_step\":{{\"again\":{AWAY}}},");
+    let card = asks(LOCAL, &steps).unwrap();
+    let (first, again) = card
+        .split_once("  The step again asks another model:\n")
+        .unwrap();
+    for part in [
+        "small:1 from ollama",
+        "Exactly 3f1c.",
+        "Ollama on this computer",
+        "told: Read",
+    ] {
+        assert!(first.contains(part), "{part}: {first}");
+    }
+    for part in [
+        "    large from anthropic, at https://models.example/v1\n",
+        "at the effort high.",
+        "at most 77 tokens.",
+        "the secret model.anthropic of",
+        "Data goes to Made-up Inc. in US.",
+        "in any country",
+        "not even to count its tokens",
+        "told: Look again.",
+    ] {
+        assert!(again.contains(part), "{part}: {again}");
+        assert!(!first.contains(part), "{part}: {first}");
+    }
+    let studio = LOCAL.replace("ollama", "lmstudio");
+    let card = asks(&studio, "").unwrap();
+    assert!(card.contains("Nobody can see here whether"), "{card}");
+    let recorded = asks(&LOCAL.replace("ollama", "recorded"), "").unwrap();
+    assert!(
+        recorded.contains("No model. The answers come from a file with recorded answers, 3f1c.")
+    );
+    assert!(!recorded.contains("Data goes to"), "{recorded}");
+}
+
+#[test]
+fn what_no_card_can_show_gets_no_card() {
+    assert!(asks(LOCAL, "").is_some());
+    let more = LOCAL.replace("\"effort\"", "\"made_up\":1,\"effort\"");
+    assert_eq!(asks(&more, ""), None);
+    assert_eq!(asks(LOCAL, "\"made_up\":1,"), None);
+    let steps = format!("\"models_by_step\":{{\"again\":{more}}},");
+    assert_eq!(asks(LOCAL, &steps), None);
 }
 
 #[test]

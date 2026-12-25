@@ -198,21 +198,45 @@ fn each_step_asks_its_own_model_at_its_own_price() {
 }
 
 #[test]
-fn a_card_that_cannot_show_the_model_of_each_step_is_not_made() {
+fn the_card_shows_the_model_of_each_step() {
     let (computer, key) = (Computer::new("card"), Key::new(1));
     let package = package(&computer);
     let one = model("small", "null", "null");
+    let again = model("large", OUT, "null");
     let mut engine = computer.engine(&[&key], None);
-    let mut shown = |again: Option<&str>| {
-        let form = Form::Package {
-            package: &package,
-            binding: &bound(&package, &key, &one, again),
-            mode: "live",
-        };
-        refused(engine.prepare("ana", &form))
+    let form = Form::Package {
+        package: &package,
+        binding: &bound(&package, &key, &one, Some(&again)),
+        mode: "live",
     };
-    assert_eq!(shown(None), "nothing refused it");
-    assert_eq!(shown(Some(&one)), "models_by_step");
+    let card = engine.prepare("ana", &form).unwrap().card;
+    for part in ["small from", "The step again", "large from"] {
+        assert!(card.contains(part), "{part}: {card}");
+    }
+}
+
+#[test]
+fn a_model_that_may_hand_the_question_on_needs_the_approval_of_one_elsewhere() {
+    let (computer, key) = (Computer::new("hands_on"), Key::new(1));
+    computer.hands_on.set(true);
+    let package = package(&computer);
+    let binding = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    let input = rows(&["A-1"]);
+    for mode in ["test", "dry_run", "supervised", "live"] {
+        let begun = engine.start(&package, &binding, &tariffs, mode, &input);
+        assert_eq!(refused(begun), "egress_not_approved", "{mode}");
+    }
+    assert!(computer.asked.borrow().is_empty());
+    approve(&mut engine, &package, &binding, "supervised", &key);
+    computer.answers.borrow_mut().push_back(read(10, 5));
+    let begun = engine.start(&package, &binding, &tariffs, "test", &input);
+    let begun = begun.unwrap();
+    assert_eq!(begun.state, "succeeded");
+    let events = journal(&mut engine, &begun.run);
+    assert_eq!(count(&events, "x_egress"), 1);
+    assert!(computer.asked.borrow()[0].2.decision.is_some());
 }
 
 #[test]
