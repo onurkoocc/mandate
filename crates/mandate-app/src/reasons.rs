@@ -752,7 +752,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "sign_again",
-        "The newest approval for this mode is from before a person read what the new model does differently, so whoever signed did not know it. Nothing was written. Read the card and sign again with `approve`, for a live run with `--mode live`.",
+        "The newest approval for this mode is from before a person read what the new model does differently, so whoever signed did not know it. Nothing was asked or written. Read the card and sign again with `approve`, for a live run with `--mode live`. A run that had started goes on after that, or ends with `cancel`.",
     ),
     (
         "slice_range",

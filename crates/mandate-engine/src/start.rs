@@ -356,6 +356,23 @@ pub(crate) fn leave(
     }
 }
 
+/// Refuses to take up a run that writes when the approval that it stands on lets
+/// no run write any more and no other one covers it. A run that is being
+/// cancelled sends nothing new and may end.
+pub(crate) fn goes_on(tx: &mut Tx<'_>, run: &str, settings: &Settings) -> Result<(), Error> {
+    let known = tx.run(run)?;
+    let accepted = known.accepted().clone();
+    if known.is_stopping() || !writes(text(&accepted, "mode")) {
+        return Ok(());
+    }
+    let stands_on = crate::decide::log_of(tx, run)?.leave;
+    let counts = stands_on.is_none_or(|id| !settings.uncounted.contains(&id));
+    if counts || leave(tx, &accepted, settings)?.is_some() {
+        return Ok(());
+    }
+    refuse("sign_again")
+}
+
 /// The steps of `decision.md` for one envelope on this computer.
 pub(crate) fn judge(
     envelope: &Json,
