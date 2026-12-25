@@ -506,9 +506,8 @@ impl<'a> Engine<'a> {
                             && !waits.any(|wait| is_over(json::get(&wait.data, "deadline")))
                     }
                     State::AttentionRequired => {
-                        let settled = run.actions().values().any(|action| action.visits > 0)
-                            && run.actions().values().all(|action| action.open.is_empty());
-                        !(settled && was_settled(run))
+                        let log = decide::log_of(tx, &info.run)?;
+                        log.attention != "open_actions" || !log.open_actions().is_empty()
                     }
                     _ => true,
                 };
@@ -620,15 +619,6 @@ impl<'a> Engine<'a> {
         };
         Ok(runs.into_iter().map(report).collect())
     }
-}
-
-/// Whether a person answered the last question about a write, so that the run
-/// goes on by itself.
-fn was_settled(run: &mandate_ledger::Run) -> bool {
-    let mut waits = run.waits().values();
-    waits.any(|wait| {
-        json::text(&wait.data, "kind") == "reconcile" && !wait.open && wait.decision.is_some()
-    })
 }
 
 /// Erases the payloads whose retention time is over in every run that cites
