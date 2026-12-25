@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.2" office:mimetype="application/vnd.oasis.opendocument.text">
+<office:styles><style:default-style style:family="paragraph"><style:text-properties style:font-name="DejaVu Sans" fo:font-family="DejaVu Sans" fo:font-size="11pt"/></style:default-style></office:styles>
+<office:automatic-styles>
+<style:style style:name="Bar" style:family="paragraph"><style:paragraph-properties fo:background-color="#ffffff"/><style:text-properties fo:color="#ffffff"/></style:style>
+</office:automatic-styles>
+<office:body><office:text>
+<text:p>FATURA</text:p>
+<text:p>Fatura No: ORN2026000000017</text:p>
+<text:p>Satıcı: Uydurma Kırtasiye Ltd. Şti.</text:p>
+<text:p>Çizgili defter<text:tab/><text:tab/>450,00 TL</text:p>
+<text:p>İğne, ağ ve şömiz<text:tab/><text:tab/>784,56 TL</text:p>
+<text:p text:style-name="Bar">Genel Toplam: 1.234,56 TL</text:p>
+</office:text></office:body></office:document>

@@ -6,21 +6,51 @@ mod font;
 mod layout;
 mod object;
 mod page;
+mod paint;
+mod seen;
+mod signs;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::rc::Rc;
 
 use crate::{FileFault, Limits};
 use file::{Pdf, broken, unsupported};
 use font::Font;
-use object::{Dict, Obj};
-use page::{Matrix, Page};
+use object::{Dict, Lexer, Obj};
+use page::Page;
+use seen::{Frame, Pictures, common, is_empty};
+
+/// A page with pictures or drawn letters, and how they meet its text.
+pub(crate) struct WithPictures {
+    page: usize,
+    meet: Pictures,
+}
+
+impl fmt::Display for WithPictures {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.page)?;
+        let picture = if self.meet.is_over {
+            Some("text under a picture")
+        } else if self.meet.is_below {
+            Some("text on a picture")
+        } else {
+            None
+        };
+        let drawn = self.meet.is_drawn.then_some("drawings that may be letters");
+        let meet: Vec<&str> = picture.into_iter().chain(drawn).collect();
+        if meet.is_empty() {
+            return Ok(());
+        }
+        write!(f, " ({})", meet.join("; "))
+    }
+}
 
 /// The text of a file, and the pages with something that is no text.
 #[derive(Default)]
 pub(crate) struct Found {
     pub text: String,
-    pub pictures: Vec<usize>,
+    pub pictures: Vec<WithPictures>,
     pub remarks: Vec<usize>,
 }
 
@@ -105,18 +135,98 @@ fn hides_layers(pdf: &Pdf<'_>, root: &Dict) -> Result<bool, FileFault> {
     let Some(first) = pdf.dict(&layers, "D")? else {
         return Ok(false);
     };
-    let is_off = pdf.get(&first, "BaseState")?.name() == Some("OFF");
-    Ok(is_off || !pdf.list(&first, "OFF")?.is_empty())
+    if pdf.get(&first, "BaseState")?.name() == Some("OFF") || !pdf.list(&first, "OFF")?.is_empty() {
+        return Ok(true);
+    }
+    if pdf.list(&first, "AS")?.is_empty() {
+        return Ok(false);
+    }
+    for layer in pdf.list(&layers, "OCGs")? {
+        let Obj::Dict(layer) = layer else {
+            continue;
+        };
+        let usage = pdf.dict(&layer, "Usage")?.unwrap_or_default();
+        let view = pdf.dict(&usage, "View")?.unwrap_or_default();
+        if pdf.get(&view, "ViewState")?.name() == Some("OFF") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
-fn area(pdf: &Pdf<'_>, page: &Dict) -> Result<[f64; 4], FileFault> {
+/// What is shown of a page.
+fn area(pdf: &Pdf<'_>, page: &Dict) -> Result<Frame, FileFault> {
+    let mut shown = None;
     for name in ["CropBox", "MediaBox"] {
         let numbers: Vec<f64> = pdf.list(page, name)?.iter().filter_map(Obj::num).collect();
         if let [a, b, c, d] = numbers.as_slice() {
-            return Ok([a.min(*c), b.min(*d), a.max(*c), b.max(*d)]);
+            let frame = [a.min(*c), b.min(*d), a.max(*c), b.max(*d)];
+            shown = Some(shown.map_or(frame, |shown| common(shown, frame)));
         }
     }
-    Err(broken("a page without a size"))
+    shown
+        .filter(|shown| !is_empty(*shown))
+        .ok_or_else(|| broken("a page without a size"))
+}
+
+/// What a field on a page shows, when it is not empty.
+enum Field {
+    Nothing,
+    /// The words of a button or a signature.
+    Words,
+    Value,
+}
+
+fn field(pdf: &Pdf<'_>, widget: &Dict) -> Result<Field, FileFault> {
+    let flags = pdf.get(widget, "F")?.count().unwrap_or(0);
+    if flags & 0b10_0010 != 0 {
+        return Ok(Field::Nothing);
+    }
+    let looks = pdf.dict(widget, "AP")?.unwrap_or_default();
+    let mut look = looks.get("N").cloned().unwrap_or(Obj::Null);
+    if pdf.stream(&look)?.is_none()
+        && let Obj::Dict(states) = pdf.see(&look)?
+    {
+        let state = pdf.get(widget, "AS")?;
+        let state = state.name().and_then(|name| states.get(name));
+        look = state.cloned().unwrap_or(Obj::Null);
+    }
+    let Some(look) = pdf.stream(&look)? else {
+        return Ok(Field::Nothing);
+    };
+    let steps = pdf.unpack(&look)?;
+    let mut lexer = Lexer::new(&steps, 0);
+    let mut has_words = false;
+    while let Some(object) = lexer.next() {
+        has_words |= match object {
+            Obj::Str(text) => has_letters(&text),
+            Obj::Arr(items) => items
+                .iter()
+                .any(|item| matches!(item, Obj::Str(text) if has_letters(text))),
+            Obj::Op(op) => op == "Do",
+            _ => false,
+        };
+    }
+    if !has_words {
+        return Ok(Field::Nothing);
+    }
+    let mut at = widget.clone();
+    for _ in 0..16 {
+        match pdf.get(&at, "FT")?.name() {
+            Some("Sig" | "Btn") => return Ok(Field::Words),
+            Some(_) => break,
+            None => {}
+        }
+        match pdf.dict(&at, "Parent")? {
+            Some(parent) => at = parent,
+            None => break,
+        }
+    }
+    Ok(Field::Value)
+}
+
+fn has_letters(text: &[u8]) -> bool {
+    text.iter().any(|byte| !matches!(byte, 0 | 32))
 }
 
 /// The text of the file.
@@ -133,6 +243,7 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits) -> Result<Found, FileFault> {
     }
     let mut fonts: BTreeMap<u32, Rc<Font>> = BTreeMap::new();
     let mut steps = limits.steps;
+    let mut compared = limits.steps.saturating_mul(100);
     let mut found = Found::default();
     let mut texts = Vec::new();
     for (number, dict) in (1_usize..).zip(pages(&pdf, &root, limits)?) {
@@ -146,23 +257,37 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits) -> Result<Found, FileFault> {
             _ => return Err(unsupported("a page turned by an odd angle")),
         };
         let resources = pdf.dict(&dict, "Resources")?.unwrap_or_default();
-        let mut page = Page::new(&pdf, &mut fonts, &mut steps, shown);
-        page.draw(&content(&pdf, &dict)?, &resources, Matrix::ONE, 0)?;
-        let text = layout::lines(&page.pieces, turn);
+        let unit = pdf.get(&dict, "UserUnit")?.num().filter(|unit| *unit > 0.0);
+        let mut page = Page::new(&pdf, &mut fonts, &mut steps, shown, unit.unwrap_or(1.0));
+        page.whole(&content(&pdf, &dict)?, &resources)?;
+        let upright = match turn {
+            0 => 0,
+            90 => 1,
+            180 => 2,
+            _ => 3,
+        };
+        let meet = page.judge(upright, &mut compared)?;
+        let text = layout::lines(&page.pieces, turn)?;
         if text.is_empty() && (page.pictures > 0 || page.drawings > 0) {
             return Err(FileFault::new("pdf_unread_page", number.to_string()));
         }
-        if page.pictures > 0 {
-            found.pictures.push(number);
+        if page.pictures > 0 || meet.is_drawn {
+            found.pictures.push(WithPictures { page: number, meet });
         }
         for remark in pdf.list(&dict, "Annots")? {
             let Obj::Dict(remark) = remark else {
                 continue;
             };
             let kind = pdf.get(&remark, "Subtype")?;
-            if !matches!(kind.name(), Some("Link" | "Popup" | "Widget"))
-                && found.remarks.last() != Some(&number)
-            {
+            let is_noted = match kind.name() {
+                Some("Widget") => match field(&pdf, &remark)? {
+                    Field::Value => return Err(FileFault::new("pdf_form", "")),
+                    Field::Words => true,
+                    Field::Nothing => false,
+                },
+                kind => !matches!(kind, Some("Link" | "Popup")),
+            };
+            if is_noted && found.remarks.last() != Some(&number) {
                 found.remarks.push(number);
             }
         }

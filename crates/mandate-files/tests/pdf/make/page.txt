@@ -1,0 +1,6 @@
+FATURA
+Fatura No: ORN2026000000017
+Satıcı: Uydurma Kırtasiye Ltd. Şti.
+Çizgili defter  450,00 TL
+İğne, ağ ve şömiz  784,56 TL
+Genel Toplam: 1.234,56 TL
