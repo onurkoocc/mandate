@@ -10,4 +10,7 @@ released.
 name the file system, the environment, a process, the network, a clock or a
 standard stream. A new crate is checked unless the test names it.
 The network is stricter: only `mandate-net` may name `std::net` or depend on the
-HTTP and TLS crates, and no other crate is exempted.
+HTTP and TLS crates, and no other crate is exempted. A new outside dependency of
+any other crate fails until the test names it; so does a dependency on
+`mandate-net`. A `net` or `socket` feature and a `pub use` in `mandate-net`
+always fail.

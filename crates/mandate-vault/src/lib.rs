@@ -1,4 +1,8 @@
 //! The key vault of Mandate 1.0. It is empty so far.
+//!
+//! On Linux its D-Bus client can also connect over TCP or start a process, as
+//! the address in the environment says. The vault has to refuse every address
+//! that is not `unix:` before it connects.
 
 use chacha20poly1305 as _;
 use getrandom as _;

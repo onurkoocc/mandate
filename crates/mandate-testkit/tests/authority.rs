@@ -18,9 +18,16 @@
 //!
 //! `std::net` has no such exemption: only `mandate-net` may name it. In every
 //! other crate all code outside `tests/` is scanned for it, with `main.rs`,
-//! `build.rs` and the crates of `EXCLUDED`. `Cargo.lock` is read as well: only
-//! `mandate-net` depends on the HTTP and TLS crates, and no crate that would
-//! bring OpenSSL or a second network stack is in it.
+//! `build.rs` and the crates of `EXCLUDED`. `Cargo.lock` is read as well: a
+//! crate other than `mandate-net` depends on no outside crate that `DIRECT`
+//! does not name for it, nor on `mandate-net` itself, and no crate that would
+//! bring OpenSSL or a second network stack is locked. The manifests turn on no
+//! feature named `net` or `socket`, which `Cargo.lock` does not show. And
+//! `mandate-net` passes no name of another crate on: it holds no `pub use`,
+//! `pub extern crate` or `pub type`.
+//!
+//! This finds a slip, not a disguise: a path put together by a macro is not
+//! seen, nor is what a public function of `mandate-net` hands out.
 //!
 //! The workspace has no `clippy.toml`, so no `disallowed-methods` rule backs
 //! this up.
@@ -61,7 +68,55 @@ const GRANTED: &[(&str, &[&str])] = &[
     ("mandate-net", &["std::net", "Instant"]),
 ];
 
+/// The outside crates that each crate may depend on, for its tests and its
+/// build too. A new one fails until it is put here: look first at whether it can
+/// open a connection. The crates of `crates/` are free to each other, but
+/// `mandate-net` has to be named. `mandate-net` itself is not checked.
+const DIRECT: &[(&str, &[&str])] = &[
+    (
+        "mandate-app",
+        &[
+            "ed25519-compact",
+            "getrandom",
+            "nix",
+            "portable-pty",
+            "sha2",
+        ],
+    ),
+    ("mandate-conformance", &["ed25519-compact", "sha2"]),
+    (
+        "mandate-engine",
+        &["crypto-bigint", "ed25519-compact", "p256", "sha2"],
+    ),
+    ("mandate-host", &["nix", "process-wrap", "sha2"]),
+    ("mandate-lang", &["ed25519-compact", "sha2"]),
+    ("mandate-ledger", &["ed25519-compact", "rusqlite", "sha2"]),
+    ("mandate-proof", &["ed25519-compact"]),
+    ("mandate-testkit", &["sha2"]),
+    (
+        "mandate-vault",
+        &[
+            "chacha20poly1305",
+            "getrandom",
+            "keyring-core",
+            "secret-service",
+            "windows-native-keyring-store",
+            "zeroize",
+        ],
+    ),
+    (
+        "verify-journal",
+        &["crypto-bigint", "curve25519-dalek", "p256", "sha2"],
+    ),
+];
+
 /// The crates that reach the network, with all that may depend on each.
+///
+/// `secret-service` is an exception to "only `mandate-net` opens a connection":
+/// its `zbus` is built with TCP and with starting a process, and takes the
+/// address of the bus from the environment (`DBUS_SESSION_BUS_ADDRESS`). So
+/// `mandate-vault` has to refuse every address that is not `unix:` before it
+/// connects. It connects to nothing so far.
 const CARRIERS: &[(&str, &[&str])] = &[
     ("aws-lc-rs", &["rustls", "rustls-webpki"]),
     ("rcgen", &["mandate-net"]),
@@ -174,8 +229,8 @@ fn code_only(src: &str) -> String {
                 j += 1;
             }
             if at(j) != Some('"') {
-                out.push(c);
-                i += 1;
+                // A raw identifier: `r#net` is `net`.
+                i = j;
                 continue;
             }
             let hashes = j - i - 1;
@@ -265,21 +320,19 @@ fn findings(code: &str) -> Vec<String> {
         if w != "std" || next != Some("::") {
             continue;
         }
-        // `std::x` or `std::{a, b::c, d::{e}}`: the first segment of each path.
-        let (mut depth, mut first) = (0, true);
+        // `std::x` or `std::{a, b::c, {d::{e}}}`: the first segment of each
+        // path. `groups` holds, for each open group, whether it stands there.
+        let (mut groups, mut first) = (Vec::new(), true);
         for (_, w) in &words[k + 2..] {
             match w.as_str() {
-                "{" => {
-                    depth += 1;
-                    first = depth == 1;
-                }
+                "{" => groups.push(first),
                 "}" => {
-                    depth -= 1;
-                    if depth == 0 {
+                    groups.pop();
+                    if groups.is_empty() {
                         break;
                     }
                 }
-                "," => first = depth == 1,
+                "," => first = groups.last() == Some(&true),
                 "::" => {}
                 segment => {
                     if first && (MODULES.contains(&segment) || segment == "*") {
@@ -289,7 +342,7 @@ fn findings(code: &str) -> Vec<String> {
                         out.push(format!("{line}: std renamed"));
                     }
                     first = false;
-                    if depth == 0 {
+                    if groups.is_empty() {
                         break;
                     }
                 }
@@ -297,6 +350,17 @@ fn findings(code: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Where `code` passes the names of another crate on, as `line: what`.
+fn passed_on(code: &str) -> Vec<String> {
+    let words = words(code);
+    words
+        .iter()
+        .zip(words.iter().skip(1))
+        .filter(|((_, a), (_, b))| a == "pub" && ["use", "extern", "type"].contains(&b.as_str()))
+        .map(|((line, _), (_, b))| format!("{line}: pub {b}"))
+        .collect()
 }
 
 /// What the crate `krate` must not name, of what is found in its file `file`,
@@ -341,10 +405,22 @@ fn locked(lock: &str) -> Vec<(&str, Vec<&str>)> {
         .collect()
 }
 
-/// What `lock` holds against `CARRIERS` and `ABSENT`.
-fn lock_problems(lock: &str) -> Vec<String> {
+/// What `lock` holds against `DIRECT`, `CARRIERS` and `ABSENT`; `members` are
+/// the crates of `crates/`.
+fn lock_problems(lock: &str, members: &[String]) -> Vec<String> {
+    let member = |name: &str| members.iter().any(|m| m == name);
     let mut out = Vec::new();
     for (name, needs) in locked(lock) {
+        let direct = DIRECT
+            .iter()
+            .find(|(krate, _)| *krate == name)
+            .map_or(&[][..], |(_, direct)| direct);
+        for need in &needs {
+            let free = member(need) && *need != "mandate-net";
+            if member(name) && name != "mandate-net" && !free && !direct.contains(need) {
+                out.push(format!("{name} may not depend on {need}"));
+            }
+        }
         if ABSENT.contains(&name) {
             out.push(format!("{name} is locked"));
         }
@@ -355,6 +431,72 @@ fn lock_problems(lock: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// The features of a manifest that open sockets, as `line: feature`. Every word
+/// outside a comment line is looked at, so that no way to write a dependency
+/// (`nix/net`, a table of its own, a rename) is missed.
+fn socket_features(manifest: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (n, line) in manifest.lines().enumerate() {
+        if line.trim_start().starts_with('#') {
+            continue;
+        }
+        for word in line.split(|c: char| !(c.is_alphanumeric() || "_-".contains(c))) {
+            if ["net", "socket"].contains(&word) {
+                out.push(format!("{}: {word}", n + 1));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn no_manifest_turns_on_sockets() {
+    assert_eq!(
+        socket_features("nix = { features = [\"process\", \"net\"] }"),
+        ["1: net"]
+    );
+    assert_eq!(
+        socket_features("[dependencies.nix]\nfeatures = [\n  'socket',\n]"),
+        ["3: socket"]
+    );
+    assert_eq!(socket_features("a = [\"nix/net\"]"), ["1: net"]);
+    assert!(socket_features("# net\nmandate-net = { path = \"../mandate-net\" }").is_empty());
+
+    let mut found = Vec::new();
+    let mut manifests = vec!["Cargo.toml".to_owned()];
+    for krate in subdirectories("crates").expect("the crates directory") {
+        manifests.push(format!("crates/{krate}/Cargo.toml"));
+    }
+    for manifest in manifests {
+        let text = read_text(&manifest).expect("a manifest");
+        found.extend(
+            socket_features(&text)
+                .into_iter()
+                .map(|f| format!("{manifest}:{f}")),
+        );
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn the_network_gate_passes_no_other_crate_on() {
+    let found = |src: &str| passed_on(&code_only(src));
+    assert_eq!(found("pub use ureq;"), ["1: pub use"]);
+    assert_eq!(found("use ureq as u;\npub use u::get;"), ["2: pub use"]);
+    assert_eq!(found("pub extern crate rustls;"), ["1: pub extern"]);
+    assert_eq!(found("pub type A = ureq::Agent;"), ["1: pub type"]);
+    assert!(found("// pub use ureq;\npub(crate) use ureq::Agent; use ureq as _;").is_empty());
+
+    let dir = "crates/mandate-net/src";
+    let files = rust_files(dir);
+    assert!(!files.is_empty(), "no source file was scanned");
+    for file in files {
+        let src = read_text(&format!("{dir}/{file}")).expect("a source file");
+        let found = found(&src);
+        assert!(found.is_empty(), "{dir}/{file}:{}", found.join("\n"));
+    }
 }
 
 #[test]
@@ -376,31 +518,43 @@ fn only_the_network_gate_may_name_std_net() {
 
 #[test]
 fn only_the_network_gate_depends_on_the_network_crates() {
-    let package = |name: &str, needs: &str| {
-        format!("[[package]]\nname = \"{name}\"\ndependencies = [\n \"{needs}\",\n]\n")
+    let members = subdirectories("crates").expect("the crates directory");
+    let one = |name: &str, needs: &str| {
+        let lock = format!("[[package]]\nname = \"{name}\"\ndependencies = [\n \"{needs}\",\n]\n");
+        lock_problems(&lock, &members)
     };
     assert_eq!(
-        lock_problems(&package("mandate-app", "ureq")),
-        ["mandate-app depends on ureq"]
+        one("mandate-app", "minreq"),
+        ["mandate-app may not depend on minreq"]
     );
     assert_eq!(
-        lock_problems(&package("mandate-app", "rustls 0.23.49")),
-        ["mandate-app depends on rustls"]
+        one("mandate-models", "mandate-net"),
+        ["mandate-models may not depend on mandate-net"]
     );
     assert_eq!(
-        lock_problems(&package("openssl-sys", "libc")),
-        ["openssl-sys is locked"]
+        one("mandate-files", "sha2"),
+        ["mandate-files may not depend on sha2"]
     );
-    assert!(lock_problems(&package("mandate-net", "ureq")).is_empty());
+    assert!(one("mandate-app", "nix 0.32.0").is_empty());
+    assert!(one("mandate-app", "mandate-files").is_empty());
+    assert_eq!(
+        one("rusqlite", "rustls 0.23.49"),
+        ["rusqlite depends on rustls"]
+    );
+    assert_eq!(one("openssl-sys", "libc"), ["openssl-sys is locked"]);
+    assert!(one("mandate-net", "ureq").is_empty());
 
     let lock = read_text("Cargo.lock")
         .expect("Cargo.lock")
         .replace('\r', "");
     let names: Vec<&str> = locked(&lock).into_iter().map(|(name, _)| name).collect();
-    for (carrier, _) in CARRIERS {
-        assert!(names.contains(carrier), "{carrier} is not locked");
+    for name in CARRIERS.iter().map(|(carrier, _)| *carrier) {
+        assert!(names.contains(&name), "{name} is not locked");
     }
-    let problems = lock_problems(&lock);
+    for member in &members {
+        assert!(names.contains(&member.as_str()), "{member} is not locked");
+    }
+    let problems = lock_problems(&lock, &members);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
@@ -430,6 +584,13 @@ fn the_scan_finds_what_it_looks_for() {
             "2: eprint!",
             "2: eprintln!"
         ]
+    );
+    assert_eq!(found("std::r#net::TcpStream::connect(a)"), ["1: std::net"]);
+    assert_eq!(found("use r#std::{r#fs as f};"), ["1: std::fs"]);
+    assert_eq!(found("use std::{{net::TcpStream}};"), ["1: std::net"]);
+    assert_eq!(
+        found("use std::{fmt::{self, Write}, {{env}, io::{net, {fs}}}, process};"),
+        ["1: std::env", "1: std::process"]
     );
     assert_eq!(found("use std as s;"), ["1: std renamed"]);
     assert_eq!(found("extern crate std as s;"), ["1: std renamed"]);
