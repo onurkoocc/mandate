@@ -27,7 +27,7 @@ pub struct Fault {
     /// The command it happened in.
     pub command: Option<String>,
     /// More, such as the reason of a `stop`, with its class.
-    pub detail: Option<(Value, Class)>,
+    pub detail: Option<Box<(Value, Class)>>,
 }
 
 impl Stop {
@@ -53,7 +53,12 @@ impl From<mandate_runtime::Fault> for Stop {
 pub struct Halted(pub(crate) Why);
 
 #[derive(Debug)]
-pub(crate) enum Why {}
+pub(crate) enum Why {
+    /// The run rests or has ended; everything is written.
+    Rest,
+    /// Nothing more may be written.
+    Error(Box<crate::Error>),
+}
 
 /// Makes a value of the language from what came from outside, or gives the
 /// name of the reason why it is none.

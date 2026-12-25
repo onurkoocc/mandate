@@ -14,5 +14,5 @@ pub mod eval;
 mod outside;
 pub mod seam;
 
-pub use engine::{Deed, Engine, Error, Form, Prepared, Report, Settings};
+pub use engine::{Alter, Deed, Engine, Error, Form, Prepared, Report, Settings};
 pub use outside::{Adapters, Asked, Call, Called, Found, Model, Outside, Places};

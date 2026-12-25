@@ -104,6 +104,9 @@ pub enum Deed<'a> {
     Reconcile(&'a str),
 }
 
+/// Changes a stored payload, by its commitment, before a replay reads it.
+pub type Alter<'a> = &'a dyn Fn(&str, &Json) -> Json;
+
 /// One worker over one ledger.
 pub struct Engine<'a> {
     outside: Outside<'a>,
@@ -254,11 +257,7 @@ impl<'a> Engine<'a> {
     ///
     /// `replay_diverged:` and the number of the first event that differs, or
     /// `incomplete_replay` when a payload that is needed is erased.
-    pub fn replay(
-        &mut self,
-        run: &str,
-        alter: Option<&dyn Fn(&str, &Json) -> Json>,
-    ) -> Result<Report, Error> {
+    pub fn replay(&mut self, run: &str, alter: Option<Alter<'_>>) -> Result<Report, Error> {
         let _ = (run, alter);
         not_yet()
     }
