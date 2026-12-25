@@ -63,12 +63,12 @@ job_rust() {
   # The runtime that makes the run below loads the bridge, which answers with the Rust compiler's module.
   step "Build the Rust compiler's WebAssembly module"
   npm run build:wasm
-  step "Build verify-journal"
-  cargo build --locked -p verify-journal
+  step "Build the verify-journal of release 1.0.0, which reads the 0.1 exports of the runtime"
+  cargo install --locked --git https://github.com/onurkoocc/mandate --rev 3c4a87d5fb7cca1c2f4ebe23662a1aa8bcd6c54a --root "$RUNNER_TEMP/v1" verify-journal
   step "verify-journal verifies a fresh export of a real run, and finds one event changed"
   fresh="$RUNNER_TEMP/fresh"
   node runtime/scripts/journal-fresh.mjs "$fresh"
-  verify() { cargo run --locked --quiet -p verify-journal -- "$@"; }
+  verify() { "$RUNNER_TEMP/v1/bin/verify-journal" "$@"; }
 
   code=0
   verify "$fresh/export.json" --key "$fresh/key.pem" > "$fresh/rust-report.json" || code=$?
@@ -84,6 +84,12 @@ job_rust() {
   seq="$(cat "$fresh/tampered-seq")"
   grep -A1 '"code": "chain_broken",' "$fresh/rust-tampered.json" | grep -q "\"seq\": $seq\$"
   cmp "$fresh/tampered-report.json" "$fresh/rust-tampered.json"
+
+  code=0
+  cargo run --locked --quiet -p verify-journal -- "$fresh/export.json" --trust vectors/v1/journal/trust.json > "$fresh/refused.json" || code=$?
+  cat "$fresh/refused.json"
+  if [ "$code" -ne 2 ]; then echo "::error::verify-journal on a 0.1 export: exit $code, not 2"; exit 1; fi
+  grep -q '"reason":"unsupported_format"' "$fresh/refused.json"
 
   step "The vectors the built bridge and runtime write are what is committed"
   for script in scripts/*-vectors.mjs; do
@@ -248,14 +254,14 @@ PY
   )
   # CI-only: runtime/test/container.test.ts needs a real Docker engine (MANDATE_CONTAINER=1), and the container has none.
   step "The container sandbox host on a real Docker engine (G05, G07): NOT RUN here, CI only"
-  step "Build verify-journal"
-  cargo build --locked -p verify-journal
+  step "Build the verify-journal of release 1.0.0, which reads the 0.1 exports of the runtime"
+  cargo install --locked --git https://github.com/onurkoocc/mandate --rev 3c4a87d5fb7cca1c2f4ebe23662a1aa8bcd6c54a --root "$RUNNER_TEMP/v1" verify-journal
   step "verify-journal verifies the export of the run in the real sandbox, and finds the event changed in the next"
   ACCEPTANCE="$RUNNER_TEMP/acceptance"
   for f in run.json tampered.json cp.pub.pem tampered-seq; do
     if [ ! -s "$ACCEPTANCE/$f" ]; then echo "::error::the acceptance test left no $f"; exit 1; fi
   done
-  verify() { cargo run --locked --quiet -p verify-journal -- "$@"; }
+  verify() { "$RUNNER_TEMP/v1/bin/verify-journal" "$@"; }
 
   code=0
   verify "$ACCEPTANCE/run.json" --key "$ACCEPTANCE/cp.pub.pem" > "$ACCEPTANCE/rust-report.json" || code=$?
@@ -283,15 +289,15 @@ job_quickstart() {
   npm run build:wasm
   step "Pack the installable tarball"
   node scripts/pack.mjs "$RUNNER_TEMP/pack"
-  step "Build verify-journal"
-  cargo build --locked -p verify-journal
+  step "Build the verify-journal of release 1.0.0, which reads the 0.1 exports of the runtime"
+  cargo install --locked --git https://github.com/onurkoocc/mandate --rev 3c4a87d5fb7cca1c2f4ebe23662a1aa8bcd6c54a --root "$RUNNER_TEMP/v1" verify-journal
   step "Install the tarball as its README says, run the hello example from the installed copy, and time the path mandate init gives"
-  sh scripts/quickstart.sh "$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz" "$RUNNER_TEMP/quickstart" "$PWD/target/debug/verify-journal"
+  sh scripts/quickstart.sh "$RUNNER_TEMP/pack/mandate-$(node scripts/version.mjs).tgz" "$RUNNER_TEMP/quickstart" "$RUNNER_TEMP/v1/bin/verify-journal"
   step "The script verified init's export with verify-journal"
   test -s "$RUNNER_TEMP/quickstart/init/native-report.json"
   step "verify-journal verifies the quickstart's export, and refuses the copy with one byte changed"
   hello="$RUNNER_TEMP/quickstart/hello"
-  verify() { cargo run --locked --quiet -p verify-journal -- "$@"; }
+  verify() { "$RUNNER_TEMP/v1/bin/verify-journal" "$@"; }
 
   code=0
   verify "$hello/export.json" --key "$hello/anchor.pem" > "$hello/rust-report.json" || code=$?

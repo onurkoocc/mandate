@@ -68,8 +68,8 @@ jobs:
       # they find it in the bridge's own wasm/. It is built before the steps that have a secret.
       - name: Build the Rust compiler's WebAssembly module
         run: npm run build:wasm
-      - name: Build verify-journal
-        run: cargo build --locked -p verify-journal
+      - name: Build the verify-journal of release 1.0.0, which reads the 0.1 exports of the runtime
+        run: cargo install --locked --git https://github.com/onurkoocc/mandate --rev 3c4a87d5fb7cca1c2f4ebe23662a1aa8bcd6c54a --root "$RUNNER_TEMP/v1" verify-journal
 
       # The run's directory: its runtime configuration (docs/REFERENCE.md's: the model, the mxc sandbox and the proxy's
       # admin socket, which fixtures/boundary/reach.egress.json names), its database (PGlite, in the directory, which
@@ -141,7 +141,7 @@ jobs:
         run: |
           w="$RUNNER_TEMP/boundary"
           code=0
-          cargo run --locked --quiet -p verify-journal -- "$w/run.json" --key "$w/cp.pub.pem" > "$w/verify.json" 2> "$w/verify.err" || code=$?
+          "$RUNNER_TEMP/v1/bin/verify-journal" "$w/run.json" --key "$w/cp.pub.pem" > "$w/verify.json" 2> "$w/verify.err" || code=$?
           echo "$code" > "$w/verify.exit"
           echo "verify-journal: exit $code"
       - name: Stop the egress proxy
