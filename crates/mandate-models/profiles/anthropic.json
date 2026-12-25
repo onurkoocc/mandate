@@ -1,0 +1,138 @@
+{
+  "provider": "anthropic",
+  "company": "Anthropic",
+  "protocol": "messages",
+  "runs": "outside",
+  "endpoints": [
+    {
+      "url": "https://api.anthropic.com/v1",
+      "factor": "1"
+    }
+  ],
+  "schema": "strict",
+  "limit": "max_tokens",
+  "body": {},
+  "models": [
+    {
+      "name": "claude-opus-5-6",
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "claude-opus-5-5",
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "claude-sonnet-5-6",
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "claude-sonnet-5-5",
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "claude-haiku-5-5",
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium"
+    }
+  ],
+  "revision": "answer",
+  "codes": {
+    "billing_error": "credit",
+    "enforced_spend_limit_reached": "credit",
+    "overloaded_error": "busy",
+    "ramp_limit_exceeded": "busy",
+    "schema_compilation_rate_limit_exceeded": "busy",
+    "timeout_error": "lost"
+  },
+  "statuses": {
+    "529": "busy"
+  },
+  "messages": {
+    "You have reached your specified API usage limits": "credit",
+    "You have reached your specified workspace API usage limits": "credit",
+    "In order to access this model, your organization or workspace must have data retention enabled": "missing"
+  },
+  "share": 2000,
+  "training": "Data that is kept is not used to train models without express permission.",
+  "kept": "Claude Opus 5.6 needs 30 days of retention, unless the organization qualifies for none.",
+  "place": "Data is stored in the United States. A request may be worked on anywhere.",
+  "sources": [
+    {
+      "url": "https://platform.claude.com/docs/en/api/errors",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/build-with-claude/effort",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/models/overview",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/manage-claude/data-residency",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.claude.com/docs/en/manage-claude/api-and-data-retention",
+      "read": "2026-12-25"
+    }
+  ],
+  "unread": [
+    "Whether a request that is answered with 429 or 529 is free: the pages do not say it in words."
+  ]
+}

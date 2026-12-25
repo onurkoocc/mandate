@@ -1,0 +1,114 @@
+{
+  "provider": "gemini",
+  "company": "Google",
+  "protocol": "chat",
+  "runs": "outside",
+  "endpoints": [
+    {
+      "url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "factor": "1"
+    }
+  ],
+  "schema": "strict",
+  "limit": "max_completion_tokens",
+  "body": {},
+  "models": [
+    {
+      "name": "gemini-3.8-flash",
+      "effort": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "gemini-4-hydrogen",
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "gemini-helium",
+      "effort": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "gemini-4-neon",
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "default": "medium"
+    }
+  ],
+  "revision": "none",
+  "codes": {
+    "FAILED_PRECONDITION": "credit",
+    "failed_precondition": "credit",
+    "payment_required": "credit",
+    "model_not_found": "missing"
+  },
+  "statuses": {
+    "503": "busy"
+  },
+  "messages": {},
+  "share": 2000,
+  "training": "With a paid account content is not used to improve products. Without one it is.",
+  "kept": "Logs against abuse are kept for a limited time.",
+  "place": "Data may be stored for a short time in any country where Google has facilities.",
+  "sources": [
+    {
+      "url": "https://aistudio.google.com/docs/openai",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://aistudio.google.com/docs/pricing",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://aistudio.google.com/docs/billing",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://aistudio.google.com/docs/api-errors",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://aistudio.google.com/docs/troubleshooting",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://aistudio.google.com/docs/structured-output",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://aistudio.google.com/docs/models",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://aistudio.google.com/docs/thinking",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://aistudio.google.com/docs/terms",
+      "read": "2026-12-25"
+    }
+  ],
+  "unread": [
+    "Which field limits the tokens of an answer on the path that is compatible with OpenAI.",
+    "Which version answers under the name of a model."
+  ]
+}

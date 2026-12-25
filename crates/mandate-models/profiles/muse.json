@@ -1,0 +1,85 @@
+{
+  "provider": "muse",
+  "company": "Meta",
+  "protocol": "chat",
+  "runs": "outside",
+  "endpoints": [
+    {
+      "url": "https://api.meta.ai/v1",
+      "factor": "1"
+    }
+  ],
+  "schema": "strict",
+  "limit": "max_completion_tokens",
+  "body": {},
+  "models": [
+    {
+      "name": "muse-spark-1.3",
+      "effort": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "muse-ember-1.1",
+      "effort": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium"
+    }
+  ],
+  "revision": "none",
+  "codes": {
+    "billing_error": "credit",
+    "billing_not_configured": "credit",
+    "model_not_found": "missing",
+    "service_overloaded": "busy"
+  },
+  "statuses": {},
+  "messages": {},
+  "share": 2000,
+  "training": "In the standard mode, the only one here, content is not used for training.",
+  "kept": null,
+  "place": null,
+  "sources": [
+    {
+      "url": "https://dev.meta.ai/docs/protocols/chat-completions",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://dev.meta.ai/docs/structured-output",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://dev.meta.ai/docs/error-handling",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://dev.meta.ai/docs/pricing-rate-limits",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://dev.meta.ai/docs/reasoning",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://dev.meta.ai/docs/api-reference/chat-completions/schemas",
+      "read": "2026-12-25"
+    }
+  ],
+  "unread": [
+    "How long content is kept, and in which country.",
+    "Which version answers under the name of a model.",
+    "Whether a request that is answered with 429 or 503 is free."
+  ]
+}

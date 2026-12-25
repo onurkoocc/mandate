@@ -1,0 +1,111 @@
+{
+  "provider": "openai",
+  "company": "OpenAI",
+  "protocol": "chat",
+  "runs": "outside",
+  "endpoints": [
+    {
+      "url": "https://api.openai.com/v1",
+      "factor": "1"
+    },
+    {
+      "url": "https://eu.api.openai.com/v1",
+      "factor": "1.1"
+    },
+    {
+      "url": "https://us.api.openai.com/v1",
+      "factor": "1.1"
+    }
+  ],
+  "schema": "strict",
+  "limit": "max_completion_tokens",
+  "body": {
+    "prompt_cache_options": {
+      "mode": "explicit"
+    },
+    "store": false
+  },
+  "models": [
+    {
+      "name": "gpt-6.2-sol",
+      "effort": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "default": "medium"
+    },
+    {
+      "name": "gpt-6-luna",
+      "effort": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium"
+    }
+  ],
+  "revision": "answer",
+  "codes": {
+    "credit_balance_exhausted": "credit",
+    "organization_spend_limit_exceeded": "credit",
+    "project_spend_limit_exceeded": "credit",
+    "api_key_spend_limit_exceeded": "credit",
+    "organization_usage_limit_exceeded": "credit",
+    "insufficient_quota": "credit",
+    "model_not_found": "missing",
+    "server_is_overloaded": "busy",
+    "slow_down": "busy"
+  },
+  "statuses": {},
+  "messages": {},
+  "share": 2000,
+  "training": "Not used to train models unless the customer opts in.",
+  "kept": "Logs against abuse are kept for up to 30 days. The request asks that the answer is not stored.",
+  "place": "The regional addresses keep and work on content in their region.",
+  "sources": [
+    {
+      "url": "https://developers.openai.com/api/docs/guides/error-codes",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/reasoning",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/prompt-caching",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/your-data",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/guides/data-residency",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/pricing",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://developers.openai.com/api/docs/models",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+      "read": "2026-12-25"
+    }
+  ],
+  "unread": [
+    "Whether a request that is answered with 429 or 503 is free."
+  ]
+}

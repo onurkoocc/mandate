@@ -1,0 +1,77 @@
+{
+  "provider": "deepseek",
+  "company": "Hangzhou DeepSeek Artificial Intelligence Co., Ltd.",
+  "protocol": "chat",
+  "runs": "outside",
+  "endpoints": [
+    {
+      "url": "https://api.deepseek.com",
+      "factor": "1"
+    }
+  ],
+  "schema": "shown",
+  "limit": "max_tokens",
+  "body": {},
+  "models": [
+    {
+      "name": "deepseek-flash",
+      "effort": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ],
+      "default": "high"
+    },
+    {
+      "name": "deepseek-v4-pro",
+      "effort": [
+        "none",
+        "low",
+        "high",
+        "max"
+      ],
+      "default": "high"
+    }
+  ],
+  "revision": "none",
+  "codes": {},
+  "statuses": {
+    "503": "busy"
+  },
+  "messages": {},
+  "share": 2000,
+  "training": "The privacy policy lets personal data be used to train models, with a right to opt out.",
+  "kept": null,
+  "place": "Personal data is worked on and stored in the People's Republic of China.",
+  "sources": [
+    {
+      "url": "https://api-docs.deepseek.com/quick_start/pricing",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/quick_start/error_codes",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/guides/json_mode",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/guides/thinking_mode",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/api/create-chat-completion",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
+      "read": "2026-12-25"
+    }
+  ],
+  "unread": [
+    "How long content is kept.",
+    "Whether a request that is answered with 429 or 503 is free."
+  ]
+}

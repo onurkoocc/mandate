@@ -1,0 +1,82 @@
+{
+  "provider": "kimi",
+  "company": "Moonshot AI PTE. LTD.",
+  "protocol": "chat",
+  "runs": "outside",
+  "endpoints": [
+    {
+      "url": "https://api.moonshot.ai/v1",
+      "factor": "1"
+    }
+  ],
+  "schema": "strict",
+  "limit": "max_completion_tokens",
+  "body": {},
+  "models": [
+    {
+      "name": "kimi-k3.1-pro",
+      "effort": [
+        "low",
+        "high",
+        "max"
+      ],
+      "default": "high"
+    },
+    {
+      "name": "kimi-k3",
+      "effort": [
+        "low",
+        "high",
+        "max"
+      ],
+      "default": "high"
+    }
+  ],
+  "revision": "none",
+  "codes": {
+    "content_filter": "refused",
+    "engine_overloaded_error": "busy",
+    "exceeded_current_quota_error": "credit",
+    "rate_limit_reached_error": "busy"
+  },
+  "statuses": {},
+  "messages": {},
+  "share": 2000,
+  "training": "The terms let content be used for training unless something else is agreed in writing.",
+  "kept": null,
+  "place": null,
+  "sources": [
+    {
+      "url": "https://platform.kimi.ai/docs/api/chat",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.kimi.ai/docs/api/errors",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.kimi.ai/docs/api/models-overview",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.kimi.ai/docs/guide/response_format",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.kimi.ai/docs/pricing/chat",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.kimi.ai/docs/agreement/modeluse",
+      "read": "2026-12-25"
+    },
+    {
+      "url": "https://platform.kimi.ai/docs/agreement/userprivacy",
+      "read": "2026-12-25"
+    }
+  ],
+  "unread": [
+    "How long content is kept, and in which country.",
+    "Whether the name of a model stays the same version: the answer repeats the name that was asked for."
+  ]
+}
