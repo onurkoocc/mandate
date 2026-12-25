@@ -9,3 +9,5 @@ released.
 `tests/authority.rs` reads the sources of the library crates: none of them may
 name the file system, the environment, a process, the network, a clock or a
 standard stream. A new crate is checked unless the test names it.
+The network is stricter: only `mandate-net` may name `std::net` or depend on the
+HTTP and TLS crates, and no other crate is exempted.
