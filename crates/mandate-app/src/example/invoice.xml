@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
   <cbc:ID>@NUMBER@</cbc:ID>
+  <cbc:UUID>00000000-0000-4000-8000-@ETTN@</cbc:UUID>
   <cbc:IssueDate>2026-07-06</cbc:IssueDate>
   <cbc:InvoiceTypeCode>SATIS</cbc:InvoiceTypeCode>
   <cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode>
@@ -10,6 +11,12 @@
       <cac:PartyName><cbc:Name>@SELLER@</cbc:Name></cac:PartyName>
     </cac:Party>
   </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyIdentification><cbc:ID schemeID="VKN">9999936302</cbc:ID></cac:PartyIdentification>
+      <cac:PartyName><cbc:Name>Mandate Deneme</cbc:Name></cac:PartyName>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
   <cac:TaxTotal>
     <cbc:TaxAmount currencyID="TRY">@VAT@</cbc:TaxAmount>
     <cac:TaxSubtotal>

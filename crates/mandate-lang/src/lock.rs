@@ -25,6 +25,7 @@ const PACKAGE: &str = "mandate/package/1.0";
 const PREPARER: &str = "mandate/preparer/1.0";
 const SOURCE: &str = "mandate/source/1.0";
 const LIBRARY: &str = "mandate/library/1.0";
+const SAMPLE: &str = "mandate/sample/1.0";
 const LINE: &str = "--- mandate portable 1.0";
 const ANY_LINE: &[u8] = b"--- mandate";
 
@@ -525,6 +526,25 @@ pub fn check_pins<'a>(
         ),
         None => Ok(()),
     }
+}
+
+/// The places of the rows that the run `run` shows for a check, of `rows`
+/// rows that nobody decided, at most `most` and in their order (LOCK-18).
+#[must_use]
+pub fn sample(run: &str, rows: usize, most: usize) -> Vec<usize> {
+    if rows <= most {
+        return (0..rows).collect();
+    }
+    let rank = |row: usize| {
+        let row = Json::Number(row.to_string());
+        let place = object([("format", text(SAMPLE)), ("row", row), ("run", text(run))]);
+        digest(SAMPLE, &place)
+    };
+    let mut ranked: Vec<_> = (0..rows).map(|row| (rank(row), row)).collect();
+    ranked.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
+    let mut shown: Vec<_> = ranked.into_iter().take(most).map(|(_, row)| row).collect();
+    shown.sort_unstable();
+    shown
 }
 
 /// A program with its portable part, checked as a whole.

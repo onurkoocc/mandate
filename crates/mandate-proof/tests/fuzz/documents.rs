@@ -176,6 +176,7 @@ fn needs(json: &Json) -> Option<Needs> {
     Some(Needs {
         package: Digest::parse(package)?,
         model: texts(member(json, "features")?).contains(&"infer".to_owned()),
+        steps: member(json, "steps").map(texts).unwrap_or_default(),
         roles: texts(member(json, "roles")?),
         secrets: secrets
             .iter()

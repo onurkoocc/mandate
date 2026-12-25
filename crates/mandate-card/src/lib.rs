@@ -98,6 +98,7 @@ pub fn noted(name: &str) -> String {
         "merged_cells" => words.noted_merged,
         "picture" => words.noted_picture,
         "remark" => words.noted_remark,
+        "amount_in_words" => words.noted_words,
         "payable_differs" => words.noted_payable,
         "tax_not_named" => words.noted_tax,
         other => return other.replace('_', " "),

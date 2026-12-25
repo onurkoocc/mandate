@@ -62,8 +62,12 @@ fn built_in(ty: &Type) -> &'static [(&'static str, Option<usize>)] {
             ("seller_vkn", None),
             ("seller_name", None),
             ("iban", None),
+            ("buyer_vkn", None),
+            ("buyer_name", None),
+            ("ettn", None),
             ("net", None),
             ("vat", None),
+            ("withheld", None),
             ("total", None),
             ("remarks", None),
         ],
@@ -76,10 +80,11 @@ fn fields(program: &Program, ty: Option<&Type>, record: &Record) -> Vec<Shown> {
     if let Some(ty) = ty {
         let definition = program.defs.get(&ty.name).map(|d| &d.kind);
         if let Some(DefinitionKind::Record { fields }) = definition {
-            known.extend(fields.iter().map(|field| {
-                let label = field.label.as_deref().unwrap_or(&field.name);
-                (field.name.as_str(), label, Some(&field.ty))
-            }));
+            known.extend(
+                fields
+                    .iter()
+                    .map(|field| (field.name.as_str(), field.header(), Some(&field.ty))),
+            );
         } else {
             let inner = |n: Option<usize>| n.and_then(|n| ty.args.get(n));
             let fields = built_in(ty).iter();

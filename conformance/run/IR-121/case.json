@@ -1,0 +1,31 @@
+{
+  "$schema": "../case.schema.json",
+  "format": "mandate/run-case/1.0",
+  "id": "IR-121",
+  "title": "A column is read by whichever of its names the file has.",
+  "rules": ["IR-121"],
+  "inputs": {
+    "list": {
+      "file": "list.csv",
+      "rows": [
+        { "Number": "A-1", "Fee": "10", "Unit": "TRY" },
+        { "Number": "A-2", "Fee": "20", "Unit": "USD" }
+      ]
+    }
+  },
+  "steps": [{ "do": "start", "run": "a", "expect": { "state": "succeeded" } }],
+  "expect": {
+    "runs": {
+      "a": {
+        "state": "succeeded",
+        "result": "A-1: 10 TRY, A-2: 20 USD",
+        "journal": [
+          "run_accepted",
+          "package_approved",
+          "run_running",
+          { "type": "run_succeeded", "data": { "result": "A-1: 10 TRY, A-2: 20 USD" } }
+        ]
+      }
+    }
+  }
+}

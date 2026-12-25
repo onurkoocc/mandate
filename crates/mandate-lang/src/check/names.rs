@@ -264,9 +264,7 @@ impl<'a> Names<'a> {
 
     fn record(&mut self, fields: &'a [Field]) {
         self.items(fields.iter().map(|f| {
-            let labels = std::iter::once(f.label.as_deref().unwrap_or(&f.name))
-                .chain(f.currency_label.as_deref())
-                .collect();
+            let labels = f.headers().chain(f.currency_headers()).collect();
             (f.at, f.name.as_str(), f.label.as_deref(), labels)
         }));
         for field in fields {
@@ -280,6 +278,13 @@ impl<'a> Names<'a> {
             {
                 let message = format!(
                     "Only a plain `Money` has a currency column; take `currency` away from `{}` or give it the type Money.",
+                    field.name
+                );
+                self.refuse("currency_label", field.at, &field.name, message);
+            }
+            if field.currency_label.is_none() && !field.other_currency_labels.is_empty() {
+                let message = format!(
+                    "Give the currency column of `{}` its first name before the others.",
                     field.name
                 );
                 self.refuse("currency_label", field.at, &field.name, message);
@@ -887,11 +892,15 @@ impl<'a> Names<'a> {
             let message = format!("`{name}` has no argument `{key}`.");
             self.refuse("unknown_argument", at, key, message);
         }
-        let few = args.len() < f.args.len();
+        let few = args.len() < f.least();
         if few || (f.rest.is_none() && args.len() > f.args.len()) {
+            let takes = if f.open_ended {
+                format!("{} or {}", f.least(), f.args.len())
+            } else {
+                f.args.len().to_string()
+            };
             let message = format!(
-                "`{name}` takes {} positional arguments and gets {}.",
-                f.args.len(),
+                "`{name}` takes {takes} positional arguments and gets {}.",
                 args.len()
             );
             self.refuse("argument_count", at, name, message);

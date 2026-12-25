@@ -75,8 +75,13 @@ pub(crate) fn bound(
     adapters: &BTreeMap<String, Installed>,
 ) -> Result<Binding, Error> {
     let adapters: Vec<_> = adapters.values().map(|one| one.adapter.clone()).collect();
-    Binding::read(binding, &Needs::of(package, &adapters))
-        .map_err(|refusal| Error::Refused(refusal.reason.to_owned()))
+    let binding = Binding::read(binding, &Needs::of(package, &adapters))
+        .map_err(|refusal| Error::Refused(refusal.reason.to_owned()))?;
+    if binding.models_by_step.is_empty() {
+        Ok(binding)
+    } else {
+        refuse("models_by_step")
+    }
 }
 
 pub(crate) fn workflow(package: &Package) -> Option<(&str, &Workflow)> {

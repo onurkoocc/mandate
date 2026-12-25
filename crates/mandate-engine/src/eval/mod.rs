@@ -8,9 +8,11 @@
 //! - `read_csv` and `read_sheet`: `file`, and `rows`, each an object of cells
 //!   by the header of the column. `columns`, the headers in order, and
 //!   `numbers`, the number of each row in the file, may be left out; the first
-//!   row is then row 2.
+//!   row is then row 2. A column has one of the names that the program gives
+//!   it. `sheet` is the name of the sheet that was read; it is there when the
+//!   program names none.
 //! - `read_efatura`: `rows`, each with `file`, the fields of `EInvoice` as
-//!   texts, and `currency`.
+//!   texts, `remarks` as a list of them, and `currency`.
 //! - `read_text_folder`: `texts`, the text of each file by its name.
 //!
 //! Each may have `rejected`, a list of `file`, `row`, `reason` and `raw`, of

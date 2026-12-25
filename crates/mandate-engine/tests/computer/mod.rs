@@ -181,6 +181,7 @@ pub struct Computer {
     pub said: RefCell<VecDeque<Called>>,
     /// What the roles may see, other than all but the restricted.
     pub sees: RefCell<BTreeMap<String, Class>>,
+    pub assurance: Option<Assurance>,
     /// What happens during the next call.
     pub during: RefCell<Option<During>>,
 }
@@ -201,6 +202,7 @@ impl Computer {
             manifest: manifest(60_000),
             said: RefCell::default(),
             sees: RefCell::default(),
+            assurance: None,
             during: RefCell::default(),
         }
     }
@@ -221,7 +223,7 @@ impl Computer {
             origin: None,
             answer_within: None,
             sees: self.sees.borrow().clone(),
-            assurance: None,
+            assurance: self.assurance,
             retention_days,
             worker: worker.to_owned(),
         };

@@ -64,6 +64,7 @@ fn links(zip: &mut Zip<'_>, of: &str, limits: &Limits) -> Result<Vec<Link>, File
 
 struct Book {
     path: String,
+    name: String,
     sheet: String,
     hidden: bool,
     from_1904: bool,
@@ -74,7 +75,7 @@ fn yes(value: Option<&str>) -> bool {
     matches!(value, Some("1" | "true"))
 }
 
-fn book(zip: &mut Zip<'_>, wanted: &str, limits: &Limits) -> Result<Book, FileFault> {
+fn book(zip: &mut Zip<'_>, wanted: Option<&str>, limits: &Limits) -> Result<Book, FileFault> {
     let start = links(zip, "", limits)?;
     let path = start
         .into_iter()
@@ -100,12 +101,12 @@ fn book(zip: &mut Zip<'_>, wanted: &str, limits: &Limits) -> Result<Book, FileFa
             "workbookPr" => from_1904 = yes(element.attr("date1904")),
             "sheet" => {
                 let name = unescaped(element.attr("name").unwrap_or_default());
-                if name == wanted {
+                if wanted.is_none_or(|wanted| name == wanted) {
                     let id = element.attr_with_prefix("id").unwrap_or_default();
                     let hidden = element
                         .attr("state")
                         .is_some_and(|state| state != "visible");
-                    found = Some((id.to_owned(), hidden));
+                    found = Some((id.to_owned(), hidden, name.clone()));
                 }
                 names.push(format!("\"{name}\""));
                 limits.list(names.len(), "sheets")?;
@@ -113,14 +114,24 @@ fn book(zip: &mut Zip<'_>, wanted: &str, limits: &Limits) -> Result<Book, FileFa
             _ => {}
         }
     }
-    let (id, hidden) = found.ok_or_else(|| {
-        FileFault::new(
+    if wanted.is_none() && names.len() > 1 {
+        return Err(FileFault::new(
+            "sheet_unclear",
+            format!(
+                "the program names no sheet and the workbook has {}",
+                names.join(", ")
+            ),
+        ));
+    }
+    let (id, hidden, name) = found.ok_or_else(|| match wanted {
+        Some(wanted) => FileFault::new(
             "sheet_missing",
             format!(
                 "there is no sheet \"{wanted}\"; the workbook has {}",
                 names.join(", ")
             ),
-        )
+        ),
+        None => FileFault::damaged("the workbook has no sheet"),
     })?;
     let links = links(zip, &path, limits)?;
     let sheet = links
@@ -128,13 +139,11 @@ fn book(zip: &mut Zip<'_>, wanted: &str, limits: &Limits) -> Result<Book, FileFa
         .find(|link| link.id == id && link.kind == "worksheet")
         .map(|link| link.target.clone())
         .ok_or_else(|| {
-            FileFault::new(
-                "sheet_missing",
-                format!("\"{wanted}\" is no sheet of cells"),
-            )
+            FileFault::new("sheet_missing", format!("\"{name}\" is no sheet of cells"))
         })?;
     Ok(Book {
         path,
+        name,
         sheet,
         hidden,
         from_1904,
@@ -518,8 +527,12 @@ fn grid(
     Ok(build.grid)
 }
 
-/// The cells of the sheet `name`.
-pub(crate) fn open(bytes: &[u8], name: &str, limits: &Limits) -> Result<Grid, FileFault> {
+/// The name and the cells of the sheet `name`, or of the only sheet.
+pub(crate) fn open(
+    bytes: &[u8],
+    name: Option<&str>,
+    limits: &Limits,
+) -> Result<(String, Grid), FileFault> {
     if bytes.len() > limits.file {
         return Err(FileFault::too_large(format!("{} bytes", bytes.len())));
     }
@@ -549,25 +562,26 @@ pub(crate) fn open(bytes: &[u8], name: &str, limits: &Limits) -> Result<Grid, Fi
         formats: formats.map_or(Ok(Vec::new()), |bytes| styles(&bytes, limits))?,
     };
     let sheet = zip.read(&book.sheet)?;
-    grid(&sheet, &tables, limits, book.hidden, book.from_1904)
+    let grid = grid(&sheet, &tables, limits, book.hidden, book.from_1904)?;
+    Ok((book.name, grid))
 }
 
 /// `read_sheet`: the rows of the sheet `sheet` of the workbook `name` of the
-/// program's input `input`.
+/// program's input `input`. Without a `sheet` the workbook has only one.
 ///
 /// # Errors
 ///
-/// When the workbook cannot be read as a whole, or has no such sheet or
-/// columns.
+/// When the workbook cannot be read as a whole, has no such sheet or columns,
+/// or has several sheets and none is named (`sheet_unclear`).
 pub fn read_sheet(
     bytes: &[u8],
     input: &str,
     name: &str,
-    sheet: &str,
+    sheet: Option<&str>,
     columns: &[Column],
     limits: &Limits,
 ) -> Result<Read, FileFault> {
-    let grid = open(bytes, sheet, limits)?;
+    let (sheet, grid) = open(bytes, sheet, limits)?;
     let header = header(&grid.rows, columns)?;
-    rows(&grid, &header, columns, (input, name, Some(sheet)))
+    rows(&grid, &header, columns, (input, name, Some(&sheet)))
 }

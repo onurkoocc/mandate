@@ -275,7 +275,7 @@ pub fn check_workbook(
     let mut styles = Styles { money: Vec::new() };
     let mut out = Vec::new();
     for sheet in sheets {
-        let grid = open(bytes, sheet.name, &limits)?;
+        let (_, grid) = open(bytes, Some(sheet.name), &limits)?;
         let wanted = expected(sheet, language)?;
         let same = grid.rows.len() == wanted.len()
             && grid.rows.iter().zip(&wanted).all(|(row, wanted)| {

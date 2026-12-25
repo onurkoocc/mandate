@@ -9,6 +9,7 @@ mod columns;
 mod csv;
 mod efatura;
 mod fault;
+mod in_words;
 mod inflate;
 mod limits;
 mod notes;
@@ -24,7 +25,7 @@ mod xlsx_write;
 mod xml;
 mod zip;
 
-pub use columns::{CellKind, Column};
+pub use columns::{CellKind, Column, Others};
 pub use csv::{check_csv, read_csv, write_csv};
 pub use efatura::read_efatura;
 pub use fault::FileFault;

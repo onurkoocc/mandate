@@ -33,6 +33,8 @@ pub enum Effect {
 pub struct Function {
     pub name: &'static str,
     pub args: &'static [Want],
+    /// The last of `args` may be left out.
+    pub open_ended: bool,
     /// The kind of every further positional argument.
     pub rest: Option<Want>,
     pub named: &'static [(&'static str, Want)],
@@ -47,12 +49,18 @@ impl Function {
         Function {
             name,
             args,
+            open_ended: false,
             rest: None,
             named: &[],
             optional: &[],
             sets: &[],
             effect: Effect::None,
         }
+    }
+
+    const fn open_ended(mut self) -> Function {
+        self.open_ended = true;
+        self
     }
 
     const fn named(mut self, named: &'static [(&'static str, Want)]) -> Function {
@@ -78,6 +86,11 @@ impl Function {
     const fn rest(mut self, rest: Want) -> Function {
         self.rest = Some(rest);
         self
+    }
+
+    /// How many positional arguments a call has at least.
+    pub fn least(&self) -> usize {
+        self.args.len().saturating_sub(usize::from(self.open_ended))
     }
 
     pub fn wants(&self, name: &str) -> Option<Want> {
@@ -169,6 +182,7 @@ static FUNCTIONS: &[Function] = &[
         .sets(&["done", "failed"])
         .effect(Effect::Infer),
     Function::new("read_sheet", &[Want::Input, Want::Text])
+        .open_ended()
         .named(&[("as", Want::Type)])
         .sets(ROWS)
         .effect(Effect::Read),

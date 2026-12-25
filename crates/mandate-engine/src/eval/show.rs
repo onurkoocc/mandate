@@ -142,7 +142,7 @@ impl Eval<'_> {
                 .iter()
                 .map(|k| {
                     let name = k.field.name.clone();
-                    let label = k.field.label.clone().unwrap_or_else(|| name.clone());
+                    let label = k.field.header().to_owned();
                     (name, label, k.shape.clone())
                 })
                 .collect(),

@@ -19,6 +19,9 @@ pub enum NoteKind {
     /// Remarks on a page, which were not read, or in an e-invoice, where they
     /// are the field `remarks`.
     Remark,
+    /// Invoices with a remark that is the amount to pay in words and nothing
+    /// else. It is not in the field `remarks`.
+    AmountInWords,
     /// Invoices whose amount to pay differs from the total with taxes.
     PayableDiffers,
     /// Invoices that give one tax amount without naming the tax. It was read
@@ -39,6 +42,7 @@ impl NoteKind {
             NoteKind::MergedCells => "merged_cells",
             NoteKind::Picture => "picture",
             NoteKind::Remark => "remark",
+            NoteKind::AmountInWords => "amount_in_words",
             NoteKind::PayableDiffers => "payable_differs",
             NoteKind::TaxNotNamed => "tax_not_named",
         }

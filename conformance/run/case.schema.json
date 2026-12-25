@@ -135,7 +135,7 @@
         { "type": "object", "additionalProperties": false, "required": ["page"], "properties": { "page": { "type": "object", "minProperties": 1 } } }
       ]
     },
-    "card": { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "shows": { "$ref": "#/$defs/texts" }, "never": { "$ref": "#/$defs/texts" }, "same_as": { "type": "integer", "minimum": 1 } } },
+    "card": { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "shows": { "$ref": "#/$defs/texts" }, "never": { "$ref": "#/$defs/texts" }, "one_of": { "$ref": "#/$defs/texts" }, "same_as": { "type": "integer", "minimum": 1 } } },
     "step": {
       "oneOf": [
         { "type": "object", "additionalProperties": false, "required": ["do", "expect"], "properties": { "do": { "const": "check" }, "program": { "$ref": "#/$defs/program" }, "expect": { "$ref": "#/$defs/answer" } } },

@@ -280,6 +280,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The model gave no answer. With recorded answers this means that a row has none: add it to the file, bind it and start again.",
     ),
     (
+        "models_by_step",
+        "The binding names a model for one step, which this version cannot use yet. Take `models_by_step` out of the binding.",
+    ),
+    (
         "money_scale",
         "An amount is finer than the smallest unit of its currency. Round it in the program or correct the input.",
     ),
@@ -505,6 +509,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "sheet_name",
         "This is no name for a sheet: at most 31 characters, none of [ ] : * ? / \\, and none twice. Correct the program.",
+    ),
+    (
+        "sheet_unclear",
+        "The workbook has more than one sheet and the program names none. Leave only the one to read, also without hidden ones, or name the sheet in the program.",
     ),
     (
         "shown_mismatch",

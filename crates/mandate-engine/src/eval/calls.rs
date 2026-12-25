@@ -1029,6 +1029,7 @@ impl<'p> Eval<'p> {
             fit: files::Reader {
                 input: input.to_owned(),
                 part: sheet.map(str::to_owned),
+                told: name == "read_sheet" && sheet.is_none(),
                 content,
             },
         };

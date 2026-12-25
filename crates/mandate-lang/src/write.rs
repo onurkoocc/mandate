@@ -157,11 +157,21 @@ pub(crate) fn class_name(class: Class) -> &'static str {
 
 fn field(f: &Field) -> Json {
     let json = object([("name", text(&f.name)), ("type", type_json(&f.ty))]);
+    let others = |labels: &[String]| {
+        let labels: Vec<_> = labels.iter().map(|label| text(label)).collect();
+        (!labels.is_empty()).then_some(Json::List(labels))
+    };
     let json = with(json, "label", f.label.as_deref().map(text));
+    let json = with(json, "other_labels", others(&f.other_labels));
     let json = with(
         json,
         "currency_label",
         f.currency_label.as_deref().map(text),
+    );
+    let json = with(
+        json,
+        "other_currency_labels",
+        others(&f.other_currency_labels),
     );
     with(json, "where", f.condition.as_ref().map(expr))
 }
@@ -235,7 +245,7 @@ fn type_json(t: &Type) -> Json {
     with(json, "args", args)
 }
 
-fn body_json(b: &Body) -> Json {
+pub(crate) fn body_json(b: &Body) -> Json {
     object([("steps", list(&b.steps, step)), ("result", expr(&b.result))])
 }
 

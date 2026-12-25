@@ -132,16 +132,30 @@ fn optional(word: &str, text: Option<&str>) -> String {
     text.map_or_else(String::new, |text| format!(" {word}{}", quoted(text)))
 }
 
+fn others(labels: &[String]) -> String {
+    labels
+        .iter()
+        .map(|label| optional("or ", Some(label)))
+        .collect()
+}
+
 fn field(f: &Field) -> String {
     let condition = f.condition.as_ref().map_or_else(String::new, |e| {
         format!(" where {}", expr(e, false, Some(2)))
     });
+    let label = if f.other_labels.is_empty() {
+        f.label.as_deref()
+    } else {
+        Some(f.header())
+    };
     format!(
-        "{}: {}{}{}{condition}",
+        "{}: {}{}{}{}{}{condition}",
         f.name,
         type_text(&f.ty),
-        optional("", f.label.as_deref()),
+        optional("", label),
+        others(&f.other_labels),
         optional("currency ", f.currency_label.as_deref()),
+        others(&f.other_currency_labels),
     )
 }
 

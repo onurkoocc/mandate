@@ -117,6 +117,69 @@ fn an_answer_of_an_adapter_that_does_not_fit_fails_the_read() {
     }
 }
 
+#[test]
+fn a_column_has_one_of_its_names_in_an_answer() {
+    let source = claims(
+        "use std.table.{select}\n",
+        "",
+        "",
+        "Text",
+        "  ignore(c.rejected, \"none\")\n  join(select(c.rows, r => \"{r.no} {r.amount}\"), \", \")",
+    );
+    let source = source
+        .replace("\"No\"", "\"No\" or \"Number\"")
+        .replace("currency \"Unit\"", "currency \"Unit\" or \"Currency\"");
+    let row = r#""Day":null,"Amount":"5","Fee":"1","State":"shut""#;
+    for (names, wanted) in [
+        (r#""No":"A-1","Unit":"TRY""#, "\"A-1 5 TRY\""),
+        (r#""Number":"A-1","Currency":"USD""#, "\"A-1 5 USD\""),
+        (
+            r#""No":"A-1","Number":"A-1","Unit":"TRY""#,
+            "repeated_column",
+        ),
+        (
+            r#""No":"A-1","Unit":"TRY","Currency":"TRY""#,
+            "repeated_column",
+        ),
+        (r#""Nummer":"A-1","Unit":"TRY""#, "missing_column"),
+        (r#""number":"A-1","Unit":"TRY""#, "missing_column"),
+        (r#""No":"A-1","Currencies":"TRY""#, "missing_column"),
+    ] {
+        let answer = format!(r#"{{"file":"a.csv","rows":[{{{names},{row}}}]}}"#);
+        let mut core = Script::default().file("claims", &answer);
+        assert_eq!(gives(&source, "{}", &mut core), wanted, "{names}");
+    }
+}
+
+#[test]
+fn a_sheet_that_the_program_does_not_name_is_named_by_the_answer() {
+    let source = |sheet: &str| {
+        let read = "  ignore(c.rejected, \"none\")\n  c.rows";
+        let source = claims("", "", "", "Table<Claim>", read);
+        let source = source.replace("adapters.csv.{read_csv}", "adapters.excel.{read_sheet}");
+        source.replace("read_csv(claims, ", &format!("read_sheet(claims, {sheet}"))
+    };
+    let row = r#"{"No":"A-1","Day":null,"Amount":"5","Unit":"TRY","Fee":"1","State":"shut"}"#;
+    let answer = |sheet: &str| format!(r#"{{"file":"a.xlsx","rows":[{row}]{sheet}}}"#);
+    let (none, july) = (answer(""), answer(r#","sheet":"July""#));
+    let found = |sheet: &str, answer: &str| {
+        let mut core = Script::default().file("claims", answer);
+        let found = gives(&source(sheet), "{}", &mut core);
+        (found, core.log.join("; "))
+    };
+    let place = |found: &str| found.contains("\"part\":\"July\"") && found.contains("\"row\":2");
+    let (unnamed, log) = found("", &july);
+    assert!(place(&unnamed), "{unnamed}");
+    assert!(!log.contains("sheet\""), "{log}");
+    let (named, log) = found("\"July\", ", &none);
+    assert!(place(&named), "{named}");
+    assert!(log.contains("July"), "{log}");
+    assert_eq!(found("\"July\", ", &july).0, named);
+    assert_eq!(found("", &none).0, "adapter_answer");
+    assert_eq!(found("\"June\", ", &july).0, "adapter_answer");
+    assert_eq!(found("", &answer(r#","sheet":1"#)).0, "adapter_answer");
+}
+
 const NOTES: &str = "use adapters.text.{read_text_folder}
 role owner \"Owner\"
 role clerk \"Clerk\"
@@ -587,7 +650,7 @@ fn the_tour_runs_to_its_two_files() {
             {"Unit":"USD","Month":"2026-11","Rate":"2"},
             {"Unit":"EUR","Month":"2026-11","Rate":"3"}]}"#)
         .file("notes", "{\"texts\":{\"a.txt\":\"about C00001\"}}")
-        .file("invoices", r#"{"rows":[{"file":"i.xml","invoice_no":"I1","kind":"refund","issue_date":"2026-12-01","seller_vkn":"1234567890","seller_name":"S","iban":null,"remarks":"Made up.","currency":"TRY","net":"1","vat":"0.2","total":"1.2"},{"file":"j.xml"}]}"#)
+        .file("invoices", r#"{"rows":[{"file":"i.xml","invoice_no":"I1","kind":"refund","issue_date":"2026-12-01","seller_vkn":"1234567890","seller_name":"S","iban":null,"buyer_vkn":"1234567891","buyer_name":"B","ettn":"f47ac10b-58cc-4372-a567-0e02b2c3d479","withheld":"0","remarks":["Made up."],"currency":"TRY","net":"1","vat":"0.2","total":"1.2"},{"file":"j.xml"}]}"#)
         .answer("true");
     let input = "{\"today\":{\"$date\":\"2026-12-25\"},\"budget\":null}";
     let ended = run_of(&compiled(&source), input, &mut core).unwrap();

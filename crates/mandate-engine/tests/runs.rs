@@ -15,10 +15,10 @@ use std::rc::Rc;
 
 use mandate_engine::{Called, Deed, Form};
 use mandate_lang::ir::Class;
-use mandate_lang::lock::{Library, Package};
+use mandate_lang::lock::{Assurance, Library, Package, Retest, sample};
 
 use computer::{
-    Computer, DAY, Key, PROGRAM, approve, binding, count, journal, keyed, manifest, package,
+    Computer, DAY, Key, PROGRAM, approve, binding, count, journal, json, keyed, manifest, package,
     package_of, refused, start, text,
 };
 
@@ -113,6 +113,103 @@ fn what_is_kept_too_long_is_erased_and_the_replay_says_so() {
     assert_eq!(journal(&mut engine, &run).len(), events.len());
     drop(engine);
     computer.engine(&[&key], Some(2));
+}
+
+#[test]
+fn the_rows_to_check_are_spread_and_a_replay_shows_them_again() {
+    let (mut computer, key) = (Computer::new("sample"), Key::new(1));
+    computer.assurance = Some(Assurance {
+        supervised_runs: 0,
+        sample_rows: 4,
+        retest: Retest::Stop,
+    });
+    let program = PROGRAM
+        .replace("role owner", "use std.table.{check}\nrole owner")
+        .replace("(no: Text)", "(rows: Table<Row>)")
+        .replace(
+            "\nworkflow",
+            "\ncontract Named(r: Row) { accept named \"It has a number\" by static len(r.no) > 0 }\nworkflow",
+        )
+        .replace("\"{no}.csv\", [Row { no: no }]", "\"all.csv\", c.accepted")
+        .replace(
+            "  write_new_csv",
+            "  let c = check(rows, Named)\n  ignore(c.open, \"none\")\n  write_new_csv",
+        );
+    let package = package_of(&program, &computer.manifest, &[Library::std_table()]);
+    let binding = binding(&package, &[&key]);
+    let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &binding, "live", &key);
+    let rows: Vec<_> = (0..40)
+        .map(|at| format!(r#"{{"no":"R{at:02}"}}"#))
+        .collect();
+    let input = json(&format!(r#"{{"rows":[{}]}}"#, rows.join(",")));
+    let no = json("false");
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        let begun = engine
+            .start(&package, &binding, None, "live", &input)
+            .unwrap();
+        assert_eq!(begun.state, "waiting");
+        let form = Form::Question {
+            run: &begun.run,
+            nth: 1,
+            deed: Deed::Answer(&no),
+        };
+        let prepared = engine.prepare("ana", &form).unwrap();
+        let shown: Vec<_> = (0..40)
+            .filter(|at| prepared.card.contains(&format!("R{at:02}")))
+            .collect();
+        assert_eq!(shown, sample(&begun.run, 40, 4), "{}", prepared.card);
+        let signed = key.sign(&prepared.record);
+        let done = engine.decide(&signed, Some(&no)).unwrap().unwrap();
+        assert_eq!(done.state, "failed");
+        assert!(engine.replay(&begun.run, None).unwrap().complete);
+        seen.push(shown);
+    }
+    seen.dedup();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+}
+
+#[test]
+fn a_model_for_one_step_is_refused_by_its_name() {
+    let (computer, key) = (Computer::new("steps"), Key::new(1));
+    let program = PROGRAM
+        .replace("role owner", "use std.table.{infer_each}\nrole owner")
+        .replace("(no: Text)", "(rows: Table<Row>, no: Text)")
+        .replace(
+            "fs.write_new(out)",
+            "fs.write_new(out), model.infer(max_class: confidential)",
+        )
+        .replace("time: 5m", "time: 5m, tokens: 1k, spend: 1.00 USD")
+        .replace(
+            "  write_new_csv",
+            "  let read = infer_each(rows, as: Row, give: r => r.no, prompt: \"Read it.\")\n  \
+             ignore(read.done, \"looked at\")\n  ignore(read.failed, \"none\")\n  \
+             let again = infer_each(rows, as: Row, give: r => r.no, prompt: \"Again.\")\n  \
+             ignore(again.done, \"looked at\")\n  ignore(again.failed, \"none\")\n  write_new_csv",
+        );
+    let package = package_of(&program, &computer.manifest, &[Library::std_table()]);
+    let model = r#"{"destination":null,"effort":null,"endpoint":"http://localhost:1/v1",
+        "max_output_tokens":10,"model":"made-up","provider":"openai_compatible",
+        "revision":null,"secret":null}"#;
+    let plain = binding(&package, &[&key]).to_canonical();
+    let one = plain.replace("\"model\":null", &format!("\"model\":{model}"));
+    let steps = format!("\"models_by_step\":{{\"again\":{model}}},\"package\"");
+    let two = one.replace("\"package\"", &steps);
+    let mut engine = computer.engine(&[&key], None);
+    let mut shown = |binding: &str| {
+        let form = Form::Package {
+            package: &package,
+            binding: &json(binding),
+            mode: "live",
+        };
+        refused(engine.prepare("ana", &form))
+    };
+    assert_eq!(shown(&one), "nothing refused it");
+    assert_eq!(shown(&two), "models_by_step");
+    let input = json(r#"{"no":"A-1","rows":[]}"#);
+    let begun = engine.start(&package, &json(&two), None, "test", &input);
+    assert_eq!(refused(begun), "models_by_step");
 }
 
 /// Two runs of it write one file in common and one of their own.

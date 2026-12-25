@@ -42,12 +42,23 @@ pub enum CellKind {
 pub struct Column {
     /// The name of the field.
     pub field: String,
-    /// The name of the column.
+    /// The first name of the column. It is written and shown.
     pub label: String,
+    /// The other names that the column may have in a file that is read.
+    pub others: Others,
     /// What it holds.
     pub kind: CellKind,
     /// The field is an `Option`: an empty cell is `None`.
     pub optional: bool,
+}
+
+/// The other names of the column of a field and of its currency column.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Others {
+    /// Of the column.
+    pub label: Vec<String>,
+    /// Of the currency column that [`CellKind::AnyMoney`] names.
+    pub currency: Vec<String>,
 }
 
 const HEADER_ROWS: usize = 100;
@@ -66,51 +77,84 @@ pub(crate) struct Header {
     least: usize,
     /// How many cells the row has.
     most: usize,
-    /// Where each wanted name stands.
-    wanted: Vec<(String, usize)>,
+    /// Where each wanted column stands.
+    wanted: Vec<Wanted>,
 }
 
-pub(crate) fn wanted(columns: &[Column]) -> Vec<String> {
-    columns
-        .iter()
-        .flat_map(|column| {
-            let currency = match &column.kind {
-                CellKind::AnyMoney(Some(label)) => Some(name_of(label)),
-                _ => None,
-            };
-            [Some(name_of(&column.label)), currency]
-        })
-        .flatten()
-        .collect()
+struct Wanted {
+    /// The first name of the column.
+    first: String,
+    /// The name that the file has.
+    found: String,
+    at: usize,
 }
 
-/// The first row that has the name of every column.
+/// For each column that a file needs its names, the first one first.
+fn wanted(columns: &[Column]) -> Vec<Vec<String>> {
+    let names = |first: &String, others: &[String]| {
+        let all = std::iter::once(first).chain(others);
+        all.map(|name| name_of(name)).collect::<Vec<_>>()
+    };
+    let mut out = Vec::new();
+    for column in columns {
+        out.push(names(&column.label, &column.others.label));
+        if let CellKind::AnyMoney(Some(label)) = &column.kind {
+            out.push(names(label, &column.others.currency));
+        }
+    }
+    out
+}
+
+/// The names under which the columns are written.
+pub(crate) fn first_names(columns: &[Column]) -> Vec<String> {
+    let names = wanted(columns).into_iter();
+    names.filter_map(|names| names.into_iter().next()).collect()
+}
+
+fn one_of(names: &[String]) -> String {
+    let names: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
+    names.join(" or ")
+}
+
+/// The first row that has one of the names of every column.
 pub(crate) fn header(rows: &[GridRow], columns: &[Column]) -> Result<Header, FileFault> {
     let wanted = wanted(columns);
-    let mut missing: Option<Vec<&String>> = None;
+    let mut missing: Option<Vec<&Vec<String>>> = None;
     for (at, row) in rows.iter().enumerate().take(HEADER_ROWS) {
         let names: Vec<(usize, String)> = row
             .cells
             .iter()
             .map(|(column, cell)| (*column, name_of(cell.shown())))
             .collect();
-        let absent: Vec<&String> = wanted
+        let absent: Vec<&Vec<String>> = wanted
             .iter()
-            .filter(|name| !names.iter().any(|(_, other)| other == *name))
+            .filter(|column| !names.iter().any(|(_, name)| column.contains(name)))
             .collect();
         if absent.is_empty() {
             let mut places = Vec::new();
-            for name in &wanted {
-                let mut found = names.iter().filter(|(_, other)| other == name);
-                if let Some((column, _)) = found.next() {
-                    places.push((name.clone(), *column));
-                }
-                if found.next().is_some() {
+            for column in &wanted {
+                let mut found = names.iter().filter(|(_, name)| column.contains(name));
+                let Some((at, name)) = found.next() else {
+                    continue;
+                };
+                if let Some((_, other)) = found.next() {
+                    let what = if name == other {
+                        format!("two columns named \"{name}\"")
+                    } else {
+                        format!(
+                            "the column \"{name}\" and the column \"{other}\", which are names of one column"
+                        )
+                    };
                     return Err(FileFault::new(
                         "column_twice",
-                        format!("row {} has two columns named \"{name}\"", row.number),
+                        format!("row {} has {what}", row.number),
                     ));
                 }
+                places.push(Wanted {
+                    first: column.first().cloned().unwrap_or_default(),
+                    found: name.clone(),
+                    at: *at,
+                });
             }
             return Ok(Header {
                 at,
@@ -131,7 +175,7 @@ pub(crate) fn header(rows: &[GridRow], columns: &[Column]) -> Result<Header, Fil
         }
     }
     let missing = missing.unwrap_or_else(|| wanted.iter().collect());
-    let names: Vec<String> = missing.iter().map(|name| format!("\"{name}\"")).collect();
+    let names: Vec<String> = missing.iter().map(|names| one_of(names)).collect();
     Err(FileFault::new(
         "column_missing",
         format!(
@@ -365,8 +409,8 @@ pub(crate) fn rows(
         header
             .wanted
             .iter()
-            .find(|(other, _)| *other == name)
-            .map(|(_, at)| *at)
+            .find(|column| column.first == name)
+            .map(|column| column.at)
             .ok_or_else(|| FileFault::new("column_missing", name))
     };
     let mut places = Vec::new();
@@ -397,7 +441,10 @@ pub(crate) fn rows(
             }
         }
     }
-    let mut read = Read::default();
+    let mut read = Read {
+        part: origin.2.map(str::to_owned),
+        ..Read::default()
+    };
     notes(&mut read, grid, header, above);
     for row in below.iter().filter(|row| !row.is_blank()) {
         let (input, name, part) = origin;
@@ -433,7 +480,7 @@ fn record(
     places: &[Place<'_>],
     row: &GridRow,
 ) -> Result<Result<Record, Vec<Reason>>, FileFault> {
-    let again = |(name, at): &(String, usize)| name_of(row.cell(*at).shown()) == *name;
+    let again = |column: &Wanted| name_of(row.cell(column.at).shown()) == column.found;
     if header.wanted.iter().all(again) {
         return Ok(Err(vec![Reason::new("header_again", None, "")]));
     }
@@ -471,10 +518,10 @@ fn notes(read: &mut Read, grid: &Grid, header: &Header, above: &[GridRow]) {
     if grid.hidden {
         read.note(NoteKind::HiddenSheet, "", About::All);
     }
-    for (_, at) in &header.wanted {
-        let hides = |(first, last): &(usize, usize)| (first..=last).contains(&at);
+    for column in &header.wanted {
+        let hides = |(first, last): &(usize, usize)| (*first..=*last).contains(&column.at);
         if grid.hidden_columns.iter().any(hides) {
-            read.note(NoteKind::HiddenColumn, column_name(*at), About::All);
+            read.note(NoteKind::HiddenColumn, column_name(column.at), About::All);
         }
     }
     let line = grid.rows.get(header.at).map_or(0, |row| row.number);

@@ -164,7 +164,7 @@ pub(crate) fn name_or(name: &str, other: &str) -> String {
 
 /// What an adapter may refuse with under its own name: what a file or a place
 /// can be like. Any other text could be a value of the run (JNL-8).
-const REFUSALS: [&str; 39] = [
+const REFUSALS: [&str; 40] = [
     "cell_too_long",
     "closed",
     "column_missing",
@@ -197,6 +197,7 @@ const REFUSALS: [&str; 39] = [
     "separator_unclear",
     "sheet_missing",
     "sheet_name",
+    "sheet_unclear",
     "storage",
     "stored_changed",
     "text_nul",

@@ -13,7 +13,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{Desk, get, invoice, list, payments, text};
-use mandate_files::{CellKind, Column, Limits, read_sheet};
+use mandate_files::{CellKind, Column, Limits, Others, read_sheet};
 use mandate_runtime::Json;
 
 const PROGRAM: &str = include_str!("../src/example/match-invoices.mdt");
@@ -47,10 +47,18 @@ fn rows(desk: &Desk, file: &str, sheet: &str, label: &str) -> usize {
     let column = Column {
         field: "c0".to_owned(),
         label: label.to_owned(),
+        others: Others::default(),
         kind: CellKind::Text,
         optional: false,
     };
-    let read = read_sheet(&bytes, "made", file, sheet, &[column], &Limits::default());
+    let read = read_sheet(
+        &bytes,
+        "made",
+        file,
+        Some(sheet),
+        &[column],
+        &Limits::default(),
+    );
     let read = read.unwrap();
     assert!(read.lines().iter().all(|line| line.row.is_ok()));
     read.lines().len()

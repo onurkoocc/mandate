@@ -110,8 +110,30 @@ pub struct Field {
     pub name: String,
     pub ty: Type,
     pub label: Option<String>,
+    /// The other names of the column (IR-120).
+    pub other_labels: Vec<String>,
     pub currency_label: Option<String>,
+    pub other_currency_labels: Vec<String>,
     pub condition: Option<Expr>,
+}
+
+impl Field {
+    /// The first name of the column, under which it is written and shown.
+    #[must_use]
+    pub fn header(&self) -> &str {
+        self.label.as_deref().unwrap_or(&self.name)
+    }
+
+    /// Every name that the column may have in a file, the first one first.
+    pub fn headers(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.header()).chain(self.other_labels.iter().map(String::as_str))
+    }
+
+    /// The same for the column of the currency; nothing when there is none.
+    pub fn currency_headers(&self) -> impl Iterator<Item = &str> {
+        let others = self.other_currency_labels.iter().map(String::as_str);
+        self.currency_label.as_deref().into_iter().chain(others)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
