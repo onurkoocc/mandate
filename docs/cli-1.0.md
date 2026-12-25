@@ -280,11 +280,13 @@ mandate rehearse office.mdt --key finished.xlsx --map map.json --set month=2026-
 ```
 
 - The run is a `test` in a process of its own. It is not told that there is a
-  finished table or where it is. The table is opened after the run has ended.
-  A table that lies among the inputs, or of which a copy does, is refused as
-  `key_in_input`.
+  finished table or where it is. A table that lies among the inputs, or of which
+  a copy with the same bytes does under any name, is refused as `key_in_input`
+  before the run starts. It is compared after the run has ended.
 - `--in`, `--set` and `--answers` mean the same as for `run`. When a program
-  writes more than one file, `--output NAME` says which is compared.
+  writes more than one file, `--output` says which is compared: the name of the
+  output, of the file, or `OUTPUT/FILE`. The month remembers it. The other files
+  are not compared.
 - When the run asks a person, answer it with `decide RUN`, and then give the
   same command with `--run RUN`.
 - What differs is shown only in a terminal. Without one, and with `--json`,
@@ -304,7 +306,8 @@ Every comparison of the same month counts as an attempt, also with a changed
 program, and the attempt is shown beside the numbers and beside the card: a
 program that was mended five times until it fits is weaker evidence than one that
 fits at once. An upper limit for the errors is given only when there is no
-error and everything could be compared.
+error and every unit could be compared. Rows that name no unit, such as a total,
+are not compared. Their number stands beside the others, and no limit counts them.
 
 ### Beside the work, without writing
 
@@ -326,7 +329,9 @@ months in numbers, and `sample forget MONTH` deletes one.
 
 A model is another one as soon as its version, its address, its effort or its
 length differs. Then nothing is written with it, in `supervised` or in `live`,
-before all of this is done:
+before all of this is done. It holds for each version of the program: what one
+version does with the new model says nothing of another that was used with the
+old one. The version that already works with a model goes on with it.
 
 1. End or finish the runs with the old model. They never go on with the new one.
 2. `qualify` the new model, and `bind` the program to it. When the program was
@@ -334,10 +339,15 @@ before all of this is done:
    `sample_missing` and the old binding stays. A run that has ended gives a month:
    `rehearse PROGRAM --key FILE --map FILE --run RUN`.
 3. `rehearse PROGRAM` does every kept month again and shows what the new model
-   does differently, beside the old result and the finished table. Until a
-   person has read it, a run is refused as `retest_needed`.
-4. `approve PROGRAM`. An approval from before the difference was read does not
-   count: `sign_again`.
+   does differently, beside the last result of the old model and the finished
+   table. When the old model never did a month, the screen says so. Until a
+   person has read every month, a run is refused as `retest_needed`.
+4. `approve PROGRAM`, for live runs with `--mode live`. An approval from before
+   the difference was read does not count, whatever binding, version or mode it
+   is for: `sign_again`.
+
+A rehearsal with `--answers` counts as an attempt and is no model: it neither
+opens the way for one nor closes it.
 
 A model that data leaves for needs an approval before the months can go to it.
 `approve` gives one for `supervised`, says that it only opens the way for the
@@ -379,7 +389,7 @@ A person reads it, because a wrong map hides errors.
 | Member | Meaning |
 |---|---|
 | `units` | what a row is about. `form` is `file` with its `endings`, `row` of a list with `first_row` and, when there are two lists, `file` or `sheet`, or `text`, the whole cell. `counts` marks the documents that the upper limit counts |
-| `sets` | the groups of the result: `match` found to agree, `ask` left to a person, `alone` without a partner, `open` not judged |
+| `sets` | the groups of the result: `match` found to agree, `ask` left to a person, `alone` without a partner, `open` not judged, of which only the number is told |
 | `links` | whether a unit has a partner that is compared |
 | `key`, `result` | the finished table and the file of the program |
 | `tables` | each with its `sheet`, the `set` of all its rows or the `set_column`, the `units`, the `values`, a `reason_column`, and `join` when one question stands in several rows |

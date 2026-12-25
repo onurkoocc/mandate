@@ -156,8 +156,10 @@ impl fmt::Display for UpperLimit {
 pub struct Numbers {
     /// The units of the key.
     pub units: usize,
-    /// The units that the key leaves open.
+    /// The units that the key leaves open: it does not judge them.
     pub open: usize,
+    /// The units that the key leaves to a question.
+    pub to_ask: usize,
     /// The units with a silent error: a wrong match, partner or value that
     /// no question led to, an unknown set, or no trace of the unit at all.
     pub silent: usize,
@@ -175,6 +177,11 @@ pub struct Numbers {
     /// The units that the program settled itself, with a value or a partner
     /// that could not be compared.
     pub uncompared: usize,
+    /// The rows of the key that name no unit. The upper limit does not count
+    /// them.
+    pub other_rows_of_key: usize,
+    /// The rows of the result that name no unit.
+    pub other_rows_of_result: usize,
     /// The differences of each kind that there is.
     pub kinds: BTreeMap<Kind, usize>,
 }
@@ -229,6 +236,7 @@ impl Numbers {
         object([
             ("units", number(self.units)),
             ("open", number(self.open)),
+            ("to_ask", number(self.to_ask)),
             ("silent", number(self.silent)),
             ("errors", number(self.errors)),
             ("asked_rightly", number(self.asked_rightly)),
@@ -237,6 +245,8 @@ impl Numbers {
             ("settled", number(self.settled)),
             ("values", number(self.values)),
             ("uncompared", number(self.uncompared)),
+            ("other_rows_of_key", number(self.other_rows_of_key)),
+            ("other_rows_of_result", number(self.other_rows_of_result)),
             ("conserved", Json::Bool(self.conserved())),
             ("kinds", Json::Object(kinds.collect())),
             ("upper_limit", limit),
@@ -473,6 +483,8 @@ pub fn compare(
     };
     let mut numbers = Numbers {
         units: wanted.len(),
+        other_rows_of_key: other_rows_of_key.len(),
+        other_rows_of_result: result.other_rows.len(),
         ..Numbers::default()
     };
     for want in &wanted {
@@ -481,6 +493,9 @@ pub fn compare(
         }
         let all = result.of(&want.unit);
         let open = judge.role(want) == Some(Role::Open);
+        if judge.role(want) == Some(Role::Ask) {
+            numbers.to_ask = numbers.to_ask.saturating_add(1);
+        }
         let counts = map
             .units
             .get(&want.unit.kind)

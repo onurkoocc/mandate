@@ -114,12 +114,14 @@ leaves out.
   program of your own account can change them, or delete the failures, and what
   a card says beside itself about them is only as good as that.
 - **The finished table is kept from the run, not locked away.** The run is not
-  told that there is one. An installed adapter can read every file of yours.
+  told that there is one. An installed adapter can read every file of yours, and
+  a copy that is not the same byte for byte is not recognised among the inputs.
 - **A kept month is not encrypted.** Its input files and the finished table lie
   in the data folder until `sample forget`; `erase` and the retention time do
   not reach them.
-- **A rehearsal sees only what the map names.** A wrong map hides errors, and
-  one month says nothing about a kind of document that was not in it.
+- **A rehearsal sees only what the map names, in one file.** A wrong map hides
+  errors, the other files of the program are not compared, and one month says
+  nothing about a kind of document that was not in it.
 - **A program that gets another module name is another program.** Its kept
   months and its last model do not count for it.
 - **Most services do not name the exact version that answers.** Then a change

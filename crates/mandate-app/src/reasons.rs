@@ -683,7 +683,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "retest_needed",
-        "The model is another one than before, and no person has read yet what it does differently. Nothing was written. Do the kept months again with `rehearse`, read in a terminal what differs, and approve the program after that.",
+        "The model is another one than before, and no person has read yet what it does differently with this version of the program in every kept month. Nothing was written. Do the kept months again with `rehearse`, read in a terminal what differs, and approve the program after that.",
     ),
     (
         "role_not_held",
@@ -752,7 +752,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "sign_again",
-        "The approval is older than the rehearsal with the new model, so whoever signed did not know what the model does differently. Nothing was written. Read the card and sign again with `approve`.",
+        "The newest approval for this mode is from before a person read what the new model does differently, so whoever signed did not know it. Nothing was written. Read the card and sign again with `approve`, for a live run with `--mode live`.",
     ),
     (
         "slice_range",

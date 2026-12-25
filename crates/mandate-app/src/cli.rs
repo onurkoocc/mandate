@@ -1233,7 +1233,7 @@ fn beside(
     let months = session.home.months(Some(&package.program.module))?;
     told.push_str(&evidence(&months, package.package_digest.as_str()));
     if session.standing(package, &bound.binding)? != Standing::Known {
-        told.push_str("The model is another one than before, and no person has read yet what it does differently. This signature only lets the kept months be done again with it. Before the program writes with it you read what differs and sign again.\n");
+        told.push_str("The model is another one than before, and no person has read yet what it does differently with this version of the program in every kept month. This signature only lets the kept months be done again with it. Before the program writes with it you read what differs and sign again.\n");
     }
     if matches!(session.opened, Opened::Plain) {
         told.push_str("The ledger of this computer is not encrypted. What a run reads and what a model answers stands in it for everyone who can read the data folder.\n");

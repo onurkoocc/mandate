@@ -24,17 +24,19 @@ pub(crate) struct About {
     pub(crate) input: Json,
     /// The output whose file is compared.
     pub(crate) output: String,
+    /// The name of that file.
+    pub(crate) file: String,
     /// Whether an input is a folder.
     pub(crate) folders: BTreeMap<String, bool>,
     /// The digest of the map that a person read.
     pub(crate) map: String,
-    /// The approvals that were there when a person saw what another model does
-    /// differently. None of them lets a run write with it.
-    pub(crate) signed: Option<Vec<String>>,
+    /// Whether a person has read what lies in `base`.
+    pub(crate) is_base_read: bool,
 }
 
 /// One month. Its files lie in its folder: `inputs`, and in `current` what a
-/// person has seen and in `next` what they have not.
+/// person has seen and in `next` what they have not. `base` is there while
+/// neither of them shows what the model did that the program was used with.
 #[derive(Clone, Debug)]
 pub(crate) struct Month {
     pub(crate) id: String,
@@ -42,6 +44,15 @@ pub(crate) struct Month {
     pub(crate) about: About,
     pub(crate) current: Option<Sample>,
     pub(crate) next: Option<Sample>,
+    pub(crate) base: Option<Sample>,
+}
+
+/// What a new result is laid beside.
+pub(crate) struct Earlier<'m> {
+    /// Its folder in the month.
+    pub(crate) of: &'static str,
+    pub(crate) sample: &'m Sample,
+    pub(crate) is_read: bool,
 }
 
 /// What stands between a binding and a run that writes.
@@ -106,13 +117,23 @@ pub(crate) fn asked_of(binding: &Json) -> Json {
     }
 }
 
-/// The names of the models in what [`asked_of`] gives.
-pub(crate) fn model_names(asked: &Json) -> String {
-    let whole = if get(asked, "models_by_step") == &NULL {
+/// What [`asked_of`] gives, with the members of a binding.
+fn whole(asked: &Json) -> Json {
+    if get(asked, "models_by_step") == &NULL {
         object([("model", asked.clone())])
     } else {
         asked.clone()
-    };
+    }
+}
+
+/// Whether a real model was asked, and no recorded answers.
+pub(crate) fn is_real(asked: &Json) -> bool {
+    is_live(&whole(asked))
+}
+
+/// The names of the models in what [`asked_of`] gives.
+pub(crate) fn model_names(asked: &Json) -> String {
+    let whole = whole(asked);
     let mut names: Vec<String> = models(&whole)
         .into_iter()
         .map(|one| {
@@ -140,36 +161,26 @@ impl About {
             module: text(json, "module").to_owned(),
             input: get(json, "input").clone(),
             output: text(json, "output").to_owned(),
+            file: text(json, "file").to_owned(),
             folders: crate::json::members(get(json, "folders"))
                 .map(|(name, one)| (name.to_owned(), one == &Json::Bool(true)))
                 .collect(),
             map: text(json, "map").to_owned(),
-            signed: match get(json, "signed") {
-                Json::List(all) => Some(
-                    all.iter()
-                        .filter_map(crate::json::as_text)
-                        .map(str::to_owned)
-                        .collect(),
-                ),
-                _ => None,
-            },
+            is_base_read: get(json, "is_base_read") == &Json::Bool(true),
         }
     }
 
     fn json(&self) -> Json {
         let folders = self.folders.iter();
         let folders = folders.map(|(name, is)| (name.clone(), Json::Bool(*is)));
-        let signed = self.signed.as_ref();
         object([
+            ("file", word(&self.file)),
             ("folders", Json::Object(folders.collect())),
             ("input", self.input.clone()),
+            ("is_base_read", Json::Bool(self.is_base_read)),
             ("map", word(&self.map)),
             ("module", word(&self.module)),
             ("output", word(&self.output)),
-            (
-                "signed",
-                signed.map_or(NULL, |all| Json::List(all.iter().map(word).collect())),
-            ),
         ])
     }
 }
@@ -201,6 +212,9 @@ fn remove(folder: &Path) -> Result<(), Fail> {
         _ => Ok(()),
     }
 }
+
+/// Beside the months, so that it stays when one of them is forgotten.
+const SIGNED: &str = "samples/signed.json";
 
 impl Home {
     /// All kept months, or those of one program by its name.
@@ -235,7 +249,42 @@ impl Home {
             about,
             current: None,
             next: None,
+            base: None,
         })
+    }
+
+    /// The approvals that were there when a person last read what a model does
+    /// differently. None of them lets a run write with it.
+    fn signed(&self, module: &str, asked: &Json) -> Result<Option<Vec<String>>, Fail> {
+        let all = crate::home::load(&self.place(SIGNED))?.unwrap_or(NULL);
+        let one = list(&all, "all")
+            .iter()
+            .find(|one| text(one, "module") == module && get(one, "model") == asked);
+        Ok(one.map(|one| {
+            let ids = list(one, "approvals").iter();
+            let ids = ids.filter_map(crate::json::as_text);
+            ids.map(str::to_owned).collect()
+        }))
+    }
+
+    fn save_signed(&self, module: &str, asked: &Json, approvals: &[String]) -> Result<(), Fail> {
+        let _held = self.hold()?;
+        let path = self.place(SIGNED);
+        let old = crate::home::load(&path)?.unwrap_or(NULL);
+        let others = list(&old, "all")
+            .iter()
+            .filter(|one| text(one, "module") != module || get(one, "model") != asked);
+        let mut all: Vec<Json> = others.cloned().collect();
+        all.push(object([
+            (
+                "approvals",
+                Json::List(approvals.iter().map(word).collect()),
+            ),
+            ("model", asked.clone()),
+            ("module", word(module)),
+        ]));
+        let all = object([("all", Json::List(all))]);
+        put(&path, all.to_canonical().as_bytes())
     }
 }
 
@@ -259,6 +308,7 @@ fn month_at(folder: &Path) -> Result<Option<Month>, Fail> {
         about: About::read(&about),
         current: sample(&folder.join("current"))?,
         next: sample(&folder.join("next"))?,
+        base: sample(&folder.join("base"))?,
     }))
 }
 
@@ -295,14 +345,67 @@ impl Month {
         make_folder(&self.folder.join("inputs").join(input))
     }
 
-    /// Keeps a sample that no person has seen.
+    /// The last result of a real model that a person has read.
+    fn known(&self) -> Option<&Sample> {
+        let base = self.base.as_ref().filter(|_| self.about.is_base_read);
+        let current = self.current.as_ref();
+        current.filter(|one| is_real(&one.model)).or(base)
+    }
+
+    /// What a new result is laid beside: for a real model the last one of a
+    /// real model, if there is one.
+    pub(crate) fn earlier(&self, new: &Sample) -> Option<Earlier<'_>> {
+        let current = self.current.as_ref().map(|sample| Earlier {
+            of: "current",
+            sample,
+            is_read: true,
+        });
+        let base = self.base.as_ref().map(|sample| Earlier {
+            of: "base",
+            sample,
+            is_read: self.about.is_base_read,
+        });
+        let is_first = !is_real(&new.model)
+            || base.is_none()
+            || current
+                .as_ref()
+                .is_some_and(|current| is_real(&current.sample.model));
+        if is_first { current.or(base) } else { base }
+    }
+
+    fn set_base(&mut self, of: &str, sample: Sample, is_read: bool) -> Result<(), Fail> {
+        let result = self.file(of, "result")?;
+        self.about.is_base_read = false;
+        self.save_about()?;
+        let folder = self.folder.join("base");
+        remove(&folder)?;
+        make_folder(&folder)?;
+        put(&folder.join("result"), &result)?;
+        put(&folder.join("sample.json"), sample.write().as_bytes())?;
+        self.base = Some(sample);
+        if is_read {
+            self.about.is_base_read = true;
+            self.save_about()?;
+        }
+        Ok(())
+    }
+
+    /// Keeps a sample that no person has seen. An unread one of the model that
+    /// the program was `used` with stays, when nothing else shows what it did.
     pub(crate) fn keep_next(
         &mut self,
         sample: Sample,
-        map: &[u8],
-        key: &[u8],
-        result: &[u8],
+        [map, key, result]: [&[u8]; 3],
+        used: Option<&Json>,
     ) -> Result<(), Fail> {
+        if let Some(next) = self.next.clone()
+            && is_real(&next.model)
+            && next.model != sample.model
+            && self.known().is_none()
+            && (self.base.is_none() || used == Some(&next.model))
+        {
+            self.set_base("next", next, false)?;
+        }
         let folder = self.folder.join("next");
         remove(&folder)?;
         make_folder(&folder)?;
@@ -322,6 +425,13 @@ impl Month {
 
     /// A person has seen what was new.
     pub(crate) fn seen(&mut self, sample: Sample) -> Result<(), Fail> {
+        let is_new = is_real(&sample.model);
+        if let Some(current) = self.current.clone()
+            && is_real(&current.model)
+            && !is_new
+        {
+            self.set_base("current", current, true)?;
+        }
         let [current, next, old] = ["current", "next", "old"].map(|name| self.folder.join(name));
         put(&next.join("sample.json"), sample.write().as_bytes())?;
         self.save_about()?;
@@ -333,6 +443,10 @@ impl Month {
         }
         moved(&next, &current)?;
         remove(&old)?;
+        if is_new {
+            remove(&self.folder.join("base"))?;
+            self.base = None;
+        }
         self.current = Some(sample);
         self.next = None;
         Ok(())
@@ -365,22 +479,26 @@ impl Month {
 }
 
 /// What the last run asked that wrote, or was to write, with a real model for a
-/// program of this name.
-fn last_used(tx: &mut Tx<'_>, module: &str) -> Result<Option<Json>, mandate_ledger::Error> {
-    let mut last: Option<(String, Json)> = None;
+/// package, or for another version of the program when this one never did.
+fn last_used(
+    tx: &mut Tx<'_>,
+    module: &str,
+    package: &str,
+) -> Result<Option<Json>, mandate_ledger::Error> {
+    let mut last: Option<((bool, String), Json)> = None;
     let mut names: BTreeMap<String, bool> = BTreeMap::new();
     for info in tx.runs(None)? {
         let accepted = tx.run(&info.run)?.accepted().clone();
         if !matches!(text(&accepted, "mode"), "supervised" | "live") {
             continue;
         }
-        let package = text(&accepted, "package").to_owned();
-        let is_it = match names.get(&package) {
+        let of = text(&accepted, "package").to_owned();
+        let is_it = match names.get(&of) {
             Some(is_it) => *is_it,
             None => {
-                let (_, program) = tx.package(&package)?;
+                let (_, program) = tx.package(&of)?;
                 let is_it = text(&program, "module") == module;
-                names.insert(package, is_it);
+                names.insert(of.clone(), is_it);
                 is_it
             }
         };
@@ -390,83 +508,127 @@ fn last_used(tx: &mut Tx<'_>, module: &str) -> Result<Option<Json>, mandate_ledg
         };
         let events = tx.events(&info.run, 0)?;
         let at = events.first().map_or("", |(event, _)| text(event, "at"));
-        if last
-            .as_ref()
-            .is_none_or(|(before, _)| before.as_str() <= at)
-        {
-            last = Some((at.to_owned(), asked_of(&binding)));
+        let when = (of == package, at.to_owned());
+        if last.as_ref().is_none_or(|(before, _)| *before <= when) {
+            last = Some((when, asked_of(&binding)));
         }
     }
     Ok(last.map(|(_, asked)| asked))
 }
 
 impl Session {
+    /// What a program was last used with, this version before others.
+    pub(crate) fn used(&self, module: &str, package: &str) -> Result<Option<Json>, Fail> {
+        self.engine(&[], |engine| {
+            engine.look(|tx| last_used(tx, module, package))
+        })
+    }
+
     /// Whether a person knows what the model of a binding does with this
     /// program. A model is another one as soon as its address, its revision or
     /// how it is asked differs.
     pub(crate) fn standing(&self, package: &Package, binding: &Json) -> Result<Standing, Fail> {
-        if !is_live(binding) {
-            return Ok(Standing::Known);
-        }
         let module = package.program.module.as_str();
-        let asked = asked_of(binding);
-        let months = self.home.months(Some(module))?;
-        let mut seen = months.iter().filter_map(|month| month.current.as_ref());
-        if seen.clone().any(|sample| sample.model != asked) {
-            return Ok(Standing::Unseen);
-        }
-        if seen.any(|sample| sample.model == asked) {
+        self.standing_of(module, package.package_digest.as_str(), &asked_of(binding))
+    }
+
+    /// The same for what [`asked_of`] gives. A changed model is known when a
+    /// person has read every kept month as this version does it with that model.
+    pub(crate) fn standing_of(
+        &self,
+        module: &str,
+        package: &str,
+        asked: &Json,
+    ) -> Result<Standing, Fail> {
+        if !is_real(asked) {
             return Ok(Standing::Known);
         }
-        let used = self.engine(&[], |engine| engine.look(|tx| last_used(tx, module)))?;
-        Ok(match used {
-            Some(used) if used != asked && months.is_empty() => Standing::NoMonth,
-            Some(used) if used != asked => Standing::Unseen,
-            _ => Standing::Known,
+        let months = self.home.months(Some(module))?;
+        let known: Vec<Option<&Sample>> = months.iter().map(Month::known).collect();
+        let is_done = |one: &Option<&Sample>| {
+            one.is_some_and(|one| one.model == *asked && one.package == package)
+        };
+        if !known.is_empty() && known.iter().all(is_done) {
+            return Ok(Standing::Known);
+        }
+        let is_changed = match self.used(module, package)? {
+            Some(used) => used != *asked,
+            None => known.iter().flatten().any(|one| one.model != *asked),
+        };
+        Ok(match (is_changed, months.is_empty()) {
+            (false, _) => Standing::Known,
+            (true, true) => Standing::NoMonth,
+            (true, false) => Standing::Unseen,
         })
     }
 
+    /// Notes that a person has read what a changed model does differently. No
+    /// approval that is there now lets a run write with it, whatever binding or
+    /// version of the program it is for.
+    pub(crate) fn has_read(&self, module: &str, asked: &Json) -> Result<(), Fail> {
+        let packages = self.home.packages()?;
+        let all = self.engine(&[], |engine| {
+            engine.look(|tx| {
+                let mut all = Vec::new();
+                for package in &packages {
+                    all.extend(tx.approvals(package)?);
+                }
+                Ok(all)
+            })
+        })?;
+        self.home.save_signed(module, asked, &all)
+    }
+
     /// Refuses to write with a changed model before a person saw what it does
-    /// differently and signed after that.
-    pub(crate) fn may_write(&self, package: &Package, binding: &Json) -> Result<(), Fail> {
+    /// differently and signed for this mode after that.
+    pub(crate) fn may_write(
+        &self,
+        package: &Package,
+        binding: &Json,
+        mode: &str,
+    ) -> Result<(), Fail> {
         match self.standing(package, binding)? {
             Standing::Known => {}
             Standing::NoMonth => return Err(Fail::named("sample_missing")),
             Standing::Unseen => return Err(Fail::named("retest_needed")),
         }
-        if !is_live(binding) {
+        let module = package.program.module.as_str();
+        let Some(before) = self.home.signed(module, &asked_of(binding))? else {
             return Ok(());
+        };
+        let newest = self.approval(package, binding, mode)?;
+        if newest.is_some_and(|newest| before.contains(&newest)) {
+            return Err(Fail::named("sign_again"));
         }
-        let months = self.home.months(Some(&package.program.module))?;
-        let before: Vec<&Vec<String>> = months
-            .iter()
-            .filter_map(|month| month.about.signed.as_ref())
-            .collect();
-        if before.is_empty() {
-            return Ok(());
-        }
-        let all = self.approvals(package, binding)?;
-        let is_after = |id: &String| before.iter().all(|before| !before.contains(id));
-        if all.is_empty() || all.iter().any(is_after) {
-            return Ok(());
-        }
-        Err(Fail::named("sign_again"))
+        Ok(())
     }
 
-    /// The approvals of a program with a binding.
-    pub(crate) fn approvals(&self, package: &Package, binding: &Json) -> Result<Vec<String>, Fail> {
+    /// The approval that a run rests on: the newest one that covers its mode and
+    /// whose key a member of this computer has.
+    fn approval(
+        &self,
+        package: &Package,
+        binding: &Json,
+        mode: &str,
+    ) -> Result<Option<String>, Fail> {
         let binding = mandate_ledger::digest(binding);
         let package = package.package_digest.as_str();
+        let members = self.home.members()?;
         self.engine(&[], |engine| {
             engine.look(|tx| {
-                let mut out = Vec::new();
                 for id in tx.approvals(package)? {
                     let envelope = tx.envelope(&id)?;
-                    if text(get(&envelope, "record"), "binding") == binding {
-                        out.push(id);
+                    let record = get(&envelope, "record");
+                    let approved = text(get(record, "terms"), "mode");
+                    let key = text(record, "key");
+                    if text(record, "binding") == binding
+                        && (approved == mode || approved == "live")
+                        && members.iter().any(|member| text(member, "key") == key)
+                    {
+                        return Ok(Some(id));
                     }
                 }
-                Ok(out)
+                Ok(None)
             })
         })
     }

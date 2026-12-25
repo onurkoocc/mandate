@@ -1,6 +1,7 @@
 //! A finished month done again by a program, and how the result lies beside
 //! the table that people made of it. The run is a process of its own, which is
-//! told nothing of that table. This one opens the table after the run ended.
+//! told nothing of that table. This one reads the table first, only to see that
+//! no input is a copy of it, and compares it after the run ended.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -18,11 +19,13 @@ use mandate_runtime::Json;
 
 use crate::core;
 use crate::json::{NULL, as_text, get, int, list, members, number, object, text, word};
-use crate::months::{About, Month, Standing, asked_of, hex_of, id_of, kept_of, model_names, taken};
+use crate::months::{
+    About, Month, Standing, asked_of, hex_of, id_of, is_real, kept_of, model_names, taken,
+};
 use crate::program::{load, places};
 use crate::say::{Fail, code, harmless, harmless_name};
 use crate::session::{Order, Session, absolute, read_answers};
-use crate::terminal::{choose, listen, person, show};
+use crate::terminal::{choose, listen, person, show, tell};
 
 /// The argument that makes this program the run of a rehearsal.
 pub const REHEARSAL: &str = "run-of-a-rehearsal";
@@ -56,9 +59,8 @@ struct Ran {
     asked: Json,
     input: Json,
     taken: BTreeMap<String, Json>,
-    /// The files that it wrote or would have written: the output, the name and
-    /// the bytes.
-    files: Vec<(String, String, Vec<u8>)>,
+    /// The files that it wrote or would have written.
+    files: Vec<Written>,
 }
 
 /// The three files of a comparison.
@@ -79,6 +81,9 @@ struct Fresh {
     comparison: Comparison,
     changes: Option<Result<Changes, RehearseFault>>,
 }
+
+/// A file that a run wrote: the output, the name and the bytes.
+type Written = (String, String, Vec<u8>);
 
 /// What became of one month.
 enum Turn {
@@ -105,16 +110,32 @@ pub(crate) fn numbers_told(numbers: &Json) -> String {
         _ => "0".to_owned(),
     };
     let mut told = format!(
-        "  {}, {} in all, {} missing or there twice, {} could not be compared.\n  {} in your table. Of the {} that it leaves open the program asked about {}, and it asked needlessly about {}.\n",
+        "  {}, {} in all, {} missing or there twice, {} could not be compared.\n  {} in your table. It leaves {} to a person, and the program asked about {} of these. It asked needlessly about {}.\n",
         plural(&of("silent"), "silent error"),
         plural(&of("errors"), "error"),
         of("missing_or_twice"),
         of("uncompared"),
         plural(&of("units"), "unit"),
-        of("open"),
+        of("to_ask"),
         of("asked_rightly"),
         of("asked_needlessly"),
     );
+    if of("open") != "0" {
+        let _ = writeln!(
+            told,
+            "  Not judged in your table: {}. Nothing is said of what the program did there.",
+            plural(&of("open"), "unit")
+        );
+    }
+    let (of_key, of_result) = (of("other_rows_of_key"), of("other_rows_of_result"));
+    if (of_key.as_str(), of_result.as_str()) != ("0", "0") {
+        let _ = writeln!(
+            told,
+            "  {} of your table and {} of the result name no unit. They were not compared, and no limit counts them.",
+            plural(&of_key, "row"),
+            plural(&of_result, "row")
+        );
+    }
     let kinds = members(get(numbers, "kinds"));
     let kinds: Vec<String> = kinds
         .map(|(kind, n)| format!("{} {}", n.to_canonical(), kind.replace('_', " ")))
@@ -210,7 +231,7 @@ fn said(value: Option<&str>) -> &str {
 }
 
 /// What only a person at the terminal sees.
-fn details(fresh: &Fresh) -> String {
+fn details(fresh: &Fresh, unlike: Option<&str>) -> String {
     let mut told = String::new();
     let comparison = &fresh.comparison;
     if !comparison.differences.is_empty() {
@@ -250,19 +271,38 @@ fn details(fresh: &Fresh) -> String {
             );
         }
     }
+    if let Some(unlike) = unlike {
+        let _ = writeln!(
+            told,
+            "\nNo result of {unlike} is kept for this month. So nothing here shows what the new model does differently from it."
+        );
+    }
+    let month = fresh.month.as_ref();
+    let earlier = month.and_then(|month| month.earlier(&fresh.sample));
+    let whose = earlier.as_ref().map_or(String::new(), |earlier| {
+        format!(
+            "the result with {}{}",
+            model_names(&earlier.sample.model),
+            if earlier.is_read {
+                ""
+            } else {
+                ", which no person has read"
+            }
+        )
+    });
     match &fresh.changes {
         None => {}
         Some(Err(fault)) => {
             let _ = writeln!(
                 told,
-                "\nThe result that was shown before cannot be laid beside the new one: {fault}"
+                "\nThe new result cannot be laid beside {whose}: {fault}"
             );
         }
         Some(Ok(changes)) if changes.same_bytes => {
-            told.push_str("\nThe result is the one that was shown before, byte for byte.\n");
+            let _ = writeln!(told, "\nNothing changed since {whose}, byte for byte.");
         }
         Some(Ok(changes)) => {
-            told.push_str("\nWhat changed since the result that was shown before:\n");
+            let _ = writeln!(told, "\nWhat changed since {whose}:");
             for one in &changes.changes {
                 let _ = writeln!(
                     told,
@@ -279,11 +319,11 @@ fn details(fresh: &Fresh) -> String {
                     "- something that the map does not name. Compare the two files yourself.\n",
                 );
             }
-            if let Some(month) = &fresh.month {
+            if let (Some(month), Some(earlier)) = (month, earlier) {
                 let _ = writeln!(
                     told,
                     "The two files: {} and {}",
-                    month.folder.join("current").join("result").display(),
+                    month.folder.join(earlier.of).join("result").display(),
                     month.folder.join("next").join("result").display()
                 );
             }
@@ -327,6 +367,45 @@ fn apart(key: &Path, inputs: &BTreeMap<String, PathBuf>) -> Result<(), Fail> {
         }
     }
     Ok(())
+}
+
+/// Refuses an input that has the bytes of the finished table under any name.
+fn no_copy(key: &[u8], inputs: &BTreeMap<String, PathBuf>) -> Result<(), Fail> {
+    let size = u64::try_from(key.len()).unwrap_or(u64::MAX);
+    let is_copy = |path: &Path| {
+        std::fs::metadata(path).is_ok_and(|about| about.is_file() && about.len() == size)
+            && std::fs::read(path).is_ok_and(|bytes| bytes == key)
+    };
+    for input in inputs.values() {
+        let entries = std::fs::read_dir(input).into_iter().flatten().flatten();
+        let mut files = entries.map(|entry| entry.path());
+        if is_copy(input) || files.any(|path| is_copy(&path)) {
+            return Err(Fail::named("key_in_input"));
+        }
+    }
+    Ok(())
+}
+
+/// The file that is compared: the one that a person names, or else the one that
+/// was compared before, or the only one.
+fn compared<'r>(
+    files: &'r [Written],
+    said: Option<&str>,
+    before: Option<&About>,
+) -> Option<&'r Written> {
+    let only = |is_it: &dyn Fn(&Written) -> bool| {
+        let mut fitting = files.iter().filter(|one| is_it(one));
+        fitting.next().filter(|_| fitting.next().is_none())
+    };
+    let Some(said) = said else {
+        let same = before.and_then(|about| {
+            only(&|one| one.0 == about.output && one.1 == about.file)
+                .or_else(|| only(&|one| one.0 == about.output))
+        });
+        return same.or_else(|| only(&|_| true));
+    };
+    only(&|one| one.0 == said || one.1 == said)
+        .or_else(|| only(&|one| format!("{}/{}", one.0, one.1) == said))
 }
 
 /// Runs in a process of its own and says how the run stands.
@@ -560,15 +639,14 @@ impl Session {
             return Err(Fail::named("key_in_input"));
         }
         let names = || {
-            let names: Vec<&str> = ran.files.iter().map(|one| one.0.as_str()).collect();
+            let names = ran.files.iter().map(|one| format!("{}/{}", one.0, one.1));
+            let names: Vec<String> = names.collect();
             harmless_name(&names.join(", "))
         };
-        let mut fitting = ran
-            .files
-            .iter()
-            .filter(|one| output.is_none_or(|output| output == one.0));
-        let (result, more) = (fitting.next(), fitting.next());
-        let Some((output, name, bytes)) = result.filter(|_| more.is_none()) else {
+        let id = id_of(&ran.module, &ran.input, &kept);
+        let mut month = self.home.month(&id)?;
+        let about = month.as_ref().map(|month| &month.about);
+        let Some((output, name, bytes)) = compared(&ran.files, output, about) else {
             return Err(Fail::usage(if ran.files.is_empty() {
                 "The run wrote no table that could be compared.".to_owned()
             } else {
@@ -578,8 +656,6 @@ impl Session {
                 )
             }));
         };
-        let id = id_of(&ran.module, &ran.input, &kept);
-        let mut month = self.home.month(&id)?;
         let one = |name: &str, bytes: &[u8]| Kept {
             input: String::new(),
             name: name.to_owned(),
@@ -622,19 +698,23 @@ impl Session {
                     .map(|(name, one)| (name.clone(), is_folder(one)))
                     .collect(),
                 output: output.clone(),
+                file: name.clone(),
                 map: String::new(),
-                signed: None,
+                is_base_read: false,
             };
             month = self.keep_inputs(&id, about, ran)?;
         }
         if let Some(month) = &mut month {
             month.about.output.clone_from(output);
-            month.keep_next(sample.clone(), &files.map, &files.key.1, bytes)?;
+            month.about.file.clone_from(name);
+            let used = self.used(&ran.module, &ran.package)?;
+            let kept = [&files.map, &files.key.1, bytes].map(Vec::as_slice);
+            month.keep_next(sample.clone(), kept, used.as_ref())?;
             month.save_about()?;
         }
         let changes = month
             .as_ref()
-            .map_or(Ok(None), |month| month.changed(&map, &files))?;
+            .map_or(Ok(None), |month| month.changed(&map, &files, &sample))?;
         Ok(Fresh {
             run: Some(ran.run.clone()),
             month,
@@ -650,9 +730,8 @@ impl Session {
         &self,
         request: &Json,
         map: Vec<u8>,
-        key: impl FnOnce() -> Result<(String, Vec<u8>), Fail>,
+        key: (String, Vec<u8>),
         wish: &Wish<'_>,
-        output: Option<&str>,
     ) -> Result<Turn, Fail> {
         let came = apart_run(request)?;
         let notes = list(&came, "notes").iter().filter_map(as_text);
@@ -677,7 +756,7 @@ impl Session {
             }
         }
         let ran = self.ran(&run)?;
-        let fresh = self.lay(&ran, map, key()?, output, wish.is_person)?;
+        let fresh = self.lay(&ran, map, key, wish.output, wish.is_person)?;
         Ok(Turn::Fresh(Box::new(fresh)))
     }
 
@@ -695,7 +774,7 @@ impl Session {
         if let Some((_, map)) = &named {
             Map::read(map).map_err(|fault| not_compared(&fault, true))?;
         }
-        let key_of = |path: &Path| Ok((name_of(path), read(path)?));
+        let key_of = |path: &Path| read(path).map(|bytes| (name_of(path), bytes));
         if let Some(run) = wish.run {
             let ran = self.ran(run)?;
             if ran.module != package.program.module {
@@ -732,9 +811,12 @@ impl Session {
             let path = PathBuf::from(paths.get(&spot.name)?);
             Some((spot.name, path))
         });
-        apart(&key, &inputs.collect())?;
+        let inputs = inputs.collect();
+        apart(&key, &inputs)?;
+        let key = key_of(&key)?;
+        no_copy(&key.1, &inputs)?;
         let request = request(wish, wish.input.as_ref().unwrap_or(&NULL), &wish.paths)?;
-        self.turn(&request, map, || key_of(&key), wish, wish.output)
+        self.turn(&request, map, key, wish)
     }
 
     /// Does the kept months of a program again, except those that were done
@@ -773,21 +855,12 @@ impl Session {
     }
 
     fn once_more(&self, month: &Month, wish: &Wish<'_>) -> Result<Turn, Fail> {
-        let of = if month.next.is_some() {
-            "next"
-        } else {
-            "current"
-        };
-        let map = month.file(of, "map")?;
-        let key = || {
-            let files = month.newest()?;
-            let files = files.ok_or_else(|| Fail::named("damaged"))?;
-            Ok(files.key)
-        };
+        let files = month.newest()?;
+        let files = files.ok_or_else(|| Fail::named("damaged"))?;
         let inputs = month.about.folders.keys();
         let paths = inputs.filter_map(|input| Some((input.clone(), month.input(input)?)));
         let request = request(wish, &month.about.input, &paths.collect())?;
-        self.turn(&request, map, key, wish, Some(&month.about.output))
+        self.turn(&request, files.map, files.key, wish)
     }
 
     pub(crate) fn rehearse(&self, wish: &Wish<'_>) -> Result<Came, Fail> {
@@ -812,6 +885,7 @@ impl Session {
         let mut told = String::new();
         let mut all = Vec::new();
         let mut is_over = true;
+        let mut is_unread = false;
         for note in self.local.take_notes() {
             let _ = writeln!(told, "Note: {}", harmless_name(&note));
         }
@@ -829,12 +903,14 @@ impl Session {
                 Ok(Turn::Waits { run, needs }) => {
                     is_over = false;
                     let next = format!(
-                        "{needs} When the run has succeeded, lay it beside the month: rehearse {} --run {run}{}",
+                        "{needs} When the run has succeeded, lay it beside the month: rehearse {} --run {run}{}{}",
                         wish.program,
                         match (wish.key, wish.map) {
                             (Some(key), Some(map)) => format!(" --key {key} --map {map}"),
                             _ => String::new(),
-                        }
+                        },
+                        wish.output
+                            .map_or(String::new(), |output| format!(" --output {output}"))
                     );
                     let _ = writeln!(told, "{next}");
                     object([
@@ -846,12 +922,13 @@ impl Session {
                 Ok(Turn::Fresh(fresh)) => {
                     let (json, is_shown) = self.show_one(package, wish, *fresh, &mut told)?;
                     is_over &= is_shown;
+                    is_unread |= !is_shown;
                     json
                 }
             };
             all.push(json);
         }
-        let next = if is_over {
+        let next = if !is_unread {
             NULL
         } else {
             let next = format!(
@@ -922,7 +999,24 @@ impl Session {
             );
         }
         whole.push_str(&summary);
-        whole.push_str(&harmless(&details(&fresh)));
+        let module = package.program.module.as_str();
+        let standing = self.standing_of(module, &fresh.sample.package, &fresh.sample.model)?;
+        let is_changed = standing != Standing::Known;
+        let unlike = if is_changed {
+            let used = self.used(module, &fresh.sample.package)?;
+            let earlier = kept.and_then(|month| month.earlier(&fresh.sample));
+            let is_like = earlier.is_some_and(|earlier| {
+                let model = &earlier.sample.model;
+                is_real(model) && used.as_ref().is_none_or(|used| used == model)
+            });
+            (!is_like).then(|| {
+                used.as_ref()
+                    .map_or("another model".to_owned(), model_names)
+            })
+        } else {
+            None
+        };
+        whole.push_str(&harmless(&details(&fresh, unlike.as_deref())));
         show(&whole)?;
         let Fresh {
             month,
@@ -947,10 +1041,21 @@ impl Session {
                     let said = listen("The number of the difference\n> ")?;
                     let nth = said.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
                     let one = nth.and_then(|nth| comparison.differences.get(nth));
-                    if let Some(one) = one {
+                    let told = if let Some(one) = one {
                         let noted = sample.say_key_is_wrong(&comparison, &one.id());
                         noted.map_err(|fault| not_compared(&fault, true))?;
-                    }
+                        format!(
+                            "Noted: your table is wrong in {said}. {}, {}\n",
+                            one.kind.name().replace('_', " "),
+                            one.unit
+                        )
+                    } else {
+                        format!(
+                            "Nothing was noted: there is no difference {said}. They have the numbers 1 to {}.\n",
+                            comparison.differences.len()
+                        )
+                    };
+                    tell(&harmless(&told))?;
                 }
                 Some("share") => sample.blind = false,
                 _ => break,
@@ -964,12 +1069,8 @@ impl Session {
             return Ok((json(None, &sample, true), true));
         };
         month.about.map = map;
-        let bound = self.home.bound(package.package_digest.as_str())?;
-        if let Some(bound) = bound
-            && asked_of(&bound.binding) == sample.model
-            && self.standing(package, &bound.binding)? != Standing::Known
-        {
-            month.about.signed = Some(self.approvals(package, &bound.binding)?);
+        if is_changed {
+            self.has_read(module, &sample.model)?;
         }
         let _ = writeln!(
             told,
@@ -1027,16 +1128,20 @@ impl Month {
         }))
     }
 
-    /// What is different from the result that a person saw last.
+    /// What is different from the earlier result.
     fn changed(
         &self,
         map: &Map,
         files: &Files,
+        new: &Sample,
     ) -> Result<Option<Result<Changes, RehearseFault>>, Fail> {
-        let Some(current) = &self.current else {
+        let Some(earlier) = self.earlier(new) else {
             return Ok(None);
         };
-        let old = (current.result.name.clone(), self.file("current", "result")?);
+        let old = (
+            earlier.sample.result.name.clone(),
+            self.file(earlier.of, "result")?,
+        );
         Ok(Some(changes(
             map,
             file(&files.key),
@@ -1051,7 +1156,7 @@ impl Month {
         let files = self.newest()?.ok_or_else(damaged)?;
         let sample = self.next.clone().ok_or_else(damaged)?;
         let (map, comparison) = files.compared(is_person)?;
-        let changes = self.changed(&map, &files)?;
+        let changes = self.changed(&map, &files, &sample)?;
         Ok(Fresh {
             run: None,
             month: Some(self),

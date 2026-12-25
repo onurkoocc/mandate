@@ -413,8 +413,8 @@ fn the_numbers_quote_nothing_of_the_key() {
     assert_eq!(
         numbers.to_canonical(),
         "{\"asked_needlessly\":0,\"asked_rightly\":2,\"conserved\":true,\"errors\":1,\
-         \"kinds\":{\"other_set\":1},\"missing_or_twice\":0,\"open\":0,\"settled\":5,\
-         \"silent\":0,\"uncompared\":0,\"units\":12,\"upper_limit\":null,\"values\":10}"
+         \"kinds\":{\"other_set\":1},\"missing_or_twice\":0,\"open\":0,\"other_rows_of_key\":1,\
+         \"other_rows_of_result\":0,\"settled\":5,\"silent\":0,\"to_ask\":3,\"uncompared\":0,\"units\":12,\"upper_limit\":null,\"values\":10}"
     );
 }
 

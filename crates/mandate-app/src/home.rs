@@ -346,7 +346,7 @@ impl Home {
         self.folder.join(name)
     }
 
-    fn hold(&self) -> Result<File, Fail> {
+    pub(crate) fn hold(&self) -> Result<File, Fail> {
         let path = self.place("lock");
         let failed = |e: std::io::Error| Fail::storage(path.display(), &e);
         let mut options = OpenOptions::new();
@@ -640,6 +640,22 @@ impl Home {
     fn bound_at(&self, package: &str) -> PathBuf {
         let name = package.trim_start_matches("sha256:");
         self.place("bindings").join(format!("{name}.json"))
+    }
+
+    /// The packages that were ever bound here.
+    pub(crate) fn packages(&self) -> Result<Vec<String>, Fail> {
+        let folder = self.place("bindings");
+        let failed = |e: std::io::Error| Fail::storage(folder.display(), &e);
+        let mut all = Vec::new();
+        for entry in fs::read_dir(&folder).map_err(failed)? {
+            let path = entry.map_err(failed)?.path();
+            if path.extension().is_some_and(|kind| kind == "json")
+                && let Some(name) = path.file_stem().and_then(|name| name.to_str())
+            {
+                all.push(format!("sha256:{name}"));
+            }
+        }
+        Ok(all)
     }
 
     pub(crate) fn bound(&self, package: &str) -> Result<Option<Bound>, Fail> {

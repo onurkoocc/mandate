@@ -150,6 +150,10 @@ impl Changing {
         self.is_changed.store(true, Ordering::SeqCst);
     }
 
+    fn change_back(&self) {
+        self.is_changed.store(false, Ordering::SeqCst);
+    }
+
     fn bind(&self) -> Vec<&str> {
         with(&["--model", "ollama/small:1", "--endpoint", &self.at])
     }
@@ -313,9 +317,8 @@ fn an_earlier_run_gives_the_month_that_a_changed_model_needs() {
     assert_eq!(error(&desk.ends(3, &SUPERVISED)), "retest_needed");
 }
 
-#[test]
-fn a_model_outside_is_tried_after_one_signature_and_writes_after_another() {
-    let desk = desk();
+/// Two models of a service that names no version.
+fn studio(desk: &Desk) -> (Service, String) {
     let studio = Service::new(|asked| {
         if asked.starts_with("GET ") {
             return ("404 Not Found".to_owned(), "{}".to_owned());
@@ -324,10 +327,17 @@ fn a_model_outside_is_tried_after_one_signature_and_writes_after_another() {
     });
     let at = format!("http://127.0.0.1:{}/v1", studio.port);
     for name in ["first", "second"] {
-        examined(&desk, &model_at("lmstudio", name, &at, None), None);
+        examined(desk, &model_at("lmstudio", name, &at, None), None);
     }
     let settings = r#"{"model_classes":{"lmstudio":"confidential"}}"#;
     std::fs::write(desk.folder.join("home/settings.json"), settings).unwrap();
+    (studio, at)
+}
+
+#[test]
+fn a_model_outside_is_tried_after_one_signature_and_writes_after_another() {
+    let desk = desk();
+    let (_studio, at) = studio(&desk);
     let to = |name| with(&["--model", name, "--endpoint", &at]);
     person(&desk, &to("lmstudio/first"), &["yes"]);
     person(&desk, &["approve", "bills.mdt"], &["yes"]);
@@ -544,4 +554,274 @@ fn what_could_not_be_compared_stands_beside_the_errors() {
     desk.write("finished.csv", KEY);
     let screen = first(&desk);
     assert!(screen.contains("At most 100.00 %"), "{screen}");
+}
+
+#[test]
+fn a_signature_from_before_the_reading_counts_for_no_binding_and_no_version() {
+    let desk = desk();
+    desk.ok(&["key", "new", "two"]);
+    let (_studio, at) = studio(&desk);
+    let to = |name| with(&["--model", name, "--endpoint", &at]);
+    let mut other = to("lmstudio/second");
+    other[3] = "owner=two";
+    let later = PROGRAM.replace("Give the", "Find the");
+    desk.write("later.mdt", later);
+    desk.ok(&["adapter", "pin", "later.mdt"]);
+    let mut version = to("lmstudio/second");
+    version[1] = "later.mdt";
+
+    person(&desk, &to("lmstudio/first"), &["yes"]);
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    first(&desk);
+    desk.ends(4, &SUPERVISED);
+
+    person(&desk, &version, &["yes"]);
+    person(&desk, &["approve", "later.mdt"], &["yes"]);
+    person(&desk, &other, &["yes"]);
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    person(&desk, &to("lmstudio/second"), &["yes"]);
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    let done = desk.ends(4, &["rehearse", "bills.mdt"]);
+    let run = text(&list(&done, "months")[0], "run").to_owned();
+    person(&desk, &to("lmstudio/first"), &["yes"]);
+    person(&desk, &["rehearse", "bills.mdt", "--run", &run], &["yes"]);
+
+    let refused = |program: &str| {
+        let mut run = SUPERVISED;
+        run[1] = program;
+        error(&desk.ends(3, &run)).to_owned()
+    };
+    person(&desk, &to("lmstudio/second"), &["yes"]);
+    assert_eq!(refused("bills.mdt"), "sign_again");
+    person(&desk, &other, &["yes"]);
+    assert_eq!(refused("bills.mdt"), "sign_again");
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    desk.ends(4, &SUPERVISED);
+
+    let mut old = to("lmstudio/first");
+    old[1] = "later.mdt";
+    person(&desk, &old, &["yes"]);
+    assert_eq!(refused("later.mdt"), "retest_needed");
+}
+
+#[test]
+fn a_version_writes_with_a_changed_model_only_after_it_did_every_month_itself() {
+    let desk = desk();
+    let model = in_use(&desk);
+    desk.write("later.mdt", PROGRAM.replace("Give the", "Find the"));
+    desk.ok(&["adapter", "pin", "later.mdt"]);
+    let mut later = model.bind();
+    later[1] = "later.mdt";
+    model.change();
+    desk.ok(&later);
+    person(&desk, &["rehearse", "later.mdt"], &["yes"]);
+    desk.ok(&model.bind());
+    assert_eq!(error(&desk.ends(3, &SUPERVISED)), "retest_needed");
+    let refused = desk.ends(3, &["approve", "bills.mdt"]);
+    assert_eq!(error(&refused), "retest_needed");
+    person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    desk.ends(4, &SUPERVISED);
+}
+
+#[test]
+fn every_kept_month_is_read_before_a_changed_model_writes() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    for month in ["month=2026-06", "month=2026-07"] {
+        desk.ends(4, &[&REHEARSE[..], &["--set", month]].concat());
+    }
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    desk.ends(4, &SUPERVISED);
+    model.change();
+    desk.ok(&model.bind());
+    let (code, screen) = desk.person(&["rehearse", "bills.mdt"], &["yes", "no"]);
+    assert_eq!(code, 3, "{screen}");
+    assert_eq!(error(&desk.ends(3, &SUPERVISED)), "retest_needed");
+    let refused = desk.ends(3, &["approve", "bills.mdt"]);
+    assert_eq!(error(&refused), "retest_needed");
+    person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    desk.ends(4, &SUPERVISED);
+}
+
+#[test]
+fn a_live_run_needs_a_signature_for_live_after_the_reading() {
+    let desk = desk();
+    let settings = r#"{"assurance":{"retest":"stop","sample_rows":0,"supervised_runs":1}}"#;
+    std::fs::write(desk.folder.join("home/settings.json"), settings).unwrap();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    first(&desk);
+    let live = ["approve", "bills.mdt", "--mode", "live"];
+    person(&desk, &live, &["yes"]);
+    let run = desk.ends(4, &SUPERVISED);
+    person(&desk, &["decide", text(&run, "run")], &["yes"]);
+    model.change();
+    desk.ok(&model.bind());
+    person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    desk.ends(4, &SUPERVISED);
+    model.change_back();
+    desk.ok(&model.bind());
+    person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    let run = [
+        "run",
+        "bills.mdt",
+        "--mode",
+        "live",
+        "--set",
+        "month=2026-03",
+    ];
+    assert_eq!(error(&desk.ends(3, &run)), "sign_again");
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    assert_eq!(error(&desk.ends(3, &run)), "sign_again");
+    assert!(!desk.path("results/bills-2026-03.csv").exists());
+    person(&desk, &live, &["yes"]);
+    let (_, went) = desk.json(&run);
+    assert_eq!(error(&went), "", "{}", went.to_canonical());
+}
+
+#[test]
+fn no_copy_of_the_finished_table_reaches_a_run() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    let args = [&REHEARSE[..], &MONTH].concat();
+    let copy = desk.path("bills/c.txt");
+    desk.write("bills/c.txt", KEY);
+    assert_eq!(error(&desk.ends(3, &args)), "key_in_input");
+    std::fs::remove_file(&copy).unwrap();
+    std::fs::hard_link(desk.path("finished.csv"), &copy).unwrap();
+    assert_eq!(error(&desk.ends(3, &args)), "key_in_input");
+    assert_eq!(model.service.questions(), 0);
+    assert_eq!(list(&desk.ok(&["status"]), "runs").len(), 0);
+}
+
+#[test]
+fn what_the_used_model_did_is_shown_also_when_nobody_read_it_then() {
+    let desk = desk();
+    desk.write("finished.csv", KEY.replace("240,00", ""));
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    desk.ends(4, &[&REHEARSE[..], &MONTH].concat());
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    desk.ends(4, &SUPERVISED);
+    model.change();
+    desk.ok(&model.bind());
+    desk.ends(4, &["rehearse", "bills.mdt"]);
+    let screen = person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    for part in ["What changed", "240 TRY", "200 TRY", "no person has read"] {
+        assert!(screen.contains(part), "{part}: {screen}");
+    }
+}
+
+/// Recorded answers with the totals of the first model.
+fn answers(desk: &Desk) {
+    let one = |name: &str| std::fs::read_to_string(desk.path(name)).unwrap();
+    let answers = [("bills/a.txt", "120.00"), ("bills/b.txt", "240.00")].map(|(name, amount)| {
+        format!(
+            r#"{{"give":"{}","answer":{{"total":{{"amount":"{amount}","currency":"TRY"}}}}}}"#,
+            one(name)
+        )
+    });
+    let all = answers.join(",");
+    let all = format!(r#"{{"format":"mandate/recorded/1.0","answers":[{all}]}}"#);
+    desk.write("answers.json", all);
+}
+
+#[test]
+fn recorded_answers_are_no_model_that_a_person_knows() {
+    let desk = desk();
+    answers(&desk);
+    let model = in_use(&desk);
+    let recorded = [&REHEARSE[..], &MONTH, &["--answers", "answers.json"]].concat();
+    person(&desk, &recorded, &["yes"]);
+    assert_eq!(text(&desk.ends(4, &SUPERVISED), "state"), "waiting");
+    model.change();
+    desk.ok(&model.bind());
+    let screen = person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    assert!(screen.contains("before 240 TRY, now 200 TRY"), "{screen}");
+}
+
+#[test]
+fn a_month_that_the_used_model_never_did_says_so() {
+    let desk = desk();
+    answers(&desk);
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    desk.ends(4, &SUPERVISED);
+    let recorded = [&REHEARSE[..], &MONTH, &["--answers", "answers.json"]].concat();
+    person(&desk, &recorded, &["yes"]);
+    model.change();
+    desk.ok(&model.bind());
+    let screen = person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    assert!(screen.contains("No result of small:1"), "{screen}");
+}
+
+#[test]
+fn a_rehearsal_that_waits_tells_the_next_step_alone() {
+    let desk = desk();
+    desk.write("bills/b.txt", "Bill b. Net 200,00 TRY.");
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    let args = [&REHEARSE[..], &MONTH].concat();
+    let waits = desk.ends(4, &args);
+    let month = &list(&waits, "months")[0];
+    assert!(text(month, "next").contains("--run"), "{month:?}");
+    assert_eq!(get(&waits, "next"), &Json::Null);
+    let (_, said) = desk.says(&args);
+    assert!(!said.contains("A person reads"), "{said}");
+}
+
+#[test]
+fn the_numbers_tell_questions_unjudged_units_and_rows_without_a_unit() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    let more = "ASK;b.txt;240,00;TRY\nOK;;999,00;TRY\n";
+    desk.write("finished.csv", KEY.replace("OK;b.txt;240,00;TRY\n", more));
+    let screen = first(&desk);
+    for part in [
+        "It leaves 1 to a person, and the program asked about 0 of these",
+        "1 row of your table and 0 rows of the result name no unit",
+    ] {
+        assert!(screen.contains(part), "{part}: {screen}");
+    }
+    let numbers = get(&kept(&desk)[0], "numbers").clone();
+    assert_eq!(
+        get(&numbers, "other_rows_of_key"),
+        &Json::Number("1".to_owned())
+    );
+    let map = MAP.replace(r#""open": "ask""#, r#""open": "ask", "none": "open""#);
+    desk.write(
+        "map.json",
+        map.replace(r#""ASK": "open""#, r#""ASK": "open", "NO": "none""#),
+    );
+    desk.write("finished.csv", KEY.replace("OK;b.txt", "NO;b.txt"));
+    let screen = first(&desk);
+    assert!(
+        screen.contains("Not judged in your table: 1 unit."),
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_person_reads_whether_their_table_was_noted_as_wrong() {
+    let desk = desk();
+    let model = changing(&desk);
+    model.change();
+    desk.ok(&model.bind());
+    let args = [&REHEARSE[..], &MONTH].concat();
+    let screen = person(&desk, &args, &["key", "9", "key", "1", "yes"]);
+    assert!(
+        screen.contains("Nothing was noted: there is no difference 9"),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("Noted: your table is wrong in 1. other value, bill b.txt"),
+        "{screen}"
+    );
 }

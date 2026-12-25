@@ -777,7 +777,7 @@ impl Session {
             let counted = self.hold_exams(&bound.binding)?;
             self.local.note_all(counted);
             if matches!(order.mode, "supervised" | "live") {
-                self.may_write(package, &bound.binding)?;
+                self.may_write(package, &bound.binding, order.mode)?;
             }
             let prices = self.prices(package, &bound.binding)?;
             tariffs.extend(prices.tariffs);
