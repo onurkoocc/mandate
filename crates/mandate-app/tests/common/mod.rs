@@ -119,6 +119,8 @@ impl Desk {
         let name = format!("mandate-app-{}-{n}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         std::fs::create_dir_all(folder.join("work")).unwrap();
+        #[cfg(unix)]
+        let folder = folder.canonicalize().unwrap();
         Desk {
             folder,
             env: Vec::new(),
