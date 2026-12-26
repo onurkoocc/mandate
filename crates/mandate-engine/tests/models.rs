@@ -780,6 +780,68 @@ fn a_run_on_a_local_model_is_not_taken_up_on_an_approval_that_counts_no_longer()
     }
 }
 
+/// A person has answered, and the process ends before the run asks its model
+/// for the next thing. The answer is no exam.
+#[test]
+fn an_answered_question_does_not_take_the_place_of_a_passed_exam() {
+    const UNFIT: &str = "model_not_qualified";
+    for how in ["resume", "tick"] {
+        let (computer, key) = (Computer::new(&format!("answered-{how}")), Key::new(1));
+        let program = PROGRAM
+            .replace("role owner", "use std.table.{infer_each}\nrole owner")
+            .replace("(no: Text)", "(rows: Table<Row>, no: Text)")
+            .replace(
+                "fs.write_new(out)",
+                "fs.write_new(out), model.infer(max_class: confidential)",
+            )
+            .replace("time: 5m", "time: 5m, tokens: 900k, spend: 9.00 USD, asks: 1")
+            .replace(
+                "  write_new_csv",
+                "  let sure = ask(role: owner, question: \"Go on?\", answer: Bool)\n  \
+                 ignore(sure, \"made up\")\n  \
+                 let read = infer_each(rows, as: Row, give: r => r.no, prompt: \"Read it.\")\n  \
+                 ignore(read.done, \"looked at\")\n  ignore(read.failed, \"none\")\n  write_new_csv",
+            );
+        let package = package_of(&program, &computer.manifest, &[Library::std_table()]);
+        let here = bound(&package, &key, &model("small", "null", "null"), None);
+        let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+        let mut engine = computer.engine(&[&key], None);
+        approve(&mut engine, &package, &here, "live", &key);
+        let begun = engine.start(&package, &here, &tariffs, "live", &rows(&["A-1"]));
+        let begun = begun.unwrap();
+        assert_eq!(begun.state, "waiting");
+        let yes = Json::Bool(true);
+        let ask = Form::Question {
+            run: &begun.run,
+            nth: 1,
+            deed: Deed::Answer(&yes),
+        };
+        let signed = key.sign(&engine.prepare("ana", &ask).unwrap().record);
+        computer.dies_after.set(Some("run_running"));
+        assert!(engine.decide(&signed, Some(&yes)).is_err());
+        assert_eq!(computer.dies_after.get(), None);
+        drop(engine);
+        assert_eq!(computer.asked.borrow().len(), 0);
+
+        computer.unfit.set(Some(UNFIT));
+        let mut engine = computer.engine(&[&key], None);
+        let before = journal(&mut engine, &begun.run);
+        assert_eq!(count(&before, "decision_received"), 1, "{before:?}");
+        let go_on = |engine: &mut Engine<'_>| match how {
+            "resume" => engine.resume(&begun.run).map(|_| ()),
+            _ => engine.tick(),
+        };
+        assert_eq!(refused(go_on(&mut engine)), UNFIT, "{how}");
+        assert_eq!(computer.asked.borrow().len(), 0, "{how}");
+        assert_eq!(journal(&mut engine, &begun.run).len(), before.len());
+        computer.unfit.set(None);
+        computer.answers.borrow_mut().push_back(read(10, 5));
+        go_on(&mut engine).unwrap();
+        assert_eq!(computer.asked.borrow().len(), 1, "{how}");
+        is_whole(&mut engine, &begun.run);
+    }
+}
+
 /// The model has answered, and only the write is left.
 #[test]
 fn no_write_is_decided_on_an_approval_that_counts_no_longer() {
