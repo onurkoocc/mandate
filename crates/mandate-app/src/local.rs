@@ -644,3 +644,7 @@ impl Places for Local {
         self.home.is_gone(worker)
     }
 }
+
+#[cfg(test)]
+#[path = "local_tests.rs"]
+mod tests;

@@ -47,6 +47,32 @@ pub(crate) fn harmless_name(name: &str) -> String {
     name.chars().map(shown).collect()
 }
 
+/// A word of a command line as the shell of this system takes it: `sh`, or
+/// `PowerShell` on Windows.
+pub(crate) fn quoted(word: &str) -> String {
+    let is_windows = cfg!(windows);
+    let is_plain =
+        |c: char| c.is_alphanumeric() || "-_./:".contains(c) || (is_windows && c == '\\');
+    if !word.is_empty() && !word.starts_with('-') && word.chars().all(is_plain) {
+        return word.to_owned();
+    }
+    if !is_windows {
+        return format!("'{}'", word.replace('\'', r"'\''"));
+    }
+    if !word.contains(['$', '`', '"', '\u{201c}', '\u{201d}', '\u{201e}']) {
+        return format!("\"{word}\"");
+    }
+    let mut out = String::from("'");
+    for c in word.chars() {
+        out.push(c);
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            out.push(c);
+        }
+    }
+    out.push('\'');
+    out
+}
+
 fn shown(c: char) -> String {
     if c.is_control() || mandate_lang::is_unseen(c) {
         format!("[U+{:04X}]", u32::from(c))

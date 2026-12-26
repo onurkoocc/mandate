@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use mandate_engine::Adapters as _;
+use mandate_engine::{Adapters as _, Due, Ticked};
 use mandate_lang::Position;
 use mandate_lang::binding::{Binding, Needs};
 use mandate_lang::lock::Retest;
@@ -17,7 +17,7 @@ use crate::mcp::Server;
 use crate::months::{Month, Standing};
 use crate::program::{self, load, parameters, places, roles};
 use crate::rehearse::{Came, Wish, evidence, numbers_told};
-use crate::say::{Fail, code, explained, harmless, harmless_name, of_export, problem};
+use crate::say::{Fail, code, explained, harmless, harmless_name, of_export, problem, quoted};
 use crate::session::{Order, Paths, Planned, Seen, Session, absolute, read_answers};
 use crate::target::{Chosen, Wanted, goes_out, is_live, models, rate_json};
 use crate::terminal::{PURPOSES, Placed, agree, agree_to, places_told, unseen};
@@ -1620,38 +1620,110 @@ fn decide(args: &Args) -> Result<Done, Fail> {
     Ok(told(&seen, &session.local.take_notes()))
 }
 
+fn stuck_told(run: &str, is_taken: bool, fail: &Fail) -> String {
+    let how = if is_taken {
+        "was taken up and broke off on the way. `status` shows how far it came."
+    } else {
+        "was not taken up."
+    };
+    format!("Run {run} {how} {} [{}]\n", fail.message, fail.reason)
+}
+
+/// What a tick says after the runs. `open` is how many wait for a person, when
+/// that could be read.
+fn tick_told(ticked: &Ticked, is_stuck: bool, end: Option<&Fail>, open: Option<usize>) -> String {
+    let mut told = Vec::new();
+    match ticked.erased.len() {
+        0 => {}
+        1 => told.push(
+            "Erased stored values of 1 run, because the time to keep them is over.".to_owned(),
+        ),
+        n => told.push(format!(
+            "Erased stored values of {n} runs, because the time to keep them is over."
+        )),
+    }
+    if ticked.is_halted {
+        told.push("Everything is halted, so no run went on, and no question whose time is over was closed. lift ends the halt.".to_owned());
+    }
+    match end {
+        Some(fail) => told.push(format!(
+            "The tick did not come to its end. {} [{}]",
+            fail.message, fail.reason
+        )),
+        None if ticked.is_halted => {}
+        None if is_stuck => told.push("Done what else was due.".to_owned()),
+        None => told.push("Done what was due.".to_owned()),
+    }
+    if let Some(open) = open {
+        told.push(format!("{open} runs wait for a person."));
+    }
+    format!("{}\n", told.join(" "))
+}
+
+fn error_json(fail: &Fail) -> Json {
+    object([
+        ("message", word(&fail.message)),
+        ("reason", word(&fail.reason)),
+    ])
+}
+
+/// Names each run that it took up also when an error comes after them.
 fn tick(args: &Args) -> Result<Done, Fail> {
     args.takes(&[], 0, 0)?;
     let session = Session::open()?;
     let mut went_on = Vec::new();
-    let mut refused = Vec::new();
+    let mut stuck = Vec::new();
     let done = session.engine(&[], |engine| {
-        engine.tick_each(&mut |run, done| match done {
-            Ok(_) => went_on.push(run.to_owned()),
-            Err(error) => {
-                refused.push((run.to_owned(), session.local.explained(Fail::from(error))));
-            }
+        engine.tick_each(&mut |run, due| {
+            let (is_taken, error) = match due {
+                Due::Done(report) => return went_on.push(report),
+                Due::NotTaken(error) => (false, error),
+                Due::Broken(error) => (true, error),
+            };
+            let fail = session.local.explained(Fail::from(error));
+            stuck.push((run.to_owned(), is_taken, fail));
         })
     });
     let swept = session.sweep();
-    done?;
-    swept?;
+    let (ticked, mut end) = match done {
+        Ok(ticked) => (ticked, swept.err()),
+        Err(fail) => (Ticked::default(), Some(fail)),
+    };
+    let is_stuck = !stuck.is_empty();
+    let is_silent = went_on.is_empty() && !is_stuck && ticked == Ticked::default();
+    if let Some(fail) = end.take_if(|_| is_silent) {
+        return Err(fail);
+    }
     let mut all = String::new();
     let mut ran = Vec::new();
-    for run in &went_on {
-        let done = told(&session.seen(run)?, &[]);
-        all.push_str(&done.told);
-        ran.push(done.json);
+    for report in &went_on {
+        match session.seen(&report.run) {
+            Ok(seen) => {
+                let done = told(&seen, &[]);
+                all.push_str(&done.told);
+                ran.push(done.json);
+            }
+            Err(fail) => {
+                let _ = writeln!(all, "Run {} went on: {}.", report.run, report.state);
+                ran.push(object([
+                    ("run", word(&report.run)),
+                    ("state", word(&report.state)),
+                ]));
+                end.get_or_insert(fail);
+            }
+        }
     }
-    let mut left = Vec::new();
+    let (mut not_taken, mut broken) = (Vec::new(), Vec::new());
     let mut code = code::DONE;
-    for (run, fail) in &refused {
-        let _ = writeln!(
-            all,
-            "Run {run} was not taken up. {} [{}]",
-            fail.message, fail.reason
-        );
-        left.push(object([
+    for (run, is_taken, fail) in stuck {
+        let fail = crate::home::explained(fail);
+        all.push_str(&stuck_told(&run, is_taken, &fail));
+        let list = if is_taken {
+            &mut broken
+        } else {
+            &mut not_taken
+        };
+        list.push(object([
             ("message", word(&fail.message)),
             ("reason", word(&fail.reason)),
             ("run", word(run)),
@@ -1665,26 +1737,32 @@ fn tick(args: &Args) -> Result<Done, Fail> {
     for note in &notes {
         let _ = writeln!(all, "Note: {}", harmless_name(note));
     }
-    let (runs, _) = session.all()?;
-    let open = runs.iter().filter(|seen| !seen.waits.is_empty()).count();
-    let _ = writeln!(
-        all,
-        "{} {open} runs wait for a person.",
-        if refused.is_empty() {
-            "Done what was due."
-        } else {
-            "Done what else was due."
+    let open = match session.all() {
+        Ok((runs, _)) => Some(runs.iter().filter(|seen| !seen.waits.is_empty()).count()),
+        Err(fail) => {
+            end.get_or_insert(fail);
+            None
         }
-    );
+    };
+    let end = end.map(crate::home::explained);
+    code = code.max(end.as_ref().map_or(code::DONE, |fail| fail.code));
+    all.push_str(&tick_told(&ticked, is_stuck, end.as_ref(), open));
+    let mut json = object([
+        ("broken_off", Json::List(broken)),
+        ("erased", words(ticked.erased.iter().map(String::as_str))),
+        ("halted", Json::Bool(ticked.is_halted)),
+        ("not_taken_up", Json::List(not_taken)),
+        ("notes", words(notes.iter().map(String::as_str))),
+        ("waiting", open.map_or(Json::Null, number)),
+        ("went_on", Json::List(ran)),
+    ]);
+    if let (Json::Object(json), Some(fail)) = (&mut json, &end) {
+        json.insert("error".to_owned(), error_json(fail));
+    }
     Ok(Done {
         code,
         told: all,
-        json: object([
-            ("not_taken_up", Json::List(left)),
-            ("notes", words(notes.iter().map(String::as_str))),
-            ("waiting", number(open)),
-            ("went_on", Json::List(ran)),
-        ]),
+        json,
     })
 }
 
@@ -1810,7 +1888,9 @@ fn export(args: &Args) -> Result<Done, Fail> {
         written?;
         let _ = write!(
             told,
-            "The keys to trust are in {path}. Hand them over by another way than the export. Then:\n  verify-journal {out} --trust {path}\n"
+            "The keys to trust are in {path}. Hand them over by another way than the export. Then:\n  verify-journal {} --trust {}\n",
+            quoted(out),
+            quoted(path)
         );
     }
     Ok(Done::new(
@@ -1840,3 +1920,7 @@ fn mcp(args: &Args) -> Result<Done, Fail> {
         .map_err(failed)?;
     Ok(Done::new("", Json::Null))
 }
+
+#[cfg(test)]
+#[path = "cli_tests.rs"]
+mod tests;

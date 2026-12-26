@@ -3,7 +3,7 @@
 //! told nothing of that table. This one reads the table first, only to see that
 //! no input is a copy of it, and compares it after the run ended.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -23,7 +23,7 @@ use crate::months::{
     About, Month, Standing, asked_of, hex_of, id_of, is_real, kept_of, model_names, taken,
 };
 use crate::program::{load, places};
-use crate::say::{Fail, code, harmless, harmless_name};
+use crate::say::{Fail, code, harmless, harmless_name, quoted};
 use crate::session::{Order, Session, absolute, read_answers};
 use crate::terminal::{choose, listen, person, show, tell};
 
@@ -31,6 +31,7 @@ use crate::terminal::{choose, listen, person, show, tell};
 pub const REHEARSAL: &str = "run-of-a-rehearsal";
 
 /// What a person asks for.
+#[derive(Clone)]
 pub(crate) struct Wish<'w> {
     pub(crate) program: &'w str,
     pub(crate) key: Option<&'w str>,
@@ -45,16 +46,43 @@ pub(crate) struct Wish<'w> {
 }
 
 impl Wish<'_> {
-    /// The command that lays a run beside the same month.
+    /// The command that rehearses the program, on a line of its own.
+    fn alone(&self) -> String {
+        format!("\n  mandate rehearse {}\n", quoted(self.program))
+    }
+
+    /// The command that lays a run beside the same month, on a line of its own.
     fn with_run(&self, run: &str) -> String {
-        let mut told = format!("rehearse {} --run {run}", self.program);
-        if let (Some(key), Some(map)) = (self.key, self.map) {
-            let _ = write!(told, " --key {key} --map {map}");
+        self.with_output(run, self.output)
+    }
+
+    fn with_output(&self, run: &str, output: Option<&str>) -> String {
+        let mut told = format!("\n  mandate rehearse {} --run {run}", quoted(self.program));
+        let named = [("key", self.key), ("map", self.map), ("output", output)];
+        for (option, value) in named {
+            if let Some(value) = value {
+                let _ = write!(told, " --{option} {}", quoted(value));
+            }
         }
-        if let Some(output) = self.output {
-            let _ = write!(told, " --output {output}");
-        }
+        told.push('\n');
         told
+    }
+
+    fn again(&self, fresh: &Fresh) -> String {
+        let month = fresh.month.as_ref();
+        let month = month.map_or("The month".to_owned(), |month| {
+            format!("Month {}", month.id)
+        });
+        match &fresh.run {
+            Some(run) => format!(
+                "{month} is not read yet. Its run {run} has succeeded and is kept. To see it again, do not run the month again, but lay the run beside your table. That asks no model and counts as another attempt:{}",
+                self.with_run(run)
+            ),
+            None => format!(
+                "{month} is not read yet. Its result is kept, and is shown again without asking a model for it:{}",
+                self.alone()
+            ),
+        }
     }
 }
 
@@ -438,8 +466,9 @@ fn apart_run(request: &Json) -> Result<Json, Fail> {
         stdin.write_all(request.as_bytes())
     });
     let output = child.wait_with_output().map_err(failed)?;
-    given.transpose().map_err(failed)?;
-    let came = Json::read(output.stdout.trim_ascii_end()).unwrap_or(NULL);
+    let is_given = given.is_some_and(|given| given.is_ok());
+    let came = Json::read(output.stdout.trim_ascii_end());
+    let came = came.ok().filter(|_| is_given).unwrap_or(NULL);
     let error = get(&came, "error");
     if error != &NULL {
         let code = int(error, "code").and_then(|code| u8::try_from(code).ok());
@@ -449,7 +478,10 @@ fn apart_run(request: &Json) -> Result<Json, Fail> {
         });
     }
     if text(&came, "run").is_empty() {
-        return Err(Fail::named("rehearsal_cut_off"));
+        return Err(Fail {
+            code: code::STORAGE,
+            ..Fail::named("rehearsal_cut_off")
+        });
     }
     Ok(came)
 }
@@ -644,29 +676,29 @@ impl Session {
         ran: &Ran,
         map: Vec<u8>,
         key: (String, Vec<u8>),
-        output: Option<&str>,
-        is_person: bool,
+        wish: &Wish<'_>,
     ) -> Result<Fresh, Fail> {
         let kept = kept_of(&ran.taken);
         let key_digest = hex_of(&key.1);
         if kept.iter().any(|one| one.sha256 == key_digest) {
             return Err(Fail::named("key_in_input"));
         }
-        let names = || {
+        let commands = || -> String {
             let names = ran.files.iter().map(|one| format!("{}/{}", one.0, one.1));
-            let names: Vec<String> = names.collect();
-            harmless_name(&names.join(", "))
+            names
+                .map(|name| wish.with_output(&ran.run, Some(&name)))
+                .collect()
         };
         let id = id_of(&ran.module, &ran.input, &kept);
         let mut month = self.home.month(&id)?;
         let about = month.as_ref().map(|month| &month.about);
-        let Some((output, name, bytes)) = compared(&ran.files, output, about) else {
+        let Some((output, name, bytes)) = compared(&ran.files, wish.output, about) else {
             return Err(Fail::usage(if ran.files.is_empty() {
                 "The run wrote no table that could be compared.".to_owned()
             } else {
                 format!(
-                    "Say which file is compared: --output NAME, one of {}",
-                    names()
+                    "Say which file is compared. Each of these commands takes one and asks no model:{}",
+                    commands()
                 )
             }));
         };
@@ -680,7 +712,7 @@ impl Session {
             key,
             result: (name.clone(), bytes.clone()),
         };
-        let (map, comparison) = files.compared(is_person)?;
+        let (map, comparison) = files.compared(wish.is_person)?;
         let mut sample = Sample::new(
             &ran.package,
             ran.asked.clone(),
@@ -739,15 +771,73 @@ impl Session {
         })
     }
 
+    fn runs(&self) -> Result<BTreeSet<String>, Fail> {
+        let runs = self.engine(&[], |engine| engine.look(|tx| tx.runs(None)))?;
+        Ok(runs.into_iter().map(|info| info.run).collect())
+    }
+
+    /// Names the run of a process that ended without an answer, and the way on.
+    fn cut_off(
+        &self,
+        fail: Fail,
+        before: &BTreeSet<String>,
+        package: &Package,
+        wish: &Wish<'_>,
+    ) -> Fail {
+        let Ok((runs, _)) = self.all() else {
+            return fail;
+        };
+        let runs = runs.iter().filter(|seen| {
+            !before.contains(&seen.run)
+                && seen.mode == "test"
+                && seen.package == package.package_digest.as_str()
+        });
+        let mut told = "The process of the run ended without an answer.".to_owned();
+        let mut is_none = true;
+        for seen in runs {
+            is_none = false;
+            let _ = write!(told, " The run {} is {}.", seen.run, seen.state);
+            if matches!(seen.state.as_str(), "failed" | "cancelled") {
+                let _ = write!(told, " {} Rehearse again.", seen.sentence());
+                continue;
+            }
+            if let Some(needs) = seen.needs() {
+                let _ = write!(
+                    told,
+                    " {}. When it has succeeded, lay it",
+                    needs.trim_end_matches('.')
+                );
+            } else {
+                told.push_str(" Lay it");
+            }
+            let _ = write!(told, " beside your table:{}", wish.with_run(&seen.run));
+        }
+        if is_none {
+            told.push_str(" It had started no run. Rehearse again.");
+        }
+        Fail {
+            message: told,
+            ..fail
+        }
+    }
+
     /// Runs a program over a month in a process of its own.
     fn turn(
         &self,
+        package: &Package,
         request: &Json,
         map: Vec<u8>,
         key: (String, Vec<u8>),
         wish: &Wish<'_>,
     ) -> Result<Turn, Fail> {
-        let came = apart_run(request)?;
+        let before = self.runs()?;
+        let came = apart_run(request).map_err(|fail| {
+            if fail.reason == "rehearsal_cut_off" {
+                self.cut_off(fail, &before, package, wish)
+            } else {
+                fail
+            }
+        })?;
         let notes = list(&came, "notes").iter().filter_map(as_text);
         self.local.note_all(notes.map(str::to_owned).collect());
         let run = text(&came, "run").to_owned();
@@ -773,15 +863,32 @@ impl Session {
             }
         }
         let ran = self.ran(&run);
-        let fresh = ran.and_then(|ran| self.lay(&ran, map, key, wish.output, wish.is_person));
-        let fresh = fresh.map_err(|fail| Fail {
-            code: fail.code.max(code::FAILED),
-            message: format!(
-                "{} The run {run} itself has succeeded and is kept. When that is mended, do not run the month again, but lay the run beside your table: {}",
-                fail.message,
-                wish.with_run(&run)
-            ),
-            ..fail
+        let fresh = ran.and_then(|ran| self.lay(&ran, map, key, wish));
+        let fresh = fresh.map_err(|fail| {
+            let kept = format!("The run {run} itself has succeeded and is kept.");
+            let message = match fail.reason.as_str() {
+                "usage" => format!("{kept} {}", fail.message),
+                "not_compared" if wish.key.is_none() => format!(
+                    "{} {kept} Do not run the month again, but lay the run beside your table with a map that fits. Put their names for FILE:{}",
+                    fail.message,
+                    Wish {
+                        key: Some("FILE"),
+                        map: Some("FILE"),
+                        ..wish.clone()
+                    }
+                    .with_run(&run)
+                ),
+                _ => format!(
+                    "{} {kept} When that is mended, do not run the month again, but lay the run beside your table:{}",
+                    fail.message,
+                    wish.with_run(&run)
+                ),
+            };
+            Fail {
+                code: fail.code.max(code::FAILED),
+                message,
+                ..fail
+            }
         })?;
         Ok(Turn::Fresh(Box::new(fresh)))
     }
@@ -821,7 +928,7 @@ impl Session {
                     (files.map, files.key)
                 }
             };
-            let fresh = self.lay(&ran, map, key, wish.output, wish.is_person)?;
+            let fresh = self.lay(&ran, map, key, wish)?;
             return Ok(Turn::Fresh(Box::new(fresh)));
         }
         let Some((key, map)) = named else {
@@ -842,7 +949,7 @@ impl Session {
         let key = key_of(&key)?;
         no_copy(&key.1, &inputs)?;
         let request = request(wish, wish.input.as_ref().unwrap_or(&NULL), &wish.paths)?;
-        self.turn(&request, map, key, wish)
+        self.turn(package, &request, map, key, wish)
     }
 
     /// Does the kept months of a program again, except those that were done
@@ -867,7 +974,7 @@ impl Session {
         for month in months {
             let id = month.id.clone();
             let turn = if is_all || !is_done(&month) {
-                self.once_more(&month, wish)
+                self.once_more(package, &month, wish)
             } else if month.next.is_some() {
                 month
                     .fresh(wish.is_person)
@@ -880,13 +987,13 @@ impl Session {
         self.show_all(package, wish, turns)
     }
 
-    fn once_more(&self, month: &Month, wish: &Wish<'_>) -> Result<Turn, Fail> {
+    fn once_more(&self, package: &Package, month: &Month, wish: &Wish<'_>) -> Result<Turn, Fail> {
         let files = month.newest()?;
         let files = files.ok_or_else(|| Fail::named("damaged"))?;
         let inputs = month.about.folders.keys();
         let paths = inputs.filter_map(|input| Some((input.clone(), month.input(input)?)));
         let request = request(wish, &month.about.input, &paths.collect())?;
-        self.turn(&request, files.map, files.key, wish)
+        self.turn(package, &request, files.map, files.key, wish)
     }
 
     pub(crate) fn rehearse(&self, wish: &Wish<'_>) -> Result<Came, Fail> {
@@ -910,29 +1017,32 @@ impl Session {
     ) -> Result<Came, Fail> {
         let mut told = String::new();
         let mut all = Vec::new();
-        let mut is_over = true;
-        let mut is_unread = false;
+        let mut code = code::DONE;
+        let mut left: Option<Fail> = None;
+        let mut unread = Vec::new();
+        let mut to_read = wish.alone();
         for note in self.local.take_notes() {
             let _ = writeln!(told, "Note: {}", harmless_name(&note));
         }
         for (id, turn) in turns {
             let json = match turn {
                 Err(fail) => {
-                    is_over = false;
+                    code = code.max(fail.code);
                     let _ = writeln!(told, "Month {id}: {} [{}]", fail.message, fail.reason);
                     object([
                         ("error", word(&fail.reason)),
+                        ("message", word(&fail.message)),
                         ("month", word(&id)),
                         ("shown", Json::Bool(false)),
                     ])
                 }
                 Ok(Turn::Waits { run, needs }) => {
-                    is_over = false;
+                    code = code.max(code::WAITS);
                     let next = format!(
-                        "{needs} When the run has succeeded, lay it beside the month: {}",
+                        "{needs} When the run has succeeded, lay it beside the month:{}",
                         wish.with_run(&run)
                     );
-                    let _ = writeln!(told, "{next}");
+                    told.push_str(&next);
                     object([
                         ("next", word(next)),
                         ("run", word(run)),
@@ -940,33 +1050,48 @@ impl Session {
                     ])
                 }
                 Ok(Turn::Fresh(fresh)) => {
-                    let shown = self.show_one(package, wish, *fresh, &mut told);
-                    let (json, is_shown) = shown.map_err(|fail| match fail.reason.as_str() {
-                        "left" => Fail {
-                            code: code::WAITS,
-                            ..fail
-                        },
-                        _ => fail,
-                    })?;
-                    is_over &= is_shown;
-                    is_unread |= !is_shown;
+                    let again = wish.again(&fresh);
+                    if let (None, Some(run)) = (&fresh.month, &fresh.run) {
+                        to_read = wish.with_run(run);
+                    }
+                    let shown = if left.is_none() {
+                        self.show_one(package, wish, *fresh, &mut told)
+                    } else {
+                        Ok((NULL, false))
+                    };
+                    let (json, is_shown) = shown.unwrap_or_else(|fail| {
+                        if fail.reason != "left" {
+                            code = code.max(fail.code);
+                        }
+                        left = Some(fail);
+                        (NULL, false)
+                    });
+                    if !is_shown {
+                        code = code.max(code::WAITS);
+                        unread.push(again);
+                    }
                     json
                 }
             };
             all.push(json);
         }
-        let next = if !is_unread {
+        if let Some(left) = left {
+            let _ = write!(told, "{}", unread.concat());
+            return Err(Fail {
+                code,
+                message: format!("{}\n{told}", left.message),
+                ..left
+            });
+        }
+        let next = if unread.is_empty() {
             NULL
         } else {
-            let next = format!(
-                "A person reads what differs, in a terminal: rehearse {}",
-                wish.program
-            );
-            let _ = writeln!(told, "{next}");
+            let next = format!("A person reads what differs, in a terminal:{to_read}");
+            told.push_str(&next);
             word(next)
         };
         Ok(Came {
-            code: if is_over { code::DONE } else { code::WAITS },
+            code,
             told,
             json: object([("months", Json::List(all)), ("next", next)]),
         })
@@ -1017,6 +1142,7 @@ impl Session {
             return Ok((json(kept, &fresh.sample, false), false));
         }
         let mut whole = String::new();
+        let mut is_noted = false;
         let map = hex_of(&fresh.files.map);
         if kept.is_none_or(|month| month.about.map != map) {
             let _ = writeln!(
@@ -1044,7 +1170,7 @@ impl Session {
             None
         };
         whole.push_str(&harmless(&details(&fresh, unlike.as_deref())));
-        show(&whole)?;
+        show(&whole).map_err(|fail| leaves(fail, false))?;
         let Fresh {
             month,
             mut sample,
@@ -1062,12 +1188,14 @@ impl Session {
                     "say that whoever writes the program gets to know what differs",
                 ));
             }
-            let choice = choose(&choices)?;
+            let choice = choose(&choices).map_err(|fail| leaves(fail, is_noted))?;
             match choices.get(choice).map(|(choice, _)| *choice) {
                 Some("key") => {
-                    let said = listen("The number of the difference\n> ")?;
+                    let said = listen("The number of the difference\n> ")
+                        .map_err(|fail| leaves(fail, is_noted))?;
                     let nth = said.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
                     let one = nth.and_then(|nth| comparison.differences.get(nth));
+                    is_noted |= one.is_some() && month.is_some();
                     let told = if let Some(one) = one {
                         let noted = sample.say_key_is_wrong(&comparison, &one.id());
                         noted.map_err(|fault| not_compared(&fault, true))?;
@@ -1084,7 +1212,10 @@ impl Session {
                     };
                     tell(&harmless(&told))?;
                 }
-                Some("share") => sample.blind = false,
+                Some("share") => {
+                    sample.blind = false;
+                    is_noted |= month.is_some();
+                }
                 _ => break,
             }
             if let Some(month) = &month {
@@ -1110,6 +1241,20 @@ impl Session {
     }
 }
 
+/// What is said to a person who leaves: other months may be read already, so
+/// not that nothing was decided.
+fn leaves(fail: Fail, is_noted: bool) -> Fail {
+    if fail.reason != "left" {
+        return fail;
+    }
+    let told = if is_noted {
+        "You left. What you noted before that is kept."
+    } else {
+        "You left."
+    };
+    Fail::new("left", told)
+}
+
 /// What the process of the run is told.
 fn request(wish: &Wish<'_>, input: &Json, paths: &BTreeMap<String, PathBuf>) -> Result<Json, Fail> {
     let paths = paths.iter();
@@ -1129,9 +1274,13 @@ fn request(wish: &Wish<'_>, input: &Json, paths: &BTreeMap<String, PathBuf>) -> 
 
 impl Files {
     fn compared(&self, is_person: bool) -> Result<(Map, Comparison), Fail> {
-        let map = Map::read(&self.map).map_err(|fault| not_compared(&fault, true))?;
+        let of_run = |fail: Fail| Fail {
+            code: code::FAILED,
+            ..fail
+        };
+        let map = Map::read(&self.map).map_err(|fault| of_run(not_compared(&fault, true)))?;
         let comparison = compare(&map, file(&self.key), file(&self.result));
-        let comparison = comparison.map_err(|fault| not_compared(&fault, is_person))?;
+        let comparison = comparison.map_err(|fault| of_run(not_compared(&fault, is_person)))?;
         Ok((map, comparison))
     }
 }

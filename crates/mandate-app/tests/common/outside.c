@@ -1,5 +1,6 @@
 #undef _FORTIFY_SOURCE
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -21,6 +22,31 @@ int rename(const char *from, const char *to) {
   const char *at = getenv("KILL_AT_RENAME");
   if (at && strstr(to, at)) kill(getpid(), SIGKILL);
   return (int)syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, 0);
+}
+
+/* Once the file FULL_SINCE is there, the disk takes nothing more for the
+   ledger. */
+static int is_full(int fd) {
+  const char *since = getenv("FULL_SINCE");
+  if (!since || syscall(SYS_faccessat, AT_FDCWD, since, F_OK) != 0) return 0;
+  char link[64], path[4096];
+  snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
+  long n = syscall(SYS_readlinkat, AT_FDCWD, link, path, sizeof path - 1);
+  if (n < 0) return 0;
+  path[n] = 0;
+  if (!strstr(path, "/ledger.db")) return 0;
+  errno = ENOSPC;
+  return 1;
+}
+
+ssize_t write(int fd, const void *from, size_t size) {
+  return is_full(fd) ? -1 : syscall(SYS_write, fd, from, size);
+}
+ssize_t pwrite(int fd, const void *from, size_t size, off_t at) {
+  return is_full(fd) ? -1 : syscall(SYS_pwrite64, fd, from, size, at);
+}
+ssize_t pwrite64(int fd, const void *from, size_t size, off64_t at) {
+  return is_full(fd) ? -1 : syscall(SYS_pwrite64, fd, from, size, at);
 }
 
 /* Notes the first argument of this process beside each file that it opens. */

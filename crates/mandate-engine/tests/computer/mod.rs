@@ -220,6 +220,10 @@ pub struct Computer {
     pub during: RefCell<Option<During>>,
     /// Why no run may be taken up.
     pub unfit: Cell<Option<&'static str>>,
+    /// How long a question may wait, in milliseconds.
+    pub answer_within: Cell<Option<i64>>,
+    /// The system gives no random numbers any more.
+    pub is_spent: Cell<bool>,
 }
 
 /// What a [`Permit`] says.
@@ -264,6 +268,8 @@ impl Computer {
             uncounted: RefCell::default(),
             during: RefCell::default(),
             unfit: Cell::default(),
+            answer_within: Cell::default(),
+            is_spent: Cell::default(),
         }
     }
 
@@ -281,7 +287,7 @@ impl Computer {
             locale: mandate_card::LOCALE.to_owned(),
             keys: keys.iter().map(|key| key.known()).collect(),
             origin: None,
-            answer_within: None,
+            answer_within: self.answer_within.get(),
             sees: self.sees.borrow().clone(),
             assurance: self.assurance,
             retention_days,
@@ -311,6 +317,9 @@ impl Host for Computer {
     }
 
     fn random(&self) -> Option<[u8; 32]> {
+        if self.is_spent.get() {
+            return None;
+        }
         self.draws.set(self.draws.get() + 1);
         Some([self.draws.get(); 32])
     }

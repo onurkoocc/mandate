@@ -38,6 +38,26 @@ pub struct Settings {
     pub worker: String,
 }
 
+/// What came of a run that was due.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Due {
+    /// Nothing was done for it.
+    NotTaken(Error),
+    /// It was taken up, and an error came on the way.
+    Broken(Error),
+    /// It has ended or rests.
+    Done(Report),
+}
+
+/// What a tick did besides the runs that it hands over.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ticked {
+    /// Everything was halted, and then no run was looked at.
+    pub is_halted: bool,
+    /// The runs of which stored values were erased, because their time is over.
+    pub erased: BTreeSet<String>,
+}
+
 /// Why something was not done.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -258,9 +278,14 @@ impl<'a> Engine<'a> {
 
     /// Takes the lease of a run and drives it until it ends or rests.
     fn drive(&mut self, run: &str, asks: Asks, kit: Kit) -> Result<Report, Error> {
+        let fence = self.take(run)?;
+        self.go_on(run, asks, kit, fence)
+    }
+
+    fn take(&mut self, run: &str) -> Result<i64, Error> {
         let outside = self.outside;
         let worker = self.settings.worker.clone();
-        let fence = self.write(|tx| {
+        self.write(|tx| {
             let state = tx.run(run)?.state();
             if state.is_end() {
                 return crate::start::refuse("run_ended");
@@ -279,7 +304,11 @@ impl<'a> Engine<'a> {
                 _ => "resume",
             };
             Ok(tx.acquire(run, &worker, reason, stale)?)
-        })?;
+        })
+    }
+
+    fn go_on(&mut self, run: &str, asks: Asks, kit: Kit, fence: i64) -> Result<Report, Error> {
+        let outside = self.outside;
         let journal = Journal::live(&mut self.ledger, run, fence)?;
         let mut drive = Drive {
             outside: &outside,
@@ -533,10 +562,9 @@ impl<'a> Engine<'a> {
     /// process has to stop.
     pub fn tick(&mut self) -> Result<(), Error> {
         let mut first = Ok(());
-        self.tick_each(&mut |_, done| {
-            if let (Err(error), true) = (done, first.is_ok()) {
-                first = Err(error);
-            }
+        self.tick_each(&mut |_, due| match due {
+            Due::NotTaken(error) | Due::Broken(error) if first.is_ok() => first = Err(error),
+            _ => {}
         })?;
         first
     }
@@ -547,16 +575,13 @@ impl<'a> Engine<'a> {
     /// # Errors
     ///
     /// Those that are of no run, and [`Error::Stopped`].
-    pub fn tick_each(
-        &mut self,
-        each: &mut dyn FnMut(&str, Result<Report, Error>),
-    ) -> Result<(), Error> {
+    pub fn tick_each(&mut self, each: &mut dyn FnMut(&str, Due)) -> Result<Ticked, Error> {
         let outside = self.outside;
         let worker = self.settings.worker.clone();
-        let due = self.read(|tx| {
+        let (due, is_halted) = self.read(|tx| {
             let mut due = Vec::new();
             if tx.is_halted()? {
-                return Ok(due);
+                return Ok((due, true));
             }
             for info in tx.runs(None)? {
                 let (now, at) = (tx.now(), tx.at().to_owned());
@@ -586,23 +611,32 @@ impl<'a> Engine<'a> {
                     due.push(info.run);
                 }
             }
-            Ok(due)
+            Ok((due, false))
         })?;
         for run in due {
-            let done = self
-                .kit(&run)
-                .and_then(|kit| self.drive(&run, Asks::WhileRunning, kit));
-            match done {
-                Err(Error::Stopped) => return Err(Error::Stopped),
-                Err(Error::Refused(reason))
+            let taken = self.kit(&run).and_then(|kit| Ok((kit, self.take(&run)?)));
+            let due = match taken {
+                Err(error) => Due::NotTaken(error),
+                Ok((kit, fence)) => self
+                    .go_on(&run, Asks::WhileRunning, kit, fence)
+                    .map_or_else(Due::Broken, Due::Done),
+            };
+            match due {
+                Due::NotTaken(Error::Stopped) => return Err(Error::Stopped),
+                Due::Broken(Error::Stopped) => {
+                    each(&run, due);
+                    return Err(Error::Stopped);
+                }
+                Due::NotTaken(Error::Refused(reason)) | Due::Broken(Error::Refused(reason))
                     if matches!(
                         reason.as_str(),
                         "run_is_driven" | "stale_lease" | "run_ended"
                     ) => {}
-                done => each(&run, done),
+                due => each(&run, due),
             }
         }
-        self.write(erase_what_is_due)
+        let erased = self.write(erase_what_is_due)?;
+        Ok(Ticked { is_halted, erased })
     }
 
     /// Stops everything, in every process over this ledger.
@@ -712,8 +746,9 @@ impl<'a> Engine<'a> {
 
 /// Erases the payloads whose retention time is over in every run that cites
 /// them.
-fn erase_what_is_due(tx: &mut Tx<'_>) -> Result<(), Error> {
+fn erase_what_is_due(tx: &mut Tx<'_>) -> Result<BTreeSet<String>, Error> {
     let now = tx.now();
+    let mut erased = BTreeSet::new();
     let mut due = BTreeSet::new();
     for info in tx.runs(None)? {
         let run = tx.run(&info.run)?;
@@ -746,9 +781,10 @@ fn erase_what_is_due(tx: &mut Tx<'_>) -> Result<(), Error> {
                 })
                 .collect();
             tx.erase(&[&commit], &grants)?;
+            erased.extend(citing);
         }
     }
-    Ok(())
+    Ok(erased)
 }
 
 #[cfg(test)]

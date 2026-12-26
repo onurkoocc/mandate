@@ -197,7 +197,11 @@ const OF_ALL: &str = r#"verify rows against Small(rows)
 /// Two paid invoices, of which one has a remark, and what a person says at
 /// this step of the program.
 fn paid(desk: &Desk, step: &str, says: &[&str]) -> String {
-    desk.write("paid.mdt", PAID.replace("STEP", step));
+    paid_by(desk, &PAID.replace("STEP", step), says)
+}
+
+fn paid_by(desk: &Desk, program: &str, says: &[&str]) -> String {
+    desk.write("paid.mdt", program);
     desk.write("invoices.csv", "No;Amount\nA-1;100,00\nB-2;50,00\n");
     desk.write("payments.csv", "No;Paid\nA-1;100,00\nB-2;50,00\n");
     desk.write("remarks.csv", "No;Word\nB-2;hold it\n");
@@ -258,6 +262,103 @@ fn why_shows_a_rule_and_a_question_that_share_only_a_part_with_the_row() {
     assert_eq!(rules, [rule("Same", "row")]);
 }
 
+const OF_REMARK: &str = r#"let n = match_exact(i.rows, r.rows, left_key: x => x.no, right_key: x => x.no)
+  ignore(n.ambiguous, "made up")
+  ignore(n.only_left, "made up")
+  ignore(n.only_right, "made up")
+  let a = ask_each(n.matched, role: clerk, answer: Choice, max: 5, question: o => "Pay {o.left.no}?")
+  ignore(a, "made up")"#;
+
+#[test]
+fn why_names_a_question_about_a_part_of_a_row_whose_rules_all_hold() {
+    let desk = Desk::new();
+    let run = paid(&desk, OF_REMARK, &["Hold", "yes"]);
+    let (said, alone, rules) = told(&desk, &run, "3");
+    assert_eq!(alone, Json::Bool(false), "{said}");
+    assert!(!said.contains(ALONE), "{said}");
+    let asked = "The rules accepted it. A person was asked about a part of it together with something else; see below.";
+    assert!(said.contains(asked), "{said}");
+    assert_eq!(rules, [rule("Same", "row")]);
+    let (said, alone, _) = told(&desk, &run, "2");
+    assert_eq!(alone, Json::Bool(true), "{said}");
+}
+
+#[test]
+fn why_says_which_rules_looked_at_a_part_and_which_at_all_of_a_row() {
+    let own = r#"let own = check(i.rows, Own)
+  ignore(own.accepted, "made up")
+  ignore(own.open, "made up")
+  "#;
+    let sent = r#"let sent = check(p.rows, Sent)
+  ignore(sent.accepted, "made up")
+  ignore(sent.open, "made up")
+  "#;
+    let contracts = r#"contract Own(i: Invoice) {
+  accept own "The invoice is small" by static i.amount <= 100.00 TRY
+}
+contract Sent(p: Payment) {
+  accept sent "The payment is small" by static p.paid <= 100.00 TRY
+}
+workflow Paid("#;
+    let small = rule("Small", "row_and_others");
+    for (steps, wanted, rules) in [
+        (
+            own.to_owned(),
+            "  The rules about this row alone looked at a part of what it comes from, not at all of it. Another rule looked at all of it, together with other rows.",
+            vec![rule("Own", "row"), small.clone()],
+        ),
+        (
+            format!("{own}{sent}"),
+            "  The rules accepted each part of what it comes from; none that is about this row alone looked at all of it.",
+            vec![rule("Own", "row"), rule("Sent", "row"), small.clone()],
+        ),
+        (
+            String::new(),
+            "  No contract accepted this row alone; the steps of the program made it.",
+            vec![small.clone()],
+        ),
+    ] {
+        let program = PAID
+            .replace(", accept: Same", "")
+            .replace("workflow Paid(", contracts)
+            .replace("{ask_each, ", "{ask_each, check, ")
+            .replace("STEP", &format!("{steps}{OF_ALL}"));
+        let desk = Desk::new();
+        let run = paid_by(&desk, &program, &["yes"]);
+        let (said, alone, found) = told(&desk, &run, "2");
+        assert!(said.contains(wanted), "{wanted}: {said}");
+        assert!(!said.contains("These rules"), "{said}");
+        assert_eq!(alone, Json::Bool(false), "{said}");
+        assert_eq!(found, rules, "{said}");
+    }
+}
+
+#[test]
+fn why_says_that_a_rule_that_names_no_row_may_be_about_this_one() {
+    let few = r#"contract Few(n: Int) {
+  accept few "There are few" by static n <= 9
+}
+workflow Paid("#;
+    let step = format!("verify len(rows) against Few(len(rows))\n  {OF_NO_ROW}");
+    let program = PAID
+        .replace(", accept: Same", "")
+        .replace("workflow Paid(", few)
+        .replace("STEP", &step);
+    let desk = Desk::new();
+    let run = paid_by(&desk, &program, &["yes", "yes"]);
+    let (said, alone, rules) = told(&desk, &run, "2");
+    for part in [
+        "It is not known that a contract accepted this row;",
+        "A rule that names no row held; it may be about this one.",
+        "Few: There are few -- holds, for something that names no row",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("No contract accepted"), "{said}");
+    assert_eq!(alone, Json::Bool(false), "{said}");
+    assert_eq!(rules, [rule("Few", "no_row")]);
+}
+
 #[test]
 fn why_says_that_a_person_answered_a_question_that_names_no_row() {
     let desk = Desk::new();
@@ -283,6 +384,27 @@ fn why_shows_a_contract_that_held_over_the_whole_table() {
     );
     let both = [rule("Same", "row"), rule("Small", "row_and_others")];
     assert_eq!(rules, both);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_tick_in_a_halt_says_that_it_erased_what_is_past_its_time() {
+    let mut desk = Desk::new();
+    let settings = desk.folder.join("home/settings.json");
+    std::fs::write(settings, r#"{"retention_days":1}"#).unwrap();
+    let run = paid(&desk, OF_ALL, &["yes"]);
+    desk.ok(&["halt"]);
+    desk.outside("LATER_SECONDS", "172800");
+    let (code, said) = desk.says(&["tick"]);
+    assert_eq!(code, 0, "{said}");
+    for part in ["Erased stored values of 1 run,", "no run went on"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("nothing was done"), "{said}");
+    let again = desk.ok(&["replay", &run]);
+    assert_eq!(get(&again, "complete"), &Json::Bool(false));
+    let (_, said) = desk.says(&["tick"]);
+    assert!(!said.contains("Erased"), "{said}");
 }
 
 #[test]
@@ -363,9 +485,19 @@ fn a_halt_refuses_an_answer_and_a_resume_and_ends_no_run() {
         !screen.contains("yes ") && screen.contains("lift"),
         "{screen}"
     );
-    desk.ok(&["tick"]);
+    let (code, said) = desk.says(&["tick"]);
+    assert_eq!(code, 0, "{said}");
+    for part in ["Everything is halted", "no run went on"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("Erased"), "{said}");
+    assert!(!said.contains("Done what"), "{said}");
+    let halted = desk.ok(&["tick"]);
+    assert_eq!(get(&halted, "halted"), &Json::Bool(true));
     assert_eq!(text(&desk.ok(&["status", run]), "state"), "waiting");
     desk.ok(&["lift"]);
+    let (_, said) = desk.says(&["tick"]);
+    assert!(said.contains("Done what was due."), "{said}");
     let (code, screen) = desk.person(&["decide", run], &["yes", "yes"]);
     assert_eq!(code, 0, "{screen}");
 }

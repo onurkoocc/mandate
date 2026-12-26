@@ -39,7 +39,8 @@ wrote more than one. It works in every mode, calls nothing and shows data of
 the run, so no tool of a model has it. That a row was accepted by rules and that
 no person looked at it is said only when every rule about it or a part of it held,
 and nobody was asked about it, about a part of it, or a question that names no
-row. A rule that did not hold is named. A rule or a question over more than this
+row. When no rule about this row alone looked at all that it comes from, that is said.
+A rule that did not hold is named. A rule or a question over more than this
 row, such as a contract over the whole table, is shown and said to be one.
 
 ### Modes
@@ -103,8 +104,8 @@ belongs into an authenticator. That is not part of this release.
 With more than one member who may decide, `--as MEMBER` says who you are.
 
 A question may have a time limit. When it is over, `decide` refuses as
-`expired` and shows no card. `tick` then closes the question, the run fails as
-`answer_expired`, and you start it again.
+`expired` and shows no card. `tick` or `resume RUN` then closes the question, the run
+fails as `answer_expired`, and you start it again.
 
 ## Erasing
 
@@ -129,8 +130,10 @@ events stay, so the export still proves what was done. A purpose is one of:
 ## After a crash
 
 A run goes on where it stopped: `resume RUN`, or `tick` for all of them. `tick`
-says what came of each run. When it may not take one up, it names that run and
-why, does the rest and ends with 4.
+says what came of each run. When it may not take one up, or one breaks off on
+the way, it names that run and why, does the rest and ends with 4, or with 6 or 7
+when that is the reason. When it cannot come to its end itself, for example
+because the disk is full, it says so after the runs.
 Everything a run has read is kept, so it reads the files as they were when it
 started, also when they have changed or are gone.
 
@@ -145,7 +148,9 @@ whether the file is there and in which folder. You answer `applied`,
 `halt` stops everything until `lift`. A run that is at work ends as `cancelled`
 before its next send, or waits for a person when nobody knows whether a file was
 written. A run that waits stays as it is: `decide`, `resume` and `reconcile` are
-refused as `halted`, and `tick` does nothing. `cancel RUN` works during a halt.
+refused as `halted`. `tick` says that everything is halted: it takes up no run and
+closes no question. Values that are past their retention time are erased also
+then. `cancel RUN` works during a halt.
 
 When `cancel RUN` could not end the run, because `settings.json` was wrong or the
 key store was locked, the run is only asked to stop. `status` and `waits` say so;
@@ -154,7 +159,8 @@ run `cancel RUN` again after that is mended.
 ### Time passes
 
 `tick` also closes questions whose time is over, erases what is past its
-retention time and removes copies of inputs that no run needs. Let the
+retention time, says of how many runs, and removes copies of inputs that no run
+needs. Let the
 scheduler of your system call it, for example every ten minutes.
 
 ## The model
@@ -214,8 +220,8 @@ names each fault, and `explain NAME` says what to do. `bind` and `run` refuse a
 model without a passed exam as `model_not_qualified`, in every mode. So do
 `resume`, `decide`, `reconcile` and `tick` for a run that began before: a newer
 exam may have failed, or the old one no longer counts. The run stays as it is
-and goes on after a passed exam; `cancel` always works, and `tick` still closes a
-question whose time is over. How often a
+and goes on after a passed exam; `cancel` always works, and `tick` and `resume`
+still close a question whose time is over. How often a
 model failed before it passed, and how many exams came to no result, is said by
 `bind`, by `run` and beside the card: whoever tries often enough passes by luck.
 
@@ -322,11 +328,19 @@ mandate rehearse office.mdt --key finished.xlsx --map map.json --set month=2026-
   writes more than one file, `--output` says which is compared: the name of the
   output, of the file, or `OUTPUT/FILE`. The month remembers it. The other files
   are not compared.
-- When the run asks a person, answer it with `decide RUN`, and then give the
-  same command with `--run RUN`.
+- When the run asks a person, answer it with `decide RUN`, and then lay it
+  beside the table:
+  `rehearse PROGRAM --key FILE --map FILE --run RUN`, without `--set`, `--in` and
+  `--answers`. The screen shows the whole command, as `sh` or, on Windows,
+  PowerShell takes it.
 - When the run has succeeded and cannot be compared, for example because the map
   names a wrong column, the command ends with 5 and names the run. Mend the map
-  and give the command with `--run RUN`: the model is not asked again.
+  and give the command with `--run RUN` that it shows: the model is not asked
+  again.
+- When the process of the run is cut off, the command ends with 6 and names the
+  run that it had started, if any, and the way on.
+- When you leave before you have said `yes`, the command ends with 4 and names the
+  run and the command that shows it again. That asks no model either.
 - What differs is shown only in a terminal. Without one, and with `--json`,
   there are only numbers, and the command ends with 4. No tool of a model that
   writes programs can rehearse or read a difference.
@@ -605,7 +619,8 @@ says so.
 ## For programs: `--json` and exit codes
 
 Every command takes `--json` and then prints one line of JSON. A refusal is
-`{"error": {"message", "reason"}}`; `explain REASON` tells what it means, what to
+`{"error": {"message", "reason"}}`; one of `tick` stands beside what came of the
+runs before it. `explain REASON` tells what it means, what to
 do and which rule gives it. A run that failed also has `detail`: the input, the
 file, the sheet and the columns, or the folder.
 `decide`, `approve`, `erase`, `qualify` and `sample forget` still need their
@@ -617,12 +632,14 @@ terminal, and `rehearse` shows no difference with `--json`.
 | 1 | the program has problems |
 | 2 | the command line is wrong; nothing was done |
 | 3 | refused, or left by the person; nothing was done, and no file was written |
-| 4 | the run is not over: it waits for a person, or was left for one; or a person has not read yet what a rehearsal shows; or `tick` did what was due, but for a run that it names and may not take up |
+| 4 | the run is not over: it waits for a person, or was left for one; or a person has not read yet what a rehearsal shows; or `tick` did what was due, but for a run that it names |
 | 5 | the run has ended as failed or cancelled, or the model did not pass its exam, or the exam came to no result, or the run of a rehearsal cannot be compared |
 | 6 | the ledger, the key store, a file or the system failed |
 | 7 | a replay came to something else than the journal |
 
-`status` and `waits` end with 0 however the runs stand.
+`status` and `waits` end with 0 however the runs stand, and so does `tick` during a
+halt. When `rehearse` does several kept months, it ends with the highest code that
+came of one of them.
 
 ## Checking an export
 

@@ -302,7 +302,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "ledger_read_only",
         "The ledger cannot be written. Change the permissions of the data folder, then try again.",
     ),
-    ("left", "You left. Nothing was decided."),
+    (
+        "left",
+        "You left before the end. What you had not answered yet is not decided.",
+    ),
     (
         "library_mismatch",
         "The program pins another version of the library than this Mandate has.",
@@ -683,7 +686,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "rehearsal_cut_off",
-        "The process of the run ended without an answer. `status` shows whether a run was started. Rehearse again.",
+        "The process of the run ended without an answer. `status` shows whether a run was started. If one was, go on with it: `resume RUN`. When it has succeeded, lay it beside your table without `--set`, `--in` and `--answers`: `rehearse PROGRAM --key FILE --map FILE --run RUN`. If none was, rehearse again.",
     ),
     (
         "repeated_column",
