@@ -94,6 +94,12 @@ impl Fail {
         ) {
             return Fail::about("no_space", &what);
         }
+        if error.kind() == ErrorKind::NotFound {
+            let told = format!(
+                "{what} is not there. Look at the name and the folder that it is in, then give the command again."
+            );
+            return Fail::new("storage", told);
+        }
         Fail::new("storage", format!("{what}: {error}"))
     }
 
@@ -227,6 +233,16 @@ pub(crate) fn sentence(reason: &str) -> String {
     known(reason).map_or_else(
         || format!("It is refused as `{reason}`. `explain {reason}` tells more."),
         str::to_owned,
+    )
+}
+
+/// What a reason means for whoever reads an export, where a rule of the
+/// journal or of what stands in it has the reason.
+pub(crate) fn of_export(reason: &str, rules: &[Rule]) -> Option<&'static str> {
+    let is_of_export =
+        |(page, _): &Rule| matches!(page.as_str(), "canonical.md" | "decision.md" | "journal.md");
+    (crate::reasons::is_of_rules(reason) && rules.iter().any(is_of_export)).then_some(
+        "When `verify-journal` gives this reason, the export does not hold what the ledger signed: it was changed, cut or damaged, or the document with the keys to trust is another one. Do not rely on that file. Ask whoever gave it to you for a new export, and for the keys by another way.",
     )
 }
 

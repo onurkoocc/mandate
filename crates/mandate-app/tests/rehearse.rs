@@ -871,7 +871,7 @@ fn the_numbers_tell_questions_unjudged_units_and_rows_without_a_unit() {
     desk.write("finished.csv", KEY.replace("OK;b.txt;240,00;TRY\n", more));
     let screen = first(&desk);
     for part in [
-        "It leaves 1 to a person, and the program asked about 0 of these",
+        "It leaves 1 to a person, and the result leaves 0 of these to a person too",
         "1 row of your table and 0 rows of the result name no unit",
     ] {
         assert!(screen.contains(part), "{part}: {screen}");

@@ -50,6 +50,8 @@ pub(crate) struct Seen {
     pub(crate) notes: Vec<String>,
     /// Whether its answers come from a file.
     pub(crate) is_recorded: bool,
+    /// Whether somebody asked it to stop, and it has not ended yet.
+    pub(crate) is_stopping: bool,
 }
 
 /// A file that was not written, because the mode writes none.
@@ -141,9 +143,66 @@ fn place(value: Option<&Value>) -> String {
     all.join(", ")
 }
 
+/// Why an answer of a model was not used, for the row that it was given for.
+fn unusable(fault: &str) -> String {
+    let why = match fault {
+        "empty_answer" => "The model left a value empty that the program needs.",
+        "missing_field" => "The model left out a field that the program asks for.",
+        "not_json" => "The model gave an answer that is no valid JSON.",
+        "refinement_failed" => {
+            "The model gave a value that does not hold a condition of the program."
+        }
+        "unstorable_result" => "The model gave a text with characters that cannot be stored.",
+        "wrong_answer" => "The model gave an answer of another form than the program asks for.",
+        other => return sentence(other),
+    };
+    format!("{why} Its row was put aside for a person.")
+}
+
+/// What a person should know of all reads. A folder of invoices is read once
+/// for each currency; an invoice that one of these reads took is not unread.
+fn reads_told(reads: &[(Json, Json)]) -> Vec<String> {
+    let places = |result: &Json, name: &str| -> Vec<Json> {
+        let rows = list(result, name).iter();
+        rows.map(|row| get(row, "source").clone()).collect()
+    };
+    let mut out = Vec::new();
+    for (request, result) in reads {
+        let input = text(request, "input");
+        let by_currency = |request: &Json| as_text(get(request, "currency")).is_some();
+        if !by_currency(request) {
+            out.extend(read_told(input, result));
+            continue;
+        }
+        let others = reads.iter().filter(|(other, _)| {
+            by_currency(other) && text(other, "input") == input && other != request
+        });
+        let taken: BTreeSet<String> = others
+            .flat_map(|(_, result)| places(result, "rows"))
+            .map(|place| place.to_canonical())
+            .collect();
+        let mut result = result.clone();
+        if let Json::Object(all) = &mut result
+            && let Some(Json::List(rejected)) = all.get_mut("rejected")
+        {
+            let before = rejected.len();
+            rejected.retain(|row| !taken.contains(&get(row, "source").to_canonical()));
+            let is_of_others = before > 0 && rejected.is_empty();
+            if is_of_others && list(&result, "rows").is_empty() {
+                continue;
+            }
+        }
+        out.extend(read_told(input, &result));
+    }
+    out
+}
+
 /// What a person should know of the read of an input, from its stored result.
 fn read_told(input: &str, result: &Json) -> Vec<String> {
     let count = |name: &str| list(result, name).len();
+    if count("rows") == 0 && count("rejected") == 0 {
+        return vec![format!("{input}: nothing is there to read")];
+    }
     let mut read = format!(
         "{input}: {} rows read, {} unreadable",
         count("rows"),
@@ -198,6 +257,7 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
         mode: text(&accepted, "mode").to_owned(),
         workflow: text(&accepted, "workflow").to_owned(),
         package: text(&accepted, "package").to_owned(),
+        is_stopping: known.is_stopping() && !known.state().is_end(),
         ..Seen::default()
     };
     let open: BTreeSet<String> = known
@@ -301,17 +361,22 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
             json => json.to_canonical(),
         });
     }
+    let mut reads = Vec::new();
     for (request, result) in done {
         if let (Some(request), Some(result)) = (readable(tx, &request)?, readable(tx, &result)?) {
-            let input = text(&request.value, "input");
-            out.notes.extend(read_told(input, &result.value));
+            reads.push((request.value, result.value));
+        }
+    }
+    for note in reads_told(&reads) {
+        if !out.notes.contains(&note) {
+            out.notes.push(note);
         }
     }
     for (fault, count) in aside {
         let rows = if count == 1 { "row" } else { "rows" };
         out.notes.push(format!(
             "{count} {rows} without an answer that can be used [{fault}]. {}",
-            sentence(&fault)
+            unusable(&fault)
         ));
     }
     for params in would {
@@ -354,8 +419,23 @@ impl Seen {
         }
     }
 
+    /// How to end a run that was asked to stop and still stands. A write without
+    /// an answer has to be decided first.
+    pub(crate) fn to_end(&self) -> Option<String> {
+        let is_open = self.waits.iter().any(|wait| wait.kind == "reconcile");
+        (self.is_stopping && !is_open).then(|| {
+            format!(
+                "The run was asked to stop. If it does not end by itself, run: cancel {}",
+                self.run
+            )
+        })
+    }
+
     /// What a person has to do now, if anything.
     pub(crate) fn needs(&self) -> Option<String> {
+        if let Some(end) = self.to_end() {
+            return Some(end);
+        }
         if self.waits.iter().any(|wait| wait.is_over) {
             return Some(
                 "The time to answer is over. Run: tick. It closes the question and the run fails as answer_expired; then start the run again."
@@ -628,6 +708,14 @@ impl Session {
                 Ok(roles.map(|(name, _)| name.to_owned()).collect())
             })
         })
+    }
+
+    /// Refuses what a halt would turn into the end of a run.
+    pub(crate) fn goes_on(&self) -> Result<(), Fail> {
+        if self.look(|tx| tx.is_halted())? {
+            return Err(Fail::named("halted"));
+        }
+        Ok(())
     }
 
     pub(crate) fn seen(&self, run: &str) -> Result<Seen, Fail> {

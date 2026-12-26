@@ -26,6 +26,7 @@ impl Source {
     pub(crate) fn text(&self) -> Result<&[u8], Fail> {
         match lock::split(&self.bytes) {
             Ok(parts) => Ok(parts.program),
+            Err(refusal) if refusal.reason == "trailer" => Err(Fail::named("trailer")),
             Err(refusal) => Err(Fail::new(refusal.reason, refusal.message)),
         }
     }

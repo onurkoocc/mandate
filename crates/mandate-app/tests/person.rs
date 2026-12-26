@@ -212,7 +212,10 @@ fn a_halt_refuses_an_answer_and_a_resume_and_ends_no_run() {
     }
     let (code, screen) = desk.person(&["decide", run], &["yes", "yes"]);
     assert_eq!(code, 3, "{screen}");
-    assert!(!screen.contains("yes ") && screen.contains("lift"), "{screen}");
+    assert!(
+        !screen.contains("yes ") && screen.contains("lift"),
+        "{screen}"
+    );
     desk.ok(&["tick"]);
     assert_eq!(text(&desk.ok(&["status", run]), "state"), "waiting");
     desk.ok(&["lift"]);
@@ -284,7 +287,7 @@ fn a_rate_with_a_comma_is_answered_with_the_right_way_to_write_it() {
 
 #[test]
 fn a_model_of_this_computer_takes_no_secret() {
-    let mut desk = Desk::online();
+    let desk = Desk::online();
     notes(&desk);
     desk.ok(&["adapter", "pin", "notes.mdt"]);
     desk.ok(&["key", "new", "me"]);
@@ -311,11 +314,14 @@ fn a_model_of_this_computer_takes_no_secret() {
     std::fs::write(desk.folder.join("home/secrets.json"), before).unwrap();
     let (code, screen) = desk.person(&qualify, &["yes"]);
     assert_eq!(code, 0, "{screen}");
-    drop(ollama);
-    desk.env.clear();
-    let refused = desk.ends(3, &qualify);
-    assert_eq!(error(&refused), "unreachable");
-    assert!(!message(&refused).contains("bind"), "{refused:?}");
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}/v1", free.local_addr().unwrap());
+    drop(free);
+    let nowhere = ["qualify", "ollama/small:1", "--endpoint", &at];
+    let (code, screen) = desk.person(&nowhere, &["yes"]);
+    assert_eq!(code, 3, "{screen}");
+    assert!(screen.contains("[unreachable]"), "{screen}");
+    assert!(!screen.contains("bind"), "{screen}");
 }
 
 #[test]
@@ -397,7 +403,10 @@ fn the_notes_of_a_run_count_a_file_once_and_name_an_empty_folder() {
     ];
     let rests = desk.ends(4, &[&run[..], &["invoices=p/invoices"]].concat());
     let notes = get(&rests, "notes").to_canonical();
-    assert!(notes.contains("invoices: 5 rows read, 0 unreadable"), "{notes}");
+    assert!(
+        notes.contains("invoices: 5 rows read, 0 unreadable"),
+        "{notes}"
+    );
     assert!(!notes.contains("invoices: 0 rows read"), "{notes}");
     assert!(notes.contains("1 unreadable"), "{notes}");
 
@@ -407,5 +416,8 @@ fn the_notes_of_a_run_count_a_file_once_and_name_an_empty_folder() {
     args[5] = "invoices=empty";
     let done = desk.ok(&args);
     let notes = get(&done, "notes").to_canonical();
-    assert!(notes.contains("invoices: nothing is there to read"), "{notes}");
+    assert!(
+        notes.contains("invoices: nothing is there to read"),
+        "{notes}"
+    );
 }
