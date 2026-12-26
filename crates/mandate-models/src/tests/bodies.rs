@@ -1,5 +1,6 @@
 use super::*;
 use crate::Profile;
+use crate::fields::{get, text};
 
 const GOLDEN: [(&str, &str); 9] = [
     (
@@ -124,6 +125,28 @@ fn a_root_that_is_no_object_is_wrapped_and_its_value_is_taken_out() {
     );
     for other in [r"[1]", r#"{\"value\":1,\"more\":2}"#, "none"] {
         assert_eq!(taken(other).1.as_deref(), Some("model_schema"), "{other}");
+    }
+}
+
+/// Ollama keeps the answer to the schema and never shows it to the model.
+#[test]
+fn ollama_gets_the_schema_as_a_limit_and_in_the_text() {
+    let list = question(
+        "x",
+        "Read.",
+        r#"{"type":"array","items":{"type":"string"}}"#,
+    );
+    for request in [request(), list] {
+        let body = json(&body("ollama", &request, &bound("ollama")));
+        let Json::List(messages) = get(&body, "messages") else {
+            panic!("{body:?}");
+        };
+        let rules = text(&messages[0], "content").unwrap();
+        let format = get(&body, "response_format");
+        assert_eq!(text(format, "type"), Some("json_schema"));
+        let schema = get(get(format, "json_schema"), "schema").to_canonical();
+        let shown = format!("\n\nThe JSON schema of the answer:\n{schema}");
+        assert!(rules.ends_with(&shown), "{rules}");
     }
 }
 

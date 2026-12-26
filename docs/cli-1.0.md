@@ -229,6 +229,14 @@ as after `model_changed` or `model_redirected`.
   setting and no approval is needed for `test` and `dry_run`, because before and
   after each answer the list of Ollama has to say that the model is here. A
   model that Ollama hands on to its cloud is refused, as `model_not_local`.
+
+  The exam holds one page of about 40,000 tokens. Ollama gives a model far less
+  by itself: 4096 tokens on a computer without a large graphics card. Start it
+  with `OLLAMA_CONTEXT_LENGTH=65536`, which needs more memory. Without a graphics
+  card that one answer can take longer than the usual 600 seconds: set
+  `answer_seconds`, under `limits` of [`network`](#settings), to 3600 before
+  `mandate qualify`. On one such computer it took 758 seconds.
+  `OLLAMA_NO_CLOUD=1` keeps Ollama itself from asking its cloud.
 - **LM Studio.** Nobody can see from outside whether it runs the model here or
   hands the question to another computer. So it needs all that a service
   outside needs: the class, the person and the approval. An Ollama that is bound
@@ -345,7 +353,14 @@ old one. The version that already works with a model goes on with it.
    person has read every month, a run is refused as `retest_needed`.
 4. `approve PROGRAM`, for live runs with `--mode live`. An approval from before
    the difference was read does not count, whatever binding, version or mode it
-   is for: `sign_again`.
+   is for: `sign_again`. That holds for a run that has started, too: `resume` and
+   `decide` take it up only after a new approval, and `cancel` ends it.
+
+While a run goes on, its approval is looked for again only before a request to a
+model that needs one in every mode: any but an Ollama of this computer. When that
+approval has ended and no other counts, the run stops as
+`egress_not_approved`. A run on an Ollama of this computer goes on when its
+approval expires after the start.
 
 A rehearsal with `--answers` counts as an attempt and is no model: it neither
 opens the way for one nor closes it.

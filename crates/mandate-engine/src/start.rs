@@ -276,8 +276,9 @@ fn writes(mode: &str) -> bool {
 }
 
 /// The approval that a new run stands on: the newest that covers it, whose
-/// key still counts and whose card is there (JNL-54). For the data that goes
-/// to a model an approval of `any` mode is enough.
+/// key still counts and whose card is there (JNL-54). For the data that a run
+/// which writes nothing gives to a model an approval of `any` mode is enough,
+/// also one that lets no run write any more.
 fn approval(
     tx: &mut Tx<'_>,
     accepted: &BTreeMap<String, Json>,
@@ -287,6 +288,9 @@ fn approval(
     let member = |name: &str| accepted.get(name).and_then(as_text).unwrap_or_default();
     let (package, binding, mode) = (member("package"), member("binding"), member("mode"));
     for id in tx.approvals(package)? {
+        if !any && settings.uncounted.contains(&id) {
+            continue;
+        }
         let envelope = tx.envelope(&id)?;
         let record = get(&envelope, "record");
         let approved = text(get(record, "terms"), "mode").to_owned();
@@ -350,6 +354,23 @@ pub(crate) fn leave(
         Err(Error::Refused(_)) => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// Refuses to take up a run that writes when the approval that it stands on lets
+/// no run write any more and no other one covers it. A run that is being
+/// cancelled sends nothing new and may end.
+pub(crate) fn goes_on(tx: &mut Tx<'_>, run: &str, settings: &Settings) -> Result<(), Error> {
+    let known = tx.run(run)?;
+    let accepted = known.accepted().clone();
+    if known.is_stopping() || !writes(text(&accepted, "mode")) {
+        return Ok(());
+    }
+    let stands_on = crate::decide::log_of(tx, run)?.leave;
+    let counts = stands_on.is_none_or(|id| !settings.uncounted.contains(&id));
+    if counts || leave(tx, &accepted, settings)?.is_some() {
+        return Ok(());
+    }
+    refuse("sign_again")
 }
 
 /// The steps of `decision.md` for one envelope on this computer.

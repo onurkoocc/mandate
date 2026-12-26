@@ -119,17 +119,23 @@ struct Changing {
     service: Service,
     at: String,
     is_changed: Arc<AtomicBool>,
+    is_closed: Arc<AtomicBool>,
 }
 
 fn changing(desk: &Desk) -> Changing {
     let is_changed = Arc::new(AtomicBool::new(false));
     let now = Arc::clone(&is_changed);
+    let is_closed = Arc::new(AtomicBool::new(false));
+    let closed = Arc::clone(&is_closed);
     let service = Service::new(move |asked| {
         let is_changed = now.load(Ordering::SeqCst);
         if asked.starts_with("GET /api/tags ") {
             let digest = if is_changed { SECOND } else { DIGEST };
             let list = format!(r#"{{"models":[{{"name":"small:1","digest":"{digest}"}}]}}"#);
             return ("200 OK".to_owned(), list);
+        }
+        if closed.load(Ordering::SeqCst) {
+            return ("401 Unauthorized".to_owned(), "{}".to_owned());
         }
         total(asked, is_changed)
     });
@@ -142,6 +148,7 @@ fn changing(desk: &Desk) -> Changing {
         service,
         at,
         is_changed,
+        is_closed,
     }
 }
 
@@ -319,10 +326,16 @@ fn an_earlier_run_gives_the_month_that_a_changed_model_needs() {
 
 /// Two models of a service that names no version.
 fn studio(desk: &Desk) -> (Service, String) {
-    let studio = Service::new(|asked| {
+    studio_that(desk, |_| {})
+}
+
+/// The same, and what else happens at each question.
+fn studio_that(desk: &Desk, happens: impl Fn(&str) + Send + Sync + 'static) -> (Service, String) {
+    let studio = Service::new(move |asked| {
         if asked.starts_with("GET ") {
             return ("404 Not Found".to_owned(), "{}".to_owned());
         }
+        happens(asked);
         total(asked, asked.contains("\"second\""))
     });
     let at = format!("http://127.0.0.1:{}/v1", studio.port);
@@ -604,6 +617,65 @@ fn a_signature_from_before_the_reading_counts_for_no_binding_and_no_version() {
     assert_eq!(refused("later.mdt"), "retest_needed");
 }
 
+/// The member who signed after the reading loses the key in the middle of a run.
+/// The signature from before it, of a member who still has theirs, does not take
+/// its place.
+#[test]
+fn a_run_goes_on_with_no_signature_from_before_the_reading() {
+    let desk = desk();
+    desk.ok(&["key", "new", "two"]);
+    let member = desk.folder.join("home/members/two.json");
+    let is_leaving = Arc::new(AtomicBool::new(false));
+    let leaves = Arc::clone(&is_leaving);
+    let gone = member.clone();
+    let (studio, at) = studio_that(&desk, move |_| {
+        if leaves.load(Ordering::SeqCst) {
+            let _ = std::fs::remove_file(&gone);
+        }
+    });
+    let to = |name, program| {
+        let mut to = with(&["--model", name, "--endpoint", &at, "--role", "owner=two"]);
+        to[1] = program;
+        to
+    };
+    let sign = |program, member| {
+        person(&desk, &["approve", program, "--as", member], &["yes"]);
+    };
+    let mut other_run = SUPERVISED;
+    other_run[1] = "other.mdt";
+    desk.write(
+        "other.mdt",
+        PROGRAM.replace("module office.bills", "module office.other"),
+    );
+    desk.ok(&["adapter", "pin", "other.mdt"]);
+    person(&desk, &to("lmstudio/second", "other.mdt"), &["yes"]);
+    sign("other.mdt", "me");
+
+    person(&desk, &to("lmstudio/first", "bills.mdt"), &["yes"]);
+    sign("bills.mdt", "me");
+    first(&desk);
+    desk.ends(4, &SUPERVISED);
+    person(&desk, &to("lmstudio/second", "bills.mdt"), &["yes"]);
+    sign("bills.mdt", "me");
+    person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    sign("bills.mdt", "two");
+    is_leaving.store(true, Ordering::SeqCst);
+    let held = desk.ends(4, &SUPERVISED);
+    assert_eq!(text(&held, "reason"), "egress_not_approved");
+    assert!(!member.exists());
+    let asked = studio.questions();
+    let held = desk.ends(4, &["resume", text(&held, "run")]);
+    assert_eq!(text(&held, "reason"), "egress_not_approved");
+    assert_eq!(studio.questions(), asked);
+
+    sign("bills.mdt", "me");
+    let gone_on = desk.ends(4, &["resume", text(&held, "run")]);
+    assert_eq!(text(&gone_on, "state"), "waiting");
+    assert_eq!(studio.questions(), asked + 1);
+    let other = desk.ends(4, &other_run);
+    assert_eq!(text(&other, "state"), "waiting");
+}
+
 #[test]
 fn a_version_writes_with_a_changed_model_only_after_it_did_every_month_itself() {
     let desk = desk();
@@ -658,6 +730,14 @@ fn a_live_run_needs_a_signature_for_live_after_the_reading() {
     person(&desk, &live, &["yes"]);
     let run = desk.ends(4, &SUPERVISED);
     person(&desk, &["decide", text(&run, "run")], &["yes"]);
+    model.is_closed.store(true, Ordering::SeqCst);
+    let mut early = SUPERVISED;
+    early[3] = "live";
+    early[5] = "month=2026-02";
+    let early = desk.ends(4, &early);
+    assert_eq!(text(&early, "state"), "attention_required");
+    let go_on = ["resume", text(&early, "run")];
+    model.is_closed.store(false, Ordering::SeqCst);
     model.change();
     desk.ok(&model.bind());
     person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
@@ -678,7 +758,13 @@ fn a_live_run_needs_a_signature_for_live_after_the_reading() {
     person(&desk, &["approve", "bills.mdt"], &["yes"]);
     assert_eq!(error(&desk.ends(3, &run)), "sign_again");
     assert!(!desk.path("results/bills-2026-03.csv").exists());
+    let asked = model.service.questions();
+    assert_eq!(error(&desk.ends(3, &go_on)), "sign_again");
+    assert_eq!(model.service.questions(), asked);
+    assert!(!desk.path("results/bills-2026-02.csv").exists());
     person(&desk, &live, &["yes"]);
+    assert_eq!(text(&desk.ok(&go_on), "state"), "succeeded");
+    assert!(desk.path("results/bills-2026-02.csv").exists());
     let (_, went) = desk.json(&run);
     assert_eq!(error(&went), "", "{}", went.to_canonical());
 }

@@ -642,8 +642,8 @@ impl Home {
         self.place("bindings").join(format!("{name}.json"))
     }
 
-    /// The packages that were ever bound here.
-    pub(crate) fn packages(&self) -> Result<Vec<String>, Fail> {
+    /// The packages of a module that were ever bound here.
+    pub(crate) fn packages(&self, module: &str) -> Result<Vec<String>, Fail> {
         let folder = self.place("bindings");
         let failed = |e: std::io::Error| Fail::storage(folder.display(), &e);
         let mut all = Vec::new();
@@ -651,6 +651,8 @@ impl Home {
             let path = entry.map_err(failed)?.path();
             if path.extension().is_some_and(|kind| kind == "json")
                 && let Some(name) = path.file_stem().and_then(|name| name.to_str())
+                && let Some(saved) = load(&path)?
+                && as_text(get(&saved, "module")).is_none_or(|of| of == module)
             {
                 all.push(format!("sha256:{name}"));
             }
@@ -671,11 +673,17 @@ impl Home {
         }))
     }
 
-    pub(crate) fn save_bound(&self, package: &str, bound: &Bound) -> Result<(), Fail> {
+    pub(crate) fn save_bound(
+        &self,
+        package: &str,
+        module: &str,
+        bound: &Bound,
+    ) -> Result<(), Fail> {
         let paths = bound.paths.iter();
         let paths = paths.map(|(name, path)| (name.clone(), word(path)));
         let saved = object([
             ("binding", bound.binding.clone()),
+            ("module", word(module)),
             ("tariff", bound.tariff.clone().unwrap_or(Json::Null)),
             ("paths", Json::Object(paths.collect())),
         ]);
@@ -897,6 +905,7 @@ impl Home {
             sees: BTreeMap::new(),
             assurance,
             retention_days: count("retention_days")?,
+            uncounted: self.uncounted()?,
             worker: worker.to_owned(),
         })
     }

@@ -10,7 +10,7 @@ use crate::store::{self, Identity};
 use crate::tx::Tx;
 use crate::{Error, Host, Moment, Run};
 
-/// How long a connection waits for another writer. The time a dead process
+/// How long a connection waits while no other writer stores anything. The time a dead process
 /// keeps its lock has no bound that is known, so the wait is generous.
 pub const BUSY_WAIT: Duration = Duration::from_secs(20);
 
@@ -217,11 +217,15 @@ impl<'h> Ledger<'h> {
         base64url(&spki(&self.host.public_key()))
     }
 
-    fn begin(&mut self, how: &str) -> Result<(String, i64), Error> {
+    fn begin(&mut self, writes: bool) -> Result<(String, i64), Error> {
         if self.lost {
             return Err(Error::Unanswered);
         }
-        self.conn.execute_batch(how)?;
+        if writes {
+            store::begin_write(&self.conn)?;
+        } else {
+            self.conn.execute_batch("BEGIN")?;
+        }
         let now = self.host.now();
         match time_text(now) {
             Ok(at) => Ok((at, now)),
@@ -248,7 +252,7 @@ impl<'h> Ledger<'h> {
         &mut self,
         look: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let (at, now) = self.begin("BEGIN")?;
+        let (at, now) = self.begin(false)?;
         let mut tx = Tx::new(self.parts(), at, now, false);
         let found = look(&mut tx).and_then(|found| tx.finish().map(|_| found));
         if found.is_err() {
@@ -307,7 +311,7 @@ impl<'h> Ledger<'h> {
         &mut self,
         change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let (at, now) = self.begin("BEGIN IMMEDIATE")?;
+        let (at, now) = self.begin(true)?;
         let mut tx = Tx::new(self.parts(), at, now, true);
         let done = change(&mut tx).and_then(|done| tx.finish().map(|stored| (done, stored)));
         let (done, stored) = match done {

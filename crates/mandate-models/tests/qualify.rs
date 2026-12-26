@@ -9,7 +9,7 @@
     clippy::indexing_slicing
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -468,6 +468,7 @@ fn run(item: &Json) -> (Json, String) {
         sees: BTreeMap::new(),
         assurance: None,
         retention_days: None,
+        uncounted: BTreeSet::new(),
         worker: "one".to_owned(),
     };
     let ledger = Ledger::create(&folder.join("ledger.db"), &computer).unwrap();

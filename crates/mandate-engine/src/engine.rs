@@ -29,6 +29,11 @@ pub struct Settings {
     pub assurance: Option<Assurance>,
     /// How many days the payloads of a run are kept.
     pub retention_days: Option<i64>,
+    /// The decisions that let no run write any more, though they were signed
+    /// rightly. A run that stands on one neither starts nor is taken up again,
+    /// refused as `sign_again` when it had started. For the data that a `test` or
+    /// a `dry_run` gives to a model they still count.
+    pub uncounted: BTreeSet<String>,
     /// The name of this worker, new for each process.
     pub worker: String,
 }
@@ -221,6 +226,7 @@ impl<'a> Engine<'a> {
     /// pins.
     fn kit(&mut self, run: &str) -> Result<Kit, Error> {
         let outside = self.outside;
+        self.goes_on(run)?;
         let (kit, pins) = self.read(|tx| {
             let package = json::text(tx.run(run)?.accepted(), "package").to_owned();
             let (package, _) = tx.package(&package)?;
@@ -235,6 +241,11 @@ impl<'a> Engine<'a> {
             ready.map_err(Error::Refused)?;
         }
         Ok(kit)
+    }
+
+    fn goes_on(&mut self, run: &str) -> Result<(), Error> {
+        let settings = self.settings.clone();
+        self.read(|tx| crate::start::goes_on(tx, run, &settings))
     }
 
     /// Takes the lease of a run and drives it until it ends or rests.
@@ -320,6 +331,7 @@ impl<'a> Engine<'a> {
                 self.write(|tx| decide::prepare_package(tx, &by, &one))
             }
             Form::Question { run, nth, deed } => {
+                self.goes_on(run)?;
                 self.write(|tx| decide::prepare_question(tx, &by, run, nth, &deed))
             }
             Form::Erasure { run, purpose } => {
@@ -368,6 +380,7 @@ impl<'a> Engine<'a> {
         if self.state(run)?.is_end() {
             return crate::start::refuse("run_ended");
         }
+        self.goes_on(run)?;
         let decided = self.write(|tx| decide::answer(tx, envelope, payload, &settings));
         match decided {
             Ok(()) => {}
@@ -436,7 +449,8 @@ impl<'a> Engine<'a> {
     ///
     /// # Errors
     ///
-    /// `unknown_run`, `run_ended`, `run_is_driven` or `stale_lease`.
+    /// `unknown_run`, `run_ended`, `run_is_driven`, `stale_lease` or
+    /// `sign_again`.
     pub fn resume(&mut self, run: &str) -> Result<Report, Error> {
         if self.state(run)?.is_end() {
             return crate::start::refuse("run_ended");
@@ -452,7 +466,7 @@ impl<'a> Engine<'a> {
     ///
     /// # Errors
     ///
-    /// `not_reconcilable` when there is nothing to ask about.
+    /// `not_reconcilable` when there is nothing to ask about, or `sign_again`.
     pub fn reconcile(&mut self, run: &str) -> Result<Report, Error> {
         let can = self.read(|tx| {
             let mut actions = tx.run(run)?.actions().values();

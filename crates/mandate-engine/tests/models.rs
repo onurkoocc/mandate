@@ -10,7 +10,7 @@
 
 mod computer;
 
-use mandate_engine::{Asked, Engine, Form, Sent, Tokens};
+use mandate_engine::{Asked, Deed, Engine, Form, Sent, Tokens};
 use mandate_lang::ir::Class;
 use mandate_lang::lock::{Library, Package};
 use mandate_ledger::raw_digest;
@@ -631,6 +631,132 @@ fn nothing_leaves_after_the_key_of_the_approval_has_ended() {
 fn nothing_leaves_after_the_key_of_the_approval_is_taken_away() {
     let key = Key::new(1);
     ends_before_it_goes_on("key-gone", "supervised", &key, Json::Null, &[]);
+}
+
+/// The newest approval ends while a run waits, and an older one without an end
+/// is of no worth for writing.
+#[test]
+fn an_approval_that_counts_no_longer_does_not_take_the_place_of_one_that_ended() {
+    for (mode, end_state) in [("supervised", "waiting"), ("live", "succeeded")] {
+        let (computer, key) = (Computer::new(&format!("uncounted-{mode}")), Key::new(1));
+        let package = package(&computer);
+        let away = bound(&package, &key, &model("small", OUT, "null"), None);
+        let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+        let input = rows(&["A-1"]);
+        let mut engine = computer.engine(&[&key], None);
+        approve(&mut engine, &package, &away, "live", &key);
+        let old = engine.look(|tx| tx.approvals(package.package_digest.as_str()));
+        computer.uncounted.borrow_mut().extend(old.unwrap());
+        let mut engine = computer.engine(&[&key], None);
+        let begun = engine.start(&package, &away, &tariffs, mode, &input);
+        assert_eq!(refused(begun), "package_not_approved");
+        let end = Json::Text("2027-01-16T09:00:00.000Z".to_owned());
+        approve_until(&mut engine, &package, &away, "live", &key, end);
+        let busy = Asked::Throttled(Some(3_600_000));
+        computer.answers.borrow_mut().push_back(busy);
+        let begun = engine.start(&package, &away, &tariffs, mode, &input);
+        let run = begun.unwrap().run;
+        assert_eq!(last_reason(&journal(&mut engine, &run)), "model_busy");
+
+        computer.now.set(computer.now.get() + 40 * DAY);
+        computer.answers.borrow_mut().push_back(read(10, 5));
+        assert_eq!(engine.resume(&run).unwrap().state, "attention_required");
+        assert_eq!(computer.asked.borrow().len(), 1);
+        let events = journal(&mut engine, &run);
+        assert_eq!(last_reason(&events), "egress_not_approved");
+
+        let tried = engine.start(&package, &away, &tariffs, "test", &input);
+        assert_eq!(tried.unwrap().state, "succeeded");
+        assert_eq!(computer.asked.borrow().len(), 2);
+
+        computer.answers.borrow_mut().push_back(read(10, 5));
+        approve(&mut engine, &package, &away, "live", &key);
+        assert_eq!(engine.resume(&run).unwrap().state, end_state);
+        assert_eq!(computer.asked.borrow().len(), 3);
+        is_whole(&mut engine, &run);
+    }
+}
+
+/// A model of this computer needs no approval for its questions, so only the
+/// one of the start says that the run may write.
+#[test]
+fn a_run_on_a_local_model_is_not_taken_up_on_an_approval_that_counts_no_longer() {
+    for mode in ["supervised", "live"] {
+        let (computer, key) = (Computer::new(&format!("here-{mode}")), Key::new(1));
+        let package = package(&computer);
+        let here = bound(&package, &key, &model("small", "null", "null"), None);
+        let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+        let input = rows(&["A-1"]);
+        let mut engine = computer.engine(&[&key], None);
+        approve(&mut engine, &package, &here, "live", &key);
+        let mut runs = Vec::new();
+        for mode in [mode, mode, "test"] {
+            let busy = Asked::Throttled(Some(3_600_000));
+            computer.answers.borrow_mut().push_back(busy);
+            let begun = engine.start(&package, &here, &tariffs, mode, &input);
+            runs.push(begun.unwrap().run);
+        }
+        assert_eq!(computer.asked.borrow().len(), 3);
+        computer.now.set(computer.now.get() + DAY);
+        let old = engine.look(|tx| tx.approvals(package.package_digest.as_str()));
+        computer.uncounted.borrow_mut().extend(old.unwrap());
+
+        let mut engine = computer.engine(&[&key], None);
+        let before = journal(&mut engine, &runs[0]).len();
+        assert_eq!(refused(engine.resume(&runs[0])), "sign_again");
+        assert_eq!(computer.asked.borrow().len(), 3);
+        assert_eq!(journal(&mut engine, &runs[0]).len(), before);
+        assert_eq!(engine.cancel(&runs[1]).unwrap().state, "cancelled");
+        computer.answers.borrow_mut().push_back(read(10, 5));
+        assert_eq!(engine.resume(&runs[2]).unwrap().state, "succeeded");
+
+        approve(&mut engine, &package, &here, "live", &key);
+        computer.answers.borrow_mut().push_back(read(10, 5));
+        let end = if mode == "live" {
+            "succeeded"
+        } else {
+            "waiting"
+        };
+        assert_eq!(engine.resume(&runs[0]).unwrap().state, end);
+        assert_eq!(computer.asked.borrow().len(), 5);
+        is_whole(&mut engine, &runs[0]);
+    }
+}
+
+/// The model has answered, and only the write is left.
+#[test]
+fn no_write_is_decided_on_an_approval_that_counts_no_longer() {
+    let (computer, key) = (Computer::new("here-decide"), Key::new(1));
+    let package = package(&computer);
+    let here = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &here, "supervised", &key);
+    computer.answers.borrow_mut().push_back(read(10, 5));
+    let begun = engine.start(&package, &here, &tariffs, "supervised", &rows(&["A-1"]));
+    let begun = begun.unwrap();
+    assert_eq!(begun.state, "waiting");
+    let form = Form::Question {
+        run: &begun.run,
+        nth: 1,
+        deed: Deed::Approve,
+    };
+    let signed = key.sign(&engine.prepare("ana", &form).unwrap().record);
+    let old = engine.look(|tx| tx.approvals(package.package_digest.as_str()));
+    computer.uncounted.borrow_mut().extend(old.unwrap());
+
+    let mut engine = computer.engine(&[&key], None);
+    let before = journal(&mut engine, &begun.run).len();
+    assert_eq!(refused(engine.prepare("ana", &form)), "sign_again");
+    assert_eq!(refused(engine.decide(&signed, None)), "sign_again");
+    assert_eq!(journal(&mut engine, &begun.run).len(), before);
+    assert!(computer.writes.borrow().is_empty());
+
+    approve(&mut engine, &package, &here, "supervised", &key);
+    let done = engine.decide(&signed, None).unwrap().unwrap();
+    assert_eq!(done.state, "succeeded");
+    assert_eq!(computer.writes.borrow().len(), 1);
+    is_whole(&mut engine, &begun.run);
 }
 
 #[test]

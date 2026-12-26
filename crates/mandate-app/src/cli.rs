@@ -946,7 +946,7 @@ fn bind(args: &Args) -> Result<Done, Fail> {
     if standing == Standing::NoMonth {
         return Err(Fail::named("sample_missing"));
     }
-    home.save_bound(&digest, &bound)?;
+    home.save_bound(&digest, &package.program.module, &bound)?;
     let id = mandate_ledger::digest(&bound.binding);
     let mut told = format!("Bound to this computer. The binding is {id}\n");
     for spot in &spots {

@@ -244,6 +244,20 @@ pub(crate) fn draw_id(host: &dyn Host) -> Result<String, Error> {
     Ok(format!("ldg_{}", hex(&id).get(..32).unwrap_or_default()))
 }
 
+/// Takes the lock of the only writer. SQLite gives it to whoever asks at the
+/// right moment and not to who waits the longest, so on a slow disk a wait can
+/// end though the lock was free many times. It starts again when another
+/// process has stored something since.
+pub(crate) fn begin_write(conn: &Connection) -> Result<(), Error> {
+    loop {
+        let before: i64 = setting(conn, "data_version")?;
+        match conn.execute_batch("BEGIN IMMEDIATE").map_err(Error::from) {
+            Err(Error::Busy) if setting::<i64>(conn, "data_version")? != before => {}
+            begun => return begun,
+        }
+    }
+}
+
 /// Makes the tables and the identity. `false` when another process just did.
 pub(crate) fn make_tables(
     conn: &Connection,
@@ -256,7 +270,7 @@ pub(crate) fn make_tables(
     let sig = sign_identity(host, id, &secret)?;
     let key = raw_digest(&spki(&host.public_key()));
     let at = time_text(host.now())?;
-    conn.execute_batch("BEGIN IMMEDIATE")?;
+    begin_write(conn)?;
     let make = || {
         if is_made(conn)? {
             return Ok(false);
@@ -329,4 +343,64 @@ pub(crate) fn identity(
         Some(opened.try_into().map_err(|_| broken())?)
     };
     Ok((Identity { id, key, secret }, seal))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+
+    use super::*;
+
+    thread_local! {
+        static OTHER: RefCell<Option<Connection>> = const { RefCell::new(None) };
+        static COMMITS: Cell<u32> = const { Cell::new(0) };
+        static ASKED: Cell<u32> = const { Cell::new(0) };
+    }
+
+    /// Stands for a wait that ends each time while the other has the lock. As
+    /// long as it has commits left it wrote once and took the lock again.
+    fn wait(_: i32) -> bool {
+        ASKED.set(ASKED.get().saturating_add(1));
+        let Some(left) = COMMITS.get().checked_sub(1) else {
+            return false;
+        };
+        COMMITS.set(left);
+        OTHER.with_borrow(|other| {
+            let again = if left == 0 { "" } else { "BEGIN IMMEDIATE" };
+            let write = format!("INSERT INTO t VALUES (1); COMMIT; {again}");
+            other.as_ref().unwrap().execute_batch(&write).unwrap();
+        });
+        false
+    }
+
+    fn begun(name: &str, commits: u32) -> (Result<(), Error>, u32) {
+        let name = format!("mandate-ledger-wait-{name}-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("a.db");
+        let other = Connection::open(&path).unwrap();
+        let start = "PRAGMA journal_mode = WAL; CREATE TABLE t (n INTEGER); BEGIN IMMEDIATE";
+        other.execute_batch(start).unwrap();
+        OTHER.set(Some(other));
+        COMMITS.set(commits);
+        ASKED.set(0);
+        let mut conn = Connection::open(&path).unwrap();
+        conn.busy_handler(Some(wait)).unwrap();
+        let begun = begin_write(&conn);
+        drop(conn);
+        OTHER.set(None);
+        let _ = std::fs::remove_dir_all(&folder);
+        (begun, ASKED.get())
+    }
+
+    #[test]
+    fn a_writer_waits_on_as_long_as_others_write() {
+        assert_eq!(begun("on", 3), (Ok(()), 3));
+    }
+
+    #[test]
+    fn a_writer_gives_up_when_nobody_wrote_during_its_wait() {
+        assert_eq!(begun("up", 0), (Err(Error::Busy), 1));
+    }
 }

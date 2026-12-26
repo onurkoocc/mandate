@@ -1,7 +1,7 @@
 //! The finished months that are kept to do them again, and what has to happen
 //! with them before a program writes with another model.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use mandate_lang::canonical::raw_digest;
@@ -265,6 +265,16 @@ impl Home {
             let ids = ids.filter_map(crate::json::as_text);
             ids.map(str::to_owned).collect()
         }))
+    }
+
+    /// Every approval that lets no run write any more.
+    pub(crate) fn uncounted(&self) -> Result<BTreeSet<String>, Fail> {
+        let all = crate::home::load(&self.place(SIGNED))?.unwrap_or(NULL);
+        let ids = list(&all, "all")
+            .iter()
+            .flat_map(|one| list(one, "approvals"));
+        let ids = ids.filter_map(crate::json::as_text);
+        Ok(ids.map(str::to_owned).collect())
     }
 
     fn save_signed(&self, module: &str, asked: &Json, approvals: &[String]) -> Result<(), Fail> {
@@ -563,15 +573,22 @@ impl Session {
     }
 
     /// Notes that a person has read what a changed model does differently. No
-    /// approval that is there now lets a run write with it, whatever binding or
-    /// version of the program it is for.
+    /// approval of this model that is there now lets a run write, whatever
+    /// binding or version of the program it is for.
     pub(crate) fn has_read(&self, module: &str, asked: &Json) -> Result<(), Fail> {
-        let packages = self.home.packages()?;
+        let packages = self.home.packages(module)?;
         let all = self.engine(&[], |engine| {
             engine.look(|tx| {
                 let mut all = Vec::new();
                 for package in &packages {
-                    all.extend(tx.approvals(package)?);
+                    for id in tx.approvals(package)? {
+                        let envelope = tx.envelope(&id)?;
+                        let of = text(get(&envelope, "record"), "binding").to_owned();
+                        let of = tx.binding(&of)?;
+                        if of.is_none_or(|of| asked_of(&of) == *asked) {
+                            all.push(id);
+                        }
+                    }
                 }
                 Ok(all)
             })

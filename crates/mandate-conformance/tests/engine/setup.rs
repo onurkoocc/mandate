@@ -404,6 +404,7 @@ pub(crate) fn settings(world: &World<'_>, worker: u32) -> Settings {
         sees: sees.collect(),
         assurance: None,
         retention_days: None,
+        uncounted: BTreeSet::new(),
         worker: format!("worker-{worker}"),
     }
 }
