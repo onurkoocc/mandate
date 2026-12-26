@@ -132,7 +132,8 @@ events stay, so the export still proves what was done. A purpose is one of:
 A run goes on where it stopped: `resume RUN`, or `tick` for all of them. `tick`
 says what came of each run. When it may not take one up, or one breaks off on
 the way, it names that run and why, does the rest and ends with 4, or with 6 or 7
-when that is the reason.
+when that is the reason. When it cannot come to its end itself, for example
+because the disk is full, it says so after the runs.
 Everything a run has read is kept, so it reads the files as they were when it
 started, also when they have changed or are gone.
 
@@ -148,7 +149,8 @@ whether the file is there and in which folder. You answer `applied`,
 before its next send, or waits for a person when nobody knows whether a file was
 written. A run that waits stays as it is: `decide`, `resume` and `reconcile` are
 refused as `halted`. `tick` says that everything is halted: it takes up no run and
-closes no question. `cancel RUN` works during a halt.
+closes no question. Values that are past their retention time are erased also
+then. `cancel RUN` works during a halt.
 
 When `cancel RUN` could not end the run, because `settings.json` was wrong or the
 key store was locked, the run is only asked to stop. `status` and `waits` say so;
@@ -157,7 +159,8 @@ run `cancel RUN` again after that is mended.
 ### Time passes
 
 `tick` also closes questions whose time is over, erases what is past its
-retention time and removes copies of inputs that no run needs. Let the
+retention time, says of how many runs, and removes copies of inputs that no run
+needs. Let the
 scheduler of your system call it, for example every ten minutes.
 
 ## The model
@@ -325,11 +328,17 @@ mandate rehearse office.mdt --key finished.xlsx --map map.json --set month=2026-
   writes more than one file, `--output` says which is compared: the name of the
   output, of the file, or `OUTPUT/FILE`. The month remembers it. The other files
   are not compared.
-- When the run asks a person, answer it with `decide RUN`, and then give the
-  same command with `--run RUN`.
+- When the run asks a person, answer it with `decide RUN`, and then lay it
+  beside the table:
+  `rehearse PROGRAM --key FILE --map FILE --run RUN`, without `--set`, `--in` and
+  `--answers`. The screen shows the whole command, as `sh` or, on Windows,
+  PowerShell takes it.
 - When the run has succeeded and cannot be compared, for example because the map
   names a wrong column, the command ends with 5 and names the run. Mend the map
-  and give the command with `--run RUN`: the model is not asked again.
+  and give the command with `--run RUN` that it shows: the model is not asked
+  again.
+- When the process of the run is cut off, the command ends with 6 and names the
+  run that it had started, if any, and the way on.
 - When you leave before you have said `yes`, the command ends with 4 and names the
   run and the command that shows it again. That asks no model either.
 - What differs is shown only in a terminal. Without one, and with `--json`,
@@ -610,7 +619,8 @@ says so.
 ## For programs: `--json` and exit codes
 
 Every command takes `--json` and then prints one line of JSON. A refusal is
-`{"error": {"message", "reason"}}`; `explain REASON` tells what it means, what to
+`{"error": {"message", "reason"}}`; one of `tick` stands beside what came of the
+runs before it. `explain REASON` tells what it means, what to
 do and which rule gives it. A run that failed also has `detail`: the input, the
 file, the sheet and the columns, or the folder.
 `decide`, `approve`, `erase`, `qualify` and `sample forget` still need their
