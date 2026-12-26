@@ -1,6 +1,8 @@
 #!/bin/bash
 # Runs the ignored tests of keys.rs on a real Secret Service, GNOME Keyring, on
-# a D-Bus of its own, in the container of scripts/docker-ci.sh:
+# a D-Bus of its own, and then the tests of the exams, the models and the
+# rehearsals with the ledger that is made there, which is sealed. It is a step of
+# the job `test` on Linux. Alone, in the container of scripts/docker-ci.sh:
 #
 #   scripts/docker-ci.sh quick HEAD -- bash crates/mandate-app/tests/key-store.sh
 #
@@ -19,12 +21,18 @@ mkdir -p "$work"/{lists/partial,cache/archives/partial,root,home,run}
 chmod 700 "$work/run"
 apt=(apt-get -qq -o "Dir::State::Lists=$work/lists" -o "Dir::Cache=$work/cache" -o Debug::NoLocking=1)
 "${apt[@]}" update
-"${apt[@]}" install -y --no-install-recommends --download-only dbus-daemon gnome-keyring
+"${apt[@]}" install -y --no-install-recommends --download-only --reinstall dbus-bin dbus-daemon gnome-keyring
 for deb in "$work"/cache/archives/*.deb; do dpkg-deb -x "$deb" "$work/root"; done
 
-cargo test --locked -p mandate-app --test keys --no-run
-tests="$(cargo test --locked -p mandate-app --test keys --no-run --message-format=json 2>/dev/null \
-  | sed -n 's/.*"executable":"\([^"]*\/keys-[^"]*\)".*/\1/p' | tail -n 1)"
+suites=(qualify models rehearse)
+built=(cargo test --locked -p mandate-app --no-run --test keys)
+for suite in "${suites[@]}"; do built+=(--test "$suite"); done
+"${built[@]}"
+"${built[@]}" --message-format=json 2>/dev/null >"$work/built"
+program() { # <name of a test file>
+  sed -n "s/.*\"executable\":\"\([^\"]*\/$1-[^\"]*\)\".*/\1/p" "$work/built" | tail -n 1
+}
+tests="$(program keys)"
 
 libs="$work/root/usr/lib/x86_64-linux-gnu:$work/root/lib/x86_64-linux-gnu"
 export HOME="$work/home" XDG_RUNTIME_DIR="$work/run" XDG_DATA_HOME="$work/home/data"
@@ -71,7 +79,14 @@ start --unlock
 check with_a_key_store_the_ledger_is_sealed_and_a_lost_key_loses_no_event
 check with_a_key_store_a_typed_secret_is_kept_there_alone
 check with_a_key_store_that_is_away_or_lost_its_key_runs_are_seen_and_stopped
+# One test after the other: GNOME Keyring can end itself when many programs open
+# a session at once (`gkd_secret_service_get_pkcs11_session`).
+echo "--- the exams, the models and the rehearsals with a sealed ledger"
+for suite in "${suites[@]}"; do
+  MANDATE_TEST_SEALED=1 timeout 1200 "$(program "$suite")" --test-threads=1 | tee "$work/out"
+  grep -q 'test result: ok. [1-9]' "$work/out"
+done
 echo "--- started again, locked"
 start
 check with_a_locked_key_store_no_ledger_is_made
-echo "real key store: $ran of 4 passed"
+echo "real key store: $ran of 4 passed, and ${#suites[@]} suites with a sealed ledger"

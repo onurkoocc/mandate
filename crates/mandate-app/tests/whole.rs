@@ -66,13 +66,21 @@ fn rows(desk: &Desk, file: &str, sheet: &str, label: &str) -> usize {
 
 #[test]
 #[cfg(target_os = "linux")]
-fn no_command_of_these_tests_can_make_a_socket() {
-    let mut python = common::offline("python3");
-    let output = python
-        .args(["-c", "import socket; socket.socket()"])
-        .output();
-    let said = String::from_utf8(output.unwrap().stderr).unwrap();
-    assert!(said.contains("PermissionError"), "{said}");
+fn a_command_of_these_tests_that_tries_a_connection_is_ended_at_once() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let tried = |family: &str| {
+        let script = format!(
+            "import socket\ntry: socket.socket(socket.{family})\nexcept OSError: print('ignored')"
+        );
+        let output = common::offline("python3").args(["-c", &script]).output();
+        let output = output.unwrap();
+        let said = String::from_utf8(output.stdout).unwrap();
+        (output.status.signal(), said)
+    };
+    for family in ["AF_INET", "AF_INET6"] {
+        assert_eq!(tried(family), (Some(common::TRIED), String::new()));
+    }
+    assert_eq!(tried("AF_UNIX"), (None, "ignored\n".to_owned()));
 }
 
 #[test]

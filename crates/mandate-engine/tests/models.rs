@@ -10,14 +10,14 @@
 
 mod computer;
 
-use mandate_engine::{Asked, Deed, Engine, Form, Sent, Tokens};
+use mandate_engine::{Asked, Called, Deed, Engine, Form, Sent, Tokens};
 use mandate_lang::ir::Class;
 use mandate_lang::lock::{Library, Package};
 use mandate_ledger::raw_digest;
 use mandate_runtime::Json;
 
 use computer::{
-    Computer, DAY, Key, PROGRAM, approve, approve_until, binding, count, get, journal, json,
+    Computer, DAY, Key, PROGRAM, approve, approve_until, binding, count, get, journal, json, keyed,
     package_of, refused, text,
 };
 
@@ -631,6 +631,63 @@ fn nothing_leaves_after_the_key_of_the_approval_has_ended() {
 fn nothing_leaves_after_the_key_of_the_approval_is_taken_away() {
     let key = Key::new(1);
     ends_before_it_goes_on("key-gone", "supervised", &key, Json::Null, &[]);
+}
+
+/// No way to take a run up asks, looks or decides anything while its models may
+/// not be asked. Only a cancel does what it does.
+#[test]
+fn a_run_with_an_unfit_model_is_not_taken_up_in_any_way() {
+    const UNFIT: &str = "model_not_qualified";
+    let mut computer = Computer::new("unfit");
+    let plain = keyed().to_canonical();
+    let once = r#""reconcile":null,"retry":"idempotent""#;
+    let found = r#""reconcile":"read_csv","retry":"reconcilable""#;
+    assert!(plain.contains(once), "{plain}");
+    computer.manifest = json(&plain.replace(once, found));
+    let computer = computer;
+    let key = Key::new(1);
+    let package = package(&computer);
+    let here = bound(&package, &key, &model("small", "null", "null"), None);
+    let tariffs = [tariff("small", ["1", "1", "1", "1"])];
+    let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &here, "live", &key);
+    let begin = |engine: &mut Engine<'_>| {
+        let busy = Asked::Throttled(Some(3_600_000));
+        computer.answers.borrow_mut().push_back(busy);
+        let begun = engine.start(&package, &here, &tariffs, "live", &rows(&["A-1"]));
+        begun.unwrap().run
+    };
+    let (run, other) = (begin(&mut engine), begin(&mut engine));
+    computer.now.set(computer.now.get() + DAY);
+    let is_held = |engine: &mut Engine<'_>, what: &str| {
+        let before = (journal(engine, &run).len(), computer.asked.borrow().len());
+        computer.unfit.set(Some(UNFIT));
+        assert_eq!(refused(engine.goes_on(&run)), UNFIT, "{what}");
+        let done = match what {
+            "resume" => engine.resume(&run),
+            _ => engine.reconcile(&run),
+        };
+        assert_eq!(refused(done), UNFIT, "{what}");
+        let after = (journal(engine, &run).len(), computer.asked.borrow().len());
+        assert_eq!(before, after, "{what}");
+        computer.unfit.set(None);
+    };
+    is_held(&mut engine, "resume");
+    computer.answers.borrow_mut().push_back(read(10, 5));
+    let lost = Called::Unknown("made up".to_owned());
+    computer.said.borrow_mut().push_back(lost);
+    engine.resume(&run).unwrap();
+    is_held(&mut engine, "reconcile");
+    engine.reconcile(&run).unwrap();
+
+    computer.unfit.set(Some(UNFIT));
+    let ask = Form::Question {
+        run: &run,
+        nth: 1,
+        deed: Deed::Reconcile("applied"),
+    };
+    assert_eq!(refused(engine.prepare("ana", &ask)), UNFIT);
+    assert_eq!(engine.cancel(&other).unwrap().state, "cancelled");
 }
 
 /// The newest approval ends while a run waits, and an older one without an end

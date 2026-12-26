@@ -7,7 +7,7 @@ use mandate_runtime::{Json, Value};
 
 use super::walk::{Eval, Halt};
 use super::{answers, files};
-use crate::seam::{Approval, Ask, Core, Ended, Infer, Proof, Read, Stop, Verdict};
+use crate::seam::{Approval, Ask, Core, Ended, Infer, Judged, Proof, Read, Stop, Verdict};
 
 /// A program may call through all of its definitions, each as deep as the
 /// format allows. A thread of its own gives the walk the room for that. Only
@@ -37,6 +37,7 @@ pub(super) enum Need {
     Ask(Vec<Ask>),
     Prove(String, Vec<Proof>),
     Approve(Approval),
+    Judged(Vec<Judged>),
 }
 
 pub(super) enum Given {
@@ -45,6 +46,7 @@ pub(super) enum Given {
     Rows(Vec<Result<Value, String>>),
     Proved(Vec<String>),
     Verdict(Verdict),
+    Heard,
 }
 
 /// The way from the thread of the walk to that of the core. One of them
@@ -160,5 +162,9 @@ fn serve(
         Need::Ask(asks) => core.ask(asks).map(Given::Values),
         Need::Prove(command, proofs) => core.prove(command, proofs).map(Given::Proved),
         Need::Approve(approval) => core.approve(approval).map(Given::Verdict),
+        Need::Judged(pairs) => {
+            core.judged(pairs);
+            Ok(Given::Heard)
+        }
     }
 }

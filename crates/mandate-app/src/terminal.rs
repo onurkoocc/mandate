@@ -360,6 +360,7 @@ impl Session {
 
     /// Shows an open question, takes the answer and signs it.
     pub(crate) fn decide(&self, run: &str, nth: usize, named: Option<&str>) -> Result<Seen, Fail> {
+        self.goes_on()?;
         person()?;
         let seen = self.seen(run)?;
         let wait = nth.checked_sub(1).and_then(|at| seen.waits.get(at));
@@ -367,6 +368,7 @@ impl Session {
             return Err(Fail::named("no_question"));
         };
         wait.in_time()?;
+        self.engine(&[], |engine| engine.goes_on(run))?;
         let command = wait.command.clone();
         let asked = self.engine(&[], |engine| {
             engine.look(|tx| {
@@ -409,6 +411,7 @@ impl Session {
         show(&card.text)?;
         tell(&places_told(&places))?;
         let said = say(&read)?;
+        self.goes_on()?;
         let deed = match &said {
             Said::Approve => Deed::Approve,
             Said::Decline => Deed::Decline,

@@ -57,8 +57,26 @@ cargo build --release --locked -p mandate-app -p verify-journal
 ```
 
 The programs are `target/release/mandate` and `target/release/verify-journal`.
+The commands below need that folder on the `PATH`; in the folder of this
+repository:
+
+```sh
+export PATH="$PWD/target/release:$PATH"
+```
+
+In PowerShell: `$env:Path = "$PWD\target\release;$env:Path"`.
 
 ## Quickstart
+
+Every run is kept in a ledger, which is encrypted with a key in the key store of
+the computer. macOS and a Linux without a desktop have none that Mandate can
+use. There, and only there, make one first that is not encrypted:
+
+```sh
+mandate ledger new --plain
+```
+
+Then:
 
 ```sh
 mandate new hello

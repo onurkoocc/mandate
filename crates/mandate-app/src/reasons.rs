@@ -191,6 +191,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "As many questions were sent as you agreed to. Start again and agree to more.",
     ),
     (
+        "empty_answer",
+        "The model left a value empty that the program needs. Its row was put aside for a person.",
+    ),
+    (
         "empty_key",
         "The name that tells one write from another is empty. Correct the program or the input.",
     ),
@@ -236,7 +240,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "halted",
-        "Everything is halted. A person ends the halt with `lift`.",
+        "Everything is halted, and nothing was done. A run that waits stays as it is. A person ends the halt with `lift`; then give the command again.",
     ),
     (
         "has_problems",
@@ -317,7 +321,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "lost_ledger",
-        "The ledger of this data folder is gone but its key is there. Put the ledger back; a new one would forget what was written.",
+        "The ledger of this data folder is gone, but its key is there. Put ledger.db back from a backup. Without one, move the whole data folder to another place and keep it there; then make a new ledger with `ledger new` and the members with `key new`, and bind and approve the programs again. A new ledger does not know which files were written, so look into the output folders before the next run.",
     ),
     (
         "member_exists",
@@ -326,6 +330,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "missing_column",
         "The reader did not give a column that the program wants. Name the column in the file as the program does.",
+    ),
+    (
+        "missing_field",
+        "A field is missing. Where a model answered so, its row was put aside for a person. Otherwise keep the data folder as it is and report it.",
     ),
     (
         "missing_input",
@@ -433,7 +441,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "no_ledger_key",
-        "The key of the ledger is gone from this data folder. Put the file ledger.key back.",
+        "The key of the ledger is gone from this data folder. Put the file ledger.key back from a backup. Without one, move the whole data folder to another place and keep it there, then start with `ledger new`.",
     ),
     (
         "no_memory",
@@ -503,6 +511,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     (
         "not_compared",
         "The finished table and the result cannot be laid beside each other with this map. A person sees in a terminal what is wrong. Mend the map or the table and rehearse again.",
+    ),
+    (
+        "not_json",
+        "This is no valid JSON. Where a model answered so, its row was put aside for a person. Otherwise keep the run and report it.",
     ),
     (
         "not_locked",
@@ -667,7 +679,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "refinement_failed",
-        "A parameter does not hold the condition that the program sets for it. Give another value.",
+        "A value does not hold the condition that the program sets for it. Give another value for the parameter; where a model gave the value, its row was put aside for a person.",
     ),
     (
         "rehearsal_cut_off",
@@ -831,6 +843,10 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
         "The program would ask more questions than it allows itself. Give the run less work, or raise `max` in the program.",
     ),
     (
+        "trailer",
+        "The line `--- mandate portable 1.0` has to be followed by one line of JSON and nothing else. Remove what stands after that line of JSON. When the JSON itself is gone or cut, remove everything from `--- mandate portable 1.0` on and lock the program again with `adapter pin`.",
+    ),
+    (
         "turkish_amounts",
         "In the exam the model read an amount in the Turkish form wrongly, where a point stands between the thousands and a comma before the kuruş. Choose another model.",
     ),
@@ -944,7 +960,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "wrong_answer",
-        "This is not an answer that the question takes. Answer again as the question asks.",
+        "This is not an answer that the question takes. A person answers again as the question asks; where a model gave the answer, its row was put aside for a person.",
     ),
     (
         "wrong_binding",
@@ -1009,7 +1025,6 @@ const RULES: &[&str] = &[
     "evidence_missing",
     "lease_order",
     "limits_mismatch",
-    "missing_field",
     "mode_forbids_send",
     "needs_its_own_call",
     "not_canonical",
@@ -1080,7 +1095,6 @@ const OWN: &[&str] = &[
     "duplicate_label",
     "duplicate_name",
     "duplicate_record_field",
-    "empty_answer",
     "field_name",
     "human_criterion",
     "internal",
@@ -1089,7 +1103,6 @@ const OWN: &[&str] = &[
     "missing_record_field",
     "month",
     "not_checked",
-    "not_json",
     "not_pure",
     "not_whole",
     "number_form",
@@ -1123,6 +1136,11 @@ const BROKEN: &[&str] = &[
     "run_mismatch",
     "seq_gap",
 ];
+
+/// Whether a reason has no sentence of its own beside the rules that give it.
+pub(crate) fn is_of_rules(reason: &str) -> bool {
+    !SENTENCES.iter().any(|(name, _)| *name == reason)
+}
 
 /// The sentence of a reason.
 pub(crate) fn known(reason: &str) -> Option<&'static str> {

@@ -6,9 +6,11 @@
 //! made from the place in the program, and is given to one call of one method
 //! in a run. The core makes ids of its own by adding `/` and a word.
 
+use std::collections::BTreeSet;
+
 use mandate_card::{AnswerForm, Shown, Sight};
 use mandate_lang::ir::Class;
-use mandate_runtime::{Json, Value};
+use mandate_runtime::{Json, Origin, Value};
 
 /// Why the evaluation does not go on.
 #[derive(Debug)]
@@ -146,6 +148,18 @@ pub struct Proof {
     pub class: Class,
 }
 
+/// What a contract over two rows came to in `match_exact`, which leaves no
+/// evidence.
+#[derive(Clone, Debug)]
+pub struct Judged {
+    /// The contract.
+    pub contract: String,
+    /// Each criterion, and whether it held.
+    pub criteria: Vec<(String, bool)>,
+    /// Where the two rows come from.
+    pub origins: BTreeSet<Origin>,
+}
+
 /// A human criterion.
 #[derive(Clone, Debug)]
 pub struct Approval {
@@ -262,4 +276,8 @@ pub trait Core {
     ///
     /// The stop to pass on, also while the answer is missing.
     fn approve(&mut self, approval: &Approval) -> Result<Verdict, Stop>;
+
+    /// Tells what the contract of one `match_exact` came to for each pair that
+    /// it judged. Nothing is written down of it.
+    fn judged(&mut self, _pairs: &[Judged]) {}
 }

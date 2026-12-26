@@ -17,7 +17,7 @@ use crate::mcp::Server;
 use crate::months::{Month, Standing};
 use crate::program::{self, load, parameters, places, roles};
 use crate::rehearse::{Came, Wish, evidence, numbers_told};
-use crate::say::{Fail, code, explained, harmless, harmless_name, problem};
+use crate::say::{Fail, code, explained, harmless, harmless_name, of_export, problem};
 use crate::session::{Order, Paths, Planned, Seen, Session, absolute, read_answers};
 use crate::target::{Chosen, Wanted, goes_out, is_live, models, rate_json};
 use crate::terminal::{PURPOSES, Placed, agree, agree_to, places_told, unseen};
@@ -496,6 +496,10 @@ fn explain(args: &Args) -> Result<Done, Fail> {
     if let Some(sentence) = sentence {
         let _ = writeln!(told, "{sentence}");
     }
+    let of_export = of_export(reason, &rules);
+    if let Some(sentence) = of_export {
+        let _ = writeln!(told, "{sentence}");
+    }
     for (page, rule) in &rules {
         let _ = writeln!(told, "\nspec/v1/{page}\n  {}", rule.replace("**", ""));
     }
@@ -504,7 +508,7 @@ fn explain(args: &Args) -> Result<Done, Fail> {
     Ok(Done::new(
         told,
         object([
-            ("message", sentence.map_or(Json::Null, word)),
+            ("message", sentence.or(of_export).map_or(Json::Null, word)),
             ("reason", word(reason)),
             ("rules", Json::List(rules.iter().map(rule).collect())),
         ]),
@@ -699,10 +703,29 @@ fn adapter(args: &Args) -> Result<Done, Fail> {
     }
 }
 
+/// A number that is written with a comma, the way that `rate` takes it.
+fn with_point(given: &str) -> Option<String> {
+    let is_number = given
+        .bytes()
+        .all(|b| b.is_ascii_digit() || b",.".contains(&b));
+    let (whole, part) = given.rsplit_once(',').filter(|_| is_number)?;
+    let written = if part.contains('.') || whole.contains(',') {
+        given.replace(',', "")
+    } else {
+        format!("{}.{part}", whole.replace('.', ""))
+    };
+    Dec::from_outside(&written).ok().map(|_| written)
+}
+
 fn rate(args: &Args) -> Result<Done, Fail> {
     args.takes(&["day", "from"], 1, 1)?;
     let given = args.word(0);
     let (day, from) = (args.one("day")?, args.one("from")?);
+    if let Some(written) = with_point(given) {
+        return Err(Fail::usage(format!(
+            "Write the lira with a point and without a comma: rate {written} --day 2026-12-25 --from WHERE"
+        )));
+    }
     let rate = if let Ok(lira) = Dec::from_outside(given) {
         let rate = day
             .and_then(|day| Date::parse(day).ok())
@@ -731,6 +754,23 @@ fn rate(args: &Args) -> Result<Done, Fail> {
         rate.day()
     );
     Ok(Done::new(told, json))
+}
+
+/// Refuses a key for a model that takes none, so that no place is kept for it.
+fn no_key(given: &BTreeMap<String, String>) -> Result<(), Fail> {
+    use mandate_models::{Profile, Runs};
+    let mut providers = given
+        .keys()
+        .filter_map(|entry| entry.strip_prefix("model."));
+    let local = providers.find(|provider| {
+        Profile::named(provider).is_some_and(|profile| profile.runs == Runs::Ollama)
+    });
+    match local {
+        Some(provider) => Err(Fail::usage(format!(
+            "{provider} runs on this computer and needs no key. Leave --secret model.{provider} out."
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// Where a secret is found, as a person wrote it.
@@ -831,6 +871,7 @@ fn bind(args: &Args) -> Result<Done, Fail> {
     let package = load(Path::new(args.word(0)))?.package()?;
     let digest = package.package_digest.as_str().to_owned();
     let given = args.pairs("secret")?;
+    no_key(&given)?;
     let chosen = chosen(args, &session, &package, &given)?;
     let known = roles(&package.program);
     let members = home.members()?;
@@ -953,6 +994,10 @@ fn bind(args: &Args) -> Result<Done, Fail> {
         let path = bound.paths.get(&spot.name);
         let path = path.map_or("to be named at each start", String::as_str);
         let _ = writeln!(told, "  {} ({}): {path}", spot.name, spot.label);
+        let folder = bound.paths.get(&spot.name).filter(|_| spot.input.is_none());
+        if folder.is_some_and(|folder| !Path::new(folder).is_dir()) {
+            told.push_str("    This folder is not there yet. Make it before a run writes.\n");
+        }
     }
     for model in models(&bound.binding) {
         let _ = writeln!(
@@ -1056,6 +1101,7 @@ fn qualify(args: &Args) -> Result<Done, Fail> {
         ));
     }
     let given = args.pairs("secret")?;
+    no_key(&given)?;
     let provider = args.word(0).split('/').next().unwrap_or_default();
     let entry = format!("model.{provider}");
     if let Some(other) = given.keys().find(|other| **other != entry) {
@@ -1442,6 +1488,7 @@ fn driven(
     ) -> Result<mandate_engine::Report, mandate_engine::Error>,
 ) -> Result<Done, Fail> {
     let session = Session::open()?;
+    session.goes_on()?;
     let run = args.word(0);
     let seen = session.drive(run, |engine| work(engine, run))?;
     Ok(told(&seen, &session.local.take_notes()))
@@ -1471,7 +1518,10 @@ fn cancel(args: &Args) -> Result<Done, Fail> {
         Ok(told(&seen, &session.local.take_notes()))
     };
     end().map_err(|fail| Fail {
-        message: format!("The run is asked to stop. {}", fail.message),
+        message: format!(
+            "The run is asked to stop. {} If the run has not ended by then, run `cancel {run}` again.",
+            fail.message
+        ),
         ..fail
     })
 }
@@ -1533,7 +1583,9 @@ fn waits(args: &Args) -> Result<Done, Fail> {
                 wait.label,
                 until.map_or(String::new(), |d| format!(", until {d}")),
             );
-            let next = if wait.is_over {
+            let next = if let Some(end) = seen.to_end() {
+                format!("  {end}")
+            } else if wait.is_over {
                 format!(
                     "  The time is over. tick closes the question and the run {} fails; then start it again",
                     seen.run
@@ -1571,14 +1623,69 @@ fn decide(args: &Args) -> Result<Done, Fail> {
 fn tick(args: &Args) -> Result<Done, Fail> {
     args.takes(&[], 0, 0)?;
     let session = Session::open()?;
-    session.engine(&[], |engine| engine.tick())?;
-    session.sweep()?;
+    let mut went_on = Vec::new();
+    let mut refused = Vec::new();
+    let done = session.engine(&[], |engine| {
+        engine.tick_each(&mut |run, done| match done {
+            Ok(_) => went_on.push(run.to_owned()),
+            Err(error) => {
+                refused.push((run.to_owned(), session.local.explained(Fail::from(error))));
+            }
+        })
+    });
+    let swept = session.sweep();
+    done?;
+    swept?;
+    let mut all = String::new();
+    let mut ran = Vec::new();
+    for run in &went_on {
+        let done = told(&session.seen(run)?, &[]);
+        all.push_str(&done.told);
+        ran.push(done.json);
+    }
+    let mut left = Vec::new();
+    let mut code = code::DONE;
+    for (run, fail) in &refused {
+        let _ = writeln!(
+            all,
+            "Run {run} was not taken up. {} [{}]",
+            fail.message, fail.reason
+        );
+        left.push(object([
+            ("message", word(&fail.message)),
+            ("reason", word(&fail.reason)),
+            ("run", word(run)),
+        ]));
+        code = code.max(match fail.code {
+            code::STORAGE | code::DIVERGED => fail.code,
+            _ => code::WAITS,
+        });
+    }
+    let notes = session.local.take_notes();
+    for note in &notes {
+        let _ = writeln!(all, "Note: {}", harmless_name(note));
+    }
     let (runs, _) = session.all()?;
     let open = runs.iter().filter(|seen| !seen.waits.is_empty()).count();
-    Ok(Done::new(
-        format!("Done what was due. {open} runs wait for a person.\n"),
-        object([("waiting", number(open))]),
-    ))
+    let _ = writeln!(
+        all,
+        "{} {open} runs wait for a person.",
+        if refused.is_empty() {
+            "Done what was due."
+        } else {
+            "Done what else was due."
+        }
+    );
+    Ok(Done {
+        code,
+        told: all,
+        json: object([
+            ("not_taken_up", Json::List(left)),
+            ("notes", words(notes.iter().map(String::as_str))),
+            ("waiting", number(open)),
+            ("went_on", Json::List(ran)),
+        ]),
+    })
 }
 
 fn halt(args: &Args, halted: bool) -> Result<Done, Fail> {
@@ -1593,9 +1700,9 @@ fn halt(args: &Args, halted: bool) -> Result<Done, Fail> {
         )?;
     }
     let told = if halted {
-        "Everything is halted. Nothing starts, sends or goes on until lift.\n"
+        "Everything is halted. Nothing starts, sends or goes on until lift. A run that is at work now ends as cancelled. A run that waits stays as it is, and decide and resume are refused.\n"
     } else {
-        "The halt is over. tick or resume goes on with the runs.\n"
+        "The halt is over. decide answers what waits, and tick or resume goes on with the other runs.\n"
     };
     Ok(Done::new(told, object([("halted", Json::Bool(halted))])))
 }
@@ -1665,6 +1772,10 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), Fail> {
         other => other.map_err(|e| Fail::storage(path.display(), &e))?,
     };
     let done = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if done.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
     done.map_err(|e| Fail::storage(path.display(), &e))
 }
 
@@ -1673,6 +1784,14 @@ fn export(args: &Args) -> Result<Done, Fail> {
     let Some(out) = args.one("out")? else {
         return Err(Fail::usage("Name the new file: --out FILE"));
     };
+    let trust_at = args.one("trust")?;
+    if let Some(trust) = trust_at
+        && absolute(Path::new(trust))? == absolute(Path::new(out))?
+    {
+        return Err(Fail::usage(
+            "Name two files: --out and --trust are the same.",
+        ));
+    }
     let session = Session::open()?;
     let run = args.word(0);
     let (bytes, trust, is_withheld) = session.export(run)?;
@@ -1683,9 +1802,12 @@ fn export(args: &Args) -> Result<Done, Fail> {
         "The file holds the values of the run; give it only to those who may see them."
     };
     let mut told = format!("Exported {run} to {out}. {holds}\n");
-    let trust_at = args.one("trust")?;
     if let Some(path) = trust_at {
-        write_new(Path::new(path), trust.to_canonical().as_bytes())?;
+        let written = write_new(Path::new(path), trust.to_canonical().as_bytes());
+        if written.is_err() {
+            let _ = std::fs::remove_file(out);
+        }
+        written?;
         let _ = write!(
             told,
             "The keys to trust are in {path}. Hand them over by another way than the export. Then:\n  verify-journal {out} --trust {path}\n"

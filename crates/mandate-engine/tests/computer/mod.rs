@@ -218,6 +218,8 @@ pub struct Computer {
     pub uncounted: RefCell<BTreeSet<String>>,
     /// What happens during the next call.
     pub during: RefCell<Option<During>>,
+    /// Why no run may be taken up.
+    pub unfit: Cell<Option<&'static str>>,
 }
 
 /// What a [`Permit`] says.
@@ -261,6 +263,7 @@ impl Computer {
             assurance: None,
             uncounted: RefCell::default(),
             during: RefCell::default(),
+            unfit: Cell::default(),
         }
     }
 
@@ -389,6 +392,10 @@ impl Model for Computer {
 
     fn stays(&self, _: &Json) -> bool {
         !self.hands_on.get()
+    }
+
+    fn takes_up(&self, _: &Json) -> Result<(), String> {
+        self.unfit.get().map_or(Ok(()), |why| Err(why.to_owned()))
     }
 
     fn sent(&self) -> Option<Sent> {

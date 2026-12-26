@@ -31,7 +31,9 @@ A defect that lets one of these happen:
 - anything is sent for a model before a card with this program and this binding
   is signed, to another address than the card shows, or of a higher class than
   `model_classes` in the settings lets go there. A model of an Ollama on this
-  computer needs no signature in `test` and `dry_run`;
+  computer needs no signature in `test` and `dry_run`. `qualify` needs no card:
+  it sends made-up questions and nothing of yours, after a `yes` in the terminal
+  to the address that it shows;
 - a decision is forged, or taken for another program, run or question than the
   one it was signed for;
 - a change to an exported journal is not found by `verify-journal`;

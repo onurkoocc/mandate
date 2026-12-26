@@ -20,8 +20,9 @@ whether to trust it.
 
 ## What is not there yet
 
-- **No real model has sat the exam yet.** The tests use made-up services that
-  know the answers.
+- **No real model has passed the exam yet.** One small model, `qwen3.5:4b` on a
+  local Ollama, sat it and failed. The tests use made-up services that know the
+  answers.
 - **No window.** Everything is done in a terminal. `approve`, `decide` and
   `erase` need an interactive one.
 - **No scheduler.** `mandate tick` closes questions, goes on with runs and

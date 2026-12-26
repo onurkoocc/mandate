@@ -2,7 +2,7 @@
 //! sealed under a key in it, and the secrets that a person puts there.
 //!
 //! The ignored tests need a real key store: they run on Windows, and on Linux
-//! through `tests/key-store.sh`.
+//! through `tests/key-store.sh`, a step of the job `test`.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;

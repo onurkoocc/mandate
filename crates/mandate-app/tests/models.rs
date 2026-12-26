@@ -562,6 +562,33 @@ fn each_step_has_its_own_model_on_the_card_and_in_the_run() {
 }
 
 #[test]
+fn the_class_is_held_for_the_model_of_one_step_too() {
+    let desk = desk();
+    let more = "  let again = infer_each(d.rows, as: Got, give: x => x.text, prompt: \"Look again.\")\n  \
+        ignore(again.done, \"compared\")\n  ignore(again.failed, \"compared\")\n  let c = check";
+    desk.write("notes.mdt", NOTES.replace("  let c = check", more));
+    desk.ok(&["adapter", "pin", "notes.mdt"]);
+    let ollama = Service::ollama("", number);
+    let studio = Service::new(number);
+    let here = format!("http://127.0.0.1:{}/v1", ollama.port);
+    let away = format!("http://127.0.0.1:{}/v1", studio.port);
+    passed(&desk, "ollama", "small:1", &here);
+    passed(&desk, "lmstudio", "small", &away);
+    let of_step = format!("again={away}");
+    let usual = ["--model", "ollama/small:1", "--endpoint", &here];
+    let step = ["--model", "again=lmstudio/small", "--endpoint", &of_step];
+    set(&desk, r#"{"model_classes":{"lmstudio":"confidential"}}"#);
+    person(&desk, &bind(&[usual, step].concat()));
+    person(&desk, &["approve", "notes.mdt"]);
+    set(&desk, "{}");
+    for mode in &MODES[..3] {
+        let refused = desk.ends(3, &[&RUN[..], &[*mode]].concat());
+        assert_eq!(error(&refused), "egress_class", "{mode}");
+    }
+    assert_eq!((ollama.questions(), studio.questions()), (0, 0));
+}
+
+#[test]
 fn no_tool_of_a_model_reaches_a_model() {
     let desk = desk();
     let ollama = Service::ollama("", number);

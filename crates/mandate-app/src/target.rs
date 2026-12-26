@@ -331,7 +331,7 @@ impl Wanted {
             )));
         };
         let entry = format!("model.{provider}");
-        let is_kept = has_secret(&entry);
+        let is_kept = profile.runs != Runs::Ollama && has_secret(&entry);
         if !is_kept && profile.runs == Runs::Outside {
             return Err(Fail::usage(format!(
                 "Say where the key of {provider} is found: --secret {entry}=vault:NAME after secret set NAME, --secret {entry}=env:VARIABLE or --secret {entry}=file:PATH"
@@ -418,7 +418,7 @@ fn installed(session: &Session, endpoint: &str, model: &str) -> Result<String, F
         let Asked::Refused(reason) = asked else {
             return Fail::new(
                 "unreachable",
-                format!("No Ollama answers at {endpoint}. Start it, then bind again."),
+                format!("No Ollama answers at {endpoint}. Start it, then give the same command again."),
             );
         };
         match reason.as_str() {

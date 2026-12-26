@@ -13,19 +13,28 @@ use mandate_runtime::{Json, Record, Value};
 const INVOICES: &str = "results/invoice-payment-2026-07.xlsx";
 
 fn column(field: &str, label: &str) -> Column {
+    column_of(field, label, CellKind::Text)
+}
+
+fn column_of(field: &str, label: &str, kind: CellKind) -> Column {
     Column {
         field: field.to_owned(),
         label: label.to_owned(),
         others: Others::default(),
-        kind: CellKind::Text,
+        kind,
         optional: true,
     }
 }
 
 /// The texts of one column of a written workbook.
 fn texts(desk: &Desk, file: &str, sheet: &str, label: &str) -> Vec<String> {
+    cells(desk, file, sheet, label, CellKind::Text)
+}
+
+/// The same for a column that holds something else, as a person reads it.
+fn cells(desk: &Desk, file: &str, sheet: &str, label: &str, kind: CellKind) -> Vec<String> {
     let bytes = std::fs::read(desk.path(file)).unwrap();
-    let columns = [column("c", label)];
+    let columns = [column_of("c", label, kind)];
     let read = read_sheet(
         &bytes,
         "made",
@@ -38,6 +47,8 @@ fn texts(desk: &Desk, file: &str, sheet: &str, label: &str) -> Vec<String> {
     let of = |line: &mandate_files::Line| match line.row.as_ref().unwrap().get("c") {
         Some(Value::Option(Some(text))) => match &**text {
             Value::Text(text) => text.clone(),
+            Value::Int(n) => n.to_string(),
+            Value::Money(money) => format!("{} {}", money.amount(), money.currency()),
             other => panic!("{other:?}"),
         },
         _ => String::new(),
@@ -181,6 +192,204 @@ fn a_second_payment_in_a_row_that_was_not_read_is_asked_about() {
         .map(|one| text(one, "name"))
         .collect();
     assert_eq!(places, ["ORN2026000000002.xml", "payments.xlsx"]);
+}
+
+/// The rows of a sheet as they stand, by these headings.
+fn table(desk: &Desk, sheet: &str, labels: &[&str]) -> Vec<Vec<String>> {
+    let file = format!("p/{INVOICES}");
+    let columns = labels.iter().map(|label| {
+        let kind = match (sheet, *label) {
+            ("To ask", _) => CellKind::Text,
+            (_, "Rows") => CellKind::Int,
+            (_, "To be paid" | "Paid" | "Amount" | "To be paid or paid") => {
+                CellKind::AnyMoney(None)
+            }
+            _ => CellKind::Text,
+        };
+        cells(desk, &file, sheet, label, kind)
+    });
+    let columns: Vec<Vec<String>> = columns.collect();
+    let rows = 0..columns[0].len();
+    rows.map(|n| columns.iter().map(|column| column[n].clone()).collect())
+        .collect()
+}
+
+const OF_MATCHED: [&str; 5] = ["Invoice no", "To be paid", "Paid", "Invoice", "Payment"];
+const OF_ASKED: [&str; 4] = ["Invoice no", "To be paid", "Paid", "Where"];
+const OF_ALONE: [&str; 3] = ["Invoice no", "Amount", "Where"];
+const OF_TOTALS: [&str; 4] = ["Sheet", "Currency", "Rows", "To be paid or paid"];
+
+/// The amounts, the totals and the places were worked out by hand from the
+/// files of `src/example/patterns.rs`.
+#[test]
+fn each_amount_total_and_place_of_the_example_is_that_of_its_files() {
+    let desk = Desk::new();
+    invoice_payment(&desk);
+    let of = |sheet: &str, labels: &[&str]| table(&desk, sheet, labels);
+    let xml = |n: u8| format!("ORN202600000000{n}.xml");
+    let row = |n: u8| format!("payments.xlsx / Payments / {n}");
+    assert_eq!(
+        of("Matched", &OF_MATCHED),
+        [
+            ["ORN2026000000001", "120 TRY", "120 TRY", &xml(1), &row(2)],
+            ["ORN2026000000005", "60 TRY", "60 TRY", &xml(5), &row(5)],
+        ]
+    );
+    let places = [2, 3].map(|n| format!("{}, {}", xml(n), row(n + 1)));
+    let unread = "Deneme Nakliyat | 9999936301 | ORN2026000000002 | TR000000000000000000000001 | 3OOO,00 | TRY";
+    assert_eq!(
+        of("To ask", &OF_ASKED),
+        [
+            ["ORN2026000000002", "3000 TRY", "3000 TRY", &places[0]],
+            ["ORN2026000000003", "96 TRY", "69 TRY", &places[1]],
+            ["ORN2026000000002", "", unread, &row(6)],
+        ]
+    );
+    assert_eq!(
+        of("Only invoice", &OF_ALONE),
+        [["ORN2026000000004", "768.6 TRY", &xml(4)]]
+    );
+    assert_eq!(
+        of("Only payment", &OF_ALONE),
+        [["ORN2026000000009", "45 TRY", &row(7)]]
+    );
+    assert_eq!(
+        of("Totals", &OF_TOTALS),
+        [
+            ["Matched", "TRY", "2", "180 TRY"],
+            ["Only invoice", "TRY", "1", "768.6 TRY"],
+            ["Only payment", "TRY", "1", "45 TRY"],
+        ]
+    );
+}
+
+/// The same for a month with three currencies, a refund that is taken off and
+/// an invoice that is paid twice.
+#[test]
+fn each_amount_total_and_place_of_a_month_in_three_currencies_is_right() {
+    let desk = Desk::new();
+    let program = made(&desk, "invoice-payment", "accounting", &OF_INVOICES);
+    let plain = std::fs::read_to_string(desk.path("p/invoices/ORN2026000000003.xml")).unwrap();
+    std::fs::remove_dir_all(desk.path("p/invoices")).unwrap();
+    for bill in [
+        "ORN2026000000011 SATIS USD 100.00 20.00 120.00",
+        "ORN2026000000012 SATIS USD 50.00 10.00 60.00",
+        "ORN2026000000013 IADE TRY 200.00 40.00 240.00",
+        "ORN2026000000014 SATIS TRY 10.50 2.10 12.60",
+        "ORN2026000000015 SATIS TRY 1000.00 200.00 1200.00",
+        "ORN2026000000016 SATIS EUR 10.00 2.00 12.00",
+        "ORN2026000000017 SATIS TRY 5.00 1.00 6.00",
+    ] {
+        let bill: Vec<&str> = bill.split(' ').collect();
+        let [no, kind, currency, net, vat, total] = bill[..] else {
+            panic!("{bill:?}");
+        };
+        let mut xml = plain.replace("ORN2026000000003", no);
+        for (from, to) in [
+            (">SATIS<", format!(">{kind}<")),
+            ("\"TRY\"", format!("\"{currency}\"")),
+            (">TRY<", format!(">{currency}<")),
+            (">80.00<", format!(">{net}<")),
+            (">16.00<", format!(">{vat}<")),
+            (">96<", format!(">{total}<")),
+        ] {
+            assert!(xml.contains(from), "{from}");
+            xml = xml.replace(from, &to);
+        }
+        desk.write(&format!("p/invoices/{no}.xml"), xml);
+    }
+    let rows = [
+        "ORN2026000000091 7,25 USD",
+        "ORN2026000000015 1.200,00 TRY",
+        "ORN2026000000011 120,00 USD",
+        "ORN2026000000013 -240,00 TRY",
+        "ORN2026000000017 6,00 TRY",
+        "ORN2026000000092 1.000,10 TRY",
+        "ORN2026000000014 12,60 TRY",
+        "ORN2026000000017 6,00 TRY",
+        "ORN2026000000093 0,90 TRY",
+    ];
+    let account = "TR000000000000000000000001";
+    let rows = rows.map(|row| {
+        let row: Vec<&str> = row.split(' ').collect();
+        let is_refund = row[1].starts_with('-');
+        let (party, vkn) = if is_refund {
+            ("Mandate Deneme", "9999936302")
+        } else {
+            ("Örnek Kırtasiye", "9999936301")
+        };
+        [party, vkn, row[0], account, row[1], row[2]]
+    });
+    let rows: Vec<&[&str]> = rows.iter().map(<[&str; 6]>::as_slice).collect();
+    desk.write("p/payments.xlsx", book(&OF_PAYMENTS, &rows));
+    let run = started(&desk, &program);
+    written(&desk, &run);
+
+    let of = |sheet: &str, labels: &[&str]| {
+        let mut rows = table(&desk, sheet, labels);
+        rows.sort();
+        rows
+    };
+    let xml = |n: u8| format!("ORN20260000000{n}.xml");
+    let row = |n: u8| format!("payments.xlsx / Made / {n}");
+    assert_eq!(
+        of("Matched", &OF_MATCHED),
+        [
+            ["ORN2026000000011", "120 USD", "120 USD", &xml(11), &row(4)],
+            [
+                "ORN2026000000013",
+                "-240 TRY",
+                "-240 TRY",
+                &xml(13),
+                &row(5)
+            ],
+            [
+                "ORN2026000000014",
+                "12.6 TRY",
+                "12.6 TRY",
+                &xml(14),
+                &row(8)
+            ],
+            [
+                "ORN2026000000015",
+                "1200 TRY",
+                "1200 TRY",
+                &xml(15),
+                &row(3)
+            ],
+        ]
+    );
+    let twice = format!("{}, {}, {}", xml(17), row(6), row(9));
+    assert_eq!(
+        of("To ask", &OF_ASKED),
+        [["ORN2026000000017", "6 TRY", "6 TRY\n6 TRY", &twice]]
+    );
+    assert_eq!(
+        of("Only invoice", &OF_ALONE),
+        [
+            ["ORN2026000000012", "60 USD", &xml(12)],
+            ["ORN2026000000016", "12 EUR", &xml(16)],
+        ]
+    );
+    assert_eq!(
+        of("Only payment", &OF_ALONE),
+        [
+            ["ORN2026000000091", "7.25 USD", &row(2)],
+            ["ORN2026000000092", "1000.1 TRY", &row(7)],
+            ["ORN2026000000093", "0.9 TRY", &row(10)],
+        ]
+    );
+    assert_eq!(
+        of("Totals", &OF_TOTALS),
+        [
+            ["Matched", "TRY", "3", "972.6 TRY"],
+            ["Matched", "USD", "1", "120 USD"],
+            ["Only invoice", "EUR", "1", "12 EUR"],
+            ["Only invoice", "USD", "1", "60 USD"],
+            ["Only payment", "TRY", "2", "1001 TRY"],
+            ["Only payment", "USD", "1", "7.25 USD"],
+        ]
+    );
 }
 
 #[test]
@@ -587,7 +796,8 @@ fn why_tells_a_person_and_refuses_what_it_cannot_know() {
         "  invoices: ORN2026000000001.xml\n",
         "  payments: payments.xlsx, sheet Payments, row 2\n",
         "  Agreed: The payment is the amount of the invoice -- holds\n",
-        "No person looked at this row alone.",
+        "  The rules accepted it. A person was asked about it or a part of it; see below.\n",
+        "  me answered: \"An ordinary remark\"",
         "  me approved: the whole file",
         "1 more that do not name this row:",
         "it names ORN2026000000002",

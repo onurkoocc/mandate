@@ -50,7 +50,6 @@ const TOOLS: &[&str] = &[
     "outside_folder",
     "parameters",
     "samples",
-    "trailer",
 ];
 /// Why one row or cell is put aside, which `mandate_files::Reason` says.
 const CELLS: &[&str] = &[

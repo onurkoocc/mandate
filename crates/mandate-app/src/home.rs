@@ -146,12 +146,17 @@ impl Key {
 /// The clock, the random source and the key of the ledger.
 pub(crate) struct System(Key);
 
+/// The milliseconds since 1970.
+pub(crate) fn now() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |time| {
+        i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
+    })
+}
+
 impl Host for System {
     fn now(&self) -> i64 {
-        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        since.map_or(0, |time| {
-            i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
-        })
+        now()
     }
 
     fn random(&self) -> Option<[u8; 32]> {
@@ -367,7 +372,7 @@ impl Home {
         };
         let ledger = self.place("ledger.db");
         if !ledger.exists() {
-            return Err(Fail::named("lost_ledger"));
+            return Err(self.lost());
         }
         let access = if Ledger::standing(&ledger)?.sealed {
             Access::KeyLost
@@ -377,6 +382,11 @@ impl Home {
         let system = System(key);
         Ledger::open_as(&ledger, &system, access, BUSY_WAIT)?.stop(run)?;
         Ok(true)
+    }
+
+    /// The ledger is gone and its key is there: what happened and the way on.
+    fn lost(&self) -> Fail {
+        Fail::about("lost_ledger", &self.folder.to_string_lossy())
     }
 
     /// The host of the ledger, and how the ledger is opened. A ledger is made
@@ -389,7 +399,7 @@ impl Home {
             return self.make_ledger(false);
         };
         if !ledger.exists() {
-            return Err(Fail::named("lost_ledger"));
+            return Err(self.lost());
         }
         match readers(&ledger) {
             Readers::Others => return Err(ledger_shared(&ledger)),
@@ -411,6 +421,9 @@ impl Home {
     pub(crate) fn new_ledger(&self, plain: bool) -> Result<bool, Fail> {
         let _held = self.hold()?;
         if self.place("ledger.key").exists() {
+            if !self.place("ledger.db").exists() {
+                return Err(self.lost());
+            }
             return Err(Fail::named("ledger_exists"));
         }
         let (_, opened) = self.make_ledger(plain)?;
@@ -723,7 +736,12 @@ impl Home {
     /// engine and the adapter that the binding names. A refusal says what is
     /// wrong with the place, and never the value.
     pub(crate) fn secret(&self, entry: &str) -> Result<String, Fail> {
-        let value = self.value(entry)?;
+        self.secret_from(entry, &self.secret_place(entry)?)
+    }
+
+    /// The same from a place that is not kept yet.
+    pub(crate) fn secret_from(&self, entry: &str, from: &str) -> Result<String, Fail> {
+        let value = self.value(entry, from)?;
         let is_key = value.bytes().all(|byte| byte.is_ascii_graphic());
         if entry.starts_with("model.") && !is_key {
             return Err(no_value(
@@ -734,10 +752,8 @@ impl Home {
         Ok(value)
     }
 
-    fn value(&self, entry: &str) -> Result<String, Fail> {
+    fn value(&self, entry: &str, from: &str) -> Result<String, Fail> {
         let refuse = |why: &str| Err(no_value(entry, why));
-        let all = load(&self.place("secrets.json"))?.unwrap_or(Json::Null);
-        let from = as_text(get(&all, entry)).unwrap_or_default();
         if let Some(name) = from.strip_prefix("env:") {
             return match std::env::var(name) {
                 Ok(value) if !value.is_empty() => Ok(value),
