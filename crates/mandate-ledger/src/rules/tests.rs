@@ -44,7 +44,7 @@ const ELSEWHERE: [&str; 30] = [
 /// decision, the package or the header, which this test does not replay. The
 /// amount of a cost follows from the tariff and the request, which are payloads,
 /// and so does what a question asks and what a person answered.
-const NOT_IN_EVENTS: [&str; 39] = [
+const NOT_IN_EVENTS: [&str; 45] = [
     "asks-over-limit-by-budget.ndjson",
     "asks-over-limit-by-criterion.ndjson",
     "asks-over-limit.ndjson",
@@ -72,10 +72,16 @@ const NOT_IN_EVENTS: [&str; 39] = [
     "request-of-nothing.ndjson",
     "request-with-more.ndjson",
     "request-without-model.ndjson",
+    "sample-answered-in-words.ndjson",
+    "sample-asked-twice.ndjson",
+    "sample-expired-and-succeeded.ndjson",
+    "sample-of-other-role.ndjson",
+    "sample-open-and-written.ndjson",
     "sample-refused-and-succeeded.ndjson",
     "sample-refused-and-written.ndjson",
     "tariff-of-no-day.ndjson",
     "tariff-of-other-form.ndjson",
+    "tariff-of-year-zero.ndjson",
     "tariff-out-of-range.ndjson",
     "tariff-with-gap.ndjson",
     "tariff-with-overlap.ndjson",
