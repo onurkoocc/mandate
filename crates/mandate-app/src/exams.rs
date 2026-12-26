@@ -14,7 +14,7 @@ use mandate_runtime::{Currency, Dec, Json, Money};
 use crate::home::{Home, hex, put, random};
 use crate::json::{NULL, as_text, get, members, object, text, word};
 use crate::local::RECORDED;
-use crate::say::{Fail, code, harmless_name, sentence};
+use crate::say::{Fail, code, harmless_name, quoted, sentence};
 use crate::session::Session;
 use crate::target::{Wanted, models, rate_of, table, unpriced};
 use crate::terminal::{agree_to, tell};
@@ -89,10 +89,13 @@ impl Home {
 /// The words with which a person puts the exam to a model.
 fn command(model: &Json) -> String {
     let mut said = format!(
-        "mandate qualify {}/{} --endpoint {}",
-        text(model, "provider"),
-        text(model, "model"),
-        text(model, "endpoint")
+        "mandate qualify {} --endpoint {}",
+        quoted(&format!(
+            "{}/{}",
+            text(model, "provider"),
+            text(model, "model")
+        )),
+        quoted(text(model, "endpoint"))
     );
     if let Some(effort) = as_text(get(model, "effort")) {
         let _ = write!(said, " --effort {effort}");

@@ -402,6 +402,37 @@ impl Desk {
         self.ends(0, args)
     }
 
+    /// What a person copies from the screen into the shell of this system: its
+    /// exit code and both streams.
+    pub fn copied(&self, line: &str) -> (i32, String) {
+        let own = self.command(&[]);
+        let mut shell = if cfg!(windows) {
+            let mut shell = Command::new("powershell");
+            shell.args(["-NoProfile", "-NonInteractive", "-Command"]);
+            shell.arg(format!("{line}; exit $LASTEXITCODE"));
+            shell
+        } else {
+            let mut shell = Command::new("sh");
+            shell.args(["-c", line]);
+            shell
+        };
+        let mut path = vec![Path::new(PROGRAM).parent().unwrap().to_owned()];
+        path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+        let output = shell
+            .current_dir(own.get_current_dir().unwrap())
+            .envs(
+                own.get_envs()
+                    .filter_map(|(name, value)| Some((name, value?))),
+            )
+            .env("PATH", std::env::join_paths(path).unwrap())
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let said = [output.stdout, output.stderr].concat();
+        let code = output.status.code().unwrap_or(-1);
+        (code, String::from_utf8(said).unwrap())
+    }
+
     pub fn start(&self, args: &[&str]) -> Child {
         let mut command = self.command(args);
         let quiet = command.stdin(Stdio::null()).stdout(Stdio::null());

@@ -12,8 +12,8 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use common::service::{DIGEST, Service, exam, says};
 use common::{Desk, error, examined, get, list, model_at, text, tool};
@@ -123,6 +123,27 @@ struct Changing {
     at: String,
     is_changed: Arc<AtomicBool>,
     is_closed: Arc<AtomicBool>,
+    /// What happens at the next question.
+    next: Arc<Mutex<Option<Act>>>,
+}
+
+type Act = Box<dyn FnMut() + Send>;
+
+/// Kills the process of a rehearsed run of this data folder.
+#[cfg(target_os = "linux")]
+fn kill_run(folder: &Path) {
+    let folder = folder.to_string_lossy().into_owned();
+    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
+        let read = |name: &str| {
+            let bytes = std::fs::read(entry.path().join(name)).unwrap_or_default();
+            String::from_utf8_lossy(&bytes).into_owned()
+        };
+        if read("cmdline").contains("run-of-a-rehearsal") && read("environ").contains(&folder) {
+            let pid = entry.file_name().to_string_lossy().parse().unwrap();
+            let pid = nix::unistd::Pid::from_raw(pid);
+            nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL).unwrap();
+        }
+    }
 }
 
 fn changing(desk: &Desk) -> Changing {
@@ -130,6 +151,8 @@ fn changing(desk: &Desk) -> Changing {
     let now = Arc::clone(&is_changed);
     let is_closed = Arc::new(AtomicBool::new(false));
     let closed = Arc::clone(&is_closed);
+    let next: Arc<Mutex<Option<Act>>> = Arc::default();
+    let happens = Arc::clone(&next);
     let service = Service::new(move |asked| {
         let is_changed = now.load(Ordering::SeqCst);
         if asked.starts_with("GET /api/tags ") {
@@ -139,6 +162,10 @@ fn changing(desk: &Desk) -> Changing {
         }
         if closed.load(Ordering::SeqCst) {
             return ("401 Unauthorized".to_owned(), "{}".to_owned());
+        }
+        let act = happens.lock().unwrap().take();
+        if let Some(mut act) = act {
+            act();
         }
         exam(asked).unwrap_or_else(|| total(asked, is_changed))
     });
@@ -152,10 +179,15 @@ fn changing(desk: &Desk) -> Changing {
         at,
         is_changed,
         is_closed,
+        next,
     }
 }
 
 impl Changing {
+    fn at_the_next_question(&self, act: impl FnMut() + Send + 'static) {
+        *self.next.lock().unwrap() = Some(Box::new(act));
+    }
+
     fn change(&self) {
         self.is_changed.store(true, Ordering::SeqCst);
     }
@@ -626,6 +658,135 @@ fn a_run_that_a_wrong_map_cannot_compare_is_named_and_not_asked_again() {
     assert_eq!(list(&desk.ok(&["status"]), "runs").len(), 1);
 }
 
+/// The commands that stand on lines of their own.
+fn printed(said: &str) -> Vec<String> {
+    let lines = said.lines().map(str::trim);
+    let lines = lines.filter(|line| line.starts_with("mandate rehearse "));
+    lines.map(str::to_owned).collect()
+}
+
+/// Copies the commands, which show the numbers and ask no model.
+fn copied(desk: &Desk, model: &Changing, said: &str, count: usize) {
+    let lines = printed(said);
+    assert_eq!(lines.len(), count, "{said}");
+    let asked = model.service.questions();
+    for line in &lines {
+        let (code, shown) = desk.copied(line);
+        assert_eq!(code, 4, "{line}: {shown}");
+        assert!(shown.contains("in your table"), "{line}: {shown}");
+    }
+    assert_eq!(model.service.questions(), asked);
+}
+
+#[test]
+fn a_command_that_a_rehearsal_prints_works_in_the_shell_as_it_stands() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    let names = [
+        ("bills.mdt", "my bills.mdt"),
+        ("finished.csv", "it's $done/my table.csv"),
+        ("map.json", "a map.json"),
+    ];
+    for (from, to) in names {
+        desk.write(to, std::fs::read(desk.path(from)).unwrap());
+    }
+    let [program, key, map] = names.map(|(_, to)| to);
+    let args = ["rehearse", program, "--key", key, "--map", map];
+    let args = [&args[..], &MONTH].concat();
+    let (code, screen) = desk.person(&args, &["no"]);
+    assert_eq!(code, 4, "{screen}");
+    copied(&desk, &model, &screen, 1);
+    assert!(screen.contains("--run"), "{screen}");
+    let (_, said) = desk.says(&args);
+    copied(&desk, &model, &said, 1);
+
+    desk.write(map, MAP.replace(r#""Set""#, r#""Group""#));
+    let (code, said) = desk.says(&args);
+    assert_eq!(code, 5, "{said}");
+    desk.write(map, MAP);
+    copied(&desk, &model, &said, 1);
+}
+
+#[test]
+fn a_run_with_two_files_prints_a_command_for_each() {
+    let desk = desk();
+    let write = "  write_new_csv(results, \"bills-{month}.csv\"";
+    let line = PROGRAM
+        .lines()
+        .find(|line| line.starts_with(write))
+        .unwrap();
+    let second = line.replace("bills-", "again-");
+    desk.write(
+        "bills.mdt",
+        PROGRAM.replace(line, &format!("{second}\n{line}")),
+    );
+    desk.ok(&["adapter", "pin", "bills.mdt"]);
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    let (code, said) = desk.says(&[&REHEARSE[..], &MONTH].concat());
+    assert_eq!(code, 5, "{said}");
+    copied(&desk, &model, &said, 2);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_rehearsal_that_is_cut_off_names_its_run_and_a_way_on_that_works() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    let args = [&REHEARSE[..], &MONTH].concat();
+    for (args, nth) in [(&args[..], 0), (&["rehearse", "bills.mdt"][..], 1)] {
+        let folder = desk.folder.clone();
+        model.at_the_next_question(move || kill_run(&folder));
+        let (code, said) = desk.says(args);
+        assert_eq!(code, 6, "{said}");
+        let runs = runs_of(&desk);
+        assert_eq!(runs.len(), nth + 1, "{said}");
+        let run = runs[nth].as_str();
+        assert!(
+            said.contains(&format!("The run {run} is running.")),
+            "{said}"
+        );
+        assert!(said.contains(&format!("resume {run}")), "{said}");
+        desk.ok(&["resume", run]);
+        copied(&desk, &model, &said, 1);
+        person(&desk, &["rehearse", "bills.mdt", "--run", run], &["yes"]);
+    }
+    let (_, said) = desk.says(&["explain", "rehearsal_cut_off"]);
+    assert!(said.contains("without `--set`"), "{said}");
+}
+
+#[test]
+fn a_person_who_leaves_after_something_was_said_is_not_told_that_nothing_was() {
+    let desk = desk();
+    let model = changing(&desk);
+    model.change();
+    desk.ok(&model.bind());
+    let args = [&REHEARSE[..], &MONTH].concat();
+    let noted = "What you noted before that is kept";
+    let end = if cfg!(windows) { "\u{1a}" } else { "\u{4}" };
+    for says in [&["share", "no"][..], &["key", "1", "key", end]] {
+        let (code, screen) = desk.person(&args, says);
+        assert_eq!(code, 4, "{screen}");
+        assert!(screen.contains(noted), "{says:?}: {screen}");
+        assert!(!screen.contains("Nothing was decided"), "{screen}");
+    }
+    let month = kept(&desk).remove(0);
+    assert_eq!(get(&month, "blind"), &Json::Bool(false));
+    assert_eq!(get(&month, "key_wrong"), &Json::Number("1".to_owned()));
+    person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+
+    desk.ends(4, &[&REHEARSE[..], &["--set", "month=2026-08"]].concat());
+    model.change_back();
+    desk.ok(&model.bind());
+    let (code, screen) = desk.person(&["rehearse", "bills.mdt"], &["yes", "no"]);
+    assert_eq!(code, 4, "{screen}");
+    assert!(screen.contains("You have read the month"), "{screen}");
+    assert!(!screen.contains("Nothing was decided"), "{screen}");
+    assert!(!screen.contains(noted), "{screen}");
+}
+
 fn runs_of(desk: &Desk) -> Vec<String> {
     let runs = desk.ok(&["status"]);
     let runs = list(&runs, "runs").iter();
@@ -649,7 +810,7 @@ fn a_rehearsal_that_a_person_leaves_names_its_run_and_asks_no_model_again() {
     let again: Vec<&str> = next.split(' ').collect();
     let (code, screen) = desk.person(&again, &["no"]);
     assert_eq!(code, 4, "{screen}");
-    assert!(screen.contains("Nothing was decided"), "{screen}");
+    assert!(!screen.contains("What you noted"), "{screen}");
     assert!(screen.contains(&next), "{screen}");
     person(&desk, &again, &["yes"]);
     assert_eq!(model.service.questions(), 2);
@@ -742,6 +903,28 @@ fn kept_months_end_with_the_code_of_what_came_of_them() {
     let mut laid = [&REHEARSE[..], &["--run", &run]].concat();
     laid[5] = "wrong.json";
     assert_eq!(error(&desk.ends(5, &laid)), "not_compared");
+}
+
+/// A halt ends the run of the first month as cancelled, and refuses the second
+/// one, which has a lower code.
+#[test]
+fn a_later_month_that_is_refused_does_not_lower_the_code() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    for month in ["month=2026-06", "month=2026-07"] {
+        desk.ends(4, &[&REHEARSE[..], &["--set", month]].concat());
+    }
+    person(&desk, &["rehearse", "bills.mdt"], &["yes", "yes"]);
+    let mut halt = desk.command(&["halt"]);
+    model.at_the_next_question(move || {
+        assert!(halt.output().unwrap().status.success());
+    });
+    let done = desk.ends(5, &["rehearse", "bills.mdt"]);
+    let months = list(&done, "months");
+    assert_eq!(months.len(), 2, "{done:?}");
+    assert!(text(&months[0], "message").contains("failed"), "{done:?}");
+    assert_eq!(text(&months[1], "error"), "halted", "{done:?}");
 }
 
 fn has(json: &Json, name: &str) -> bool {
