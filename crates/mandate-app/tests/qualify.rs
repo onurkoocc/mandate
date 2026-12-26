@@ -117,8 +117,9 @@ fn a_model_that_fails_is_refused_by_the_name_of_its_fault_and_the_failures_are_c
 
     way.store(NO_KEY, Ordering::SeqCst);
     let (code, screen) = desk.person(&qualify, &["yes"]);
-    assert_eq!(code, 3, "{screen}");
+    assert_eq!(code, 5, "{screen}");
     assert!(screen.contains("model_key"), "{screen}");
+    assert!(screen.contains("came to no result"), "{screen}");
     assert_eq!(error(&desk.ends(3, &with)), "model_not_qualified");
 
     way.store(GOOD, Ordering::SeqCst);
@@ -177,7 +178,7 @@ fn a_service_outside_needs_a_limit_and_an_exam_without_an_end_is_no_result() {
     assert!(message(&refused).contains("at most"), "{refused:?}");
     *qualify.last_mut().unwrap() = "20.00 USD";
     let (code, screen) = desk.person(&qualify, &["yes"]);
-    assert_eq!(code, 3, "{screen}");
+    assert_eq!(code, 5, "{screen}");
     for part in ["Anthropic", "US", "20 USD", "proxy_refused"] {
         assert!(screen.contains(part), "{part}: {screen}");
     }
