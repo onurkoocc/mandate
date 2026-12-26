@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use mandate_engine::Adapters as _;
+use mandate_engine::{Adapters as _, Due};
 use mandate_lang::Position;
 use mandate_lang::binding::{Binding, Needs};
 use mandate_lang::lock::Retest;
@@ -1620,21 +1620,33 @@ fn decide(args: &Args) -> Result<Done, Fail> {
     Ok(told(&seen, &session.local.take_notes()))
 }
 
+fn stuck_told(run: &str, is_taken: bool, fail: &Fail) -> String {
+    let how = if is_taken {
+        "was taken up and broke off on the way. `status` shows how far it came."
+    } else {
+        "was not taken up."
+    };
+    format!("Run {run} {how} {} [{}]\n", fail.message, fail.reason)
+}
+
 fn tick(args: &Args) -> Result<Done, Fail> {
     args.takes(&[], 0, 0)?;
     let session = Session::open()?;
     let mut went_on = Vec::new();
-    let mut refused = Vec::new();
+    let mut stuck = Vec::new();
     let done = session.engine(&[], |engine| {
-        engine.tick_each(&mut |run, done| match done {
-            Ok(_) => went_on.push(run.to_owned()),
-            Err(error) => {
-                refused.push((run.to_owned(), session.local.explained(Fail::from(error))));
-            }
+        engine.tick_each(&mut |run, due| {
+            let (is_taken, error) = match due {
+                Due::Done(_) => return went_on.push(run.to_owned()),
+                Due::NotTaken(error) => (false, error),
+                Due::Broken(error) => (true, error),
+            };
+            let fail = session.local.explained(Fail::from(error));
+            stuck.push((run.to_owned(), is_taken, fail));
         })
     });
     let swept = session.sweep();
-    done?;
+    let is_halted = done?;
     swept?;
     let mut all = String::new();
     let mut ran = Vec::new();
@@ -1643,15 +1655,16 @@ fn tick(args: &Args) -> Result<Done, Fail> {
         all.push_str(&done.told);
         ran.push(done.json);
     }
-    let mut left = Vec::new();
+    let (mut not_taken, mut broken) = (Vec::new(), Vec::new());
     let mut code = code::DONE;
-    for (run, fail) in &refused {
-        let _ = writeln!(
-            all,
-            "Run {run} was not taken up. {} [{}]",
-            fail.message, fail.reason
-        );
-        left.push(object([
+    for (run, is_taken, fail) in &stuck {
+        all.push_str(&stuck_told(run, *is_taken, fail));
+        let list = if *is_taken {
+            &mut broken
+        } else {
+            &mut not_taken
+        };
+        list.push(object([
             ("message", word(&fail.message)),
             ("reason", word(&fail.reason)),
             ("run", word(run)),
@@ -1670,7 +1683,9 @@ fn tick(args: &Args) -> Result<Done, Fail> {
     let _ = writeln!(
         all,
         "{} {open} runs wait for a person.",
-        if refused.is_empty() {
+        if is_halted {
+            "Everything is halted, so nothing was done for the runs: none went on, and no question whose time is over was closed. lift ends the halt."
+        } else if stuck.is_empty() {
             "Done what was due."
         } else {
             "Done what else was due."
@@ -1680,7 +1695,9 @@ fn tick(args: &Args) -> Result<Done, Fail> {
         code,
         told: all,
         json: object([
-            ("not_taken_up", Json::List(left)),
+            ("broken_off", Json::List(broken)),
+            ("halted", Json::Bool(is_halted)),
+            ("not_taken_up", Json::List(not_taken)),
             ("notes", words(notes.iter().map(String::as_str))),
             ("waiting", number(open)),
             ("went_on", Json::List(ran)),
@@ -1840,3 +1857,7 @@ fn mcp(args: &Args) -> Result<Done, Fail> {
         .map_err(failed)?;
     Ok(Done::new("", Json::Null))
 }
+
+#[cfg(test)]
+#[path = "cli_tests.rs"]
+mod tests;

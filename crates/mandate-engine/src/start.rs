@@ -358,8 +358,8 @@ pub(crate) fn leave(
 
 /// Refuses to take up a run that writes when the approval that it stands on lets
 /// no run write any more and no other one covers it. A run that is being
-/// cancelled, or that waits for an answer whose time is over, sends nothing new
-/// and may end.
+/// cancelled, or that has a question whose time is over, closed or not yet, sends
+/// nothing new and may end.
 pub(crate) fn goes_on(
     tx: &mut Tx<'_>,
     run: &str,
@@ -375,14 +375,17 @@ pub(crate) fn goes_on(
     if known.is_stopping() || is_late {
         return Ok(());
     }
+    let log = crate::decide::log_of(tx, run)?;
+    if !log.expired.is_empty() {
+        return Ok(());
+    }
     if let Some(binding) = tx.binding(text(&accepted, "binding"))? {
         model.takes_up(&binding).map_err(Error::Refused)?;
     }
     if !writes(text(&accepted, "mode")) {
         return Ok(());
     }
-    let stands_on = crate::decide::log_of(tx, run)?.leave;
-    let counts = stands_on.is_none_or(|id| !settings.uncounted.contains(&id));
+    let counts = log.leave.is_none_or(|id| !settings.uncounted.contains(&id));
     if counts || leave(tx, &accepted, settings)?.is_some() {
         return Ok(());
     }

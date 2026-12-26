@@ -363,9 +363,18 @@ fn a_halt_refuses_an_answer_and_a_resume_and_ends_no_run() {
         !screen.contains("yes ") && screen.contains("lift"),
         "{screen}"
     );
-    desk.ok(&["tick"]);
+    let (code, said) = desk.says(&["tick"]);
+    assert_eq!(code, 0, "{said}");
+    for part in ["Everything is halted", "nothing was done for the runs"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("Done what"), "{said}");
+    let halted = desk.ok(&["tick"]);
+    assert_eq!(get(&halted, "halted"), &Json::Bool(true));
     assert_eq!(text(&desk.ok(&["status", run]), "state"), "waiting");
     desk.ok(&["lift"]);
+    let (_, said) = desk.says(&["tick"]);
+    assert!(said.contains("Done what was due."), "{said}");
     let (code, screen) = desk.person(&["decide", run], &["yes", "yes"]);
     assert_eq!(code, 0, "{screen}");
 }

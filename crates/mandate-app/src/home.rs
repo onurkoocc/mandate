@@ -332,7 +332,7 @@ impl Home {
         Home::at(place()?, Keys::of_system())
     }
 
-    fn at(folder: PathBuf, keys: Keys) -> Result<Home, Fail> {
+    pub(crate) fn at(folder: PathBuf, keys: Keys) -> Result<Home, Fail> {
         let folder = std::path::absolute(folder).map_err(|e| Fail::storage("MANDATE_HOME", &e))?;
         make_folder(&folder)?;
         for name in [

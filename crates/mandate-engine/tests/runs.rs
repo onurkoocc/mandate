@@ -13,7 +13,7 @@ mod computer;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use mandate_engine::{Called, Deed, Form};
+use mandate_engine::{Called, Deed, Due, Form};
 use mandate_lang::ir::Class;
 use mandate_lang::lock::{Assurance, Library, Package, Retest, sample};
 
@@ -87,6 +87,80 @@ fn a_halt_refuses_a_start_until_it_is_lifted() {
     engine.lift().unwrap();
     let (_, state) = start(&mut engine, &package, &binding, "live", "A-1").unwrap();
     assert_eq!(state, "succeeded");
+}
+
+#[test]
+fn a_run_that_died_after_its_question_was_closed_still_ends_without_a_fit_model() {
+    for last in ["wait_expired", "run_running"] {
+        for how in ["resume", "tick"] {
+            let computer = Computer::new(&format!("late-{last}-{how}"));
+            let (key, package) = (Key::new(1), package());
+            let binding = binding(&package, &[&key]);
+            computer.answer_within.set(Some(DAY));
+            let mut engine = computer.engine(&[&key], None);
+            approve(&mut engine, &package, &binding, "supervised", &key);
+            let (run, state) = start(&mut engine, &package, &binding, "supervised", "A-1").unwrap();
+            assert_eq!(state, "waiting");
+            computer.now.set(computer.now.get() + 2 * DAY);
+            computer.dies_after.set(Some(last));
+            assert!(engine.tick().is_err(), "{last} {how}");
+            assert_eq!(computer.dies_after.get(), None, "{last} {how}");
+            drop(engine);
+            computer.unfit.set(Some("model_not_qualified"));
+            let mut engine = computer.engine(&[&key], None);
+            if how == "resume" {
+                assert_eq!(engine.resume(&run).unwrap().state, "failed", "{last}");
+            } else {
+                engine.tick().unwrap();
+            }
+            let events = journal(&mut engine, &run);
+            let end = computer::get(events.last().unwrap(), "data");
+            assert_eq!(text(end, "fault"), "answer_expired", "{last} {how}");
+            assert!(computer.writes.borrow().is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_tick_tells_a_run_that_was_not_taken_up_from_one_that_broke_off() {
+    let (computer, key, package) = (Computer::new("broken"), Key::new(1), package());
+    let binding = binding(&package, &[&key]);
+    let mut engine = computer.engine(&[&key], None);
+    approve(&mut engine, &package, &binding, "live", &key);
+    computer.dies_after.set(Some("run_running"));
+    assert!(start(&mut engine, &package, &binding, "live", "A-1").is_err());
+    let run = engine.runs().unwrap()[0].run.clone();
+    let due = |engine: &mut mandate_engine::Engine<'_>| {
+        let mut all = Vec::new();
+        let is_halted = engine
+            .tick_each(&mut |run, due| all.push((run.to_owned(), due)))
+            .unwrap();
+        (is_halted, all)
+    };
+    computer.unfit.set(Some("model_not_qualified"));
+    let before = journal(&mut engine, &run).len();
+    let (is_halted, all) = due(&mut engine);
+    assert!(!is_halted);
+    assert!(
+        matches!(&all[..], [(one, Due::NotTaken(_))] if *one == run),
+        "{all:?}"
+    );
+    assert_eq!(journal(&mut engine, &run).len(), before);
+    computer.unfit.set(None);
+
+    engine.halt().unwrap();
+    assert_eq!(due(&mut engine), (true, Vec::new()));
+    engine.lift().unwrap();
+
+    *computer.during.borrow_mut() = Some(Box::new(|computer: &Computer| {
+        computer.is_spent.set(true);
+    }));
+    let (_, all) = due(&mut engine);
+    assert!(
+        matches!(&all[..], [(one, Due::Broken(_))] if *one == run),
+        "{all:?}"
+    );
+    assert_eq!(computer.writes.borrow().len(), 1);
 }
 
 #[test]
