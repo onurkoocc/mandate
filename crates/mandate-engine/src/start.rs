@@ -359,10 +359,21 @@ pub(crate) fn leave(
 /// Refuses to take up a run that writes when the approval that it stands on lets
 /// no run write any more and no other one covers it. A run that is being
 /// cancelled sends nothing new and may end.
-pub(crate) fn goes_on(tx: &mut Tx<'_>, run: &str, settings: &Settings) -> Result<(), Error> {
+pub(crate) fn goes_on(
+    tx: &mut Tx<'_>,
+    run: &str,
+    settings: &Settings,
+    model: &dyn crate::Model,
+) -> Result<(), Error> {
     let known = tx.run(run)?;
     let accepted = known.accepted().clone();
-    if known.is_stopping() || !writes(text(&accepted, "mode")) {
+    if known.is_stopping() {
+        return Ok(());
+    }
+    if let Some(binding) = tx.binding(text(&accepted, "binding"))? {
+        model.takes_up(&binding).map_err(Error::Refused)?;
+    }
+    if !writes(text(&accepted, "mode")) {
         return Ok(());
     }
     let stands_on = crate::decide::log_of(tx, run)?.leave;

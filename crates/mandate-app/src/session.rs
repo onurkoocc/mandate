@@ -335,11 +335,10 @@ fn seen(tx: &mut Tx<'_>, run: &str) -> Result<Seen, mandate_ledger::Error> {
 }
 
 /// What only another binding mends, which a run never takes.
-const NEEDS_NEW_RUN: [&str; 6] = [
+const NEEDS_NEW_RUN: [&str; 5] = [
     "endpoint",
     "model_changed",
     "model_not_local",
-    "model_not_qualified",
     "model_redirected",
     "request_too_large",
 ];

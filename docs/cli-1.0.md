@@ -190,7 +190,10 @@ version that sat the exam where the service names one.
 
 `qualify` ends with 0 when the model passed and with 5 when it did not; then it
 names each fault, and `explain NAME` says what to do. `bind` and `run` refuse a
-model without a passed exam as `model_not_qualified`, in every mode. How often a
+model without a passed exam as `model_not_qualified`, in every mode. So do
+`resume`, `decide`, `reconcile` and `tick` for a run that began before: a newer
+exam may have failed, or the old one no longer counts. The run stays as it is
+and goes on after a passed exam; `cancel` always works. How often a
 model failed before it passed, and how many exams came to no result, is said by
 `bind`, by `run` and beside the card: whoever tries often enough passes by luck.
 

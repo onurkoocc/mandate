@@ -367,6 +367,7 @@ impl Session {
             return Err(Fail::named("no_question"));
         };
         wait.in_time()?;
+        self.engine(&[], |engine| engine.goes_on(run))?;
         let command = wait.command.clone();
         let asked = self.engine(&[], |engine| {
             engine.look(|tx| {

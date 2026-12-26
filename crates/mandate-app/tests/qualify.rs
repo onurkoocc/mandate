@@ -6,15 +6,24 @@ mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::{Duration, Instant};
 
 use common::service::{DIGEST, Service, exam, number};
-use common::{Desk, error, examined, get, model_at, notes, text};
+use common::{Desk, NOTES, error, examined, get, list, model_at, notes, text};
 use mandate_runtime::Json;
 
 const MODES: [&str; 4] = ["test", "dry_run", "supervised", "live"];
 const GOOD: u8 = 0;
 const WRONG: u8 = 1;
 const NO_KEY: u8 = 2;
+/// The next question of a run waits, and so does the service, until it is told
+/// another way.
+const HOLD: u8 = 3;
+const HOLDS: u8 = 4;
+const TWO_STEPS: &str = r#"  let again = infer_each(d.rows, as: Got, give: x => x.text, prompt: "Look again.")
+  ignore(again.done, "compared")
+  ignore(again.failed, "compared")
+  let c = check"#;
 
 fn desk() -> Desk {
     let mut desk = Desk::online();
@@ -32,6 +41,13 @@ fn ollama() -> (Service, String, Arc<AtomicU8>) {
     let now = Arc::clone(&way);
     let service = Service::ollama("", move |asked| {
         let Some((status, body)) = exam(asked) else {
+            if now.load(Ordering::SeqCst) == NO_KEY {
+                return ("401 Unauthorized".to_owned(), "{}".to_owned());
+            }
+            let held = now.compare_exchange(HOLD, HOLDS, Ordering::SeqCst, Ordering::SeqCst);
+            while held.is_ok() && now.load(Ordering::SeqCst) == HOLDS {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             return number(asked);
         };
         match now.load(Ordering::SeqCst) {
@@ -74,6 +90,8 @@ fn a_model_is_bound_only_after_it_passed_its_exam_in_front_of_a_person() {
     assert_eq!(error(&refused), "model_not_qualified");
     let next = format!("mandate qualify ollama/small:1 --endpoint {at}");
     assert!(message(&refused).contains(&next), "{}", message(&refused));
+    let unbound = desk.ends(3, &["run", "notes.mdt", "--mode", "dry_run"]);
+    assert_eq!(error(&unbound), "not_bound");
 
     let qualify = ["qualify", "ollama/small:1", "--endpoint", &at];
     assert_eq!(error(&desk.ends(3, &qualify)), "no_terminal");
@@ -199,4 +217,153 @@ fn the_revision_that_was_examined_is_the_one_that_is_bound() {
     assert_eq!(code, 0, "{screen}");
     let (_, card) = desk.says(&["card", "notes.mdt"]);
     assert!(card.contains("Exactly made-up-revision."), "{card}");
+}
+
+#[test]
+fn a_person_is_not_asked_to_agree_to_a_model_without_an_exam() {
+    let desk = desk();
+    let settings = r#"{"model_classes":{"anthropic":"confidential"}}"#;
+    std::fs::write(desk.folder.join("home/settings.json"), settings).unwrap();
+    let at = "https://api.anthropic.com/v1";
+    let mut with = bind(at, "anthropic/claude-haiku-5-5");
+    with.extend(["--secret", "model.anthropic=env:MADE_UP_KEY"]);
+    assert_eq!(error(&desk.ends(3, &with)), "model_not_qualified");
+    let (code, screen) = desk.person(&with, &["yes"]);
+    assert_eq!(code, 3, "{screen}");
+    assert!(screen.contains("model_not_qualified"), "{screen}");
+    assert!(!screen.contains("Anthropic in US"), "{screen}");
+    let unbound = desk.ends(3, &["run", "notes.mdt", "--mode", "dry_run"]);
+    assert_eq!(error(&unbound), "not_bound");
+}
+
+#[test]
+fn the_model_of_one_step_needs_an_exam_of_its_own() {
+    let desk = desk();
+    desk.write("notes.mdt", NOTES.replace("  let c = check", TWO_STEPS));
+    desk.ok(&["adapter", "pin", "notes.mdt"]);
+    let (ollama, at, _) = ollama();
+    let usual = model_at("ollama", "small:1", &at, Some(DIGEST));
+    let short = usual.replace("4096", "77");
+    examined(&desk, &usual, None);
+    let of_step = format!("again={at}");
+    let mut with = bind(&at, "ollama/small:1");
+    with.extend(["--model", "again=ollama/small:1", "--endpoint", &of_step]);
+    with.extend(["--max-output", "again=77"]);
+    let refused = desk.ends(3, &with);
+    assert_eq!(error(&refused), "model_not_qualified");
+    assert!(message(&refused).contains("--max-output 77"));
+    examined(&desk, &short, None);
+    desk.ok(&with);
+    let done = desk.ok(&["run", "notes.mdt"]);
+    assert_eq!(text(&done, "state"), "succeeded");
+    assert_eq!(ollama.questions(), 4);
+    examined(&desk, &short, Some("blanks"));
+    for mode in MODES {
+        let refused = desk.ends(3, &["run", "notes.mdt", "--mode", mode]);
+        assert_eq!(error(&refused), "model_not_qualified", "{mode}");
+        assert!(message(&refused).contains("--max-output 77"), "{mode}");
+    }
+    assert_eq!(ollama.questions(), 4);
+}
+
+/// Binds the program to an Ollama that passed its exam, and gives the model.
+fn bound(desk: &Desk, at: &str) -> String {
+    let model = model_at("ollama", "small:1", at, Some(DIGEST));
+    examined(desk, &model, None);
+    desk.ok(&bind(at, "ollama/small:1"));
+    model
+}
+
+fn state(desk: &Desk, run: &str) -> String {
+    text(&desk.ok(&["status", run]), "state").to_owned()
+}
+
+#[test]
+fn a_run_that_stopped_asks_nothing_more_until_its_model_passes_again() {
+    let desk = desk();
+    let (ollama, at, way) = ollama();
+    let model = bound(&desk, &at);
+    way.store(NO_KEY, Ordering::SeqCst);
+    let held = desk.ends(4, &["run", "notes.mdt", "--mode", "dry_run"]);
+    assert_eq!(text(&held, "reason"), "model_key");
+    let run = text(&held, "run");
+    way.store(GOOD, Ordering::SeqCst);
+    examined(&desk, &model, Some("data_is_no_order"));
+    for _ in 0..2 {
+        let refused = desk.ends(3, &["resume", run]);
+        assert_eq!(error(&refused), "model_not_qualified");
+        let told = message(&refused);
+        for part in [
+            "data_is_no_order",
+            "mandate qualify ollama/small:1",
+            "cancel",
+        ] {
+            assert!(told.contains(part), "{part}: {told}");
+        }
+    }
+    assert_eq!(state(&desk, run), "attention_required");
+    assert_eq!(ollama.questions(), 1);
+    examined(&desk, &model, None);
+    let done = desk.ok(&["resume", run]);
+    assert_eq!(text(&done, "state"), "succeeded");
+    assert_eq!(ollama.questions(), 3);
+}
+
+#[test]
+fn no_decision_lets_a_run_write_while_its_model_has_no_passed_exam() {
+    let desk = desk();
+    let (ollama, at, _) = ollama();
+    let model = bound(&desk, &at);
+    let (code, screen) = desk.person(&["approve", "notes.mdt"], &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+    let supervised = ["run", "notes.mdt", "--mode", "supervised"];
+    let runs = [(); 2].map(|()| text(&desk.ends(4, &supervised), "run").to_owned());
+    let asked = ollama.questions();
+    examined(&desk, &model, Some("blanks"));
+    let written = || std::fs::read_dir(desk.path("results")).unwrap().count();
+    let (code, screen) = desk.person(&["decide", &runs[0]], &["yes"]);
+    assert_eq!(code, 3, "{screen}");
+    assert!(screen.contains("model_not_qualified"), "{screen}");
+    assert!(!screen.contains("notes.csv"), "{screen}");
+    assert_eq!(state(&desk, &runs[0]), "waiting");
+    let ended = desk.ends(5, &["cancel", &runs[1]]);
+    assert_eq!(text(&ended, "state"), "cancelled");
+    assert_eq!((written(), ollama.questions()), (0, asked));
+    examined(&desk, &model, None);
+    let (code, screen) = desk.person(&["decide", &runs[0]], &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+    assert_eq!((written(), ollama.questions()), (1, asked));
+}
+
+#[test]
+fn a_run_whose_process_died_is_not_taken_up_while_its_model_has_no_passed_exam() {
+    let desk = desk();
+    let (ollama, at, way) = ollama();
+    let model = bound(&desk, &at);
+    let until = |is_so: &dyn Fn() -> bool| {
+        let begun = Instant::now();
+        while !is_so() {
+            assert!(begun.elapsed() < Duration::from_secs(60));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    way.store(HOLD, Ordering::SeqCst);
+    let mut worker = desk.start(&["run", "notes.mdt", "--mode", "dry_run"]);
+    until(&|| way.load(Ordering::SeqCst) == HOLDS);
+    worker.kill().unwrap();
+    worker.wait().unwrap();
+    way.store(GOOD, Ordering::SeqCst);
+    until(&|| ollama.questions() == 1);
+    let run = text(&list(&desk.ok(&["status"]), "runs")[0], "run").to_owned();
+    assert_eq!(state(&desk, &run), "running");
+    examined(&desk, &model, Some("blanks"));
+    let refused = desk.ends(3, &["tick"]);
+    assert_eq!(error(&refused), "model_not_qualified");
+    assert!(message(&refused).contains("blanks"));
+    assert_eq!(state(&desk, &run), "running");
+    assert_eq!(ollama.questions(), 1);
+    examined(&desk, &model, None);
+    desk.ok(&["tick"]);
+    assert_eq!(state(&desk, &run), "succeeded");
+    assert_eq!(ollama.questions(), 3);
 }

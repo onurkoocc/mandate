@@ -30,7 +30,7 @@ pub(crate) struct Local {
     /// The files and folders of the next run, by the names of the program.
     paths: RefCell<BTreeMap<String, String>>,
     notes: RefCell<Vec<String>>,
-    /// Why the last secret had no value.
+    /// Why the last secret had no value, or the first run was not taken up.
     trouble: RefCell<Option<Fail>>,
     /// The way to a model, which is made when one is asked for.
     models: OnceCell<Models>,
@@ -167,7 +167,9 @@ impl Local {
     pub(crate) fn explained(&self, fail: Fail) -> Fail {
         let trouble = self.trouble.take();
         match trouble {
-            Some(trouble) if fail.reason == "missing_secret" => trouble,
+            Some(trouble) if fail.reason == "missing_secret" || fail.reason == trouble.reason => {
+                trouble
+            }
             _ => fail,
         }
     }
@@ -591,6 +593,22 @@ impl Model for Local {
     fn stays(&self, binding: &Json) -> bool {
         let provider = text(binding, "provider");
         provider == RECORDED || is_ollama(provider)
+    }
+
+    fn takes_up(&self, binding: &Json) -> Result<(), String> {
+        let held = self.home.exams();
+        let held = held.and_then(|exams| exams.hold(binding, crate::home::now()));
+        held.map(drop).map_err(|mut fail| {
+            let reason = fail.reason.clone();
+            fail.message.push_str(
+                "\nThe run stays as it is. `resume` goes on with it after a passed exam, and `cancel` ends it.",
+            );
+            let mut trouble = self.trouble.borrow_mut();
+            if trouble.as_ref().is_none_or(|first| first.reason != reason) {
+                *trouble = Some(fail);
+            }
+            reason
+        })
     }
 
     fn sent(&self) -> Option<Sent> {

@@ -146,12 +146,17 @@ impl Key {
 /// The clock, the random source and the key of the ledger.
 pub(crate) struct System(Key);
 
+/// The milliseconds since 1970.
+pub(crate) fn now() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |time| {
+        i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
+    })
+}
+
 impl Host for System {
     fn now(&self) -> i64 {
-        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        since.map_or(0, |time| {
-            i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
-        })
+        now()
     }
 
     fn random(&self) -> Option<[u8; 32]> {

@@ -243,9 +243,16 @@ impl<'a> Engine<'a> {
         Ok(kit)
     }
 
-    fn goes_on(&mut self, run: &str) -> Result<(), Error> {
+    /// Whether a run may be taken up now. The answer to a question is refused
+    /// for the same reasons, so a person need not read it before.
+    ///
+    /// # Errors
+    ///
+    /// `sign_again`, or what [`Model::takes_up`](crate::Model::takes_up) names.
+    pub fn goes_on(&mut self, run: &str) -> Result<(), Error> {
         let settings = self.settings.clone();
-        self.read(|tx| crate::start::goes_on(tx, run, &settings))
+        let model = self.outside.model;
+        self.read(|tx| crate::start::goes_on(tx, run, &settings, model))
     }
 
     /// Takes the lease of a run and drives it until it ends or rests.
@@ -449,8 +456,8 @@ impl<'a> Engine<'a> {
     ///
     /// # Errors
     ///
-    /// `unknown_run`, `run_ended`, `run_is_driven`, `stale_lease` or
-    /// `sign_again`.
+    /// `unknown_run`, `run_ended`, `run_is_driven`, `stale_lease` or those of
+    /// [`goes_on`](Engine::goes_on).
     pub fn resume(&mut self, run: &str) -> Result<Report, Error> {
         if self.state(run)?.is_end() {
             return crate::start::refuse("run_ended");
@@ -466,7 +473,8 @@ impl<'a> Engine<'a> {
     ///
     /// # Errors
     ///
-    /// `not_reconcilable` when there is nothing to ask about, or `sign_again`.
+    /// `not_reconcilable` when there is nothing to ask about, or those of
+    /// [`goes_on`](Engine::goes_on).
     pub fn reconcile(&mut self, run: &str) -> Result<Report, Error> {
         let can = self.read(|tx| {
             let mut actions = tx.run(run)?.actions().values();

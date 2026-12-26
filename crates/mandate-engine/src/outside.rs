@@ -265,6 +265,18 @@ pub trait Model {
         true
     }
 
+    /// Whether a run with this binding may be taken up. It is asked before a run
+    /// is resumed, reconciled, answered or driven on by `tick`, and not before
+    /// it is cancelled.
+    ///
+    /// # Errors
+    ///
+    /// The name of why not. The run stays as it is.
+    fn takes_up(&self, binding: &Json) -> Result<(), String> {
+        let _ = binding;
+        Ok(())
+    }
+
     /// What left this computer for the last request, once.
     fn sent(&self) -> Option<Sent> {
         None
