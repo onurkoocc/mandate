@@ -19,7 +19,7 @@ use super::noted::Noted;
 use super::types::{enum_values, inferred, is_marked, released};
 use super::walk::{Accepted, Eval, Evidence, Halt, Held, Out, Seg, truth};
 use super::{answers, files};
-use crate::seam::{Approval, Ask, Proof, Stop};
+use crate::seam::{Approval, Ask, Judged, Proof, Stop};
 
 type Named<'p> = &'p BTreeMap<String, Expr>;
 
@@ -586,6 +586,7 @@ impl<'p> Eval<'p> {
         } else {
             Many::No
         };
+        let mut told = Vec::new();
         let eval = RefCell::new(&mut *self);
         let sets = table::match_exact(
             left.counted()?,
@@ -597,10 +598,25 @@ impl<'p> Eval<'p> {
                     return Ok(Vec::new());
                 };
                 let judged = eval.borrow_mut().judge(name, vec![a.clone(), b.clone()])?;
+                let mut rows = origins_of(a);
+                rows.extend(origins_of(b));
+                told.push(Judged {
+                    contract: name.to_owned(),
+                    criteria: judged
+                        .iter()
+                        .map(|(one, passed)| (one.name.clone(), *passed))
+                        .collect(),
+                    origins: rows,
+                });
                 Ok(labels(&judged))
             },
             many,
         )?;
+        if !told.is_empty()
+            && let Ok(line) = self.line()
+        {
+            line.ask(Need::Judged(told))?;
+        }
         if accept.is_some() {
             let place = self.place(at)?;
             for pair in &sets.matched {
