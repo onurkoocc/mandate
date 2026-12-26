@@ -197,7 +197,11 @@ const OF_ALL: &str = r#"verify rows against Small(rows)
 /// Two paid invoices, of which one has a remark, and what a person says at
 /// this step of the program.
 fn paid(desk: &Desk, step: &str, says: &[&str]) -> String {
-    desk.write("paid.mdt", PAID.replace("STEP", step));
+    paid_by(desk, &PAID.replace("STEP", step), says)
+}
+
+fn paid_by(desk: &Desk, program: &str, says: &[&str]) -> String {
+    desk.write("paid.mdt", program);
     desk.write("invoices.csv", "No;Amount\nA-1;100,00\nB-2;50,00\n");
     desk.write("payments.csv", "No;Paid\nA-1;100,00\nB-2;50,00\n");
     desk.write("remarks.csv", "No;Word\nB-2;hold it\n");
@@ -256,6 +260,77 @@ fn why_shows_a_rule_and_a_question_that_share_only_a_part_with_the_row() {
     assert_eq!(alone, Json::Bool(true), "{said}");
     assert!(said.contains(ALONE), "{said}");
     assert_eq!(rules, [rule("Same", "row")]);
+}
+
+const OF_REMARK: &str = r#"let n = match_exact(i.rows, r.rows, left_key: x => x.no, right_key: x => x.no)
+  ignore(n.ambiguous, "made up")
+  ignore(n.only_left, "made up")
+  ignore(n.only_right, "made up")
+  let a = ask_each(n.matched, role: clerk, answer: Choice, max: 5, question: o => "Pay {o.left.no}?")
+  ignore(a, "made up")"#;
+
+#[test]
+fn why_names_a_question_about_a_part_of_a_row_whose_rules_all_hold() {
+    let desk = Desk::new();
+    let run = paid(&desk, OF_REMARK, &["Hold", "yes"]);
+    let (said, alone, rules) = told(&desk, &run, "3");
+    assert_eq!(alone, Json::Bool(false), "{said}");
+    assert!(!said.contains(ALONE), "{said}");
+    let asked = "The rules accepted it. A person was asked about a part of it together with something else; see below.";
+    assert!(said.contains(asked), "{said}");
+    assert_eq!(rules, [rule("Same", "row")]);
+    let (said, alone, _) = told(&desk, &run, "2");
+    assert_eq!(alone, Json::Bool(true), "{said}");
+}
+
+#[test]
+fn why_says_which_rules_looked_at_a_part_and_which_at_all_of_a_row() {
+    let own = r#"let own = check(i.rows, Own)
+  ignore(own.accepted, "made up")
+  ignore(own.open, "made up")
+  "#;
+    let sent = r#"let sent = check(p.rows, Sent)
+  ignore(sent.accepted, "made up")
+  ignore(sent.open, "made up")
+  "#;
+    let contracts = r#"contract Own(i: Invoice) {
+  accept own "The invoice is small" by static i.amount <= 100.00 TRY
+}
+contract Sent(p: Payment) {
+  accept sent "The payment is small" by static p.paid <= 100.00 TRY
+}
+workflow Paid("#;
+    let small = rule("Small", "row_and_others");
+    for (steps, wanted, rules) in [
+        (
+            own.to_owned(),
+            "  The rules about this row alone looked at a part of what it comes from, not at all of it. Another rule looked at all of it, together with other rows.",
+            vec![rule("Own", "row"), small.clone()],
+        ),
+        (
+            format!("{own}{sent}"),
+            "  The rules accepted each part of what it comes from; none that is about this row alone looked at all of it.",
+            vec![rule("Own", "row"), rule("Sent", "row"), small.clone()],
+        ),
+        (
+            String::new(),
+            "  No contract accepted this row alone; the steps of the program made it.",
+            vec![small.clone()],
+        ),
+    ] {
+        let program = PAID
+            .replace(", accept: Same", "")
+            .replace("workflow Paid(", contracts)
+            .replace("{ask_each, ", "{ask_each, check, ")
+            .replace("STEP", &format!("{steps}{OF_ALL}"));
+        let desk = Desk::new();
+        let run = paid_by(&desk, &program, &["yes"]);
+        let (said, alone, found) = told(&desk, &run, "2");
+        assert!(said.contains(wanted), "{wanted}: {said}");
+        assert!(!said.contains("These rules"), "{said}");
+        assert_eq!(alone, Json::Bool(false), "{said}");
+        assert_eq!(found, rules, "{said}");
+    }
 }
 
 #[test]

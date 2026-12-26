@@ -603,16 +603,19 @@ impl Look<'_> {
             ""
         };
         let mut accepted = Places::new();
-        let (mut has_part, mut has_more, mut all_hold) = (false, false, true);
+        let (mut has_own, mut has_other, mut has_more) = (false, false, false);
+        let (mut has_unnamed, mut is_whole, mut all_hold) = (false, false, true);
         for (scope, one) in self.judged(places) {
             all_hold &= one.criteria.iter().all(|(_, passed)| *passed);
             match scope {
                 About::It => {
-                    has_part = true;
+                    has_own = true;
+                    is_whole |= one.origins == *places;
                     accepted.extend(one.origins.iter().cloned());
                 }
-                About::Part => has_part = true,
-                _ => has_more |= scope == About::More,
+                About::More => has_more = true,
+                About::Nothing => has_unnamed = true,
+                About::Part | About::Others => has_other = true,
             }
         }
         let is_accepted = all_hold && !places.is_empty() && accepted == *places;
@@ -620,19 +623,38 @@ impl Look<'_> {
             "  Not every rule held, and no person was asked about it. A step of the program put it here.".to_owned()
         } else if !all_hold {
             format!("  Not every rule held, so rules alone did not decide it.{person}")
-        } else if is_accepted && person.is_empty() {
-            "  The rules accepted it. No person looked at this row alone.".to_owned()
         } else if is_accepted {
-            format!("  The rules accepted it.{person}")
-        } else if has_part {
+            let how = if is_whole {
+                "The rules accepted it."
+            } else {
+                "The rules accepted each part of what it comes from; none that is about this row alone looked at all of it."
+            };
+            let person = if person.is_empty() {
+                " No person looked at this row alone."
+            } else {
+                person
+            };
+            format!("  {how}{person}")
+        } else if has_own {
+            let more = if has_more {
+                " Another rule looked at all of it, together with other rows."
+            } else {
+                ""
+            };
             format!(
-                "  These rules looked at a part of what it comes from, not at all of it.{person}"
+                "  The rules about this row alone looked at a part of what it comes from, not at all of it.{more}{person}"
             )
         } else {
-            let alone = if has_more { " alone" } else { "" };
-            format!(
-                "  No contract accepted this row{alone}; the steps of the program made it.{person}"
-            )
+            let alone = if has_more || has_other { " alone" } else { "" };
+            let (no, unnamed) = if has_unnamed {
+                (
+                    "It is not known that a contract accepted",
+                    " A rule that names no row held; it may be about this one.",
+                )
+            } else {
+                ("No contract accepted", "")
+            };
+            format!("  {no} this row{alone}; the steps of the program made it.{unnamed}{person}")
         };
         Way {
             is_by_rules: is_accepted && person.is_empty(),
