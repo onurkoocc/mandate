@@ -327,6 +327,8 @@ fn no_decision_lets_a_run_write_while_its_model_has_no_passed_exam() {
     assert!(screen.contains("model_not_qualified"), "{screen}");
     assert!(!screen.contains("notes.csv"), "{screen}");
     assert_eq!(state(&desk, &runs[0]), "waiting");
+    let refused = desk.ends(3, &["resume", &runs[0]]);
+    assert_eq!(error(&refused), "model_not_qualified");
     let ended = desk.ends(5, &["cancel", &runs[1]]);
     assert_eq!(text(&ended, "state"), "cancelled");
     assert_eq!((written(), ollama.questions()), (0, asked));
@@ -336,35 +338,95 @@ fn no_decision_lets_a_run_write_while_its_model_has_no_passed_exam() {
     assert_eq!((written(), ollama.questions()), (1, asked));
 }
 
+fn until(is_so: &dyn Fn() -> bool) {
+    let begun = Instant::now();
+    while !is_so() {
+        assert!(begun.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Starts a run and kills its process while the model answers its question
+/// number `nth`.
+fn killed(desk: &Desk, program: &str, (ollama, way): (&Service, &AtomicU8), nth: usize) {
+    way.store(HOLD, Ordering::SeqCst);
+    let mut worker = desk.start(&["run", program, "--mode", "dry_run"]);
+    until(&|| way.load(Ordering::SeqCst) == HOLDS);
+    worker.kill().unwrap();
+    worker.wait().unwrap();
+    way.store(GOOD, Ordering::SeqCst);
+    until(&|| ollama.questions() == nth);
+}
+
+/// One of two runs has a model without a passed exam. A tick names that run,
+/// finishes the other and removes what no run needs any more.
 #[test]
 fn a_run_whose_process_died_is_not_taken_up_while_its_model_has_no_passed_exam() {
     let desk = desk();
     let (ollama, at, way) = ollama();
     let model = bound(&desk, &at);
-    let until = |is_so: &dyn Fn() -> bool| {
-        let begun = Instant::now();
-        while !is_so() {
-            assert!(begun.elapsed() < Duration::from_secs(60));
-            std::thread::sleep(Duration::from_millis(5));
-        }
+    let other = NOTES.replace("module office.notes", "module office.other");
+    desk.write("other.mdt", other);
+    desk.ok(&["adapter", "pin", "other.mdt"]);
+    examined(&desk, &model.replace("4096", "77"), None);
+    let mut with = bind(&at, "ollama/small:1");
+    with[1] = "other.mdt";
+    desk.ok(&[&with[..], &["--max-output", "77"]].concat());
+    killed(&desk, "notes.mdt", (&ollama, &way), 1);
+    killed(&desk, "other.mdt", (&ollama, &way), 2);
+    let runs = desk.ok(&["status"]);
+    let runs: Vec<&str> = list(&runs, "runs")
+        .iter()
+        .map(|one| text(one, "run"))
+        .collect();
+    let copies = || {
+        std::fs::read_dir(desk.folder.join("home/inputs"))
+            .unwrap()
+            .count()
     };
-    way.store(HOLD, Ordering::SeqCst);
-    let mut worker = desk.start(&["run", "notes.mdt", "--mode", "dry_run"]);
-    until(&|| way.load(Ordering::SeqCst) == HOLDS);
-    worker.kill().unwrap();
-    worker.wait().unwrap();
-    way.store(GOOD, Ordering::SeqCst);
-    until(&|| ollama.questions() == 1);
-    let run = text(&list(&desk.ok(&["status"]), "runs")[0], "run").to_owned();
-    assert_eq!(state(&desk, &run), "running");
+    assert_eq!(copies(), 2);
     examined(&desk, &model, Some("blanks"));
-    let refused = desk.ends(3, &["tick"]);
-    assert_eq!(error(&refused), "model_not_qualified");
-    assert!(message(&refused).contains("blanks"));
-    assert_eq!(state(&desk, &run), "running");
-    assert_eq!(ollama.questions(), 1);
+    let done = desk.ends(4, &["tick"]);
+    let left = list(&done, "not_taken_up");
+    assert_eq!(left.len(), 1, "{done:?}");
+    assert_eq!(text(&left[0], "run"), runs[0]);
+    assert_eq!(text(&left[0], "reason"), "model_not_qualified");
+    assert!(text(&left[0], "message").contains("blanks"), "{done:?}");
+    let went_on = list(&done, "went_on");
+    assert_eq!(went_on.len(), 1, "{done:?}");
+    assert_eq!(text(&went_on[0], "run"), runs[1]);
+    assert_eq!(text(&went_on[0], "state"), "succeeded");
+    assert_eq!(state(&desk, runs[0]), "running");
+    assert_eq!(ollama.questions(), 4);
+    assert_eq!(copies(), 1);
+    let (code, said) = desk.says(&["tick"]);
+    assert_eq!(code, 4, "{said}");
+    assert!(said.contains(&format!("Run {} was not taken up", runs[0])));
+    assert!(said.contains("[model_not_qualified]"), "{said}");
     examined(&desk, &model, None);
     desk.ok(&["tick"]);
-    assert_eq!(state(&desk, &run), "succeeded");
-    assert_eq!(ollama.questions(), 3);
+    assert_eq!(state(&desk, runs[0]), "succeeded");
+    assert_eq!(ollama.questions(), 6);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_question_whose_time_is_over_is_closed_also_without_a_passed_exam() {
+    let mut desk = desk();
+    let (ollama, at, _) = ollama();
+    let model = bound(&desk, &at);
+    let settings = desk.folder.join("home/settings.json");
+    std::fs::write(settings, r#"{"answer_within_hours":1}"#).unwrap();
+    let (code, screen) = desk.person(&["approve", "notes.mdt"], &["yes"]);
+    assert_eq!(code, 0, "{screen}");
+    let waits = desk.ends(4, &["run", "notes.mdt", "--mode", "supervised"]);
+    let run = text(&waits, "run");
+    let asked = ollama.questions();
+    examined(&desk, &model, Some("blanks"));
+    desk.outside("LATER_SECONDS", "7200");
+    let done = desk.ok(&["tick"]);
+    assert_eq!(text(&list(&done, "went_on")[0], "state"), "failed");
+    let seen = desk.ok(&["status", run]);
+    assert_eq!(text(&seen, "reason"), "answer_expired");
+    assert_eq!(ollama.questions(), asked);
 }

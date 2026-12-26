@@ -30,7 +30,7 @@ pub(crate) struct Local {
     /// The files and folders of the next run, by the names of the program.
     paths: RefCell<BTreeMap<String, String>>,
     notes: RefCell<Vec<String>>,
-    /// Why the last secret had no value, or the first run was not taken up.
+    /// Why the last secret had no value, or a run was not taken up.
     trouble: RefCell<Option<Fail>>,
     /// The way to a model, which is made when one is asked for.
     models: OnceCell<Models>,
@@ -603,10 +603,7 @@ impl Model for Local {
             fail.message.push_str(
                 "\nThe run stays as it is. `resume` goes on with it after a passed exam, and `cancel` ends it.",
             );
-            let mut trouble = self.trouble.borrow_mut();
-            if trouble.as_ref().is_none_or(|first| first.reason != reason) {
-                *trouble = Some(fail);
-            }
+            *self.trouble.borrow_mut() = Some(fail);
             reason
         })
     }

@@ -358,16 +358,21 @@ pub(crate) fn leave(
 
 /// Refuses to take up a run that writes when the approval that it stands on lets
 /// no run write any more and no other one covers it. A run that is being
-/// cancelled sends nothing new and may end.
+/// cancelled, or that waits for an answer whose time is over, sends nothing new
+/// and may end.
 pub(crate) fn goes_on(
     tx: &mut Tx<'_>,
     run: &str,
     settings: &Settings,
     model: &dyn crate::Model,
 ) -> Result<(), Error> {
+    let at = tx.at().to_owned();
     let known = tx.run(run)?;
     let accepted = known.accepted().clone();
-    if known.is_stopping() {
+    let is_waiting = known.state() == State::Waiting;
+    let mut open = known.waits().values().filter(|wait| wait.open);
+    let is_late = is_waiting && open.any(|wait| !keys::until(get(&wait.data, "deadline"), &at));
+    if known.is_stopping() || is_late {
         return Ok(());
     }
     if let Some(binding) = tx.binding(text(&accepted, "binding"))? {

@@ -244,7 +244,8 @@ impl<'a> Engine<'a> {
     }
 
     /// Whether a run may be taken up now. The answer to a question is refused
-    /// for the same reasons, so a person need not read it before.
+    /// for the same reasons, so a person need not read it before. A run with a
+    /// question whose time is over may be: it only fails.
     ///
     /// # Errors
     ///
@@ -462,6 +463,7 @@ impl<'a> Engine<'a> {
         if self.state(run)?.is_end() {
             return crate::start::refuse("run_ended");
         }
+        self.goes_on(run)?;
         if self.is_open(run)? {
             return self.report(run);
         }
@@ -530,6 +532,25 @@ impl<'a> Engine<'a> {
     /// The first error of a run. The others are still seen to, unless the
     /// process has to stop.
     pub fn tick(&mut self) -> Result<(), Error> {
+        let mut first = Ok(());
+        self.tick_each(&mut |_, done| {
+            if let (Err(error), true) = (done, first.is_ok()) {
+                first = Err(error);
+            }
+        })?;
+        first
+    }
+
+    /// The same, and hands over what came of each run that was due, as soon as
+    /// it is known. A run of another worker, or one that has ended, is left out.
+    ///
+    /// # Errors
+    ///
+    /// Those that are of no run, and [`Error::Stopped`].
+    pub fn tick_each(
+        &mut self,
+        each: &mut dyn FnMut(&str, Result<Report, Error>),
+    ) -> Result<(), Error> {
         let outside = self.outside;
         let worker = self.settings.worker.clone();
         let due = self.read(|tx| {
@@ -567,7 +588,6 @@ impl<'a> Engine<'a> {
             }
             Ok(due)
         })?;
-        let mut first = Ok(());
         for run in due {
             let done = self
                 .kit(&run)
@@ -579,12 +599,10 @@ impl<'a> Engine<'a> {
                         reason.as_str(),
                         "run_is_driven" | "stale_lease" | "run_ended"
                     ) => {}
-                Err(error) if first.is_ok() => first = Err(error),
-                _ => {}
+                done => each(&run, done),
             }
         }
-        self.write(erase_what_is_due)?;
-        first
+        self.write(erase_what_is_due)
     }
 
     /// Stops everything, in every process over this ledger.

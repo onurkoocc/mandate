@@ -1623,14 +1623,69 @@ fn decide(args: &Args) -> Result<Done, Fail> {
 fn tick(args: &Args) -> Result<Done, Fail> {
     args.takes(&[], 0, 0)?;
     let session = Session::open()?;
-    session.engine(&[], |engine| engine.tick())?;
-    session.sweep()?;
+    let mut went_on = Vec::new();
+    let mut refused = Vec::new();
+    let done = session.engine(&[], |engine| {
+        engine.tick_each(&mut |run, done| match done {
+            Ok(_) => went_on.push(run.to_owned()),
+            Err(error) => {
+                refused.push((run.to_owned(), session.local.explained(Fail::from(error))));
+            }
+        })
+    });
+    let swept = session.sweep();
+    done?;
+    swept?;
+    let mut all = String::new();
+    let mut ran = Vec::new();
+    for run in &went_on {
+        let done = told(&session.seen(run)?, &[]);
+        all.push_str(&done.told);
+        ran.push(done.json);
+    }
+    let mut left = Vec::new();
+    let mut code = code::DONE;
+    for (run, fail) in &refused {
+        let _ = writeln!(
+            all,
+            "Run {run} was not taken up. {} [{}]",
+            fail.message, fail.reason
+        );
+        left.push(object([
+            ("message", word(&fail.message)),
+            ("reason", word(&fail.reason)),
+            ("run", word(run)),
+        ]));
+        code = code.max(match fail.code {
+            code::STORAGE | code::DIVERGED => fail.code,
+            _ => code::WAITS,
+        });
+    }
+    let notes = session.local.take_notes();
+    for note in &notes {
+        let _ = writeln!(all, "Note: {}", harmless_name(note));
+    }
     let (runs, _) = session.all()?;
     let open = runs.iter().filter(|seen| !seen.waits.is_empty()).count();
-    Ok(Done::new(
-        format!("Done what was due. {open} runs wait for a person.\n"),
-        object([("waiting", number(open))]),
-    ))
+    let _ = writeln!(
+        all,
+        "{} {open} runs wait for a person.",
+        if refused.is_empty() {
+            "Done what was due."
+        } else {
+            "Done what else was due."
+        }
+    );
+    Ok(Done {
+        code,
+        told: all,
+        json: object([
+            ("not_taken_up", Json::List(left)),
+            ("notes", words(notes.iter().map(String::as_str))),
+            ("waiting", number(open)),
+            ("went_on", Json::List(ran)),
+        ]),
+    })
 }
 
 fn halt(args: &Args, halted: bool) -> Result<Done, Fail> {
