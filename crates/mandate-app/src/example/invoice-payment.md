@@ -16,11 +16,16 @@ No model is asked. All names and numbers here are made up.
 
 In this folder, in an interactive terminal:
 
+    mandate ledger new --plain
     mandate key new me
     mandate bind invoice-payment.mdt --role accounting=me --in invoices=invoices --in payments=payments.xlsx --in known=known-remarks.csv --out results=results
     mandate approve invoice-payment.mdt --mode supervised
     mandate run invoice-payment.mdt --mode supervised --set month=2026-07
     mandate decide RUN
+
+The first line makes a ledger that is not encrypted, for a computer without a key
+store: macOS, or Linux without a desktop. Leave it out elsewhere. Where
+`mandate` is not found, write its whole path.
 
 `decide` answers one question; run it again until the run has ended. Then ask
 why a row is as it is, by the number that the spreadsheet shows:

@@ -35,3 +35,19 @@ fn without_its_files_the_command_says_why() {
         assert!(output.stdout.is_empty() && !output.stderr.is_empty());
     }
 }
+
+#[test]
+fn a_person_reads_in_plain_words_what_the_report_means() {
+    let trust = format!("{VECTORS}trust.json");
+    for (file, wanted) in [
+        ("full.ndjson", "Verified"),
+        ("changed-byte.ndjson", "Do not rely on this file"),
+        ("white-space.ndjson", "Nothing could be checked"),
+    ] {
+        let output = run(&[&format!("{VECTORS}{file}"), "--trust", &trust]);
+        let text = String::from_utf8(output.stderr).expect("text");
+        assert!(text.contains(wanted), "{file}: {text}");
+        let report = String::from_utf8(output.stdout).expect("text");
+        assert_eq!(report.lines().count(), 1, "{report}");
+    }
+}

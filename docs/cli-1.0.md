@@ -36,13 +36,15 @@ it comes from, which rules it was held to, what people said about it and what
 was not read. `N` is the number of the row in the spreadsheet, where the names
 of the columns are row 1. `--file NAME` and `--sheet NAME` choose when the run
 wrote more than one. It works in every mode, calls nothing and shows data of
-the run, so no tool of a model has it.
+the run, so no tool of a model has it. That a row was accepted by rules and that
+no person looked at it is said only when every rule about it held and nobody was
+asked about it or a part of it. A rule that did not hold is named.
 
 ### Modes
 
 | Mode | Needs | Writes files |
 |---|---|---|
-| `test`, the usual one | nothing but the inputs; no lock, binding or key | no |
+| `test`, the usual one | the inputs and the ledger, which the first command makes where there is a key store; no lock, binding or key of a member | no |
 | `dry_run` | a binding | no |
 | `test` and `dry_run` with a model that data may leave this computer for | besides, an approval of this program with this binding, for any mode | no |
 | `supervised` | a binding and an approval; a person approves each file | yes |
@@ -134,6 +136,19 @@ moment of a write, the run does not guess. It asks, and `decide` first says
 whether the file is there and in which folder. You answer `applied`,
 `not_applied` or `unknown`.
 
+### A halt
+
+`halt` stops everything until `lift`. A run that is at work ends as `cancelled`
+before its next send, or waits for a person when nobody knows whether a file was
+written. A run that waits stays as it is: `decide`, `resume` and `reconcile` are
+refused as `halted`, and `tick` does nothing. `cancel RUN` works during a halt.
+
+When `cancel RUN` could not end the run, because `settings.json` was wrong or the
+key store was locked, the run is only asked to stop. `status` and `waits` say so;
+run `cancel RUN` again after that is mended.
+
+### Time passes
+
 `tick` also closes questions whose time is over, erases what is past its
 retention time and removes copies of inputs that no run needs. Let the
 scheduler of your system call it, for example every ten minutes.
@@ -188,7 +203,9 @@ it the refusal says the most that the exam can cost.
 for a model without a name for its version only 30 days. `bind` takes the
 version that sat the exam where the service names one.
 
-`qualify` ends with 0 when the model passed and with 5 when it did not; then it
+`qualify` ends with 0 when the model passed and with 5 when it did not, or when the
+exam came to no result. An exam without a result is counted and may have cost
+something. When the model did not pass, it
 names each fault, and `explain NAME` says what to do. `bind` and `run` refuse a
 model without a passed exam as `model_not_qualified`, in every mode. So do
 `resume`, `decide`, `reconcile` and `tick` for a run that began before: a newer
@@ -261,7 +278,8 @@ mandate rate today.xml
 ```
 
 The second form reads a bulletin of the Turkish central bank that you saved;
-Mandate does not fetch it. 5% are added for the rate of the day on which you
+Mandate does not fetch it. Write the lira with a point, `43.10` and not `43,10`.
+5% are added for the rate of the day on which you
 pay. The limit is an estimate: the service sends its bill in dollars, and it
 alone counts. For another currency than `USD` and `TRY` a run with a service
 outside does not start.
@@ -415,7 +433,7 @@ A person reads it, because a wrong map hides errors.
 | `values` | `as` is `money`, `number`, `date` or `text`. `currency` names the column of the currency when the cell does not show it, as in a CSV file |
 | `sets` of `key` | what the words of its set column mean |
 | `reasons`, `reason_separator` | which reasons mean the same, and what stands between two |
-| `ignore` | sheets that are not compared |
+| `ignore` | sheets that are not compared: a list of names inside `key` or inside `result`, beside `tables` |
 
 An unknown member is refused. So is a table that names no unit of the map.
 
@@ -424,7 +442,8 @@ An unknown member is refused. So is a table that names no unit of the map.
 An installed adapter can ask for one, and a model needs its key.
 `bind --secret ADAPTER.NAME=PLACE` and `bind --secret model.PROVIDER=PLACE` say
 where the value is, and only that place is stored. It counts for every program
-that is bound to the same adapter or provider:
+that is bound to the same adapter or provider. Ollama needs no key, and a place
+for one is refused:
 
 | Place | The value is |
 |---|---|
@@ -507,7 +526,10 @@ the key of the ledger, the keys of the members, the bindings, copies of the
 inputs of open runs, installed adapters and the places of the secrets. There
 is one ledger for each account. If it is lost while its key is there, no
 command makes an empty one in its place: a new one would not know which files
-were written. Back up the whole folder while nothing runs.
+were written. Put `ledger.db` back from a backup. Without one, move the whole data
+folder to another place and keep it there; then make a new ledger, the keys of the
+members, the bindings and the approvals again, and look into the output folders
+before the next run. Back up the whole folder while nothing runs.
 
 ### The ledger is encrypted
 
@@ -586,13 +608,37 @@ terminal, and `rehearse` shows no difference with `--json`.
 | 0 | done; a run has succeeded |
 | 1 | the program has problems |
 | 2 | the command line is wrong; nothing was done |
-| 3 | refused, or left by the person; nothing was done |
+| 3 | refused, or left by the person; nothing was done, and no file was written |
 | 4 | the run is not over: it waits for a person, or was left for one; or a person has not read yet what a rehearsal shows |
-| 5 | the run has ended as failed or cancelled, or the model did not pass its exam |
+| 5 | the run has ended as failed or cancelled, or the model did not pass its exam, or the exam came to no result |
 | 6 | the ledger, the key store, a file or the system failed |
 | 7 | a replay came to something else than the journal |
 
 `status` and `waits` end with 0 however the runs stand.
+
+## Checking an export
+
+`export RUN --out FILE --trust FILE` writes two files. Hand the second one over by
+another way: it holds the keys to trust. Whoever gets them needs only
+`verify-journal`:
+
+```sh
+verify-journal run.ndjson --trust trust.json
+```
+
+It prints the report as one line of JSON, and one sentence for a person to the
+standard error. `result` is one of these:
+
+| `result` | Code | Meaning |
+|---|---|---|
+| `verified` | 0 | nothing in the file was changed after the ledger signed it |
+| `broken` | 1 | the file was changed, cut or damaged, or the trust document belongs to another ledger. Do not rely on the file; ask for a new one |
+| `unreadable` | 2 | nothing could be checked: the file or the trust document is something else, cut or damaged |
+| `unsupported` | 2 | nothing could be checked: another version made the file |
+
+Only `verified` is good news. Otherwise `reason` names what does not hold,
+`line` or `seq` says where, and `mandate explain REASON` gives the rule. What a
+verified file does not prove is in [KNOWN-LIMITS.md](KNOWN-LIMITS.md#the-journal).
 
 ## A model that writes programs
 

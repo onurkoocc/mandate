@@ -8,9 +8,9 @@ use std::fmt::Write as _;
 use mandate_card::{Shown, Sight};
 use mandate_engine::eval;
 use mandate_engine::seam::{
-    Approval, Ask, Core, Ended, Fault, Infer, Proof, Read, Stop, Verdict, Write,
+    Approval, Ask, Core, Fault, Infer, Judged, Proof, Read, Stop, Verdict, Write,
 };
-use mandate_lang::ir::{Criterion, DefinitionKind, Method, Program};
+use mandate_lang::ir::{DefinitionKind, Program};
 use mandate_ledger::Tx;
 use mandate_runtime::{Json, Origin, Value, text as texts};
 
@@ -165,7 +165,7 @@ struct Again<'s> {
     stored: &'s Stored,
     reads: Vec<Reading>,
     asks: Vec<Ask>,
-    proofs: Vec<Proof>,
+    judged: Vec<Judged>,
     approvals: Vec<Approval>,
     model: usize,
 }
@@ -227,7 +227,25 @@ impl Core for Again<'_> {
     }
 
     fn prove(&mut self, command: &str, proofs: &[Proof]) -> Result<Vec<String>, Stop> {
-        self.proofs.extend_from_slice(proofs);
+        for proof in proofs {
+            let one = (proof.criterion.clone(), proof.passed);
+            let mut origins = Places::new();
+            places_of(&proof.subject, &mut origins);
+            match self.judged.last_mut() {
+                Some(last)
+                    if last.contract == proof.contract
+                        && last.origins == origins
+                        && !last.criteria.iter().any(|(name, _)| *name == one.0) =>
+                {
+                    last.criteria.push(one);
+                }
+                _ => self.judged.push(Judged {
+                    contract: proof.contract.clone(),
+                    criteria: vec![one],
+                    origins,
+                }),
+            }
+        }
         let known = self.stored.evidence.get(command);
         let known = known.ok_or_else(|| missing(command))?;
         Ok(known.iter().map(|(id, _)| id.clone()).collect())
@@ -239,6 +257,10 @@ impl Core for Again<'_> {
         let last = known.and_then(|all| all.last());
         let (evidence, passed) = last.cloned().ok_or_else(|| missing(&approval.command))?;
         Ok(Verdict { passed, evidence })
+    }
+
+    fn judged(&mut self, pairs: &[Judged]) {
+        self.judged.extend_from_slice(pairs);
     }
 }
 
@@ -456,25 +478,6 @@ fn texts_of(sight: &Sight, out: &mut Vec<String>) {
     }
 }
 
-/// The contracts over two rows, which only `match_exact` takes, that proved
-/// nothing on their own.
-fn pair_rules<'p>(program: &'p Program, proofs: &[Proof]) -> Vec<(&'p str, &'p [Criterion])> {
-    let all = program.defs.iter();
-    all.filter_map(|(name, one)| match &one.kind {
-        DefinitionKind::Contract { params, accept }
-            if params.len() == 2
-                && !proofs.iter().any(|proof| proof.contract == *name)
-                && accept
-                    .iter()
-                    .all(|one| matches!(one.by, Method::Static { .. })) =>
-        {
-            Some((name.as_str(), accept.as_slice()))
-        }
-        _ => None,
-    })
-    .collect()
-}
-
 fn label<'p>(program: &'p Program, contract: &str, criterion: &str) -> &'p str {
     match program.defs.get(contract).map(|one| &one.kind) {
         Some(DefinitionKind::Contract { accept, .. }) => accept
@@ -490,7 +493,6 @@ struct Look<'l> {
     program: &'l Program,
     stored: &'l Stored,
     again: &'l Again<'l>,
-    ended: &'l Ended,
     unread: &'l [Unread],
 }
 
@@ -500,7 +502,106 @@ struct Told {
     json: Json,
 }
 
+/// Which rows a question or an approval was about, beside one row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum About {
+    /// The row, or a part of what it comes from.
+    It,
+    /// The row together with others.
+    More,
+    /// No row at all.
+    Nothing,
+    Others,
+}
+
+fn about(asked: &Places, places: &Places) -> About {
+    if asked.is_empty() {
+        About::Nothing
+    } else if asked.is_subset(places) {
+        About::It
+    } else if !places.is_empty() && places.is_subset(asked) {
+        About::More
+    } else {
+        About::Others
+    }
+}
+
+fn places_shown(ask: &Ask) -> Places {
+    let mut out = Places::new();
+    ask.shown
+        .iter()
+        .for_each(|one| places_in(&one.value, &mut out));
+    out
+}
+
+fn places_judged(approval: &Approval) -> Places {
+    let mut out = Places::new();
+    places_of(&approval.subject, &mut out);
+    out
+}
+
+/// How the program came to take a row.
+struct Way {
+    /// Whether rules alone accepted all that it comes from.
+    is_by_rules: bool,
+    told: String,
+}
+
 impl Look<'_> {
+    /// Says who or what let a row through, and never more than is known.
+    fn way(&self, places: &Places) -> Way {
+        let asks = self.again.asks.iter().map(places_shown);
+        let approvals = self.again.approvals.iter().map(places_judged);
+        let mut asked: Vec<About> = asks
+            .chain(approvals)
+            .map(|one| about(&one, places))
+            .collect();
+        asked.retain(|one| matches!(one, About::It | About::More));
+        let person = if asked.contains(&About::It) {
+            " A person was asked about it or a part of it; see below."
+        } else if asked.is_empty() {
+            ""
+        } else {
+            " A person was asked about it together with other rows; see below."
+        };
+        let mut accepted = Places::new();
+        let (mut has_rules, mut all_hold) = (false, true);
+        for one in self.judged(places) {
+            has_rules = true;
+            if one.criteria.iter().all(|(_, passed)| *passed) {
+                accepted.extend(one.origins.iter().cloned());
+            } else {
+                all_hold = false;
+            }
+        }
+        let is_accepted = all_hold && !places.is_empty() && accepted == *places;
+        let told = if !all_hold && person.is_empty() {
+            "  Not every rule held, and no person was asked about it. A step of the program put it here.".to_owned()
+        } else if !all_hold {
+            format!("  Not every rule held, so rules alone did not decide it.{person}")
+        } else if is_accepted && person.is_empty() {
+            "  The rules accepted it. No person looked at this row alone.".to_owned()
+        } else if is_accepted {
+            format!("  The rules accepted it.{person}")
+        } else if has_rules {
+            format!(
+                "  These rules looked at a part of what it comes from, not at all of it.{person}"
+            )
+        } else {
+            format!("  No contract accepted this row; the steps of the program made it.{person}")
+        };
+        Way {
+            is_by_rules: is_accepted && person.is_empty(),
+            told,
+        }
+    }
+
+    /// What contracts came to for a row or a part of what it comes from.
+    fn judged<'s>(&'s self, places: &'s Places) -> impl Iterator<Item = &'s Judged> {
+        let all = self.again.judged.iter();
+        all.filter(|one| !one.origins.is_empty() && one.origins.is_subset(places))
+    }
+
     fn people(&self, places: &Places, write: &Put) -> Vec<(String, Said)> {
         let mut out = Vec::new();
         let mut add = |command: &str, what: &str| {
@@ -509,11 +610,7 @@ impl Look<'_> {
             }
         };
         for ask in &self.again.asks {
-            let mut about = Places::new();
-            ask.shown
-                .iter()
-                .for_each(|one| places_in(&one.value, &mut about));
-            if !about.is_subset(places) {
+            if about(&places_shown(ask), places) == About::Others {
                 continue;
             }
             let answer = self.stored.answers.get(&ask.command).cloned();
@@ -525,9 +622,7 @@ impl Look<'_> {
             );
         }
         for approval in &self.again.approvals {
-            let mut about = Places::new();
-            places_of(&approval.subject, &mut about);
-            if about.is_subset(places) {
+            if about(&places_judged(approval), places) != About::Others {
                 add(&approval.command, &approval.label);
             }
         }
@@ -543,32 +638,16 @@ impl Look<'_> {
 
     fn rules(&self, places: &Places) -> Vec<(String, String, String, bool)> {
         let mut out = Vec::new();
-        for proof in &self.again.proofs {
-            let mut about = Places::new();
-            places_of(&proof.subject, &mut about);
-            if about.is_empty() || !about.is_subset(places) {
-                continue;
-            }
-            let label = label(self.program, &proof.contract, &proof.criterion).to_owned();
-            let one = (
-                proof.contract.clone(),
-                proof.criterion.clone(),
-                label,
-                proof.passed,
-            );
-            if !out.contains(&one) {
-                out.push(one);
+        for judged in self.judged(places) {
+            for (criterion, passed) in &judged.criteria {
+                let label = label(self.program, &judged.contract, criterion).to_owned();
+                let one = (judged.contract.clone(), criterion.clone(), label, *passed);
+                if !out.contains(&one) {
+                    out.push(one);
+                }
             }
         }
         out
-    }
-
-    fn is_undecided(&self, places: &Places) -> bool {
-        self.ended.undecided.iter().any(|(sight, _)| {
-            let mut about = Places::new();
-            places_in(sight, &mut about);
-            !about.is_empty() && about.is_subset(places)
-        })
     }
 
     fn origins(&self, places: &Places) -> Vec<(Origin, Vec<String>)> {
@@ -612,7 +691,7 @@ impl Look<'_> {
         texts_of(sight, &mut values);
         let origins = self.origins(&places);
         let rules = self.rules(&places);
-        let undecided = self.is_undecided(&places);
+        let way = self.way(&places);
         let people = self.people(&places, put);
         let (near, far): (Vec<&Unread>, Vec<&Unread>) =
             self.unread.iter().partition(|one| one.names(&values));
@@ -658,38 +737,7 @@ impl Look<'_> {
                 ("passed", Json::Bool(*passed)),
             ]));
         }
-        let pairs = pair_rules(self.program, &self.again.proofs);
-        if undecided && rules.is_empty() {
-            let is_sure = pairs.len() == 1;
-            for (contract, accept) in pairs {
-                for one in accept {
-                    let is = if is_sure {
-                        "holds"
-                    } else {
-                        "holds if this contract joined the rows"
-                    };
-                    let _ = writeln!(told, "  {contract}: {} -- {is}", one.label);
-                    held.push(object([
-                        ("contract", word(contract)),
-                        ("criterion", word(&one.name)),
-                        ("label", word(&one.label)),
-                        (
-                            "passed",
-                            if is_sure {
-                                Json::Bool(true)
-                            } else {
-                                Json::Null
-                            },
-                        ),
-                    ]));
-                }
-            }
-        }
-        if undecided {
-            told.push_str("  The rules accepted it. No person looked at this row alone.\n");
-        } else if held.is_empty() {
-            told.push_str("  No contract accepted this row; the steps of the program made it.\n");
-        }
+        let _ = writeln!(told, "{}", way.told);
         if !near.is_empty() || anywhere > 0 {
             let _ = writeln!(
                 told,
@@ -781,7 +829,7 @@ impl Look<'_> {
             ])
         });
         let json = object([
-            ("accepted_by_rule_alone", Json::Bool(undecided)),
+            ("accepted_by_rule_alone", Json::Bool(way.is_by_rules)),
             (
                 "cells",
                 Json::List(
@@ -901,7 +949,7 @@ pub(crate) fn why(session: &Session, run: &str, which: &Which<'_>) -> Result<(St
         stored: &stored,
         reads: Vec::new(),
         asks: Vec::new(),
-        proofs: Vec::new(),
+        judged: Vec::new(),
         approvals: Vec::new(),
         model: 0,
     };
@@ -914,7 +962,6 @@ pub(crate) fn why(session: &Session, run: &str, which: &Which<'_>) -> Result<(St
         program: &program,
         stored: &stored,
         again: &again,
-        ended: &ended,
         unread: &unread,
     };
     let mut told = String::new();

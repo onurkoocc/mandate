@@ -14,7 +14,7 @@ use mandate_runtime::{Currency, Dec, Json, Money};
 use crate::home::{Home, hex, put, random};
 use crate::json::{NULL, as_text, get, members, object, text, word};
 use crate::local::RECORDED;
-use crate::say::{Fail, harmless_name, sentence};
+use crate::say::{Fail, code, harmless_name, sentence};
 use crate::session::Session;
 use crate::target::{Wanted, models, rate_of, table, unpriced};
 use crate::terminal::{agree_to, tell};
@@ -209,14 +209,15 @@ fn ended(unfinished: &Unfinished, currency: &str) -> Fail {
             .replace("go on with `resume`", "start the exam again")
             .replace("Go on later with `resume`", "Start the exam again later"),
     };
-    Fail::new(
-        &unfinished.reason,
-        format!(
-            "The exam came to no result at the question {}. {why} It may have cost up to {}. It is counted among the exams of the model.",
-            unfinished.question,
-            money(unfinished.spend, currency)
-        ),
-    )
+    let told = format!(
+        "The exam came to no result at the question {}. {why} It may have cost up to {}. It is counted among the exams of the model.",
+        unfinished.question,
+        money(unfinished.spend, currency)
+    );
+    Fail {
+        code: code::FAILED,
+        ..Fail::new(&unfinished.reason, told)
+    }
 }
 
 impl Session {
@@ -301,12 +302,14 @@ impl Session {
         let secret = match &one.entry {
             Some(entry) => {
                 if let Some(place) = place {
+                    self.home.secret_from(entry, place)?;
                     self.home.save_secret(entry, place)?;
                 }
                 Some(self.home.secret(entry)?)
             }
             None => None,
         };
+        let models = self.local.models()?;
         let name = format!("{:015}-{}.json", self.system.now(), hex(&random::<4>()?));
         let at = self.home.place("exams").join(name);
         put(&at, begun(&model, "stopped").to_canonical().as_bytes())?;
@@ -319,7 +322,6 @@ impl Session {
                 let _ = tell(&format!("{} of {} questions\n", seen.done, seen.of));
             }
         };
-        let models = self.local.models()?;
         let now = self.system.now();
         let came = leave.sit(models, secret.as_deref(), now, &wait, &mut seen);
         self.local.note_root(models);

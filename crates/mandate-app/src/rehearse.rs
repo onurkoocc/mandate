@@ -110,7 +110,7 @@ pub(crate) fn numbers_told(numbers: &Json) -> String {
         _ => "0".to_owned(),
     };
     let mut told = format!(
-        "  {}, {} in all, {} missing or there twice, {} could not be compared.\n  {} in your table. It leaves {} to a person, and the program asked about {} of these. It asked needlessly about {}.\n",
+        "  {}, {} in all, {} missing or there twice, {} could not be compared.\n  {} in your table. It leaves {} to a person, and the result leaves {} of these to a person too. It leaves {} to a person needlessly.\n",
         plural(&of("silent"), "silent error"),
         plural(&of("errors"), "error"),
         of("missing_or_twice"),
