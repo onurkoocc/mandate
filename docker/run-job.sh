@@ -41,6 +41,8 @@ job_test() {
   cargo clippy --all-targets --locked -- -D warnings
   step "All tests, with the run cases, the twins and the changed bytes"
   cargo test --locked --no-fail-fast
+  step "The sealed ledger on a real key store"
+  bash crates/mandate-app/tests/key-store.sh
   step "Build the commands"
   cargo build --locked -p mandate-app -p verify-journal
   step "The example from a new folder to a verified export"

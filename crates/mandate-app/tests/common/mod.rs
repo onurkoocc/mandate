@@ -12,8 +12,15 @@ use mandate_files::{CellKind, Column, Language, Others, Sheet, write_workbook};
 use mandate_runtime::{Currency, Date, Dec, Json, Money, Record, Value};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_mandate");
-/// On Linux every command runs without a network: no socket can be made.
+/// On Linux every command runs without a network, and one that tries to reach
+/// it is ended by the signal `TRIED`.
 const NO_NETWORK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/no_network.py");
+
+/// `SIGSYS`.
+pub const TRIED: i32 = 31;
+/// Set by `key-store.sh`: every ledger is the default one, sealed under a key
+/// in the key store of the system.
+const SEALED: &str = "MANDATE_TEST_SEALED";
 
 pub const TEST_RUN: [&str; 8] = [
     "run",
@@ -236,8 +243,11 @@ pub fn link(at: &Path) -> bool {
 
 impl Desk {
     /// With a ledger that is not encrypted, since most systems of the tests
-    /// have no key store.
+    /// have no key store, unless `SEALED` is set.
     pub fn new() -> Desk {
+        if std::env::var_os(SEALED).is_some() {
+            return Desk::sealed();
+        }
         let desk = Desk::bare();
         desk.ok(&["ledger", "new", "--plain"]);
         desk
@@ -249,6 +259,30 @@ impl Desk {
         let mut desk = Desk::bare();
         desk.has_keys = true;
         desk
+    }
+
+    /// With a ledger that is encrypted.
+    pub fn sealed() -> Desk {
+        let desk = Desk::with_keys();
+        let made = desk.ok(&["ledger", "new"]);
+        assert_eq!(get(&made, "encrypted"), &Json::Bool(true));
+        desk
+    }
+
+    pub fn is_sealed(&self) -> bool {
+        self.has_keys
+    }
+
+    /// Whether the files of the ledger hold a text as it is.
+    pub fn ledger_shows(&self, text: &str) -> bool {
+        let files = std::fs::read_dir(self.folder.join("home")).unwrap();
+        let files = files.map(|entry| entry.unwrap().path());
+        let is_ledger = |path: &PathBuf| path.to_string_lossy().contains("ledger.db");
+        files.filter(is_ledger).any(|path| {
+            let bytes = std::fs::read(path).unwrap();
+            let mut parts = bytes.windows(text.len());
+            parts.any(|part| part == text.as_bytes())
+        })
     }
 
     /// With a network, for the made-up services of this computer.
@@ -337,7 +371,14 @@ impl Desk {
     }
 
     pub fn output(&self, args: &[&str]) -> Output {
-        self.command(args).stdin(Stdio::null()).output().unwrap()
+        let output = self.command(args).stdin(Stdio::null()).output().unwrap();
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::process::ExitStatusExt as _;
+            let has_tried = output.status.signal() == Some(TRIED);
+            assert!(!has_tried, "{args:?} tried to reach the network");
+        }
+        output
     }
 
     /// Runs a command with `--json` and gives its exit code and its answer.

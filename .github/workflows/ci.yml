@@ -69,6 +69,9 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - name: All tests, with the run cases, the twins and the changed bytes
         run: cargo test --locked --no-fail-fast
+      - name: The sealed ledger on a real key store
+        if: runner.os == 'Linux'
+        run: bash crates/mandate-app/tests/key-store.sh
       - name: Build the commands
         run: cargo build --locked -p mandate-app -p verify-journal
       - name: The example from a new folder to a verified export

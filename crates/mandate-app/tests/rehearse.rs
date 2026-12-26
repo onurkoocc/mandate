@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use common::service::{DIGEST, Service, says};
+use common::service::{DIGEST, Service, exam, says};
 use common::{Desk, error, examined, get, list, model_at, text, tool};
 use mandate_runtime::Json;
 
@@ -91,7 +91,10 @@ const SUPERVISED: [&str; 6] = [
 
 /// A program that reads two bills, and the table that people made of them.
 fn desk() -> Desk {
-    let desk = Desk::online();
+    prepared(Desk::online())
+}
+
+fn prepared(desk: Desk) -> Desk {
     desk.write("bills.mdt", PROGRAM);
     desk.write("bills/a.txt", "Bill a. Net 100,00 TRY. Total 120,00 TRY.");
     desk.write("bills/b.txt", "Bill b. Net 200,00 TRY. Total 240,00 TRY.");
@@ -137,7 +140,7 @@ fn changing(desk: &Desk) -> Changing {
         if closed.load(Ordering::SeqCst) {
             return ("401 Unauthorized".to_owned(), "{}".to_owned());
         }
-        total(asked, is_changed)
+        exam(asked).unwrap_or_else(|| total(asked, is_changed))
     });
     let at = format!("http://127.0.0.1:{}/v1", service.port);
     for digest in [DIGEST, SECOND] {
@@ -242,10 +245,27 @@ fn planned(desk: &Desk) -> Vec<Vec<u8>> {
 
 #[test]
 fn a_changed_model_writes_nothing_before_its_difference_was_shown_and_signed() {
-    let desk = desk();
-    let model = in_use(&desk);
+    changed(&desk());
+}
+
+/// The same with the ledger that a person gets who asks for nothing else.
+#[test]
+#[cfg_attr(not(windows), ignore = "needs a key store that is unlocked")]
+fn a_changed_model_is_examined_read_and_signed_with_a_sealed_ledger() {
+    changed(&prepared(Desk::sealed()));
+}
+
+/// From the exam of a changed model in front of a person to a file that it
+/// wrote and a verified export.
+fn changed(desk: &Desk) {
+    let model = in_use(desk);
     model.change();
-    let (code, said) = desk.says(&model.bind());
+    let short = [&model.bind()[..], &["--max-output", "2048"]].concat();
+    assert_eq!(error(&desk.ends(3, &short)), "model_not_qualified");
+    let qualify = ["qualify", "ollama/small:1", "--endpoint", &model.at];
+    let qualify = [&qualify[..], &["--max-output", "2048"]].concat();
+    person(desk, &qualify, &["yes"]);
+    let (code, said) = desk.says(&short);
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("rehearse bills.mdt"), "{said}");
 
@@ -276,7 +296,7 @@ fn a_changed_model_writes_nothing_before_its_difference_was_shown_and_signed() {
     assert_eq!(code, 3, "{screen}");
     not_yet("before a person said that they saw it");
 
-    let screen = person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    let screen = person(desk, &["rehearse", "bills.mdt"], &["yes"]);
     assert!(screen.contains("b.txt"), "{screen}");
     assert!(
         screen.contains("240 TRY") && screen.contains("200 TRY"),
@@ -284,10 +304,68 @@ fn a_changed_model_writes_nothing_before_its_difference_was_shown_and_signed() {
     );
     let refused = desk.ends(3, &SUPERVISED);
     assert_eq!(error(&refused), "package_not_approved");
-    person(&desk, &["approve", "bills.mdt"], &["yes"]);
-    assert_eq!(text(&desk.ends(4, &SUPERVISED), "state"), "waiting");
+    person(desk, &["approve", "bills.mdt"], &["yes"]);
+    let waits = desk.ends(4, &SUPERVISED);
+    assert_eq!(text(&waits, "state"), "waiting");
     let names = std::fs::read_dir(desk.path("results")).unwrap().count();
     assert_eq!(names, 1);
+    let run = text(&waits, "run");
+    person(desk, &["decide", run], &["yes"]);
+    let file = std::fs::read_to_string(desk.path("results/bills-2026-07.csv")).unwrap();
+    assert!(file.contains("b.txt") && file.contains("200"), "{file}");
+    desk.ok(&["export", run, "--out", "run.ndjson", "--trust", "t.json"]);
+    let read = |name: &str| std::fs::read(desk.path(name)).unwrap();
+    let trust = verify_journal::read(&read("t.json")).unwrap();
+    let report = verify_journal::verify(&read("run.ndjson"), &trust);
+    assert_eq!(verify_journal::exit_code(&report), 0, "{report}");
+    assert_eq!(desk.ledger_shows("Bill b. Net"), !desk.is_sealed());
+}
+
+/// The length of an answer, the effort and the model of one step alone: each
+/// makes another model of it.
+#[test]
+fn a_model_that_is_asked_in_another_way_writes_nothing_before_a_person_read_it() {
+    let desk = desk();
+    let more = "  let again = infer_each(d.rows, as: Got, give: x => x.text, prompt: \"Look again.\")\n  \
+        ignore(again.done, \"compared\")\n  ignore(again.failed, \"compared\")\n  let c = check";
+    desk.write("bills.mdt", PROGRAM.replace("  let c = check", more));
+    desk.ok(&["adapter", "pin", "bills.mdt"]);
+    let model = in_use(&desk);
+    let of_step = format!("again={}", model.at);
+    let step = ["--model", "again=ollama/small:1", "--endpoint", &of_step];
+    let short = [&step[..], &["--max-output", "again=2048"]].concat();
+    let shorter = [&step[..], &["--max-output", "again=1024"]].concat();
+    let usual = model_at("ollama", "small:1", &model.at, Some(DIGEST));
+    for (from, to) in [
+        ("4096", "2048"),
+        ("4096", "1024"),
+        (r#""effort":null"#, r#""effort":"low""#),
+    ] {
+        examined(&desk, &usual.replace(from, to), None);
+    }
+    let bound = |more: &[&str]| {
+        desk.ok(&[&model.bind()[..], more].concat());
+    };
+    let refused = |more: &[&str]| {
+        bound(more);
+        let refused = desk.ends(3, &SUPERVISED);
+        assert_eq!(error(&refused), "retest_needed", "{more:?}");
+    };
+    let writes = || assert_eq!(text(&desk.ends(4, &SUPERVISED), "state"), "waiting");
+    for more in [
+        &["--max-output", "2048"][..],
+        &["--effort", "low"],
+        &short[..],
+    ] {
+        refused(more);
+        bound(&[]);
+        writes();
+    }
+    bound(&short);
+    person(&desk, &["rehearse", "bills.mdt"], &["yes"]);
+    person(&desk, &["approve", "bills.mdt"], &["yes"]);
+    writes();
+    refused(&shorter);
 }
 
 #[test]
