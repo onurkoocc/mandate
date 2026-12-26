@@ -79,9 +79,11 @@ start --unlock
 check with_a_key_store_the_ledger_is_sealed_and_a_lost_key_loses_no_event
 check with_a_key_store_a_typed_secret_is_kept_there_alone
 check with_a_key_store_that_is_away_or_lost_its_key_runs_are_seen_and_stopped
+# One test after the other: GNOME Keyring can end itself when many programs open
+# a session at once (`gkd_secret_service_get_pkcs11_session`).
 echo "--- the exams, the models and the rehearsals with a sealed ledger"
 for suite in "${suites[@]}"; do
-  MANDATE_TEST_SEALED=1 timeout 1200 "$(program "$suite")" | tee "$work/out"
+  MANDATE_TEST_SEALED=1 timeout 1200 "$(program "$suite")" --test-threads=1 | tee "$work/out"
   grep -q 'test result: ok. [1-9]' "$work/out"
 done
 echo "--- started again, locked"
