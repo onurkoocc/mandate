@@ -436,7 +436,7 @@ fn a_model_outside_is_tried_after_one_signature_and_writes_after_another() {
     desk.ends(4, &SUPERVISED);
 
     person(&desk, &to("lmstudio/second"), &["yes"]);
-    let refused = desk.ends(4, &["rehearse", "bills.mdt"]);
+    let refused = desk.ends(3, &["rehearse", "bills.mdt"]);
     assert!(refused.to_canonical().contains("egress_not_approved"));
     let refused = desk.ends(3, &["approve", "bills.mdt", "--mode", "live"]);
     assert_eq!(error(&refused), "retest_needed");
@@ -624,6 +624,128 @@ fn a_run_that_a_wrong_map_cannot_compare_is_named_and_not_asked_again() {
     desk.ends(4, &next.split(' ').collect::<Vec<_>>());
     assert_eq!(model.service.questions(), 2);
     assert_eq!(list(&desk.ok(&["status"]), "runs").len(), 1);
+}
+
+fn runs_of(desk: &Desk) -> Vec<String> {
+    let runs = desk.ok(&["status"]);
+    let runs = list(&runs, "runs").iter();
+    runs.map(|one| text(one, "run").to_owned()).collect()
+}
+
+#[test]
+fn a_rehearsal_that_a_person_leaves_names_its_run_and_asks_no_model_again() {
+    let desk = desk();
+    let model = changing(&desk);
+    model.change();
+    desk.ok(&model.bind());
+    let args = [&REHEARSE[..], &MONTH].concat();
+    let (code, screen) = desk.person(&args, &["key", "1", "no"]);
+    assert_eq!(code, 4, "{screen}");
+    assert!(screen.contains("What you noted before"), "{screen}");
+    assert!(!screen.contains("Nothing was decided"), "{screen}");
+    let run = runs_of(&desk).remove(0);
+    let next = format!("rehearse bills.mdt --run {run} --key finished.csv --map map.json");
+    assert!(screen.contains(&next), "{screen}");
+    let again: Vec<&str> = next.split(' ').collect();
+    let (code, screen) = desk.person(&again, &["no"]);
+    assert_eq!(code, 4, "{screen}");
+    assert!(screen.contains("Nothing was decided"), "{screen}");
+    assert!(screen.contains(&next), "{screen}");
+    person(&desk, &again, &["yes"]);
+    assert_eq!(model.service.questions(), 2);
+    assert_eq!(runs_of(&desk).len(), 1);
+}
+
+#[test]
+fn a_person_who_leaves_the_first_of_two_months_is_told_the_run_of_each() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    for month in ["month=2026-06", "month=2026-07"] {
+        desk.ends(4, &[&REHEARSE[..], &["--set", month]].concat());
+    }
+    model.change();
+    desk.ok(&model.bind());
+    let (code, screen) = desk.person(&["rehearse", "bills.mdt"], &["no"]);
+    assert_eq!(code, 4, "{screen}");
+    let asked = model.service.questions();
+    let runs = runs_of(&desk);
+    assert_eq!(runs.len(), 4);
+    for run in &runs[2..] {
+        assert!(
+            screen.contains(&format!("rehearse bills.mdt --run {run}")),
+            "{screen}"
+        );
+        person(&desk, &["rehearse", "bills.mdt", "--run", run], &["yes"]);
+    }
+    assert_eq!(model.service.questions(), asked);
+}
+
+#[test]
+fn kept_months_end_with_the_code_of_what_came_of_them() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    let of = |month: &'static str| [&REHEARSE[..], &["--set", month]].concat();
+    person(&desk, &of("month=2026-06"), &["yes"]);
+    desk.write("bills/c.txt", "Bill c. Net 200,00 TRY. Total 240,00 TRY.");
+    person(&desk, &of("month=2026-07"), &["yes"]);
+    std::fs::remove_file(desk.path("bills/c.txt")).unwrap();
+    let asked = model.service.questions();
+    let small = model_at("ollama", "small:1", &model.at, Some(DIGEST));
+    examined(&desk, &small, Some("blanks"));
+    let refused = desk.ends(3, &["rehearse", "bills.mdt"]);
+    for month in list(&refused, "months") {
+        assert_eq!(text(month, "error"), "model_not_qualified");
+    }
+    assert_eq!(model.service.questions(), asked);
+    examined(&desk, &small, None);
+
+    let version = |name: &str, from: &str, to: &str| {
+        assert!(PROGRAM.contains(from));
+        desk.write(name, PROGRAM.replacen(from, to, 1));
+        desk.ok(&["adapter", "pin", name]);
+        let mut bind = model.bind();
+        bind[1] = name;
+        desk.ok(&bind);
+    };
+    let read = "  let r = infer_each";
+    let few = format!("  if len(d.rows) < 3 {{ stop \"too few\" }}\n{read}");
+    version("few.mdt", read, &few);
+    let done = desk.ends(5, &["rehearse", "few.mdt"]);
+    let failed = list(&done, "months").iter();
+    let failed: Vec<&Json> = failed
+        .filter(|month| get(month, "shown") == &Json::Bool(false) && has(month, "error"))
+        .collect();
+    assert_eq!(failed.len(), 1, "{done:?}");
+    let told = text(failed[0], "message");
+    assert!(
+        runs_of(&desk).iter().any(|run| told.contains(run.as_str())),
+        "{told}"
+    );
+    let mut alone = of("month=2026-08");
+    alone[1] = "few.mdt";
+    let failed = desk.ends(5, &alone);
+    let run = runs_of(&desk).pop().unwrap();
+    let told = text(get(&failed, "error"), "message");
+    assert!(told.contains(&format!("The run {run} failed")), "{told}");
+
+    let (total, sum) = (r#"total: Money<TRY> "Total""#, r#"total: Money<TRY> "Sum""#);
+    version("sum.mdt", total, sum);
+    let done = desk.ends(5, &["rehearse", "sum.mdt"]);
+    for month in list(&done, "months") {
+        assert_eq!(text(month, "error"), "not_compared", "{done:?}");
+        assert!(text(month, "message").contains("--run"), "{done:?}");
+    }
+    desk.write("wrong.json", MAP.replace(r#""Set""#, r#""Group""#));
+    let run = runs_of(&desk).remove(0);
+    let mut laid = [&REHEARSE[..], &["--run", &run]].concat();
+    laid[5] = "wrong.json";
+    assert_eq!(error(&desk.ends(5, &laid)), "not_compared");
+}
+
+fn has(json: &Json, name: &str) -> bool {
+    matches!(json, Json::Object(all) if all.contains_key(name))
 }
 
 #[test]

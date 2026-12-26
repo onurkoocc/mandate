@@ -683,7 +683,7 @@ pub(crate) const SENTENCES: &[(&str, &str)] = &[
     ),
     (
         "rehearsal_cut_off",
-        "The process of the run ended without an answer. `status` shows whether a run was started. Rehearse again.",
+        "The process of the run ended without an answer. `status` shows whether a run was started. If one was, go on with it: `resume RUN`, and then the same command with `--run RUN`. If none was, rehearse again.",
     ),
     (
         "repeated_column",

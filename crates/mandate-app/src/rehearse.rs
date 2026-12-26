@@ -56,6 +56,23 @@ impl Wish<'_> {
         }
         told
     }
+
+    fn again(&self, fresh: &Fresh) -> String {
+        let month = fresh.month.as_ref();
+        let month = month.map_or("The month".to_owned(), |month| {
+            format!("Month {}", month.id)
+        });
+        match &fresh.run {
+            Some(run) => format!(
+                "{month} is not read yet. Its run {run} has succeeded and is kept. To see it again, do not run the month again, but lay the run beside your table: {}\nThat asks no model and counts as another attempt.",
+                self.with_run(run)
+            ),
+            None => format!(
+                "{month} is not read yet. Its result is kept, and is shown again without asking a model for it: rehearse {}",
+                self.program
+            ),
+        }
+    }
 }
 
 /// What a rehearsal came to.
@@ -449,7 +466,10 @@ fn apart_run(request: &Json) -> Result<Json, Fail> {
         });
     }
     if text(&came, "run").is_empty() {
-        return Err(Fail::named("rehearsal_cut_off"));
+        return Err(Fail {
+            code: code::STORAGE,
+            ..Fail::named("rehearsal_cut_off")
+        });
     }
     Ok(came)
 }
@@ -910,24 +930,26 @@ impl Session {
     ) -> Result<Came, Fail> {
         let mut told = String::new();
         let mut all = Vec::new();
-        let mut is_over = true;
-        let mut is_unread = false;
+        let mut code = code::DONE;
+        let mut left: Option<Fail> = None;
+        let mut unread = Vec::new();
         for note in self.local.take_notes() {
             let _ = writeln!(told, "Note: {}", harmless_name(&note));
         }
         for (id, turn) in turns {
             let json = match turn {
                 Err(fail) => {
-                    is_over = false;
+                    code = code.max(fail.code);
                     let _ = writeln!(told, "Month {id}: {} [{}]", fail.message, fail.reason);
                     object([
                         ("error", word(&fail.reason)),
+                        ("message", word(&fail.message)),
                         ("month", word(&id)),
                         ("shown", Json::Bool(false)),
                     ])
                 }
                 Ok(Turn::Waits { run, needs }) => {
-                    is_over = false;
+                    code = code.max(code::WAITS);
                     let next = format!(
                         "{needs} When the run has succeeded, lay it beside the month: {}",
                         wish.with_run(&run)
@@ -940,22 +962,37 @@ impl Session {
                     ])
                 }
                 Ok(Turn::Fresh(fresh)) => {
-                    let shown = self.show_one(package, wish, *fresh, &mut told);
-                    let (json, is_shown) = shown.map_err(|fail| match fail.reason.as_str() {
-                        "left" => Fail {
-                            code: code::WAITS,
-                            ..fail
-                        },
-                        _ => fail,
-                    })?;
-                    is_over &= is_shown;
-                    is_unread |= !is_shown;
+                    let again = wish.again(&fresh);
+                    let shown = if left.is_none() {
+                        self.show_one(package, wish, *fresh, &mut told)
+                    } else {
+                        Ok((NULL, false))
+                    };
+                    let (json, is_shown) = shown.unwrap_or_else(|fail| {
+                        if fail.reason != "left" {
+                            code = code.max(fail.code);
+                        }
+                        left = Some(fail);
+                        (NULL, false)
+                    });
+                    if !is_shown {
+                        code = code.max(code::WAITS);
+                        unread.push(again);
+                    }
                     json
                 }
             };
             all.push(json);
         }
-        let next = if !is_unread {
+        if let Some(left) = left {
+            let _ = write!(told, "{}", unread.join("\n"));
+            return Err(Fail {
+                code,
+                message: format!("{}\n{told}", left.message),
+                ..left
+            });
+        }
+        let next = if unread.is_empty() {
             NULL
         } else {
             let next = format!(
@@ -966,7 +1003,7 @@ impl Session {
             word(next)
         };
         Ok(Came {
-            code: if is_over { code::DONE } else { code::WAITS },
+            code,
             told,
             json: object([("months", Json::List(all)), ("next", next)]),
         })
@@ -1017,6 +1054,7 @@ impl Session {
             return Ok((json(kept, &fresh.sample, false), false));
         }
         let mut whole = String::new();
+        let mut is_noted = false;
         let map = hex_of(&fresh.files.map);
         if kept.is_none_or(|month| month.about.map != map) {
             let _ = writeln!(
@@ -1062,12 +1100,19 @@ impl Session {
                     "say that whoever writes the program gets to know what differs",
                 ));
             }
-            let choice = choose(&choices)?;
+            let choice = choose(&choices).map_err(|fail| {
+                if is_noted && fail.reason == "left" {
+                    let told = "You left. What you noted before that is kept.";
+                    return Fail::new("left", told);
+                }
+                fail
+            })?;
             match choices.get(choice).map(|(choice, _)| *choice) {
                 Some("key") => {
                     let said = listen("The number of the difference\n> ")?;
                     let nth = said.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
                     let one = nth.and_then(|nth| comparison.differences.get(nth));
+                    is_noted |= one.is_some() && month.is_some();
                     let told = if let Some(one) = one {
                         let noted = sample.say_key_is_wrong(&comparison, &one.id());
                         noted.map_err(|fault| not_compared(&fault, true))?;
@@ -1084,7 +1129,10 @@ impl Session {
                     };
                     tell(&harmless(&told))?;
                 }
-                Some("share") => sample.blind = false,
+                Some("share") => {
+                    sample.blind = false;
+                    is_noted |= month.is_some();
+                }
                 _ => break,
             }
             if let Some(month) = &month {
@@ -1129,9 +1177,13 @@ fn request(wish: &Wish<'_>, input: &Json, paths: &BTreeMap<String, PathBuf>) -> 
 
 impl Files {
     fn compared(&self, is_person: bool) -> Result<(Map, Comparison), Fail> {
-        let map = Map::read(&self.map).map_err(|fault| not_compared(&fault, true))?;
+        let of_run = |fail: Fail| Fail {
+            code: code::FAILED,
+            ..fail
+        };
+        let map = Map::read(&self.map).map_err(|fault| of_run(not_compared(&fault, true)))?;
         let comparison = compare(&map, file(&self.key), file(&self.result));
-        let comparison = comparison.map_err(|fault| not_compared(&fault, is_person))?;
+        let comparison = comparison.map_err(|fault| of_run(not_compared(&fault, is_person)))?;
         Ok((map, comparison))
     }
 }
