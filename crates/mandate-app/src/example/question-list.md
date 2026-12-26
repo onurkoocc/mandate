@@ -8,12 +8,17 @@ are made up.
 
 In this folder, in an interactive terminal:
 
+    mandate ledger new --plain
     mandate key new me
     mandate bind question-list.mdt --role payroll=me --in sheets=overtime.xlsx --in staff=staff.xlsx --out results=results
     mandate approve question-list.mdt --mode supervised
     mandate run question-list.mdt --mode supervised --set month=2026-07
     mandate decide RUN
     mandate why RUN --row 2 --sheet Pay
+
+The first line makes a ledger that is not encrypted, for a computer without a key
+store: macOS, or Linux without a desktop. Leave it out elsewhere. Where
+`mandate` is not found, write its whole path.
 
 - **Rows that were not read.** One entry of S-03 has the letter O in its date.
   A total without it would look right and be too small. So S-03 gets no pay and
