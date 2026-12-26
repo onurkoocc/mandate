@@ -497,6 +497,27 @@ fn what_a_person_is_asked_is_stored_in_the_form_of_the_page() {
 }
 
 #[test]
+fn an_enum_value_is_stored_by_its_label_and_none_as_null() {
+    let rows = match rows(CLAIMS) {
+        Sight::List(rows) => rows,
+        other => vec![other],
+    };
+    let stored = Request::Sample { rows, of: 2 }.to_json().to_canonical();
+    assert_eq!(
+        stored,
+        concat!(
+            r#"{"ask":"sample","of":2,"rows":[{"fields":[{"label":"Number","value":"C-1"},"#,
+            r#"{"label":"Amount","value":{"$currency":"TRY","$money":"1250.5"}},"#,
+            r#"{"label":"day","value":{"$date":"2026-12-31"}},{"label":"state","value":"Still open"}],"#,
+            r#""from":{"$source":[{"input":"claims","name":"claims.csv","row":2}]}},"#,
+            r#"{"$inferred":{"fields":[{"label":"Number","value":""},"#,
+            r#"{"label":"Amount","value":{"$currency":"TRY","$money":"3"}},"#,
+            r#"{"label":"day","value":null},{"label":"state","value":"closed"}]}}]}"#
+        )
+    );
+}
+
+#[test]
 fn what_no_card_can_show_gets_no_card() {
     let papers = twice().with("model", LOCAL);
     let is_shown = |papers: Papers| papers.card().is_some();

@@ -37,7 +37,8 @@ const framed = (value) => Buffer.from(`${value.format}\n${canon(value)}`);
 const digest = (value) => tagged(sha(framed(value)));
 const commitTo = (of, salt, value) => digest({ format: "mandate/commitment/1.0", of, salt, value });
 
-const isTime = (t) => { const d = new Date(t); return !Number.isNaN(d.getTime()) && d.toISOString() === t; };
+const isTime = (t) => { const d = new Date(t); return !Number.isNaN(d.getTime()) && d.getTime() >= YEAR_ONE && d.toISOString() === t && t.length === 24; };
+const YEAR_ONE = Date.parse("0001-01-01T00:00:00.000Z");
 function shapeFault(schema, v, file) {
   if (schema === true) return null;
   let fault = null;
@@ -49,7 +50,7 @@ function shapeFault(schema, v, file) {
     for (const p of path.split("/").slice(1)) target = target[p];
     fault = shapeFault(target, v, doc);
     if (fault) return fault;
-    if (path === "/$defs/time" && !isTime(v)) return "time";
+    if (/^[/][$]defs[/][tT]ime$/.test(path) && !isTime(v)) return "time";
   }
   if ("const" in schema && v !== schema.const) return "shape";
   if (schema.enum && !schema.enum.includes(v)) return "shape";
@@ -397,6 +398,8 @@ function verifySteps(bytes, trust) {
   });
   events.forEach((e) => cite(e.data, e.seq));
   by.evidence.forEach((l) => cite(l.record, null));
+  const { defs } = by.package[0].program;
+  const places = Object.keys(defs).filter((name) => ["input", "output"].includes(defs[name]?.kind));
   const erasedAt = new Map();
   events.filter((e) => e.type === "payload_erased").forEach((e) => {
     if (!sorted(e.data.commits) || !e.data.commits.some((c) => cited.has(c))) throw new Refusal("erasure_mismatch", e.seq);
@@ -418,11 +421,16 @@ function verifySteps(bytes, trust) {
     if (commitTo(p.of, p.salt, p.value) !== p.commit) throw new Refusal("payload_mismatch", slot.seq);
     if (p.data !== null && tagged(sha(unb64(p.data))) !== p.value) throw new Refusal("payload_mismatch", slot.seq);
     if (p.of === "card" ? typeof p.value !== "string" : p.of === "file" && !/^sha256:[0-9a-f]{64}$/.test(p.value)) throw new Refusal("payload_mismatch", slot.seq);
-    if ((p.of === "tariff" && !isTariff(p.value)) || (p.of === "manifest" && !isManifest(p.value))) throw new Refusal("payload_mismatch", slot.seq);
+    if ((p.of === "tariff" && !isTariff(p.value)) || (p.of === "manifest" && !(isManifest(p.value) && setEq(Object.keys(p.value.paths), places)))) throw new Refusal("payload_mismatch", slot.seq);
     if (p.of === "file" && p.data === null) tally.digest_only += 1;
     payload.set(p.commit, p.value);
   }
   for (const [c, s] of cited) if (!by.payload.some((p) => p.commit === c)) throw new Refusal("payload_missing", s.seq);
+
+  for (const e of events.filter((x) => x.type === "command_dispatched" && x.data.kind === "infer")) {
+    const request = payload.get(e.data.request.commit);
+    if (request !== undefined && !isAsking(request)) throw new Refusal("payload_mismatch", e.seq);
+  }
 
   const contracts = contractsOf(by.package[0].program);
   const evidence = new Map();
@@ -478,6 +486,7 @@ function costFits(cost, { kind, at, request, tariffs }, limits) {
   const unit = 10n ** 18n;
   return cents(cost.spend[paid[0]]) === ((exact + unit - 1n) / unit) * 10n ** 12n;
 }
+const unitsOf = (x) => [...["asks", "seconds", "steps", "tokens"].filter((k) => x[k] !== undefined).map((k) => [k, BigInt(x[k])]), ...Object.entries(x.spend ?? {}).map(([k, n]) => [k, cents(n)])];
 function contractsOf(program) {
   return (x, method, role = null) => {
     const definition = Object.hasOwn(program.defs, x.contract) ? program.defs[x.contract] : null;
@@ -534,6 +543,10 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
   const tariffs = [];
   const calls = new Map();
   const owed = new Set();
+  const inUse = new Map();
+  const use = (x, sign) => unitsOf(x).forEach(([k, n]) => inUse.set(k, (inUse.get(k) ?? 0n) + sign * n));
+  let asks = 0;
+  let sample = null;
   let unchecked = 0;
   const protection = { authenticator: 0, software: 0 };
   let notes = 0;
@@ -590,6 +603,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need([...actions.values()].every((a) => a.done) && (state !== "succeeded" || unknown === 0), "open_action_at_end");
         for (const c of commands.values()) need(c.state !== "dispatched" || Object.keys(c.reserved).length === 0, "open_command_at_end");
         need(state !== "succeeded" || !unjudged(), "evidence_missing");
+        need(state !== "succeeded" || sample !== "open", "sample_refused");
         if (state === "succeeded") need([...commands.values()].every((c) => ["succeeded", "failed"].includes(c.state)) && [...maps.values()].every((m) => m === null), "open_command_at_end");
         endedAt = e.at;
       }
@@ -602,6 +616,8 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
       need(costFits(d.cost, calls.get(call), limits), "cost_mismatch");
       if (d.cost === null) return;
       owed.delete(call);
+      use(calls.get(call).reserved, -1n);
+      use(d.cost, 1n);
       if (calls.get(call).kind === "infer" && !isKnown(calls.get(call))) unchecked += 1;
     };
     const w = waits.get(d.command);
@@ -627,8 +643,9 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need(d.attempt === (c?.attempt ?? 0) + 1, "command_order");
         need(!c || ["throttled", "lost"].includes(c.state) || (c.state === "dispatched" && Object.keys(c.reserved).length === 0), "command_order");
         const request = payload.get(d.request.commit);
-        need(d.kind !== "infer" || request === undefined || isAsking(request), "payload_mismatch");
-        calls.set(call, { kind: d.kind, at: e.at, request, tariffs: [...tariffs] });
+        need(worked < limits.seconds * 1000 && unitsOf(d.reserved).every(([k, n]) => (inUse.get(k) ?? 0n) + n <= (new Map(unitsOf(limits)).get(k) ?? Infinity)), "limits_mismatch");
+        use(d.reserved, 1n);
+        calls.set(call, { kind: d.kind, reserved: d.reserved, at: e.at, request, tariffs: [...tariffs] });
         if (d.kind === "infer") owed.add(call);
         commands.set(d.command, { state: "dispatched", attempt: d.attempt, reserved: d.reserved, charges: c?.charges ?? new Set() });
         break;
@@ -640,7 +657,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         if (d.cost === null) { c.charges.add(d.attempt); owed.add(call); }
         charge();
         break;
-      case "command_throttled": need(c?.state === "dispatched" && c.attempt === d.attempt, "command_order"); c.state = "throttled"; owed.delete(call); break;
+      case "command_throttled": need(c?.state === "dispatched" && c.attempt === d.attempt, "command_order"); c.state = "throttled"; owed.delete(call); use(c.reserved, -1n); break;
       case "charge_possible":
         need(c?.state === "dispatched" && c.attempt === d.attempt && same(c.reserved, d.reserved), "command_order");
         c.state = "lost"; c.charges.add(d.attempt); owed.add(call);
@@ -655,7 +672,13 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need(!w && roles.has(d.role) && (d.kind !== "budget" || d.role === accepted.owner), "wait_order");
         need(d.kind === "reconcile" ? actions.get(d.action)?.open.size > 0 : d.action === null || (d.kind === "approve" && actions.has(d.action)), "wait_order");
         need((d.about !== null) === (d.kind === "approve" && d.action === null), "wait_order");
+        if (d.kind === "answer" && payload.get(d.request.commit)?.ask === "sample") {
+          need(sample === null && d.role === accepted.owner, "wait_order");
+          sample = "open";
+        }
         need(d.about === null || contracts(d.about, "human", d.role), "contract_mismatch");
+        if (d.kind === "budget" || d.about !== null || (d.kind === "answer" && payload.get(d.request.commit)?.ask === "question")) asks += 1;
+        need(limits.asks === undefined || asks <= limits.asks, "limits_mismatch");
         waits.set(d.command, { ...d, open: true, hash: e.hash, cards: [], visits: actions.get(d.action)?.visits });
         break;
       case "card_shown": need(w?.open, "wait_order"); w.cards.push({ ...d.card, revision: e.revision }); break;
@@ -668,6 +691,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need(card.revision === e.revision, "shown_mismatch");
         w.open = false;
         received.set(d.decision, { record: r, wait: w, spent: false });
+        if (w.kind === "answer" && payload.get(w.request.commit)?.ask === "sample" && [true, undefined].includes(payload.get(d.payload?.commit))) sample = "passed";
         if (r.kind === "decline" && w.action !== null) actions.get(w.action).declined = true;
         if (r.kind === "reconcile" && r.terms.answer !== "not_applied") actions.get(w.action).settled = true;
         break;
@@ -692,6 +716,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
       case "action_prepared":
         need(!a, "action_order");
         need(d.evidence.every((id) => proved.has(id)), "evidence_missing");
+        need(worked < limits.seconds * 1000, "limits_mismatch");
         actions.set(d.command, { ...d, visits: 0, open: new Set(), auths: [], done: false, declined: false, settled: false, lost: new Set() });
         break;
       case "action_authorized": {
@@ -712,6 +737,7 @@ function replay(events, header, trust, decisions, evidence, cited, contracts, ro
         need(!stopping, "send_after_stop");
         need(!a.settled && (a.open.size === 0 || a.retry === "idempotent"), "resend_forbidden");
         need(!unjudged(), "evidence_missing");
+        need(sample !== "open", "sample_refused");
         need(a.operation === null || (claims.get(a.operation)?.command === d.command && claims.get(a.operation).params === a.params.commit), "claim_missing");
         need(!reused.has(a.operation), "claim_order");
         a.visits += 1; a.open.add(d.visit);
@@ -783,6 +809,7 @@ const bill = (usd, kinds) => {
 };
 const SMALL = bill("0.0006", { input: 100, output: 20 });
 const requestOf = (kind, text, action, about) => {
+  if (kind === "sample") return { ask: "sample", rows: [{ no: "A-1" }], of: 1 };
   if (kind === "budget") return { ask: "budget", dimension: "spend", limits: [{ name: "spend", currency: "USD", amount: { $dec: "1" } }], used: [{ name: "spend", currency: "USD", amount: { $dec: "1" } }] };
   if (kind === "reconcile") return { ask: "reconcile", output: "Reports", file: "made-up.xlsx", shown: [] };
   if (about !== null) return { ask: "criterion", label: text, shown: [] };
@@ -880,10 +907,10 @@ function envelopeOf(record, signer, how = {}) {
 }
 
 class Run {
-  constructor({ name = "run", mode = "live", ledger = LEDGER, retention = null, limits = { asks: 5, seconds: 1800, spend: { USD: "2" }, tokens: 200000 }, features = [], source = MAIN, owner = "owner", assurance = source.document.assurance, workflow = "MatchInvoices" } = {}) {
+  constructor({ name = "run", mode = "live", ledger = LEDGER, retention = null, limits = { asks: 5, seconds: 1800, spend: { USD: "2" }, tokens: 200000 }, features = [], source = MAIN, owner = "owner", assurance = source.document.assurance, workflow = "MatchInvoices", paths = { invoices: "C:/made-up/invoices", reports: "C:/made-up/reports" } } = {}) {
     Object.assign(this, { source, owner, package: source.package, ledger, mode, events: [], anchors: [], decisions: [], evidence: [], payloads: new Map(), now: T0, revision: 0, salts: 0, nonces: 0, name, waits: {}, limits });
     this.run = `run_${seed(name).toString("hex").slice(0, 32)}`;
-    this.ev("run_accepted", { features, package: this.package, binding: BINDING, workflow, owner, mode, trigger: "manual", assurance, limits, input: this.slot("input", { month: { $month: "2026-11" } }), manifest: this.slot("manifest", { paths: { invoices: "C:/made-up/invoices", reports: "C:/made-up/reports" } }), retention_days: retention });
+    this.ev("run_accepted", { features, package: this.package, binding: BINDING, workflow, owner, mode, trigger: "manual", assurance, limits, input: this.slot("input", { month: { $month: "2026-11" } }), manifest: this.slot("manifest", { paths }), retention_days: retention });
   }
   slot(of, value, bytes = null, cls = "confidential") {
     this.salts += 1;
@@ -950,9 +977,9 @@ class Run {
     this.ev("evidence_recorded", { evidence: id, command, contract: record.contract, criterion, method, passed, decision });
     return id;
   }
-  open(command, kind, text, { action = null, minutes = 60, hidden = 0, role = "accounting", unseen = false, about = null } = {}) {
+  open(command, kind, text, { action = null, minutes = 60, hidden = 0, role = "accounting", unseen = false, about = null, sample = false } = {}) {
     const deadline = minutes === null ? null : time(this.now + minutes * 60000);
-    const e = this.ev("wait_opened", { command, kind, role, action, about, request: this.slot("request", requestOf(kind, text, action, about)), deadline });
+    const e = this.ev("wait_opened", { command, kind, role, action, about, request: this.slot("request", requestOf(sample ? "sample" : kind, text, action, about)), deadline });
     const w = { subject: this.events.at(-1).hash, deadline, role };
     this.waits[command] = w;
     this.hold ??= [];
@@ -1452,7 +1479,54 @@ function journalCases() {
   no("tariff-out-of-range", "A price has more digits than a decimal can have.", "payload_mismatch", priced("tariff-range", [{ ...TARIFF, bands: [{ ...TARIFF.bands[0], input: "9".repeat(45) }] }], () => {}), 2);
   no("manifest-of-other-form", "The value under a manifest does not say where the paths stand.", "payload_mismatch", changed(simple("manifest-form", () => {}, dryly), (l) => { const p = l.find((x) => x.of === "manifest"); p.value = { invoices: "C:/made-up/invoices" }; const e = l.find((x) => x.line === "event").event.data.manifest; const old = p.commit; p.commit = commitTo("manifest", p.salt, p.value); e.commit = p.commit; rehash(l, 1); chained(l); const at = l.findIndex((x) => x.line === "payload"); l.push(...l.splice(at).sort((a, b) => (a.commit < b.commit ? -1 : 1))); if (old === p.commit) throw new Error("the same commitment"); }), 1);
 
-  fails("accepted-twice", "A run is accepted a second time.", "run_order", (x) => x.ev("run_accepted", { ...copy(x.events[0].event.data), input: x.slot("input", null), manifest: x.slot("manifest", { paths: {} }) }));
+  const placed = (name, why, paths) => no(name, why, "payload_mismatch", new Run({ name, ...dryly, paths }), 1);
+  placed("manifest-without-a-name", "The manifest does not say where the output of the program is.", { invoices: "C:/made-up/invoices" });
+  placed("manifest-with-more", "The manifest names a place that the program does not have.", { invoices: "C:/made-up/invoices", reports: "C:/made-up/reports", archive: "C:/made-up/archive" });
+  placed("manifest-names-a-role", "The manifest names a role of the program beside its input and its output.", { invoices: "C:/made-up/invoices", reports: "C:/made-up/reports", owner: "C:/made-up/owner" });
+  no("tariff-of-no-day", "A tariff was read on a day that does not exist.", "payload_mismatch", priced("tariff-day", [{ ...TARIFF, as_of: "2026-02-30T00:00:00.000Z" }], () => {}), 2);
+  no("tariff-of-year-zero", "A tariff was read in the year 0000, which no document can name.", "payload_mismatch", priced("tariff-year", [{ ...TARIFF, as_of: "0000-01-01T00:00:00.000Z" }], () => {}), 2);
+  no("odd-request-and-forged-evidence", "Two faults: the request of a model is null, and a record of evidence was not signed by the ledger. The payloads are checked first.", "payload_mismatch", changed(simple("two-faults", (x) => { x.command("/one", "infer", null, undefined, null, { reserved: { spend: { USD: "1" } } }); x.prove("/c", "amount", "static", true); }, dryly), (l) => { l.find((x) => x.line === "evidence").sig = b64(strangeKey.sign(Buffer.from("made-up"))); }), 5);
+
+  const checked = (name, answer, end, options) => simple(name, (x) => { x.open("/sample", "answer", "Bu satırlar doğru mu?", { role: "owner", sample: true }); x.pause(["/sample"]); x.decide("/sample", "answer", "es256", answer); x.ev("run_running"); end(x); }, options);
+  const written = (x) => { prepared(x); send(x); };
+  const hide = (x, of) => { x.payloads.forEach((p) => { if (p.of === of) x.wipe(p.commit, "withheld"); }); return x; };
+  ok("sample-accepted", "The owner says that the rows are right. Then the run writes.", checked("sample-yes", true, written), { state: "running" });
+  ok("sample-refused", "The owner says that the rows are wrong. The run writes nothing and fails.", checked("sample-no", false, (x) => x.ev("run_failed", { fault: "sample_refused", command: "/sample", detail: null })), { state: "failed" });
+  last("sample-refused-and-written", "The owner says that the rows are wrong, and the run writes.", "sample_refused", checked("sample-no-write", false, written));
+  last("sample-refused-and-succeeded", "The owner says that the rows are wrong, and the run ends as succeeded.", "sample_refused", checked("sample-no-end", false, succeed, dryly));
+  ok("sample-answer-withheld", "The same with the answer withheld: a reader cannot tell.", hide(checked("sample-hidden", false, succeed, dryly), "decision_payload"), { state: "succeeded", payloads_withheld: 1 });
+  ok("sample-request-withheld", "The same with the question withheld: a reader cannot tell it from one of the program.", hide(checked("sample-asked", false, succeed, dryly), "request"), { state: "succeeded", payloads_withheld: 1 });
+  last("sample-answered-in-words", "The owner answers the check of the rows with a text and not with true or false, and the run writes.", "sample_refused", checked("sample-words", "no", written));
+  fails("sample-open-and-written", "The run writes while the check of the rows has no answer.", "sample_refused", (x) => { x.open("/sample", "answer", "Bu satırlar doğru mu?", { role: "owner", sample: true }); written(x); });
+  fails("sample-expired-and-succeeded", "Nobody answers the check of the rows in time, and the run ends as succeeded.", "sample_refused", (x) => { x.open("/sample", "answer", "Bu satırlar doğru mu?", { role: "owner", minutes: 5, sample: true }); x.pause(["/sample"]); x.ev("wait_expired", { command: "/sample" }, { wait: 6 * 60000 }); x.ev("run_running"); succeed(x); }, dryly);
+  fails("sample-of-other-role", "The check of the rows is put to another role than the owner.", "wait_order", (x) => x.open("/sample", "answer", "Bu satırlar doğru mu?", { sample: true }));
+  fails("sample-asked-twice", "The check of the rows is opened a second time.", "wait_order", (x) => ["/sample", "/sample2"].forEach((at) => x.open(at, "answer", "Bu satırlar doğru mu?", { role: "owner", sample: true })));
+  ok("question-answered-no", "A question of the program is answered with false, and the run goes on.", simple("question-no", (x) => { x.open("/ask", "answer", "Yine de yazılsın mı?"); x.pause(["/ask"]); x.decide("/ask", "answer", "ed25519", false); x.ev("run_running"); written(x); }), { state: "running" });
+
+  const few = (asks) => ({ limits: { asks, seconds: 1800, spend: { USD: "2" }, tokens: 200000 } });
+  const asksAll = (x) => { prepared(x); x.open("/ask", "answer", "Bir?"); x.open("/v/person", "approve", "Uygun mu?", { about: x.about("/v", "Seen", "seen") }); x.open("/budget", "budget", "Sınır artsın mı?", { role: "owner" }); x.open("/sample", "answer", "Bu satırlar doğru mu?", { role: "owner", sample: true }); x.open("/a/authorize", "approve", "Gönderilsin mi?", { action: "/a" }); };
+  ok("asks-used-up", "Three questions count against three: the check of the rows and the permission to write do not.", simple("asks-three", asksAll, few(3)), { state: "running" });
+  fails("asks-over-limit", "The program asks a second question and may ask one.", "limits_mismatch", (x) => { x.open("/ask", "answer", "Bir?"); x.open("/ask2", "answer", "İki?"); }, few(1));
+  fails("asks-over-limit-by-criterion", "The question about a criterion is one more than the run may ask.", "limits_mismatch", (x) => { x.open("/ask", "answer", "Bir?"); x.open("/v/person", "approve", "Uygun mu?", { about: x.about("/v", "Seen", "seen") }); }, few(1));
+  fails("asks-over-limit-by-budget", "The question about the budget is one more than the run may ask.", "limits_mismatch", (x) => { x.open("/ask", "answer", "Bir?"); x.open("/budget", "budget", "Sınır artsın mı?", { role: "owner" }); }, few(1));
+  ok("asks-withheld", "What was asked is withheld, so a question of the program cannot be told from the check of the rows and is not counted.", hide(simple("asks-hidden", (x) => { x.open("/ask", "answer", "Bir?"); x.open("/ask2", "answer", "İki?"); }, few(1)), "request"), { state: "running", payloads_withheld: 2 });
+
+  const holds = (x, command, reserved, attempt = 1) => x.command(command, "infer", asking(), undefined, null, { attempt, reserved });
+  ok("reserved-up-to-limit", "A throttled call holds nothing. What a call cost, what a lost one may have cost and what is held for the next make the limit.", simple("reserved-all", (x) => { holds(x, "/one", { spend: { USD: "2" } }); x.ev("command_throttled", { command: "/one", attempt: 1 }); holds(x, "/one", { spend: { USD: "0.9994" } }, 2); x.ev("charge_possible", { command: "/one", attempt: 2, reserved: { spend: { USD: "0.9994" } } }); x.command("/two", "infer", asking(), {}, SMALL, { reserved: { spend: { USD: "1" } } }); holds(x, "/three", { spend: { USD: "1" } }); }, dryly), { state: "running" });
+  fails("reserved-over-limit", "One call holds more money than the run may spend.", "limits_mismatch", (x) => holds(x, "/one", { spend: { USD: "2.000001" } }), dryly);
+  fails("reserved-tokens-over-limit", "One call holds more tokens than the run may use.", "limits_mismatch", (x) => holds(x, "/one", { tokens: 200001 }), dryly);
+  fails("reserved-over-rest", "The call before has cost a part of the limit, and the next holds all of it.", "limits_mismatch", (x) => { answered(x); holds(x, "/two", { spend: { USD: "2" } }); }, dryly);
+  fails("reserved-after-possible-charge", "A lost call may have cost a part of the limit, and the next holds all of it.", "limits_mismatch", (x) => { possible(x); holds(x, "/two", { spend: { USD: "1.000001" } }); }, dryly);
+  fails("reserved-beside-open-call", "Two calls at the same time hold more than the limit.", "limits_mismatch", (x) => { paid(x); holds(x, "/two", { spend: { USD: "1.000001" } }); }, dryly);
+
+  const timed = { limits: { asks: 5, seconds: 60, spend: { USD: "2" }, tokens: 200000 } };
+  const silent = (x, ms) => x.ev("violation", { command: null, code: "made_up", detail: null }, { wait: ms });
+  const read = (x) => x.ev("command_dispatched", { command: "/read", attempt: 1, kind: "file", request: x.slot("request", { file: "F-1.xml" }), reserved: {} });
+  ok("called-before-time-used-up", "A step begins one second before the time is used up and ends after it.", simple("time-left", (x) => { silent(x, 58000); read(x); x.ev("command_completed", { command: "/read", attempt: 1, outcome: "succeeded", fault: null, result: x.slot("result", {}), cost: {} }, { wait: 5000 }); }, timed), { state: "running" });
+  fails("called-after-time-used-up", "A step begins when the time of the run is used up.", "limits_mismatch", (x) => { silent(x, 59000); read(x); }, timed);
+  fails("prepared-after-time-used-up", "A write is prepared when the time of the run is used up.", "limits_mismatch", (x) => { silent(x, 59000); raw(x); }, timed);
+
+  fails("accepted-twice", "A run is accepted a second time.", "run_order", (x) => x.ev("run_accepted", { ...copy(x.events[0].event.data), input: x.slot("input", null) }));
   last("no-worker", "A run is running and no worker owns it.", "lease_order", (() => { const x = new Run({ name: "no-worker" }); x.approvePackage(); x.ev("run_running"); return x; })());
   ok("live-covers-supervised", "A package that was approved as live runs as supervised.", (() => { const x = new Run({ name: "live-covers", mode: "supervised" }); x.mode = "live"; x.approvePackage(); x.mode = "supervised"; x.start({ skipApproval: true }); return x; })(), { state: "running" });
   fails("waits-for-other", "The run says that it waits for a question that nobody opened.", "wait_order", (x) => { x.open("/ask", "answer", "Bir?"); x.ev("run_waiting", { waits: ["/ask", "/other"] }); });
@@ -1570,6 +1644,7 @@ function journalCases() {
   gone("retention-without-days", "A run without a retention time erases by retention.", "erasure_unauthorized", () => ({}), { retention: null });
   fails("erased-before-end", "A payload is erased while the run works.", "run_order", (x) => { x.ev("payload_erased", { commits: [inputOf(x)], reason: "retention", decision: null, card: null, origin: null }); x.wipe(inputOf(x)); });
   no("erased-of-another", "The list of erased payloads names none of this run.", "erasure_mismatch", (() => { const x = dryRun("of-another", { retention: 30 }); x.ev("payload_erased", { commits: [tagged(seed("another run"))], reason: "retention", decision: null, card: null, origin: null }, { wait: 31 * DAY }); return x; })());
+  last("erased-twice-by-one-decision", "One decision is used for two erasures.", "decision_reused", (() => { const x = fullRun("erased-twice"); x.erase([inputOf(x)]); x.ev("payload_erased", copy(x.events.at(-1).event.data)); return x; })());
   last("erased-own-card", "An erasure removes the card that it names itself.", "erasure_mismatch", (() => {
     const x = dryRun("own-card");
     const card = x.card("1 yük silinecek.");
@@ -1799,7 +1874,7 @@ const EXPORTS_OF = {
   "JNL-4": "wrong-revision",
   "JNL-5": "unknown-event dry-run note-with-odd-slot note-payload-missing",
   "JNL-6": "unknown-feature unknown-export-feature",
-  "JNL-10": "changed-payload changed-salt changed-file card-not-text withheld-as-other-purpose tariff-of-other-form tariff-out-of-range manifest-of-other-form tariff-with-gap tariff-with-overlap",
+  "JNL-10": "changed-payload changed-salt changed-file card-not-text withheld-as-other-purpose tariff-of-other-form tariff-out-of-range manifest-of-other-form manifest-without-a-name manifest-with-more manifest-names-a-role tariff-of-no-day tariff-of-year-zero tariff-with-gap tariff-with-overlap",
   "JNL-15": "deepest too-deep-payload one-commitment-two-classes",
   "JNL-20": "wrong-state-order accepted-twice begins-running stopped",
   "JNL-21": "event-after-end work-while-waiting erased-before-end",
@@ -1807,9 +1882,13 @@ const EXPORTS_OF = {
   "JNL-23": "old-fence no-worker fence-again revoked-twice revoked-other-lease sent-without-lease",
   "JNL-24": "lost-charge answer-after-possible-charge attempt-skipped called-after-answer answer-of-other-attempt success-without-result success-with-fault failure-without-fault throttled-twice throttled-other-attempt charge-after-answer charge-of-other-attempt charge-of-other-amount settled-twice map-started-twice map-ended-unstarted map-ended-twice map-of-too-many read-again",
   "JNL-25": "expired-early budget-asked-of-other-role role-not-in-program waits-for-other asked-twice reconcile-of-nothing answer-about-action approval-of-nothing card-after-answer answer-after-close expired-after-close expired-without-deadline closed-twice question-left-open",
-  "JNL-26": "no-user-verification wrong-origin unknown-member-key other-revision card-of-earlier-state foreign-decision unseen hidden-field late-decision ended-key decision-reused approval-used-twice reconcile-used-twice",
+  "JNL-26": "no-user-verification wrong-origin unknown-member-key other-revision card-of-earlier-state foreign-decision unseen hidden-field late-decision ended-key decision-reused approval-used-twice reconcile-used-twice erased-twice-by-one-decision",
   "JNL-93": "egress-approved egress-on-used-approval egress-before-start egress-by-supervised-approval egress-below-mode egress-for-other-mode egress-for-other-binding egress-after-approval-ended egress-on-hidden-card egress-is-no-package-approval egress-while-waiting egress-decision-missing",
   "JNL-94": "full hard cost-in-other-band cost-of-every-kind cost-without-tariff cost-of-withheld-request cost-without-kinds cost-of-other-sum cost-without-sum cost-of-other-amount cost-of-other-band cost-finer-than-millionths cost-without-spend cost-in-other-currency cost-in-two-currencies cost-of-other-model cost-of-other-provider cost-by-two-tariffs cost-of-a-read-by-kind late-cost-of-other-amount cost-over-two-bands late-cost-in-band-of-call cost-by-late-tariff cost-in-currency-of-no-limit cost-withheld-without-spend cost-withheld-without-tariff request-without-model request-of-nothing request-with-more request-of-empty-model spend-of-a-read tokens-of-a-read",
+  "JNL-96": "sample-accepted sample-refused sample-refused-and-written sample-refused-and-succeeded sample-answered-in-words sample-open-and-written sample-expired-and-succeeded sample-of-other-role sample-asked-twice sample-answer-withheld sample-request-withheld question-answered-no",
+  "LOCK-16": "sample-accepted sample-refused sample-refused-and-written sample-refused-and-succeeded sample-answered-in-words sample-of-other-role",
+  "LOCK-17": "sample-refused sample-refused-and-written sample-refused-and-succeeded asks-used-up",
+  "JNL-97": "asks-used-up asks-over-limit asks-over-limit-by-criterion asks-over-limit-by-budget asks-withheld reserved-up-to-limit reserved-over-limit reserved-tokens-over-limit reserved-over-rest reserved-after-possible-charge reserved-beside-open-call called-before-time-used-up called-after-time-used-up prepared-after-time-used-up",
   "JNL-27": "allowed-by-other-decision reconcile-of-earlier-send reconcile-after-unsent-visit found-with-decision",
   "JNL-28": "other-mode limits-beyond-decision contradicted-person",
   "JNL-29": "limits-from-other limits-from-lower limit-dropped hard",
@@ -1842,7 +1921,7 @@ const EXPORTS_OF = {
   "JNL-65": "other-package other-binding other-program other-package-shape",
   "JNL-66": "dropped-decision extra-decision changed-decision-id",
   "JNL-68": "other-owner two-workflows other-workflow limits-over-budget limit-left-out assurance-loosened assurance-stricter old-name-inside",
-  "JNL-71": "changed-byte changed-hash changed-and-chained",
+  "JNL-71": "changed-byte changed-hash changed-and-chained odd-request-and-forged-evidence",
   "JNL-72": "full changed-byte not-json unknown-feature",
   "JNL-73": "full hard unfinished dry-run erased withheld outcome-never-known unused-decision possible-charge-at-end cost-of-withheld-request",
   "JNL-74": "old-export other-export-format",
@@ -1931,6 +2010,7 @@ function check() {
   }
   const held = load("decision/bindings.json");
   for (const c of held.cases) if (!same(holdersOf({ ...c, bindings: held.bindings }), c.expect)) problem(`binding ${c.name}: got ${canon(holdersOf({ ...c, bindings: held.bindings }))}`);
+  for (const c of load("canonical/times.json").cases) if (isTime(c.time) !== (c.refused === undefined)) problem(`time ${c.name}: expected ${c.refused ?? "accepted"}`);
   const trust = load("journal/trust.json");
   const index = load("journal/index.json");
   for (const c of index.cases) {

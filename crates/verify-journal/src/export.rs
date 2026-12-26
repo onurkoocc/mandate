@@ -494,7 +494,8 @@ impl Export {
             must(fits, "erasure_mismatch").at(seq)?;
             erased.extend(commits.iter().map(|commit| (commit.str(), seq)));
         }
-        let mut found = BTreeSet::new();
+        let places = self.program().places();
+        let mut found = BTreeMap::new();
         for line in self.of("payload") {
             let commit = line.value.get("commit").str();
             let cited = slots.0.get(commit).ok_or(fault("payload_unreferenced"));
@@ -502,19 +503,28 @@ impl Export {
             let erased = erased.get(commit).copied();
             let same = cited.slot.get("of") == line.value.get("of");
             let judged = must(same, "payload_mismatch");
-            let judged = judged.and_then(|()| payload(&line.value, erased.is_some()));
+            let judged = judged.and_then(|()| payload(&line.value, erased.is_some(), &places));
             judged.on(line).map_err(|stop| Stop {
                 seq: erased.or(cited.seq),
                 ..stop
             })?;
-            found.insert(commit);
+            found.insert(commit, &line.value);
         }
         for (commit, cited) in &slots.0 {
-            if !found.contains(commit.as_str()) {
+            if !found.contains_key(commit.as_str()) {
                 let mut stop = Stop::from(fault("payload_missing"));
                 stop.seq = cited.seq;
                 return Err(stop);
             }
+        }
+        for (event, _) in self.events() {
+            let data = event.get("data");
+            let asks = event.get("type").str() == "command_dispatched"
+                && data.get("kind").str() == "infer";
+            let request = found.get(data.get("request").get("commit").str());
+            let request = request.filter(|line| asks && line.get("state").str() == "present");
+            let formed = request.is_none_or(|line| is_asking(line.get("value")));
+            must(formed, "payload_mismatch").at(event.get("seq").num())?;
         }
         Ok(())
     }
@@ -596,7 +606,27 @@ fn is_tariff(value: &Value) -> bool {
     schemas().lock("Tariff", value).is_ok() && prices.all(in_range) && end == Some(1440)
 }
 
-fn payload(line: &Value, erased: bool) -> Check {
+/// Whether a request is one to a model: what it is asked, and which step asks
+/// which model (LOCK-64).
+fn is_asking(request: &Value) -> bool {
+    let names = request.members().map(|(name, _)| name);
+    let mut filled = ["model", "provider", "step"].iter();
+    names.eq(["give", "model", "prompt", "provider", "schema", "step"])
+        && filled.all(|name| {
+            request
+                .get(name)
+                .text()
+                .is_some_and(|text| !text.is_empty())
+        })
+}
+
+/// Whether a value gives a place to each of these names and to no other.
+fn is_manifest(value: &Value, places: &BTreeSet<&str>) -> bool {
+    let named = value.get("paths").members().map(|(name, _)| name);
+    schemas().journal("manifest", value).is_ok() && named.collect::<BTreeSet<_>>() == *places
+}
+
+fn payload(line: &Value, erased: bool, places: &BTreeSet<&str>) -> Check {
     let (value, salt, data) = (line.get("value"), line.get("salt"), line.get("data"));
     let of = line.get("of").str();
     match line.get("state").str() {
@@ -608,7 +638,7 @@ fn payload(line: &Value, erased: bool) -> Check {
                 "file" => schemas().decision("digest", value).is_ok(),
                 "card" => value.text().is_some(),
                 "tariff" => is_tariff(value),
-                "manifest" => schemas().journal("manifest", value).is_ok(),
+                "manifest" => is_manifest(value, places),
                 _ => true,
             };
             must(formed, "payload_mismatch")?;

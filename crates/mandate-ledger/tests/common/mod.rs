@@ -214,7 +214,8 @@ pub fn accept(tx: &mut Tx<'_>, mode: &str, retention: &str) -> Result<String, Er
     let (document, program) = package();
     let input = json(r#"{"month":{"$month":"2026-11"},"who":"INPUTMARK"}"#);
     let input = tx.keep(Purpose::Input, Class::Confidential, &input)?;
-    let manifest = json(r#"{"paths":{"invoices":"C:/made-up/invoices"}}"#);
+    let manifest =
+        json(r#"{"paths":{"invoices":"C:/made-up/invoices","reports":"C:/made-up/reports"}}"#);
     let manifest = tx.keep(Purpose::Manifest, Class::Confidential, &manifest)?;
     tx.keep_binding(&binding())?;
     tx.accept(

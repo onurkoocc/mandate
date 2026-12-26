@@ -33,7 +33,21 @@ or reorder an anchored event without a verifier saying so. Limits:
   mode, limits, the outcome of a send) stands in the signed record in the clear
   and is always judged. Without the request of a call or a tariff of the run the
   amount of its cost is not computed again (JNL-94). The report counts these
-  costs.
+  costs. Without the request of a question of kind `answer` a verifier does not
+  say whether it counts against `asks` (JNL-97), and without its request or its
+  answer not whether the check of `sample_rows` was passed (JNL-96).
+- Which question is the check of `sample_rows` is the word of the runtime, the
+  `ask` of its request. One question of the program to its owner, stored as the
+  check, is not counted against `asks`. A check stored as a question of the
+  program is judged as one: a verifier does not see that it was refused.
+- `adapter`, `effect`, `irreversible` and `retry` of an action are the word of the
+  runtime. An export holds of the adapter's manifest only the digest. So that no
+  policy covers an irreversible action (JNL-32), and that only an idempotent one is
+  sent again while a send is open (JNL-33), rests on that word.
+- What an `operation_` event says of another run (`owner_run`, `owner_event`,
+  `reason`) cannot be checked from the export of one run.
+- A verifier does not check that the text of a card fits its request, package or
+  list of payloads. Only a replay makes the text again (DEC-62, JNL-39).
 - What a call used is only the word of the runtime. A verifier checks that the
   counts of tokens add up and what they cost by the recorded tariff. It cannot
   see whether the service gave these counts or charged this amount, whether the
@@ -41,6 +55,10 @@ or reorder an anchored event without a verifier saying so. Limits:
   of another `kind`. A cost that stays `null` is counted in the report. A cost
   above its `reserved` or above the limit is not refused, because a service can
   count more tokens than were reserved.
+- The limits of a run are judged when a step begins, a write is prepared or a
+  question is opened (JNL-97). A step that ends after the time is used up is not
+  refused, nor is the send of a write that was prepared before. Nor does a
+  verifier say that a run went on after an `asks_exhausted`.
 - A verifier does not say whether the `step` of a request is one of the program,
   nor which requests to a model were sent to another computer.
 - The binding stays home. Whether it named the key of a decision for its role
@@ -106,9 +124,12 @@ A **slot** is `{"commit","of","class"}`. `commit` is a commitment under CAN-43,
   bands of LOCK-60, one under `request` in an `infer` step that is not the
   request of LOCK-64, and one under `manifest` that is not
   `{"paths":{name: path}}`, the place on this computer of each input and output
-  of the program. Elsewhere it is a value of the language (CAN-20 to CAN-28). A
-  verifier checks that such a value gives its commitment, not that a runtime
-  wrote a good value of the language.
+  of the program. Its names are those of the inputs and outputs of the exported
+  program, no fewer and no more. Every export holds its program (JNL-65); a
+  reader of a journal without the program does not judge the names. Elsewhere
+  the value is one of the language (CAN-20 to CAN-28). A verifier checks that such
+  a value gives its commitment, not that a runtime wrote a good value of the
+  language.
 - **JNL-15** (vector). A payload value and the program MUST NOT be deeper than 60
   (CAN-7). Refused as `depth`. The same commitment always has the same purpose
   and class. Refused as `payload_mismatch`.
@@ -240,8 +261,10 @@ The ⟨request⟩ is what the person is asked, and the card is made from it:
   `from` beside it, the source, and what no check accepted as `$inferred` (CAN-28).
   `answer` is `{"is"}` with `bool`, `int`, `text` or `date`,
   `{"is":"money","currency"}`, or
-  `{"is":"enum","ty","choices":[{"name","label"}]}`. `limits` and `used` are lists
-  of `{"name","amount"}`, for `spend` with `currency`.
+  `{"is":"enum","ty","choices":[{"name","label"}]}`. In `shown` and `rows` an enum
+  value is the text of its label, or its name when it has none, `None` is `null`,
+  and `Some(v)` is written as `v`. `limits` and `used` are lists of
+  `{"name","amount"}`, for `spend` with `currency`.
 
 ### Actions
 
@@ -357,6 +380,21 @@ result.
   amount is the cost of LOCK-62 in the band of the UTC minute in which the
   attempt was sent, the `at` of its `command_dispatched`. The cost of every
   other step has no `by_kind`, `tokens` or `spend`. Refused as `cost_mismatch`.
+- **JNL-97** (vector). A run stays within the limits in force (IR-55). At each
+  `command_dispatched` and `action_prepared` the time counted by IR-56, up to
+  this event, has not reached `seconds`. At each `command_dispatched` no member
+  and no currency of its `reserved` passes its limit, together with what the
+  attempts before it use: the known `cost` of each, and the `reserved` of each
+  whose cost is not known. A throttled attempt uses nothing. At each `wait_opened`
+  the questions opened so far that count are no more than `asks`: those of kind
+  `budget`, those about a criterion, and those of kind `answer` whose `ask` is
+  `question`. Refused as `limits_mismatch`.
+- **JNL-96** (vector). The check of `sample_rows` is a question of kind `answer`
+  whose `ask` is `sample` (LOCK-16). Its `role` is the program's owner, and a run
+  opens it once. Refused as `wait_order`. Once it is opened, there is no
+  `action_committed` and no `run_succeeded` before its answer is `true`. Any other
+  answer, or none, is refused as `sample_refused`. An answer that is received but
+  not `present` is not judged.
 - **JNL-25** (vector). A question is opened once and ends once. `role` is a role
   of the exported program, and for `budget` its owner, who approved the limits.
   `action` names an action with an open visit for `reconcile`, a known action or `null` for
@@ -625,10 +663,10 @@ It reads the export and a trust document, and nothing else:
 | 3 Chain | the trusted ledger, JNL-1 to JNL-4 | above |
 | 4 Package | JNL-65, JNL-68 | above |
 | 5 Anchors | JNL-40 | above |
-| 6 Payloads | JNL-10, JNL-15, JNL-63, JNL-64; each `present` value gives its commitment, each `data` its digest; an erased one is really absent | above, `payload_mismatch`, `payload_after_erase`, `erasure_mismatch` |
+| 6 Payloads | JNL-10 with the request of each `infer` step, JNL-15, JNL-63, JNL-64; each `present` value gives its commitment, each `data` its digest; an erased one is really absent | above, `payload_mismatch`, `payload_after_erase`, `erasure_mismatch` |
 | 7 Evidence | JNL-45, JNL-46, JNL-48 | above |
 | 8 Decisions | each `id` is the digest of its record | `decision_mismatch` |
-| 9 Replay | JNL-20 to JNL-38, JNL-48 for `about`, JNL-52, JNL-66, JNL-80 to JNL-84, JNL-91 to JNL-94, every step of `decision.md` but DEC-64 | above |
+| 9 Replay | JNL-20 to JNL-38, JNL-48 for `about`, JNL-52, JNL-66, JNL-80 to JNL-84, JNL-91 to JNL-94, JNL-96, JNL-97, every step of `decision.md` but DEC-64 | above |
 
 - **JNL-72** (vector). The result is one of: `verified` (exit code 0); `broken`
   (1); `unreadable`, when step 1 cannot read the file, and `unsupported`, for an

@@ -2351,6 +2351,394 @@
    }
   },
   {
+   "file": "manifest-without-a-name.ndjson",
+   "why": "The manifest does not say where the output of the program is.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 1
+   }
+  },
+  {
+   "file": "manifest-with-more.ndjson",
+   "why": "The manifest names a place that the program does not have.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 1
+   }
+  },
+  {
+   "file": "manifest-names-a-role.ndjson",
+   "why": "The manifest names a role of the program beside its input and its output.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 1
+   }
+  },
+  {
+   "file": "tariff-of-no-day.ndjson",
+   "why": "A tariff was read on a day that does not exist.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 2
+   }
+  },
+  {
+   "file": "tariff-of-year-zero.ndjson",
+   "why": "A tariff was read in the year 0000, which no document can name.",
+   "rules": [
+    "JNL-10"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 2
+   }
+  },
+  {
+   "file": "odd-request-and-forged-evidence.ndjson",
+   "why": "Two faults: the request of a model is null, and a record of evidence was not signed by the ledger. The payloads are checked first.",
+   "rules": [
+    "JNL-71"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "payload_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "sample-accepted.ndjson",
+   "why": "The owner says that the rows are right. Then the run writes.",
+   "rules": [
+    "JNL-96",
+    "LOCK-16"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "sample-refused.ndjson",
+   "why": "The owner says that the rows are wrong. The run writes nothing and fails.",
+   "rules": [
+    "JNL-96",
+    "LOCK-16",
+    "LOCK-17"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "failed"
+   }
+  },
+  {
+   "file": "sample-refused-and-written.ndjson",
+   "why": "The owner says that the rows are wrong, and the run writes.",
+   "rules": [
+    "JNL-96",
+    "LOCK-16",
+    "LOCK-17"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "sample_refused",
+    "seq": 13
+   }
+  },
+  {
+   "file": "sample-refused-and-succeeded.ndjson",
+   "why": "The owner says that the rows are wrong, and the run ends as succeeded.",
+   "rules": [
+    "JNL-96",
+    "LOCK-16",
+    "LOCK-17"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "sample_refused",
+    "seq": 10
+   }
+  },
+  {
+   "file": "sample-answer-withheld.ndjson",
+   "why": "The same with the answer withheld: a reader cannot tell.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "succeeded",
+    "payloads_withheld": 1
+   }
+  },
+  {
+   "file": "sample-request-withheld.ndjson",
+   "why": "The same with the question withheld: a reader cannot tell it from one of the program.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "succeeded",
+    "payloads_withheld": 1
+   }
+  },
+  {
+   "file": "sample-answered-in-words.ndjson",
+   "why": "The owner answers the check of the rows with a text and not with true or false, and the run writes.",
+   "rules": [
+    "JNL-96",
+    "LOCK-16"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "sample_refused",
+    "seq": 13
+   }
+  },
+  {
+   "file": "sample-open-and-written.ndjson",
+   "why": "The run writes while the check of the rows has no answer.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "sample_refused",
+    "seq": 9
+   }
+  },
+  {
+   "file": "sample-expired-and-succeeded.ndjson",
+   "why": "Nobody answers the check of the rows in time, and the run ends as succeeded.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "sample_refused",
+    "seq": 10
+   }
+  },
+  {
+   "file": "sample-of-other-role.ndjson",
+   "why": "The check of the rows is put to another role than the owner.",
+   "rules": [
+    "JNL-96",
+    "LOCK-16"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "wait_order",
+    "seq": 6
+   }
+  },
+  {
+   "file": "sample-asked-twice.ndjson",
+   "why": "The check of the rows is opened a second time.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "wait_order",
+    "seq": 7
+   }
+  },
+  {
+   "file": "question-answered-no.ndjson",
+   "why": "A question of the program is answered with false, and the run goes on.",
+   "rules": [
+    "JNL-96"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "asks-used-up.ndjson",
+   "why": "Three questions count against three: the check of the rows and the permission to write do not.",
+   "rules": [
+    "LOCK-17",
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "asks-over-limit.ndjson",
+   "why": "The program asks a second question and may ask one.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "asks-over-limit-by-criterion.ndjson",
+   "why": "The question about a criterion is one more than the run may ask.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "asks-over-limit-by-budget.ndjson",
+   "why": "The question about the budget is one more than the run may ask.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "asks-withheld.ndjson",
+   "why": "What was asked is withheld, so a question of the program cannot be told from the check of the rows and is not counted.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running",
+    "payloads_withheld": 2
+   }
+  },
+  {
+   "file": "reserved-up-to-limit.ndjson",
+   "why": "A throttled call holds nothing. What a call cost, what a lost one may have cost and what is held for the next make the limit.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "reserved-over-limit.ndjson",
+   "why": "One call holds more money than the run may spend.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "reserved-tokens-over-limit.ndjson",
+   "why": "One call holds more tokens than the run may use.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 5
+   }
+  },
+  {
+   "file": "reserved-over-rest.ndjson",
+   "why": "The call before has cost a part of the limit, and the next holds all of it.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "reserved-after-possible-charge.ndjson",
+   "why": "A lost call may have cost a part of the limit, and the next holds all of it.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "reserved-beside-open-call.ndjson",
+   "why": "Two calls at the same time hold more than the limit.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 6
+   }
+  },
+  {
+   "file": "called-before-time-used-up.ndjson",
+   "why": "A step begins one second before the time is used up and ends after it.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "verified",
+    "state": "running"
+   }
+  },
+  {
+   "file": "called-after-time-used-up.ndjson",
+   "why": "A step begins when the time of the run is used up.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 7
+   }
+  },
+  {
+   "file": "prepared-after-time-used-up.ndjson",
+   "why": "A write is prepared when the time of the run is used up.",
+   "rules": [
+    "JNL-97"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "limits_mismatch",
+    "seq": 7
+   }
+  },
+  {
    "file": "accepted-twice.ndjson",
    "why": "A run is accepted a second time.",
    "rules": [
@@ -3389,6 +3777,18 @@
    "expect": {
     "result": "broken",
     "reason": "erasure_mismatch"
+   }
+  },
+  {
+   "file": "erased-twice-by-one-decision.ndjson",
+   "why": "One decision is used for two erasures.",
+   "rules": [
+    "JNL-26"
+   ],
+   "expect": {
+    "result": "broken",
+    "reason": "decision_reused",
+    "seq": 37
    }
   },
   {

@@ -906,6 +906,39 @@ fn data_leaves_on_an_approval_that_the_same_run_may_use_again() {
 }
 
 #[test]
+fn no_step_begins_when_the_time_is_used_up() {
+    let folder = Folder::new("time");
+    let host = Fake::new("time");
+    let mut ledger = Ledger::create(&folder.db(), &host).unwrap();
+    let mut begin = |last: i64, prepares: bool| {
+        let run = live(&mut ledger);
+        for silent in [600_000, 600_000, last] {
+            host.clock.set(host.clock.get() + silent);
+            let note = ledger.write(|tx| say(tx, &run, "x_note", "{}"));
+            note.unwrap();
+        }
+        let begun = ledger.write(|tx| {
+            if prepares {
+                let operation = tx.operation("made-up", "ledger.write", &run);
+                return prepare(tx, &run, &operation, None);
+            }
+            let request = tx.keep(Purpose::Request, Class::Public, &json("{}"))?;
+            let request = request.json().to_canonical();
+            let read = format!(
+                r#"{{"attempt":1,"command":"/c","kind":"file","request":{request},"reserved":{{}}}}"#
+            );
+            say(tx, &run, "command_dispatched", &read).map(drop)
+        });
+        begun.err().map(|error| error.reason().to_owned())
+    };
+    for prepares in [false, true] {
+        assert_eq!(begin(590_000, prepares), None, "{prepares}");
+        let late = begin(600_000, prepares);
+        assert_eq!(late.as_deref(), Some("limits_mismatch"), "{prepares}");
+    }
+}
+
+#[test]
 fn a_cost_by_kinds_belongs_to_a_call_of_a_model() {
     let folder = Folder::new("kinds");
     let host = Fake::new("kinds");
@@ -1040,7 +1073,8 @@ fn every_amount_that_is_stored_can_be_verified() {
                 let run = if place == "limits" {
                     let (document, program) = package();
                     let input = tx.keep(Purpose::Input, Class::Public, &json("{}"))?;
-                    let manifest = tx.keep(Purpose::Manifest, Class::Public, &json(r#"{"paths":{}}"#))?;
+                    let places = json(r#"{"paths":{"invoices":"in","reports":"out"}}"#);
+                    let manifest = tx.keep(Purpose::Manifest, Class::Public, &places)?;
                     let data = accepted("dry_run", &input, &manifest, "null").to_canonical();
                     let data = data.replace(r#""USD":"2""#, &format!(r#""USD":"{amount}""#));
                     return tx.accept(&document, &program, json(&data));

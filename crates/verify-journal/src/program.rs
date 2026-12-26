@@ -3,6 +3,7 @@ use crate::fault::{Check, must};
 use crate::times::decimals;
 use crate::value::Value;
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 pub(crate) struct Program<'a>(pub(crate) &'a Value);
 
@@ -14,6 +15,12 @@ impl<'a> Program<'a> {
 
     pub(crate) fn has_role(&self, role: &str) -> bool {
         self.of_kind("role").any(|(name, _)| name == role)
+    }
+
+    /// The names of its inputs and outputs, which a manifest gives a place.
+    pub(crate) fn places(&self) -> BTreeSet<&'a str> {
+        let places = self.of_kind("input").chain(self.of_kind("output"));
+        places.map(|(name, _)| name).collect()
     }
 
     pub(crate) fn runs(&self, accepted: &Value) -> Check {

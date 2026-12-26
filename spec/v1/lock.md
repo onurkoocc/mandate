@@ -83,7 +83,8 @@ mandate @ 1.0
   `run_accepted`; it changes neither K nor B.
 - **LOCK-16** (case). The check of `sample_rows` is a question of kind `answer`
   to the program's owner, and the answer is `true` or `false`. After `false` the
-  run writes nothing and does not succeed.
+  run writes nothing and does not succeed; a verifier refuses a run that does
+  (JNL-96).
 - **LOCK-17** (case). The check of `sample_rows` is asked when the body has
   ended and before the run writes anything (IR-65). It shows rows that a
   contract accepted and no person decided, as many as the setting says or all of
@@ -259,8 +260,8 @@ output. Its manifest is a document, and the package pins the digest of it.
 ## Tariff
 
 A tariff gives the prices of one model: `provider`, `model`, `currency`,
-`source` (`kind` `endpoint` or `table`, and `ref`), `as_of` (a time) and
-`bands`. A band has `from` and `to` as minutes of the UTC day and prices for a
+`source` (`kind` `endpoint` or `table`, and `ref`), `as_of` (a time of CAN-29)
+and `bands`. A band has `from` and `to` as minutes of the UTC day and prices for a
 million tokens: `input`, `output`, `cache_read`, `cache_write`.
 
 - **LOCK-60** (vector). Prices are decimal text (CAN-22, CAN-23), not negative,

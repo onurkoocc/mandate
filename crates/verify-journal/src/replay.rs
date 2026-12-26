@@ -5,7 +5,7 @@ use crate::crypto::digest;
 use crate::decision::{self, until};
 use crate::export::{At, Export, Step, Trust};
 use crate::fault::{Check, fault, must};
-use crate::price::{KINDS_OF_TOKENS, is_price};
+use crate::price::{KINDS_OF_TOKENS, Used, is_price};
 use crate::program::Program;
 use crate::times::{DAY, decimals, millis};
 use crate::value::Value;
@@ -94,6 +94,9 @@ pub(crate) struct Replay<'a> {
     fence: i64,
     leased: bool,
     stopped: bool,
+    asks: usize,
+    used: Used,
+    sample: Option<bool>,
     limits: &'a Value,
     worked: i64,
     deaths: u32,
@@ -185,6 +188,9 @@ pub(crate) fn replay<'a>(export: &'a Export, trust: &'a Trust) -> Step<Replay<'a
         fence: 0,
         leased: false,
         stopped: false,
+        asks: 0,
+        used: Used::default(),
+        sample: None,
         limits: export.accepted().at(1)?.get("limits"),
         worked: 0,
         deaths: 0,
@@ -253,9 +259,8 @@ impl<'a> Replay<'a> {
         }
         match kind {
             "package_approved" => {
-                let id = self.data("decision").str();
+                self.spend()?;
                 let mode = self.approval()?;
-                must(self.spent.insert(id), "decision_reused")?;
                 self.same_mode(mode)?;
                 self.approved.insert(mode);
                 Ok(())
@@ -279,8 +284,7 @@ impl<'a> Replay<'a> {
             "charge_settled" => self.charge_settled(),
             "map_started" | "map_ended" => self.map(kind == "map_started"),
             "budget_exceeded" => {
-                let limit = self.limits.get("seconds").num().saturating_mul(1000);
-                let reached = self.data("dimension").str() != "seconds" || self.worked >= limit;
+                let reached = self.data("dimension").str() != "seconds" || self.time_is_up();
                 must(reached, "limits_mismatch")
             }
             "limits_raised" => self.limits_raised(),
@@ -326,6 +330,19 @@ impl<'a> Replay<'a> {
         self.last = now;
     }
 
+    fn time_is_up(&self) -> bool {
+        self.worked >= self.limits.get("seconds").num().saturating_mul(1000)
+    }
+
+    /// What the `ask` of the request of a question says, when it is there.
+    fn asked(&self, wait: &Value) -> &'a str {
+        if wait.get("kind").str() != "answer" {
+            return "";
+        }
+        let request = self.values.get(wait.get("request").get("commit").str());
+        request.map_or("", |request| request.get("ask").str())
+    }
+
     fn enter(&mut self, state: &'a str) -> Check {
         must(!is_end(self.state), "event_after_end")?;
         let from: &[&str] = match state {
@@ -365,6 +382,7 @@ impl<'a> Replay<'a> {
     fn end(&mut self, succeeded: bool) -> Check {
         must(self.waits.values().all(|wait| !wait.open), "wait_left_open")?;
         must(!succeeded || !self.owes_evidence(), "evidence_missing")?;
+        must(!succeeded || self.sample != Some(false), "sample_refused")?;
         let settled = self.actions.values().all(|action| action.done);
         let known = !succeeded || self.unknown_outcomes == 0;
         must(settled && known, "open_action_at_end")?;
@@ -421,6 +439,11 @@ impl<'a> Replay<'a> {
         let binding = self.accepted.get("binding");
         let record = self.unasked("approve_package", package.clone(), [package, binding])?;
         Ok(record.get("terms").get("mode").str())
+    }
+
+    fn spend(&mut self) -> Check {
+        let id = self.data("decision").str();
+        must(self.spent.insert(id), "decision_reused")
     }
 
     fn same_mode(&self, signed: &str) -> Check {
@@ -498,8 +521,8 @@ impl<'a> Replay<'a> {
         let reserved = self.data("reserved");
         let (kind, request) = (self.data("kind").str(), self.data("request"));
         let request = self.values.get(request.get("commit").str()).copied();
-        let formed = kind != "infer" || request.is_none_or(is_asking);
-        must(formed, "payload_mismatch")?;
+        let room = self.used.leaves(reserved, self.limits);
+        must(room && !self.time_is_up(), "limits_mismatch")?;
         let (at, tariffs) = (self.at(), self.tariffs.len());
         let attempt = self.data("attempt").clone();
         let attempts = self.commands.entry(self.command()).or_default();
@@ -519,6 +542,7 @@ impl<'a> Replay<'a> {
             reserved,
             cost_open: false,
         });
+        self.used.add(reserved);
         Ok(())
     }
 
@@ -531,6 +555,9 @@ impl<'a> Replay<'a> {
         let sent = sent.ok_or(fault("command_order"))?;
         sent.call = call;
         sent.cost_open = cost_open;
+        if call == Call::Throttled {
+            self.used.take(sent.reserved);
+        }
         Ok(())
     }
 
@@ -543,7 +570,7 @@ impl<'a> Replay<'a> {
         };
         must(fits, "command_order")?;
         self.answer(Call::Answered, self.data("cost").is_null())?;
-        self.costs()
+        self.settle_cost()
     }
 
     fn charge_possible(&mut self) -> Check {
@@ -561,7 +588,20 @@ impl<'a> Replay<'a> {
         let open = attempt.filter(|attempt| attempt.cost_open);
         let open = open.ok_or(fault("command_order"))?;
         open.cost_open = false;
-        self.costs()
+        self.settle_cost()
+    }
+
+    fn settle_cost(&mut self) -> Check {
+        self.costs()?;
+        let cost = self.data("cost");
+        let at = usize::try_from(self.data("attempt").num()).unwrap_or_default();
+        let attempts = self.commands.get(self.command());
+        let attempt = attempts.and_then(|all| all.get(at.checked_sub(1)?));
+        if let Some(attempt) = attempt.filter(|_| !cost.is_null()) {
+            self.used.take(attempt.reserved);
+            self.used.add(cost);
+        }
+        Ok(())
     }
 
     /// The calls that may have cost something that the journal does not say.
@@ -606,6 +646,16 @@ impl<'a> Replay<'a> {
             let asked = by.get("method").str() == "human" && by.get("role").str() == role;
             must(asked, "contract_mismatch")?;
         }
+        let ask = self.asked(self.event.get("data"));
+        if ask == "sample" {
+            let first = self.sample.replace(false).is_none();
+            must(first && *self.data("role") == *self.owner(), "wait_order")?;
+        }
+        let counts = ask == "question" || kind == "budget" || !about.is_null();
+        self.asks = self.asks.saturating_add(usize::from(counts));
+        let most = self.limits.get("asks").int();
+        let within = most.is_none_or(|most| Value::from(self.asks).num() <= most);
+        must(within, "limits_mismatch")?;
         let wait = Wait {
             asked: self.event.get("data"),
             hash: self.hash,
@@ -673,6 +723,10 @@ impl<'a> Replay<'a> {
             action.declined |= record.get("kind").str() == "decline";
             let answer = record.get("terms").get("answer").str();
             action.never_again |= matches!(answer, "applied" | "unknown");
+        }
+        let answer = self.values.get(self.data("payload").get("commit").str());
+        if self.asked(asked) == "sample" {
+            self.sample = Some(answer.is_none_or(|answer| **answer == Value::Bool(true)));
         }
         let used = false;
         let received = Received {
@@ -803,6 +857,7 @@ impl<'a> Replay<'a> {
         let mut evidence = self.data("evidence").items().iter();
         let proved = evidence.all(|id| self.evidence.contains(id.str()));
         must(proved, "evidence_missing")?;
+        must(!self.time_is_up(), "limits_mismatch")?;
         let action = Action {
             prepared: self.event.get("data"),
             visits: Vec::new(),
@@ -856,6 +911,7 @@ impl<'a> Replay<'a> {
             must(ours, "claim_missing")?;
         }
         must(!owes, "evidence_missing")?;
+        must(self.sample != Some(false), "sample_refused")?;
         must(!action.allowed.is_empty(), "authorization_missing")?;
         let in_time = action.allowed.iter().any(|expires| until(expires, at));
         must(in_time, "authorization_expired")?;
@@ -931,6 +987,7 @@ impl<'a> Replay<'a> {
                 ("commits", self.data("commits").clone()),
             ]);
             let subject = Value::from(digest(&statement).as_str());
+            self.spend()?;
             return self.unasked("erase", subject, [&Value::Null; 2]).map(drop);
         }
         let bare = decided.is_null() && card.is_null() && self.data("origin").is_null();
@@ -939,20 +996,6 @@ impl<'a> Replay<'a> {
         let past = due.is_some_and(|due| millis(self.at()).is_some_and(|at| at >= due));
         must(bare && past, "erasure_unauthorized")
     }
-}
-
-/// Whether a request is one to a model: what it is asked, and which step asks
-/// which model (LOCK-64).
-fn is_asking(request: &Value) -> bool {
-    let names = request.members().map(|(name, _)| name);
-    let mut filled = ["model", "provider", "step"].iter();
-    names.eq(["give", "model", "prompt", "provider", "schema", "step"])
-        && filled.all(|name| {
-            request
-                .get(name)
-                .text()
-                .is_some_and(|text| !text.is_empty())
-        })
 }
 
 fn set(list: &Value) -> BTreeSet<&str> {
