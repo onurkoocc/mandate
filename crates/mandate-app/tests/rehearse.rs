@@ -293,7 +293,7 @@ fn changed(desk: &Desk) {
     );
     not_yet("before a person saw it");
     let (code, screen) = desk.person(&["rehearse", "bills.mdt"], &["no"]);
-    assert_eq!(code, 3, "{screen}");
+    assert_eq!(code, 4, "{screen}");
     not_yet("before a person said that they saw it");
 
     let screen = person(desk, &["rehearse", "bills.mdt"], &["yes"]);
@@ -599,12 +599,31 @@ fn a_model_that_writes_programs_gets_numbers_and_no_difference() {
         }
     }
     desk.write("finished.csv", format!("{KEY}OK;secret-word.txt;x;TRY\n"));
-    let refused = desk.ends(3, &args);
+    let refused = desk.ends(5, &args);
     assert_eq!(error(&refused), "not_compared");
     assert!(!refused.to_canonical().contains("finished.csv, row"));
     let (code, screen) = desk.person(&args, &[]);
-    assert_eq!(code, 3);
+    assert_eq!(code, 5, "{screen}");
     assert!(screen.contains("finished.csv, row 4"), "{screen}");
+}
+
+#[test]
+fn a_run_that_a_wrong_map_cannot_compare_is_named_and_not_asked_again() {
+    let desk = desk();
+    let model = changing(&desk);
+    desk.ok(&model.bind());
+    desk.write("map.json", MAP.replace(r#""Set""#, r#""Group""#));
+    let refused = desk.ends(5, &[&REHEARSE[..], &MONTH].concat());
+    assert_eq!(error(&refused), "not_compared");
+    let runs = desk.ok(&["status"]);
+    let run = text(&list(&runs, "runs")[0], "run");
+    let next = format!("rehearse bills.mdt --run {run} --key finished.csv --map map.json");
+    let told = text(get(&refused, "error"), "message");
+    assert!(told.contains(&next), "{told}");
+    desk.write("map.json", MAP);
+    desk.ends(4, &next.split(' ').collect::<Vec<_>>());
+    assert_eq!(model.service.questions(), 2);
+    assert_eq!(list(&desk.ok(&["status"]), "runs").len(), 1);
 }
 
 #[test]
@@ -787,7 +806,7 @@ fn every_kept_month_is_read_before_a_changed_model_writes() {
     model.change();
     desk.ok(&model.bind());
     let (code, screen) = desk.person(&["rehearse", "bills.mdt"], &["yes", "no"]);
-    assert_eq!(code, 3, "{screen}");
+    assert_eq!(code, 4, "{screen}");
     assert_eq!(error(&desk.ends(3, &SUPERVISED)), "retest_needed");
     let refused = desk.ends(3, &["approve", "bills.mdt"]);
     assert_eq!(error(&refused), "retest_needed");

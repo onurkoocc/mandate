@@ -44,6 +44,20 @@ pub(crate) struct Wish<'w> {
     pub(crate) is_person: bool,
 }
 
+impl Wish<'_> {
+    /// The command that lays a run beside the same month.
+    fn with_run(&self, run: &str) -> String {
+        let mut told = format!("rehearse {} --run {run}", self.program);
+        if let (Some(key), Some(map)) = (self.key, self.map) {
+            let _ = write!(told, " --key {key} --map {map}");
+        }
+        if let Some(output) = self.output {
+            let _ = write!(told, " --output {output}");
+        }
+        told
+    }
+}
+
 /// What a rehearsal came to.
 pub(crate) struct Came {
     pub(crate) code: u8,
@@ -740,13 +754,16 @@ impl Session {
         match text(&came, "state") {
             "succeeded" => {}
             "failed" | "cancelled" => {
-                return Err(Fail::new(
-                    text(&came, "reason"),
-                    format!(
-                        "The run {run} failed. {} status {run} tells more.",
-                        text(&came, "sentence")
-                    ),
-                ));
+                return Err(Fail {
+                    code: code::FAILED,
+                    ..Fail::new(
+                        text(&came, "reason"),
+                        format!(
+                            "The run {run} failed. {} status {run} tells more.",
+                            text(&came, "sentence")
+                        ),
+                    )
+                });
             }
             _ => {
                 return Ok(Turn::Waits {
@@ -755,8 +772,17 @@ impl Session {
                 });
             }
         }
-        let ran = self.ran(&run)?;
-        let fresh = self.lay(&ran, map, key, wish.output, wish.is_person)?;
+        let ran = self.ran(&run);
+        let fresh = ran.and_then(|ran| self.lay(&ran, map, key, wish.output, wish.is_person));
+        let fresh = fresh.map_err(|fail| Fail {
+            code: fail.code.max(code::FAILED),
+            message: format!(
+                "{} The run {run} itself has succeeded and is kept. When that is mended, do not run the month again, but lay the run beside your table: {}",
+                fail.message,
+                wish.with_run(&run)
+            ),
+            ..fail
+        })?;
         Ok(Turn::Fresh(Box::new(fresh)))
     }
 
@@ -903,14 +929,8 @@ impl Session {
                 Ok(Turn::Waits { run, needs }) => {
                     is_over = false;
                     let next = format!(
-                        "{needs} When the run has succeeded, lay it beside the month: rehearse {} --run {run}{}{}",
-                        wish.program,
-                        match (wish.key, wish.map) {
-                            (Some(key), Some(map)) => format!(" --key {key} --map {map}"),
-                            _ => String::new(),
-                        },
-                        wish.output
-                            .map_or(String::new(), |output| format!(" --output {output}"))
+                        "{needs} When the run has succeeded, lay it beside the month: {}",
+                        wish.with_run(&run)
                     );
                     let _ = writeln!(told, "{next}");
                     object([
@@ -920,7 +940,14 @@ impl Session {
                     ])
                 }
                 Ok(Turn::Fresh(fresh)) => {
-                    let (json, is_shown) = self.show_one(package, wish, *fresh, &mut told)?;
+                    let shown = self.show_one(package, wish, *fresh, &mut told);
+                    let (json, is_shown) = shown.map_err(|fail| match fail.reason.as_str() {
+                        "left" => Fail {
+                            code: code::WAITS,
+                            ..fail
+                        },
+                        _ => fail,
+                    })?;
                     is_over &= is_shown;
                     is_unread |= !is_shown;
                     json
