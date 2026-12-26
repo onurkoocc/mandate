@@ -24,7 +24,7 @@ mod schema;
 pub mod seam;
 mod start;
 
-pub use engine::{Alter, Deed, Due, Engine, Error, Form, Prepared, Report, Settings};
+pub use engine::{Alter, Deed, Due, Engine, Error, Form, Prepared, Report, Settings, Ticked};
 pub use outside::{
     Adapters, Asked, Call, Called, Found, Model, Outside, Permit, Places, Sent, Tokens,
 };

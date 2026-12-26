@@ -334,6 +334,32 @@ workflow Paid("#;
 }
 
 #[test]
+fn why_says_that_a_rule_that_names_no_row_may_be_about_this_one() {
+    let few = r#"contract Few(n: Int) {
+  accept few "There are few" by static n <= 9
+}
+workflow Paid("#;
+    let step = format!("verify len(rows) against Few(len(rows))\n  {OF_NO_ROW}");
+    let program = PAID
+        .replace(", accept: Same", "")
+        .replace("workflow Paid(", few)
+        .replace("STEP", &step);
+    let desk = Desk::new();
+    let run = paid_by(&desk, &program, &["yes", "yes"]);
+    let (said, alone, rules) = told(&desk, &run, "2");
+    for part in [
+        "It is not known that a contract accepted this row;",
+        "A rule that names no row held; it may be about this one.",
+        "Few: There are few -- holds, for something that names no row",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("No contract accepted"), "{said}");
+    assert_eq!(alone, Json::Bool(false), "{said}");
+    assert_eq!(rules, [rule("Few", "no_row")]);
+}
+
+#[test]
 fn why_says_that_a_person_answered_a_question_that_names_no_row() {
     let desk = Desk::new();
     let run = paid(&desk, OF_NO_ROW, &["yes", "yes"]);
@@ -358,6 +384,27 @@ fn why_shows_a_contract_that_held_over_the_whole_table() {
     );
     let both = [rule("Same", "row"), rule("Small", "row_and_others")];
     assert_eq!(rules, both);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_tick_in_a_halt_says_that_it_erased_what_is_past_its_time() {
+    let mut desk = Desk::new();
+    let settings = desk.folder.join("home/settings.json");
+    std::fs::write(settings, r#"{"retention_days":1}"#).unwrap();
+    let run = paid(&desk, OF_ALL, &["yes"]);
+    desk.ok(&["halt"]);
+    desk.outside("LATER_SECONDS", "172800");
+    let (code, said) = desk.says(&["tick"]);
+    assert_eq!(code, 0, "{said}");
+    for part in ["Erased stored values of 1 run,", "no run went on"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("nothing was done"), "{said}");
+    let again = desk.ok(&["replay", &run]);
+    assert_eq!(get(&again, "complete"), &Json::Bool(false));
+    let (_, said) = desk.says(&["tick"]);
+    assert!(!said.contains("Erased"), "{said}");
 }
 
 #[test]
@@ -440,9 +487,10 @@ fn a_halt_refuses_an_answer_and_a_resume_and_ends_no_run() {
     );
     let (code, said) = desk.says(&["tick"]);
     assert_eq!(code, 0, "{said}");
-    for part in ["Everything is halted", "nothing was done for the runs"] {
+    for part in ["Everything is halted", "no run went on"] {
         assert!(said.contains(part), "{part}: {said}");
     }
+    assert!(!said.contains("Erased"), "{said}");
     assert!(!said.contains("Done what"), "{said}");
     let halted = desk.ok(&["tick"]);
     assert_eq!(get(&halted, "halted"), &Json::Bool(true));

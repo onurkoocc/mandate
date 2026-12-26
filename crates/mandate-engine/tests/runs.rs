@@ -132,10 +132,10 @@ fn a_tick_tells_a_run_that_was_not_taken_up_from_one_that_broke_off() {
     let run = engine.runs().unwrap()[0].run.clone();
     let due = |engine: &mut mandate_engine::Engine<'_>| {
         let mut all = Vec::new();
-        let is_halted = engine
+        let ticked = engine
             .tick_each(&mut |run, due| all.push((run.to_owned(), due)))
             .unwrap();
-        (is_halted, all)
+        (ticked.is_halted, all)
     };
     computer.unfit.set(Some("model_not_qualified"));
     let before = journal(&mut engine, &run).len();

@@ -20,6 +20,8 @@ const NO_KEY: u8 = 2;
 /// another way.
 const HOLD: u8 = 3;
 const HOLDS: u8 = 4;
+/// The next question of a run makes something happen on this computer.
+const HAPPENS: u8 = 5;
 const TWO_STEPS: &str = r#"  let again = infer_each(d.rows, as: Got, give: x => x.text, prompt: "Look again.")
   ignore(again.done, "compared")
   ignore(again.failed, "compared")
@@ -37,6 +39,11 @@ fn desk() -> Desk {
 
 /// An Ollama that sits the exam in one of these ways, and its address.
 fn ollama() -> (Service, String, Arc<AtomicU8>) {
+    ollama_that(|| {})
+}
+
+/// The same, and what happens at a question when that is asked for.
+fn ollama_that(happens: impl Fn() + Send + Sync + 'static) -> (Service, String, Arc<AtomicU8>) {
     let way = Arc::new(AtomicU8::new(GOOD));
     let now = Arc::clone(&way);
     let service = Service::ollama("", move |asked| {
@@ -47,6 +54,13 @@ fn ollama() -> (Service, String, Arc<AtomicU8>) {
             let held = now.compare_exchange(HOLD, HOLDS, Ordering::SeqCst, Ordering::SeqCst);
             while held.is_ok() && now.load(Ordering::SeqCst) == HOLDS {
                 std::thread::sleep(Duration::from_millis(5));
+            }
+            let order = (Ordering::SeqCst, Ordering::SeqCst);
+            if now
+                .compare_exchange(HAPPENS, GOOD, order.0, order.1)
+                .is_ok()
+            {
+                happens();
             }
             return number(asked);
         };
@@ -413,6 +427,58 @@ fn a_run_whose_process_died_is_not_taken_up_while_its_model_has_no_passed_exam()
     desk.ok(&["tick"]);
     assert_eq!(state(&desk, runs[0]), "succeeded");
     assert_eq!(ollama.questions(), 6);
+}
+
+/// The disk is full from the middle of a question on, also for the end of the
+/// tick itself. A question that was asked is named with its run.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_tick_names_the_run_that_broke_off_also_when_it_cannot_end_itself() {
+    let mut desk = desk();
+    let full = desk.folder.join("full");
+    let at = full.clone();
+    let (ollama, address, way) = ollama_that(move || std::fs::write(&at, "").unwrap());
+    bound(&desk, &address);
+    killed(&desk, "notes.mdt", (&ollama, &way), 1);
+    let run = text(&list(&desk.ok(&["status"]), "runs")[0], "run").to_owned();
+    desk.outside("FULL_SINCE", &full.to_string_lossy());
+    way.store(HAPPENS, Ordering::SeqCst);
+    let (code, said) = desk.says(&["tick"]);
+    assert_eq!(code, 6, "{said}");
+    assert_eq!(ollama.questions(), 2);
+    assert!(
+        said.contains(&format!("Run {run} was taken up and broke off")),
+        "{said}"
+    );
+    assert!(said.contains("did not come to its end"), "{said}");
+    assert!(!said.contains("Done what"), "{said}");
+    std::fs::remove_file(&full).unwrap();
+    way.store(HAPPENS, Ordering::SeqCst);
+    let told = desk.ends(6, &["tick"]);
+    assert_eq!(text(&list(&told, "broken_off")[0], "run"), run, "{told:?}");
+    assert!(!error(&told).is_empty(), "{told:?}");
+    std::fs::remove_file(&full).unwrap();
+    desk.ok(&["tick"]);
+    assert_eq!(state(&desk, &run), "succeeded");
+}
+
+/// What a tick does after the runs fails, and the runs are named all the same.
+#[test]
+fn a_tick_names_the_run_that_went_on_also_when_its_sweep_fails() {
+    let desk = desk();
+    let lock = desk.folder.join("home/lock");
+    let (ollama, address, way) = ollama_that(move || {
+        std::fs::remove_file(&lock).unwrap();
+        std::fs::create_dir(&lock).unwrap();
+    });
+    bound(&desk, &address);
+    killed(&desk, "notes.mdt", (&ollama, &way), 1);
+    way.store(HAPPENS, Ordering::SeqCst);
+    let told = desk.ends(6, &["tick"]);
+    let went_on = list(&told, "went_on");
+    assert_eq!(went_on.len(), 1, "{told:?}");
+    assert_eq!(text(&went_on[0], "state"), "succeeded", "{told:?}");
+    assert!(!error(&told).is_empty(), "{told:?}");
 }
 
 #[test]
