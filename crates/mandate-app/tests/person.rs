@@ -138,6 +138,153 @@ fn why_never_says_that_rules_accepted_a_row_which_a_person_decided() {
     assert_eq!(get(&json, "accepted_by_rule_alone"), &Json::Bool(false));
 }
 
+const PAID: &str = r#"mandate @ 1.0
+module office.paid @ 1.0
+use adapters.csv.{read_csv}
+use adapters.excel.{sheet, write_new_workbook}
+use std.table.{ask_each, match_exact, select, sum}
+
+role clerk "Clerk"
+input invoices: File "Invoices"
+input payments: File "Payments"
+input remarks: File "Remarks"
+output results: Folder "Results"
+type Invoice = { no: Text "No", amount: Money<TRY> "Amount" }
+type Payment = { no: Text "No", paid: Money<TRY> "Paid" }
+type Remark = { no: Text "No", word: Text "Word" }
+type Line = { no: Text "No", paid: Money<TRY> "Paid" }
+type Choice = enum { pay "Pay", hold "Hold" }
+contract Same(i: Invoice, p: Payment) {
+  accept amount "The amounts agree" by static i.amount == p.paid
+}
+contract Free(i: Invoice, r: Remark) {
+  accept free "No remark is against it" by static r.word == i.no
+}
+contract Small(rows: Table<Line>) {
+  accept total "The total is small" by static sum(rows, r => r.paid) <= 1000.00 TRY
+  accept seen "The clerk agrees" by human.approve(role: clerk)
+}
+workflow Paid(month: Month) -> Receipt
+  owner clerk
+  caps [fs.read(invoices), fs.read(payments), fs.read(remarks), fs.write_new(results)]
+  budget { time: 5m, asks: 6 }
+{
+  let i = read_csv(invoices, as: Invoice)
+  let p = read_csv(payments, as: Payment)
+  let r = read_csv(remarks, as: Remark)
+  ignore(i.rejected + p.rejected + r.rejected, "made up")
+  let m = match_exact(i.rows, p.rows, left_key: x => x.no, right_key: x => x.no, accept: Same)
+  ignore(m.only_left, "made up")
+  ignore(m.only_right, "made up")
+  ignore(m.ambiguous, "made up")
+  let rows = select(m.matched, x => Line { no: x.left.no, paid: x.right.paid })
+  STEP
+  write_new_workbook(results, "paid-{month}.xlsx", [sheet("Paid", rows)])
+}
+"#;
+const OF_PART: &str = r#"let n = match_exact(i.rows, r.rows, left_key: x => x.no, right_key: x => x.no, accept: Free)
+  ignore(n.matched, "made up")
+  ignore(n.only_left, "made up")
+  ignore(n.only_right, "made up")
+  let a = ask_each(n.ambiguous, role: clerk, answer: Choice, max: 5, question: o => "Pay {o.key}?")
+  ignore(a, "made up")"#;
+const OF_NO_ROW: &str = r#"let a = ask(role: clerk, question: "Is A-1 right?", answer: Bool)
+  if not a { stop "it is not right" }
+  ignore(r.rows, "made up")"#;
+const OF_ALL: &str = r#"verify rows against Small(rows)
+  ignore(r.rows, "made up")"#;
+
+/// Two paid invoices, of which one has a remark, and what a person says at
+/// this step of the program.
+fn paid(desk: &Desk, step: &str, says: &[&str]) -> String {
+    desk.write("paid.mdt", PAID.replace("STEP", step));
+    desk.write("invoices.csv", "No;Amount\nA-1;100,00\nB-2;50,00\n");
+    desk.write("payments.csv", "No;Paid\nA-1;100,00\nB-2;50,00\n");
+    desk.write("remarks.csv", "No;Word\nB-2;hold it\n");
+    desk.ok(&["key", "new", "me"]);
+    let run = ["run", "paid.mdt", "--set", "month=2026-07"];
+    let inputs = [
+        "--in",
+        "invoices=invoices.csv",
+        "--in",
+        "payments=payments.csv",
+        "--in",
+        "remarks=remarks.csv",
+    ];
+    let rests = desk.ends(4, &[&run[..], &inputs].concat());
+    let run = text(&rests, "run").to_owned();
+    let (code, screen) = desk.person(&["decide", &run], says);
+    assert_eq!(code, 0, "{screen}");
+    run
+}
+
+/// What `why` says of a row: as text, whether rules alone accepted it, and
+/// each rule with what it was about.
+fn told(desk: &Desk, run: &str, row: &str) -> (String, Json, Vec<[String; 2]>) {
+    let args = ["why", run, "--sheet", "Paid", "--row", row];
+    let json = list(&desk.ok(&args), "rows")[0].clone();
+    let rules = list(&json, "rules").iter();
+    let rules = rules.map(|one| ["contract", "about"].map(|name| text(one, name).to_owned()));
+    let alone = get(&json, "accepted_by_rule_alone").clone();
+    (desk.says(&args).1, alone, rules.collect())
+}
+
+fn rule(contract: &str, about: &str) -> [String; 2] {
+    [contract.to_owned(), about.to_owned()]
+}
+
+const ALONE: &str = "No person looked at this row alone.";
+
+#[test]
+fn why_shows_a_rule_and_a_question_that_share_only_a_part_with_the_row() {
+    let desk = Desk::new();
+    let run = paid(&desk, OF_PART, &["Hold", "yes"]);
+    let (said, alone, rules) = told(&desk, &run, "3");
+    assert_eq!(alone, Json::Bool(false), "{said}");
+    assert!(!said.contains(ALONE), "{said}");
+    for part in [
+        "Not every rule held",
+        "Same: The amounts agree -- holds\n",
+        "Free: No remark is against it -- does not hold, for a part of it together with something else",
+        "me answered: \"Hold\" to the question: Pay B-2?",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let both = [rule("Same", "row"), rule("Free", "part_and_others")];
+    assert_eq!(rules, both);
+    let (said, alone, rules) = told(&desk, &run, "2");
+    assert_eq!(alone, Json::Bool(true), "{said}");
+    assert!(said.contains(ALONE), "{said}");
+    assert_eq!(rules, [rule("Same", "row")]);
+}
+
+#[test]
+fn why_says_that_a_person_answered_a_question_that_names_no_row() {
+    let desk = Desk::new();
+    let run = paid(&desk, OF_NO_ROW, &["yes", "yes"]);
+    let (said, alone, _) = told(&desk, &run, "2");
+    assert_eq!(alone, Json::Bool(false), "{said}");
+    assert!(!said.contains(ALONE), "{said}");
+    assert!(said.contains("a question that names no row"), "{said}");
+    assert!(said.contains("to the question: Is A-1 right?"), "{said}");
+}
+
+#[test]
+fn why_shows_a_contract_that_held_over_the_whole_table() {
+    let desk = Desk::new();
+    let run = paid(&desk, OF_ALL, &["yes"]);
+    let (said, alone, rules) = told(&desk, &run, "2");
+    assert_eq!(alone, Json::Bool(false), "{said}");
+    let small = "Small: The total is small -- holds, for this row together with others";
+    assert!(said.contains(small), "{said}");
+    assert!(
+        said.contains("asked about it together with other rows"),
+        "{said}"
+    );
+    let both = [rule("Same", "row"), rule("Small", "row_and_others")];
+    assert_eq!(rules, both);
+}
+
 #[test]
 fn a_lost_ledger_has_a_way_on_that_loses_nothing() {
     let desk = Desk::new();

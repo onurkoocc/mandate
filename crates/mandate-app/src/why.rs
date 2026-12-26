@@ -502,16 +502,39 @@ struct Told {
     json: Json,
 }
 
-/// Which rows a question or an approval was about, beside one row.
+/// What a question, an approval or a rule was about, beside one row.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum About {
     /// The row, or a part of what it comes from.
     It,
     /// The row together with others.
     More,
+    /// A part of what the row comes from, together with something else.
+    Part,
     /// No row at all.
     Nothing,
     Others,
+}
+
+impl About {
+    fn told(self) -> &'static str {
+        match self {
+            About::It | About::Others => "",
+            About::More => ", for this row together with others",
+            About::Part => ", for a part of it together with something else",
+            About::Nothing => ", for something that names no row",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            About::It => "row",
+            About::More => "row_and_others",
+            About::Part => "part_and_others",
+            About::Nothing => "no_row",
+            About::Others => "others",
+        }
+    }
 }
 
 fn about(asked: &Places, places: &Places) -> About {
@@ -519,10 +542,12 @@ fn about(asked: &Places, places: &Places) -> About {
         About::Nothing
     } else if asked.is_subset(places) {
         About::It
-    } else if !places.is_empty() && places.is_subset(asked) {
+    } else if asked.is_disjoint(places) {
+        About::Others
+    } else if places.is_subset(asked) {
         About::More
     } else {
-        About::Others
+        About::Part
     }
 }
 
@@ -540,6 +565,16 @@ fn places_judged(approval: &Approval) -> Places {
     out
 }
 
+/// A criterion that bears on a row.
+#[derive(PartialEq)]
+struct Rule {
+    contract: String,
+    criterion: String,
+    label: String,
+    passed: bool,
+    scope: About,
+}
+
 /// How the program came to take a row.
 struct Way {
     /// Whether rules alone accepted all that it comes from.
@@ -552,26 +587,32 @@ impl Look<'_> {
     fn way(&self, places: &Places) -> Way {
         let asks = self.again.asks.iter().map(places_shown);
         let approvals = self.again.approvals.iter().map(places_judged);
-        let mut asked: Vec<About> = asks
+        let asked: Vec<About> = asks
             .chain(approvals)
             .map(|one| about(&one, places))
             .collect();
-        asked.retain(|one| matches!(one, About::It | About::More));
         let person = if asked.contains(&About::It) {
             " A person was asked about it or a part of it; see below."
-        } else if asked.is_empty() {
-            ""
-        } else {
+        } else if asked.contains(&About::More) {
             " A person was asked about it together with other rows; see below."
+        } else if asked.contains(&About::Part) {
+            " A person was asked about a part of it together with something else; see below."
+        } else if asked.contains(&About::Nothing) {
+            " A person answered a question that names no row; see below. It may be about this one."
+        } else {
+            ""
         };
         let mut accepted = Places::new();
-        let (mut has_rules, mut all_hold) = (false, true);
-        for one in self.judged(places) {
-            has_rules = true;
-            if one.criteria.iter().all(|(_, passed)| *passed) {
-                accepted.extend(one.origins.iter().cloned());
-            } else {
-                all_hold = false;
+        let (mut has_part, mut has_more, mut all_hold) = (false, false, true);
+        for (scope, one) in self.judged(places) {
+            all_hold &= one.criteria.iter().all(|(_, passed)| *passed);
+            match scope {
+                About::It => {
+                    has_part = true;
+                    accepted.extend(one.origins.iter().cloned());
+                }
+                About::Part => has_part = true,
+                _ => has_more |= scope == About::More,
             }
         }
         let is_accepted = all_hold && !places.is_empty() && accepted == *places;
@@ -583,12 +624,15 @@ impl Look<'_> {
             "  The rules accepted it. No person looked at this row alone.".to_owned()
         } else if is_accepted {
             format!("  The rules accepted it.{person}")
-        } else if has_rules {
+        } else if has_part {
             format!(
                 "  These rules looked at a part of what it comes from, not at all of it.{person}"
             )
         } else {
-            format!("  No contract accepted this row; the steps of the program made it.{person}")
+            let alone = if has_more { " alone" } else { "" };
+            format!(
+                "  No contract accepted this row{alone}; the steps of the program made it.{person}"
+            )
         };
         Way {
             is_by_rules: is_accepted && person.is_empty(),
@@ -596,10 +640,11 @@ impl Look<'_> {
         }
     }
 
-    /// What contracts came to for a row or a part of what it comes from.
-    fn judged<'s>(&'s self, places: &'s Places) -> impl Iterator<Item = &'s Judged> {
+    /// What contracts came to, wherever it can bear on a row.
+    fn judged<'s>(&'s self, places: &'s Places) -> impl Iterator<Item = (About, &'s Judged)> {
         let all = self.again.judged.iter();
-        all.filter(|one| !one.origins.is_empty() && one.origins.is_subset(places))
+        let all = all.map(|one| (about(&one.origins, places), one));
+        all.filter(|(scope, _)| *scope != About::Others)
     }
 
     fn people(&self, places: &Places, write: &Put) -> Vec<(String, Said)> {
@@ -636,12 +681,17 @@ impl Look<'_> {
         out
     }
 
-    fn rules(&self, places: &Places) -> Vec<(String, String, String, bool)> {
+    fn rules(&self, places: &Places) -> Vec<Rule> {
         let mut out = Vec::new();
-        for judged in self.judged(places) {
+        for (scope, judged) in self.judged(places) {
             for (criterion, passed) in &judged.criteria {
-                let label = label(self.program, &judged.contract, criterion).to_owned();
-                let one = (judged.contract.clone(), criterion.clone(), label, *passed);
+                let one = Rule {
+                    contract: judged.contract.clone(),
+                    criterion: criterion.clone(),
+                    label: label(self.program, &judged.contract, criterion).to_owned(),
+                    passed: *passed,
+                    scope,
+                };
                 if !out.contains(&one) {
                     out.push(one);
                 }
@@ -727,14 +777,21 @@ impl Look<'_> {
 
         told.push_str("Which rules it was held to\n");
         let mut held = Vec::new();
-        for (contract, criterion, label, passed) in &rules {
-            let is = if *passed { "holds" } else { "does not hold" };
-            let _ = writeln!(told, "  {contract}: {label} -- {is}");
+        for one in &rules {
+            let is = if one.passed { "holds" } else { "does not hold" };
+            let _ = writeln!(
+                told,
+                "  {}: {} -- {is}{}",
+                one.contract,
+                one.label,
+                one.scope.told()
+            );
             held.push(object([
-                ("contract", word(contract)),
-                ("criterion", word(criterion)),
-                ("label", word(label)),
-                ("passed", Json::Bool(*passed)),
+                ("about", word(one.scope.name())),
+                ("contract", word(&one.contract)),
+                ("criterion", word(&one.criterion)),
+                ("label", word(&one.label)),
+                ("passed", Json::Bool(one.passed)),
             ]));
         }
         let _ = writeln!(told, "{}", way.told);
